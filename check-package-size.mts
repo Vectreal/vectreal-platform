@@ -37,8 +37,10 @@ const BUDGETS: Record<string, Budget> = {
 	core: { codeKB: 65, filesKB: 455 },
 	// 11.9, 85.9
 	hooks: { codeKB: 12.5, filesKB: 90 },
-	// 56.0, 397.5
-	viewer: { codeKB: 59, filesKB: 420 },
+	// 56.0, 397.5; 60.0, 412.8 on 28 Nov with the poster entry
+	// (`@vctrl/viewer/poster`, 1.4 KB gz, which a host loads instead of the
+	// viewer, not beside it)
+	viewer: { codeKB: 63, filesKB: 435 },
 	// 4.7, 38.0
 	embed: { codeKB: 5, filesKB: 40 },
 	// 4.4, 70.9
