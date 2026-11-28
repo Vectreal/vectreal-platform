@@ -85,6 +85,8 @@ import {
 	SceneShadows
 } from './components/scene'
 import { shouldShowCameraControls } from './components/scene/camera-controls-rule'
+import { CameraLimitsDrawing } from './components/scene/camera-limits-drawing'
+import { type CameraLimitsFocus } from './components/scene/camera-limits-geometry'
 import { type ClipExtentRegistry } from './components/scene/clip-planes'
 import EnvironmentPrewarm from './components/scene/environment-prewarm'
 import {
@@ -303,6 +305,14 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * applies, so an editor sets its own. Off by default: what a visitor gets.
 	 */
 	freeCamera?: boolean
+
+	/**
+	 * The camera limit a host is setting: the viewer draws what that control
+	 * governs around the camera, and a ghost camera at a limit being dragged.
+	 * A host's editing aid, never drawn in a capture; leave it unset for
+	 * visitors.
+	 */
+	cameraLimitsFocus?: CameraLimitsFocus | null
 
 	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
@@ -725,6 +735,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		controlsOptions,
 		captureControlsOptions,
 		freeCamera = false,
+		cameraLimitsFocus = null,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1070,6 +1081,27 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 			controlsOptions?.minAzimuthAngle,
 			controlsOptions?.maxAzimuthAngle
 		]
+	)
+	/*
+	  The same for the drawing of a camera's limits, which shows what a
+	  visitor gets: the capture's controls, which a host sets to the visitor's
+	  while its own editing controls are free.
+	*/
+	const visitorControls = captureControlsOptions ?? controlsOptions
+	const visitorLimits = useMemo(
+		() => ({
+			enableZoom: visitorControls?.enableZoom,
+			enablePan: visitorControls?.enablePan,
+			enableRotate: visitorControls?.enableRotate,
+			minDistance: visitorControls?.minDistance,
+			maxDistance: visitorControls?.maxDistance,
+			minPolarAngle: visitorControls?.minPolarAngle,
+			maxPolarAngle:
+				visitorControls?.maxPolarAngle ?? defaultControlsOptions.maxPolarAngle,
+			minAzimuthAngle: visitorControls?.minAzimuthAngle,
+			maxAzimuthAngle: visitorControls?.maxAzimuthAngle
+		}),
+		[visitorControls]
 	)
 	const constraintsFor = useCallback(
 		(cameraId: string) =>
@@ -1629,6 +1661,16 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												onInitialFramingComplete={handleInitialFramingComplete}
 												onInteractionEvent={handleInteractionEvent}
 											/>
+											{cameraLimitsFocus && (
+												<CameraLimitsDrawing
+													focus={cameraLimitsFocus}
+													cameras={aimedCameras}
+													visitorLimits={visitorLimits}
+													model={model}
+													openingPose={openingPose}
+													clipExtents={clipExtents}
+												/>
+											)}
 											{model && animations && animation.shouldMount && (
 												<SceneAnimation
 													model={model}

@@ -21,6 +21,7 @@ import {
 	Vector4
 } from 'three'
 
+import { CAMERA_LIMITS_LAYER } from './camera-limits-geometry'
 import { resolveClipPlanes, type ClipExtentRegistry } from './clip-planes'
 import { useModelFrame, type ModelKey } from './model-frame'
 import { worldBounds } from './model-measurement'
@@ -517,8 +518,14 @@ const SceneModel = memo((props: ModelProps) => {
 					gl.render(scene, captureCamera)
 				} else {
 					// No pose to resolve (an unknown camera, an empty model): the
-					// live frame, cropped.
-					gl.render(scene, activeCamera)
+					// live frame, cropped, without what the editor draws over it.
+					const drawn = activeCamera.layers.isEnabled(CAMERA_LIMITS_LAYER)
+					activeCamera.layers.disable(CAMERA_LIMITS_LAYER)
+					try {
+						gl.render(scene, activeCamera)
+					} finally {
+						if (drawn) activeCamera.layers.enable(CAMERA_LIMITS_LAYER)
+					}
 				}
 
 				const dataUrl = await buildScreenshotDataUrl(
