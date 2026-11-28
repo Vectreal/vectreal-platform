@@ -9,6 +9,7 @@ import {
 	resolvePublishGeometryOptions
 } from '../../../lib/domain/scene/client/publish-export'
 import {
+	sceneDownloadBytes,
 	sceneEnvironmentBytes,
 	type DownloadExtras
 } from '../../../lib/domain/scene/scene-environment-bytes'
@@ -71,17 +72,22 @@ export function useCompressesTexturesForGpu(): boolean {
 }
 
 /**
- * Whether the published file is what publishing now would ship. The server
- * answers for the saved scene (`publishedIsCurrent`); what it cannot see is
- * anything this tab has not saved yet that changes the file, which is a pass,
- * the GPU texture switch or what the lighting bakes in. Every other unsaved
- * edit is a setting, and an embed reads those live once saved, so it leaves
- * the published file current.
+ * What the published file is to the scene on screen: `current` when it is
+ * what publishing now would ship, `changed` when something saved or unsaved
+ * changes the file, and `unknown` when the server cannot match it (a publish
+ * from before fingerprints, `publishedIsCurrent: null`) and nothing here has
+ * changed it either. Unknown is never read as current: that is what showed an
+ * August GLB's size for a scene whose textures had since been re-encoded.
  *
- * Read by both claims about the published file: the publish card's status and
- * whether the size shown is the published one.
+ * The server answers for the saved scene; what it cannot see is anything this
+ * tab has not saved yet that changes the file, which is a pass, the GPU
+ * texture switch or what the lighting bakes in. Every other unsaved edit is a
+ * setting, and an embed reads those live once saved, so it leaves the
+ * published file current.
  */
-export function usePublishedFileIsCurrent(): boolean {
+export type PublishedFileState = 'current' | 'changed' | 'unknown'
+
+export function usePublishedFileState(): PublishedFileState {
 	const optimizations = useAtomValue(documentOptimizationsAtom)
 	const presentation = useAtomValue(presentationAtom)
 	const lighting = useAtomValue(lightingAtom)
@@ -102,13 +108,34 @@ export function usePublishedFileIsCurrent(): boolean {
 			})
 		: compressesTextures
 
-	return (
-		latestSceneStats?.publishedIsCurrent !== false &&
-		passRevision === savedPassRevision &&
-		compressesTextures === savedCompressesTextures &&
-		(!lastSavedSettings ||
-			bakesKey(lighting) === bakesKey(lastSavedSettings.lighting))
-	)
+	const changedHere =
+		passRevision !== savedPassRevision ||
+		compressesTextures !== savedCompressesTextures ||
+		(lastSavedSettings !== null &&
+			bakesKey(lighting) !== bakesKey(lastSavedSettings.lighting))
+
+	const fromServer = latestSceneStats?.publishedIsCurrent
+	if (changedHere || fromServer === false) return 'changed'
+	return fromServer === true ? 'current' : 'unknown'
+}
+
+/** Whether the published file is known to be what publishing now would ship. */
+export function usePublishedFileIsCurrent(): boolean {
+	return usePublishedFileState() === 'current'
+}
+
+/**
+ * The live scene's download size while publishing now would ship something
+ * else, or might: the published file with the side files and map an embed
+ * reads from the saved settings. Null for a scene that is not published, and
+ * while the published file is known current, when the one size shown is it.
+ */
+export function useLiveDownloadBytes(): null | number {
+	const isCurrent = usePublishedFileIsCurrent()
+	const savedExtras = useDownloadExtras('saved')
+	const publishedBytes = useAtomValue(optimizationRuntimeAtom).latestSceneStats
+		?.currentSceneBytes
+	return isCurrent ? null : sceneDownloadBytes(publishedBytes, savedExtras)
 }
 
 /**

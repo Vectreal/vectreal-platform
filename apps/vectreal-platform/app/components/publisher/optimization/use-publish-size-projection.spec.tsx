@@ -137,7 +137,10 @@ describe('usePublishSizeProjection', () => {
 	it('keeps the size a publish recorded while the document is the saved one', async () => {
 		store.set(optimizationRuntimeAtom, (prev) => ({
 			...prev,
-			latestSceneStats: { currentSceneBytes: 995 } as never
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: true
+			} as never
 		}))
 		renderProjection()
 		await act(async () => {})
@@ -294,7 +297,10 @@ describe('usePublishSizeProjection', () => {
 	it('keeps the size of a publish made in this tab', async () => {
 		store.set(optimizationRuntimeAtom, (prev) => ({
 			...prev,
-			latestSceneStats: { currentSceneBytes: 995 } as never,
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: true
+			} as never,
 			optimizedSceneBytes: 995,
 			publishedEncoding: { geometryCodec: 'draco' } as PublishedEncoding
 		}))
@@ -304,10 +310,30 @@ describe('usePublishSizeProjection', () => {
 		expect(runtime().optimizedSceneBytes).toBe(995)
 	})
 
+	/*
+	  A publish from before fingerprints cannot be matched to the saved scene,
+	  so its size is not taken for what publishing now would ship.
+	*/
+	it('measures a published scene the server cannot match', async () => {
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: null
+			} as never
+		}))
+		renderProjection()
+
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(861))
+	})
+
 	it('measures a published scene once a pass changes its document', async () => {
 		store.set(optimizationRuntimeAtom, (prev) => ({
 			...prev,
-			latestSceneStats: { currentSceneBytes: 995 } as never
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: true
+			} as never
 		}))
 		renderProjection()
 		await act(async () => {})

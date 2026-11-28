@@ -102,6 +102,7 @@ vi.mock('./sidebars/use-scene-size-initializer', () => ({
 vi.mock('./optimization/use-publish-size-projection', () => ({
 	usePublishSizeProjection: () => undefined,
 	useSizeExcludesTextureEncoding: () => sizeLabel.excludesTextureEncoding,
+	useLiveDownloadBytes: () => null,
 	useDownloadExtras: () => ({
 		environmentBytes: sizeLabel.environmentBytes,
 		sideAssetBytes: 0

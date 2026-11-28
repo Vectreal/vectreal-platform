@@ -32,6 +32,7 @@ import { PublisherLoaderData } from '../../types/api'
 import OptimizationDrawer from './optimization/optimization-drawer'
 import {
 	useDownloadExtras,
+	useLiveDownloadBytes,
 	usePublishSizeProjection,
 	useSizeExcludesTextureEncoding
 } from './optimization/use-publish-size-projection'
@@ -101,6 +102,7 @@ const OverlayControls = ({
 	usePublishSizeProjection()
 	const sizeExcludesTextureEncoding = useSizeExcludesTextureEncoding()
 	const downloadExtras = useDownloadExtras()
+	const liveDownloadBytes = useLiveDownloadBytes()
 
 	// Save location comes from the Jotai atom - initialized in publisher-layout
 	// and updated by the shell-level SceneNameAndLocation picker.
@@ -426,9 +428,14 @@ const OverlayControls = ({
 							<SaveProgressPanel onRetry={() => void handleSaveScene()} />
 							<PublishCard
 								sceneBytes={sceneDownloadBytes(
-									currentSceneBytes,
+									// Beside a live size, only a measured projection is the
+									// next publish: the fallback is the live file itself.
+									liveDownloadBytes === null
+										? currentSceneBytes
+										: optimizedSceneBytes,
 									downloadExtras
 								)}
+								liveBytes={liveDownloadBytes}
 								isSceneSizeLoading={isSceneSizeComputing}
 								sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
 								statusText={optimizerStatusText}

@@ -8,8 +8,10 @@ import { useState } from 'react'
 import { usePublisherSaveAction } from '../../../../hooks/use-publisher-save-action'
 import { isSaveActionBlocked } from '../../../../lib/domain/scene'
 import { isSavingAtom } from '../../../../lib/stores/publisher-config-store'
+import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
 import {
 	useDownloadExtras,
+	useLiveDownloadBytes,
 	useSizeExcludesTextureEncoding
 } from '../../optimization/use-publish-size-projection'
 import { sidebarContentVariants } from '../animation'
@@ -54,6 +56,8 @@ const PublishSidebarContent: FC = () => {
 	const sizeExcludesTextureEncoding = useSizeExcludesTextureEncoding()
 	const currentSceneBytes = viewModel.publishMetricSizeInfo.currentSceneBytes
 	const downloadExtras = useDownloadExtras()
+	const liveDownloadBytes = useLiveDownloadBytes()
+	const { optimizedSceneBytes } = useAtomValue(optimizationRuntimeAtom)
 	const isAuthenticated = viewModel.isAuthenticated
 	const hasSavedScene = viewModel.hasSavedScene
 	const canAccessPublishFeatures = viewModel.canAccessPublishFeatures
@@ -78,8 +82,15 @@ const PublishSidebarContent: FC = () => {
 				>
 					<DrillDownView id="root" className="space-y-3">
 						<DeliverySummary
-							modelBytes={currentSceneBytes}
+							// Beside a live size, only a measured projection is the
+							// next publish: the fallback is the live file itself.
+							modelBytes={
+								liveDownloadBytes === null
+									? currentSceneBytes
+									: optimizedSceneBytes
+							}
 							downloadExtras={downloadExtras}
+							liveBytes={liveDownloadBytes}
 							sizeReductionPercent={viewModel.sizeReductionPercent}
 							originalBytes={viewModel.publishMetricSizeInfo.initialSceneBytes}
 							sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
