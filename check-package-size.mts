@@ -41,8 +41,9 @@ const BUDGETS: Record<string, Budget> = {
 	// (`@vctrl/viewer/poster`, 1.4 KB gz, which a host loads instead of the
 	// viewer, not beside it)
 	viewer: { codeKB: 63, filesKB: 435 },
-	// 4.7, 38.0
-	embed: { codeKB: 5, filesKB: 40 },
+	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
+	// `loadScene()` for scenes that load on click
+	embed: { codeKB: 5.4, filesKB: 44 },
 	// 4.4, 70.9
 	sdk: { codeKB: 4.7, filesKB: 75 },
 	// 19.4, 58.8

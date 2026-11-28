@@ -10,29 +10,32 @@ import { SettingGroup } from '../sidebar-section'
 
 import type { SceneInteractionStart } from '@vctrl/core'
 
-const STARTS: { value: SceneInteractionStart; label: string }[] = [
+const LOADS: { value: SceneInteractionStart; label: string }[] = [
 	{ value: 'immediate', label: 'Right away' },
-	{ value: 'tap', label: 'After a tap' }
+	{ value: 'tap', label: 'On click' }
 ]
 
-/** When visitors can start moving the scene. */
-export const StartMovingSetting = () => {
+/**
+ * When a published scene loads: as the page does, or only once a visitor
+ * clicks its poster (stored as `interactionStart: 'tap'`).
+ */
+export const LoadSceneSetting = () => {
 	const [presentation, setPresentation] = useAtom(presentationAtom)
-	const start = resolveInteractionStart(presentation)
+	const load = resolveInteractionStart(presentation)
 
 	return (
 		<SettingGroup
-			label="Start moving"
+			label="Load"
 			description={
-				start === 'tap'
-					? 'Visitors tap "Tap to rotate" first, so the page or product gallery around the scene keeps scrolling. Applies to embeds and preview links as soon as you save.'
-					: 'Visitors can move the scene as soon as it appears. Applies to embeds and preview links as soon as you save.'
+				load === 'tap'
+					? 'Visitors see the thumbnail and View in 3D until they click.'
+					: 'Visitors see the scene as the page loads.'
 			}
 		>
 			<ToggleGroup
 				type="single"
-				aria-label="Start moving"
-				value={start}
+				aria-label="Load"
+				value={load}
 				onValueChange={(value) => {
 					if (value)
 						setPresentation((previous) => ({
@@ -41,7 +44,7 @@ export const StartMovingSetting = () => {
 						}))
 				}}
 			>
-				{STARTS.map(({ value, label }) => (
+				{LOADS.map(({ value, label }) => (
 					<ToggleGroupItem key={value} value={value}>
 						{label}
 					</ToggleGroupItem>

@@ -165,4 +165,44 @@ describe('resolveEmbedResourceHints', () => {
 			crossOrigin: null
 		})
 	})
+
+	describe('for a scene that loads on click', () => {
+		const thumbnailRef = {
+			url: '/api/scenes/s1/assets/thumb-1?exp=1&sig=c',
+			fileName: 'scene-thumbnail.webp',
+			mimeType: 'image/webp',
+			byteSize: 4
+		}
+		const onClick = (assetRefs = {}) =>
+			manifest({
+				assetRefs,
+				settings: {
+					environment: { preset: 'studio-soft' },
+					presentation: { interactionStart: 'tap' }
+				}
+			})
+
+		it('preloads only the poster image: no model, map or decoder', () => {
+			expect(
+				resolveEmbedResourceHints(onClick({ 'thumb-1': thumbnailRef }))
+			).toEqual({
+				preconnect: [],
+				preload: [
+					{
+						href: thumbnailRef.url,
+						as: 'image',
+						fetchPriority: 'high',
+						crossOrigin: null
+					}
+				]
+			})
+		})
+
+		it('preloads nothing when the scene has no thumbnail', () => {
+			expect(resolveEmbedResourceHints(onClick())).toEqual({
+				preconnect: [],
+				preload: []
+			})
+		})
+	})
 })

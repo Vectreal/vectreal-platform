@@ -5,6 +5,8 @@ import {
 	SCENE_THUMBNAIL_FILENAME
 } from '@vctrl/core'
 
+import { embedThumbnailUrl, embedWaitsForVisitor } from './embed-poster'
+
 import type { SceneEmbedManifestResponse } from '../../../types/api'
 
 export interface EmbedPreload {
@@ -36,6 +38,28 @@ export interface EmbedResourceHints {
 export function resolveEmbedResourceHints(
 	manifest: SceneEmbedManifestResponse
 ): EmbedResourceHints {
+	/*
+	  A scene that loads on click shows its poster until then: the thumbnail
+	  is the only thing it paints, and the model, map and decoders may never
+	  be asked for.
+	*/
+	if (embedWaitsForVisitor(manifest)) {
+		const thumbnail = embedThumbnailUrl(manifest.assetRefs)
+		return {
+			preconnect: [],
+			preload: thumbnail
+				? [
+						{
+							href: thumbnail,
+							as: 'image',
+							fetchPriority: 'high',
+							crossOrigin: null
+						}
+					]
+				: []
+		}
+	}
+
 	const preload: EmbedPreload[] = [
 		{
 			href: manifest.publishedModel.url,

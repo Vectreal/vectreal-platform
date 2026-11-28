@@ -30,7 +30,7 @@ import {
 import { TransitionSettings } from './camera-controls-settings/transition-settings'
 import { useCameraSwitcherSetting } from './camera-controls-settings/use-camera-switcher-setting'
 import { useSceneTransition } from './camera-controls-settings/use-scene-transition'
-import { StartMovingSetting } from './start-moving-setting'
+import { LoadSceneSetting } from './load-scene-setting'
 import { useSceneViewReturnSetting } from './use-scene-view-return-setting'
 
 import type { FieldConfig } from '../../../../types/settings-field'
@@ -173,7 +173,7 @@ const InteractionControlsSettingsPanel = memo(() => {
 				</SidebarSection>
 
 				<SidebarSection title="Starting">
-					<StartMovingSetting />
+					<LoadSceneSetting />
 					<Toggle
 						checked={shouldShowInteractionHint(presentation)}
 						onCheckedChange={(showInteractionHint) =>

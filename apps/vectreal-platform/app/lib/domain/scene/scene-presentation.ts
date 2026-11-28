@@ -167,8 +167,9 @@ export function shouldUnloadWhenOffscreen(
 }
 
 /**
- * When visitors of a published scene can start moving it. Absent means
- * `immediate`; see `ScenePresentationSettings.interactionStart`.
+ * When a published scene loads: `immediate`, with the page, or `tap`, once a
+ * visitor clicks its poster. Absent means `immediate`; see
+ * `ScenePresentationSettings.interactionStart`.
  */
 export function resolveInteractionStart(
 	presentation: ScenePresentationSettings | undefined | null

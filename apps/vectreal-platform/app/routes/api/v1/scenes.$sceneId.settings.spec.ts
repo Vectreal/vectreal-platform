@@ -359,7 +359,7 @@ describe('PATCH /api/v1/scenes/:sceneId/settings', () => {
 		}
 	)
 
-	it('replaces presentation over the defaults, so an empty one resets every flag but when to start', async () => {
+	it('replaces presentation over the defaults, so an empty one resets every flag but when to load', async () => {
 		mocks.readSceneSettingsWithin.mockResolvedValue({
 			...stored,
 			settings: {
@@ -370,10 +370,9 @@ describe('PATCH /api/v1/scenes/:sceneId/settings', () => {
 
 		await act(patch({ presentation: {} }))
 
-		// A scene saved before `interactionStart` keeps starting right away.
-		const { interactionStart: _newScenesOnly, ...defaults } =
-			defaultPresentationOptions
-		expect(savedSettings().presentation).toEqual(defaults)
+		// A scene saved before `interactionStart` keeps loading right away.
+		expect(savedSettings().presentation).toEqual(defaultPresentationOptions)
+		expect(savedSettings().presentation).not.toHaveProperty('interactionStart')
 	})
 
 	it('holds the scene write lock around the whole save', async () => {

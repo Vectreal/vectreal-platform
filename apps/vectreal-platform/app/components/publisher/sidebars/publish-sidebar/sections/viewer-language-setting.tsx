@@ -31,7 +31,7 @@ export const ViewerLanguageSetting = ({
 }: ViewerLanguageSettingProps) => (
 	<SettingGroup
 		label="Viewer language"
-		description={`The viewer's own words: the tap button ("Tap to rotate" or "Zum Drehen tippen"), the first-time hint and How to move. Browser picks by each visitor's language.`}
+		description={`The viewer's own words: the poster's button ("View in 3D" or "In 3D ansehen"), the first-time hint and How to move. Browser picks by each visitor's language.`}
 	>
 		<ToggleGroup
 			type="single"
