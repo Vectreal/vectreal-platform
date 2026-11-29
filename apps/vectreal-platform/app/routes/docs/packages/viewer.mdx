@@ -127,6 +127,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `boundsOptions` | `BoundsProps` | No | Scene bounds/framing behavior |
 | `cameraOptions` | `CameraProps` | No | Perspective camera configuration |
 | `controlsOptions` | `ControlsProps` | No | OrbitControls configuration |
+| `freeCamera` | `boolean` | No | The host's own editing view: each camera's own limits, the orbit point's clamp to the model and the guard that keeps the camera out of it are off. `controlsOptions` still applies. Default `false`, what a visitor gets; see [Camera limits](#camera-limits) |
 | `lighting` | `LightingSettings` | No | How the scene is lit: environment, up to three studio lights, ground, background and ambient occlusion. See [Lighting](#lighting-lightingsettings) |
 | `envOptions` | `EnvironmentProps` | No | Deprecated: the environment as scenes stored it before `lighting`, read when `lighting` is absent. `files` still names a custom map |
 | `shadowsOptions` | `ShadowsProps` | No | Deprecated: shadows as scenes stored them before `lighting`; their light becomes the key light |
@@ -203,6 +204,7 @@ type CameraProps = {
     kind?: 'scene' | 'hotspot'
     initial?: boolean
     target?: [number, number, number]
+    constraints?: CameraConstraints
   }>
   sceneTransition?: {
     type: 'linear' | 'object_avoidance' | 'none'
@@ -261,13 +263,49 @@ const { position, target, fov, quaternion } = sampleCameraFlight(flight, rawProg
 
 `quaternion` looks at `target`, so it can be applied to a camera directly. Pass a reused frame object as the third argument to sample without allocating. `easeFlightProgress` is the easing on its own.
 
+
+### Camera limits
+
+A camera can carry `constraints`: the limits a visitor is held to while it is the camera in view.
+
+```ts
+type CameraConstraints = {
+  zoom?: { enabled?: boolean; closer?: number; farther?: number }
+  pan?: boolean
+  tilt?: { lowest?: number; highest?: number }
+  orbit?: { left: number; right: number }
+}
+```
+
+- `zoom.closer` and `zoom.farther` are multiples of the camera's own distance to its target, at least 1. Left out, that side has no limit. `zoom.enabled: false` turns zoom off.
+- `pan: false` keeps the orbit point where the camera put it. While pan is on, the orbit point stays inside the model's box.
+- `tilt` is the elevation visitors can look from, in degrees: 0 is level, 90 looks straight down, -90 straight up.
+- `orbit` is how far visitors can turn to the camera's own left and right, 0 to 180 degrees each. Left out, they can turn all the way round. A camera limited in orbit does not auto rotate unless the host turns it on with `set_auto_rotate`.
+
+A camera with `constraints` owns all of its limits, and a kind it leaves out is not limited. A camera without them, which includes every camera saved before they existed, is held to `controlsOptions` as before: `enableZoom`, `enablePan`, the distance limits and the polar and azimuth angles. `enableRotate` always comes from `controlsOptions`. The limits apply when a camera is landed on; while the view flies between cameras they are open.
+
+Whatever the limits, a visitor's move never takes the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free.
+
+`freeCamera` is for a host's own editing view: each camera's own limits, the pan clamp and the guard are off, and `controlsOptions` still applies. The Publisher's editor uses it, and turns it off in Preview.
+
+{/* claims
+present packages/core/src/types/scene-types.ts constraints?: CameraConstraints
+present packages/core/src/scene-camera/camera-constraints.ts export function resolveCameraConstraints(
+present packages/core/src/camera-schema/camera-rules.ts export const CAMERA_ORBIT_MAX = 180
+present packages/viewer/src/components/scene/camera-guard.ts export const CAMERA_GUARD_MARGIN = 0.02
+present packages/viewer/src/components/scene/camera-guard.ts export function entersModel(
+present packages/viewer/src/vectreal-viewer.tsx freeCamera?: boolean
+*/}
+
 ---
 
 ## Controls options (`ControlsProps`)
 
 Based on [@react-three/drei OrbitControls](https://github.com/pmndrs/drei#orbitcontrols).
 
-`controlsOptions` extends OrbitControls props and adds:
+`controlsOptions` extends OrbitControls props and adds the option below. Its zoom and pan switches and its distance and angle limits hold visitors only at a camera with no [limits of its own](#camera-limits).
+
+The option it adds:
 
 | Option | Type | Description |
 |---|---|---|
