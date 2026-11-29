@@ -9,13 +9,20 @@ import {
 	resolvePublishGeometryOptions
 } from '../../../lib/domain/scene/client/publish-export'
 import {
+	buildOptimizationReportSignature,
+	hasOptimizationChanges
+} from '../../../lib/domain/scene/client/scene-change-detection'
+import {
 	sceneDownloadBytes,
 	sceneEnvironmentBytes,
 	type DownloadExtras
 } from '../../../lib/domain/scene/scene-environment-bytes'
 import { shouldCompressTexturesForGpu } from '../../../lib/domain/scene/scene-presentation'
 import { bakesKey } from '../../../lib/domain/scene/studio-finish'
-import { lastSavedSettingsAtom } from '../../../lib/stores/publisher-config-store'
+import {
+	currentSceneIdAtom,
+	lastSavedSettingsAtom
+} from '../../../lib/stores/publisher-config-store'
 import {
 	documentOptimizationsAtom,
 	optimizationRuntimeAtom
@@ -80,10 +87,13 @@ export function useCompressesTexturesForGpu(): boolean {
  * August GLB's size for a scene whose textures had since been re-encoded.
  *
  * The server answers for the saved scene; what it cannot see is anything this
- * tab has not saved yet that changes the file, which is a pass, the GPU
- * texture switch or what the lighting bakes in. Every other unsaved edit is a
- * setting, and an embed reads those live once saved, so it leaves the
- * published file current.
+ * tab has not saved yet that changes the file, which is an optimization change
+ * (asked the way the unsaved-changes check asks it), the GPU texture switch or
+ * what the lighting bakes in. Every other unsaved edit is a setting, and an
+ * embed reads those live once saved, so it leaves the published file current.
+ *
+ * Stats answer only for the scene they were read for: right after switching
+ * scenes they still describe the last one until the new scene hydrates.
  */
 export type PublishedFileState = 'current' | 'changed' | 'unknown'
 
@@ -92,8 +102,17 @@ export function usePublishedFileState(): PublishedFileState {
 	const presentation = useAtomValue(presentationAtom)
 	const lighting = useAtomValue(lightingAtom)
 	const lastSavedSettings = useAtomValue(lastSavedSettingsAtom)
-	const { passRevision, savedPassRevision, latestSceneStats } = useAtomValue(
-		optimizationRuntimeAtom
+	const currentSceneId = useAtomValue(currentSceneIdAtom)
+	const report = useModelContext(true).optimizer.report
+	const {
+		passRevision,
+		savedPassRevision,
+		lastSavedReportSignature,
+		latestSceneStats
+	} = useAtomValue(optimizationRuntimeAtom)
+	const reportSignature = useMemo(
+		() => buildOptimizationReportSignature(report),
+		[report]
 	)
 
 	// With no unsaved pass the saved settings are these optimizations, so the
@@ -109,12 +128,23 @@ export function usePublishedFileState(): PublishedFileState {
 		: compressesTextures
 
 	const changedHere =
-		passRevision !== savedPassRevision ||
+		hasOptimizationChanges({
+			reportSignature,
+			lastSavedReportSignature,
+			passRevision,
+			savedPassRevision
+		}) ||
 		compressesTextures !== savedCompressesTextures ||
 		(lastSavedSettings !== null &&
 			bakesKey(lighting) !== bakesKey(lastSavedSettings.lighting))
 
-	const fromServer = latestSceneStats?.publishedIsCurrent
+	const statsDescribeAnotherScene =
+		currentSceneId !== null &&
+		latestSceneStats !== null &&
+		latestSceneStats.sceneId !== currentSceneId
+	const fromServer = statsDescribeAnotherScene
+		? null
+		: latestSceneStats?.publishedIsCurrent
 	if (changedHere || fromServer === false) return 'changed'
 	return fromServer === true ? 'current' : 'unknown'
 }

@@ -24,6 +24,8 @@ import { STUDIO_FINISH_FAILURES } from '../../../../../lib/domain/scene/client/s
 import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
+	currentSceneIdAtom,
+	lastSavedSettingsAtom,
 	processAtom,
 	sceneMetaAtom
 } from '../../../../../lib/stores/publisher-config-store'
@@ -39,7 +41,7 @@ import {
 	lightingAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
-import { PublishAction } from './publish-action'
+import { PublishAction, UP_TO_DATE_NOTE } from './publish-action'
 import { PublishOptions } from './publish-options'
 
 import type { BakePassOutcome } from '../../../../../workers/publish-export.worker.types'
@@ -52,12 +54,17 @@ const mocks = vi.hoisted(() => ({
 	runPublishExportInWorker: vi.fn(),
 	publishSceneFromGlb: vi.fn(),
 	toastWarning: vi.fn(),
-	loadToThreeJS: vi.fn()
+	loadToThreeJS: vi.fn(),
+	optimizerReport: null as unknown
 }))
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
 	useModelContext: () => ({
-		optimizer: { isReady: true, _getDocument: mocks.getDocument },
+		optimizer: {
+			isReady: true,
+			_getDocument: mocks.getDocument,
+			report: mocks.optimizerReport
+		},
 		file: { name: 'shoe.glb' }
 	})
 }))
@@ -119,7 +126,10 @@ vi.mock(
 				>
 					Publish Scene
 				</button>
-				{action.note && <p>{action.note}</p>}
+				{/* As the real section shows it: why it is off, else the note. */}
+				{(action.disabledReason ?? action.note) && (
+					<p>{action.disabledReason ?? action.note}</p>
+				)}
 				<button onClick={() => onStateChange?.({ status: 'draft' })}>
 					Revoke
 				</button>
@@ -1124,5 +1134,126 @@ describe('the Publish view', () => {
 
 		expect(screen.queryByTestId('access')).toBeNull()
 		expect(screen.queryByTestId('embed-code')).toBeNull()
+	})
+})
+
+/*
+  Moritz, 29 Nov: with nothing changed since publishing, the footer says "Up
+  to date". Republish stays on: the fingerprint records what a publish asked
+  for, not what it shipped. Only what changes the published file counts:
+  an embed reads the settings live, so a saved setting is already on it. The
+  server's fingerprint answers for the saved scene; an unsaved pass here
+  changes the file too.
+*/
+describe('Up to date', () => {
+	afterEach(() => {
+		mocks.optimizerReport = null
+	})
+
+	function renderFooter(
+		status: 'draft' | 'published',
+		publishedIsCurrent: boolean | null,
+		prepare?: (store: ReturnType<typeof createStore>) => void
+	) {
+		const store = createStore()
+		store.set(currentSceneIdAtom, 'scene-1')
+		store.set(optimizationAtom, (state) => ({
+			...state,
+			derivedFrom: balancedPreset
+		}))
+		store.set(optimizationRuntimeAtom, (state) => ({
+			...state,
+			latestSceneStats: {
+				sceneId: 'scene-1',
+				currentSceneBytes: 8,
+				publishedIsCurrent
+			} as never
+		}))
+		prepare?.(store)
+		render(
+			<Provider store={store}>
+				<PublishAction
+					sceneId="scene-1"
+					publishState={{ sceneId: 'scene-1', status } as never}
+					saveSceneSettings={saveSceneSettings}
+				/>
+			</Provider>
+		)
+	}
+	const action = () => screen.getByRole('button', { name: 'Publish Scene' })
+	const upToDate = () => screen.queryByText(UP_TO_DATE_NOTE)
+
+	it('says so when the published file is current, and still offers Republish', () => {
+		renderFooter('published', true)
+
+		expect(upToDate()).not.toBeNull()
+		// A failed bake or uncompressed textures still fingerprint as current.
+		expect(action()).toBeEnabled()
+	})
+
+	it('stays quiet once the saved scene would ship another file', () => {
+		renderFooter('published', false)
+
+		expect(upToDate()).toBeNull()
+		expect(action()).toBeEnabled()
+	})
+
+	it('stays quiet for a publish too old to compare', () => {
+		renderFooter('published', null)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('stays quiet for an unsaved pass the server cannot see', () => {
+		renderFooter('published', true, (store) =>
+			store.set(optimizationRuntimeAtom, (state) => ({
+				...state,
+				passRevision: (state.savedPassRevision ?? 0) + 1
+			}))
+		)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('stays quiet when the optimization report differs from the saved one', () => {
+		mocks.optimizerReport = { optimizedSize: 2, appliedOptimizations: [] }
+		renderFooter('published', true, (store) =>
+			store.set(optimizationRuntimeAtom, (state) => ({
+				...state,
+				lastSavedReportSignature: 'saved-report'
+			}))
+		)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('stays quiet for an unsaved GPU texture switch', () => {
+		renderFooter('published', true, (store) => {
+			store.set(lastSavedSettingsAtom, {
+				lighting: store.get(lightingAtom),
+				presentation: { compressTexturesForGpu: true }
+			} as never)
+			store.set(presentationAtom, (state) => ({
+				...state,
+				compressTexturesForGpu: false
+			}))
+		})
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('ignores stats still describing the scene open before', () => {
+		renderFooter('published', true, (store) =>
+			store.set(currentSceneIdAtom, 'scene-2')
+		)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('never shows for a scene that is not published', () => {
+		renderFooter('draft', true)
+
+		expect(upToDate()).toBeNull()
+		expect(action()).toBeEnabled()
 	})
 })

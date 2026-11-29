@@ -12,6 +12,8 @@ Publishing transitions a scene from **draft** to **published** status. Only publ
 2. In the publish panel's footer, click **Publish** and confirm.
 3. The scene status changes to `published` and a stable embed URL is generated.
 
+Republish when the published file would change: a re-optimized model, GPU texture compression, or what the studio finish bakes in. Settings an embed reads live, such as the viewer's buttons, the cameras and the hotspots, reach every embed as soon as you save, so they never need a republish. While nothing would change, the footer reads **Up to date**. **Republish** stays available, for example to retry a bake that failed.
+
 To revert to draft, click **Revoke publication** and confirm.
 
 Publishing compresses a copy of the model for visitors; the scene you edit is
@@ -43,6 +45,10 @@ baked from, so turning the lights bake off, or changing a light, brings the
 live lights back at once.
 
 {/* claims
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-action.tsx 'Up to date. Setting changes go live when you save.'
+present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts gpuTextures: shouldCompressTexturesForGpu(
+present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts bakes: bakesKey(lighting ?? undefined)
+present apps/vectreal-platform/app/lib/domain/embed/published-embed-scene.server.ts deps.readEmbedSceneSettings(ref.sceneId)
 present apps/vectreal-platform/app/lib/domain/scene/studio-finish.ts occlusion: resolved.occlusion.mode === 'baked',
 present apps/vectreal-platform/app/workers/publish-export.worker.ts bakeOcclusionIntoDocument(
 present apps/vectreal-platform/app/workers/publish-export.worker.ts bakeLightsIntoDocument(
