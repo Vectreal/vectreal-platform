@@ -207,6 +207,48 @@ export function useOpeningViewCapture() {
 }
 
 /**
+ * Writes the view on screen into a camera, keeping the camera's own lens
+ * (`useCameraLensOnView`), resolving to whether it did. The opening camera
+ * takes the opening thumbnail with it (`setOpeningView`), so the two cannot
+ * describe different views.
+ *
+ * The one write of the view into a camera: "Move camera to this view" and
+ * Look through's Done both go through it.
+ */
+export function useCaptureViewIntoCamera() {
+	const { requestSceneCameraSnapshot } = usePublisherViewerCapture()
+	const { setOpeningView } = useOpeningViewCapture()
+	const showCameraLens = useCameraLensOnView()
+	const store = useStore()
+
+	return useCallback(
+		async (cameraId: string): Promise<boolean> => {
+			const cameras = store.get(cameraAtom).cameras
+			if (!cameras?.some((entry) => entry.cameraId === cameraId)) return false
+			if (resolveDefaultSceneCameraId(cameras) === cameraId) {
+				return setOpeningView()
+			}
+			const undoLens = await showCameraLens(cameraId)
+			const snapshot = undoLens ? await requestSceneCameraSnapshot() : null
+			if (!snapshot) {
+				undoLens?.()
+				return false
+			}
+			store.set(cameraAtom, (previous) => ({
+				...previous,
+				cameras: previous.cameras?.map((entry) =>
+					entry.cameraId === cameraId
+						? applySnapshotToCamera(entry, snapshot)
+						: entry
+				)
+			}))
+			return true
+		},
+		[requestSceneCameraSnapshot, setOpeningView, showCameraLens, store]
+	)
+}
+
+/**
  * Gives a freshly uploaded model its opening view without being asked.
  *
  * An upload has no thumbnail and no saved camera, so the frame the viewer

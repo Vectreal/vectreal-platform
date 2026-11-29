@@ -33,10 +33,7 @@ import {
 	viewCameraIdAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
-import {
-	useCameraLensOnView,
-	useOpeningViewCapture
-} from '../../../shell/use-opening-view'
+import { useCaptureViewIntoCamera } from '../../../shell/use-opening-view'
 import { hotspotDisplayName } from '../hotspot-settings/use-hotspot-edits'
 import { describeCameraRemoval } from './camera-removal-notice'
 import {
@@ -65,12 +62,10 @@ export function useSceneCameras() {
 	const hotspotCameraMode = useAtomValue(hotspotCameraModeAtom)
 	const [hotspots, setHotspots] = useAtom(hotspotsAtom)
 	const [interactions, setInteractions] = useAtom(interactionsAtom)
-	const { requestSceneCameraSnapshot, commandExecutor, showCamera } =
-		usePublisherViewerCapture()
+	const { requestSceneCameraSnapshot, showCamera } = usePublisherViewerCapture()
 	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
 	const [viewCameraId, setViewCameraId] = useAtom(viewCameraIdAtom)
-	const { setOpeningView } = useOpeningViewCapture()
-	const showCameraLens = useCameraLensOnView()
+	const captureViewInto = useCaptureViewIntoCamera()
 
 	const normalizedCamera = useMemo(() => normalizeCameraState(camera), [camera])
 	const cameras = useMemo(
@@ -201,14 +196,6 @@ export function useSceneCameras() {
 		(fov: number) => updateSelected((entry) => ({ ...entry, fov })),
 		[updateSelected]
 	)
-
-	/** Flies your view to the selected camera as saved. */
-	const backToCamera = useCallback(() => {
-		commandExecutor.current?.execute({
-			type: 'activate_camera',
-			cameraId: editorTargetCameraId
-		})
-	}, [commandExecutor, editorTargetCameraId])
 
 	/**
 	 * Frames your view on the selected camera where it stands, with your
@@ -409,46 +396,20 @@ export function useSceneCameras() {
 	}, [reorder, selectedCamera?.cameraId])
 
 	/**
-	 * Pointing the default camera somewhere new moves the frame the scene opens
-	 * on, and the thumbnail is the placeholder shown while loading resolves into
-	 * that frame. Capturing both together is what stops the load from jumping.
-	 * Other cameras are navigational and leave the opening view alone.
-	 *
-	 * The camera keeps its own lens (`useCameraLensOnView`), and the view is
-	 * then on the camera as it was saved.
-	 *
-	 * Resolves to whether a view was captured.
+	 * "Move camera to this view": the selected camera takes your view, keeping
+	 * its lens, and your view is then on it (`useCaptureViewIntoCamera`, which
+	 * also captures the opening thumbnail for the opening camera). Resolves to
+	 * whether a view was captured.
 	 */
 	const captureCurrentView = useCallback(async (): Promise<boolean> => {
-		let captured: boolean
-		if (isEditingDefaultCamera) {
-			captured = await setOpeningView()
-		} else {
-			const undoLens = await showCameraLens(editorTargetCameraId)
-			const snapshot = undoLens ? await requestSceneCameraSnapshot() : null
-			if (snapshot) {
-				updateSelected((entry) => applySnapshotToCamera(entry, snapshot))
-			} else {
-				undoLens?.()
-			}
-			captured = !!snapshot
-		}
+		const captured = await captureViewInto(editorTargetCameraId)
 		// The camera now holds the view: your view is on it.
 		if (captured) {
 			setViewCameraId(editorTargetCameraId)
 			setViewMoved(false)
 		}
 		return captured
-	}, [
-		editorTargetCameraId,
-		isEditingDefaultCamera,
-		requestSceneCameraSnapshot,
-		setOpeningView,
-		setViewCameraId,
-		setViewMoved,
-		showCameraLens,
-		updateSelected
-	])
+	}, [captureViewInto, editorTargetCameraId, setViewCameraId, setViewMoved])
 
 	return {
 		cameras,
@@ -471,7 +432,6 @@ export function useSceneCameras() {
 		setLimits,
 		applyLimitsToAll,
 		isViewOffCamera,
-		backToCamera,
 		show
 	}
 }

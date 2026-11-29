@@ -13,6 +13,7 @@ import {
 } from '../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
+	lookThroughAtom,
 	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
 import {
@@ -77,6 +78,22 @@ describe('usePreviewToggle', () => {
 			type: 'activate_camera',
 			cameraId: 'opening'
 		})
+	})
+
+	it('ends looking through a camera first, so preview hands back your view from before', async () => {
+		const { store, toggle } = setup(view)
+		store.set(lookThroughAtom, {
+			cameraId: 'detail',
+			before: { cameraId: 'detail', name: 'Detail' },
+			returnView: view,
+			returnViewCameraId: 'opening',
+			returnViewMoved: true
+		})
+
+		await act(() => toggle().enterPreview())
+
+		expect(store.get(lookThroughAtom)).toBeNull()
+		expect(store.get(isPreviewModeAtom)).toBe(true)
 	})
 
 	it('lets handing the view the opening camera fly there', async () => {
@@ -152,7 +169,7 @@ describe('the publisher route wires the restore', () => {
 		// The selected camera is drawn while the Camera tool is open, outside
 		// Preview, unless your view is on it; Show reaches the viewer.
 		expect(route).toMatch(
-			/openComposeTool === 'camera-controls' &&\s*!isPreviewMode &&\s*\(isViewMoved \|\| viewCameraId !== selectedCameraId\)\s*\?\s*selectedCameraId\s*:\s*null/
+			/openComposeTool === 'camera-controls' &&\s*!isPreviewMode &&\s*!isLookingThrough &&\s*\(isViewMoved \|\| viewCameraId !== selectedCameraId\)\s*\?\s*selectedCameraId\s*:\s*null/
 		)
 		expect(route).toContain('shownCameraId={shownCameraId}')
 		expect(route).toContain('onCameraShowReady={registerCameraShow}')
@@ -204,7 +221,7 @@ describe('the publisher route wires the restore', () => {
 			/^\s*cameraLimitsFocus=\{cameraLimitsFocus\}$/m
 		)
 		expect(route).toMatch(
-			/const cameraLimitsFocus = useMemo\(\s*\(\) =>\s*limitsFocus && !isPreviewMode && selectedCameraId/
+			/const cameraLimitsFocus = useMemo\(\s*\(\) =>\s*\/\/[^\n]*\n\s*limitsFocus &&\s*!isPreviewMode &&\s*!isLookingThrough &&\s*selectedCameraId/
 		)
 	})
 })

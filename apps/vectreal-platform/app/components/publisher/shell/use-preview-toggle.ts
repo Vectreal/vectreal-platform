@@ -7,6 +7,7 @@ import {
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
 import { viewCameraIdAtom } from '../../../lib/stores/scene-settings-store'
+import { useLookThrough } from '../look-through/use-look-through'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 
 /**
@@ -19,6 +20,7 @@ export function usePreviewToggle() {
 	const exit = useSetAtom(exitPreviewModeAtom)
 	const setViewMoved = useSetAtom(viewMovedAtom)
 	const store = useStore()
+	const { finish: finishLookThrough } = useLookThrough()
 	const {
 		requestSceneCameraSnapshot,
 		restoreSceneCameraSnapshot,
@@ -31,6 +33,9 @@ export function usePreviewToggle() {
 	 * sent there, out of wherever the author moved it and with its lens.
 	 */
 	const enterPreview = useCallback(async () => {
+		// Looking through a camera ends first, writing the view into it, so
+		// what preview hands back is your view from before.
+		await finishLookThrough('implicit')
 		const view = await requestSceneCameraSnapshot()
 		const before = store.get(viewCameraIdAtom)
 		enter(view)
@@ -41,7 +46,13 @@ export function usePreviewToggle() {
 				cameraId: opening
 			})
 		}
-	}, [commandExecutor, enter, requestSceneCameraSnapshot, store])
+	}, [
+		commandExecutor,
+		enter,
+		finishLookThrough,
+		requestSceneCameraSnapshot,
+		store
+	])
 
 	const exitPreview = useCallback(() => {
 		const returned = exit()

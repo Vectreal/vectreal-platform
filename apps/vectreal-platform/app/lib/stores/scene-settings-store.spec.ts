@@ -14,6 +14,7 @@ import {
 	hotspotCameraModeAtom,
 	hotspotsAtom,
 	leaveHotspotCameraViewAtom,
+	lookThroughAtom,
 	resetHotspotEditingAtom,
 	selectCameraAtom,
 	selectedCameraIdAtom,
@@ -81,6 +82,22 @@ describe('your view outside the Camera tool', () => {
 		store.set(leaveHotspotCameraViewAtom)
 
 		expect(store.get(viewCameraIdAtom)).toBe('side')
+	})
+
+	it('stays put while looking through a hotspot’s camera, which puts it back itself', () => {
+		const store = arrange()
+		store.set(viewCameraIdAtom, 'handle-cam')
+		store.set(lookThroughAtom, {
+			cameraId: 'handle-cam',
+			before: { cameraId: 'handle-cam', name: 'Handle camera' },
+			returnView: null,
+			returnViewCameraId: 'front',
+			returnViewMoved: false
+		})
+
+		store.set(leaveHotspotCameraViewAtom)
+
+		expect(store.get(viewCameraIdAtom)).toBe('handle-cam')
 	})
 
 	it('stays on a scene camera', () => {
