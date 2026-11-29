@@ -60,13 +60,13 @@ describe('PublishCard size line', () => {
 	it('gives the size and its load time', () => {
 		renderCard(false)
 
-		expect(screen.getByText(/^861 KB · ~0\.6s on 4G$/)).toBeTruthy()
+		expect(screen.getByText(/^881 KB · ~0\.6s on 4G$/)).toBeTruthy()
 	})
 
 	it('names GPU textures instead of a load time when the size leaves them out', () => {
 		renderCard(true)
 
-		expect(screen.getByText('861 KB + GPU textures')).toBeTruthy()
+		expect(screen.getByText('881 KB + GPU textures')).toBeTruthy()
 		expect(screen.queryByText(/on 4G/)).toBeNull()
 	})
 })

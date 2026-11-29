@@ -9,7 +9,7 @@ import { useHotspotEdits } from './use-hotspot-edits'
 
 import type { HotspotDefinition } from '@vctrl/core'
 
-const MAX_MB = HOTSPOT_ARTWORK_MAX_BYTES / (1024 * 1024)
+const MAX_MB = HOTSPOT_ARTWORK_MAX_BYTES / 1_000_000
 
 const readAsDataUrl = (file: File) =>
 	new Promise<string>((resolve, reject) => {

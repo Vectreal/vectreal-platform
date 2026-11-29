@@ -325,8 +325,8 @@ export type LimitKey =
  */
 export const PLAN_LIMITS: Record<Plan, Record<LimitKey, number | null>> = {
 	free: {
-		storage_bytes_total: 500 * 1024 * 1024, // 500 MB
-		storage_bytes_per_scene: 50 * 1024 * 1024, // 50 MB
+		storage_bytes_total: 500_000_000, // 500 MB
+		storage_bytes_per_scene: 50_000_000, // 50 MB
 		scenes_total: 10,
 		scenes_published_concurrent: 3,
 		projects_total: 1,
@@ -335,8 +335,8 @@ export const PLAN_LIMITS: Record<Plan, Record<LimitKey, number | null>> = {
 		api_keys_per_org: 2
 	},
 	pro: {
-		storage_bytes_total: 10_240 * 1024 * 1024, // 10 GB
-		storage_bytes_per_scene: 200 * 1024 * 1024, // 200 MB
+		storage_bytes_total: 10_000_000_000, // 10 GB
+		storage_bytes_per_scene: 200_000_000, // 200 MB
 		scenes_total: 200,
 		scenes_published_concurrent: 50,
 		projects_total: 20,
@@ -345,8 +345,8 @@ export const PLAN_LIMITS: Record<Plan, Record<LimitKey, number | null>> = {
 		api_keys_per_org: 10
 	},
 	business: {
-		storage_bytes_total: 102_400 * 1024 * 1024, // 100 GB
-		storage_bytes_per_scene: 500 * 1024 * 1024, // 500 MB
+		storage_bytes_total: 100_000_000_000, // 100 GB
+		storage_bytes_per_scene: 500_000_000, // 500 MB
 		scenes_total: 2_000,
 		scenes_published_concurrent: 500,
 		projects_total: 200,
