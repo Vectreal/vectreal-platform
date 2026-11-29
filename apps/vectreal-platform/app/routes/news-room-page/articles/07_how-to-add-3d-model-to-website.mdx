@@ -3,7 +3,7 @@ title: "How to put an interactive 3D model on a website"
 slug: "how-to-add-3d-model-to-website"
 excerpt: "To put an interactive 3D model on a website, paste a hosted viewer's embed, add Google's model-viewer tag, or use a React component. On Shopify, upload a GLB as product media."
 publishedAt: "2026-05-26"
-updatedAt: "2026-11-23"
+updatedAt: "2026-11-30"
 category: "guides"
 tags:
   - "embed"
@@ -38,6 +38,25 @@ To put an interactive 3D model on a website, paste a hosted viewer's embed, add 
 | A React component | Install `@vctrl/viewer` and give it the file's address | React | You | A React app |
 | React Three Fiber or three.js | Build the scene in code | A lot | You | Pages where the 3D is the product |
 | Shopify's own 3D slot | Upload a GLB as product media | None | Shopify | Shopify product pages |
+
+## How do I embed a 3D model in a website?
+
+Copy these lines, paste them where the model should appear, anywhere your site lets you add HTML, and change `src` to your GLB's address and `alt` to a sentence about your product:
+
+```html
+<script type="module"
+  src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js">
+</script>
+
+<model-viewer
+  src="/models/product.glb"
+  alt="A 3D view of the product"
+  camera-controls
+  style="width: 100%; height: 480px;">
+</model-viewer>
+```
+
+That's Google's `<model-viewer>`, and the file is yours to host; the HTML section below says what it does and what it leaves to you. If you'd rather not host the file, or want the lighting and camera set up without code, a hosted viewer gives you an iframe to paste instead, as the next section shows.
 
 ## How do I embed a 3D model without code?
 
@@ -74,20 +93,7 @@ Paste it whole. It's an iframe in a sized box, with your project, scene and key 
 
 ## How do I add a 3D model to a page with HTML?
 
-```html
-<script type="module"
-  src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js">
-</script>
-
-<model-viewer
-  src="/models/product.glb"
-  alt="A 3D view of the product"
-  camera-controls
-  style="width: 100%; height: 480px;">
-</model-viewer>
-```
-
-Google's [`<model-viewer>`](https://modelviewer.dev/) is an open-source web component (Apache-2.0). One script tag and one element, and the page shows the GLB you point it at, turned by the visitor's drag. Version 4.4.0, from October 2026, is the current one on [npm](https://www.npmjs.com/package/@google/model-viewer). It's also what draws a 3D model in Shopify's own product gallery: Liquid's [`model_viewer_tag`](https://shopify.dev/docs/api/liquid/filters/model_viewer_tag) emits it.
+The snippet at the top of this page is Google's [`<model-viewer>`](https://modelviewer.dev/), an open-source web component (Apache-2.0). One script tag and one element, and the page shows the GLB you point it at, turned by the visitor's drag. Version 4.4.0, from October 2026, is the current one on [npm](https://www.npmjs.com/package/@google/model-viewer). It's also what draws a 3D model in Shopify's own product gallery: Liquid's [`model_viewer_tag`](https://shopify.dev/docs/api/liquid/filters/model_viewer_tag) emits it.
 
 You host the file, and it shows the file as it is. It doesn't compress anything, so a model straight out of Blender or a CAD tool needs making web-ready first, which [why your 3D models are too large for the web](https://vectreal.com/news-room/optimize-3d-model-for-web?utm_source=newsroom&utm_medium=article&utm_campaign=how-to-add-3d-model-to-website) goes into. The Publisher's **Download** panel also exports a Draco-compressed GLB you can host yourself.
 
