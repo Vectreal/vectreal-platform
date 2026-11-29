@@ -130,6 +130,8 @@ export type PublishingAction =
 			isPending?: boolean
 			/** Set while publishing cannot start; says why, under the button. */
 			disabledReason?: string
+			/** Under the button while it can run: what it does first, or why it failed. */
+			note?: string
 	  }
 	| {
 			/** Scene detail: no model loaded, so it sends the author to the Publisher. */
@@ -222,6 +224,8 @@ export function PublishingSection({
 	const isMutationBusy = isRevoking || isPublishBusy
 	const disabledReason =
 		action.kind === 'publish' ? action.disabledReason : undefined
+	const note =
+		disabledReason ?? (action.kind === 'publish' ? action.note : undefined)
 	const canPublish = !disabledReason && !isMutationBusy
 	const onPublish = action.kind === 'publish' ? action.onPublish : undefined
 
@@ -322,9 +326,7 @@ export function PublishingSection({
 					)}
 				</div>
 
-				{disabledReason && (
-					<p className="text-muted-foreground text-xs">{disabledReason}</p>
-				)}
+				{note && <p className="text-muted-foreground text-xs">{note}</p>}
 			</div>
 
 			{action.kind === 'publish' && (
