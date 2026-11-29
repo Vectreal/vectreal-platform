@@ -363,7 +363,7 @@ describe('going to a camera the view is already at', () => {
 
 describe('showing a camera', () => {
 	const mountShowing = async (events: ViewerInteractionEvent[] = []) => {
-		let show: null | ((cameraId: string) => void) = null
+		let show: null | ((cameraId: string) => boolean) = null
 		await mount(events, {
 			// Filled by the camera layer, as the viewer's double-click does.
 			focusRequest: { current: null },
@@ -372,7 +372,13 @@ describe('showing a camera', () => {
 			}
 		})
 		events.length = 0
-		return (cameraId: string) => act(() => show?.(cameraId))
+		return (cameraId: string) => {
+			let framed: boolean | undefined
+			act(() => {
+				framed = show?.(cameraId)
+			})
+			return framed
+		}
 	}
 	const target = () => (three.state?.controls as { target: Vector3 }).target
 
@@ -382,7 +388,7 @@ describe('showing a camera', () => {
 		const offset = camera.position.clone().sub(target())
 		camera.fov = 60
 
-		show('side')
+		expect(show('side')).toBe(true)
 		step(clock + 2000)
 
 		expect(target().distanceTo(SIDE)).toBeLessThan(1e-6)
@@ -395,7 +401,7 @@ describe('showing a camera', () => {
 	})
 
 	it('shows nothing for a camera with no pose of its own, which would stand at your eye', async () => {
-		let show: null | ((cameraId: string) => void) = null
+		let show: null | ((cameraId: string) => boolean) = null
 		const { rerender } = await mount([], {
 			focusRequest: { current: null },
 			onCameraShowReady: (next) => {
@@ -410,7 +416,11 @@ describe('showing a camera', () => {
 		})
 		const before = target().clone()
 
-		act(() => show?.('aim'))
+		let framed: boolean | undefined
+		act(() => {
+			framed = show?.('aim')
+		})
+		expect(framed).toBe(false)
 		step(clock + 2000)
 
 		expect(target().equals(before)).toBe(true)
@@ -420,7 +430,7 @@ describe('showing a camera', () => {
 		const show = await mountShowing()
 		const before = target().clone()
 
-		show('gone')
+		expect(show('gone')).toBe(false)
 		step(clock + 2000)
 
 		expect(target().equals(before)).toBe(true)

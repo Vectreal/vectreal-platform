@@ -253,10 +253,10 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 	 */
 	function FakeViewer({
 		execute,
-		show = () => undefined
+		show = () => true
 	}: {
 		execute: (command: unknown) => void
-		show?: (cameraId: string) => void
+		show?: (cameraId: string) => boolean
 	}) {
 		const capture = usePublisherViewerCapture()
 		useEffect(() => {
@@ -288,7 +288,7 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		})
 		store.set(viewCameraIdAtom, onCamera)
 		const execute = vi.fn()
-		const show = vi.fn()
+		const show = vi.fn(() => true)
 		render(
 			<Provider store={store}>
 				<PublisherViewerCaptureProvider>
@@ -368,6 +368,14 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		expect(show).toHaveBeenCalledWith('side')
 		expect(store.get(viewMovedAtom)).toBe(true)
 		expect(store.get(viewCameraIdAtom)).toBe('front')
+	})
+
+	it('leaves your view on its camera when Show had nothing to frame', async () => {
+		const { store, show } = await renderMoved(false, 'front')
+		show.mockReturnValue(false)
+		fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+
+		expect(store.get(viewMovedAtom)).toBe(false)
 	})
 
 	it('puts your view on the camera it updates', async () => {

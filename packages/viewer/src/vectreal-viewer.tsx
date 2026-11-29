@@ -679,9 +679,10 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * editor's "Show": the camera's body becomes the orbit point, with the
 	 * flight a double-click focus makes, and the view keeps its distance,
 	 * direction and lens. It names no camera, so the camera in view is
-	 * unchanged.
+	 * unchanged. Returns whether it framed one: a camera that is not there,
+	 * or has no pose of its own, is not.
 	 */
-	onCameraShowReady?: (show: null | ((cameraId: string) => void)) => void
+	onCameraShowReady?: (show: null | ((cameraId: string) => boolean)) => void
 
 	/**
 	 * Callback invoked when the viewer emits runtime interaction events.

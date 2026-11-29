@@ -112,10 +112,6 @@ const hotspotCameraModeAtom = atom<HotspotCameraMode | null>(null)
 /**
  * Leaves the mode, putting back the camera it was entered from. A camera
  * deleted in the meantime gives way to the scene's default.
- *
- * Your view, if it went to a hotspot's camera meanwhile (Back to camera,
- * Update), goes back to that camera too: outside the mode, placing the marker
- * writes the camera the view would be standing on.
  */
 const exitHotspotCameraAtom = atom(null, (get, set) => {
 	const mode = get(hotspotCameraModeAtom)
@@ -130,11 +126,21 @@ const exitHotspotCameraAtom = atom(null, (get, set) => {
 		: (resolveDefaultSceneCameraId(cameras) ?? mode.returnToCameraId)
 	set(hotspotCameraModeAtom, null)
 	set(selectedCameraIdAtom, returnToCameraId)
-	const inView = cameras?.find(
+})
+
+/**
+ * Outside the Camera tool your view is never on a hotspot's camera: placing a
+ * marker writes its camera, and the viewer applies an edit to the camera in
+ * view at once, so standing on it jerked the view with every placement. Your
+ * view goes to the selected camera instead, which leaving the tool has put
+ * back to a scene camera.
+ */
+const leaveHotspotCameraViewAtom = atom(null, (get, set) => {
+	const inView = get(cameraAtom).cameras?.find(
 		(entry) => entry.cameraId === get(viewCameraIdAtom)
 	)
 	if (inView && isPairedHotspotCamera(inView)) {
-		set(viewCameraIdAtom, returnToCameraId)
+		set(viewCameraIdAtom, get(selectedCameraIdAtom))
 	}
 })
 
@@ -211,6 +217,7 @@ export {
 	heldHotspotCardIdAtom,
 	exitHotspotCameraAtom,
 	hotspotCameraModeAtom,
+	leaveHotspotCameraViewAtom,
 	resetHotspotEditingAtom,
 	selectCameraAtom,
 	animationAtom,

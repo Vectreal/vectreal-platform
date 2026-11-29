@@ -75,7 +75,7 @@ interface SceneCameraProps extends CameraProps {
 		restore: null | SceneCameraSnapshotRestore
 	) => void
 	/** See `onCameraShowReady` on the viewer. */
-	onCameraShowReady?: (show: null | ((cameraId: string) => void)) => void
+	onCameraShowReady?: (show: null | ((cameraId: string) => boolean)) => void
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
 	onCommandExecutorReady?: (executor: null | ViewerCommandExecutor) => void
 	/** A host's `set_transition`, which wins over `sceneTransition` while set. */
@@ -914,7 +914,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 	useEffect(() => {
 		if (!onCameraShowReady) return
 		onCameraShowReady((cameraId) => {
-			if (!cameras?.some((entry) => entry.cameraId === cameraId)) return
+			const focus = focusRequest?.current
+			if (!focus || !cameras?.some((entry) => entry.cameraId === cameraId)) {
+				return false
+			}
 			const { targetPosition, framing } = resolveCameraSelection(
 				cameras,
 				cameraId,
@@ -924,7 +927,9 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				openingPose.current
 			)
 			// Without a pose of its own the camera stands at your eye.
-			if (framing) focusRequest?.current?.(targetPosition.clone())
+			if (!framing) return false
+			focus(targetPosition.clone())
+			return true
 		})
 		return () => onCameraShowReady(null)
 	}, [

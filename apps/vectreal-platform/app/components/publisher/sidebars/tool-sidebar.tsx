@@ -8,7 +8,10 @@ import {
 	processAtom,
 	toolSidebarStateAtom
 } from '../../../lib/stores/publisher-config-store'
-import { exitHotspotCameraAtom } from '../../../lib/stores/scene-settings-store'
+import {
+	exitHotspotCameraAtom,
+	leaveHotspotCameraViewAtom
+} from '../../../lib/stores/scene-settings-store'
 import {
 	PUBLISHER_BELOW_TOOL_BAR,
 	PUBLISHER_LAYER
@@ -41,13 +44,20 @@ export const ToolSidebar = memo(({ isMobile = false }: ToolSidebarProps) => {
 	// active would move the view with every marker placed in the Hotspot tool.
 	const setCameraToolOpenRequest = useSetAtom(cameraToolOpenRequestAtom)
 	const exitHotspotCamera = useSetAtom(exitHotspotCameraAtom)
+	const leaveHotspotCameraView = useSetAtom(leaveHotspotCameraViewAtom)
 	const isCameraToolOpen =
 		useAtomValue(openComposeToolAtom) === 'camera-controls'
 	useEffect(() => {
 		if (isCameraToolOpen) return
 		setCameraToolOpenRequest(null)
 		exitHotspotCamera()
-	}, [exitHotspotCamera, isCameraToolOpen, setCameraToolOpenRequest])
+		leaveHotspotCameraView()
+	}, [
+		exitHotspotCamera,
+		isCameraToolOpen,
+		leaveHotspotCameraView,
+		setCameraToolOpenRequest
+	])
 
 	const handleOpenChange = useCallback(
 		(open: boolean) => {

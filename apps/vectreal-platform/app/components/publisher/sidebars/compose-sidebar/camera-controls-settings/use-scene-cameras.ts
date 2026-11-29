@@ -215,8 +215,7 @@ export function useSceneCameras() {
 	 * view's own lens: the view has left the camera it was on.
 	 */
 	const show = useCallback(() => {
-		showCamera(editorTargetCameraId)
-		setViewMoved(true)
+		if (showCamera(editorTargetCameraId)) setViewMoved(true)
 	}, [editorTargetCameraId, setViewMoved, showCamera])
 
 	/**
