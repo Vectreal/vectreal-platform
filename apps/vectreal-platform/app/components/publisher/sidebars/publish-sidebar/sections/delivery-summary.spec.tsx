@@ -57,6 +57,23 @@ describe('DeliverySummary', () => {
 		).toBeTruthy()
 	})
 
+	it('leads with the live size and gives the next publish beneath it', () => {
+		render(
+			<TooltipProvider>
+				<DeliverySummary
+					modelBytes={400_000}
+					liveBytes={1_753_644}
+					sizeReductionPercent={null}
+				/>
+			</TooltipProvider>
+		)
+
+		expect(screen.getByText(formatFileSize(1_753_644))).toBeTruthy()
+		expect(
+			screen.getByText(`Next publish: ${formatFileSize(400_000)}`)
+		).toBeTruthy()
+	})
+
 	it('compares the model with the original upload, not the download', () => {
 		renderSummary(false, 73_838)
 
