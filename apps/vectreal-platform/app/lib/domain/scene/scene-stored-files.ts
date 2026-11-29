@@ -1,4 +1,7 @@
+import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
+
 import { selectEmbedServableAssets, sideAssetIds } from './embed-asset-policy'
+import { isThumbnailSizeFileName } from './scene-thumbnail-sizes'
 
 import type {
 	SceneAssetSummary,
@@ -8,6 +11,9 @@ import type { HotspotDefinition, ScenePresentationSettings } from '@vctrl/core'
 
 /** The note on a draft buffer: it is stored as edited, not as it ships. */
 export const UNCOMPRESSED_BUFFER_NOTE = 'uncompressed, compressed on publish'
+
+/** The note on a thumbnail whose prepared sizes its row counts. */
+export const THUMBNAIL_SIZES_NOTE = 'with its 640 and 1280 px sizes'
 
 interface StoredFile {
 	id: string
@@ -29,7 +35,10 @@ interface StoredFile {
  * - **Studio finish**: the baked model the editor shows, never served.
  *
  * A file is listed once, under the first group that claims it, so the groups
- * sum to `storedBytes` exactly.
+ * sum to `storedBytes` exactly. The thumbnail's prepared sizes are not files
+ * anyone looks for: they are counted in the thumbnail's row, not listed.
+ * `foldedLiveBytes` is what that adds to Live, which a visitor never loads
+ * on top of the image they are shown.
  */
 export function groupSceneFiles({
 	published,
@@ -46,8 +55,27 @@ export function groupSceneFiles({
 	finish: StoredFile | null
 	/** Whether publishing compresses geometry, so a draft buffer gets the note. */
 	compressesGeometryOnPublish: boolean
-}): { groups: SceneFileGroup[]; storedBytes: number } {
-	const listed = new Set<string>()
+}): { groups: SceneFileGroup[]; storedBytes: number; foldedLiveBytes: number } {
+	const thumbnail = modelAssets.find(
+		(asset) => asset.name === SCENE_THUMBNAIL_FILENAME
+	)
+	const sizes = thumbnail
+		? modelAssets.filter((asset) => isThumbnailSizeFileName(asset.name))
+		: []
+	const sizeBytes = sizes.reduce(
+		(total, size) => total + (size.fileSize ?? 0),
+		0
+	)
+	const listed = new Set<string>(sizes.map((size) => size.id))
+	const summarize = (file: StoredFile): SceneAssetSummary =>
+		file === thumbnail && sizes.length > 0
+			? {
+					...summarizeFile(file),
+					fileSize: (file.fileSize ?? 0) + sizeBytes,
+					note: THUMBNAIL_SIZES_NOTE
+				}
+			: summarizeFile(file)
+
 	const take = (files: readonly (StoredFile | null)[]) =>
 		files.filter((file): file is StoredFile => {
 			if (!file || listed.has(file.id)) return false
@@ -78,11 +106,12 @@ export function groupSceneFiles({
 
 	return {
 		groups,
-		storedBytes: groups.reduce((total, group) => total + group.bytes, 0)
+		storedBytes: groups.reduce((total, group) => total + group.bytes, 0),
+		foldedLiveBytes: thumbnail && live.includes(thumbnail) ? sizeBytes : 0
 	}
 }
 
-function summarize(file: StoredFile): SceneAssetSummary {
+function summarizeFile(file: StoredFile): SceneAssetSummary {
 	return {
 		id: file.id,
 		name: file.name,
@@ -143,7 +172,7 @@ export function buildSceneFiles({
 					})
 				)
 			: new Set<string>()
-	const { groups, storedBytes } = groupSceneFiles({
+	const { groups, storedBytes, foldedLiveBytes } = groupSceneFiles({
 		published,
 		modelAssets,
 		servedIds,
@@ -155,6 +184,8 @@ export function buildSceneFiles({
 	return {
 		groups,
 		storedBytes,
-		sideAssetBytes: live ? live.bytes - (published?.fileSize ?? 0) : 0
+		sideAssetBytes: live
+			? live.bytes - (published?.fileSize ?? 0) - foldedLiveBytes
+			: 0
 	}
 }

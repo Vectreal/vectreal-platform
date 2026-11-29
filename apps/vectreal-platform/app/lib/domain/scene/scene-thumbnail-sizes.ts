@@ -24,13 +24,14 @@ export const THUMBNAIL_PLACEHOLDER_WIDTH = 32
 export const thumbnailSizeFileName = (width: ThumbnailSizeWidth) =>
 	`scene-thumbnail-${width}.webp`
 
-const SIZE_FILE_NAMES = new Set<string>(
-	THUMBNAIL_SIZE_WIDTHS.map(thumbnailSizeFileName)
+/** Every name a size is stored under. */
+export const THUMBNAIL_SIZE_FILE_NAMES = THUMBNAIL_SIZE_WIDTHS.map(
+	thumbnailSizeFileName
 )
 
 /** Whether a scene asset is one of the thumbnail's prepared sizes. */
 export const isThumbnailSizeFileName = (name: string) =>
-	SIZE_FILE_NAMES.has(name)
+	THUMBNAIL_SIZE_FILE_NAMES.includes(name)
 
 /** The upload form field that carries a size. */
 export const thumbnailSizeField = (width: ThumbnailSizeWidth) =>

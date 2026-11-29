@@ -230,6 +230,22 @@ describe('thumbnail sizes', () => {
 		expect(await existing(second.sizeAssetIds ?? [])).toHaveLength(2)
 	})
 
+	it('counts the sizes in the bytes on the usage page, not as files', async () => {
+		const uploaded = await uploadWithSizes(90)
+		await save(uploaded.assetId, [
+			uploaded.assetId,
+			...(uploaded.sizeAssetIds ?? [])
+		])
+		const { loadHeaviestScenes } =
+			await import('../../app/lib/domain/billing/billing-dashboard-loader.server')
+
+		const scene = (await loadHeaviestScenes(organizationId, 50)).find(
+			(row) => row.id === sceneId
+		)
+
+		expect(scene).toMatchObject({ assetCount: 1, storageBytes: 3 * 64 })
+	})
+
 	it('keeps the thumbnail when its sizes would pass the storage limit', async () => {
 		const [usage] = await db
 			.select({

@@ -30,6 +30,7 @@ import {
 	SCENE_ASSET_ROLE,
 	STUDIO_FINISH_FILENAME
 } from '../scene/scene-asset-roles'
+import { THUMBNAIL_SIZE_FILE_NAMES } from '../scene/scene-thumbnail-sizes'
 import { planChangeAppliesImmediately } from './billing-situation'
 import { getOrgSubscription, getQuotaLimit } from './entitlement-service.server'
 import {
@@ -418,7 +419,11 @@ export async function loadHeaviestScenes(
 			projectName: projects.name,
 			updatedAt: scenes.updatedAt,
 			bytes: sum(assets.fileSize),
-			assetCount: count(assets.id)
+			// A thumbnail's prepared sizes are counted in its bytes, not as files
+			// of their own, as the scene page lists them (`groupSceneFiles`).
+			assetCount: count(
+				sql`case when ${notInArray(assets.name, THUMBNAIL_SIZE_FILE_NAMES)} then 1 end`
+			)
 		})
 		.from(sceneAssets)
 		.innerJoin(sceneSettings, eq(sceneSettings.id, sceneAssets.sceneSettingsId))
