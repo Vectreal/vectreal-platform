@@ -128,7 +128,7 @@ describe('a published scene', () => {
 		  Date and size in one line. The size is what a visitor pays to load it,
 		  which is the number this product exists to keep small.
 		*/
-		expect(container.textContent).toContain('2.1 MB')
+		expect(container.textContent).toContain('2.2 MB')
 		expect(container.textContent).toMatch(/Published\s/)
 	})
 
@@ -139,7 +139,7 @@ describe('a published scene', () => {
 		})
 
 		// 2,202,009 + 73,838 bytes.
-		expect(container.textContent).toContain('2.2 MB')
+		expect(container.textContent).toContain('2.3 MB')
 	})
 
 	it('counts the files an embed fetches beside the model', () => {
@@ -148,9 +148,9 @@ describe('a published scene', () => {
 			sideAssetBytes: 150_000
 		})
 
-		// 2,202,009 + 150,000 bytes: 2.24 MiB.
-		expect(container.textContent).toContain('2.2 MB')
-		expect(container.textContent).not.toContain('2.1 MB')
+		// 2,202,009 + 150,000 bytes.
+		expect(container.textContent).toContain('2.4 MB')
+		expect(container.textContent).not.toContain('2.2 MB')
 	})
 
 	it('opens onto the snippet rather than prompting a publish', () => {

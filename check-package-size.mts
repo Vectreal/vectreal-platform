@@ -39,8 +39,10 @@ const BUDGETS: Record<string, Budget> = {
 	hooks: { codeKB: 12.5, filesKB: 90 },
 	// 56.0, 397.5; 60.0, 412.8 on 28 Nov with the poster entry
 	// (`@vctrl/viewer/poster`, 1.4 KB gz, which a host loads instead of the
-	// viewer, not beside it)
-	viewer: { codeKB: 63, filesKB: 435 },
+	// viewer, not beside it); 63.1, 424.7 on 29 Nov with the editor's camera
+	// limits drawing, a 2.6 KB gz chunk only a host passing
+	// `cameraLimitsFocus` loads, so code 63 -> 65
+	viewer: { codeKB: 65, filesKB: 435 },
 	// 4.7, 38.0
 	embed: { codeKB: 5, filesKB: 40 },
 	// 4.4, 70.9

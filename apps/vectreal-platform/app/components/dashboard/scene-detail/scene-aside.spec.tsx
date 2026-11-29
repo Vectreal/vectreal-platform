@@ -139,7 +139,7 @@ function details(
 			: [])
 
 	return {
-		storedBytes: 4_194_304,
+		storedBytes: 4_000_000,
 		assetCount: assets.length,
 		textureCount: 3,
 		meshesCount: 12,
@@ -269,7 +269,7 @@ describe('scene metrics', () => {
 		renderAside(
 			details({
 				assets: [asset(1), asset(2), asset(3)],
-				storedBytes: 4_194_304,
+				storedBytes: 4_000_000,
 				textureCount: 7,
 				meshesCount: 12,
 				verticesCount: 48_000
@@ -461,7 +461,7 @@ describe('the scene details door', () => {
 	const withAssets = () =>
 		details({
 			assets: Array.from({ length: 7 }, (_, index) => asset(index)),
-			storedBytes: 632_832
+			storedBytes: 618_000
 		})
 
 	it('says what is behind it', () => {
@@ -473,7 +473,7 @@ describe('the scene details door', () => {
 	})
 
 	it('speaks of one asset in the singular', () => {
-		renderAside(details({ assets: [asset(0)], storedBytes: 632_832 }))
+		renderAside(details({ assets: [asset(0)], storedBytes: 618_000 }))
 
 		expect(
 			screen.getByRole('button', { name: /scene details/i }).textContent
@@ -481,7 +481,7 @@ describe('the scene details door', () => {
 	})
 
 	it('says so when the scene has none', () => {
-		renderAside(details({ storedBytes: 632_832 }))
+		renderAside(details({ storedBytes: 618_000 }))
 
 		expect(
 			screen.getByRole('button', { name: /scene details/i }).textContent

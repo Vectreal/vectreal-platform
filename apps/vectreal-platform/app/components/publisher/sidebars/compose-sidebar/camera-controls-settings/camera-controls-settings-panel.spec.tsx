@@ -10,7 +10,9 @@ import { useEffect } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+	cameraLimitsFocusAtom,
 	cameraToolOpenRequestAtom,
+	enterPreviewModeAtom,
 	openCameraInCameraToolAtom,
 	viewLensAtom,
 	viewMovedAtom
@@ -41,6 +43,10 @@ globalThis.ResizeObserver ??= class {
 	unobserve() {}
 	disconnect() {}
 }
+
+// The slider captures the pointer it is dragged with; jsdom has no capture.
+Element.prototype.setPointerCapture ??= () => {}
+Element.prototype.releasePointerCapture ??= () => {}
 
 const renderPanel = (store: ReturnType<typeof createStore>) =>
 	render(
@@ -613,5 +619,117 @@ describe('CameraControlsSettingsPanel limits', () => {
 		const top = store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'top')
 		expect(top?.constraints?.pan).toBe(false)
 		expect(top?.constraints?.tilt).toEqual({ lowest: 0, highest: 60 })
+	})
+
+	it('tells the viewport which control is in use, and leaves nothing behind', async () => {
+		const store = sceneWithLimits()
+		const view = renderPanel(store)
+		await openLimits(/^Front/)
+		const pan = screen.getByRole('switch', { name: /^Pan/ })
+
+		fireEvent.pointerEnter(pan.closest('[data-limits-control]') as Element)
+		expect(store.get(cameraLimitsFocusAtom)).toEqual({ control: 'pan' })
+		fireEvent.pointerLeave(pan.closest('[data-limits-control]') as Element)
+		expect(store.get(cameraLimitsFocusAtom)).toBeNull()
+
+		fireEvent.focus(pan)
+		expect(store.get(cameraLimitsFocusAtom)).toEqual({ control: 'pan' })
+		view.unmount()
+		expect(store.get(cameraLimitsFocusAtom)).toBeNull()
+	})
+
+	it('keeps drawing while the keyboard is in the controls, after the pointer leaves', async () => {
+		const store = sceneWithLimits()
+		renderPanel(store)
+		await openLimits(/^Front/)
+		const lowest = screen.getByRole('slider', { name: /Lowest angle/ })
+		const area = lowest.closest('[data-limits-control]') as Element
+
+		act(() => lowest.focus())
+		fireEvent.pointerEnter(area)
+		fireEvent.pointerLeave(area)
+		expect(store.get(cameraLimitsFocusAtom)).toEqual({ control: 'angle' })
+	})
+
+	it('puts the ghost camera at the limit a slider is moved to, until it is let go', async () => {
+		const store = sceneWithLimits()
+		renderPanel(store)
+		await openLimits(/^Front/)
+		const lowest = screen.getByRole('slider', { name: /Lowest angle/ })
+		const area = lowest.closest('[data-limits-control]') as Element
+
+		fireEvent.pointerEnter(area)
+		fireEvent.pointerDown(lowest)
+		expect(store.get(cameraLimitsFocusAtom)).toEqual({
+			control: 'angle',
+			limit: 'lowest'
+		})
+		// Dragged out of the controls: the limit holds.
+		fireEvent.pointerLeave(area)
+		expect(store.get(cameraLimitsFocusAtom)?.limit).toBe('lowest')
+		// Let go away from them: the ghost goes, and the angles stay drawn
+		// while the slider keeps the keyboard.
+		fireEvent.pointerUp(window)
+		expect(store.get(cameraLimitsFocusAtom)).toEqual({ control: 'angle' })
+		// Leaving it as well: nothing is drawn.
+		fireEvent.blur(lowest)
+		expect(store.get(cameraLimitsFocusAtom)).toBeNull()
+
+		const highest = screen.getByRole('slider', { name: /Highest angle/ })
+		fireEvent.keyDown(highest, { key: 'Tab' })
+		expect(store.get(cameraLimitsFocusAtom)?.limit).toBeUndefined()
+		fireEvent.keyDown(highest, { key: 'ArrowUp' })
+		expect(store.get(cameraLimitsFocusAtom)).toEqual({
+			control: 'angle',
+			limit: 'highest'
+		})
+		// Leaving the slider by keyboard takes the ghost away.
+		fireEvent.blur(highest)
+		expect(store.get(cameraLimitsFocusAtom)).toBeNull()
+	})
+
+	it('lets go of a slider whose press is cancelled', async () => {
+		const store = sceneWithLimits()
+		renderPanel(store)
+		await openLimits(/^Front/)
+
+		fireEvent.pointerDown(screen.getByRole('slider', { name: /Lowest angle/ }))
+		fireEvent.pointerCancel(window)
+		expect(store.get(cameraLimitsFocusAtom)?.limit).toBeUndefined()
+	})
+
+	it('keeps the limit a press on the next slider sets through the last one’s blur', async () => {
+		const store = sceneWithLimits()
+		renderPanel(store)
+		await openLimits(/^Front/)
+		const lowest = screen.getByRole('slider', { name: /Lowest angle/ })
+		const highest = screen.getByRole('slider', { name: /Highest angle/ })
+
+		fireEvent.keyDown(lowest, { key: 'ArrowUp' })
+		fireEvent.pointerDown(highest)
+		fireEvent.blur(lowest)
+		expect(store.get(cameraLimitsFocusAtom)?.limit).toBe('highest')
+	})
+
+	it('shows no ghost for limits it cannot change', async () => {
+		const store = sceneWithLimits()
+		renderPanel(store)
+		await openLimits(/^Front/)
+		// Preview locks the camera settings.
+		act(() => store.set(enterPreviewModeAtom))
+
+		fireEvent.pointerDown(screen.getByRole('slider', { name: /Lowest angle/ }))
+		expect(store.get(cameraLimitsFocusAtom)?.limit).toBeUndefined()
+	})
+
+	it('draws nothing for the last camera once another is selected', async () => {
+		const store = sceneWithLimits()
+		renderPanel(store)
+		await openLimits(/^Front/)
+		fireEvent.focus(screen.getByRole('switch', { name: /^Pan/ }))
+		expect(store.get(cameraLimitsFocusAtom)).not.toBeNull()
+
+		act(() => store.set(selectedCameraIdAtom, 'top'))
+		expect(store.get(cameraLimitsFocusAtom)).toBeNull()
 	})
 })

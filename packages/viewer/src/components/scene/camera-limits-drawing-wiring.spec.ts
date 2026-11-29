@@ -1,0 +1,67 @@
+/**
+ * The limits drawing is mounted from the host's focus, sees the cameras the
+ * camera layer flies to, and stays out of the picture.
+ *
+ * A source guard, because the drawing needs a WebGL context this package's
+ * runner does not have; `camera-limits-geometry.spec.ts` covers what it draws.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { describe, expect, it } from 'vitest'
+
+const read = (path: string) =>
+	readFileSync(join(import.meta.dirname, path), 'utf8')
+
+const viewer = read('../../vectreal-viewer.tsx')
+const drawing = read('camera-limits-drawing.tsx')
+
+describe('the camera limits drawing', () => {
+	it('is drawn only while the host sets a limit, for the aimed cameras', () => {
+		expect(viewer).toMatch(
+			/\{cameraLimitsFocus && \(\s*<Suspense fallback=\{null\}>\s*<CameraLimitsDrawing\s+focus=\{cameraLimitsFocus\}\s+cameras=\{aimedCameras\}\s+visitorLimits=\{visitorLimits\}/
+		)
+	})
+
+	it('loads apart from the viewer, so a page that never sets a limit never fetches it', () => {
+		expect(viewer).toMatch(
+			/const CameraLimitsDrawing = lazy\(\(\) =>\s*import\('\.\/components\/scene\/camera-limits-drawing'\)/
+		)
+		expect(viewer).not.toMatch(/^import .*camera-limits-drawing'/m)
+		// Captures name the layer without importing the drawing's geometry.
+		expect(read('screenshot-pose.ts')).toContain("from './camera-limits-layer'")
+		expect(read('scene-model.tsx')).toContain("from './camera-limits-layer'")
+	})
+
+	it('draws what a visitor gets, not the host’s editing controls', () => {
+		expect(viewer).toMatch(
+			/const visitorControls = captureControlsOptions \?\? controlsOptions/
+		)
+	})
+
+	it('uses each camera’s own limits even in a host’s editing view', () => {
+		// Not `constraintsFor`, which drops a camera's own limits while the
+		// camera is free: the drawing is how the editor sees them.
+		expect(drawing).toMatch(
+			/resolveCameraConstraints\(entry\.constraints, visitorLimits\)/
+		)
+	})
+
+	it('sits on its own layer, which the editor’s camera sees', () => {
+		expect(drawing).toMatch(/object\.layers\.set\(CAMERA_LIMITS_LAYER\)/)
+		expect(drawing).toMatch(/camera\.layers\.enable\(CAMERA_LIMITS_LAYER\)/)
+	})
+
+	it('registers what it draws with the clip planes', () => {
+		expect(drawing).toMatch(/useClipExtents\(clipExtents, extents\)/)
+	})
+})
+
+describe('a capture with no pose to resolve', () => {
+	it('renders the live camera without the drawing', () => {
+		const model = read('scene-model.tsx')
+		expect(model).toMatch(
+			/activeCamera\.layers\.disable\(CAMERA_LIMITS_LAYER\)\s*try \{\s*gl\.render\(scene, activeCamera\)\s*\} finally \{\s*if \(drawn\) activeCamera\.layers\.enable\(CAMERA_LIMITS_LAYER\)/
+		)
+	})
+})

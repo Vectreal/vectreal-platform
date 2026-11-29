@@ -9,4 +9,4 @@ export const UUID_REGEX =
  * The largest single file storage accepts: the `assets` bucket's
  * `fileSizeLimit`, and `file_size_limit` in `supabase/config.toml`.
  */
-export const MAX_STORED_FILE_BYTES = 100 * 1024 * 1024
+export const MAX_STORED_FILE_BYTES = 100_000_000
