@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import path from 'path'
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ViewerPoster } from './viewer-poster'
@@ -132,17 +133,60 @@ describe('the viewer poster', () => {
 		expect(screen.getByRole('button').textContent).toBe('Ansehen')
 	})
 
-	const PLACEHOLDER = 'data:image/webp;base64,UklGRhQAAABXRUJQ'
+	it('shows the image while it loads, so a server-rendered poster paints, and drops one that fails', () => {
+		const { container } = render(
+			<ViewerPoster thumbnail="/thumb.webp" onActivate={vi.fn()} />
+		)
+		const image = container.querySelector('img')
+		expect(image?.getAttribute('class')).not.toContain('vv:invisible')
+		expect(image?.getAttribute('alt')).toBe('')
+
+		fireEvent.error(image!)
+		expect(container.querySelector('img')).toBeNull()
+	})
+
 	const SIZES = {
 		versions: [
 			{ src: '/thumb-640.webp', width: 640 },
 			{ src: '/thumb-1280.webp', width: 1280 }
 		],
 		width: 2560,
-		placeholder: PLACEHOLDER
+		placeholder: 'data:image/webp;base64,UklGRhQAAABXRUJQ'
 	}
 
-	it('draws its blurred placeholder from the first paint, then the size the frame needs', () => {
+	it('paints from the HTML: the size the frame needs, over its blurred placeholder', () => {
+		const html = renderToString(
+			<ViewerPoster
+				thumbnail="/thumb.webp"
+				thumbnailSizes={SIZES}
+				onActivate={vi.fn()}
+			/>
+		)
+		const page = new DOMParser().parseFromString(html, 'text/html')
+		const image = page.querySelector('img')!
+		expect(image.getAttribute('srcset')).toBe(
+			'/thumb-640.webp 640w, /thumb-1280.webp 1280w, /thumb.webp 2560w'
+		)
+		expect(image.getAttribute('sizes')).toBe('100vw')
+		// Drawn as it arrives: nothing hides it before the page takes over.
+		expect(image.getAttribute('style')).toBeNull()
+		const blur = image.previousElementSibling as HTMLElement
+		expect(blur.style.background).toContain(SIZES.placeholder)
+		expect(blur.style.filter).toContain('blur')
+		expect(blur.style.opacity).toBe('1')
+	})
+
+	it('fades in an image that had drawn nothing when the page took over', () => {
+		const { container } = render(
+			<ViewerPoster thumbnail="/thumb.webp" onActivate={vi.fn()} />
+		)
+		const image = container.querySelector('img')!
+		expect(image.style.opacity).toBe('0')
+		fireEvent.load(image)
+		expect(image.style.opacity).toBe('1')
+	})
+
+	it('lets the placeholder go once the image has loaded', () => {
 		const { container } = render(
 			<ViewerPoster
 				thumbnail="/thumb.webp"
@@ -150,31 +194,10 @@ describe('the viewer poster', () => {
 				onActivate={vi.fn()}
 			/>
 		)
-		const [placeholder, image] = Array.from(container.querySelectorAll('img'))
-		// Drawn before it reports loading, as it is in the server's HTML.
-		expect(placeholder.getAttribute('src')).toBe(PLACEHOLDER)
-		expect(placeholder.style.opacity).toBe('1')
-		// Straight from the blur to the picked size: no 640 on the way.
-		expect(container.querySelectorAll('img')).toHaveLength(2)
-		expect(image.getAttribute('srcset')).toBe(
-			'/thumb-640.webp 640w, /thumb-1280.webp 1280w, /thumb.webp 2560w'
-		)
-		expect(image.getAttribute('sizes')).toBe('100vw')
-		expect(image.getAttribute('alt')).toBe('')
-		expect(image.style.opacity).toBe('0')
-
-		fireEvent.load(image)
-		expect(image.style.opacity).toBe('1')
-	})
-
-	it('never draws an image that fails to load', () => {
-		const { container } = render(
-			<ViewerPoster thumbnail="/thumb.webp" onActivate={vi.fn()} />
-		)
 		const image = container.querySelector('img')!
-		fireEvent.error(image)
-		expect(image.style.opacity).toBe('0')
-		expect(image.getAttribute('aria-hidden')).toBe('true')
+		const blur = image.previousElementSibling as HTMLElement
+		fireEvent.load(image)
+		expect(blur.style.opacity).toBe('0')
 	})
 
 	/** An image that settled before React listened: complete, with no width. */
@@ -190,14 +213,12 @@ describe('the viewer poster', () => {
 		)
 	}
 
-	it('never draws an image that failed before it hydrated', async () => {
+	it('drops an image that failed before it hydrated', async () => {
 		stubSettledWithoutWidth(false)
 		const { container } = render(
 			<ViewerPoster thumbnail="/thumb.webp" onActivate={vi.fn()} />
 		)
-		const image = container.querySelector('img')!
-		await waitFor(() => expect(image.getAttribute('aria-hidden')).toBe('true'))
-		expect(image.style.opacity).toBe('0')
+		await waitFor(() => expect(container.querySelector('img')).toBeNull())
 	})
 
 	it('keeps an image with no size of its own, such as an SVG', async () => {
@@ -209,7 +230,7 @@ describe('the viewer poster', () => {
 			await Promise.resolve()
 		})
 		expect(HTMLImageElement.prototype.decode).toHaveBeenCalled()
-		expect(container.querySelector('img')?.style.opacity).toBe('1')
+		expect(container.querySelector('img')).not.toBeNull()
 	})
 
 	it('draws on the background it is given when there is no image', () => {
@@ -240,8 +261,8 @@ describe('the poster entry', () => {
 		'@vctrl/core/viewer-locale': '../../../core/src/viewer-locale/index.ts',
 		'@shared/components/ui/load-progress':
 			'../../../../shared/components/src/ui/load-progress.ts',
-		'@shared/components/ui/progressive-image':
-			'../../../../shared/components/src/ui/progressive-image.tsx',
+		'@shared/components/ui/image-loading':
+			'../../../../shared/components/src/ui/image-loading.ts',
 		'@shared/utils': '../../../../shared/utils/src/index.ts'
 	}
 	const here = import.meta.dirname

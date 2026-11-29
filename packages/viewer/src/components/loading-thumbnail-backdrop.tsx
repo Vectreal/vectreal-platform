@@ -1,4 +1,8 @@
-import { ProgressiveImage } from '@shared/components/ui/progressive-image'
+import {
+	imageSrcSet,
+	placeholderBackground,
+	useSettledImage
+} from '@shared/components/ui/image-loading'
 import { useEffect, useRef, useState } from 'react'
 
 import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
@@ -29,14 +33,21 @@ const LoadingThumbnailBackdrop = ({
 	const messages = useViewerMessages()
 	const [isEntered, setIsEntered] = useState(false)
 	const bandsRef = useRef<HTMLCanvasElement>(null)
-	// The loaded image on screen, which the bands are painted from.
-	const [image, setImage] = useState<HTMLImageElement | null>(null)
+	const imageRef = useRef<HTMLImageElement>(null)
 	const isContained = thumbnail.objectFit === 'contain'
 	// The fill mirrors how the viewer lays the image out. A host's `className`
 	// can restyle the image in ways the fill cannot follow (its box, transform,
 	// filter or position), so a styled image keeps plain contain.
 	const fillsBands = isContained && !thumbnail.className
-	useThumbnailEdgeBands(bandsRef, fillsBands, image, thumbnail.placeholder)
+	useThumbnailEdgeBands(
+		bandsRef,
+		imageRef,
+		fillsBands,
+		thumbnail.src,
+		thumbnail.placeholder
+	)
+
+	const { status, onLoad, onError } = useSettledImage(imageRef, thumbnail.src)
 
 	useEffect(() => {
 		const frameId = requestAnimationFrame(() => {
@@ -55,9 +66,13 @@ const LoadingThumbnailBackdrop = ({
 		resolveBlurClass(thumbnail.blur),
 		isLoaded ? 'vv:scale-100' : isEntered ? 'vv:scale-105' : 'vv:scale-110'
 	)
-	// The image's box is positioned, so it paints above the canvas behind it.
 	const imageClassName = withHostClasses(
-		cn('vv:h-full vv:w-full', motionClassName),
+		cn(
+			// Positioned, so it paints above the canvas that sits behind it.
+			'vv:relative vv:h-full vv:w-full',
+			isContained ? 'vv:object-contain' : 'vv:object-cover',
+			motionClassName
+		),
 		thumbnail.className
 	)
 
@@ -88,20 +103,41 @@ const LoadingThumbnailBackdrop = ({
 					)}
 				/>
 			)}
-			<ProgressiveImage
-				src={thumbnail.src}
-				alt={thumbnail.alt || messages.loadingThumbnailAlt}
-				versions={thumbnail.versions}
-				width={thumbnail.width}
-				placeholder={thumbnail.placeholder}
-				// The placeholder already covers the wait.
-				smallestFirst={!thumbnail.placeholder}
-				sizes="100vw"
-				fit={isContained ? 'contain' : 'cover'}
-				className={imageClassName}
-				onLoad={setImage}
-				onError={() => setImage(null)}
-			/>
+			{thumbnail.placeholder && (
+				<div
+					aria-hidden
+					className={cn('vv:absolute vv:inset-0', motionClassName)}
+					style={{
+						...placeholderBackground(
+							thumbnail.placeholder,
+							isContained ? 'contain' : 'cover',
+							status === 'loaded'
+						),
+						// The entry zoom's, so it stays under the image.
+						transform: undefined
+					}}
+				/>
+			)}
+			{status !== 'failed' && (
+				<img
+					ref={imageRef}
+					src={thumbnail.src}
+					srcSet={imageSrcSet(
+						thumbnail.src,
+						thumbnail.versions,
+						thumbnail.width
+					)}
+					// The viewer fills its frame, which an embed's viewport is.
+					sizes="100vw"
+					alt={thumbnail.alt || messages.loadingThumbnailAlt}
+					// Hidden until it has loaded: Safari draws the alt text of an
+					// image still on its way. A class, not a style, so the host's
+					// classes still style the image as they always have.
+					className={cn(imageClassName, status === 'loading' && 'vv:invisible')}
+					onLoad={onLoad}
+					onError={onError}
+				/>
+			)}
 			{thumbnail.scrim !== false && (
 				<>
 					<div className="vv:bg-background/35 vv:absolute vv:inset-0" />

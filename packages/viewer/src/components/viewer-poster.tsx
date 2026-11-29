@@ -1,5 +1,9 @@
-import { ProgressiveImage } from '@shared/components/ui/progressive-image'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+	imageSrcSet,
+	placeholderBackground,
+	useSettledImage
+} from '@shared/components/ui/image-loading'
+import { useEffect, useRef, type ReactNode } from 'react'
 
 import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
 import {
@@ -75,9 +79,8 @@ const classes = {
  *
  * The image is laid out as the viewer lays out its loading thumbnail
  * (contained, its bands filled with its own edges), so the loader that
- * replaces the poster lines up with it. Given `thumbnailSizes`, it shows the
- * blurred placeholder from the server's HTML and fades to the copy the frame
- * needs; the full image shows once the page has hydrated.
+ * replaces the poster lines up with it. Given `thumbnailSizes`, the browser
+ * picks the copy the frame needs, over the blurred placeholder.
  */
 export const ViewerPoster = ({
 	thumbnail,
@@ -95,10 +98,16 @@ export const ViewerPoster = ({
 	const messages = useResolvedViewerMessages(locale, messageOverrides)
 	const colorScheme = useViewerColorScheme(theme)
 	const bandsRef = useRef<HTMLCanvasElement>(null)
-	// The loaded image on screen, which the bands are painted from.
-	const [image, setImage] = useState<HTMLImageElement | null>(null)
-	const placeholder = thumbnail ? thumbnailSizes?.placeholder : undefined
-	useThumbnailEdgeBands(bandsRef, Boolean(thumbnail), image, placeholder)
+	const imageRef = useRef<HTMLImageElement>(null)
+	const placeholder = thumbnailSizes?.placeholder
+	useThumbnailEdgeBands(
+		bandsRef,
+		imageRef,
+		Boolean(thumbnail),
+		thumbnail ?? '',
+		placeholder
+	)
+	const image = useSettledImage(imageRef, thumbnail)
 	const failed = state === 'failed'
 	const rootRef = useRef<HTMLDivElement>(null)
 	const buttonRef = useRef<HTMLButtonElement>(null)
@@ -141,24 +150,44 @@ export const ViewerPoster = ({
 				)}
 				style={background ? { background } : undefined}
 			>
-				{thumbnail && (
+				{thumbnail && image.status !== 'failed' && (
 					<>
 						<canvas ref={bandsRef} aria-hidden className={classes.layer} />
-						<ProgressiveImage
+						{placeholder && (
+							// In the HTML, so the blur is the frame's first paint.
+							<div
+								aria-hidden
+								className={classes.layer}
+								style={placeholderBackground(
+									placeholder,
+									'contain',
+									image.status === 'loaded'
+								)}
+							/>
+						)}
+						<img
+							ref={imageRef}
 							src={thumbnail}
-							// Decorative: the button and the host's frame title name the scene.
-							alt=""
-							versions={thumbnailSizes?.versions}
-							width={thumbnailSizes?.width}
-							placeholder={placeholder}
-							// The placeholder already covers the wait.
-							smallestFirst={!placeholder}
+							srcSet={imageSrcSet(
+								thumbnail,
+								thumbnailSizes?.versions,
+								thumbnailSizes?.width
+							)}
+							// The poster fills its frame, which an embed's viewport is.
 							sizes="100vw"
-							fit="contain"
-							// Positioned, so it paints above the canvas behind it.
-							className="vv:h-full vv:w-full"
-							onLoad={setImage}
-							onError={() => setImage(null)}
+							/*
+							  Decorative: the button and the host's frame title name the
+							  scene. Drawn while it loads, so a server-rendered poster
+							  paints from the HTML, and faded in only when it had drawn
+							  nothing yet when the page took over; with no alt text there
+							  is nothing for a browser to draw in its place, and one that
+							  fails is removed.
+							*/
+							alt=""
+							className={cn(classes.layer, 'vv:object-contain')}
+							style={image.fade}
+							onLoad={image.onLoad}
+							onError={image.onError}
 						/>
 					</>
 				)}

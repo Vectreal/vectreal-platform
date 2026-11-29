@@ -155,20 +155,6 @@ describe('ProgressiveImage', () => {
 		fireEvent.load(full)
 
 		expect(onLoad).toHaveBeenCalledTimes(1)
-		// With the element that shows it.
-		expect(onLoad).toHaveBeenCalledWith(full)
-	})
-
-	it('stops drawing a placeholder that fails to load', () => {
-		const { container } = render(
-			<ProgressiveImage
-				src="/full.webp"
-				placeholder={PLACEHOLDER}
-				alt="A chair"
-			/>
-		)
-		fireEvent.error(image(container, PLACEHOLDER))
-		expect(image(container, PLACEHOLDER).style.opacity).toBe('0')
 	})
 
 	it('keeps the placeholder and the smallest version apart when they share a source', () => {
@@ -287,8 +273,10 @@ describe('ProgressiveImage', () => {
 		const layers = [PLACEHOLDER, '/640.webp', '/full.webp'] as const
 
 		expect(image(container, PLACEHOLDER).style.filter).toContain('blur')
-		// The placeholder is drawn from the server's HTML; nothing else is drawn
-		// before it has loaded.
+		// Nothing is drawn before it has loaded, the placeholder included.
+		expect(opacities(container, ...layers)).toEqual(['0', '0', '0'])
+
+		fireEvent.load(image(container, PLACEHOLDER))
 		expect(opacities(container, ...layers)).toEqual(['1', '0', '0'])
 
 		fireEvent.load(image(container, '/640.webp'))

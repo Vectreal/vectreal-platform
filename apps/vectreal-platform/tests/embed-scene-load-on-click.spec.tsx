@@ -171,8 +171,10 @@ describe('a scene that loads on click', () => {
 				initialManifest={withSizes(onClick())}
 			/>
 		)
-		const [placeholder, image] = Array.from(container.querySelectorAll('img'))
-		expect(placeholder.getAttribute('src')).toBe(PLACEHOLDER)
+		const image = container.querySelector('img')!
+		expect(
+			(image.previousElementSibling as HTMLElement).style.background
+		).toContain(PLACEHOLDER)
 		expect(image.getAttribute('srcset')).toBe(
 			'/thumb-1280.webp 1280w, /thumb.webp 2560w'
 		)

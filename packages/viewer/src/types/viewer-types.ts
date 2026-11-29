@@ -89,13 +89,6 @@ export interface BakedShadow {
 export type ShadowBakeCapture = () => Promise<null | ShadowBakeResult>
 
 /**
- * The still image shown behind the canvas until the model is ready.
- *
- * Only `src` is required. Everything else describes how it is presented, and
- * every default reproduces the viewer's built-in look, so a consuming app opts
- * into changes rather than having to restate the defaults.
- */
-/**
  * Smaller prepared copies of an image and a tiny placeholder, so a viewer
  * drawn small never downloads the full image and one drawn large has
  * something to show while it does. The image is drawn at the viewport's width
@@ -114,6 +107,13 @@ export interface ViewerImageSizes {
 	placeholder?: string
 }
 
+/**
+ * The still image shown behind the canvas until the model is ready.
+ *
+ * Only `src` is required. Everything else describes how it is presented, and
+ * every default reproduces the viewer's built-in look, so a consuming app opts
+ * into changes rather than having to restate the defaults.
+ */
 export interface ViewerLoadingThumbnail extends ViewerImageSizes {
 	src: string
 	alt?: string
@@ -139,9 +139,8 @@ export interface ViewerLoadingThumbnail extends ViewerImageSizes {
 	 */
 	objectFit?: 'contain' | 'cover'
 	/**
-	 * Applied to the image's box, which the image fills. Class conflicts resolve
-	 * in favor of this value, so it can override the blur and the entry zoom;
-	 * the fit is `objectFit`'s.
+	 * Applied to the image. Class conflicts resolve in favor of this value, so it
+	 * can override any of the options above.
 	 */
 	className?: string
 }

@@ -8,11 +8,18 @@ import {
 	type ReactNode
 } from 'react'
 
-/** One prepared size of an image, `width` in pixels. */
-export interface ImageVersion {
-	src: string
-	width: number
-}
+import {
+	IMAGE_FADE as FADE,
+	IMAGE_FADE_MS as FADE_MS,
+	imageSrcSet,
+	PLACEHOLDER_BLUR,
+	prefersReducedMotion,
+	settleCompleteImage,
+	subscribeReducedMotion,
+	type ImageVersion
+} from './image-loading'
+
+export type { ImageVersion }
 
 export interface ProgressiveImageProps {
 	/** The full image. Empty or missing shows `fallback`. */
@@ -54,8 +61,7 @@ export interface ProgressiveImageProps {
 	style?: CSSProperties
 	/** Shown when there is no image or every one of them failed to load. */
 	fallback?: ReactNode
-	/** The full image loaded, with the element that shows it. */
-	onLoad?: (image: HTMLImageElement) => void
+	onLoad?: () => void
 	onError?: () => void
 }
 
@@ -70,30 +76,6 @@ interface Layer {
 	alt: string
 	role: 'full' | 'placeholder' | 'previous' | 'preview'
 }
-
-/** `--duration-base` and `--ease-out`: an inline style cannot read a CSS rule. */
-const FADE_MS = 250
-const FADE = `opacity ${FADE_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`
-
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
-
-/*
-  Read only where the environment has `matchMedia`: every browser does, but
-  jsdom does not, and every component test that renders an image would have
-  to stub it.
-*/
-const reducedMotionQuery = () =>
-	typeof window.matchMedia === 'function'
-		? window.matchMedia(REDUCED_MOTION)
-		: null
-
-const subscribeReducedMotion = (onChange: () => void) => {
-	const query = reducedMotionQuery()
-	query?.addEventListener('change', onChange)
-	return () => query?.removeEventListener('change', onChange)
-}
-
-const prefersReducedMotion = () => reducedMotionQuery()?.matches ?? false
 
 const LAYER: CSSProperties = {
 	position: 'absolute',
@@ -114,8 +96,7 @@ const LAYER: CSSProperties = {
  *
  * A layer is transparent until it has loaded, so Safari never draws alt text
  * or a broken-image icon for one still on its way. That also means an image
- * rendered on the server shows once the page has hydrated, not from the HTML;
- * its placeholder, drawn from the start, shows from the HTML.
+ * rendered on the server shows once the page has hydrated, not from the HTML.
  *
  * A covered layer fades out only after the one above it has finished fading
  * in, so an opaque image never dips to the background on the way. Styled
@@ -153,16 +134,7 @@ export function ProgressiveImage({
 	const [shown, setShown] = useState<Layer | null>(null)
 	const [outgoing, setOutgoing] = useState<Layer | null>(null)
 
-	const candidates = [
-		...(versions ?? []),
-		...(src && width ? [{ src, width }] : [])
-	]
-	const srcSet =
-		src && versions?.length
-			? candidates
-					.map((version) => `${version.src} ${version.width}w`)
-					.join(', ')
-			: undefined
+	const srcSet = src ? imageSrcSet(src, versions, width) : undefined
 
 	const full: Layer | null = src
 		? {
@@ -208,11 +180,11 @@ export function ProgressiveImage({
 		!full ||
 		(status(full) === 'failed' && (!preview || status(preview) === 'failed'))
 
-	const settle = (key: string, next: LayerStatus, image: HTMLImageElement) => {
+	const settle = (key: string, next: LayerStatus) => {
 		// Once per element settling, which the load event and the check for an
 		// image complete before hydration can both report.
 		if (key === full?.key && statuses[key] !== next) {
-			if (next === 'loaded') onLoad?.(image)
+			if (next === 'loaded') onLoad?.()
 			else onError?.()
 		}
 		setStatuses((current) =>
@@ -252,17 +224,6 @@ export function ProgressiveImage({
 			reducedMotion ? 0 : FADE_MS
 		)
 	}, [full?.key, fullStatus])
-
-	/*
-	  A layer is drawn once it has loaded. The placeholder is drawn from the
-	  start, so an image rendered on the server shows its blur from the HTML:
-	  a data URL has nothing to wait for and, with no alt text, nothing to draw
-	  in its place.
-	*/
-	const drawable = (layer: Layer) =>
-		layer.role === 'placeholder'
-			? status(layer) !== 'failed'
-			: status(layer) === 'loaded'
 
 	// Bottom to top. Each is drawn once loaded and until something above it is.
 	const stack: { layer: Layer; visible: boolean }[] = []
@@ -304,7 +265,7 @@ export function ProgressiveImage({
 					// the same element, already painted, as the previous one.
 					key={layer.key}
 					layer={layer}
-					visible={visible && drawable(layer)}
+					visible={visible && status(layer) === 'loaded'}
 					broken={status(layer) === 'failed'}
 					loading={layer.role === 'placeholder' ? undefined : loading}
 					fetchPriority={layer.role === 'full' ? fetchPriority : undefined}
@@ -312,7 +273,7 @@ export function ProgressiveImage({
 					height={layer.role === 'full' ? height : undefined}
 					fit={fit}
 					reducedMotion={reducedMotion}
-					onSettle={(next, image) => settle(layer.key, next, image)}
+					onSettle={(next) => settle(layer.key, next)}
 					onForget={() => forget(layer.key)}
 				/>
 			))}
@@ -331,7 +292,7 @@ interface ImageLayerProps {
 	height?: number
 	fit: 'contain' | 'cover'
 	reducedMotion: boolean
-	onSettle: (status: LayerStatus, image: HTMLImageElement) => void
+	onSettle: (status: LayerStatus) => void
 	onForget: () => void
 }
 
@@ -355,32 +316,13 @@ function ImageLayer({
 	forget.current = onForget
 	useEffect(() => () => forget.current(), [])
 
-	/*
-	  An image can settle before React attaches its listeners: a cached one,
-	  or a server-rendered one that loaded or failed before hydration. A
-	  complete image with no width either failed or is an SVG with no size of
-	  its own, so `decode()`, which rejects only for the broken one, decides.
-	  Once per element: a layer is keyed by its source.
-	*/
+	// Once per element: a layer is keyed by its source.
 	useLayoutEffect(() => {
 		const image = imageRef.current
-		if (!image?.complete) return
-		if (image.naturalWidth > 0) {
-			settle.current('loaded', image)
-			return
-		}
-		if (typeof image.decode !== 'function') {
-			settle.current('failed', image)
-			return
-		}
-		let active = true
-		image.decode().then(
-			() => active && settle.current('loaded', image),
-			() => active && settle.current('failed', image)
+		if (!image) return undefined
+		return settleCompleteImage(image, (loaded) =>
+			settle.current(loaded ? 'loaded' : 'failed')
 		)
-		return () => {
-			active = false
-		}
 	}, [])
 
 	return (
@@ -396,16 +338,12 @@ function ImageLayer({
 			loading={loading}
 			decoding="async"
 			fetchPriority={fetchPriority}
-			onLoad={(event) => settle.current('loaded', event.currentTarget)}
-			onError={(event) => settle.current('failed', event.currentTarget)}
+			onLoad={() => settle.current('loaded')}
+			onError={() => settle.current('failed')}
 			style={{
 				...LAYER,
 				objectFit: fit,
-				...(layer.role === 'placeholder'
-					? // Blurred past its pixels, and scaled so the blur's soft edge
-						// stays outside the box.
-						{ filter: 'blur(16px)', transform: 'scale(1.1)' }
-					: {}),
+				...(layer.role === 'placeholder' ? PLACEHOLDER_BLUR : {}),
 				opacity: visible ? 1 : 0,
 				transition: reducedMotion
 					? 'none'
