@@ -211,7 +211,7 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 					</div>
 				</div>
 
-				<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
+				<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-x-clip overflow-y-auto">
 					<AnimatePresence mode="wait">
 						{isPending ? (
 							<OptimizationProgress key="processing" steps={optimizingStep} />
@@ -240,7 +240,8 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 								animate={{ opacity: 1 }}
 								exit={{ opacity: 0 }}
 								transition={{ duration: 0.2 }}
-								className="space-y-3 px-5 py-4"
+								// The gutter a sticky back link spans, matching `px-5`.
+								className="space-y-3 px-5 py-4 [--drill-down-gutter:1.25rem]"
 							>
 								<DrillDown
 									path={advancedPath}
