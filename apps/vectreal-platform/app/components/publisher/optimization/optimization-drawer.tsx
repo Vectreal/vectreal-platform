@@ -1,10 +1,22 @@
 import { Button } from '@shared/components/ui/button'
 import { Kbd } from '@shared/components/ui/kbd'
-import { formatFileSize } from '@shared/utils'
+import { LOAD_PROGRESS_WORDS } from '@shared/components/ui/load-progress'
+import { LoadProgressIndicator } from '@shared/components/ui/load-progress-indicator'
+import { Skeleton } from '@shared/components/ui/skeleton'
+import { cn, formatFileSize } from '@shared/utils'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
-import { Eye, LoaderCircle, SlidersHorizontal } from 'lucide-react'
-import { useEffect, useMemo, useState, type FC } from 'react'
+import { Eye, SlidersHorizontal } from 'lucide-react'
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	type FC,
+	type ReactNode
+} from 'react'
 
 import { originalPreset } from '../../../constants/optimizations'
 import {
@@ -19,6 +31,7 @@ import {
 	comparedModelAtom,
 	keptOriginalAtom
 } from '../../../lib/stores/scene-optimization-store'
+import { InlineNotice } from '../../layout-components'
 import { PUBLISHER_LAYER } from '../shell/shell-layout'
 import {
 	DrillDown,
@@ -36,6 +49,44 @@ import { SceneNormalizationNotice } from './scene-normalization-notice'
 import { COMPARE_HOLD_KEY, useHoldToCompare } from './use-hold-to-compare'
 import { useOptimizationProcess } from './use-optimization-process'
 import { useOptimizationSettings } from './use-optimization-settings'
+
+import type { SourceWait } from './use-optimization-process'
+import type { LoadProgressWords } from '@shared/components/ui/load-progress'
+
+/** The wait, in the words of what is being waited on. */
+const SOURCE_WAIT_WORDS: Record<SourceWait['subject'], LoadProgressWords> = {
+	scene: {
+		...LOAD_PROGRESS_WORDS,
+		fetching: () => 'Downloading the scene'
+	},
+	original: {
+		...LOAD_PROGRESS_WORDS,
+		fetching: () => 'Downloading your original',
+		parsing: 'Reading your original'
+	}
+}
+
+/**
+ * Holds a section's place at the size it will have, by drawing the section
+ * itself unseen under a skeleton, so nothing moves when the wait ends. The
+ * tree keeps one shape either way, so the section is not mounted afresh
+ * (and its entrance does not play again) when the skeleton lifts.
+ */
+const Placeholder: FC<{ active: boolean; children: ReactNode }> = ({
+	active,
+	children
+}) => (
+	<div className="relative">
+		<div
+			aria-hidden={active || undefined}
+			inert={active}
+			className={cn(active && 'invisible')}
+		>
+			{children}
+		</div>
+		{active && <Skeleton className="absolute inset-0 rounded-xl" />}
+	</div>
+)
 
 interface OptimizationDrawerProps {
 	open: boolean
@@ -70,6 +121,9 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 		sizeInfo,
 		isPending,
 		isLoadingOriginal,
+		isOriginalUnreadable,
+		retryOriginal,
+		sourceWait,
 		hasCompletedOptimizationPass,
 		derive,
 		applyPlanned,
@@ -95,6 +149,44 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 		sourceSettings
 	})
 	const isUnoptimized = optimizationsMatch(derivedFrom, originalPreset)
+	const isWaiting = sourceWait !== null
+	const contentRef = useRef<HTMLDivElement>(null)
+	const panelRef = useRef<HTMLDivElement>(null)
+	// Whether focus is in the panel: kept by its own focus events between
+	// commits, read afresh after every commit outside a wait, and cleared when
+	// the panel unmounts. A blur from a control being removed is not focus
+	// leaving, so the commit that starts a wait still knows where focus was.
+	const hasFocusRef = useRef(false)
+	const setPanel = useCallback((node: HTMLDivElement | null) => {
+		panelRef.current = node
+		if (!node) hasFocusRef.current = false
+	}, [])
+	// A wait puts the root's sections under skeletons and makes them inert,
+	// swaps the footer's action for its progress, and the advanced controls
+	// lead back only to those sections, so it returns to the root.
+	useLayoutEffect(() => {
+		if (isWaiting) setAdvancedPath([])
+	}, [isWaiting])
+	// Focus that was in the panel stays there through every commit of the
+	// wait (the return to the root unmounts the advanced controls a commit
+	// later), checked before paint, so the browser has not yet moved it off an
+	// inert control. A control the wait leaves usable keeps it.
+	useLayoutEffect(() => {
+		if (!isWaiting) {
+			hasFocusRef.current =
+				panelRef.current?.contains(document.activeElement) ?? false
+			return
+		}
+		const content = contentRef.current
+		if (!content || !hasFocusRef.current) return
+		const active = document.activeElement
+		const isUsable =
+			active instanceof HTMLElement &&
+			active !== document.body &&
+			active.isConnected &&
+			!active.closest('[inert]')
+		if (!isUsable) content.focus({ preventScroll: true })
+	})
 
 	const isSaving = isSaveInFlight(useAtomValue(savePanelAtom))
 	const isComparable = canCompareWithSource({
@@ -106,11 +198,15 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 		derivedFrom
 	})
 	const sourceIsOriginal = optimizationsMatch(sourceSettings, originalPreset)
+	// Once a kept original is the source, an optimized scene can be held up
+	// against it, so the wait keeps that button's place too.
+	const willBeComparable = isLoadingOriginal && !isUnoptimized
 	const isComparing = useAtomValue(comparedModelAtom) !== null
 	const sourceName = sourceIsOriginal ? 'the original' : 'the saved version'
 	const { isPreparing: isPreparingCompare, holdProps } = useHoldToCompare({
 		isOpen: open,
-		isAvailable: isComparable,
+		// Its button is under a skeleton while the drawer waits.
+		isAvailable: isComparable && !isWaiting,
 		isOriginal: sourceIsOriginal
 	})
 
@@ -177,7 +273,18 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 			className="w-[min(34rem,calc(100vw-1rem))]"
 		>
 			{/* No background of its own — DynamicSidebar's panel supplies the surface. */}
-			<div className="flex min-h-0 flex-1 flex-col">
+			<div
+				ref={setPanel}
+				onFocus={() => {
+					hasFocusRef.current = true
+				}}
+				onBlur={(event) => {
+					if (!event.target.isConnected) return
+					hasFocusRef.current =
+						panelRef.current?.contains(event.relatedTarget) ?? false
+				}}
+				className="flex min-h-0 flex-1 flex-col"
+			>
 				{/*
 				  `pr-16` reserves the corner for the close button the drawer draws
 				  itself. This header used to carry a second one: `showMobileHeader`
@@ -211,28 +318,14 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 					</div>
 				</div>
 
-				<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-x-clip overflow-y-auto">
+				<div
+					ref={contentRef}
+					tabIndex={-1}
+					className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-x-clip overflow-y-auto outline-none"
+				>
 					<AnimatePresence mode="wait">
 						{isPending ? (
 							<OptimizationProgress key="processing" steps={optimizingStep} />
-						) : isLoadingOriginal ? (
-							<motion.div
-								key="loading-original"
-								initial={{ opacity: 0 }}
-								animate={{ opacity: 1 }}
-								exit={{ opacity: 0 }}
-								transition={{ duration: 0.2 }}
-								role="status"
-								className="flex items-center gap-3 px-5 py-6"
-							>
-								<LoaderCircle className="text-muted-foreground size-4 shrink-0 motion-safe:animate-spin" />
-								<div className="space-y-0.5">
-									<p className="text-sm font-medium">Loading your original</p>
-									<p className="text-muted-foreground text-xs">
-										Every preset is made from it, at full quality.
-									</p>
-								</div>
-							</motion.div>
 						) : (
 							<motion.div
 								key="config"
@@ -249,62 +342,91 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 									rootTitle="Optimize Scene"
 								>
 									<DrillDownView id="root" className="space-y-3">
-										<AnimatePresence mode="wait">
-											{hasCompletedOptimizationPass ? (
-												<OptimizationResults
-													key="post-opt-metrics"
-													sizeInfo={sizeInfo}
-													resolvedMetrics={resolvedMetrics}
-													dracoReport={dracoReport}
-													publishedEncoding={publishedEncoding}
-													simplificationOutcome={simplificationOutcome}
-													mergedMeshesCount={mergedMeshesCount}
-												/>
-											) : (
-												<PreOptimizationSummary
-													key="pre-opt-metrics"
-													primitivesCount={info?.initial.primitivesCount}
-													texturesCount={info?.initial.texturesCount}
-													sizeInfo={sizeInfo}
-												/>
-											)}
-										</AnimatePresence>
-
-										{isComparable && (
-											<Button
-												type="button"
-												variant="secondary"
-												size="sm"
-												className="w-full touch-none select-none"
-												onContextMenu={(event) => event.preventDefault()}
-												{...holdProps}
+										{isOriginalUnreadable && (
+											<InlineNotice
+												role="alert"
+												className="flex items-center justify-between gap-3"
 											>
-												<Eye />
-												{/* The canvas label sits behind the mobile sheet, so the
-												    button says what is showing too. */}
-												{isComparing
-													? `Showing ${sourceName}`
-													: isPreparingCompare
-														? 'Preparing…'
-														: `Hold to see ${sourceName}`}
-												{!isMobile && (
-													<Kbd className="ml-auto">{COMPARE_HOLD_KEY}</Kbd>
+												<span>
+													Your original did not download, so presets are made
+													from the saved version.
+												</span>
+												<Button
+													type="button"
+													variant="secondary"
+													size="sm"
+													className="shrink-0"
+													onClick={retryOriginal}
+												>
+													Try again
+												</Button>
+											</InlineNotice>
+										)}
+
+										<Placeholder active={isWaiting}>
+											<AnimatePresence mode="wait">
+												{hasCompletedOptimizationPass ? (
+													<OptimizationResults
+														key="post-opt-metrics"
+														sizeInfo={sizeInfo}
+														resolvedMetrics={resolvedMetrics}
+														dracoReport={dracoReport}
+														publishedEncoding={publishedEncoding}
+														simplificationOutcome={simplificationOutcome}
+														mergedMeshesCount={mergedMeshesCount}
+													/>
+												) : (
+													<PreOptimizationSummary
+														key="pre-opt-metrics"
+														primitivesCount={info?.initial.primitivesCount}
+														texturesCount={info?.initial.texturesCount}
+														sizeInfo={sizeInfo}
+													/>
 												)}
-											</Button>
+											</AnimatePresence>
+										</Placeholder>
+
+										{(isComparable || (isWaiting && willBeComparable)) && (
+											<Placeholder active={isWaiting}>
+												<Button
+													type="button"
+													variant="secondary"
+													size="sm"
+													className="w-full touch-none select-none"
+													onContextMenu={(event) => event.preventDefault()}
+													{...holdProps}
+												>
+													<Eye />
+													{/* The canvas label sits behind the mobile sheet, so the
+												    button says what is showing too. */}
+													{isComparing
+														? `Showing ${sourceName}`
+														: isPreparingCompare
+															? 'Preparing…'
+															: `Hold to see ${sourceName}`}
+													{!isMobile && (
+														<Kbd className="ml-auto">{COMPARE_HOLD_KEY}</Kbd>
+													)}
+												</Button>
+											</Placeholder>
 										)}
 
 										<SceneNormalizationNotice />
 
-										<PresetPanel
-											onChoose={derive}
-											sourceIsSaved={startsFromSavedVersion}
-										/>
+										<Placeholder active={isWaiting}>
+											<PresetPanel
+												onChoose={derive}
+												sourceIsSaved={startsFromSavedVersion}
+											/>
+										</Placeholder>
 
-										<DrillDownTrigger
-											to="advanced"
-											icon={<SlidersHorizontal />}
-											label="Advanced controls"
-										/>
+										<Placeholder active={isWaiting}>
+											<DrillDownTrigger
+												to="advanced"
+												icon={<SlidersHorizontal />}
+												label="Advanced controls"
+											/>
+										</Placeholder>
 									</DrillDownView>
 
 									<DrillDownView
@@ -322,7 +444,18 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 
 				<div className="border-shell-border-soft shrink-0 border-t px-5 py-4">
 					<div className="flex flex-row justify-between gap-3">
-						{hasUnappliedSettings || isPending ? (
+						{sourceWait && !isPending ? (
+							// In place of the action it holds up, so the panel above
+							// stays where it will be once the wait ends.
+							<LoadProgressIndicator
+								progress={sourceWait.progress}
+								words={SOURCE_WAIT_WORDS[sourceWait.subject]}
+								// Beside the desktop panel, the stage already announces
+								// the scene's own load; the mobile sheet hides the stage.
+								announce={isMobile || sourceWait.subject !== 'scene'}
+								className="min-h-9 grow flex-row justify-start text-left"
+							/>
+						) : hasUnappliedSettings || isPending ? (
 							<OptimizeButton
 								onOptimize={applyPlanned}
 								isPending={isPending}
