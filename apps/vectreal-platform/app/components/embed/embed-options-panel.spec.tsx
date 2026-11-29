@@ -76,6 +76,8 @@ let selectedKeyId = ''
 let hasAnswer = true
 let loadError: string | null = null
 let allowedDomains: string[] = ['shop.example.com']
+// What the panel asked the hook for, one entry per call.
+const hookCalls: unknown[] = []
 
 /*
   Reset between tests. These are module-level so the mock factory can read them,
@@ -88,6 +90,7 @@ beforeEach(() => {
 	hasAnswer = true
 	loadError = null
 	allowedDomains = ['shop.example.com']
+	hookCalls.length = 0
 	writeText.mockClear()
 })
 
@@ -97,7 +100,8 @@ vi.mock('./use-embed-api-keys', () => ({
 	  read by the panel arrives `undefined` here with no type error, and every
 	  test in this file keeps passing against a shape the hook cannot produce.
 	*/
-	useEmbedApiKeys: (): EmbedApiKeysApi => {
+	useEmbedApiKeys: (params: unknown): EmbedApiKeysApi => {
+		hookCalls.push(params)
 		const selected = keys.find((key) => key.id === selectedKeyId)
 
 		return {
@@ -185,15 +189,14 @@ describe('the copy actions wait for a key', () => {
 		renderPanel()
 
 		/*
-		  The whole section, not three disabled controls inside it.
+		  The whole snippet, not three disabled controls inside it.
 
-		  Disabling was the previous enforcement, and it left a heading, a tab row,
-		  a toolbar and an empty box on screen - the rule was right and the surface
+		  Disabling was the previous enforcement, and it left a tab row, a
+		  toolbar and an empty box on screen - the rule was right and the surface
 		  read as broken. Asserting only on `pre` passes with all of that still
 		  rendered, which is exactly the state this replaced, so the chrome is
-		  named here too.
+		  named here too. The section itself stays, holding the key picker.
 		*/
-		expect(screen.queryByText(EMBED_COPY.embedCodeLabel)).toBeNull()
 		expect(screen.queryAllByRole('tab')).toHaveLength(0)
 		expect(screen.queryByRole('button', { name: /copy/i })).toBeNull()
 		expect(document.querySelector('pre')).toBeNull()
@@ -235,7 +238,7 @@ describe('the copy actions wait for a key', () => {
 		  which is not the fix, it is a different bug.
 		*/
 		expect(screen.getByText(EMBED_COPY.accessTitle)).not.toBeNull()
-		expect(screen.queryByText(EMBED_COPY.embedCodeLabel)).toBeNull()
+		expect(screen.getByText(EMBED_COPY.embedCodeLabel)).not.toBeNull()
 		expect(document.querySelector('pre')).toBeNull()
 	})
 })
@@ -356,7 +359,7 @@ describe('the split copy button', () => {
 		})
 
 		expect(items[0].isConnected).toBe(false)
-		expect(screen.queryByText(EMBED_COPY.embedCodeLabel)).toBeNull()
+		expect(document.querySelector('pre')).toBeNull()
 		expect(writeText).not.toHaveBeenCalled()
 	})
 
@@ -394,19 +397,27 @@ describe('the panel groups what it offers', () => {
 		])
 	})
 
-	it('is one section until a key can build a snippet', () => {
+	it('keeps the key beside the snippet it goes into, before there is one', () => {
+		/*
+		  Choosing a key is choosing which snippet you get, so the picker is in
+		  Embed Code, and Access is left with the domains a site has to match.
+		*/
 		const { container } = renderPanel()
 
 		expect(headingsOf(container).map((h) => h.textContent)).toEqual([
-			EMBED_COPY.accessTitle
+			EMBED_COPY.accessTitle,
+			EMBED_COPY.embedCodeLabel
 		])
+		const picker = screen.getByRole('button', { name: EMBED_COPY.createKey })
+		expect(sectionOf(EMBED_COPY.embedCodeLabel)?.contains(picker)).toBe(true)
+		expect(sectionOf(EMBED_COPY.accessTitle)?.contains(picker)).toBe(false)
 	})
 
 	it('puts every section on the rung both hosts leave open', () => {
 		withLiveKey()
 		/*
-		  h4 in both: the publisher nests the panel under an accordion trigger that
-		  Radix wraps in an h3, and the drawer nests it under `h3 Publishing` in a
+		  h4 in both: the publisher nests the panel under its Embed view, whose
+		  title is an h3, and the drawer nests it under `h3 Publishing` in a
 		  wrapper that is deliberately untitled (`scene.tsx`). The drawer's wrapper
 		  did carry `title="Embed"`, which put a fourth h4 above these and made
 		  them read as its peers rather than its parts.
@@ -549,6 +560,24 @@ describe('the snippet without the size fields', () => {
 	})
 })
 
+const sectionOf = (title: string) =>
+	screen.getByRole('heading', { name: title }).closest('section')
+
+describe('the keys', () => {
+	it('are read once, for this project, only while there is a scene to embed', () => {
+		renderPanel()
+
+		expect(hookCalls).toEqual([{ projectId: PROJECT_ID, enabled: true }])
+	})
+
+	it('are not read without a scene to embed', () => {
+		render(<EmbedOptionsPanel projectId={PROJECT_ID} />)
+
+		expect(hookCalls).toEqual([{ projectId: PROJECT_ID, enabled: false }])
+		expect(screen.getByText(EMBED_COPY.unavailableUntilSaved)).not.toBeNull()
+	})
+})
+
 describe('the allowed-domains readout', () => {
 	const chipList = () =>
 		screen.queryByRole('list', { name: EMBED_COPY.allowedDomainsLabel })
@@ -558,6 +587,15 @@ describe('the allowed-domains readout', () => {
 		renderPanel()
 
 		expect(screen.getByText(EMBED_COPY.allowedDomainsEmpty)).not.toBeNull()
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsUnavailable
+		)
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
 	})
 
 	it('claims nothing before an answer has arrived', () => {
@@ -571,19 +609,30 @@ describe('the allowed-domains readout', () => {
 		renderPanel()
 
 		expect(screen.queryByText(EMBED_COPY.allowedDomainsEmpty)).toBeNull()
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
 	})
 
 	it('claims nothing about domains it could not load', () => {
 		/*
 		  A failed load reports zero domains. Telling a member who may not read
-		  keys that their project allows none - directly under the notice saying
-		  they are not allowed to know - is a false statement, not an empty state.
+		  keys that their project allows none - in the same panel as the notice
+		  saying they are not allowed to know - is a false statement, not an
+		  empty state. Access says it could not load them; the reason and the
+		  retry are with the key picker in Embed Code.
 		*/
 		allowedDomains = []
 		loadError = 'You do not have permission to view API keys'
 		renderPanel()
 
 		expect(screen.queryByText(EMBED_COPY.allowedDomainsEmpty)).toBeNull()
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).toContain(
+			EMBED_COPY.allowedDomainsUnavailable
+		)
+		expect(sectionOf(EMBED_COPY.embedCodeLabel)?.textContent).toContain(
+			'You do not have permission to view API keys'
+		)
 	})
 
 	it('withholds the list itself, not just the notice', () => {
@@ -608,6 +657,9 @@ describe('the allowed-domains readout', () => {
 				.getAllByRole('listitem')
 				.map((item) => item.textContent)
 		).toEqual(['shop.example.com', '*.myshop.com'])
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
 	})
 })
 

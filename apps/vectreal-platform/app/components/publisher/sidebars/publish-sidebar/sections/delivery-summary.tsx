@@ -16,7 +16,7 @@ import { InfoTooltip } from '../../../../info-tooltip'
 import type { FC } from 'react'
 
 const TEXTURE_ENCODING_EXPLANATION =
-	'GPU-compressed textures are encoded when you publish, so their size is only known then. The rest of this figure is exact.'
+	'Faster loading on phones encodes textures when you publish, so their size is only known then. The rest is exact.'
 
 interface DeliverySummaryProps {
 	/** The published model, or what publishing would ship. */

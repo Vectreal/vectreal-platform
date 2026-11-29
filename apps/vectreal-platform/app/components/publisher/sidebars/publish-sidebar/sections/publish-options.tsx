@@ -1,3 +1,4 @@
+import { Accordion } from '@shared/components/ui/accordion'
 import { Textarea } from '@shared/components/ui/textarea'
 import { Toggle } from '@shared/components/ui/toggle'
 import { motion } from 'framer-motion'
@@ -5,6 +6,7 @@ import { useAtom, useAtomValue } from 'jotai/react'
 import { useCallback, useId, type FC } from 'react'
 
 import {
+	describeViewerPresentation,
 	resolveInteractionStart,
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
@@ -14,35 +16,50 @@ import {
 } from '../../../../../lib/domain/scene/scene-presentation'
 import { sceneMetaAtom } from '../../../../../lib/stores/publisher-config-store'
 import { presentationAtom } from '../../../../../lib/stores/scene-settings-store'
-import { InlineNotice } from '../../../../layout-components'
+import { EmbedAccessSection } from '../../../../embed/embed-access-section'
+import { EmbedCodeSection } from '../../../../embed/embed-code-section'
+import { useEmbedApiKeys } from '../../../../embed/use-embed-api-keys'
+import { DetailPanelSection, InlineNotice } from '../../../../layout-components'
 import {
 	LoadingThumbnailToggle,
 	TAP_THUMBNAIL_REASON
 } from '../../../../publishing/loading-thumbnail-toggle'
+import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-size-projection'
 import { itemVariants } from '../../animation'
-import {
-	PanelCaption,
-	SettingGroup,
-	SidebarSection,
-	SidebarSectionContent
-} from '../../sidebar-section'
+import { PanelCaption, SettingGroup } from '../../sidebar-section'
+import { GPU_TEXTURES_LABEL, GpuTexturesToggle } from '../gpu-textures-toggle'
 import { LoadSceneSetting } from './load-scene-setting'
 import { ViewerLanguageSetting } from './viewer-language-setting'
 
 interface PublishOptionsProps {
 	sceneId?: string
+	projectId?: string
+	/** Access and Embed code are about a live scene, so they wait for one. */
+	isPublished: boolean
 }
 
 /**
- * The Publish view: what visitors get with the scene. Publishing itself is
- * `PublishAction`, pinned in the sidebar's footer.
+ * The Publish view, opened from the footer island: what visitors get with the
+ * scene, as accordion items closed to a one-line hint. Publishing itself is
+ * `PublishAction`, in that island.
  *
- * Most used first: when the scene loads and what shows before it does, then
- * the buttons it draws, then the settings most scenes leave as they are. One
- * line each, and the one thing true of all of them said once, above them.
+ * Viewer first, most used first inside it: when the scene loads and what
+ * shows before it does, then the buttons it draws, then the settings most
+ * scenes leave as they are. Then Access and Embed code once the scene is
+ * live, and Advanced last, for the one technical choice.
+ *
+ * The items are the headings a reader sees, directly under the back link, so
+ * the levels read back link, items, labels. The view's own title, "Publish
+ * settings", is there for screen readers and focus only, which is why the
+ * items sit at `h4`.
  */
-export const PublishOptions: FC<PublishOptionsProps> = ({ sceneId }) => {
+export const PublishOptions: FC<PublishOptionsProps> = ({
+	sceneId,
+	projectId,
+	isPublished
+}) => {
 	const [presentation, setPresentation] = useAtom(presentationAtom)
+	const compressesTexturesForGpu = useCompressesTexturesForGpu()
 	const sceneMeta = useAtomValue(sceneMetaAtom)
 	const altTextId = useId()
 
@@ -92,8 +109,16 @@ export const PublishOptions: FC<PublishOptionsProps> = ({ sceneId }) => {
 				</InlineNotice>
 			)}
 
-			<SidebarSection title="Viewer">
-				<SidebarSectionContent>
+			<Accordion type="multiple" className="space-y-3">
+				<DetailPanelSection
+					title="Viewer"
+					headingLevel="h4"
+					collapsible={{
+						value: 'viewer',
+						hint: describeViewerPresentation(presentation)
+					}}
+					contentClassName="space-y-4"
+				>
 					<PanelCaption>
 						These apply to embeds and preview links as soon as you save.
 					</PanelCaption>
@@ -152,8 +177,51 @@ export const PublishOptions: FC<PublishOptionsProps> = ({ sceneId }) => {
 						label="Unload when off-screen"
 						description="Frees graphics memory while scrolled out of view. Off only pauses it."
 					/>
-				</SidebarSectionContent>
-			</SidebarSection>
+				</DetailPanelSection>
+
+				{isPublished && sceneId && projectId && (
+					<EmbedItems sceneId={sceneId} projectId={projectId} />
+				)}
+
+				<DetailPanelSection
+					title="Advanced"
+					headingLevel="h4"
+					collapsible={{
+						value: 'advanced',
+						hint: `${GPU_TEXTURES_LABEL} · ${compressesTexturesForGpu ? 'On' : 'Off'}`
+					}}
+				>
+					<GpuTexturesToggle />
+				</DetailPanelSection>
+			</Accordion>
 		</motion.div>
+	)
+}
+
+/**
+ * Access and Embed code over one read of the project's keys, so each closed
+ * item's hint knows what is inside without opening it. Its own component so
+ * the keys are read only once the scene is live.
+ */
+const EmbedItems: FC<{ sceneId: string; projectId: string }> = ({
+	sceneId,
+	projectId
+}) => {
+	const keysApi = useEmbedApiKeys({ projectId, enabled: true })
+
+	return (
+		<>
+			<EmbedAccessSection
+				projectId={projectId}
+				keysApi={keysApi}
+				collapsible={{ value: 'access' }}
+			/>
+			<EmbedCodeSection
+				sceneId={sceneId}
+				projectId={projectId}
+				keysApi={keysApi}
+				collapsible={{ value: 'embed-code' }}
+			/>
+		</>
 	)
 }

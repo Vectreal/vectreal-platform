@@ -128,9 +128,10 @@ export const DynamicSidebar = ({
 					  lot in length, and a sheet sized to each one moved its top edge on
 					  every step, uncovering and covering the model. Platform sheets do
 					  the same: they rest at set heights and scroll what does not fit,
-					  which every publisher sheet already does inside its body.
+					  which every publisher sheet already does inside its body. The sheet is
+					  opaque, so a drill-down's sticky back link takes its surface.
 					*/
-					className="flex h-[60svh] flex-col"
+					className="flex h-[60svh] flex-col [--drill-down-surface:var(--background)]"
 					onOpenAutoFocus={(event) => {
 						// Focus the sheet itself, which announces it by its title. The
 						// first control inside can be a tooltip trigger, and a tooltip

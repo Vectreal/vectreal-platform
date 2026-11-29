@@ -1,0 +1,211 @@
+import { Button } from '@shared/components/ui/button'
+import { motion, useReducedMotion } from 'framer-motion'
+import { ExternalLink, MessageSquareCode } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type FC } from 'react'
+import { Link } from 'react-router'
+
+import {
+	buildEmbedAgentPrompt,
+	buildEmbedUrl,
+	buildResponsiveEmbedSnippet,
+	buildSdkEmbedSnippet,
+	EMBED_COPY,
+	EMBED_DOCS_PATH
+} from '../../lib/domain/embed/embed-snippet'
+import { duration } from '../../lib/motion/motion-tokens'
+import { AiHandoffMenu } from '../ai-handoff/ai-handoff-menu'
+import { DetailPanelSection } from '../layout-components'
+import { EmbedKeySelect } from './embed-key-select'
+import { EmbedSnippetCard } from './embed-snippet-card'
+import { HEADING_LINK_CLASS } from './heading-link'
+
+import type { AiHandoffKind } from '../../lib/ai-handoff/ai-handoff-targets'
+import type { EmbedApiKeysApi } from './use-embed-api-keys'
+
+interface EmbedCodeSectionProps {
+	sceneId: string
+	projectId: string
+	/** The project's keys, read once by the host for both embed sections. */
+	keysApi: EmbedApiKeysApi
+	/** An accordion item, closed to `embedCodeHint`, in an `Accordion`. */
+	collapsible?: { value: string }
+}
+
+/**
+ * Whether there is a snippet to take, in the words its closed accordion item
+ * shows. The hook picks the first usable key itself, so no token after an
+ * answer means the project has none to use. Silent until the keys answer.
+ */
+export function embedCodeHint({
+	hasAnswer,
+	token
+}: Pick<EmbedApiKeysApi, 'hasAnswer' | 'token'>): string | undefined {
+	if (!hasAnswer) return undefined
+	return token ? 'Ready to copy' : 'Needs a key'
+}
+
+/**
+ * The snippet to take away, and the key it carries.
+ *
+ * The key picker sits here, beside the code it goes into: choosing a key is
+ * choosing which snippet you get. It also says the three things that stand
+ * between a project and a snippet - no key yet, a refused load, every key
+ * unusable - so this section is never a heading over nothing.
+ */
+export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
+	sceneId,
+	projectId,
+	keysApi,
+	collapsible
+}) => {
+	// Read after mount rather than during render, because `window` is not a thing
+	// a render may reach for. Not a hydration fix: neither host server-renders
+	// this subtree - the drawer is behind a portal that renders nothing while
+	// closed, and the Publish view's Embed code item starts closed, so it is
+	// collapsed and unmounted on first paint.
+	const [origin, setOrigin] = useState('')
+	useEffect(() => setOrigin(window.location.origin), [])
+	const reduceMotion = useReducedMotion()
+
+	const embedUrl = useMemo(() => {
+		if (!origin || !keysApi.token) return ''
+
+		return buildEmbedUrl({
+			origin,
+			projectId: projectId,
+			sceneId: sceneId,
+			token: keysApi.token
+		})
+	}, [origin, projectId, sceneId, keysApi.token])
+
+	/*
+	  A snippet without a key is not a partial snippet, it is a broken one:
+	  `buildEmbedUrl` omits the parameter rather than failing, so the result
+	  looks finished and 404s on every site. Nothing is offered to copy until
+	  there is a key behind it.
+
+	  That rule used to be enforced only *inside* `EmbedSnippetCard`, by disabling
+	  its controls - so the section still rendered its heading, its tabs, a
+	  toolbar of three dead buttons and an empty box, and read as broken rather
+	  than as not yet applicable. The rule is unchanged; it decides the section
+	  now, and the card keeps its own guards for the state a section cannot see.
+	*/
+	const ready = Boolean(embedUrl)
+
+	const code = useMemo(
+		() => ({
+			html: embedUrl ? buildResponsiveEmbedSnippet({ src: embedUrl }) : '',
+			sdk: embedUrl ? buildSdkEmbedSnippet({ src: embedUrl }) : '',
+			url: embedUrl
+		}),
+		[embedUrl]
+	)
+
+	const agentPrompt = useCallback(
+		(kind: AiHandoffKind) =>
+			buildEmbedAgentPrompt({
+				kind,
+				code,
+				projectId: projectId,
+				sceneId: sceneId,
+				allowedDomains: keysApi.allowedDomains
+			}),
+		[code, projectId, sceneId, keysApi.allowedDomains]
+	)
+
+	/*
+	  `noopener` without `noreferrer`, deliberately. `noreferrer` strips the
+	  `Referer` header, and `validatePreviewApiKeyForProject` then sees no
+	  requester host at all: off a localhost-like instance that falls straight
+	  through to `domain_not_allowed`, so the button meant to prove the embed
+	  works would 403 on every production scene that is in fact fine.
+	*/
+	const openEmbedUrl = () => {
+		if (!embedUrl) return
+		window.open(embedUrl, '_blank', 'noopener')
+	}
+
+	/*
+	  Fade in, and deliberately no exit. An exit animation has to keep the section
+	  mounted while `ready` is false, which is the empty frame again for the
+	  length of the transition.
+	*/
+	const appear = reduceMotion
+		? {}
+		: {
+				initial: { opacity: 0, y: -4 },
+				animate: { opacity: 1, y: 0 },
+				transition: { duration: duration.fast, ease: 'easeOut' as const }
+			}
+
+	return (
+		<DetailPanelSection
+			title={EMBED_COPY.embedCodeLabel}
+			headingLevel="h4"
+			collapsible={
+				collapsible && { ...collapsible, hint: embedCodeHint(keysApi) }
+			}
+			action={
+				/*
+				  `target="_blank"`, like the project-settings link in Access. In the
+				  publisher this panel sits inside an unsaved composition; navigating
+				  away from it in the same tab loses that work.
+				*/
+				<Button
+					variant="ghost"
+					size="sm"
+					asChild
+					className={HEADING_LINK_CLASS}
+				>
+					<Link to={EMBED_DOCS_PATH} target="_blank" rel="noreferrer">
+						{EMBED_COPY.docsLink}
+						<ExternalLink />
+					</Link>
+				</Button>
+			}
+		>
+			<EmbedKeySelect api={keysApi} />
+
+			{/*
+			  The snippet only once a key can build one, rather than present and
+			  empty: the key picker above already says which of the three things
+			  stands in the way.
+			*/}
+			{ready && (
+				<motion.div {...appear} className="space-y-3">
+					{/*
+						  `ready` is still passed, and the card still guards on the value it
+						  is about to copy - but not because this gate leaves a gap. It does
+						  not: a portalled Radix menu is a React child, so when a key
+						  revoked in another tab lands on a revalidation the snippet block
+						  (the `ready` gate) unmounts and takes the open menu with it. That was the failure the
+						  card's guards were written for, and this gate now prevents it on
+						  this section's own path.
+
+						  They stay as the card's own contract, for a caller that mounts it
+						  unready. `embed-snippet-card.spec.tsx` is what holds them, because
+						  from here they can no longer be reached.
+						*/}
+					<EmbedSnippetCard code={code} ready={ready} onTest={openEmbedUrl} />
+					{/*
+						  The same snippet, handed to an agent that wires it into the
+						  user's codebase. Inside the `ready` gate, so it never carries a
+						  snippet without a key behind it.
+						*/}
+					<AiHandoffMenu
+						surface="embed-panel"
+						copyLabel={EMBED_COPY.copyAgentPrompt}
+						copyIcon={MessageSquareCode}
+						copyValue={() => agentPrompt('agent')}
+						copyMessages={{
+							success: EMBED_COPY.copyAgentPromptSuccess,
+							failure: EMBED_COPY.copyAgentPromptFailure,
+							unavailable: EMBED_COPY.clipboardUnavailable
+						}}
+						prompt={agentPrompt}
+					/>
+				</motion.div>
+			)}
+		</DetailPanelSection>
+	)
+}

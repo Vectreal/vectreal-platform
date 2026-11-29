@@ -69,6 +69,24 @@ describe('DrillDown', () => {
 		await screen.findByRole('heading', { name: 'Content' })
 	})
 
+	/*
+	  Moritz, 29 Nov: a long view scrolled its way back out of reach. Sticky
+	  holds only inside its parent, so the row must sit directly in the view
+	  that scrolls, not in a wrapper around the back link and title.
+	*/
+	it('keeps the back link pinned to the top of a view that scrolls', async () => {
+		render(<Harness initialPath={['content']} />)
+
+		const row = screen
+			.getByRole('button', { name: 'Back to Hotspots' })
+			.closest('.sticky')
+		const view = screen.getByRole('heading', { name: 'Content' }).parentElement
+
+		expect(row?.className).toContain('top-0')
+		expect(row?.parentElement).toBe(view)
+		expect(view?.tagName).toBe('SECTION')
+	})
+
 	it('goes back to the trigger it came from', async () => {
 		render(<Harness />)
 		fireEvent.click(screen.getByRole('button', { name: /Content/ }))

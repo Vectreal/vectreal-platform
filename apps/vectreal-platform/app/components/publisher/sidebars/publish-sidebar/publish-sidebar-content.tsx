@@ -2,8 +2,8 @@ import { Button } from '@shared/components/ui/button'
 import { LoadingSpinner } from '@shared/components/ui/loading-spinner'
 import { motion, useReducedMotion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
-import { Code, Globe, Save } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronRight, Save } from 'lucide-react'
+import { useRef, useState } from 'react'
 
 import { usePublisherSaveAction } from '../../../../hooks/use-publisher-save-action'
 import { isSaveActionBlocked } from '../../../../lib/domain/scene'
@@ -17,23 +17,24 @@ import {
 } from '../../optimization/use-publish-size-projection'
 import { sidebarContentVariants } from '../animation'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
-import { GpuTexturesToggle } from './gpu-textures-toggle'
 import { KeepOriginalToggle } from './keep-original-toggle'
 import { usePublishSidebarContext } from './publish-sidebar-context'
 import { DeliverySummary } from './sections/delivery-summary'
-import { EmbedOptions } from './sections/embed-options'
 import { OptimizationOptions } from './sections/optimization-options'
 import { PublishAction } from './sections/publish-action'
 import { PublishOptions } from './sections/publish-options'
 import { SaveOptions } from './sections/save-options'
 import { ScenePreview } from './sections/scene-preview'
 
+import type { DrillDownController } from '../drill-down'
 import type { FC } from 'react'
 
 /**
- * The publish sidebar's body: the delivery summary and preview at the top,
- * then the Download, Publish and Embed views, and a footer pinned below them
- * with the one primary action. It reads everything from
+ * The publish sidebar's body. The root prepares the model: the delivery
+ * summary, preview, optimization, keeping the original, and Download. The
+ * footer pinned below it holds the one primary action, and its "Publish
+ * settings" link opens the Publish view: viewer, access, embed code and
+ * advanced, everything about the published scene. It reads everything from
  * `PublishSidebarContext`; the panel header is `DynamicSidebar`'s.
  */
 const PublishSidebarContent: FC = () => {
@@ -50,6 +51,7 @@ const PublishSidebarContent: FC = () => {
 	const isSaving = useAtomValue(isSavingAtom)
 	const reduceMotion = useReducedMotion()
 	const [path, setPath] = useState<string[]>([])
+	const drillDownRef = useRef<DrillDownController>(null)
 	const { handleSaveScene } = usePublisherSaveAction({
 		sceneId: sceneId ?? null,
 		userId,
@@ -70,7 +72,7 @@ const PublishSidebarContent: FC = () => {
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto pb-2">
+			<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-x-clip overflow-y-auto pb-2">
 				<motion.div
 					variants={sidebarContentVariants}
 					initial={reduceMotion ? false : 'initial'}
@@ -85,6 +87,7 @@ const PublishSidebarContent: FC = () => {
 						path={path}
 						onPathChange={setPath}
 						rootTitle="Scene Info & Publish"
+						controllerRef={drillDownRef}
 					>
 						<DrillDownView id="root" className="space-y-3">
 							<DeliverySummary
@@ -114,36 +117,11 @@ const PublishSidebarContent: FC = () => {
 							{/* Beside the optimization, which is what makes an original worth keeping. */}
 							{isAuthenticated && <KeepOriginalToggle />}
 
-							{/* What ships: it changes the size Delivery reports above. */}
-							{canAccessPublishFeatures && <GpuTexturesToggle />}
-
 							<DrillDownTrigger
 								to="download"
 								icon={<Save />}
 								label="Download"
 							/>
-
-							{canAccessPublishFeatures && (
-								<>
-									<DrillDownTrigger
-										to="publish"
-										icon={<Globe />}
-										label="Publish"
-										summary={
-											publishState.status === 'published'
-												? 'Published'
-												: 'Draft'
-										}
-									/>
-									{publishState.status === 'published' && (
-										<DrillDownTrigger
-											to="embed"
-											icon={<Code />}
-											label="Embed"
-										/>
-									)}
-								</>
-							)}
 						</DrillDownView>
 
 						<DrillDownView
@@ -155,17 +133,14 @@ const PublishSidebarContent: FC = () => {
 						</DrillDownView>
 
 						{canAccessPublishFeatures && (
-							<DrillDownView id="publish" title="Publish">
-								<PublishOptions sceneId={sceneId} />
+							<DrillDownView id="publish" title="Publish settings" hideTitle>
+								<PublishOptions
+									sceneId={sceneId}
+									projectId={projectId}
+									isPublished={publishState.status === 'published'}
+								/>
 							</DrillDownView>
 						)}
-
-						{canAccessPublishFeatures &&
-							publishState.status === 'published' && (
-								<DrillDownView id="embed" title="Embed">
-									<EmbedOptions sceneId={sceneId} projectId={projectId} />
-								</DrillDownView>
-							)}
 					</DrillDown>
 				</motion.div>
 			</div>
@@ -225,6 +200,25 @@ const PublishSidebarContent: FC = () => {
 						sceneId={sceneId}
 						publishState={publishState}
 						saveSceneSettings={saveSceneSettings}
+						statusAction={
+							// The way into the Publish view; there, the back link is the
+							// way out, so this goes.
+							path[0] !== 'publish' && (
+								<Button
+									type="button"
+									data-drill-down-opener="publish-settings"
+									variant="ghost"
+									size="sm"
+									className="text-muted-foreground hover:text-foreground -mr-2 h-auto shrink-0 gap-0.5 px-2 py-1 text-xs"
+									onClick={() =>
+										drillDownRef.current?.open('publish', 'publish-settings')
+									}
+								>
+									Publish settings
+									<ChevronRight className="size-3.5" />
+								</Button>
+							)
+						}
 					/>
 				)}
 			</motion.div>

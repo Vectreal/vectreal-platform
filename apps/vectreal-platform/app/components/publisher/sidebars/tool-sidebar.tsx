@@ -75,8 +75,17 @@ export const ToolSidebar = memo(({ isMobile = false }: ToolSidebarProps) => {
 			containerClassName={PUBLISHER_BELOW_TOOL_BAR}
 			className={isMobile ? undefined : 'w-[21rem]'}
 		>
-			<div className="no-scrollbar min-h-0 flex-1 overflow-auto px-4 py-4">
-				<ComposeSidebar activeTool={activeComposeTool} />
+			<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-auto overflow-x-clip">
+				{/*
+				  The padding sits inside the scroller, as in the Publish sidebar:
+				  on the scroller itself it would hold a drill-down's sticky back
+				  link 1rem below the top, with rows showing above it. `scroll-pt-8`
+				  keeps a focused control clear of that link, and `overflow-x-clip`
+				  holds the full-width link inside while a view slides.
+				*/}
+				<div className="px-4 py-4">
+					<ComposeSidebar activeTool={activeComposeTool} />
+				</div>
 			</div>
 		</DynamicSidebar>
 	)

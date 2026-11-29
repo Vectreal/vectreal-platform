@@ -17,7 +17,7 @@ import {
 } from '@shared/components/ui/dropdown-menu'
 import { cn, formatFileSize } from '@shared/utils'
 import { Loader2, MoreHorizontal } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useFetcher } from 'react-router'
 import { toast } from 'sonner'
 
@@ -142,6 +142,8 @@ export type PublishingAction =
 interface PublishingSectionProps extends PublishStatusLineProps {
 	action: PublishingAction
 	onStateChange?: (nextState: ScenePublishStateResponse) => void
+	/** A host's link on the status line's row, such as one to its settings. */
+	statusAction?: ReactNode
 }
 
 /**
@@ -156,6 +158,7 @@ export function PublishingSection({
 	downloadExtras,
 	action,
 	onStateChange,
+	statusAction,
 	className
 }: PublishingSectionProps) {
 	const sceneId = publishState.sceneId
@@ -263,10 +266,20 @@ export function PublishingSection({
 
 	return (
 		<div className={cn('space-y-3', className)}>
-			<PublishStatusLine
-				publishState={effectivePublishState}
-				downloadExtras={downloadExtras}
-			/>
+			{statusAction ? (
+				<div className="flex min-w-0 items-center justify-between gap-2">
+					<PublishStatusLine
+						publishState={effectivePublishState}
+						downloadExtras={downloadExtras}
+					/>
+					{statusAction}
+				</div>
+			) : (
+				<PublishStatusLine
+					publishState={effectivePublishState}
+					downloadExtras={downloadExtras}
+				/>
+			)}
 
 			<div className="space-y-2">
 				<div ref={actionRowRef} className="flex items-center gap-2">

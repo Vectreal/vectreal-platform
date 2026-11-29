@@ -1,7 +1,7 @@
 import { ModelExporter } from '@vctrl/core/model-exporter'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
-import { useCallback, useRef, useState, type FC } from 'react'
+import { useCallback, useRef, useState, type FC, type ReactNode } from 'react'
 import { useNavigate, useRevalidator } from 'react-router'
 import { toast } from 'sonner'
 
@@ -50,6 +50,8 @@ interface PublishActionProps {
 	sceneId?: string
 	publishState: ScenePublishStateResponse
 	saveSceneSettings: SaveSceneFn
+	/** Passed to the status line's row: the island's way into the Publish view. */
+	statusAction?: ReactNode
 }
 
 /**
@@ -63,7 +65,8 @@ interface PublishActionProps {
 export const PublishAction: FC<PublishActionProps> = ({
 	sceneId,
 	publishState,
-	saveSceneSettings
+	saveSceneSettings,
+	statusAction
 }) => {
 	const [publishStatus, setPublishStatus] = useState<PublishStatus>('idle')
 	const [publishError, setPublishError] = useState<string | null>(null)
@@ -381,6 +384,7 @@ export const PublishAction: FC<PublishActionProps> = ({
 				note
 			}}
 			onStateChange={handlePublishStateChange}
+			statusAction={statusAction}
 		/>
 	)
 }
