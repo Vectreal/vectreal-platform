@@ -123,7 +123,6 @@ export async function saveSceneSettings(
 				settings: validationResult.settings,
 				sceneAssetIds: validationResult.sceneAssetIds,
 				sourceAssetId: request.sourceAssetId,
-				studioFinish: request.studioFinish,
 				optimizationReport: request.optimizationReport,
 				optimizationSettings: request.optimizationSettings,
 				initialSceneBytes: request.initialSceneBytes
@@ -150,9 +149,11 @@ export async function saveSceneSettings(
 		// carries their id. A successful save is the only in-band trigger there is.
 		await reclaimStaleProjectAssets({ projectId })
 
-		const [stats, savedScene] = await Promise.all([
+		const [stats, savedScene, finishSource] = await Promise.all([
 			sceneSettingsService.getSceneStats(finalSceneId),
-			getScene(finalSceneId, userId)
+			getScene(finalSceneId, userId),
+			// Keys the studio finish the author's device keeps for this save.
+			sceneSettingsService.readSceneFinishSource(finalSceneId)
 		])
 		if (!savedScene) {
 			throw new Error(`Scene not found with ID: ${finalSceneId}`)
@@ -169,6 +170,7 @@ export async function saveSceneSettings(
 			...saveResult,
 			sceneId: finalSceneId,
 			stats,
+			finishSource,
 			currentLocation: {
 				projectId: savedScene.projectId,
 				projectName: project?.name ?? null,

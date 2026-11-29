@@ -17,6 +17,7 @@ import {
 	capturedThumbnailFrameAtom,
 	currentLocationAtom,
 	environmentLoadFailedAtom,
+	savedFinishSourceAtom,
 	saveLocationAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
@@ -50,8 +51,7 @@ export const useSceneSaveFlow = ({
 		lastSavedSceneId,
 		setLastSavedSceneId,
 		suppressDirtyDetection,
-		hasUnsavedOriginalChoice,
-		hasUnsavedFinish
+		hasUnsavedOriginalChoice
 	} = scenePersistence
 	const {
 		optimizationSettings,
@@ -70,8 +70,6 @@ export const useSceneSaveFlow = ({
 		prepareGltfDocumentForUpload,
 		captureSceneThumbnail,
 		captureShadowBake,
-		captureStudioFinish,
-		markFinishSaved,
 		resolveSource,
 		recordSavedSource
 	} = actions
@@ -173,7 +171,6 @@ export const useSceneSaveFlow = ({
 						prepareGltfDocumentForUpload,
 						captureSceneThumbnail,
 						captureShadowBake,
-						captureStudioFinish,
 						onProgress: dispatchSaveProgress,
 						source,
 						// Read when the capture runs, which is after the uploads.
@@ -181,7 +178,18 @@ export const useSceneSaveFlow = ({
 					})
 					// What it kept describes the scene it saved. Another scene opened
 					// meanwhile has its own original, which this must not overwrite.
-					if (result.studioFinishSaved) markFinishSaved()
+					// The saved scene's finish key, set before the save reads as
+					// done, so a finish is never kept under the scene it replaced.
+					const finishSceneId =
+						('sceneId' in result && typeof result.sceneId === 'string'
+							? result.sceneId
+							: null) ?? savedSceneId
+					if (finishSceneId) {
+						store.set(savedFinishSourceAtom, {
+							sceneId: finishSceneId,
+							source: result.finishSource
+						})
+					}
 					if (currentSceneIdRef.current === savedSceneId) {
 						recordSavedSource(result.keptOriginal)
 						// Uploaded artwork now has its address: the editor holds that
@@ -226,8 +234,6 @@ export const useSceneSaveFlow = ({
 			captureSceneThumbnail,
 			capturedThumbnailFrame,
 			captureShadowBake,
-			captureStudioFinish,
-			markFinishSaved,
 			createRequestId,
 			currentSceneId,
 			currentSettings,
@@ -438,8 +444,7 @@ export const useSceneSaveFlow = ({
 
 	const hasChanges = useMemo(
 		() =>
-			(!suppressDirtyDetection &&
-				(hasUnsavedOriginalChoice || hasUnsavedFinish)) ||
+			(!suppressDirtyDetection && hasUnsavedOriginalChoice) ||
 			hasUnsavedSceneChanges({
 				suppressDirtyDetection,
 				currentSettings,
@@ -454,7 +459,6 @@ export const useSceneSaveFlow = ({
 		[
 			suppressDirtyDetection,
 			hasUnsavedOriginalChoice,
-			hasUnsavedFinish,
 			currentSettings,
 			effectiveLastSavedSettings,
 			sceneMetaState,

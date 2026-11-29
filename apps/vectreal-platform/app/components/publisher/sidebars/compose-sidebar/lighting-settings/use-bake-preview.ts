@@ -23,10 +23,17 @@ import {
 } from '../../../../../lib/domain/scene/studio-finish'
 import { useErrorReport } from '../../../../../lib/observability/use-error-report'
 import {
+	deleteCachedFinish,
+	readCachedFinish,
+	writeCachedFinish
+} from '../../../../../lib/persistence/studio-finish-cache'
+import {
 	bakePreviewAtom,
 	hasUnsavedChangesAtom,
+	savedFinishSourceAtom,
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
+import { runningOperationAtom } from '../../../../../lib/stores/save-progress-store'
 import {
 	documentOptimizationsAtom,
 	optimizationRuntimeAtom
@@ -36,8 +43,7 @@ import { disposeModel } from '../../../optimization/use-hold-to-compare'
 import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-size-projection'
 import { useStudioFinishPlan } from './use-studio-finish-plan'
 
-import type { StudioFinishToSave } from '../../../../../lib/domain/scene/studio-finish'
-import type { SavedFinishRef } from '../../../../../types/api'
+import type { StudioFinishFile } from '../../../../../lib/domain/scene/studio-finish'
 import type {
 	BakePassOutcome,
 	PublishExportOutcome
@@ -137,52 +143,6 @@ export async function settledPreview(
 	return isCurrent(preview, { document, passRevision, finishKey })
 		? preview
 		: null
-}
-
-/**
- * The studio finish as part of what a save writes. A finish drawn since the
- * last save, or still drawing, is an unsaved change. A save waits for a bake
- * in flight and takes the finish drawn for the lighting it saves; once the
- * save has stored it, it is no change any more.
- */
-export function useFinishForSave() {
-	const store = useStore()
-	const { optimizer } = useModelContext(true)
-	const preview = useCurrentPreview()
-	const sentRef = useRef<BakePreview | null>(null)
-
-	const captureStudioFinish = useCallback(
-		async (lighting: LightingSettings | undefined) => {
-			const settled = await settledPreview(
-				store,
-				optimizer?._getDocument?.(),
-				finishKeyOf(lighting)
-			)
-			const finish = studioFinishToSave(settled)
-			sentRef.current = finish ? settled : null
-			return finish
-		},
-		[store, optimizer]
-	)
-
-	// Matched by its file, which showing or hiding the preview during the
-	// save copies along, so only a rebake since is left unsaved.
-	const markFinishSaved = useCallback(() => {
-		const sent = sentRef.current
-		sentRef.current = null
-		store.set(bakePreviewAtom, (current) =>
-			current?.file && current.file === sent?.file
-				? { ...current, stored: true }
-				: current
-		)
-	}, [store])
-
-	return {
-		hasUnsavedFinish:
-			preview?.status === 'baking' || Boolean(studioFinishToSave(preview)),
-		captureStudioFinish,
-		markFinishSaved
-	}
 }
 
 /*
@@ -302,83 +262,124 @@ function failedPreview(
 	}
 }
 
+/** The bakes a saved scene's finish source names; see `describeFinishSource`. */
+const sourceBakes = (source: string): string | null | undefined =>
+	(JSON.parse(source) as { bakes?: string | null }).bakes
+
 /**
- * Restores the studio finish saved with the open scene as the preview, once
- * the document is loaded and the saved lighting has hydrated: until then the
- * key on screen describes the defaults, and the restored preview would read
- * as stale at once. Once per finish; a finish the author has moved past is
- * not brought back. Publish encodes its file rather than baking again,
- * unless it was saved as a published file, and a save keeps the stored
- * finish rather than sending it again.
+ * The studio finish this device keeps for the open scene, in both
+ * directions. Call it once, from the publisher layout.
+ *
+ * A finish is never uploaded. While the scene on screen is the saved scene
+ * (no pass, edit, save or publish since, and the bakes it saves are the ones
+ * on screen), a finish drawn for it is kept under the saved scene's finish
+ * source, and a kept one whose source still matches is restored as the
+ * preview, so publish encodes it rather than baking again. A kept finish
+ * whose source no longer matches is dropped. Without one, as on another
+ * device, publish bakes.
  */
-export function useRestoreSavedFinish(saved: SavedFinishRef | null) {
+export function useDeviceFinish() {
 	const [preview, setPreview] = useAtom(bakePreviewAtom)
+	const current = useCurrentPreview()
+	const saved = useAtomValue(savedFinishSourceAtom)
 	const { optimizer } = useModelContext(true)
 	const { passRevision, savedPassRevision, isPending } = useAtomValue(
 		optimizationRuntimeAtom
 	)
 	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
+	const isIdle = useAtomValue(runningOperationAtom) === null
 	const lighting = useAtomValue(lightingAtom)
 	const { finishKey } = usePublishExport()
 	const loader = useMemo(() => new ModelLoader(), [])
-	const attemptedRef = useRef(false)
+	const restoredRef = useRef<string | null>(null)
 	const document = optimizer?._getDocument?.()
-	// The scene on screen is still the one the finish was saved for: no pass,
-	// codec or lighting change since it opened.
+	const sceneId = saved?.sceneId
+	const source = saved?.source ?? null
 	const asSaved =
-		Boolean(saved) &&
-		bakesKey(lighting) === saved?.bakes &&
+		Boolean(sceneId && source && document) &&
+		!isPending &&
+		isIdle &&
 		passRevision === savedPassRevision &&
-		!hasUnsavedChanges
+		!hasUnsavedChanges &&
+		source !== null &&
+		sourceBakes(source) === bakesKey(lighting)
+	const key = asSaved ? `${sceneId}\n${source}` : null
 
+	// Restores a kept finish, once per scene and source: one the author has
+	// moved past is not brought back.
 	useEffect(() => {
-		if (!saved || !document || isPending || preview || !asSaved) return
-		// Once, for the scene as it opened. A later save's finish is the
-		// preview already on screen, and one left behind stays behind.
-		if (attemptedRef.current) return
-		attemptedRef.current = true
-		const source = { document, passRevision, bakes: finishKey }
+		if (!key || !sceneId || !source || !document || preview) return
+		if (restoredRef.current === key) return
+		restoredRef.current = key
+		const bakesFor = { document, passRevision, bakes: finishKey }
 		void (async () => {
+			const kept = await readCachedFinish(sceneId)
+			if (!kept) return
+			if (kept.source !== source) {
+				await deleteCachedFinish(sceneId)
+				return
+			}
 			try {
-				const response = await fetch(saved.url)
-				if (!response.ok) return
-				const file = await response.arrayBuffer()
 				const { scene } = await loader.loadToThreeJS(
-					new File([file], STUDIO_FINISH_FILENAME, {
+					new File([kept.file], STUDIO_FINISH_FILENAME, {
 						type: 'model/gltf-binary'
 					})
 				)
-				setPreview((current) => {
+				setPreview((now) => {
 					// A preview the author started meanwhile is theirs.
-					if (current) {
+					if (now) {
 						disposeModel(scene)
-						return current
+						return now
 					}
 					return {
 						status: 'ready',
-						source,
+						source: bakesFor,
 						shown: true,
 						model: scene,
-						reports: saved.reports,
-						...(saved.unencoded ? { file } : {}),
-						stored: true
+						reports: kept.reports,
+						file: kept.file,
+						keptAs: key
 					}
 				})
 			} catch {
-				// The scene opens without its finish, as it did before one was saved.
+				// The scene opens without its finish, and publish bakes it.
 			}
 		})()
 	}, [
-		saved,
+		key,
+		sceneId,
+		source,
 		document,
-		isPending,
 		preview,
-		asSaved,
 		passRevision,
 		finishKey,
 		loader,
 		setPreview
 	])
+
+	// Keeps a finish drawn for the saved scene, once per scene and source.
+	const writingRef = useRef<ArrayBuffer | null>(null)
+	const keepable =
+		Boolean(key) &&
+		current?.keptAs !== key &&
+		bakedAnything(current) &&
+		reusableFinish(current) !== undefined
+	useEffect(() => {
+		const finish = reusableFinish(current)
+		if (!keepable || !key || !sceneId || !source || !finish) return
+		const file = finish.bytes
+		if (writingRef.current === file) return
+		writingRef.current = file
+		void writeCachedFinish(sceneId, {
+			source,
+			reports: finish.reports,
+			file
+		}).then((kept) => {
+			writingRef.current = null
+			if (!kept) return
+			setPreview((now) => (now?.file === file ? { ...now, keptAs: key } : now))
+		})
+	}, [keepable, key, sceneId, source, current, setPreview])
 }
 
 /**
@@ -426,12 +427,11 @@ const anyBakeFailed = (reports: BakePreview['reports']) =>
 /**
  * A current preview's file and reports, when every bake in it worked: the
  * finish publish encodes rather than baking again. A failed bake may well
- * work on a second try, so that one is baked again instead, and so is a
- * restored finish saved as a published file, which has no file to encode.
+ * work on a second try, so that one is baked again instead.
  */
 export function reusableFinish(
 	preview: BakePreview | null
-): StudioFinishToSave | undefined {
+): StudioFinishFile | undefined {
 	return preview?.status === 'ready' &&
 		preview.file &&
 		!anyBakeFailed(preview.reports)
@@ -443,20 +443,6 @@ export function reusableFinish(
 				}
 			}
 		: undefined
-}
-
-/**
- * What a save sends of a current preview: its file and reports, when it is
- * reusable, drew anything and is not the stored one restored. Nothing
- * otherwise, which leaves the stored finish as it is: the server shows that
- * one only while it still matches the scene, so a stale one is never shown
- * and the next finish replaces it.
- */
-export function studioFinishToSave(
-	preview: BakePreview | null
-): StudioFinishToSave | undefined {
-	if (preview?.stored || !bakedAnything(preview)) return undefined
-	return reusableFinish(preview)
 }
 
 /** Whether a finished preview changed anything a viewer would draw. */

@@ -4,7 +4,6 @@ import { assets, sceneSettings } from '../db/schema'
 
 import type { SceneSummary } from '../components/dashboard/scene-card'
 import type { ImgTo3dListedBatch } from '../lib/domain/img-to-3d/img-to-3d-contract'
-import type { SavedStudioFinish } from '../lib/domain/scene/studio-finish'
 import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
 import type { User } from '@supabase/supabase-js'
@@ -57,14 +56,6 @@ export interface SceneConfigData extends SceneSettings {
 
 export type SceneSettingsRecord = typeof sceneSettings.$inferSelect
 
-/** A studio finish a save links: its file and what each bake did. */
-export type SaveStudioFinish = {
-	assetId: string
-	reports: SavedStudioFinish['reports']
-	/** Set by every publisher since codecs left the finish; see `SavedStudioFinish`. */
-	unencoded?: true
-}
-
 export type SceneSettingsWithAssets = {
 	settings: SceneSettingsRecord
 	/** The model on screen: every link but the kept original and the finish. */
@@ -104,8 +95,6 @@ export interface SceneSettingsRequest extends Partial<BaseSceneParams> {
 	readonly sceneAssetIds?: string[]
 	/** The kept original, linked apart from the model's assets. */
 	readonly sourceAssetId?: string
-	/** The studio finish this save made; null drops it, absent keeps it. */
-	readonly studioFinish?: SaveStudioFinish | null
 	readonly publishedAssetId?: string
 	readonly optimizationReport?: OptimizationReport
 	readonly optimizationSettings?: Optimizations
@@ -311,21 +300,11 @@ export interface PublisherLoaderData {
 	 * panel is not offered.
 	 */
 	readonly imgTo3dBatches: readonly ImgTo3dListedBatch[] | null
-	/** The open scene's saved studio finish while it is current; null otherwise. */
-	readonly savedFinish: SavedFinishRef | null
-}
-
-/** A saved studio finish as the publisher restores it. */
-export interface SavedFinishRef {
-	url: string
-	reports: SavedStudioFinish['reports']
-	/** The bakes it was saved for, as `bakesKey` writes them. */
-	bakes: string | null
 	/**
-	 * Whether its file is the bake before any codec, which publish encodes
-	 * rather than baking again. False for a finish saved as a published file.
+	 * What the open scene's studio finish would be made from, keying the one
+	 * this device keeps; see `describeFinishSource`. Null without a scene.
 	 */
-	unencoded: boolean
+	readonly finishSource: string | null
 }
 
 // ============================================================================

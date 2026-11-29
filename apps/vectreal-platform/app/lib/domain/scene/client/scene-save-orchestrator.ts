@@ -7,10 +7,7 @@ import {
 	createBillingLimitErrorFromResponse,
 	isBillingLimitError
 } from '../../billing/client/billing-limit-error'
-import {
-	SOURCE_MODEL_FILENAME,
-	STUDIO_FINISH_FILENAME
-} from '../scene-asset-roles'
+import { SOURCE_MODEL_FILENAME } from '../scene-asset-roles'
 import { resolveDefaultSceneCameraId } from '../scene-camera'
 import {
 	buildSceneThumbnailUrl,
@@ -26,12 +23,10 @@ import {
 	buildSceneUploadFileDescriptor
 } from './scene-upload-manifest'
 
-import type { SaveStudioFinish } from '../../../../types/api'
 import type {
 	CapturedThumbnailFrame,
 	SceneMetaState
 } from '../../../../types/publisher-config'
-import type { StudioFinishToSave } from '../studio-finish'
 import type { HotspotArtworkRewrite } from './hotspot-artwork-save'
 import type { SaveProgressEvent } from './scene-save-progress'
 import type { SourceToSave } from './scene-source-to-save'
@@ -77,15 +72,6 @@ interface ExecuteSceneSaveOrchestratorParams {
 	/** Captures the scene from `targetCameraId`, or the live view without one. */
 	captureSceneThumbnail: (targetCameraId?: string) => Promise<null | string>
 	captureShadowBake?: () => Promise<ShadowBakeResult | null>
-	/**
-	 * The studio finish to save with the draft: the file the preview drew for
-	 * the lighting being saved, once any bake still drawing has settled.
-	 * Without one the stored finish stays as it is; the server shows it only
-	 * while it still matches the scene.
-	 */
-	captureStudioFinish?: (
-		lighting: SceneSettings['lighting']
-	) => Promise<StudioFinishToSave | undefined>
 	onProgress?: (event: SaveProgressEvent) => void
 	/** What the save does with the scene's original. Keeps none when left out. */
 	source?: SourceToSave
@@ -183,7 +169,6 @@ export const executeSceneSaveOrchestrator = async ({
 	prepareGltfDocumentForUpload,
 	captureSceneThumbnail,
 	captureShadowBake,
-	captureStudioFinish,
 	onProgress,
 	source = { kind: 'none' },
 	isEnvironmentFallback = () => false
@@ -193,8 +178,11 @@ export const executeSceneSaveOrchestrator = async ({
 		keptOriginal: KeptOriginalRef | null
 		/** Marker artwork the save moved to a scene asset address. */
 		hotspotArtworkRewrites: HotspotArtworkRewrite[]
-		/** Whether the save committed a studio finish, which the server now holds. */
-		studioFinishSaved: boolean
+		/**
+		 * What the saved scene's studio finish would be made from, which keys
+		 * the finish this device keeps; null when unknown.
+		 */
+		finishSource: string | null
 	}
 > => {
 	if (!userId) {
@@ -209,12 +197,6 @@ export const executeSceneSaveOrchestrator = async ({
 	if (!gltfJsonToSend) {
 		throw new Error('Failed to prepare glTF payload for upload')
 	}
-	// For the lighting this save writes, so a finish drawn for other lighting
-	// meanwhile is not saved with it. A bake still drawing is waited for: it
-	// is the finish the author asked for, and skipping it lost it silently.
-	// One a pass made stale during the wait is not sent.
-	const finish = await captureStudioFinish?.(currentSettings.lighting)
-
 	const endpoint = currentSceneId
 		? `/api/scenes/${currentSceneId}`
 		: '/api/scenes'
@@ -761,77 +743,6 @@ export const executeSceneSaveOrchestrator = async ({
 		}
 	}
 
-	// The studio finish, linked apart from the model so only the draft's own
-	// surfaces show it. Bytes the server already holds are not sent again. It
-	// is best effort: a failed upload saves the scene without a finish.
-	let studioFinish: SaveStudioFinish | undefined
-	if (finish) {
-		const bytes = new Uint8Array(finish.bytes)
-		onProgress?.({
-			type: 'file-added',
-			file: {
-				key: STUDIO_FINISH_FILENAME,
-				group: 'model',
-				name: 'Studio finish',
-				bytes: bytes.byteLength,
-				preview: null
-			}
-		})
-		try {
-			const existingFinish = existingAssets?.[STUDIO_FINISH_FILENAME]
-			if (
-				existingFinish &&
-				(await hashBytes(bytes)) === existingFinish.contentHash
-			) {
-				studioFinish = {
-					assetId: existingFinish.assetId,
-					reports: finish.reports,
-					unencoded: true
-				}
-				onProgress?.({
-					type: 'file-done',
-					key: STUDIO_FINISH_FILENAME,
-					reused: true
-				})
-			} else {
-				const uploadFinishFormData = new FormData()
-				uploadFinishFormData.append('action', 'upload-scene-asset')
-				uploadFinishFormData.append('requestId', requestId)
-				uploadFinishFormData.append('sceneId', preparedSceneId)
-				if (preparedProjectId) {
-					uploadFinishFormData.append('projectId', preparedProjectId)
-				}
-				if (options?.targetProjectId) {
-					uploadFinishFormData.append(
-						'targetProjectId',
-						options.targetProjectId
-					)
-				}
-				uploadFinishFormData.append('kind', 'buffer')
-				uploadFinishFormData.append(
-					'file',
-					new File([bytes], STUDIO_FINISH_FILENAME, {
-						type: 'model/gltf-binary'
-					})
-				)
-				const uploadedFinish = await uploadFile(
-					STUDIO_FINISH_FILENAME,
-					uploadFinishFormData
-				)
-				studioFinish = {
-					assetId: uploadedFinish.assetId as string,
-					reports: finish.reports,
-					unencoded: true
-				}
-			}
-		} catch (error) {
-			console.warn('[scene-settings] studio finish upload failed', {
-				sceneId: preparedSceneId,
-				error: error instanceof Error ? error.message : String(error)
-			})
-		}
-	}
-
 	// Link the persisted shadow bake into the scene's asset set so the server
 	// downloads it into the manifest (base64-inlined alongside the model assets)
 	// and every surface loads it in parallel, with no separate request.
@@ -873,9 +784,6 @@ export const executeSceneSaveOrchestrator = async ({
 	if (sourceAssetId) {
 		formData.append('sourceAssetId', sourceAssetId)
 	}
-	if (studioFinish !== undefined) {
-		formData.append('studioFinish', JSON.stringify(studioFinish))
-	}
 	formData.append('optimizationSettings', JSON.stringify(optimizationSettings))
 
 	if (typeof options?.initialSceneBytes === 'number') {
@@ -914,13 +822,15 @@ export const executeSceneSaveOrchestrator = async ({
 	})
 
 	onProgress?.({ type: 'saved', unchanged: Boolean(data.unchanged) })
+	const finishSource =
+		typeof data.finishSource === 'string' ? data.finishSource : null
 
 	if (data.unchanged) {
 		return {
 			unchanged: true,
 			keptOriginal,
 			hotspotArtworkRewrites: artwork.rewrites,
-			studioFinishSaved: studioFinish !== undefined
+			finishSource
 		}
 	}
 
@@ -929,6 +839,6 @@ export const executeSceneSaveOrchestrator = async ({
 		sceneMeta: sceneMetaForSave,
 		keptOriginal,
 		hotspotArtworkRewrites: artwork.rewrites,
-		studioFinishSaved: studioFinish !== undefined
+		finishSource
 	}
 }

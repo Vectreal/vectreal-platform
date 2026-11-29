@@ -5,7 +5,6 @@ import { useRevalidator, useSearchParams } from 'react-router'
 
 import { usePublisherViewerCapture } from '../components/publisher/publisher-viewer-capture-context'
 import { OPENING_VIEW_CAPTURE_OPTIONS } from '../components/publisher/shell/use-opening-view'
-import { useFinishForSave } from '../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { IMG_TO_3D_OPEN_PARAM } from '../lib/domain/img-to-3d/img-to-3d-contract'
 import { createSceneRequestId as createRequestId } from '../lib/domain/scene/client/scene-request-id'
 import {
@@ -161,9 +160,6 @@ export function usePublisherScene({
 		[requestSceneScreenshot]
 	)
 
-	const { hasUnsavedFinish, captureStudioFinish, markFinishSaved } =
-		useFinishForSave()
-
 	const captureShadowBake = useCallback(async () => {
 		try {
 			return await requestShadowBake()
@@ -234,8 +230,7 @@ export function usePublisherScene({
 			lastSavedSceneId,
 			setLastSavedSceneId,
 			suppressDirtyDetection: status === 'loading' || isAwaitingSavedBaseline,
-			hasUnsavedOriginalChoice,
-			hasUnsavedFinish
+			hasUnsavedOriginalChoice
 		},
 		optimizationState: {
 			optimizationSettings,
@@ -254,8 +249,6 @@ export function usePublisherScene({
 			prepareGltfDocumentForUpload,
 			captureSceneThumbnail,
 			captureShadowBake,
-			captureStudioFinish,
-			markFinishSaved,
 			resolveSource,
 			recordSavedSource
 		}

@@ -154,7 +154,7 @@ vi.mock('../../hooks/scene-loader/use-first-open-fill', () => ({
 
 const loaderData: PublisherLoaderData = {
 	isMobileRequest: false,
-	savedFinish: null,
+	finishSource: null,
 	user: null,
 	sceneId: null,
 	projectId: null,

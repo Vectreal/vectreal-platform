@@ -801,8 +801,8 @@ describe('the publish panel', () => {
 		})
 	})
 
-	// A finish publish baked used to ship and then be gone on reopen.
-	it('saves the finish it baked before it publishes', async () => {
+	// The finish stays on this device, so baking one is no reason to save.
+	it('publishes a finish it baked without saving the scene for it', async () => {
 		mocks.runPublishExportInWorker.mockResolvedValue({
 			buffer: PUBLISHED.slice().buffer,
 			geometryCodec: 'none',
@@ -814,9 +814,10 @@ describe('the publish panel', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
 
 		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
-		const [bake] = mocks.runPublishExportInWorker.mock.invocationCallOrder
-		expect(saveSceneSettings).toHaveBeenCalledOnce()
-		expect(saveSceneSettings.mock.invocationCallOrder[0]).toBeGreaterThan(bake)
+		expect(mocks.runPublishExportInWorker.mock.calls[0][0]).toMatchObject({
+			occlusion: true
+		})
+		expect(saveSceneSettings).not.toHaveBeenCalled()
 	})
 
 	it('waits for a bake still drawing, rather than baking beside it', async () => {
@@ -833,9 +834,10 @@ describe('the publish panel', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
 		await act(async () => {})
 		expect(mocks.publishSceneFromGlb).not.toHaveBeenCalled()
-		// The panel shows the publish while it waits, not a blank.
+		// The panel shows the publish while it waits, not a blank, and no save:
+		// the finish it waits for stays on this device.
 		expect(store.get(savePanelAtom)).toMatchObject({
-			status: 'preparing',
+			status: 'publishing',
 			publish: expect.anything()
 		})
 
@@ -875,7 +877,7 @@ describe('the publish panel', () => {
 				model: {} as never,
 				reports: { occlusion: { baked: ['body'], skipped: [] } },
 				file: finish,
-				stored: true
+				keptAs: 's1\nsource'
 			})
 		})
 		fireEvent.click(textureSwitch())

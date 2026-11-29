@@ -14,8 +14,10 @@ import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
 	processAtom,
+	savedFinishSourceAtom,
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
+import { dispatchSaveProgressAtom } from '../../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
 import {
 	lightingAtom,
@@ -26,17 +28,13 @@ import {
 	drawingLabel,
 	reusableFinish,
 	type ShownBakeContext,
-	studioFinishToSave,
 	useBakePreview,
-	useCurrentPreview,
-	useFinishForSave,
+	useDeviceFinish,
 	usePublishExport,
-	useRestoreSavedFinish,
 	useShowPublishedFinish,
 	useShownBake
 } from './use-bake-preview'
 
-import type { BakePassOutcome } from '../../../../../workers/publish-export.worker.types'
 import type { ReactNode } from 'react'
 import type { MockInstance } from 'vitest'
 
@@ -46,7 +44,10 @@ const mocks = vi.hoisted(() => ({
 	loadToThreeJS: vi.fn(),
 	exportDocumentGLB: vi.fn(),
 	disposeModel: vi.fn(),
-	reportError: vi.fn()
+	reportError: vi.fn(),
+	readCachedFinish: vi.fn(),
+	writeCachedFinish: vi.fn(),
+	deleteCachedFinish: vi.fn()
 }))
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
@@ -76,6 +77,11 @@ vi.mock('../../../optimization/use-hold-to-compare', () => ({
 }))
 vi.mock('../../../../../lib/observability/use-error-report', () => ({
 	useErrorReport: mocks.reportError
+}))
+vi.mock('../../../../../lib/persistence/studio-finish-cache', () => ({
+	readCachedFinish: mocks.readCachedFinish,
+	writeCachedFinish: mocks.writeCachedFinish,
+	deleteCachedFinish: mocks.deleteCachedFinish
 }))
 
 /** What the last render handed error tracking, if anything. */
@@ -129,6 +135,9 @@ beforeEach(() => {
 		occlusion: report
 	})
 	mocks.loadToThreeJS.mockImplementation(async () => ({ scene: new Group() }))
+	mocks.readCachedFinish.mockResolvedValue(null)
+	mocks.writeCachedFinish.mockResolvedValue(true)
+	mocks.deleteCachedFinish.mockResolvedValue(undefined)
 	consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 
@@ -841,156 +850,11 @@ describe('showing what a publish exported', () => {
 	})
 })
 
-describe('the finish a save keeps', () => {
-	const source = { document: {}, passRevision: 0, bakes: 'k' }
-	const file = new ArrayBuffer(8)
-
-	it('is the current preview’s file and reports, when every bake worked', () => {
-		expect(
-			studioFinishToSave({
-				status: 'ready',
-				source,
-				shown: true,
-				reports: { occlusion: report },
-				file
-			})
-		).toEqual({ bytes: file, reports: { occlusion: report } })
-	})
-
-	it('is none when the bakes drew nothing, which leaves nothing to show', () => {
-		const nothing = {
-			baked: [],
-			skipped: [{ material: 'glass', reason: 'no-uv0' }]
-		}
-		expect(
-			studioFinishToSave({
-				status: 'ready',
-				source,
-				shown: true,
-				reports: { occlusion: nothing as never },
-				file
-			})
-		).toBeUndefined()
-	})
-
-	it('is none without a current preview, which keeps the stored one', () => {
-		expect(studioFinishToSave(null)).toBeUndefined()
-	})
-
-	it('keeps the stored finish while its restored preview is current', () => {
-		expect(
-			studioFinishToSave({
-				status: 'ready',
-				source,
-				shown: true,
-				reports: { occlusion: report },
-				file,
-				stored: true
-			})
-		).toBeUndefined()
-	})
-})
-
-describe('the finish as part of a save', () => {
-	const lighting = { occlusion: { mode: 'baked' as const } }
-	const setupSave = () => {
-		const store = createStore()
-		store.set(lightingAtom, lighting)
-		const wrapper = ({ children }: { children: ReactNode }) => (
-			<Provider store={store}>{children}</Provider>
-		)
-		const hook = renderHook(
-			() => ({ save: useFinishForSave(), preview: useBakePreview() }),
-			{ wrapper }
-		)
-		return { store, hook }
-	}
-
-	it('is an unsaved change once drawn, and none once a save stored it', async () => {
-		const { hook } = setupSave()
-		expect(hook.result.current.save.hasUnsavedFinish).toBe(false)
-
-		await act(() => hook.result.current.preview.bake())
-		expect(hook.result.current.save.hasUnsavedFinish).toBe(true)
-
-		let sent: unknown
-		await act(async () => {
-			sent = await hook.result.current.save.captureStudioFinish(lighting)
-		})
-		expect(sent).toMatchObject({ bytes: expect.any(ArrayBuffer) })
-		act(() => hook.result.current.save.markFinishSaved())
-
-		expect(hook.result.current.save.hasUnsavedFinish).toBe(false)
-		expect(
-			await hook.result.current.save.captureStudioFinish(lighting)
-		).toBeUndefined()
-	})
-
-	// A save clicked while the finish drew went through without it.
-	it('waits for a bake still drawing, and saves what it drew', async () => {
-		let finish: (value: unknown) => void = () => {}
-		mocks.runPublishExportInWorker.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					finish = resolve
-				})
-		)
-		const { hook } = setupSave()
-		act(() => void hook.result.current.preview.bake())
-		await waitFor(() =>
-			expect(hook.result.current.preview.preview?.status).toBe('baking')
-		)
-		expect(hook.result.current.save.hasUnsavedFinish).toBe(true)
-
-		let sent: unknown = 'pending'
-		const capture = hook.result.current.save
-			.captureStudioFinish(lighting)
-			.then((value) => {
-				sent = value
-			})
-		await act(async () => {})
-		expect(sent).toBe('pending')
-
-		await act(async () =>
-			finish({ buffer: new ArrayBuffer(8), occlusion: report })
-		)
-		await act(() => capture)
-		expect(sent).toMatchObject({ bytes: expect.any(ArrayBuffer) })
-	})
-
-	it('stays stored when the preview was shown or hidden during the save', async () => {
-		const { store, hook } = setupSave()
-		await act(() => hook.result.current.preview.bake())
-		await act(async () => {
-			await hook.result.current.save.captureStudioFinish(lighting)
-		})
-		act(() =>
-			store.set(bakePreviewAtom, (current) =>
-				current ? { ...current, shown: !current.shown } : current
-			)
-		)
-		act(() => hook.result.current.save.markFinishSaved())
-
-		expect(hook.result.current.save.hasUnsavedFinish).toBe(false)
-	})
-
-	it('saves no finish drawn for other lighting than the save writes', async () => {
-		const { hook } = setupSave()
-		await act(() => hook.result.current.preview.bake())
-
-		expect(
-			await hook.result.current.save.captureStudioFinish({
-				occlusion: { mode: 'off' }
-			})
-		).toBeUndefined()
-	})
-})
-
 describe('the finish publish encodes rather than bakes again', () => {
 	const source = { document: {}, passRevision: 0, bakes: 'k' }
 	const file = new ArrayBuffer(8)
 
-	it('is a restored finish saved before any codec', () => {
+	it('is a finish restored from this device', () => {
 		expect(
 			reusableFinish({
 				status: 'ready',
@@ -998,21 +862,9 @@ describe('the finish publish encodes rather than bakes again', () => {
 				shown: true,
 				reports: { occlusion: report },
 				file,
-				stored: true
+				keptAs: 's1\nsource'
 			})
 		).toEqual({ bytes: file, reports: { occlusion: report } })
-	})
-
-	it('is none for a restored finish saved as a published file, which has none', () => {
-		expect(
-			reusableFinish({
-				status: 'ready',
-				source,
-				shown: true,
-				reports: { occlusion: report },
-				stored: true
-			})
-		).toBeUndefined()
 	})
 
 	it('is none when a bake in it failed, which baking again may fix', () => {
@@ -1031,171 +883,192 @@ describe('the finish publish encodes rather than bakes again', () => {
 	})
 })
 
-describe('restoring the finish saved with the scene', () => {
+describe('the finish this device keeps', () => {
 	const lighting = { occlusion: { mode: 'baked' as const } }
-	const restore = (
-		bakes: string | null,
-		prepare: (store: ReturnType<typeof createStore>) => void = () => {},
-		reports: { occlusion: BakePassOutcome } = { occlusion: report },
-		unencoded = true
+	const source = JSON.stringify({ model: ['a'], bakes: bakesKey(lighting) })
+	const key = `s1\n${source}`
+	const kept = () => ({
+		source,
+		reports: { occlusion: report },
+		file: new ArrayBuffer(8)
+	})
+
+	const mount = (
+		prepare: (store: ReturnType<typeof createStore>) => void = () => {}
 	) => {
 		const store = createStore()
 		store.set(lightingAtom, lighting)
+		store.set(savedFinishSourceAtom, { sceneId: 's1', source })
 		prepare(store)
 		const wrapper = ({ children }: { children: ReactNode }) => (
 			<Provider store={store}>{children}</Provider>
 		)
-		renderHook(
-			() =>
-				useRestoreSavedFinish({
-					url: '/api/scenes/s1/assets/finish',
-					reports,
-					bakes,
-					unencoded
-				}),
-			{ wrapper }
-		)
+		renderHook(() => useDeviceFinish(), { wrapper })
 		return store
 	}
 
-	it('shows it once the saved lighting is on screen', async () => {
-		const fetchSpy = vi.fn(async () => new Response(new ArrayBuffer(8)))
-		vi.stubGlobal('fetch', fetchSpy)
+	const drawn = (file = new ArrayBuffer(8)): BakePreview => ({
+		status: 'ready',
+		source: {
+			document: mocks.document,
+			passRevision: 0,
+			bakes: JSON.stringify(bakesKey(lighting))
+		},
+		shown: true,
+		model: new Group(),
+		reports: { occlusion: report },
+		file
+	})
 
-		const store = restore(bakesKey(lighting))
+	it('restores a kept finish while the saved scene is still what it was drawn from', async () => {
+		mocks.readCachedFinish.mockResolvedValue(kept())
+
+		const store = mount()
 
 		await waitFor(() =>
 			expect(store.get(bakePreviewAtom)).toMatchObject({
 				status: 'ready',
-				stored: true,
+				keptAs: key,
 				reports: { occlusion: report }
 			})
 		)
-		expect(fetchSpy).toHaveBeenCalledWith('/api/scenes/s1/assets/finish')
+		expect(mocks.readCachedFinish).toHaveBeenCalledWith('s1')
 		// Its file, which publish encodes rather than baking again.
 		expect(reusableFinish(store.get(bakePreviewAtom))).toMatchObject({
 			bytes: expect.any(ArrayBuffer)
 		})
-		vi.unstubAllGlobals()
-	})
-
-	// As the server finds it: what it baked is right whatever its codecs.
-	it('keeps a finish saved as a published file through a codec switch', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(new ArrayBuffer(8)))
-		)
-		const store = restore(bakesKey(lighting), undefined, undefined, false)
-		const shown = renderHook(() => useCurrentPreview(), {
-			wrapper: ({ children }: { children: ReactNode }) => (
-				<Provider store={store}>{children}</Provider>
-			)
-		})
-		await waitFor(() => expect(shown.result.current).not.toBeNull())
-		const restored = shown.result.current
-
-		act(() =>
-			store.set(presentationAtom, (prev) => ({
-				...prev,
-				compressTexturesForGpu: !prev.compressTexturesForGpu
-			}))
-		)
-
-		expect(shown.result.current).toBe(restored)
-		vi.unstubAllGlobals()
-	})
-
-	it('leaves publish to bake again for a finish saved as a published file', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(new ArrayBuffer(8)))
-		)
-
-		const store = restore(bakesKey(lighting), undefined, undefined, false)
-
-		await waitFor(() =>
-			expect(store.get(bakePreviewAtom)).toMatchObject({ stored: true })
-		)
-		expect(store.get(bakePreviewAtom)?.file).toBeUndefined()
-		vi.unstubAllGlobals()
-	})
-
-	it('shows a finish saved before a bake could lay out its own UVs as it was saved, without baking again', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response(new ArrayBuffer(8)))
-		)
-		const older = {
-			baked: [],
-			skipped: [{ material: 'body', reason: 'tiling-uvs' as const }]
-		}
-
-		const store = restore(bakesKey(lighting), undefined, { occlusion: older })
-
-		await waitFor(() =>
-			expect(store.get(bakePreviewAtom)).toMatchObject({
-				status: 'ready',
-				stored: true,
-				reports: { occlusion: older }
-			})
-		)
 		expect(mocks.runPublishExportInWorker).not.toHaveBeenCalled()
-		vi.unstubAllGlobals()
 	})
 
-	it('waits while the lighting on screen is not the one it was saved for', async () => {
-		const fetchSpy = vi.fn()
-		vi.stubGlobal('fetch', fetchSpy)
+	it('drops a kept finish drawn from another model or other bakes', async () => {
+		mocks.readCachedFinish.mockResolvedValue({
+			...kept(),
+			source: JSON.stringify({ model: ['b'], bakes: bakesKey(lighting) })
+		})
 
-		const store = restore('{"occlusion":false,"lights":"other"}')
-		await act(async () => {})
+		const store = mount()
 
-		expect(fetchSpy).not.toHaveBeenCalled()
+		await waitFor(() =>
+			expect(mocks.deleteCachedFinish).toHaveBeenCalledWith('s1')
+		)
 		expect(store.get(bakePreviewAtom)).toBeNull()
-		vi.unstubAllGlobals()
 	})
 
-	it('waits while the scene has changes since it opened', async () => {
-		const fetchSpy = vi.fn()
-		vi.stubGlobal('fetch', fetchSpy)
+	it.each([
+		[
+			'the lighting on screen is not the one saved',
+			(store: ReturnType<typeof createStore>) =>
+				store.set(lightingAtom, litLighting)
+		],
+		[
+			'the scene has changes since it was saved',
+			(store: ReturnType<typeof createStore>) =>
+				store.set(processAtom, (state) => ({
+					...state,
+					hasUnsavedChanges: true
+				}))
+		],
+		[
+			'an optimization pass is newer than the saved one',
+			(store: ReturnType<typeof createStore>) =>
+				store.set(optimizationRuntimeAtom, (runtime) => ({
+					...runtime,
+					passRevision: 1
+				}))
+		]
+	])('neither restores nor keeps one while %s', async (_, prepare) => {
+		mocks.readCachedFinish.mockResolvedValue(kept())
 
-		restore(bakesKey(lighting), (store) =>
-			store.set(processAtom, (state) => ({ ...state, hasUnsavedChanges: true }))
-		)
+		const store = mount((store) => {
+			prepare(store)
+			store.set(bakePreviewAtom, drawn())
+		})
 		await act(async () => {})
 
-		expect(fetchSpy).not.toHaveBeenCalled()
-		vi.unstubAllGlobals()
+		expect(mocks.readCachedFinish).not.toHaveBeenCalled()
+		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
+		expect(store.get(bakePreviewAtom)?.keptAs).toBeUndefined()
 	})
 
-	it('waits while an optimization pass is newer than the saved one', async () => {
-		const fetchSpy = vi.fn()
-		vi.stubGlobal('fetch', fetchSpy)
+	// Until the saved lighting hydrates, the lighting on screen is the defaults.
+	it('restores nothing while the lighting on screen is not the one saved', async () => {
+		mocks.readCachedFinish.mockResolvedValue(kept())
 
-		restore(bakesKey(lighting), (store) =>
-			store.set(optimizationRuntimeAtom, (runtime) => ({
-				...runtime,
-				passRevision: 1
-			}))
-		)
+		const store = mount((store) => store.set(lightingAtom, litLighting))
 		await act(async () => {})
 
-		expect(fetchSpy).not.toHaveBeenCalled()
-		vi.unstubAllGlobals()
+		expect(mocks.readCachedFinish).not.toHaveBeenCalled()
+		expect(store.get(bakePreviewAtom)).toBeNull()
 	})
 
 	it('restores once: a finish cleared later is not brought back', async () => {
-		const fetchSpy = vi.fn(async () => new Response(new ArrayBuffer(8)))
-		vi.stubGlobal('fetch', fetchSpy)
+		mocks.readCachedFinish.mockResolvedValue(kept())
 
-		const store = restore(bakesKey(lighting))
+		const store = mount()
 		await waitFor(() =>
-			expect(store.get(bakePreviewAtom)).toMatchObject({ stored: true })
+			expect(store.get(bakePreviewAtom)).toMatchObject({ keptAs: key })
 		)
 		await act(async () => store.set(bakePreviewAtom, null))
 
-		expect(fetchSpy).toHaveBeenCalledTimes(1)
+		expect(mocks.readCachedFinish).toHaveBeenCalledTimes(1)
 		expect(store.get(bakePreviewAtom)).toBeNull()
-		vi.unstubAllGlobals()
+	})
+
+	it('keeps a finish drawn for the saved scene under its source, once', async () => {
+		const file = new ArrayBuffer(8)
+
+		const store = mount((store) => store.set(bakePreviewAtom, drawn(file)))
+
+		await waitFor(() =>
+			expect(store.get(bakePreviewAtom)).toMatchObject({ keptAs: key })
+		)
+		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
+		expect(mocks.writeCachedFinish).toHaveBeenCalledWith('s1', {
+			source,
+			reports: { occlusion: report },
+			file
+		})
+		// Showing or hiding it is no reason to write it again.
+		await act(async () =>
+			store.set(bakePreviewAtom, (now) => now && { ...now, shown: false })
+		)
+		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
+	})
+
+	it('writes a finish once while the write is still under way', async () => {
+		let finishWrite: (kept: boolean) => void = () => {}
+		mocks.writeCachedFinish.mockImplementation(
+			() => new Promise((resolve) => (finishWrite = resolve))
+		)
+
+		const store = mount((store) => store.set(bakePreviewAtom, drawn()))
+		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalled())
+		await act(async () =>
+			store.set(bakePreviewAtom, (now) => now && { ...now, shown: false })
+		)
+		await act(async () => finishWrite(true))
+
+		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
+		expect(store.get(bakePreviewAtom)?.keptAs).toBe(key)
+	})
+
+	it('keeps nothing while a save is running, whose scene it may not be', async () => {
+		const store = mount((store) => {
+			store.set(bakePreviewAtom, drawn())
+			store.set(dispatchSaveProgressAtom, { type: 'preparing' })
+		})
+		await act(async () => {})
+
+		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
+		expect(store.get(bakePreviewAtom)?.keptAs).toBeUndefined()
+	})
+
+	it('leaves a finish unmarked when the device would not keep it', async () => {
+		mocks.writeCachedFinish.mockResolvedValue(false)
+
+		const store = mount((store) => store.set(bakePreviewAtom, drawn()))
+
+		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalled())
+		expect(store.get(bakePreviewAtom)?.keptAs).toBeUndefined()
 	})
 })

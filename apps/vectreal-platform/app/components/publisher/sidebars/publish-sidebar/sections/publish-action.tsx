@@ -128,9 +128,12 @@ export const PublishAction: FC<PublishActionProps> = ({
 		try {
 			// A bake still drawing is the finish this publish ships, so it is
 			// waited for rather than baked a second time beside it. The panel
-			// shows the publish meanwhile, and it saves: the bake is unsaved.
+			// shows the publish meanwhile.
 			if (store.get(bakePreviewAtom)?.status === 'baking') {
-				dispatchProgress({ type: 'publish-started', saves: true })
+				dispatchProgress({
+					type: 'publish-started',
+					saves: !sceneId || hasUnsavedChanges
+				})
 			}
 			const current = await settledPreview(
 				store,
@@ -141,9 +144,9 @@ export const PublishAction: FC<PublishActionProps> = ({
 			// which baking again may well not.
 			let finish = reusableFinish(current)
 			const bakes = !finish && publishExport.bakesAnything
-			// A finish baked here is saved with the scene, like one drawn in the
-			// Lighting tool, so it outlives this publish.
-			const requiresSaveBeforePublish = !sceneId || hasUnsavedChanges || bakes
+			// A finish baked here is kept on this device, as one drawn in the
+			// Lighting tool is, so the next publish encodes it; it is never saved.
+			const requiresSaveBeforePublish = !sceneId || hasUnsavedChanges
 			dispatchProgress({
 				type: 'publish-started',
 				saves: requiresSaveBeforePublish

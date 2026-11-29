@@ -8,7 +8,7 @@ import { Outlet, type MetaFunction } from 'react-router'
 import { useConsent } from '../../components/consent/consent-context'
 import ControlsOverlay from '../../components/publisher/controls-overlay'
 import { PublisherViewerCaptureProvider } from '../../components/publisher/publisher-viewer-capture-context'
-import { useRestoreSavedFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
+import { useDeviceFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { UpgradeModal } from '../../components/upgrade/upgrade-modal'
 import { useAuthResumeRevalidation } from '../../hooks/use-auth-resume-revalidation'
 import { getQuotaLimit } from '../../lib/domain/billing/entitlement-service.server'
@@ -33,6 +33,7 @@ import {
 	currentLocationAtom,
 	maxSceneBytesAtom,
 	processAtom,
+	savedFinishSourceAtom,
 	saveLocationAtom,
 	showSidebarAtom
 } from '../../lib/stores/publisher-config-store'
@@ -42,7 +43,6 @@ import { Route } from './+types/publisher-layout'
 
 import type {
 	PublishedSceneMetaResponse,
-	SavedFinishRef,
 	PublisherLoaderData,
 	SceneManifestResponse
 } from '../../types/api'
@@ -151,7 +151,7 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 
 	let sceneManifest: SceneManifestResponse | null = null
 	let publishedMeta: PublishedSceneMetaResponse | null = null
-	let savedFinish: SavedFinishRef | null = null
+	let finishSource: string | null = null
 
 	if (sceneId && user?.id) {
 		const scene = await getScene(sceneId, user.id)
@@ -173,19 +173,14 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 					(assetId) => `/api/scenes/${sceneId}/assets/${assetId}`
 				),
 				getPublishedScenePreview(scene.projectId, sceneId).catch(() => null),
-				sceneSettingsService.resolveSceneFinish(sceneId).catch(() => null)
+				sceneSettingsService.readSceneFinishSource(sceneId).catch(() => null)
 			])
 
 		currentProjectName = project?.name ?? null
 		currentFolderName = folder?.name ?? null
 		sceneManifest = manifest
 		publishedMeta = scenePublishedMeta
-		savedFinish = finish && {
-			url: `/api/scenes/${sceneId}/assets/${finish.asset.id}`,
-			reports: finish.reports,
-			bakes: finish.bakes,
-			unencoded: finish.unencoded
-		}
+		finishSource = finish
 	} else if (!sceneId && user?.id) {
 		// New scene - read project/folder context from URL search params
 		const url = new URL(request.url)
@@ -234,7 +229,7 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		maxSceneBytes,
 		recentScenes,
 		imgTo3dBatches,
-		savedFinish
+		finishSource
 	}
 
 	return loaderData as PublisherLoaderData
@@ -268,7 +263,14 @@ const PublisherLayoutContent = ({
 	const setSaveLocation = useSetAtom(saveLocationAtom)
 	const setMaxSceneBytes = useSetAtom(maxSceneBytesAtom)
 	useAuthResumeRevalidation({ enabled: Boolean(loaderData.user) })
-	useRestoreSavedFinish(loaderData.savedFinish)
+	useDeviceFinish()
+
+	// The saved scene's finish source as loaded; a save sets it as it lands.
+	const setSavedFinishSource = useSetAtom(savedFinishSourceAtom)
+	const { sceneId, finishSource } = loaderData
+	useLayoutEffect(() => {
+		setSavedFinishSource(sceneId ? { sceneId, source: finishSource } : null)
+	}, [sceneId, finishSource, setSavedFinishSource])
 
 	const { currentLocation, projectId, maxSceneBytes } = loaderData
 	useLayoutEffect(() => {

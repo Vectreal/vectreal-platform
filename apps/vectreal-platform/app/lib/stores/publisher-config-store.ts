@@ -448,24 +448,33 @@ interface BakePreview {
 	reports?: Pick<PublishExportOutcome, 'occlusion' | 'lights'>
 	/**
 	 * Once ready: the model with its bakes drawn in and no codec applied,
-	 * which publish encodes rather than baking again. A finish restored from
-	 * before codecs left it has none, so publish bakes again.
+	 * which publish encodes rather than baking again.
 	 */
 	file?: ArrayBuffer
 	/** Why the UV set laid out for the bakes failed, for error tracking. */
 	uvLayoutFailure?: string
 	/**
-	 * The server holds this finish: restored from the one saved with the
-	 * scene, or sent by a save since. A save leaves it as stored rather than
-	 * sending it again, and it is no unsaved change.
+	 * The saved scene and finish source this device keeps this finish under,
+	 * once restored from it or written to it, so it is not written again.
 	 */
-	stored?: true
+	keptAs?: string
 	durationMs?: number
 	/** Once failed: why nothing was drawn. */
 	failure?: StudioFinishFailure
 }
 
 const bakePreviewAtom = atom<BakePreview | null>(null)
+
+/**
+ * What the saved scene's studio finish would be made from, as the server
+ * describes it (`describeFinishSource`), for the scene it was read for. Set
+ * from the publisher loader and from each save, and the key the finish this
+ * device keeps is stored and found under. Null before either has answered.
+ */
+const savedFinishSourceAtom = atom<{
+	sceneId: string
+	source: string | null
+} | null>(null)
 
 /**
  * Which materials each studio finish bake could take, for the document and
@@ -498,6 +507,7 @@ export {
 	comparedEnvironmentQualityAtom,
 	stageLightingAtom,
 	bakePreviewAtom,
+	savedFinishSourceAtom,
 	studioFinishPlanAtom,
 	viewDirectionAtom,
 	currentSceneIdAtom,
