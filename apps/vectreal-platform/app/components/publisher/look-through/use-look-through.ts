@@ -2,6 +2,7 @@ import { useStore } from 'jotai/react'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 
+import { resolveDefaultSceneCameraId } from '../../../lib/domain/scene/scene-camera'
 import {
 	capturedThumbnailFrameAtom,
 	openComposeToolAtom,
@@ -17,6 +18,7 @@ import {
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 import { useCaptureViewIntoCamera } from '../shell/use-opening-view'
 
+import type { LookThrough } from '../../../lib/stores/scene-settings-store'
 import type { CameraConfig } from '@vctrl/core'
 
 /**
@@ -48,12 +50,27 @@ export function useLookThrough() {
 	} = usePublisherViewerCapture()
 	const captureViewInto = useCaptureViewIntoCamera()
 
+	/**
+	 * Puts the camera's view back as it was: the pose and lens a capture
+	 * writes, and with `constraints` the tilt it widened. Anything else edited
+	 * meanwhile (its name, its limits) stays.
+	 */
 	const putBack = useCallback(
-		(cameraId: string, before: CameraConfig) =>
+		(cameraId: string, before: CameraConfig, withConstraints = false) =>
 			store.set(cameraAtom, (previous) => ({
 				...previous,
 				cameras: previous.cameras?.map((entry) =>
-					entry.cameraId === cameraId ? before : entry
+					entry.cameraId === cameraId
+						? {
+								...entry,
+								position: before.position,
+								rotation: before.rotation,
+								target: before.target,
+								fov: before.fov,
+								framingAspect: before.framingAspect,
+								...(withConstraints && { constraints: before.constraints })
+							}
+						: entry
 				)
 			})),
 		[store]
@@ -79,33 +96,42 @@ export function useLookThrough() {
 		[commandExecutor, requestSceneCameraSnapshot, store]
 	)
 
+	/**
+	 * Ends Look through, resolving to what it held, or null when it was not on.
+	 * `keepView` leaves your view where it is for a caller that moves it next,
+	 * and hands it the view to return to (Preview).
+	 */
 	const finish = useCallback(
-		async (how: LookThroughEnd) => {
+		async (
+			how: LookThroughEnd,
+			{ keepView = false }: { keepView?: boolean } = {}
+		): Promise<LookThrough | null> => {
 			const state = store.get(lookThroughAtom)
-			if (!state) return
+			if (!state) return null
 			// Claimed at once, so a second end arriving meanwhile does nothing.
 			store.set(lookThroughAtom, null)
 			const { cameraId, before } = state
 
 			if (how === 'cancel') {
-				const now = store
-					.get(cameraAtom)
-					.cameras?.find((entry) => entry.cameraId === cameraId)
-				if (now && JSON.stringify(now) !== JSON.stringify(before)) {
-					putBack(cameraId, before)
-				}
+				putBack(cameraId, before)
 			} else {
 				// The opening camera's thumbnail is written with it, so Revert puts
 				// that back too.
+				const isOpening =
+					resolveDefaultSceneCameraId(store.get(cameraAtom).cameras) ===
+					cameraId
 				const thumbnailUrl = store.get(sceneMetaAtom).thumbnailUrl
 				const capturedFrame = store.get(capturedThumbnailFrameAtom)
-				const written = await captureViewInto(cameraId)
-				if (written && how === 'implicit') {
+				const written = await captureViewInto(cameraId, { announce: false })
+				if (!written) {
+					toast.error('Could not capture the viewport.')
+				} else if (how === 'implicit') {
 					toast(`${cameraName(before)} camera updated`, {
 						action: {
 							label: 'Revert',
 							onClick: () => {
-								putBack(cameraId, before)
+								putBack(cameraId, before, true)
+								if (!isOpening) return
 								store.set(sceneMetaAtom, (previous) => ({
 									...previous,
 									thumbnailUrl
@@ -119,7 +145,7 @@ export function useLookThrough() {
 
 			// Your view goes back to where it was before Look through.
 			store.set(viewCameraIdAtom, state.returnViewCameraId)
-			if (state.returnView) {
+			if (state.returnView && !keepView) {
 				restoreSceneCameraSnapshot(state.returnView, () =>
 					store.set(viewMovedAtom, state.returnViewMoved)
 				)
@@ -135,6 +161,7 @@ export function useLookThrough() {
 					document.getElementById(LOOK_THROUGH_BUTTON_ID)?.focus()
 				)
 			}
+			return state
 		},
 		[captureViewInto, putBack, restoreSceneCameraSnapshot, store]
 	)

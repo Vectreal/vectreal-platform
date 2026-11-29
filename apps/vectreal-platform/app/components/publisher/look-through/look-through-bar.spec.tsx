@@ -32,6 +32,7 @@ import type { SceneCameraSnapshot } from '@vctrl/viewer'
 const toasts = vi.hoisted(() => ({
 	shown: [] as Array<{
 		message: string
+		kind?: 'success' | 'error'
 		action?: { label: string; onClick: () => void }
 	}>
 }))
@@ -39,7 +40,11 @@ vi.mock('sonner', () => {
 	const toast = Object.assign(
 		(message: string, options?: { action?: never }) =>
 			toasts.shown.push({ message, action: options?.action }),
-		{ success: vi.fn(), error: vi.fn(), info: vi.fn() }
+		{
+			success: (message: string) =>
+				toasts.shown.push({ message, kind: 'success' }),
+			error: (message: string) => toasts.shown.push({ message, kind: 'error' })
+		}
 	)
 	return { toast }
 })
@@ -126,6 +131,14 @@ const setup = () => {
 			<PublisherViewerCaptureProvider>
 				<FakeViewer />
 				<Entry />
+				{/* Takes Esc for itself, as the drill-down's back does. */}
+				<div
+					data-testid="panel"
+					tabIndex={0}
+					onKeyDown={(event) => event.stopPropagation()}
+				>
+					<input aria-label="Name" />
+				</div>
 				<LookThroughBar />
 			</PublisherViewerCaptureProvider>
 		</Provider>
@@ -212,14 +225,74 @@ describe('Look through', () => {
 		await waitFor(() => expectViewBack(store))
 	})
 
-	it('cancels on Esc', async () => {
+	it('cancels on Esc, before anything in the panel takes it', async () => {
 		const store = setup()
 		await lookThroughSide(store)
 
-		fireEvent.keyDown(window, { key: 'Escape' })
+		fireEvent.keyDown(screen.getByTestId('panel'), { key: 'Escape' })
 
 		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
 		expect(side(store)?.position).toEqual([5, 0, 0])
+	})
+
+	it('leaves Esc in a field to the field', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), {
+			key: 'Escape'
+		})
+
+		expect(store.get(lookThroughAtom)).not.toBeNull()
+	})
+
+	it('keeps edits other than the view on Cancel', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, name: 'Profile' } : entry
+				)
+			}))
+		)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.name).toBe('Profile')
+	})
+
+	it('says so when the view cannot be captured, and leaves the camera', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		viewer.shown = null
+
+		fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+
+		await waitFor(() =>
+			expect(toasts.shown).toEqual([
+				{ message: 'Could not capture the viewport.', kind: 'error' }
+			])
+		)
+		expect(side(store)?.position).toEqual([5, 0, 0])
+	})
+
+	it('writes the opening camera on Done with no toast', async () => {
+		const store = setup()
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+		viewer.shown = yourView
+		await act(() => enter('front'))
+		viewer.shown = navigated
+
+		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		await waitFor(() =>
+			expect(store.get(cameraAtom).cameras?.[0]?.position).toEqual([2, 3, 4])
+		)
+		expect(toasts.shown).toEqual([])
 	})
 
 	it('writes the view when another tool opens, with a toast that reverts it', async () => {
@@ -238,9 +311,17 @@ describe('Look through', () => {
 		expect(toasts.shown[0]?.message).toBe('Side camera updated')
 		await waitFor(() => expectViewBack(store))
 
+		// The opening thumbnail, set since, is not this camera's to put back.
+		act(() =>
+			store.set(sceneMetaAtom, (meta) => ({
+				...meta,
+				thumbnailUrl: 'new.webp'
+			}))
+		)
 		act(() => toasts.shown[0]?.action?.onClick())
 		expect(side(store)?.position).toEqual([5, 0, 0])
 		expect(side(store)?.fov).toBe(40)
+		expect(store.get(sceneMetaAtom).thumbnailUrl).toBe('new.webp')
 	})
 
 	it('writes the view when another camera is selected', async () => {

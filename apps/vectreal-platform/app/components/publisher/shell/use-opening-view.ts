@@ -213,7 +213,8 @@ export function useOpeningViewCapture() {
  * describe different views.
  *
  * The one write of the view into a camera: "Move camera to this view" and
- * Look through's Done both go through it.
+ * Look through's Done both go through it. `announce: false` keeps the opening
+ * camera's toasts quiet, for a caller that says what happened itself.
  */
 export function useCaptureViewIntoCamera() {
 	const { requestSceneCameraSnapshot } = usePublisherViewerCapture()
@@ -222,11 +223,14 @@ export function useCaptureViewIntoCamera() {
 	const store = useStore()
 
 	return useCallback(
-		async (cameraId: string): Promise<boolean> => {
+		async (
+			cameraId: string,
+			{ announce = true }: { announce?: boolean } = {}
+		): Promise<boolean> => {
 			const cameras = store.get(cameraAtom).cameras
 			if (!cameras?.some((entry) => entry.cameraId === cameraId)) return false
 			if (resolveDefaultSceneCameraId(cameras) === cameraId) {
-				return setOpeningView()
+				return setOpeningView({ announce })
 			}
 			const undoLens = await showCameraLens(cameraId)
 			const snapshot = undoLens ? await requestSceneCameraSnapshot() : null

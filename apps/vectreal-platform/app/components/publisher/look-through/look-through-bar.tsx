@@ -17,6 +17,7 @@ import {
 	PUBLISHER_BESIDE_TOOL_PANEL,
 	PUBLISHER_LAYER
 } from '../shell/shell-layout'
+import { isEditableTarget } from '../sidebars/drill-down'
 import { LOOK_THROUGH_DONE_ID, useLookThrough } from './use-look-through'
 
 /**
@@ -47,17 +48,28 @@ export function LookThroughBar() {
 		if (hasLeft) void finish('implicit')
 	}, [finish, hasLeft])
 
-	// Esc is Cancel, unless something open on top of the bar took it first.
+	// Esc is Cancel. Read before anything else can take it (the drill-down's
+	// back, the phone's tool drawer, which would end Look through by closing
+	// the tool), except in a field, where Esc reverts the edit, and in a menu
+	// or popover open on top, which it closes.
 	const isActive = !!lookThrough
 	useEffect(() => {
 		if (!isActive) return
 		const cancel = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape' || event.defaultPrevented) return
+			if (event.key !== 'Escape' || isEditableTarget(event.target!)) return
+			if (
+				event.target instanceof Element &&
+				event.target.closest('[data-radix-popper-content-wrapper]')
+			) {
+				return
+			}
 			event.preventDefault()
+			event.stopPropagation()
 			void finish('cancel')
 		}
-		window.addEventListener('keydown', cancel)
-		return () => window.removeEventListener('keydown', cancel)
+		window.addEventListener('keydown', cancel, { capture: true })
+		return () =>
+			window.removeEventListener('keydown', cancel, { capture: true })
 	}, [finish, isActive])
 
 	if (!lookThrough || hasLeft) return null

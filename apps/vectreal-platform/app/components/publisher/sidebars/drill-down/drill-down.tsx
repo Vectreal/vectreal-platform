@@ -144,7 +144,7 @@ interface DrillDownProps {
  * to revert an edit (the camera name, the slider's exact entry), so a press
  * there must not also leave the view.
  */
-function isEditableTarget(target: EventTarget): boolean {
+export function isEditableTarget(target: EventTarget): boolean {
 	if (!(target instanceof HTMLElement)) return false
 	return (
 		target.isContentEditable ||

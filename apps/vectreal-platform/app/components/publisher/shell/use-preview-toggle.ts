@@ -33,11 +33,16 @@ export function usePreviewToggle() {
 	 * sent there, out of wherever the author moved it and with its lens.
 	 */
 	const enterPreview = useCallback(async () => {
-		// Looking through a camera ends first, writing the view into it, so
-		// what preview hands back is your view from before.
-		await finishLookThrough('implicit')
-		const view = await requestSceneCameraSnapshot()
 		const before = store.get(viewCameraIdAtom)
+		// Looking through a camera ends first, writing the view into it. Preview
+		// hands back your view from before it, which is not on screen yet, so
+		// it is taken from Look through rather than read.
+		const lookedThrough = await finishLookThrough('implicit', {
+			keepView: true
+		})
+		const view = lookedThrough
+			? lookedThrough.returnView
+			: await requestSceneCameraSnapshot()
 		enter(view)
 		const opening = store.get(viewCameraIdAtom)
 		if (opening === before) {
