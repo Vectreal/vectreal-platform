@@ -24,6 +24,7 @@ import { STUDIO_FINISH_FAILURES } from '../../../../../lib/domain/scene/client/s
 import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
+	processAtom,
 	sceneMetaAtom,
 	studioFinishPlanAtom
 } from '../../../../../lib/stores/publisher-config-store'
@@ -39,6 +40,7 @@ import {
 	lightingAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
+import { PublishAction } from './publish-action'
 import { PublishOptions } from './publish-options'
 
 import type { BakePassOutcome } from '../../../../../workers/publish-export.worker.types'
@@ -93,7 +95,11 @@ vi.mock(
 			action,
 			onStateChange
 		}: {
-			action: { onPublish: () => void; disabledReason?: string }
+			action: {
+				onPublish: () => void
+				disabledReason?: string
+				note?: string
+			}
 			onStateChange?: (state: { status: 'draft' | 'published' }) => void
 		}) => (
 			<>
@@ -103,6 +109,7 @@ vi.mock(
 				>
 					Publish Scene
 				</button>
+				{action.note && <p>{action.note}</p>}
 				<button onClick={() => onStateChange?.({ status: 'draft' })}>
 					Revoke
 				</button>
@@ -127,7 +134,9 @@ function renderPanel(
 	prepare?.(store)
 	render(
 		<Provider store={store}>
-			<PublishOptions
+			{/* The view and its action, as the sidebar shows them together. */}
+			<PublishOptions sceneId="scene-1" />
+			<PublishAction
 				sceneId="scene-1"
 				publishState={{ sceneId: 'scene-1', status: 'draft' } as never}
 				saveSceneSettings={saveSceneSettings}
@@ -528,6 +537,37 @@ describe('the publish panel', () => {
 
 		await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled())
 		expect(store.get(optimizationRuntimeAtom).publishedEncoding).toBeNull()
+	})
+
+	it('says a publish saves first while there are unsaved changes, and not while it works', async () => {
+		mocks.publishSceneFromGlb.mockReturnValue(new Promise(() => {}))
+		renderPanel(balancedPreset, (store) =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		expect(screen.getByText('Saves your latest changes first.')).not.toBeNull()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
+	})
+
+	it('says why a publish failed, over the unsaved changes it would save', async () => {
+		mocks.publishSceneFromGlb.mockRejectedValue(new Error('network down'))
+		renderPanel(balancedPreset, (store) =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+
+		await screen.findByText('network down')
+		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
+	})
+
+	it('says nothing under the button with nothing unsaved', () => {
+		renderPanel(balancedPreset)
+
+		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
 	})
 
 	it('records nothing as shipped when the upload fails', async () => {

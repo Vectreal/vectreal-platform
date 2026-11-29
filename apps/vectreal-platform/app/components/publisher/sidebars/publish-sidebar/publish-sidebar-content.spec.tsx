@@ -44,6 +44,12 @@ vi.mock('./sections/embed-options', () => ({ EmbedOptions: probe('embed') }))
 vi.mock('./sections/optimization-options', () => ({
 	OptimizationOptions: probe('optimization')
 }))
+vi.mock('./keep-original-toggle', () => ({
+	KeepOriginalToggle: probe('keep-original')
+}))
+vi.mock('./sections/publish-action', () => ({
+	PublishAction: probe('publish-action')
+}))
 vi.mock('./sections/publish-options', () => ({
 	PublishOptions: probe('publish')
 }))
@@ -74,6 +80,52 @@ describe('the publish panel, signed out', () => {
 
 	it('offers it once there is a model to keep', () => {
 		expect(renderSignedOut({ canSave: false, reason: 'no-user' })).toBeEnabled()
+	})
+})
+
+function renderSignedIn(sceneId?: string) {
+	render(
+		<PublishSidebarProvider
+			value={{
+				saveSceneSettings: vi.fn(),
+				saveAvailability: { canSave: true, reason: 'ready' },
+				viewModel: buildPublishSidebarViewModel({ userId: 'user-1', sceneId })
+			}}
+		>
+			<PublishSidebarContent />
+		</PublishSidebarProvider>
+	)
+}
+
+/*
+  The primary action sits below the scrolling column, so it stays in view
+  however long the view above it grows. It used to be the last thing in the
+  Publish view.
+*/
+describe('the footer', () => {
+	const scrollingColumn = () =>
+		screen.getByTestId('delivery').closest('.overflow-y-auto')
+
+	it('holds the publish action of a saved scene, outside the scrolling column', () => {
+		renderSignedIn('scene-1')
+
+		const action = screen.getByTestId('publish-action')
+		expect(scrollingColumn()?.contains(action)).toBe(false)
+		expect(screen.queryByRole('button', { name: 'Save Scene' })).toBeNull()
+	})
+
+	it('asks for a first save before anything can be published', () => {
+		renderSignedIn()
+
+		const save = screen.getByRole('button', { name: 'Save Scene' })
+		expect(scrollingColumn()?.contains(save)).toBe(false)
+		expect(screen.queryByTestId('publish-action')).toBeNull()
+	})
+
+	it('keeps sign-in out of the scrolling column too', () => {
+		const signIn = renderSignedOut({ canSave: true, reason: 'ready' })
+
+		expect(scrollingColumn()?.contains(signIn)).toBe(false)
 	})
 })
 

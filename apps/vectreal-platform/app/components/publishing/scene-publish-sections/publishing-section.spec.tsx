@@ -133,6 +133,30 @@ describe('the Publisher action', () => {
 		expect(await screen.findByText('Live')).not.toBeNull()
 	})
 
+	it('says what pressing it does first', () => {
+		renderSection(
+			PUBLISHED,
+			publish(vi.fn(), { note: 'Saves your latest changes first.' })
+		)
+
+		expect(screen.getByText('Saves your latest changes first.')).not.toBeNull()
+	})
+
+	it('says why it cannot run instead, when it cannot', () => {
+		renderSection(
+			PUBLISHED,
+			publish(vi.fn(), {
+				note: 'Saves your latest changes first.',
+				disabledReason: 'Saving. Publish once the save finishes.'
+			})
+		)
+
+		expect(
+			screen.getByText('Saving. Publish once the save finishes.')
+		).not.toBeNull()
+		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
+	})
+
 	it('is disabled while it cannot run, and says why', () => {
 		renderSection(
 			PUBLISHED,
