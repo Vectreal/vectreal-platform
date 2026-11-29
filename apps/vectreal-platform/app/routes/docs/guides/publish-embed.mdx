@@ -9,7 +9,7 @@ Turn a saved scene into a publicly embeddable iframe.
 Publishing transitions a scene from **draft** to **published** status. Only published scenes can be accessed by external iframe embeds.
 
 1. Open the scene in the Publisher or from the Dashboard scene detail page.
-2. In the **Publish** sidebar section, click **Publish Scene** and confirm.
+2. In the publish panel's footer, click **Publish** and confirm.
 3. The scene status changes to `published` and a stable embed URL is generated.
 
 To revert to draft, click **Revoke publication** and confirm.
@@ -54,7 +54,7 @@ present apps/vectreal-platform/app/lib/domain/scene/client/studio-finish-reasons
 
 ### Info button
 
-The **Publish** sidebar's **Viewer** section decides what the viewer draws besides the model. **Info button** adds an info button to the viewer, opening this scene's name and description. Switch it off for a scene whose title and copy already sit on the page around it.
+The **Viewer** item in **Publish settings** decides what the viewer draws besides the model. **Info button** adds an info button to the viewer, opening this scene's name and description. Switch it off for a scene whose title and copy already sit on the page around it.
 
 A scene with nothing stored for it shows the button, so every scene published before the toggle existed renders exactly as it did. The setting belongs to the scene rather than to one embed: it applies to embeds and to preview links as soon as you save, with nothing to republish.
 
@@ -98,10 +98,13 @@ present packages/embed/src/embed.ts setInteractionHint(enabled: boolean)
 
 ### Unload when off-screen
 
-While a visitor scrolls the scene out of view, the viewer frees the graphics memory it holds, so a page with several scenes stays light on a phone. Scrolling back, it shows the last frame it drew until the scene is drawn again. Switch off **Unload when off-screen** in the **Viewer** section to keep the scene loaded instead: off-screen it only pauses, and it is back the moment it scrolls into view. That suits a page that scrolls back to the scene often. It is on for every scene unless switched off, applies to embeds and preview links as soon as you save, and is `presentation.unloadWhenOffscreen` through the API or the MCP server.
+While a visitor scrolls the scene out of view, the viewer frees the graphics memory it holds, so a page with several scenes stays light on a phone. Scrolling back, it shows the last frame it drew until the scene is drawn again. Switch off **Unload when off-screen** in the **Viewer** item of **Publish settings** to keep the scene loaded instead: off-screen it only pauses, and it is back the moment it scrolls into view. That suits a page that scrolls back to the scene often. It is on for every scene unless switched off, applies to embeds and preview links as soon as you save, and is `presentation.unloadWhenOffscreen` through the API or the MCP server.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Unload when off-screen"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/publish-sidebar-content.tsx title="Publish settings"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx title="Viewer"
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts embedCodeLabel: 'Embed Code'
 present apps/vectreal-platform/app/lib/domain/scene/scene-presentation.ts presentation?.unloadWhenOffscreen !== false
 present packages/viewer/src/components/canvas-wrapper.tsx <LastFrameCapture onCapture={captureLastFrame} />
 present packages/sdk/src/scene-settings.ts unloadWhenOffscreen: z.boolean().optional()
@@ -109,11 +112,11 @@ present packages/sdk/src/scene-settings.ts unloadWhenOffscreen: z.boolean().opti
 
 ### Load
 
-**Load**, first in the **Publish** sidebar's **Viewer** section, decides when the scene loads. **Right away** loads it with the page. **On click** shows the scene's thumbnail with one **View in 3D** button (**In 3D ansehen** in German) and loads nothing else: no model, no environment map and no viewer code. Nothing in the scene responds until then, so the page scrolls past it as usual. A click turns the button into the loader, and the scene appears ready to move. If the load fails, the thumbnail comes back with **Couldn't load, try again**. Choose it for a page with several scenes, or a scene far down a page that most visitors may never reach. The thumbnail is the one the Publisher saves with the scene.
+**Load**, first in the **Viewer** item of **Publish settings**, decides when the scene loads. **Right away** loads it with the page. **On click** shows the scene's thumbnail with one **View in 3D** button (**In 3D ansehen** in German) and loads nothing else: no model, no environment map and no viewer code. Nothing in the scene responds until then, so the page scrolls past it as usual. A click turns the button into the loader, and the scene appears ready to move. If the load fails, the thumbnail comes back with **Couldn't load, try again**. Choose it for a page with several scenes, or a scene far down a page that most visitors may never reach. The thumbnail is the one the Publisher saves with the scene.
 
 An embedding page using `@vctrl/embed` hears `waiting_for_visitor` while the scene waits, and `ready()` waits without a time limit until the load starts; `loadScene()` starts it from the page, for its own button or when its section scrolls into view.
 
-**Viewer language**, in the **Publish** sidebar's **Viewer** section, sets the language of the viewer's own words: the poster's button, the first-time hint, "How to move" in the info popover and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` (load right away) or `tap` (load on click), and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
+**Viewer language**, in the **Viewer** item of **Publish settings**, sets the language of the viewer's own words: the poster's button, the first-time hint, "How to move" in the info popover and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` (load right away) or `tap` (load on click), and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/load-scene-setting.tsx label="Load"
@@ -125,7 +128,7 @@ present packages/sdk/src/scene-settings.ts interactionStart: z.enum(['immediate'
 
 ### Full screen button
 
-Switch on **Full screen** in the **Viewer** section to give visitors a button in the scene's bottom-right corner that shows it full screen. It is off by default, applies to embeds and preview links as soon as you save, and appears only where the browser allows it: the embed snippet's iframe carries `allowfullscreen`, and Safari on iPhone shows nothing, since it takes only video full screen.
+Switch on **Full screen** in the **Viewer** item of **Publish settings** to give visitors a button in the scene's bottom-right corner that shows it full screen. It is off by default, applies to embeds and preview links as soon as you save, and appears only where the browser allows it: the embed snippet's iframe carries `allowfullscreen`, and Safari on iPhone shows nothing, since it takes only video full screen.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Full screen"
@@ -135,7 +138,7 @@ present packages/viewer/src/components/fullscreen-control.tsx document.fullscree
 
 ### Alt text and keyboard
 
-Screen readers announce the viewer as a 3D viewer, named by the **Alt text** field in the **Viewer** section, or by the scene's name and description while it is empty. Tab reaches the viewer, where the arrow keys orbit, Shift and the arrows pan, plus and minus zoom, and Home returns to the current camera, each only while that control is on.
+Screen readers announce the viewer as a 3D viewer, named by the **Alt text** field in the **Viewer** item of **Publish settings**, or by the scene's name and description while it is empty. Tab reaches the viewer, where the arrow keys orbit, Shift and the arrows pan, plus and minus zoom, and Home returns to the current camera, each only while that control is on.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Alt text"
@@ -200,7 +203,7 @@ External iframe embeds require a **preview API key** scoped to the project that 
 
 ### Creating a key
 
-The quickest route is the **Embed** section of a published scene: pick one of the project's keys, or click **Create a key** to mint one scoped to that project alone. Either way the snippet below fills itself in, and there is nothing left to substitute by hand.
+The quickest route is the **Embed Code** item of a published scene: pick one of the project's keys, or click **Create a key** to mint one scoped to that project alone. Either way the snippet below fills itself in, and there is nothing left to substitute by hand.
 
 To create a key with your own name, description or expiry instead:
 
@@ -209,7 +212,7 @@ To create a key with your own name, description or expiry instead:
 3. Select the project(s) the key should have access to.
 4. Copy the key while it is shown. The list only keeps the last four characters.
 
-A key created or rotated from now on is also recoverable: its value is stored encrypted alongside the hash, and the **Embed** section of a published scene reads it back to fill the snippet in.
+A key created or rotated from now on is also recoverable: its value is stored encrypted alongside the hash, and the **Embed Code** item of a published scene reads it back to fill the snippet in.
 
 Four kinds of key have nothing to give back:
 
@@ -269,7 +272,7 @@ Or as a `Bearer` token in the `Authorization` header for API requests:
 Authorization: Bearer vctrl_your_key_here
 ```
 
-> **Do not paste a quoted key into the snippet.** `?token="vctrl_..."` closes the `src` attribute at the first quote, so the browser requests an empty token and the embed answers `404` with nothing to indicate why. Copy the snippet from the **Embed** panel with the key already filled in, rather than editing the URL in place.
+> **Do not paste a quoted key into the snippet.** `?token="vctrl_..."` closes the `src` attribute at the first quote, so the browser requests an empty token and the embed answers `404` with nothing to indicate why. Copy the snippet from **Embed Code** with the key already filled in, rather than editing the URL in place.
 
 ---
 
@@ -306,7 +309,7 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts createKey: 
 
 ## Embed snippet
 
-After publishing, copy the embed snippet from the **Embed** section in the publish sidebar or from the scene detail page in the dashboard.
+After publishing, copy the embed snippet from **Embed Code** in **Publish settings** or from the scene detail page in the dashboard.
 
 The hosted preview iframe can also be controlled from the parent page over `postMessage`. Use the standard snippet first, then add the advanced host-page control flow described below if you need synchronized camera changes, scroll-driven scenes, or temporary controls locking.
 

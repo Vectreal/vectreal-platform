@@ -7,7 +7,7 @@
  * empty scene as a draft and failed with a toast. It reads the same rule as the
  * header's Save, so the two agree about a stage with no model on it.
  */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { getDefaultStore } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -17,6 +17,7 @@ import { PublishSidebarProvider } from './publish-sidebar-context'
 import { buildPublishSidebarViewModel } from './publish-sidebar-view-model'
 
 import type { SaveAvailabilityState } from '../../../../lib/domain/scene'
+import type { ReactNode } from 'react'
 
 const { probe } = vi.hoisted(() => ({
 	probe: (name: string) => () => <div data-testid={name} />
@@ -40,18 +41,16 @@ vi.mock('./sections/delivery-summary', () => ({
 		/>
 	)
 }))
-vi.mock('./sections/embed-options', () => ({ EmbedOptions: probe('embed') }))
 vi.mock('./sections/optimization-options', () => ({
 	OptimizationOptions: probe('optimization')
-}))
-vi.mock('./gpu-textures-toggle', () => ({
-	GpuTexturesToggle: probe('gpu-textures')
 }))
 vi.mock('./keep-original-toggle', () => ({
 	KeepOriginalToggle: probe('keep-original')
 }))
 vi.mock('./sections/publish-action', () => ({
-	PublishAction: probe('publish-action')
+	PublishAction: ({ statusAction }: { statusAction?: ReactNode }) => (
+		<div data-testid="publish-action">{statusAction}</div>
+	)
 }))
 vi.mock('./sections/publish-options', () => ({
 	PublishOptions: probe('publish')
@@ -117,19 +116,15 @@ describe('the footer', () => {
 		expect(screen.queryByRole('button', { name: 'Save Scene' })).toBeNull()
 	})
 
-	it('offers GPU-compressed textures on the root once the scene is saved', () => {
-		renderSignedIn('scene-1')
-
-		expect(screen.getByTestId('gpu-textures')).not.toBeNull()
-	})
-
 	it('asks for a first save before anything can be published', () => {
 		renderSignedIn()
 
 		const save = screen.getByRole('button', { name: 'Save Scene' })
 		expect(scrollingColumn()?.contains(save)).toBe(false)
 		expect(screen.queryByTestId('publish-action')).toBeNull()
-		expect(screen.queryByTestId('gpu-textures')).toBeNull()
+		expect(
+			screen.queryByRole('button', { name: /Publish settings/ })
+		).toBeNull()
 	})
 
 	it('keeps sign-in out of the scrolling column too', () => {
@@ -174,5 +169,71 @@ describe('the delivery figures', () => {
 		const delivery = screen.getByTestId('delivery')
 		expect(Number(delivery.dataset.liveBytes)).toBeGreaterThanOrEqual(2000)
 		expect(delivery.dataset.modelBytes).toBe('null')
+	})
+})
+
+/*
+  Moritz, 29 Nov: the root prepares the model, and everything about the
+  published scene opens from the footer island, not from a row in the list.
+*/
+describe('the Publish view', () => {
+	const settingsLink = () =>
+		screen.queryByRole('button', { name: /Publish settings/ })
+
+	it('is not a row on the root, which keeps model preparation only', () => {
+		renderSignedIn('scene-1')
+
+		expect(screen.getByRole('button', { name: /Download/ })).not.toBeNull()
+		const rows = [...document.querySelectorAll('[data-drill-down-trigger]')]
+		expect(
+			rows.map((row) => row.getAttribute('data-drill-down-trigger'))
+		).toEqual(['download'])
+		expect(screen.queryByTestId('publish')).toBeNull()
+	})
+
+	it('opens from the island, with focus on its way back', async () => {
+		renderSignedIn('scene-1')
+
+		fireEvent.click(settingsLink()!)
+
+		expect(await screen.findByTestId('publish')).not.toBeNull()
+		// Named for screen readers, though only the items show as headings.
+		expect(
+			screen.getByRole('heading', { name: 'Publish settings' })
+		).not.toBeNull()
+		// The back link is the way out, and visibly holds focus; the island's
+		// link goes while the view is open.
+		expect(document.activeElement).toBe(
+			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
+		)
+		expect(settingsLink()).toBeNull()
+	})
+
+	it('hands focus back to the island link on the way out', async () => {
+		renderSignedIn('scene-1')
+		fireEvent.click(settingsLink()!)
+		await screen.findByTestId('publish')
+
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
+		)
+
+		await screen.findByTestId('delivery')
+		expect(document.activeElement).toBe(settingsLink())
+	})
+
+	it('opens at the first level from another view, so back leads to the root', async () => {
+		renderSignedIn('scene-1')
+		fireEvent.click(screen.getByRole('button', { name: /Download/ }))
+		await screen.findByTestId('download')
+		// Only the Publish view's own back link replaces it.
+		expect(settingsLink()).not.toBeNull()
+
+		fireEvent.click(settingsLink()!)
+
+		await screen.findByTestId('publish')
+		expect(
+			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
+		).not.toBeNull()
 	})
 })
