@@ -9,7 +9,8 @@
  * `SidebarSection`. No rule any of them could be checked against.
  */
 
-import { render, screen } from '@testing-library/react'
+import { Accordion } from '@shared/components/ui/accordion'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { DetailPanelSection } from './detail-panel-section'
@@ -131,5 +132,64 @@ describe('DetailPanelSection', () => {
 
 		expect(content.className).toContain('space-y-6')
 		expect(content.className).not.toContain('space-y-3')
+	})
+})
+
+describe('DetailPanelSection, collapsible', () => {
+	const renderItems = (defaultValue: string[] = []) =>
+		render(
+			<Accordion type="multiple" defaultValue={defaultValue}>
+				<DetailPanelSection
+					title="Access"
+					collapsible={{ value: 'access', hint: 'Key "Shop" · 2 domains' }}
+					action={<button type="button">Edit</button>}
+				>
+					<p>Allowed domains</p>
+				</DetailPanelSection>
+				<DetailPanelSection
+					title="Embed code"
+					headingLevel="h4"
+					collapsible={{ value: 'code', hint: 'Ready to copy' }}
+				>
+					<p>Snippet</p>
+				</DetailPanelSection>
+			</Accordion>
+		)
+
+	it('is closed by default, saying what is inside, and opens from its title', () => {
+		renderItems()
+		const trigger = screen.getByRole('button', { name: 'Access' })
+
+		expect(trigger.getAttribute('aria-expanded')).toBe('false')
+		const hintId = trigger.getAttribute('aria-describedby') ?? ''
+		expect(document.getElementById(hintId)?.textContent).toBe(
+			'Key "Shop" · 2 domains'
+		)
+		expect(screen.queryByText('Allowed domains')).toBeNull()
+
+		fireEvent.click(trigger)
+		expect(trigger.getAttribute('aria-expanded')).toBe('true')
+		expect(screen.getByText('Allowed domains')).toBeTruthy()
+	})
+
+	it('opens the items it is told to, each on its own', () => {
+		renderItems(['code'])
+		expect(screen.getByText('Snippet')).toBeTruthy()
+		expect(screen.queryByText('Allowed domains')).toBeNull()
+	})
+
+	it('keeps the heading rung and level, with the trigger inside the heading', () => {
+		renderItems()
+		const heading = screen.getByRole('heading', { name: 'Embed code' })
+		expect(heading.tagName).toBe('H4')
+		expect(heading.querySelector('button')).not.toBeNull()
+		expect(screen.getByText('Embed code').className).toContain('text-h4')
+	})
+
+	it('keeps its action beside the heading, not inside it', () => {
+		renderItems()
+		const action = screen.getByRole('button', { name: 'Edit' })
+		const heading = screen.getByRole('heading', { name: 'Access' })
+		expect(heading.contains(action)).toBe(false)
 	})
 })
