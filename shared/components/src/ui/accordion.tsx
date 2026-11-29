@@ -35,42 +35,33 @@ interface AccordionTriggerProps extends React.ComponentProps<
 > {
 	/** The heading element around the trigger, for the document outline. */
 	heading?: 'h2' | 'h3' | 'h4'
-	/**
-	 * Beside the trigger on its row, outside both the button and the heading:
-	 * a control of the item's own, reachable and named on its own.
-	 */
-	action?: React.ReactNode
 }
 
 function AccordionTrigger({
 	className,
 	children,
 	heading: Heading = 'h3',
-	action,
 	...props
 }: AccordionTriggerProps) {
 	return (
-		<div className="flex items-center gap-2">
-			<AccordionPrimitive.Header asChild>
-				<Heading className="flex min-w-0 flex-1">
-					<AccordionPrimitive.Trigger
-						data-slot="accordion-trigger"
-						className={cn(
-							'group/accordion-trigger shell-focus flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-md text-left disabled:pointer-events-none disabled:opacity-50',
-							className
-						)}
-						{...props}
-					>
-						{children}
-						<ChevronDownIcon
-							aria-hidden
-							className="text-muted-foreground size-4 shrink-0 transition-transform duration-(--duration-base) ease-(--ease-out) group-data-[state=open]/accordion-trigger:rotate-180 motion-reduce:transition-none"
-						/>
-					</AccordionPrimitive.Trigger>
-				</Heading>
-			</AccordionPrimitive.Header>
-			{action}
-		</div>
+		<AccordionPrimitive.Header asChild>
+			<Heading className="flex min-w-0">
+				<AccordionPrimitive.Trigger
+					data-slot="accordion-trigger"
+					className={cn(
+						'group/accordion-trigger shell-focus flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-md text-left disabled:pointer-events-none disabled:opacity-50',
+						className
+					)}
+					{...props}
+				>
+					{children}
+					<ChevronDownIcon
+						aria-hidden
+						className="text-muted-foreground size-4 shrink-0 transition-transform duration-(--duration-base) ease-(--ease-out) group-data-[state=open]/accordion-trigger:rotate-180 motion-reduce:transition-none"
+					/>
+				</AccordionPrimitive.Trigger>
+			</Heading>
+		</AccordionPrimitive.Header>
 	)
 }
 
@@ -85,7 +76,12 @@ function AccordionContent({
 			className="data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down -mx-1 overflow-hidden duration-(--duration-base) ease-(--ease-out) motion-reduce:animate-none"
 			{...props}
 		>
-			<div className={className}>{children}</div>
+			{/*
+			  The clip box above runs 4px past the item on each side so a focus
+			  ring at the content's edge shows; `px-1` puts the content back in
+			  line with the title, inside that room.
+			*/}
+			<div className={cn('px-1', className)}>{children}</div>
 		</AccordionPrimitive.Content>
 	)
 }

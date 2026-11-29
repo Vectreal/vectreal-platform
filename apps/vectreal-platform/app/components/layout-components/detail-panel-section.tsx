@@ -52,7 +52,12 @@ interface DetailPanelSectionProps {
 	eyebrow?: ReactNode
 	title?: ReactNode
 	description?: ReactNode
-	/** Trailing control on the heading row: a tooltip, a small button. */
+	/**
+	 * Trailing control on the heading row: a tooltip, a small button. In a
+	 * collapsible section it sits at the end of the open content instead, as a
+	 * quiet link: beside the toggle's chevron it was one slip away from leaving
+	 * the page.
+	 */
 	action?: ReactNode
 	/** Only where the surrounding document outline needs a different level. */
 	headingLevel?: 'h2' | 'h3' | 'h4'
@@ -113,7 +118,6 @@ export function DetailPanelSection({
 					*/}
 					<AccordionTrigger
 						heading={Heading}
-						action={action}
 						aria-describedby={collapsible.hint ? hintId : undefined}
 					>
 						<span className="flex min-w-0 flex-col gap-0.5">
@@ -136,6 +140,7 @@ export function DetailPanelSection({
 					)}
 					{divider && <Separator />}
 					{children}
+					{action && <div className="flex">{action}</div>}
 				</AccordionContent>
 			</AccordionItem>
 		)

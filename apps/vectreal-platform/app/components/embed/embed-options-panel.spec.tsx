@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { Accordion } from '@shared/components/ui/accordion'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,7 +24,10 @@ import {
 	EMBED_COPY,
 	EMBED_DOCS_PATH
 } from '../../lib/domain/embed/embed-snippet'
+import { EmbedAccessSection } from './embed-access-section'
+import { EmbedCodeSection } from './embed-code-section'
 import { EmbedOptionsPanel } from './embed-options-panel'
+import { useEmbedApiKeys } from './use-embed-api-keys'
 
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
 
@@ -430,7 +434,7 @@ describe('the panel groups what it offers', () => {
 	})
 
 	it('sends the detail it no longer inlines to the embedding guide', () => {
-		// With a key: the guide sits on the Embed Code heading row, and that row
+		// With a key: in the non-collapsible panel, the guide sits on the Embed Code heading row, and that row
 		// only exists once there is code beneath it.
 		withLiveKey()
 		renderPanel()
@@ -452,6 +456,60 @@ describe('the panel groups what it offers', () => {
 		const settings = screen.getByRole('link', { name: EMBED_COPY.editProject })
 
 		expect(settings.getAttribute('target')).toBe('_blank')
+	})
+})
+
+/*
+  Moritz, 29 Nov: in the Publisher these are accordion items, and a link beside
+  the chevron was one slip away from leaving the editor. There the whole row
+  is the toggle and each link waits at the end of the open content, still in a
+  new tab for the same unsaved-work reason as above.
+*/
+describe('the links when the sections are accordion items', () => {
+	function Items() {
+		const keysApi = useEmbedApiKeys({ projectId: PROJECT_ID, enabled: true })
+		return (
+			<Accordion type="multiple">
+				<EmbedAccessSection
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'access' }}
+				/>
+				<EmbedCodeSection
+					sceneId={SCENE_ID}
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'embed-code' }}
+				/>
+			</Accordion>
+		)
+	}
+
+	it('keeps them off the toggle rows, inside the open content', () => {
+		withLiveKey()
+		render(<Items />)
+
+		expect(
+			screen.queryByRole('link', { name: EMBED_COPY.editProject })
+		).toBeNull()
+		expect(screen.queryByRole('link', { name: EMBED_COPY.docsLink })).toBeNull()
+
+		fireEvent.click(
+			screen.getByRole('button', { name: EMBED_COPY.accessTitle })
+		)
+		fireEvent.click(
+			screen.getByRole('button', { name: EMBED_COPY.embedCodeLabel })
+		)
+
+		const settings = screen.getByRole('link', { name: EMBED_COPY.editProject })
+		const guide = screen.getByRole('link', { name: EMBED_COPY.docsLink })
+		for (const link of [settings, guide]) {
+			expect(link.closest('[data-slot="accordion-content"]')).not.toBeNull()
+			expect(link.getAttribute('target')).toBe('_blank')
+			// No button padding: it would sit outside the content's clip.
+			expect(link.className).toContain('px-0')
+		}
+		expect(guide.getAttribute('href')).toBe(EMBED_DOCS_PATH)
 	})
 })
 
