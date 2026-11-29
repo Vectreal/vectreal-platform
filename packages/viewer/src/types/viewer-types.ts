@@ -89,15 +89,21 @@ export interface BakedShadow {
 export type ShadowBakeCapture = () => Promise<null | ShadowBakeResult>
 
 /**
- * Smaller copies of an image and a blurred placeholder, so the browser fetches
- * only the copy the frame needs (`sizes="100vw"`).
+ * Smaller prepared copies of an image and a tiny placeholder, so a viewer
+ * drawn small never downloads the full image and one drawn large has
+ * something to show while it does. The image is drawn at the viewport's width
+ * (`sizes="100vw"`), which a viewer filling an embed's frame is.
  */
 export interface ViewerImageSizes {
-	/** Smaller copies, smallest first, each with its width in pixels. */
+	/** Smaller copies of the image, smallest first, each with its width in pixels. */
 	versions?: readonly { src: string; width: number }[]
-	/** The full image's width, so it competes with the copies; without it the largest copy is the most fetched. */
+	/**
+	 * The full image's width in pixels, so the browser can pick it over the
+	 * versions when the viewer is drawn larger than they are. Without it the
+	 * largest version is the most the browser downloads.
+	 */
 	width?: number
-	/** A tiny copy, usually a data URL, drawn blurred until the image loads. */
+	/** A tiny copy, usually a data URL, drawn blurred until a real one has loaded. */
 	placeholder?: string
 }
 
