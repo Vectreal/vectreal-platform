@@ -166,6 +166,38 @@ describe('resolveEmbedResourceHints', () => {
 		})
 	})
 
+	it('preloads the loading thumbnail once from its sizes, never each size', () => {
+		const withSizes = manifest({
+			assetRefs: {
+				'thumb-1': {
+					url: '/thumb',
+					fileName: 'scene-thumbnail.webp',
+					mimeType: 'image/webp',
+					byteSize: 4
+				},
+				'size-640': {
+					url: '/thumb-640',
+					fileName: 'scene-thumbnail-640.webp',
+					mimeType: 'image/webp',
+					byteSize: 4
+				}
+			}
+		})
+		const images = resolveEmbedResourceHints(withSizes).preload.filter(
+			(hint) => hint.as === 'image'
+		)
+		expect(images).toEqual([
+			{
+				href: '/thumb',
+				as: 'image',
+				fetchPriority: 'high',
+				crossOrigin: null,
+				imageSrcSet: '/thumb-640 640w, /thumb 2560w',
+				imageSizes: '100vw'
+			}
+		])
+	})
+
 	describe('for a scene that loads on click', () => {
 		const thumbnailRef = {
 			url: '/api/scenes/s1/assets/thumb-1?exp=1&sig=c',
@@ -196,6 +228,33 @@ describe('resolveEmbedResourceHints', () => {
 					}
 				]
 			})
+		})
+
+		it('preloads the size the poster will pick from its sizes', () => {
+			const size = (width: number) => ({
+				url: `/api/scenes/s1/assets/size-${width}?exp=1&sig=c`,
+				fileName: `scene-thumbnail-${width}.webp`,
+				mimeType: 'image/webp',
+				byteSize: 4
+			})
+			expect(
+				resolveEmbedResourceHints(
+					onClick({
+						'thumb-1': thumbnailRef,
+						'size-640': size(640),
+						'size-1280': size(1280)
+					})
+				).preload
+			).toEqual([
+				{
+					href: thumbnailRef.url,
+					as: 'image',
+					fetchPriority: 'high',
+					crossOrigin: null,
+					imageSrcSet: `${size(640).url} 640w, ${size(1280).url} 1280w, ${thumbnailRef.url} 2560w`,
+					imageSizes: '100vw'
+				}
+			])
 		})
 
 		it('preloads nothing when the scene has no thumbnail', () => {

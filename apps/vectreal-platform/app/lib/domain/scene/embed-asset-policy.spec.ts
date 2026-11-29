@@ -412,6 +412,54 @@ describe('the loading thumbnail', () => {
 			}).thumbnailAssetId
 		).toBeNull()
 	})
+
+	describe('with its sizes linked beside it', () => {
+		const sizes = [640, 1280].map((width) => ({
+			id: `size-${width}`,
+			name: `scene-thumbnail-${width}.webp`,
+			mimeType: 'image/webp',
+			fileSize: width
+		}))
+		const withSizes = [...SCENE_ASSETS, ...sizes]
+
+		it('serves and references the sizes with the thumbnail', () => {
+			const servable = selectEmbedServableAssets({
+				sceneId: SCENE_ID,
+				publishedAssetId: PUBLISHED_ASSET_ID,
+				sceneAssets: withSizes,
+				presentation: { interactionStart: 'tap' }
+			})
+			const refs = buildEmbedAssetRefs(servable, withSizes, url)
+			for (const size of sizes) {
+				expect(isEmbedServableAssetId(size.id, servable)).toBe(true)
+				expect(refs[size.id]?.fileName).toBe(size.name)
+			}
+			// The thumbnail's own bytes are the most an embed fetches of it.
+			expect(sideAssetBytes(servable, withSizes)).toBe(thumbnail.fileSize)
+		})
+
+		it('keeps the sizes private with the thumbnail', () => {
+			const servable = selectEmbedServableAssets({
+				sceneId: SCENE_ID,
+				publishedAssetId: PUBLISHED_ASSET_ID,
+				sceneAssets: withSizes
+			})
+			for (const size of sizes) {
+				expect(isEmbedServableAssetId(size.id, servable)).toBe(false)
+			}
+			expect(buildEmbedAssetRefs(servable, withSizes, url)).toEqual({})
+		})
+
+		it('serves no size without a thumbnail beside it', () => {
+			const servable = selectEmbedServableAssets({
+				sceneId: SCENE_ID,
+				publishedAssetId: PUBLISHED_ASSET_ID,
+				sceneAssets: withSizes.filter((asset) => asset !== thumbnail),
+				presentation: { interactionStart: 'tap' }
+			})
+			expect(servable.thumbnailSizeAssetIds).toEqual([])
+		})
+	})
 })
 
 /**

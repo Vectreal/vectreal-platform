@@ -157,6 +157,7 @@ export type {
 	ShadowBakeResult,
 	ViewerCommandExecutor,
 	ViewerCommand,
+	ViewerImageSizes,
 	ViewerInteractionEvent,
 	ViewerLoadingThumbnail
 } from './types/viewer-types'

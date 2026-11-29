@@ -9,57 +9,64 @@ import { paintEdgeFill, planEdgeFill } from '../components/thumbnail-edge-bands'
 const MAX_PIXEL_RATIO = 2
 
 /**
- * Keeps `canvas` filled with the bands a contained `image` leaves, repainted
- * when the image loads and whenever the canvas changes size.
+ * Keeps `canvas` filled with the bands a contained image leaves, repainted
+ * whenever the canvas changes size.
+ *
+ * Painted from `image`, the loaded image on screen, or until there is one
+ * from `placeholder`, so the bands are there as soon as the blur is. Without
+ * either the canvas is cleared, so a new thumbnail never shows another one's
+ * bands.
  *
  * The canvas is sized from its layout box, which a CSS transform does not
  * change, so it can carry the image's own scale and blur and stay aligned.
- * `src` only re-runs the fill, so a new thumbnail never shows the old one's
- * bands while it loads.
  */
 export function useThumbnailEdgeBands(
 	canvasRef: RefObject<HTMLCanvasElement | null>,
-	imageRef: RefObject<HTMLImageElement | null>,
 	enabled: boolean,
-	src: string
+	image: HTMLImageElement | null,
+	placeholder: string | undefined
 ): void {
 	useEffect(() => {
 		const canvas = canvasRef.current
-		const image = imageRef.current
-		if (!enabled || !canvas || !image) return
+		if (!enabled || !canvas) return
 		const context = canvas.getContext('2d')
 		if (!context) return
 
+		const source =
+			image ??
+			(placeholder ? Object.assign(new Image(), { src: placeholder }) : null)
+
 		const paint = () => {
-			const ready = image.complete && image.naturalWidth > 0
 			const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO)
 			const width = Math.round(canvas.clientWidth * ratio)
 			const height = Math.round(canvas.clientHeight * ratio)
 			if (canvas.width !== width) canvas.width = width
 			if (canvas.height !== height) canvas.height = height
+			if (!source?.complete || source.naturalWidth === 0) {
+				context.clearRect(0, 0, width, height)
+				return
+			}
 			paintEdgeFill(
 				context,
-				image,
-				ready
-					? planEdgeFill(
-							{ width, height },
-							{ width: image.naturalWidth, height: image.naturalHeight }
-						)
-					: []
+				source,
+				planEdgeFill(
+					{ width, height },
+					{ width: source.naturalWidth, height: source.naturalHeight }
+				)
 			)
 		}
 
-		// A cached image can be complete before this effect runs, so its `load`
-		// has already fired.
+		// A data URL decodes after this effect runs; the image on screen has
+		// already loaded.
 		paint()
-		image.addEventListener('load', paint)
+		source?.addEventListener('load', paint)
 		const observer =
 			typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(paint)
 		observer?.observe(canvas)
 
 		return () => {
-			image.removeEventListener('load', paint)
+			source?.removeEventListener('load', paint)
 			observer?.disconnect()
 		}
-	}, [canvasRef, imageRef, enabled, src])
+	}, [canvasRef, enabled, image, placeholder])
 }

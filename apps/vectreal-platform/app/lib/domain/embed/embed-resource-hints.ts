@@ -5,7 +5,8 @@ import {
 	SCENE_THUMBNAIL_FILENAME
 } from '@vctrl/core'
 
-import { embedThumbnailUrl, embedWaitsForVisitor } from './embed-poster'
+import { isThumbnailSizeFileName } from '../scene/scene-thumbnail-sizes'
+import { embedThumbnail, embedWaitsForVisitor } from './embed-poster'
 
 import type { SceneEmbedManifestResponse } from '../../../types/api'
 
@@ -18,12 +19,53 @@ export interface EmbedPreload {
 	 * the loaders' fetches and texture images, none for a plain `<img>`.
 	 */
 	crossOrigin: 'anonymous' | null
+	/**
+	 * For an image drawn from a `srcset`: the same candidates and `sizes`, so
+	 * the browser preloads the one the image will pick rather than `href`.
+	 */
+	imageSrcSet?: string
+	imageSizes?: string
 }
 
 export interface EmbedResourceHints {
 	/** Third-party origins to open a connection to before anything asks. */
 	preconnect: string[]
 	preload: EmbedPreload[]
+}
+
+/**
+ * The thumbnail, the first thing an embed paints, drawn by an `<img>` without
+ * CORS. Drawn from its sizes when it has them, so the preload names the same
+ * candidates and `sizes` (`ViewerImageSizes`) and the browser fetches the one
+ * the image will pick.
+ */
+function thumbnailPreload(
+	manifest: SceneEmbedManifestResponse
+): EmbedPreload[] {
+	const thumbnail = embedThumbnail(
+		manifest.assetRefs,
+		manifest.thumbnailPlaceholder
+	)
+	if (!thumbnail) return []
+	return [
+		{
+			href: thumbnail.src,
+			as: 'image',
+			fetchPriority: 'high',
+			crossOrigin: null,
+			...(thumbnail.versions.length > 0
+				? {
+						imageSrcSet: [
+							...thumbnail.versions,
+							{ src: thumbnail.src, width: thumbnail.width }
+						]
+							.map((version) => `${version.src} ${version.width}w`)
+							.join(', '),
+						imageSizes: '100vw'
+					}
+				: {})
+		}
+	]
 }
 
 /**
@@ -44,20 +86,7 @@ export function resolveEmbedResourceHints(
 	  be asked for.
 	*/
 	if (embedWaitsForVisitor(manifest)) {
-		const thumbnail = embedThumbnailUrl(manifest.assetRefs)
-		return {
-			preconnect: [],
-			preload: thumbnail
-				? [
-						{
-							href: thumbnail,
-							as: 'image',
-							fetchPriority: 'high',
-							crossOrigin: null
-						}
-					]
-				: []
-		}
+		return { preconnect: [], preload: thumbnailPreload(manifest) }
 	}
 
 	const preload: EmbedPreload[] = [
@@ -109,16 +138,21 @@ export function resolveEmbedResourceHints(
 	}
 
 	for (const ref of Object.values(manifest.assetRefs)) {
-		// The thumbnail is the first thing painted, by a plain `<img>`; the bake
-		// is a texture three loads in CORS mode once the scene renders.
-		const isThumbnail = ref.fileName === SCENE_THUMBNAIL_FILENAME
+		if (
+			ref.fileName === SCENE_THUMBNAIL_FILENAME ||
+			isThumbnailSizeFileName(ref.fileName)
+		) {
+			continue
+		}
+		// The bake: a texture three loads in CORS mode once the scene renders.
 		preload.push({
 			href: ref.url,
 			as: 'image',
-			fetchPriority: isThumbnail ? 'high' : 'low',
-			crossOrigin: isThumbnail ? null : 'anonymous'
+			fetchPriority: 'low',
+			crossOrigin: 'anonymous'
 		})
 	}
+	preload.push(...thumbnailPreload(manifest))
 
 	const preconnect = [
 		...new Set(

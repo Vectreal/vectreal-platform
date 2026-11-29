@@ -1,6 +1,6 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { useEffect, useRef, useState } from 'react'
 
-import { useSettledImage } from '../hooks/use-settled-image'
 import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
 import { cn, withHostClasses } from './class-names'
 import { useViewerMessages } from './viewer-messages'
@@ -29,15 +29,14 @@ const LoadingThumbnailBackdrop = ({
 	const messages = useViewerMessages()
 	const [isEntered, setIsEntered] = useState(false)
 	const bandsRef = useRef<HTMLCanvasElement>(null)
-	const imageRef = useRef<HTMLImageElement>(null)
+	// The loaded image on screen, which the bands are painted from.
+	const [image, setImage] = useState<HTMLImageElement | null>(null)
 	const isContained = thumbnail.objectFit === 'contain'
 	// The fill mirrors how the viewer lays the image out. A host's `className`
 	// can restyle the image in ways the fill cannot follow (its box, transform,
 	// filter or position), so a styled image keeps plain contain.
 	const fillsBands = isContained && !thumbnail.className
-	useThumbnailEdgeBands(bandsRef, imageRef, fillsBands, thumbnail.src)
-
-	const { status, onLoad, onError } = useSettledImage(imageRef, thumbnail.src)
+	useThumbnailEdgeBands(bandsRef, fillsBands, image, thumbnail.placeholder)
 
 	useEffect(() => {
 		const frameId = requestAnimationFrame(() => {
@@ -56,13 +55,9 @@ const LoadingThumbnailBackdrop = ({
 		resolveBlurClass(thumbnail.blur),
 		isLoaded ? 'vv:scale-100' : isEntered ? 'vv:scale-105' : 'vv:scale-110'
 	)
+	// The image's box is positioned, so it paints above the canvas behind it.
 	const imageClassName = withHostClasses(
-		cn(
-			// Positioned, so it paints above the canvas that sits behind it.
-			'vv:relative vv:h-full vv:w-full',
-			isContained ? 'vv:object-contain' : 'vv:object-cover',
-			motionClassName
-		),
+		cn('vv:h-full vv:w-full', motionClassName),
 		thumbnail.className
 	)
 
@@ -93,16 +88,20 @@ const LoadingThumbnailBackdrop = ({
 					)}
 				/>
 			)}
-			{status !== 'failed' && (
-				<img
-					ref={imageRef}
-					src={thumbnail.src}
-					alt={thumbnail.alt || messages.loadingThumbnailAlt}
-					className={cn(imageClassName, status === 'loading' && 'vv:invisible')}
-					onLoad={onLoad}
-					onError={onError}
-				/>
-			)}
+			<ProgressiveImage
+				src={thumbnail.src}
+				alt={thumbnail.alt || messages.loadingThumbnailAlt}
+				versions={thumbnail.versions}
+				width={thumbnail.width}
+				placeholder={thumbnail.placeholder}
+				// The placeholder already covers the wait.
+				smallestFirst={!thumbnail.placeholder}
+				sizes="100vw"
+				fit={isContained ? 'contain' : 'cover'}
+				className={imageClassName}
+				onLoad={setImage}
+				onError={() => setImage(null)}
+			/>
 			{thumbnail.scrim !== false && (
 				<>
 					<div className="vv:bg-background/35 vv:absolute vv:inset-0" />

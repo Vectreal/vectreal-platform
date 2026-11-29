@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { useSettledImage } from '../hooks/use-settled-image'
 import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
 import {
 	useViewerColorScheme,
@@ -16,6 +16,8 @@ import {
 	useResolvedViewerMessages
 } from './viewer-messages'
 
+import type { ViewerImageSizes } from '../types/viewer-types'
+
 /**
  * `idle` offers the scene, `loading` shows the loader where the button was,
  * and `failed` offers it again after a load that did not finish.
@@ -25,6 +27,8 @@ export type ViewerPosterState = 'idle' | 'loading' | 'failed'
 export interface ViewerPosterProps {
 	/** The scene's still image, usually its saved thumbnail. Absent, the poster shows `background` alone. */
 	thumbnail?: string
+	/** Smaller copies of `thumbnail` and its placeholder, as the scene saved them. */
+	thumbnailSizes?: ViewerImageSizes
 	/**
 	 * What the scene shows, for the button's accessible name: "View {label}
 	 * in 3D". Usually the viewer's own `label`.
@@ -71,10 +75,13 @@ const classes = {
  *
  * The image is laid out as the viewer lays out its loading thumbnail
  * (contained, its bands filled with its own edges), so the loader that
- * replaces the poster lines up with it.
+ * replaces the poster lines up with it. Given `thumbnailSizes`, it shows the
+ * blurred placeholder from the server's HTML and fades to the copy the frame
+ * needs; the full image shows once the page has hydrated.
  */
 export const ViewerPoster = ({
 	thumbnail,
+	thumbnailSizes,
 	label,
 	state = 'idle',
 	onActivate,
@@ -88,9 +95,10 @@ export const ViewerPoster = ({
 	const messages = useResolvedViewerMessages(locale, messageOverrides)
 	const colorScheme = useViewerColorScheme(theme)
 	const bandsRef = useRef<HTMLCanvasElement>(null)
-	const imageRef = useRef<HTMLImageElement>(null)
-	useThumbnailEdgeBands(bandsRef, imageRef, Boolean(thumbnail), thumbnail ?? '')
-	const image = useSettledImage(imageRef, thumbnail)
+	// The loaded image on screen, which the bands are painted from.
+	const [image, setImage] = useState<HTMLImageElement | null>(null)
+	const placeholder = thumbnail ? thumbnailSizes?.placeholder : undefined
+	useThumbnailEdgeBands(bandsRef, Boolean(thumbnail), image, placeholder)
 	const failed = state === 'failed'
 	const rootRef = useRef<HTMLDivElement>(null)
 	const buttonRef = useRef<HTMLButtonElement>(null)
@@ -133,23 +141,24 @@ export const ViewerPoster = ({
 				)}
 				style={background ? { background } : undefined}
 			>
-				{thumbnail && image.status !== 'failed' && (
+				{thumbnail && (
 					<>
 						<canvas ref={bandsRef} aria-hidden className={classes.layer} />
-						<img
-							ref={imageRef}
+						<ProgressiveImage
 							src={thumbnail}
-							/*
-							  Decorative: the button and the host's frame title name the
-							  scene. Shown while it loads, unlike the loading thumbnail,
-							  so a server-rendered poster paints before hydration; with
-							  no alt text there is nothing for a browser to draw in its
-							  place, and one that fails is removed.
-							*/
+							// Decorative: the button and the host's frame title name the scene.
 							alt=""
-							className={cn(classes.layer, 'vv:object-contain')}
-							onLoad={image.onLoad}
-							onError={image.onError}
+							versions={thumbnailSizes?.versions}
+							width={thumbnailSizes?.width}
+							placeholder={placeholder}
+							// The placeholder already covers the wait.
+							smallestFirst={!placeholder}
+							sizes="100vw"
+							fit="contain"
+							// Positioned, so it paints above the canvas behind it.
+							className="vv:h-full vv:w-full"
+							onLoad={setImage}
+							onError={() => setImage(null)}
 						/>
 					</>
 				)}

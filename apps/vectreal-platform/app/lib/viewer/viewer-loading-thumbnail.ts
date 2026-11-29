@@ -1,9 +1,10 @@
-import type { ViewerLoadingThumbnail } from '@vctrl/viewer'
+import type { ViewerImageSizes, ViewerLoadingThumbnail } from '@vctrl/viewer'
 
 const DEFAULT_LOADING_THUMBNAIL_ALT = 'Scene loading thumbnail'
 
 /**
- * The stored scene thumbnail as the viewer's loading backdrop.
+ * The stored scene thumbnail as the viewer's loading backdrop, with the sizes
+ * and placeholder an embed's manifest carries for it.
  *
  * Contained, never covered. The thumbnail is the viewer's own 16:9 frame of the
  * opening camera, and the viewer only backs that camera off on a viewport
@@ -26,19 +27,22 @@ const DEFAULT_LOADING_THUMBNAIL_ALT = 'Scene loading thumbnail'
  * bands differ.
  */
 export function toViewerLoadingThumbnail(
-	thumbnailUrl: null | string | undefined,
+	thumbnail: null | string | undefined | ({ src: string } & ViewerImageSizes),
 	alt: string = DEFAULT_LOADING_THUMBNAIL_ALT
 ): ViewerLoadingThumbnail | undefined {
-	if (!thumbnailUrl) {
+	if (!thumbnail) {
 		return undefined
 	}
 
-	const normalizedUrl = thumbnailUrl.trim()
+	const { src, ...sizes } =
+		typeof thumbnail === 'string' ? { src: thumbnail } : thumbnail
+	const normalizedUrl = src.trim()
 	if (!normalizedUrl) {
 		return undefined
 	}
 
 	return {
+		...sizes,
 		src: normalizedUrl,
 		alt,
 		objectFit: 'contain'

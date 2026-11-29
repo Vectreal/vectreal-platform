@@ -132,16 +132,49 @@ describe('the viewer poster', () => {
 		expect(screen.getByRole('button').textContent).toBe('Ansehen')
 	})
 
-	it('shows the image while it loads, so a server-rendered poster paints, and drops one that fails', () => {
+	const PLACEHOLDER = 'data:image/webp;base64,UklGRhQAAABXRUJQ'
+	const SIZES = {
+		versions: [
+			{ src: '/thumb-640.webp', width: 640 },
+			{ src: '/thumb-1280.webp', width: 1280 }
+		],
+		width: 2560,
+		placeholder: PLACEHOLDER
+	}
+
+	it('draws its blurred placeholder from the first paint, then the size the frame needs', () => {
+		const { container } = render(
+			<ViewerPoster
+				thumbnail="/thumb.webp"
+				thumbnailSizes={SIZES}
+				onActivate={vi.fn()}
+			/>
+		)
+		const [placeholder, image] = Array.from(container.querySelectorAll('img'))
+		// Drawn before it reports loading, as it is in the server's HTML.
+		expect(placeholder.getAttribute('src')).toBe(PLACEHOLDER)
+		expect(placeholder.style.opacity).toBe('1')
+		// Straight from the blur to the picked size: no 640 on the way.
+		expect(container.querySelectorAll('img')).toHaveLength(2)
+		expect(image.getAttribute('srcset')).toBe(
+			'/thumb-640.webp 640w, /thumb-1280.webp 1280w, /thumb.webp 2560w'
+		)
+		expect(image.getAttribute('sizes')).toBe('100vw')
+		expect(image.getAttribute('alt')).toBe('')
+		expect(image.style.opacity).toBe('0')
+
+		fireEvent.load(image)
+		expect(image.style.opacity).toBe('1')
+	})
+
+	it('never draws an image that fails to load', () => {
 		const { container } = render(
 			<ViewerPoster thumbnail="/thumb.webp" onActivate={vi.fn()} />
 		)
-		const image = container.querySelector('img')
-		expect(image?.getAttribute('class')).not.toContain('vv:invisible')
-		expect(image?.getAttribute('alt')).toBe('')
-
-		fireEvent.error(image!)
-		expect(container.querySelector('img')).toBeNull()
+		const image = container.querySelector('img')!
+		fireEvent.error(image)
+		expect(image.style.opacity).toBe('0')
+		expect(image.getAttribute('aria-hidden')).toBe('true')
 	})
 
 	/** An image that settled before React listened: complete, with no width. */
@@ -157,12 +190,14 @@ describe('the viewer poster', () => {
 		)
 	}
 
-	it('drops an image that failed before it hydrated', async () => {
+	it('never draws an image that failed before it hydrated', async () => {
 		stubSettledWithoutWidth(false)
 		const { container } = render(
 			<ViewerPoster thumbnail="/thumb.webp" onActivate={vi.fn()} />
 		)
-		await waitFor(() => expect(container.querySelector('img')).toBeNull())
+		const image = container.querySelector('img')!
+		await waitFor(() => expect(image.getAttribute('aria-hidden')).toBe('true'))
+		expect(image.style.opacity).toBe('0')
 	})
 
 	it('keeps an image with no size of its own, such as an SVG', async () => {
@@ -174,7 +209,7 @@ describe('the viewer poster', () => {
 			await Promise.resolve()
 		})
 		expect(HTMLImageElement.prototype.decode).toHaveBeenCalled()
-		expect(container.querySelector('img')).not.toBeNull()
+		expect(container.querySelector('img')?.style.opacity).toBe('1')
 	})
 
 	it('draws on the background it is given when there is no image', () => {
@@ -205,6 +240,8 @@ describe('the poster entry', () => {
 		'@vctrl/core/viewer-locale': '../../../core/src/viewer-locale/index.ts',
 		'@shared/components/ui/load-progress':
 			'../../../../shared/components/src/ui/load-progress.ts',
+		'@shared/components/ui/progressive-image':
+			'../../../../shared/components/src/ui/progressive-image.tsx',
 		'@shared/utils': '../../../../shared/utils/src/index.ts'
 	}
 	const here = import.meta.dirname

@@ -192,8 +192,16 @@ export interface SceneEmbedManifestResponse {
 	readonly meta: SceneMetaState | null
 	/** The optimized, published GLB. The only model an embed ever loads. */
 	readonly publishedModel: PublishedModelRef
-	/** The persisted shadow bake, which lives outside the GLB. Often empty. */
+	/**
+	 * What an embed fetches beside the GLB: the persisted shadow bake, and the
+	 * scene's thumbnail and its sizes when visitors see it. Often empty.
+	 */
 	readonly assetRefs: SceneAssetRefMap
+	/**
+	 * The thumbnail's blurred placeholder, a data URL of a few hundred bytes,
+	 * when `assetRefs` carries a thumbnail saved with one.
+	 */
+	readonly thumbnailPlaceholder?: string
 	readonly settings: SceneSettings | null
 	readonly settingsUpdatedAt: string | null
 }

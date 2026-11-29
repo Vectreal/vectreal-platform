@@ -54,7 +54,8 @@ export interface ProgressiveImageProps {
 	style?: CSSProperties
 	/** Shown when there is no image or every one of them failed to load. */
 	fallback?: ReactNode
-	onLoad?: () => void
+	/** The full image loaded, with the element that shows it. */
+	onLoad?: (image: HTMLImageElement) => void
 	onError?: () => void
 }
 
@@ -113,7 +114,8 @@ const LAYER: CSSProperties = {
  *
  * A layer is transparent until it has loaded, so Safari never draws alt text
  * or a broken-image icon for one still on its way. That also means an image
- * rendered on the server shows once the page has hydrated, not from the HTML.
+ * rendered on the server shows once the page has hydrated, not from the HTML;
+ * its placeholder, drawn from the start, shows from the HTML.
  *
  * A covered layer fades out only after the one above it has finished fading
  * in, so an opaque image never dips to the background on the way. Styled
@@ -206,11 +208,11 @@ export function ProgressiveImage({
 		!full ||
 		(status(full) === 'failed' && (!preview || status(preview) === 'failed'))
 
-	const settle = (key: string, next: LayerStatus) => {
+	const settle = (key: string, next: LayerStatus, image: HTMLImageElement) => {
 		// Once per element settling, which the load event and the check for an
 		// image complete before hydration can both report.
 		if (key === full?.key && statuses[key] !== next) {
-			if (next === 'loaded') onLoad?.()
+			if (next === 'loaded') onLoad?.(image)
 			else onError?.()
 		}
 		setStatuses((current) =>
@@ -250,6 +252,17 @@ export function ProgressiveImage({
 			reducedMotion ? 0 : FADE_MS
 		)
 	}, [full?.key, fullStatus])
+
+	/*
+	  A layer is drawn once it has loaded. The placeholder is drawn from the
+	  start, so an image rendered on the server shows its blur from the HTML:
+	  a data URL has nothing to wait for and, with no alt text, nothing to draw
+	  in its place.
+	*/
+	const drawable = (layer: Layer) =>
+		layer.role === 'placeholder'
+			? status(layer) !== 'failed'
+			: status(layer) === 'loaded'
 
 	// Bottom to top. Each is drawn once loaded and until something above it is.
 	const stack: { layer: Layer; visible: boolean }[] = []
@@ -291,7 +304,7 @@ export function ProgressiveImage({
 					// the same element, already painted, as the previous one.
 					key={layer.key}
 					layer={layer}
-					visible={visible && status(layer) === 'loaded'}
+					visible={visible && drawable(layer)}
 					broken={status(layer) === 'failed'}
 					loading={layer.role === 'placeholder' ? undefined : loading}
 					fetchPriority={layer.role === 'full' ? fetchPriority : undefined}
@@ -299,7 +312,7 @@ export function ProgressiveImage({
 					height={layer.role === 'full' ? height : undefined}
 					fit={fit}
 					reducedMotion={reducedMotion}
-					onSettle={(next) => settle(layer.key, next)}
+					onSettle={(next, image) => settle(layer.key, next, image)}
 					onForget={() => forget(layer.key)}
 				/>
 			))}
@@ -318,7 +331,7 @@ interface ImageLayerProps {
 	height?: number
 	fit: 'contain' | 'cover'
 	reducedMotion: boolean
-	onSettle: (status: LayerStatus) => void
+	onSettle: (status: LayerStatus, image: HTMLImageElement) => void
 	onForget: () => void
 }
 
@@ -353,17 +366,17 @@ function ImageLayer({
 		const image = imageRef.current
 		if (!image?.complete) return
 		if (image.naturalWidth > 0) {
-			settle.current('loaded')
+			settle.current('loaded', image)
 			return
 		}
 		if (typeof image.decode !== 'function') {
-			settle.current('failed')
+			settle.current('failed', image)
 			return
 		}
 		let active = true
 		image.decode().then(
-			() => active && settle.current('loaded'),
-			() => active && settle.current('failed')
+			() => active && settle.current('loaded', image),
+			() => active && settle.current('failed', image)
 		)
 		return () => {
 			active = false
@@ -383,8 +396,8 @@ function ImageLayer({
 			loading={loading}
 			decoding="async"
 			fetchPriority={fetchPriority}
-			onLoad={() => settle.current('loaded')}
-			onError={() => settle.current('failed')}
+			onLoad={(event) => settle.current('loaded', event.currentTarget)}
+			onError={(event) => settle.current('failed', event.currentTarget)}
 			style={{
 				...LAYER,
 				objectFit: fit,

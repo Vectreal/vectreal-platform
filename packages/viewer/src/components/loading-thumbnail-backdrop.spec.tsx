@@ -4,27 +4,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import LoadingThumbnailBackdrop from './loading-thumbnail-backdrop'
 
-const imageClasses = (objectFit?: 'contain' | 'cover') => {
+const imageFit = (objectFit?: 'contain' | 'cover') => {
 	const { container } = render(
 		<LoadingThumbnailBackdrop
 			thumbnail={{ src: '/thumb.webp', objectFit }}
 			isLoaded={false}
 		/>
 	)
-	return (container.querySelector('img')?.getAttribute('class') ?? '').split(
-		' '
-	)
+	return container.querySelector('img')?.style.objectFit
 }
 
 describe('the loading thumbnail backdrop', () => {
 	it('fits the whole image into the viewer when asked to contain it', () => {
-		const classes = imageClasses('contain')
-		expect(classes).toContain('vv:object-contain')
-		expect(classes).not.toContain('vv:object-cover')
+		expect(imageFit('contain')).toBe('contain')
 	})
 
 	it('fills the viewer by default', () => {
-		expect(imageClasses()).toContain('vv:object-cover')
+		expect(imageFit()).toBe('cover')
 	})
 })
 
@@ -86,13 +82,15 @@ describe('the bands a contained thumbnail leaves', () => {
 		const { container } = renderContained()
 		const canvas = container.querySelector('canvas')
 		const image = container.querySelector('img') as HTMLImageElement
-		// Both positioned, the image later in the DOM: it paints on top.
-		expect(canvas?.nextElementSibling).toBe(image)
+		const box = canvas?.nextElementSibling as HTMLElement
+		// Both positioned, the image's box later in the DOM: it paints on top.
+		expect(box.contains(image)).toBe(true)
 		expect(classesOf(canvas)).toContain('vv:absolute')
-		expect(classesOf(image)).toContain('vv:relative')
+		expect(box.style.position).toBe('relative')
 		expect(canvas?.getAttribute('aria-hidden')).toBe('true')
 
 		load(image)
+		expect(context.drawImage.mock.calls[0][0]).toBe(image)
 
 		const targets = context.drawImage.mock.calls.map((call) => call.slice(5))
 		// 400x400 canvas pixels: the contained image is 400x225 at y 87.5,
@@ -117,17 +115,48 @@ describe('the bands a contained thumbnail leaves', () => {
 		expect(container.querySelector('canvas')).toBeNull()
 	})
 
-	it('drop the previous thumbnail while the next one loads', () => {
+	it('are painted from the placeholder until the image loads', () => {
+		const context = stubCanvas()
+		// The placeholder the bands decode for themselves.
+		const decoded: HTMLImageElement[] = []
+		const RealImage = window.Image
+		vi.stubGlobal(
+			'Image',
+			class extends RealImage {
+				constructor() {
+					super()
+					decoded.push(this)
+				}
+			}
+		)
+		const { container } = render(
+			<LoadingThumbnailBackdrop
+				thumbnail={{
+					src: '/thumb.webp',
+					objectFit: 'contain',
+					placeholder: 'data:image/webp;base64,UklGRhQAAABXRUJQ'
+				}}
+				isLoaded={false}
+			/>
+		)
+		expect(context.drawImage).not.toHaveBeenCalled()
+
+		load(decoded[0])
+		expect(context.drawImage.mock.calls[0][0]).toBe(decoded[0])
+
+		context.drawImage.mockClear()
+		const [, image] = Array.from(container.querySelectorAll('img'))
+		load(image)
+		expect(context.drawImage.mock.calls[0][0]).toBe(image)
+		vi.unstubAllGlobals()
+	})
+
+	it('are cleared when the image fails to load', () => {
 		const context = stubCanvas()
 		const { container, rerender } = renderContained('/first.webp')
-		const image = container.querySelector('img') as HTMLImageElement
-		load(image)
+		load(container.querySelector('img') as HTMLImageElement)
 		expect(context.drawImage).toHaveBeenCalled()
 
-		Object.defineProperty(image, 'complete', {
-			value: false,
-			configurable: true
-		})
 		context.drawImage.mockClear()
 		context.clearRect.mockClear()
 		rerender(
@@ -136,6 +165,10 @@ describe('the bands a contained thumbnail leaves', () => {
 				isLoaded={false}
 			/>
 		)
+		const next = Array.from(container.querySelectorAll('img')).find(
+			(element) => element.getAttribute('src') === '/second.webp'
+		) as HTMLImageElement
+		fireEvent.error(next)
 
 		expect(context.clearRect).toHaveBeenCalled()
 		expect(context.drawImage).not.toHaveBeenCalled()
@@ -152,52 +185,54 @@ describe('the bands a contained thumbnail leaves', () => {
 	})
 })
 
-describe('the loading thumbnail never shows as a broken image', () => {
-	const renderBackdrop = (src = '/thumb.webp') =>
-		render(
+describe('the loading thumbnail image', () => {
+	it('stays invisible until it has loaded, then shows', () => {
+		const { container } = render(
 			<LoadingThumbnailBackdrop
-				thumbnail={{ src, alt: 'Scene loading thumbnail' }}
+				thumbnail={{ src: '/thumb.webp', alt: 'Scene loading thumbnail' }}
 				isLoaded={false}
 			/>
 		)
+		const image = container.querySelector('img') as HTMLImageElement
+		expect(image.getAttribute('alt')).toBe('Scene loading thumbnail')
+		expect(image.style.opacity).toBe('0')
 
-	it('stays invisible until the image has loaded, then shows', () => {
-		const { container } = renderBackdrop()
-		const image = container.querySelector('img')
-		expect(classesOf(image)).toContain('vv:invisible')
-
-		fireEvent.load(image as HTMLImageElement)
-		expect(classesOf(container.querySelector('img'))).not.toContain(
-			'vv:invisible'
-		)
+		fireEvent.load(image)
+		expect(image.style.opacity).toBe('1')
 	})
 
-	it('leaves the image out when it fails to load', () => {
-		const { container } = renderBackdrop()
-		fireEvent.error(container.querySelector('img') as HTMLImageElement)
-		expect(container.querySelector('img')).toBeNull()
+	it('loads the size the viewer needs over the placeholder', () => {
+		const { container } = render(
+			<LoadingThumbnailBackdrop
+				thumbnail={{
+					src: '/thumb.webp',
+					versions: [
+						{ src: '/thumb-640.webp', width: 640 },
+						{ src: '/thumb-1280.webp', width: 1280 }
+					],
+					width: 2560,
+					placeholder: 'data:image/webp;base64,UklGRhQAAABXRUJQ'
+				}}
+				isLoaded={false}
+			/>
+		)
+		const images = Array.from(container.querySelectorAll('img'))
+		expect(images).toHaveLength(2)
+		expect(images[1].getAttribute('srcset')).toBe(
+			'/thumb-640.webp 640w, /thumb-1280.webp 1280w, /thumb.webp 2560w'
+		)
+		expect(images[1].getAttribute('sizes')).toBe('100vw')
 	})
 
-	it('hides again while a new thumbnail loads, and tries one that replaced a failure', () => {
-		const { container, rerender } = renderBackdrop('/a.webp')
-		fireEvent.load(container.querySelector('img') as HTMLImageElement)
-
-		rerender(
+	it('never draws one that fails to load', () => {
+		const { container } = render(
 			<LoadingThumbnailBackdrop
-				thumbnail={{ src: '/b.webp', alt: 'Scene loading thumbnail' }}
+				thumbnail={{ src: '/thumb.webp' }}
 				isLoaded={false}
 			/>
 		)
-		expect(classesOf(container.querySelector('img'))).toContain('vv:invisible')
-		fireEvent.error(container.querySelector('img') as HTMLImageElement)
-		expect(container.querySelector('img')).toBeNull()
-
-		rerender(
-			<LoadingThumbnailBackdrop
-				thumbnail={{ src: '/c.webp', alt: 'Scene loading thumbnail' }}
-				isLoaded={false}
-			/>
-		)
-		expect(container.querySelector('img')?.getAttribute('src')).toBe('/c.webp')
+		const image = container.querySelector('img') as HTMLImageElement
+		fireEvent.error(image)
+		expect(image.style.opacity).toBe('0')
 	})
 })

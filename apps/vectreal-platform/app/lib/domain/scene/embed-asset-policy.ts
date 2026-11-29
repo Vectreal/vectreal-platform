@@ -13,6 +13,7 @@ import {
 	resolveInteractionStart,
 	shouldShowLoadingThumbnail
 } from './scene-presentation'
+import { isThumbnailSizeFileName } from './scene-thumbnail-sizes'
 
 import type {
 	HotspotDefinition,
@@ -59,13 +60,16 @@ export interface PublishedModelRow {
  * Every asset id an embed is allowed to fetch, and therefore every asset id the
  * embed manifest is allowed to reference. Deliberately a closed set: the
  * optimized GLB, the persisted shadow bake that lives outside it, the scene's
- * saved thumbnail when a visitor sees it (`servesSceneThumbnail`), and the
- * uploaded artwork of the markers an embed draws.
+ * saved thumbnail and its prepared sizes when a visitor sees it
+ * (`servesSceneThumbnail`), and the uploaded artwork of the markers an embed
+ * draws.
  */
 export interface EmbedServableAssets {
 	publishedAssetId: string
 	bakeAssetId: string | null
 	thumbnailAssetId: string | null
+	/** The thumbnail's 640 and 1280 px sizes, linked beside it; empty without it. */
+	thumbnailSizeAssetIds: readonly string[]
 	hotspotArtworkAssetIds: readonly string[]
 }
 
@@ -130,11 +134,18 @@ export function selectEmbedServableAssets({
 		? (sceneAssets.find((asset) => asset.name === SCENE_THUMBNAIL_FILENAME)
 				?.id ?? null)
 		: null
+	// The same links: a save writes the sizes only beside the thumbnail.
+	const thumbnailSizeAssetIds = thumbnailAssetId
+		? sceneAssets
+				.filter((asset) => isThumbnailSizeFileName(asset.name))
+				.map((asset) => asset.id)
+		: []
 
 	return {
 		publishedAssetId,
 		bakeAssetId,
 		thumbnailAssetId,
+		thumbnailSizeAssetIds,
 		hotspotArtworkAssetIds: selectHotspotArtwork(sceneId, sceneAssets, hotspots)
 	}
 }
@@ -186,11 +197,16 @@ export function isEmbedServableAssetId(
 		(servable.bakeAssetId !== null && assetId === servable.bakeAssetId) ||
 		(servable.thumbnailAssetId !== null &&
 			assetId === servable.thumbnailAssetId) ||
+		servable.thumbnailSizeAssetIds.includes(assetId) ||
 		servable.hotspotArtworkAssetIds.includes(assetId)
 	)
 }
 
-/** The ids of the files an embed fetches beside the published GLB. */
+/**
+ * The ids of the files an embed fetches beside the published GLB. The
+ * thumbnail's sizes are left out: an embed draws one of them in place of the
+ * thumbnail, so the thumbnail's own bytes are already the most it fetches.
+ */
 export function sideAssetIds(servable: EmbedServableAssets): Set<string> {
 	const served = new Set<string>(servable.hotspotArtworkAssetIds)
 	if (servable.bakeAssetId) served.add(servable.bakeAssetId)
@@ -217,8 +233,8 @@ export function sideAssetBytes(
 }
 
 /**
- * The manifest's `assetRefs` for an embed: the bake and the loading thumbnail,
- * when servable, and nothing else. The published GLB is referenced separately
+ * The manifest's `assetRefs` for an embed: the bake, the thumbnail and its
+ * sizes, when servable, and nothing else. The published GLB is referenced separately
  * as `publishedModel`, because the loader treats it as the model rather than
  * as a side asset.
  */
@@ -229,7 +245,11 @@ export function buildEmbedAssetRefs(
 ): SceneAssetRefMap {
 	const refs: SceneAssetRefMap = {}
 
-	for (const assetId of [servable.bakeAssetId, servable.thumbnailAssetId]) {
+	for (const assetId of [
+		servable.bakeAssetId,
+		servable.thumbnailAssetId,
+		...servable.thumbnailSizeAssetIds
+	]) {
 		const asset = assetId
 			? sceneAssets.find((candidate) => candidate.id === assetId)
 			: undefined

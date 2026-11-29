@@ -95,7 +95,26 @@ export type ShadowBakeCapture = () => Promise<null | ShadowBakeResult>
  * every default reproduces the viewer's built-in look, so a consuming app opts
  * into changes rather than having to restate the defaults.
  */
-export interface ViewerLoadingThumbnail {
+/**
+ * Smaller prepared copies of an image and a tiny placeholder, so a viewer
+ * drawn small never downloads the full image and one drawn large has
+ * something to show while it does. The image is drawn at the viewport's width
+ * (`sizes="100vw"`), which a viewer filling an embed's frame is.
+ */
+export interface ViewerImageSizes {
+	/** Smaller copies of the image, smallest first, each with its width in pixels. */
+	versions?: readonly { src: string; width: number }[]
+	/**
+	 * The full image's width in pixels, so the browser can pick it over the
+	 * versions when the viewer is drawn larger than they are. Without it the
+	 * largest version is the most the browser downloads.
+	 */
+	width?: number
+	/** A tiny copy, usually a data URL, drawn blurred until a real one has loaded. */
+	placeholder?: string
+}
+
+export interface ViewerLoadingThumbnail extends ViewerImageSizes {
 	src: string
 	alt?: string
 	/**
@@ -120,8 +139,9 @@ export interface ViewerLoadingThumbnail {
 	 */
 	objectFit?: 'contain' | 'cover'
 	/**
-	 * Applied to the image. Class conflicts resolve in favor of this value, so it
-	 * can override any of the options above.
+	 * Applied to the image's box, which the image fills. Class conflicts resolve
+	 * in favor of this value, so it can override the blur and the entry zoom;
+	 * the fit is `objectFit`'s.
 	 */
 	className?: string
 }
