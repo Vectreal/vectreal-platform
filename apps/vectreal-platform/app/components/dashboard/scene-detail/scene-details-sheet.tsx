@@ -9,6 +9,8 @@ import type { SceneDetailsSummary } from '../../../types/dashboard'
 
 interface SceneDetailsSheetProps {
 	details: SceneDetailsSummary
+	/** The hosted environment map a visitor also loads, when its size is known. */
+	environmentBytes: number | null
 	textureUrls?: TextureThumbnailUrls
 	className?: string
 }
@@ -19,15 +21,7 @@ function describeContents(details: SceneDetailsSummary): string {
 		return 'No linked assets'
 	}
 
-	const assets = pluralize(details.assetCount, 'asset')
-	/*
-	  `formatFileSize` does not take a null yet - the unification that widens it
-	  stacks on top of this branch - so the size is dropped rather than printed as
-	  a bare dash beside a real count.
-	*/
-	return typeof details.fileSizeBytes === 'number'
-		? `${assets} · ${formatFileSize(details.fileSizeBytes)}`
-		: assets
+	return `${pluralize(details.assetCount, 'asset')} · ${formatFileSize(details.storedBytes)} stored`
 }
 
 /**
@@ -43,6 +37,7 @@ function describeContents(details: SceneDetailsSummary): string {
  */
 export function SceneDetailsSheet({
 	details,
+	environmentBytes,
 	textureUrls,
 	className
 }: SceneDetailsSheetProps) {
@@ -55,7 +50,8 @@ export function SceneDetailsSheet({
 		>
 			<SceneMetricsSection details={details} headingLevel="h3" />
 			<SceneAssetsSection
-				assets={details.assets}
+				groups={details.fileGroups}
+				environmentBytes={environmentBytes}
 				textureUrls={textureUrls}
 				headingLevel="h3"
 			/>

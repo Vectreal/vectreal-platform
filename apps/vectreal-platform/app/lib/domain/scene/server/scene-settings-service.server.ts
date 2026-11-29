@@ -704,16 +704,23 @@ class SceneSettingsService {
 		}
 	}
 
-	/** Asset metadata for a scene without downloading any bytes. */
+	/**
+	 * Every file a scene links, without downloading any bytes: the model's
+	 * files, and its kept original and studio finish apart from them.
+	 */
 	async getSceneAssetRecords(sceneId: string) {
 		try {
 			const result = await this.db.transaction((tx) =>
 				getSceneSettingsWithAssetsRow(tx, sceneId)
 			)
-			return result?.assets ?? []
+			return {
+				assets: result?.assets ?? [],
+				sourceAsset: result?.sourceAsset ?? null,
+				finishAsset: result?.finishAsset ?? null
+			}
 		} catch (error) {
 			reportServerError(error, { properties: { sceneId } })
-			return []
+			return { assets: [], sourceAsset: null, finishAsset: null }
 		}
 	}
 

@@ -43,7 +43,7 @@ import {
 	getDashboardSceneLoadErrorMessage
 } from '../../../lib/domain/scene/scene-load-error-messages'
 import { parseSceneRouteParams } from '../../../lib/domain/scene/scene-route-params'
-import { resolveSceneSizeBytes } from '../../../lib/domain/scene/scene-stored-size'
+import { buildSceneFiles } from '../../../lib/domain/scene/scene-stored-files'
 import {
 	getScene,
 	getSceneFolderAncestry
@@ -55,13 +55,27 @@ import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboar
 import { toViewerLoadingThumbnail } from '../../../lib/viewer/viewer-loading-thumbnail'
 import { Route } from './+types/scene'
 
-import type {
-	SceneAdditionalMetrics,
-	SceneEmbedManifestResponse
-} from '../../../types/api'
+import type { SceneEmbedManifestResponse } from '../../../types/api'
 import type { SceneDetailsSummary } from '../../../types/dashboard'
 import type { ModelSource } from '@vctrl/hooks/use-load-model'
 import type { ShouldRevalidateFunction } from 'react-router'
+
+/** A linked asset row as the scene page lists it. */
+function toStoredFile(asset: {
+	id: string
+	name: string
+	type: string
+	fileSize: number | null
+	mimeType: string | null
+}) {
+	return {
+		id: asset.id,
+		name: asset.name,
+		type: asset.type,
+		fileSize: asset.fileSize ?? null,
+		mimeType: asset.mimeType ?? null
+	}
+}
 
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const parsedParams = parseSceneRouteParams(params)
@@ -94,7 +108,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	const [
 		folderPath,
 		stats,
-		sceneAssets,
+		storedAssets,
 		membership,
 		publishedMeta,
 		settingsData
@@ -155,29 +169,47 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		manifest
 	})
 
-	const additionalMetrics = stats?.additionalMetrics as
-		SceneAdditionalMetrics | null | undefined
+	const sceneAssets = storedAssets.assets
+	const sceneFiles = buildSceneFiles({
+		sceneId,
+		published: publishedMeta
+			? {
+					id: publishedMeta.publishedAssetId,
+					name: publishedMeta.publishedAssetName ?? 'scene.glb',
+					type: 'model',
+					fileSize: publishedMeta.publishedAssetSizeBytes ?? null,
+					mimeType: publishedMeta.publishedAssetMimeType ?? null
+				}
+			: null,
+		settings:
+			settingsData instanceof EmbedSettingsReadFailure
+				? null
+				: (settingsData?.settings ?? {}),
+		modelAssets: sceneAssets.map(toStoredFile),
+		source: storedAssets.sourceAsset
+			? toStoredFile(storedAssets.sourceAsset)
+			: null,
+		finish: storedAssets.finishAsset
+			? toStoredFile(storedAssets.finishAsset)
+			: null,
+		compressesGeometryOnPublish:
+			stats?.optimizationSettings?.draco?.enabled === true
+	})
+	const { groups: fileGroups, storedBytes } = sceneFiles
 
 	const sceneDetails: SceneDetailsSummary = {
-		fileSizeBytes: resolveSceneSizeBytes(stats, sceneAssets),
-		assetCount: sceneAssets.length,
-		textureBytes:
-			additionalMetrics?.currentTextureBytes ??
-			additionalMetrics?.initialTextureBytes ??
-			null,
+		storedBytes,
+		assetCount: fileGroups.reduce(
+			(count, group) => count + group.files.length,
+			0
+		),
 		textureCount:
 			stats?.optimized?.texturesCount ?? stats?.baseline?.texturesCount ?? null,
 		meshesCount:
 			stats?.optimized?.meshesCount ?? stats?.baseline?.meshesCount ?? null,
 		verticesCount:
 			stats?.optimized?.verticesCount ?? stats?.baseline?.verticesCount ?? null,
-		assets: sceneAssets.map((asset) => ({
-			id: asset.id,
-			name: asset.name,
-			type: asset.type,
-			fileSize: asset.fileSize ?? null,
-			mimeType: asset.mimeType ?? null
-		}))
+		fileGroups
 	}
 
 	return data({
@@ -196,7 +228,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 				settingsData instanceof EmbedSettingsReadFailure || !settingsData
 					? null
 					: sceneEnvironmentBytes(settingsData.settings ?? {}),
-			sideAssetBytes: stats?.sideAssetBytes ?? 0
+			// The Live group's own side files, so the card and the list agree.
+			sideAssetBytes: sceneFiles.sideAssetBytes
 		},
 		folderPath,
 		sceneDetails,

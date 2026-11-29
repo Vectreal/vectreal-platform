@@ -171,6 +171,14 @@ export function isEmbedServableAssetId(
 	)
 }
 
+/** The ids of the files an embed fetches beside the published GLB. */
+export function sideAssetIds(servable: EmbedServableAssets): Set<string> {
+	const served = new Set<string>(servable.hotspotArtworkAssetIds)
+	if (servable.bakeAssetId) served.add(servable.bakeAssetId)
+	if (servable.thumbnailAssetId) served.add(servable.thumbnailAssetId)
+	return served
+}
+
 /**
  * What an embed fetches beside the published GLB, in bytes: the shadow bake,
  * the loading thumbnail and marker artwork, each only when servable. Read
@@ -181,9 +189,7 @@ export function sideAssetBytes(
 	servable: EmbedServableAssets,
 	sceneAssets: readonly EmbedAssetRow[]
 ): number {
-	const served = new Set<string>(servable.hotspotArtworkAssetIds)
-	if (servable.bakeAssetId) served.add(servable.bakeAssetId)
-	if (servable.thumbnailAssetId) served.add(servable.thumbnailAssetId)
+	const served = sideAssetIds(servable)
 	return sceneAssets.reduce(
 		(total, asset) =>
 			served.has(asset.id) ? total + (asset.fileSize ?? 0) : total,

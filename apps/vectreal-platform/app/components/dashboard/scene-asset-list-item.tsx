@@ -70,6 +70,7 @@ export function SceneAssetListItem({
 				</div>
 				<p className="text-muted-foreground mt-1 text-xs">
 					{formatFileSize(asset.fileSize)}
+					{asset.note ? ` • ${asset.note}` : ''}
 					{asset.mimeType ? ` • ${asset.mimeType}` : ''}
 				</p>
 			</div>
