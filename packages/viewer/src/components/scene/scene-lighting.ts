@@ -6,7 +6,11 @@ import {
 } from '@vctrl/core'
 
 import type { JitterSource } from './shadow-light-jitter'
-import type { ResolvedSceneLight } from '@vctrl/core'
+import type {
+	ResolvedLighting,
+	ResolvedLocalLight,
+	ResolvedSceneLight
+} from '@vctrl/core'
 import type { Texture } from 'three'
 
 export { environmentIrradiance, lightDirection, litLights } from '@vctrl/core'
@@ -118,3 +122,36 @@ export function groundBakeSources(
 		distance
 	}
 }
+
+/**
+ * The local lights the scene draws: those that are on, at any brightness.
+ * three compiles the number of lights into every lit material, so a light
+ * that unmounted at 0 would recompile them all each time a Brightness slider
+ * crossed it.
+ */
+export const drawnLocalLights = (
+	lighting: Pick<ResolvedLighting, 'localLights'>
+) => lighting.localLights.filter((light) => light.enabled)
+
+/*
+  three fades a light with a reach as `(1 - (d / reach)^4)^2 / d^2`. Half its
+  reach away, the window part is (15/16)^2.
+*/
+const HALF_REACH_WINDOW = (15 / 16) ** 2
+
+/**
+ * A local light's intensity in three's units, candela: what makes a surface
+ * facing it, half its reach away, receive `light.intensity` times
+ * `environmentLight`, the environment's own light on an up-facing surface.
+ * The studio lights are measured against the same figure, so a local light
+ * keeps its balance with them when the environment changes.
+ */
+export const localLightCandela = (
+	light: Pick<ResolvedLocalLight, 'intensity' | 'reach'>,
+	environmentLight: number
+) =>
+	(light.intensity * environmentLight * (light.reach / 2) ** 2) /
+	HALF_REACH_WINDOW
+
+/** A spot's `beam`, the full angle across it, as three's half-angle. */
+export const spotHalfAngle = (beam: number) => (beam / 2) * RADIANS

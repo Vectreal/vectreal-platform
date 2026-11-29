@@ -22,6 +22,14 @@ import type { ResolvedLighting } from './resolve-lighting'
 */
 const LIVE_DIRECT_DIFFUSE =
 	'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution );'
+/*
+  Where three starts the directional lights' loop, after the point and spot
+  lights'. The studio lights are three's directional lights and the local
+  lights its point and spot lights, so the map takes the place of the
+  diffuse light from here on and no earlier.
+*/
+const DIRECTIONAL_LIGHTS_LOOP =
+	'#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'
 const THREE_LIGHTMAP =
 	/#ifdef USE_LIGHTMAP\s+vec4 lightMapTexel[\s\S]*?irradiance \+= lightMapIrradiance;\s+#endif/
 
@@ -30,9 +38,10 @@ const THREE_LIGHTMAP =
  * light: the map joins direct diffuse light after `aomap_fragment`, so the
  * occlusion, which dims only indirect light, does not darken the bake's own
  * shadows twice; three's own light-map term, which would add it as indirect
- * light, is removed; and the live lights' diffuse light is scaled by
+ * light, is removed; and the studio lights' diffuse light is scaled by
  * `1 - bakedLightsOn`, so turning the map off brings them back without a
- * recompile. Their highlights stay live either way.
+ * recompile. Their highlights stay live either way. The local lights, which
+ * the map does not hold, keep all their light.
  */
 export function patchBakedLightsShader(
 	shader: Pick<
@@ -43,12 +52,19 @@ export function patchBakedLightsShader(
 ): void {
 	shader.uniforms['bakedLightsOn'] = on
 	shader.fragmentShader =
-		`uniform float bakedLightsOn;\n${shader.fragmentShader}`
+		`uniform float bakedLightsOn;\nfloat liveDiffuseShare = 1.0;\n${shader.fragmentShader}`
 			.replace(
 				'#include <lights_physical_pars_fragment>',
 				ShaderChunk.lights_physical_pars_fragment.replace(
 					LIVE_DIRECT_DIFFUSE,
-					LIVE_DIRECT_DIFFUSE.replace('+=', '+= ( 1.0 - bakedLightsOn ) *')
+					LIVE_DIRECT_DIFFUSE.replace('+=', '+= liveDiffuseShare *')
+				)
+			)
+			.replace(
+				'#include <lights_fragment_begin>',
+				ShaderChunk.lights_fragment_begin.replace(
+					DIRECTIONAL_LIGHTS_LOOP,
+					`liveDiffuseShare = 1.0 - bakedLightsOn;\n${DIRECTIONAL_LIGHTS_LOOP}`
 				)
 			)
 			.replace(
@@ -69,6 +85,7 @@ export function patchBakedLightsShader(
 /** Whether three's chunks still read as the patch expects. */
 export const bakedLightsShaderMatchesThree = () =>
 	ShaderChunk.lights_physical_pars_fragment.includes(LIVE_DIRECT_DIFFUSE) &&
+	ShaderChunk.lights_fragment_begin.includes(DIRECTIONAL_LIGHTS_LOOP) &&
 	THREE_LIGHTMAP.test(ShaderChunk.lights_fragment_maps)
 
 const switches = new WeakMap<Material, IUniform<number>>()

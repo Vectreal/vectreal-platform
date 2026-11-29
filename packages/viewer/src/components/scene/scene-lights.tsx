@@ -13,9 +13,11 @@ import {
 	LIGHT_DISTANCE_FACTOR,
 	lightDirection,
 	litLights,
+	drawnLocalLights,
 	sceneIrradiance,
 	shadowFilterRadius
 } from './scene-lighting'
+import SceneLocalLights from './scene-local-lights'
 import { useModelMetrics } from './scene-shadows'
 
 import type {
@@ -58,9 +60,10 @@ interface LightRigProps extends Omit<SceneLightsProps, 'environmentFiles'> {
 }
 
 /**
- * The scene's studio lights: one directional light per light that is on,
- * lighting the model, giving it highlights and shadowing it. The ground's
- * shadow is baked from the same lights by `SceneShadows`.
+ * The scene's lights. The studio lights: one directional light per light that
+ * is on, lighting the model, giving it highlights and shadowing it; the
+ * ground's shadow is baked from the same lights by `SceneShadows`. And the
+ * local lights placed in the scene, which shadow nothing.
  *
  * A light's strength is relative to the environment, so it is measured
  * against the environment map's own light. The measurement waits for the map,
@@ -69,13 +72,14 @@ interface LightRigProps extends Omit<SceneLightsProps, 'environmentFiles'> {
  */
 const SceneLights = memo(({ environmentFiles, ...props }: SceneLightsProps) => {
 	const isLit = litLights(props.lighting).length > 0
+	const hasLocalLights = drawnLocalLights(props.lighting).length > 0
 	const drawn = props.displayedModel ?? props.model
-	// No light is on, so no map matches the lighting: each turns off.
+	// No studio light is on, so no map matches the lighting: each turns off.
 	useLayoutEffect(() => {
 		if (!isLit && drawn) applyBakedLights(drawn, '', 0)
 	}, [isLit, drawn])
 
-	if (!isLit) return null
+	if (!isLit && !hasLocalLights) return null
 	return (
 		<LoadFailureBoundary
 			key={String(environmentFiles)}
@@ -110,7 +114,24 @@ const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
 	return <LightRig {...props} irradiance={irradiance} />
 }
 
-const LightRig = ({
+/**
+ * Every light that is on, at the environment's light. The local lights are
+ * measured against the same figure as the studio lights, so they keep their
+ * balance when the environment changes.
+ */
+const LightRig = ({ lighting, irradiance, ...props }: LightRigProps) => (
+	<>
+		{litLights(lighting).length > 0 && (
+			<StudioLightRig {...props} lighting={lighting} irradiance={irradiance} />
+		)}
+		<SceneLocalLights
+			lights={drawnLocalLights(lighting)}
+			environmentLight={irradiance * lighting.environment.intensity}
+		/>
+	</>
+)
+
+const StudioLightRig = ({
 	lighting,
 	model,
 	displayedModel,
