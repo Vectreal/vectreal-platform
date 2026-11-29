@@ -518,6 +518,7 @@ export {
 	DrillDown,
 	DrillDownTrigger,
 	DrillDownView,
+	isEditableTarget,
 	useDrillDownNavigation
 }
 export type { DrillDownController }

@@ -9,7 +9,11 @@
 import { createStore } from 'jotai'
 import { describe, expect, it } from 'vitest'
 
-import { cameraAtom, hotspotsAtom } from '../../../stores/scene-settings-store'
+import {
+	cameraAtom,
+	hotspotsAtom,
+	lightingAtom
+} from '../../../stores/scene-settings-store'
 import { applySceneReanchor } from './apply-hotspot-reanchor'
 
 import type { CameraConfig, HotspotDefinition } from '@vctrl/core'
@@ -72,16 +76,48 @@ describe('applySceneReanchor', () => {
 		expect(store.get(hotspotsAtom)[0].worldPosition).toEqual([1, 2, 3])
 	})
 
+	it('moves the local lights with the markers, their reach too', () => {
+		const store = seed()
+		store.set(lightingAtom, {
+			localLights: [
+				{
+					id: 'spot',
+					type: 'spot',
+					position: [1, 2, 3],
+					target: [0, 1, 0],
+					reach: 1.5
+				}
+			]
+		})
+
+		applySceneReanchor(store, 1, 2)
+
+		expect(store.get(lightingAtom).localLights).toEqual([
+			{
+				id: 'spot',
+				type: 'spot',
+				position: [2, 4, 6],
+				target: [0, 2, 0],
+				reach: 3
+			}
+		])
+	})
+
 	it('writes nothing when the scale did not change', () => {
 		// An unrelated normalization edit must not mark the scene dirty.
 		const store = seed()
 		const before = store.get(hotspotsAtom)
 		const camerasBefore = store.get(cameraAtom)
+		store.set(lightingAtom, {
+			localLights: [{ id: 'glow', type: 'glow', position: [1, 2, 3] }]
+		})
+		const lightingBefore = store.get(lightingAtom)
 
 		applySceneReanchor(store, 3, 3)
 
 		expect(store.get(hotspotsAtom)).toBe(before)
 		expect(store.get(cameraAtom)).toBe(camerasBefore)
+		expect(store.get(lightingAtom)).toBe(lightingBefore)
 	})
 
 	it('writes nothing for a degenerate scale', () => {

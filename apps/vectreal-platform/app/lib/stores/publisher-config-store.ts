@@ -33,6 +33,10 @@ import type {
 } from '../../workers/publish-export.worker.types'
 import type { StudioFinishFailure } from '../domain/scene/client/studio-finish-reasons'
 import type {
+	LocalLightPick,
+	LocalLightPlacementRequest
+} from '../domain/scene/scene-local-light-placement'
+import type {
 	EnvironmentQuality,
 	LightingSettings,
 	SceneSettings
@@ -333,6 +337,19 @@ const openHotspotInHotspotToolAtom = atom(
 )
 
 const isClickToPlaceActiveAtom = atom(false)
+
+/**
+ * What the next click on the model does for the local lights while the
+ * Lighting tool is open: place a new light of a type, move a light there, or
+ * aim a Spot at it. Null when a click on the model only orbits.
+ */
+const localLightPlacementAtom = atom<LocalLightPlacementRequest | null>(null)
+/**
+ * A click on the model the armed placement caught, waiting for the Lighting
+ * panel to apply it through its draft: written straight to the lighting, it
+ * would race a slider edit still waiting to settle and one would be lost.
+ */
+const localLightPickAtom = atom<LocalLightPick | null>(null)
 const arePublisherActionsDisabledAtom = atom((get) => get(isPreviewModeAtom))
 const canEditCameraSettingsAtom = atom(
 	(get) => !get(arePublisherActionsDisabledAtom)
@@ -542,6 +559,8 @@ export {
 	openCameraInCameraToolAtom,
 	openHotspotInHotspotToolAtom,
 	isClickToPlaceActiveAtom,
+	localLightPickAtom,
+	localLightPlacementAtom,
 	arePublisherActionsDisabledAtom,
 	canEditCameraSettingsAtom,
 	lastSavedSettingsAtom,

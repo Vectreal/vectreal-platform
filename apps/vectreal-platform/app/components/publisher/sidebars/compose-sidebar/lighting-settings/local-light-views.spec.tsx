@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+/**
+ * Lights in the scene, in the Lighting tool: adding one asks for its type and
+ * then arms a click on the model, which the editor scene carries out; a light
+ * just placed opens; its settings edit only that light.
+ */
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { ModelProvider } from '@vctrl/hooks/use-load-model'
+import { createStore, Provider } from 'jotai'
+import { describe, expect, it } from 'vitest'
+
+import {
+	localLightPickAtom,
+	localLightPlacementAtom
+} from '../../../../../lib/stores/publisher-config-store'
+import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
+import LightingSettings from './lighting-settings-panel'
+
+import type { LocalLightPlacementRequest } from '../../../../../lib/domain/scene/scene-local-light-placement'
+import type { LightingSettings as Lighting, SceneLocalLight } from '@vctrl/core'
+
+// The sliders and the globe measure themselves; jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
+
+const renderPanel = (lighting: Lighting = {}) => {
+	const store = createStore()
+	store.set(lightingAtom, lighting)
+	const view = render(
+		<Provider store={store}>
+			<ModelProvider>
+				<LightingSettings />
+			</ModelProvider>
+		</Provider>
+	)
+	return { store, view }
+}
+
+/** What the editor does for a click on the model: hand it to the panel. */
+const pick = (
+	store: ReturnType<typeof createStore>,
+	request: LocalLightPlacementRequest
+) => {
+	store.set(localLightPickAtom, {
+		request,
+		hit: { point: [0, 1, 0], normal: [0, 1, 0] },
+		radius: 1
+	})
+	store.set(localLightPlacementAtom, null)
+}
+
+const glow = (id: string, name = id): SceneLocalLight => ({
+	id,
+	name,
+	type: 'glow',
+	position: [0, 1, 0]
+})
+
+describe('Lights in the scene', () => {
+	it('says these lights cast no shadows', () => {
+		renderPanel()
+		expect(screen.getByText("These lights don't cast shadows.")).toBeTruthy()
+	})
+
+	it('asks for the type, then arms a click on the model for it', () => {
+		const { store } = renderPanel()
+
+		fireEvent.click(screen.getByRole('button', { name: /Add light/ }))
+		fireEvent.click(screen.getByRole('button', { name: /Spot/ }))
+
+		expect(store.get(localLightPlacementAtom)).toMatchObject({
+			kind: 'add',
+			type: 'spot'
+		})
+		expect(
+			screen.getByText('Click on the model where the light should go.')
+		).toBeTruthy()
+	})
+
+	it('disarms on Cancel and on Escape', () => {
+		const { store } = renderPanel()
+		const arm = () => {
+			fireEvent.click(screen.getByRole('button', { name: /Add light/ }))
+			fireEvent.click(screen.getByRole('button', { name: /Glow/ }))
+		}
+
+		arm()
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+		expect(store.get(localLightPlacementAtom)).toBeNull()
+
+		arm()
+		fireEvent.keyDown(window, { key: 'Escape' })
+		expect(store.get(localLightPlacementAtom)).toBeNull()
+	})
+
+	it('applies the click and opens the light it placed', async () => {
+		const { store } = renderPanel()
+		fireEvent.click(screen.getByRole('button', { name: /Add light/ }))
+		fireEvent.click(screen.getByRole('button', { name: /Glow/ }))
+		const request = store.get(localLightPlacementAtom)
+		if (request?.kind !== 'add') throw new Error('expected an armed add')
+
+		act(() => pick(store, request))
+
+		expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveProperty(
+			'value',
+			'Glow 1'
+		)
+		expect(store.get(lightingAtom).localLights).toHaveLength(1)
+	})
+
+	it('keeps an edit still settling when a click lands', async () => {
+		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
+			target: { value: 'Dome' }
+		})
+
+		// Within the draft's settle delay.
+		act(() => pick(store, { kind: 'move', id: 'a' }))
+
+		const [light] = store.get(lightingAtom).localLights ?? []
+		expect(light.name).toBe('Dome')
+		expect(light.position).toEqual([0, 1.15, 0])
+	})
+
+	it('disarms when the author moves to another view', async () => {
+		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.click(
+			await screen.findByRole('switch', { name: /Move to a point/ })
+		)
+		expect(store.get(localLightPlacementAtom)).toEqual({
+			kind: 'move',
+			id: 'a'
+		})
+
+		fireEvent.click(screen.getByRole('button', { name: /Remove light/ }))
+
+		expect(store.get(localLightPlacementAtom)).toBeNull()
+	})
+
+	it('leaves Escape in a field to the field', async () => {
+		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.click(
+			await screen.findByRole('switch', { name: /Move to a point/ })
+		)
+
+		fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), {
+			key: 'Escape'
+		})
+
+		expect(store.get(localLightPlacementAtom)).toEqual({
+			kind: 'move',
+			id: 'a'
+		})
+	})
+
+	it('disarms when the panel goes', () => {
+		const { store, view } = renderPanel()
+		fireEvent.click(screen.getByRole('button', { name: /Add light/ }))
+		fireEvent.click(screen.getByRole('button', { name: /Glow/ }))
+
+		view.unmount()
+
+		expect(store.get(localLightPlacementAtom)).toBeNull()
+	})
+
+	it(`offers no fifth light`, () => {
+		renderPanel({ localLights: ['a', 'b', 'c', 'd'].map((id) => glow(id)) })
+		expect(
+			screen.getByRole('button', { name: /Add light/ }).hasAttribute('disabled')
+		).toBe(true)
+	})
+
+	it('edits only the light it opened', async () => {
+		const { store } = renderPanel({
+			localLights: [glow('a', 'Cabin'), glow('b', 'Trunk')]
+		})
+
+		fireEvent.click(screen.getByRole('button', { name: /Trunk/ }))
+		fireEvent.click(await screen.findByRole('switch', { name: 'On' }))
+
+		expect(
+			store.get(lightingAtom).localLights?.map((light) => light.enabled)
+		).toEqual([undefined, false])
+	})
+
+	it('removes the light it opened', async () => {
+		const { store } = renderPanel({
+			localLights: [glow('a', 'Cabin'), glow('b', 'Trunk')]
+		})
+
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.click(await screen.findByRole('button', { name: /Remove light/ }))
+
+		expect(
+			store.get(lightingAtom).localLights?.map((light) => light.id)
+		).toEqual(['b'])
+	})
+})

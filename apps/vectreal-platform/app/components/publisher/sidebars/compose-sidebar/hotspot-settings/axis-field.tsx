@@ -23,10 +23,13 @@ export const AxisField = memo(
 	({
 		axis,
 		value,
-		onChange
+		onChange,
+		name = 'position'
 	}: {
 		axis: (typeof AXES)[number]
 		value: number
+		/** What the point is, for its accessible name: "X position". */
+		name?: string
 		onChange: (raw: string) => void
 	}) => {
 		const [draft, setDraft] = useState<string | null>(null)
@@ -46,7 +49,7 @@ export const AxisField = memo(
 				<Input
 					type="number"
 					step="0.1"
-					aria-label={`${axis} position`}
+					aria-label={`${axis} ${name}`}
 					value={shown}
 					onChange={(event) => {
 						const raw = event.target.value

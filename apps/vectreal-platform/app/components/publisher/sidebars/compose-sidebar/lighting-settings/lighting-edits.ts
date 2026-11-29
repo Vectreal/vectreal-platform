@@ -5,7 +5,8 @@ import {
 	type LightingSetup,
 	type SceneLight,
 	type SceneLightingBackground,
-	type SceneLightRole
+	type SceneLightRole,
+	type SceneLocalLight
 } from '@vctrl/core'
 
 /** The order lights are listed and stored in. */
@@ -127,6 +128,42 @@ export function withLightRemoved(
 	return {
 		...lighting,
 		lights: (lighting.lights ?? []).filter((light) => light.role !== role)
+	}
+}
+
+/** The lighting with the local light `id` changed by `change`. */
+export function withLocalLight(
+	lighting: LightingSettings,
+	id: string,
+	change: Partial<Omit<SceneLocalLight, 'id'>>
+): LightingSettings {
+	return {
+		...lighting,
+		localLights: (lighting.localLights ?? []).map((light) =>
+			light.id === id ? { ...light, ...change } : light
+		)
+	}
+}
+
+/** The lighting with `light` added after the local lights it has. */
+export function withLocalLightAdded(
+	lighting: LightingSettings,
+	light: SceneLocalLight
+): LightingSettings {
+	return {
+		...lighting,
+		localLights: [...(lighting.localLights ?? []), light]
+	}
+}
+
+/** The lighting without the local light `id`. */
+export function withLocalLightRemoved(
+	lighting: LightingSettings,
+	id: string
+): LightingSettings {
+	return {
+		...lighting,
+		localLights: (lighting.localLights ?? []).filter((light) => light.id !== id)
 	}
 }
 
