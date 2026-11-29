@@ -355,7 +355,7 @@ export async function uploadSceneAssets(
 				return Number(row?.total ?? 0)
 			},
 			message: ({ limit }) =>
-				`Storage limit reached for your plan (${Math.round(limit / (1024 * 1024))} MB). Delete a scene or upgrade for more room.`
+				`Storage limit reached for your plan (${Math.round(limit / 1_000_000)} MB). Delete a scene or upgrade for more room.`
 		})
 	}
 

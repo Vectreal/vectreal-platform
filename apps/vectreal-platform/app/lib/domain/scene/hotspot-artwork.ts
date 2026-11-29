@@ -37,7 +37,7 @@ export const HOTSPOT_ARTWORK_PREFIX = 'hotspot-artwork-'
  * The cap is generous for that, and still keeps an author from loading a
  * full-resolution photograph into every embed visitor's page for one marker.
  */
-export const HOTSPOT_ARTWORK_MAX_BYTES = 2 * 1024 * 1024
+export const HOTSPOT_ARTWORK_MAX_BYTES = 2_000_000
 
 const EXTENSION_BY_MEDIA_TYPE: Record<string, string> = {
 	'image/png': 'png',

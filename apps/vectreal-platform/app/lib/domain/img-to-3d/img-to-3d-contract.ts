@@ -27,7 +27,7 @@ export const IMG_TO_3D_IMAGE_TYPES = [
 	'image/webp'
 ] as const
 /** The runtime's own default limit, mirrored so a large file fails here first. */
-export const IMG_TO_3D_MAX_IMAGE_BYTES = 10 * 1024 * 1024
+export const IMG_TO_3D_MAX_IMAGE_BYTES = 10_000_000
 
 export type ImgTo3dResolution = (typeof IMG_TO_3D_RESOLUTIONS)[number]
 export type ImgTo3dTextureSize = (typeof IMG_TO_3D_TEXTURE_SIZES)[number]
@@ -315,7 +315,7 @@ export type ImgTo3dErrorKind = (typeof IMG_TO_3D_ERROR_KINDS)[number]
 export const IMG_TO_3D_ERROR_COPY: Record<ImgTo3dErrorKind, string> = {
 	image_missing: 'Choose an image to generate from.',
 	image_type: 'The image must be a PNG, JPEG or WebP.',
-	image_too_large: `The image must be ${IMG_TO_3D_MAX_IMAGE_BYTES / (1024 * 1024)} MB or smaller.`,
+	image_too_large: `The image must be ${IMG_TO_3D_MAX_IMAGE_BYTES / 1_000_000} MB or smaller.`,
 	invalid_settings: 'These settings are outside what generation accepts.',
 	daily_limit: `That would pass ${IMG_TO_3D_DAILY_JOB_LIMIT} generations in 24 hours. Try fewer variants, or again later.`,
 	runtime_unavailable:

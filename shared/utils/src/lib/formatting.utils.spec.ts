@@ -10,16 +10,16 @@ import { describe, expect, it } from 'vitest'
 
 import { formatFileSize, pluralize } from './formatting.utils'
 
-const KB = 1024
-const MB = 1024 * KB
-const GB = 1024 * MB
-const TB = 1024 * GB
+const KB = 1000
+const MB = 1000 * KB
+const GB = 1000 * MB
+const TB = 1000 * GB
 
 describe('formatFileSize', () => {
 	it('names every unit it can reach', () => {
 		/*
-		  GB is the case that mattered: this function used to stop at MB, so a 3 GiB
-		  scene - which the plan limits allow - rendered as "3072.00 MB".
+		  GB is the case that mattered: this function used to stop at MB, so a 3 GB
+		  scene - which the plan limits allow - rendered in thousands of MB.
 		*/
 		expect(formatFileSize(512)).toBe('512 B')
 		expect(formatFileSize(4 * KB)).toBe('4.0 KB')
@@ -33,7 +33,7 @@ describe('formatFileSize', () => {
 		  A petabyte. The copy in `scene-asset-list-item.tsx` indexed an array of
 		  four by an unbounded logarithm and rendered "1.0 undefined".
 		*/
-		expect(formatFileSize(1024 * TB)).toBe('1024 TB')
+		expect(formatFileSize(1000 * TB)).toBe('1000 TB')
 	})
 
 	it('spends decimals where they carry information', () => {
@@ -46,9 +46,18 @@ describe('formatFileSize', () => {
 	})
 
 	it('crosses into the next unit rather than counting past it', () => {
-		/* 1023.9 KB is still KB; one byte more is not. */
-		expect(formatFileSize(MB - 1)).toBe('1024 KB')
+		/* 999.999 KB is still KB; one byte more is not. */
+		expect(formatFileSize(MB - 1)).toBe('1000 KB')
 		expect(formatFileSize(MB)).toBe('1.0 MB')
+	})
+
+	/*
+	  Decimal, as Finder, browser devtools and every plan limit count: the
+	  published Skate shoe GLB read "1.6 MB" here and 1.7 MB everywhere else.
+	*/
+	it('counts in powers of 1000', () => {
+		expect(formatFileSize(1_698_092)).toBe('1.7 MB')
+		expect(formatFileSize(100_000_000)).toBe('100 MB')
 	})
 
 	it('distinguishes an empty file from an unmeasured one', () => {
