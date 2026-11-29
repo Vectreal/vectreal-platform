@@ -2410,6 +2410,85 @@ describe('a material is ready for export in one pass', () => {
 	})
 })
 
+/*
+  `GLTFExporter` writes one image per image object, so two materials that name
+  one file must end up holding one picture (#1515). Run through
+  `prepareMaterialsForExport`, so a bridge that stops sharing is caught too.
+*/
+describe('a picture two materials use is written once', () => {
+	function twoMaterials(first: Texture, second: Texture): Object3D {
+		const group = new Object3D()
+		group.add(
+			new Mesh(new BufferGeometry(), new MeshPhongMaterial({ map: first })),
+			new Mesh(new BufferGeometry(), new MeshPhongMaterial({ map: second }))
+		)
+		return group
+	}
+
+	function mapsOf(group: Object3D): Texture[] {
+		return group.children.map(
+			(child) =>
+				(child as Mesh<BufferGeometry, MeshStandardMaterial>).material.map!
+		)
+	}
+
+	function loaded(src: string): Texture {
+		return new Texture({ src, width: 4, height: 4 })
+	}
+
+	it('shares the image when both textures loaded the same file', () => {
+		const first = loaded('blob:wood')
+		const second = loaded('blob:wood')
+		second.wrapS = three.RepeatWrapping
+		const group = twoMaterials(first, second)
+
+		prepareMaterialsForExport(group, three, fbxShininess(three))
+
+		const [a, b] = mapsOf(group)
+		expect(a.image).toBe(b.image)
+		expect(a, 'each material keeps its own texture').not.toBe(b)
+		expect(b.wrapS).toBe(three.RepeatWrapping)
+	})
+
+	it('keeps two files apart', () => {
+		const group = twoMaterials(loaded('blob:wood'), loaded('blob:metal'))
+
+		prepareMaterialsForExport(group, three, fbxShininess(three))
+
+		const [a, b] = mapsOf(group)
+		expect(a.image).not.toBe(b.image)
+	})
+
+	it('shares a decoded picture by its pixels, turned once', () => {
+		const group = twoMaterials(
+			pixels(1, 2, (_x, y) => [y, 0, 0, 255]),
+			pixels(1, 2, (_x, y) => [y, 0, 0, 255])
+		)
+
+		prepareMaterialsForExport(group, three, fbxShininess(three))
+
+		const [a, b] = mapsOf(group)
+		expect(a.image).toBe(b.image)
+		expect(Array.from((a.image as { data: Uint8Array }).data)).toEqual([
+			1, 0, 0, 255, 0, 0, 0, 255
+		])
+	})
+
+	it('keeps the same bytes at another size apart', () => {
+		const wide = pixels(2, 1, (x) => [x, 0, 0, 255])
+		const tall = pixels(1, 2, (_x, y) => [y, 0, 0, 255])
+		wide.flipY = false
+		tall.flipY = false
+		const group = twoMaterials(wide, tall)
+
+		prepareMaterialsForExport(group, three, fbxShininess(three))
+
+		const [a, b] = mapsOf(group)
+		expect(a.image).not.toBe(b.image)
+		expect((b.image as { width: number }).width).toBe(1)
+	})
+})
+
 describe('TGA and TIFF textures reach a decoder', () => {
 	it.each([
 		['.tga', 'TGALoader'],
