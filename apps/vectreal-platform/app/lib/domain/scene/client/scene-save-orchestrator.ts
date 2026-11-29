@@ -327,7 +327,10 @@ export const executeSceneSaveOrchestrator = async ({
 				? capturedThumbnailFrame.frame === currentFrame
 				: undefined,
 		reusableThumbnailAssetId:
-			existingAssets?.[SCENE_THUMBNAIL_FILENAME]?.assetId
+			existingAssets?.[SCENE_THUMBNAIL_FILENAME]?.assetId,
+		storedThumbnailHasSizes: THUMBNAIL_SIZE_WIDTHS.some(
+			(width) => existingAssets?.[thumbnailSizeFileName(width)] !== undefined
+		)
 	})
 
 	// Whether the image to upload was painted under the fallback room, asked

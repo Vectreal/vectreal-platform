@@ -23,6 +23,15 @@ interface ThumbnailSavePlanInput {
 	 * asset has to be uploaded into the new project's storage.
 	 */
 	reusableThumbnailAssetId: string | undefined
+	/**
+	 * Whether the stored thumbnail was saved with any of its prepared sizes,
+	 * which `existingAssets` lists beside it. One without any was captured
+	 * before sizes existed, and before thumbnails were framed for their own
+	 * aspect, so it is taken again: a size is what marks a current capture.
+	 * Any rather than all, since a size can be left out (a Safari PNG over the
+	 * cap) and a save must not capture again for that on every save.
+	 */
+	storedThumbnailHasSizes: boolean
 }
 
 export interface ThumbnailSavePlan {
@@ -35,7 +44,9 @@ export interface ThumbnailSavePlan {
 	/**
 	 * The capture waiting in memory, whether or not it is still current: what
 	 * to upload if the fresh capture fails, since it is closer to the opening
-	 * view than the last stored thumbnail or none at all.
+	 * view than the last stored thumbnail or none at all. Null when the stored
+	 * thumbnail still paints the current frame and is taken again only for
+	 * lacking sizes: it is then the better image to keep.
 	 */
 	pendingCapture: null | string
 	/** Whether the save has to take a fresh capture itself. */
@@ -61,7 +72,8 @@ export const planThumbnailForSave = ({
 	lastSavedSceneMeta,
 	frameChanged,
 	pendingCaptureIsCurrent,
-	reusableThumbnailAssetId
+	reusableThumbnailAssetId,
+	storedThumbnailHasSizes
 }: ThumbnailSavePlanInput): ThumbnailSavePlan => {
 	const pendingCapture = isLocallyCapturedThumbnail(sceneMetaState.thumbnailUrl)
 		? sceneMetaState.thumbnailUrl
@@ -87,11 +99,14 @@ export const planThumbnailForSave = ({
 			? candidateUrl
 			: ''
 
+	const storedPaintsCurrentFrame = Boolean(storedThumbnailUrl) && !frameChanged
+
 	return {
 		capturedThumbnail,
-		pendingCapture,
+		pendingCapture: storedPaintsCurrentFrame ? null : pendingCapture,
 		needsCapture:
-			capturedThumbnail === null && (!storedThumbnailUrl || frameChanged),
+			capturedThumbnail === null &&
+			(!storedThumbnailUrl || frameChanged || !storedThumbnailHasSizes),
 		fallbackThumbnailUrl: storedThumbnailUrl
 	}
 }
