@@ -128,7 +128,7 @@ other origin are dropped.
 | `returnToSceneView` | `() => void` | Leave a hotspot's camera for the scene camera the visitor was on before, or the scene's default. Does nothing while the view is not at a hotspot. Visitors get the same from the viewer's own "Back to scene view" control and from Escape, unless the author switched that off in the publisher; this method works either way. |
 | `setTransition` | `(options: SetTransitionOptions) => void` | Override transition type for subsequent camera switches. |
 | `setControlsEnabled` | `(enabled: boolean) => void` | Enable or disable orbit controls. |
-| `setAutoRotate` | `(enabled: boolean, speed?: number) => void` | Toggle auto-rotate. |
+| `setAutoRotate` | `(enabled: boolean, speed?: number) => void` | Toggle auto-rotate. Wins over a camera whose limits stop it partway round, which otherwise does not turn by itself. |
 | `setZoomEnabled` | `(enabled: boolean) => void` | Toggle scroll-zoom. |
 | `setPanEnabled` | `(enabled: boolean) => void` | Toggle right-click pan. |
 | `setInteractionHint` | `(enabled: boolean) => void` | Show or withhold the first-time hint on how to move the scene. Off removes one already on screen; on shows it only if it has not appeared yet. |
