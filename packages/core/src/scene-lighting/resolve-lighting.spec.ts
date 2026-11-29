@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_LOCAL_LIGHTS } from '../types'
 import {
 	aimLegacyLight,
 	bakedLightsSignature,
@@ -9,6 +8,7 @@ import {
 	LEGACY_LIGHTING_DEFAULTS,
 	resolveLighting
 } from '.'
+import { MAX_LOCAL_LIGHTS } from '../types'
 
 describe('resolveLighting for a scene saved with lighting', () => {
 	it('fills every field a partial save leaves out', () => {

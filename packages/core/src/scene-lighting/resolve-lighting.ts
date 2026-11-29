@@ -1,8 +1,8 @@
-import { LOCAL_LIGHT_BEAM_RANGE, MAX_LOCAL_LIGHTS } from '../types'
 import {
 	DEFAULT_ENVIRONMENT_PRESET,
 	resolveSceneBackdrop
 } from '../scene-environment'
+import { LOCAL_LIGHT_BEAM_RANGE, MAX_LOCAL_LIGHTS } from '../types'
 
 import type {
 	AccumulativeShadowLight,
