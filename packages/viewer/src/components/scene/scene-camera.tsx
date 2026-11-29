@@ -117,6 +117,9 @@ interface SceneCameraProps extends CameraProps {
 	focusRequest?: RefObject<((point: Vector3) => void) | null>
 }
 
+/** Closer than this, a pose is the one on screen. */
+const POSE_EPSILON = 1e-6
+
 /** A focus slides a short way, so it takes less time than a camera switch. */
 export const FOCUS_FLIGHT_MS = 450
 
@@ -560,10 +563,20 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				selection.transition.duration ?? DEFAULT_SCENE_TRANSITION.duration
 			)
 
-			// A visitor who asked for less motion arrives without the flight.
+			// A visitor who asked for less motion arrives without the flight, and
+			// so does a view already where the camera is (an editor saving the
+			// view into it): a flight there would only hold the view still.
+			const activeCamera = sceneCamera as PerspectiveCamera
+			const isThere =
+				activeCamera.position.distanceTo(selection.targetPosition) <
+					POSE_EPSILON &&
+				(controls?.target?.distanceTo(selection.targetLookAt) ?? Infinity) <
+					POSE_EPSILON &&
+				Math.abs(activeCamera.fov - selection.targetFov) < POSE_EPSILON
 			if (
 				normalizedType === 'none' ||
 				durationMs === 0 ||
+				isThere ||
 				prefersReducedMotion()
 			) {
 				applyCameraInstantly(selection)
@@ -584,7 +597,13 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			)
 			syncConstraints()
 		},
-		[applyCameraInstantly, flight, syncConstraints]
+		[
+			applyCameraInstantly,
+			controls?.target,
+			flight,
+			sceneCamera,
+			syncConstraints
+		]
 	)
 
 	const executeViewerCommand = useCallback(
@@ -896,7 +915,7 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		if (!onCameraShowReady) return
 		onCameraShowReady((cameraId) => {
 			if (!cameras?.some((entry) => entry.cameraId === cameraId)) return
-			const { targetPosition } = resolveCameraSelection(
+			const { targetPosition, framing } = resolveCameraSelection(
 				cameras,
 				cameraId,
 				controls?.target ?? new Vector3(0, 0, 0),
@@ -904,7 +923,8 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				sceneTransitionRef.current,
 				openingPose.current
 			)
-			focusRequest?.current?.(targetPosition.clone())
+			// Without a pose of its own the camera stands at your eye.
+			if (framing) focusRequest?.current?.(targetPosition.clone())
 		})
 		return () => onCameraShowReady(null)
 	}, [

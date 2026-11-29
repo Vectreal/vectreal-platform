@@ -229,6 +229,20 @@ describe('preview mode', () => {
  * A hotspot's linked camera is edited in the Camera tool, so the link has to
  * land there with that camera in view, whatever was open before.
  */
+describe('viewArrivedAtom', () => {
+	it('puts your view on the camera it arrived at, unmoved, leaving the selection', () => {
+		const store = createStore()
+		store.set(selectedCameraIdAtom, 'side')
+		store.set(viewMovedAtom, true)
+
+		store.set(viewArrivedAtom, 'front')
+
+		expect(store.get(viewCameraIdAtom)).toBe('front')
+		expect(store.get(viewMovedAtom)).toBe(false)
+		expect(store.get(selectedCameraIdAtom)).toBe('side')
+	})
+})
+
 describe('openCameraInCameraToolAtom', () => {
 	it('opens the Camera tool on that camera, leaving your view where it is', () => {
 		const store = storeWith({

@@ -92,6 +92,9 @@ function isStoredInside(position: unknown, bounds: Box3): boolean {
 	)
 }
 
+/** How many drawings each camera is showing the layer for. */
+const layerUsers = new WeakMap<PerspectiveCamera, number>()
+
 /**
  * What every editor drawing in the scene shares: registered with the clip
  * planes, which have to contain its `points`; on its own layer, which the
@@ -111,10 +114,16 @@ function useEditorOverlay(
 	}, [points])
 	useClipExtents(clipExtents, extents)
 
-	// The editor's camera sees the layer for as long as there is a drawing.
+	// The editor's camera sees the layer for as long as there is a drawing:
+	// counted, since both drawings share it and either can unmount first.
 	useLayoutEffect(() => {
+		layerUsers.set(camera, (layerUsers.get(camera) ?? 0) + 1)
 		camera.layers.enable(CAMERA_LIMITS_LAYER)
-		return () => camera.layers.disable(CAMERA_LIMITS_LAYER)
+		return () => {
+			const users = (layerUsers.get(camera) ?? 1) - 1
+			layerUsers.set(camera, users)
+			if (users === 0) camera.layers.disable(CAMERA_LIMITS_LAYER)
+		}
 	}, [camera])
 
 	// Every line, including drei's inner meshes, on the layer only.
@@ -284,6 +293,8 @@ export function ShownCameraDrawing({
 			},
 			openingPose.current
 		)
+		// Without a pose of its own it would stand at your eye.
+		if (!pose.framing) return null
 		return cameraDrawing({
 			position: pose.position,
 			target: pose.target,

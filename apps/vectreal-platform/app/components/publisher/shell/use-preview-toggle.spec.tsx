@@ -149,6 +149,13 @@ describe('the publisher route wires the restore', () => {
 			'utf8'
 		)
 		expect(route).toMatch(/activeCameraId: viewCameraId \}/)
+		// The selected camera is drawn while the Camera tool is open, outside
+		// Preview, unless your view is on it; Show reaches the viewer.
+		expect(route).toMatch(
+			/openComposeTool === 'camera-controls' &&\s*!isPreviewMode &&\s*\(isViewMoved \|\| viewCameraId !== selectedCameraId\)\s*\?\s*selectedCameraId\s*:\s*null/
+		)
+		expect(route).toContain('shownCameraId={shownCameraId}')
+		expect(route).toContain('onCameraShowReady={registerCameraShow}')
 		const arrival = route.slice(
 			route.indexOf("event.type === 'camera_changed'")
 		)

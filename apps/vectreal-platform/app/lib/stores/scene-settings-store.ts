@@ -112,6 +112,10 @@ const hotspotCameraModeAtom = atom<HotspotCameraMode | null>(null)
 /**
  * Leaves the mode, putting back the camera it was entered from. A camera
  * deleted in the meantime gives way to the scene's default.
+ *
+ * Your view, if it went to a hotspot's camera meanwhile (Back to camera,
+ * Update), goes back to that camera too: outside the mode, placing the marker
+ * writes the camera the view would be standing on.
  */
 const exitHotspotCameraAtom = atom(null, (get, set) => {
 	const mode = get(hotspotCameraModeAtom)
@@ -121,13 +125,17 @@ const exitHotspotCameraAtom = atom(null, (get, set) => {
 	const stillThere = cameras?.some(
 		(entry) => entry.cameraId === mode.returnToCameraId
 	)
+	const returnToCameraId = stillThere
+		? mode.returnToCameraId
+		: (resolveDefaultSceneCameraId(cameras) ?? mode.returnToCameraId)
 	set(hotspotCameraModeAtom, null)
-	set(
-		selectedCameraIdAtom,
-		stillThere
-			? mode.returnToCameraId
-			: (resolveDefaultSceneCameraId(cameras) ?? mode.returnToCameraId)
+	set(selectedCameraIdAtom, returnToCameraId)
+	const inView = cameras?.find(
+		(entry) => entry.cameraId === get(viewCameraIdAtom)
 	)
+	if (inView && isPairedHotspotCamera(inView)) {
+		set(viewCameraIdAtom, returnToCameraId)
+	}
 })
 
 /**

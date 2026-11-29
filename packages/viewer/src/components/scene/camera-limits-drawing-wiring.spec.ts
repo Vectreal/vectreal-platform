@@ -70,6 +70,19 @@ describe('a camera a host shows', () => {
 		)
 	})
 
+	it('keeps the shared layer on while either drawing is up', () => {
+		expect(drawing).toMatch(
+			/if \(users === 0\) camera\.layers\.disable\(CAMERA_LIMITS_LAYER\)/
+		)
+	})
+
+	it('draws nothing for a camera with no pose of its own', () => {
+		const shown = drawing.slice(
+			drawing.indexOf('export function ShownCameraDrawing')
+		)
+		expect(shown).toMatch(/if \(!pose\.framing\) return null/)
+	})
+
 	it('shares the limits drawing’s layer and clip planes', () => {
 		const shown = drawing.slice(
 			drawing.indexOf('export function ShownCameraDrawing')

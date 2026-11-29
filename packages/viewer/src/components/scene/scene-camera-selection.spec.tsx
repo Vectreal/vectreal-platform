@@ -339,6 +339,28 @@ describe('a lens edit to the camera in view', () => {
 	})
 })
 
+describe('going to a camera the view is already at', () => {
+	it('arrives at once, leaving the view free to move', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		// Side saved where the view stands (an editor's Update).
+		rerender({
+			cameras: [
+				cameras()[0],
+				{ ...cameras()[1], position: HERO.toArray(), fov: camera.fov }
+			]
+		})
+		events.length = 0
+
+		activate('side')
+		expect(events).toContainEqual({ type: 'camera_changed', cameraId: 'side' })
+		// The author orbits at once: no flight takes the view back.
+		camera.position.set(1, 2, 3)
+		step(clock + 100)
+		expect(camera.position.distanceTo(new Vector3(1, 2, 3))).toBeLessThan(1e-6)
+	})
+})
+
 describe('showing a camera', () => {
 	const mountShowing = async (events: ViewerInteractionEvent[] = []) => {
 		let show: null | ((cameraId: string) => void) = null
@@ -370,6 +392,28 @@ describe('showing a camera', () => {
 		expect(camera.fov).toBe(60)
 		// The view has not gone to the camera it shows.
 		expect(events).toEqual([])
+	})
+
+	it('shows nothing for a camera with no pose of its own, which would stand at your eye', async () => {
+		let show: null | ((cameraId: string) => void) = null
+		const { rerender } = await mount([], {
+			focusRequest: { current: null },
+			onCameraShowReady: (next) => {
+				show = next
+			}
+		})
+		rerender({
+			cameras: [
+				...cameras(),
+				{ cameraId: 'aim', name: 'Aim', target: [1, 0, 0] }
+			]
+		})
+		const before = target().clone()
+
+		act(() => show?.('aim'))
+		step(clock + 2000)
+
+		expect(target().equals(before)).toBe(true)
 	})
 
 	it('shows nothing for a camera that is not there', async () => {
