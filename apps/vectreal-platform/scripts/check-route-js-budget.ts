@@ -70,10 +70,12 @@ const BUDGETS_KB: Record<string, number> = {
  * cut to fit it. Raised from 850 to 855 on 29 Nov 2026 at 850.9 KB, for the
  * poster a click-to-load scene shows (#1479). Such a scene now fetches
  * nothing past this chunk until the click; this chunk still carries
- * three.js, and splitting it out is what brings the figure down.
+ * three.js, and splitting it out is what brings the figure down. Raised from
+ * 855 to 856 on 29 Nov 2026 at 855.1 KB, for the poster and loading thumbnail
+ * drawing the thumbnail's sizes over its blurred placeholder (#1512).
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 855
+const EMBED_BUDGET_KB = 856
 
 /**
  * The share of its budget at which a route starts to warn: 3% is about 12 KB on
