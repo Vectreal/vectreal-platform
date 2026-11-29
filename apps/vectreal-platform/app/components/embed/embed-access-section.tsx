@@ -1,4 +1,5 @@
 import { Button } from '@shared/components/ui/button'
+import { Skeleton } from '@shared/components/ui/skeleton'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router'
 
@@ -48,7 +49,16 @@ export const EmbedAccessSection: FC<EmbedAccessSectionProps> = ({
 		title={EMBED_COPY.accessTitle}
 		headingLevel="h4"
 		collapsible={
-			collapsible && { ...collapsible, hint: embedAccessHint(keysApi) }
+			collapsible && {
+				...collapsible,
+				hint:
+					embedAccessHint(keysApi) ??
+					// Holds the hint's line while the keys load, so the row keeps
+					// its height when the hint arrives.
+					(!keysApi.loadError && (
+						<Skeleton className="my-1 h-3 w-24 rounded-sm" />
+					))
+			}
 		}
 		action={
 			/*
@@ -89,9 +99,16 @@ export const EmbedAccessSection: FC<EmbedAccessSectionProps> = ({
 			<InlineNotice>{EMBED_COPY.allowedDomainsUnavailable}</InlineNotice>
 		) : (
 			!keysApi.hasAnswer && (
-				<p className="text-muted-foreground text-xs">
-					{EMBED_COPY.allowedDomainsLoading}
-				</p>
+				/*
+				  Two chips' worth, the height the list arrives at, so the
+				  content below stays put when it does. The words are for screen
+				  readers, which have no placeholder to see.
+				*/
+				<div className="flex gap-1">
+					<p className="sr-only">{EMBED_COPY.allowedDomainsLoading}</p>
+					<Skeleton className="h-7 w-32 rounded-full" />
+					<Skeleton className="h-7 w-24 rounded-full" />
+				</div>
 			)
 		)}
 		{keysApi.hasAnswer &&

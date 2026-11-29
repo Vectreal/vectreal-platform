@@ -10,14 +10,17 @@ import { cn } from '@shared/utils'
  *
  * `rounded-lg` rather than `rounded-2xl`: most skeletons stand in for a line of
  * text, and a 1rem radius on a 1rem-tall bar renders as a lozenge.
+ *
+ * A block `span` rather than a `div`, so it may stand in for text inside a
+ * button, where only phrasing content is allowed: a trigger's hint line.
  */
-function Skeleton({ className, ...props }: React.ComponentProps<'div'>) {
+function Skeleton({ className, ...props }: React.ComponentProps<'span'>) {
 	return (
-		<div
+		<span
 			data-slot="skeleton"
 			aria-hidden
 			className={cn(
-				'bg-foreground/10 animate-skeleton-pulse rounded-lg',
+				'bg-foreground/10 animate-skeleton-pulse block rounded-lg',
 				className
 			)}
 			{...props}

@@ -1,4 +1,5 @@
 import { Button } from '@shared/components/ui/button'
+import { Skeleton } from '@shared/components/ui/skeleton'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ExternalLink, MessageSquareCode } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FC } from 'react'
@@ -143,7 +144,15 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 			title={EMBED_COPY.embedCodeLabel}
 			headingLevel="h4"
 			collapsible={
-				collapsible && { ...collapsible, hint: embedCodeHint(keysApi) }
+				collapsible && {
+					...collapsible,
+					hint:
+						embedCodeHint(keysApi) ??
+						// As Access: the hint's line, held while the keys load.
+						(!keysApi.loadError && (
+							<Skeleton className="my-1 h-3 w-20 rounded-sm" />
+						))
+				}
 			}
 			action={
 				/*
@@ -171,6 +180,24 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 			  empty: the key picker above already says which of the three things
 			  stands in the way.
 			*/}
+			{/*
+			  While the keys load, the snippet's place: the format tabs, the card
+			  at the HTML snippet's height and the Ask AI row, so a project with
+			  a key opens at its final height. It stays until the snippet takes
+			  over (which also waits a frame for the page origin), and goes with
+			  an answer that has no usable key, since the snippet never comes.
+			*/}
+			{!ready &&
+				!keysApi.loadError &&
+				(!keysApi.hasAnswer || Boolean(keysApi.token)) && (
+					<div aria-hidden className="space-y-3">
+						<div className="space-y-2">
+							<Skeleton className="h-9 w-full" />
+							<Skeleton className="h-66 w-full rounded-xl" />
+						</div>
+						<Skeleton className="h-8 w-48" />
+					</div>
+				)}
 			{ready && (
 				<motion.div {...appear} className="space-y-3">
 					{/*

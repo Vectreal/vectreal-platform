@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { Accordion } from '@shared/components/ui/accordion'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,7 +24,10 @@ import {
 	EMBED_COPY,
 	EMBED_DOCS_PATH
 } from '../../lib/domain/embed/embed-snippet'
+import { EmbedAccessSection } from './embed-access-section'
+import { EmbedCodeSection } from './embed-code-section'
 import { EmbedOptionsPanel } from './embed-options-panel'
+import { useEmbedApiKeys } from './use-embed-api-keys'
 
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
 
@@ -660,6 +664,90 @@ describe('the allowed-domains readout', () => {
 		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
 			EMBED_COPY.allowedDomainsLoading
 		)
+	})
+})
+
+/*
+  Moritz, 29 Nov: the sections loaded in and pushed the rows around. Until the
+  keys answer, each holds the place of what it will show: the closed rows
+  their hint's line, Access its chips, Embed Code its snippet. An error is an
+  answer of its own, so it holds nothing.
+*/
+describe('the place held while the keys load', () => {
+	const skeletonsIn = (title: string) =>
+		sectionOf(title)?.querySelectorAll('[data-slot="skeleton"]').length ?? 0
+
+	it('holds the chips and the snippet until an answer arrives', () => {
+		hasAnswer = false
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.accessTitle)).toBeGreaterThan(0)
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBeGreaterThan(0)
+	})
+
+	it('lets them go once it does', () => {
+		withLiveKey()
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.accessTitle)).toBe(0)
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBe(0)
+	})
+
+	it('lets the snippet go for an answer with no usable key', () => {
+		// keys = [] by default: the project answered and has none.
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBe(0)
+	})
+
+	it('holds nothing for a load that failed', () => {
+		loadError = 'You do not have permission to view API keys'
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.accessTitle)).toBe(0)
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBe(0)
+	})
+
+	function ClosedItems() {
+		const keysApi = useEmbedApiKeys({ projectId: PROJECT_ID, enabled: true })
+		return (
+			<Accordion type="multiple">
+				<EmbedAccessSection
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'access' }}
+				/>
+				<EmbedCodeSection
+					sceneId={SCENE_ID}
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'embed-code' }}
+				/>
+			</Accordion>
+		)
+	}
+	it('holds each closed row its hint line while loading', () => {
+		hasAnswer = false
+		render(<ClosedItems />)
+
+		for (const name of [EMBED_COPY.accessTitle, EMBED_COPY.embedCodeLabel]) {
+			const trigger = screen.getByRole('button', { name })
+			// A span: a button may only hold phrasing content.
+			expect(trigger.querySelector('[data-slot="skeleton"]')?.tagName).toBe(
+				'SPAN'
+			)
+		}
+	})
+
+	it('holds no hint line for a load that failed', () => {
+		loadError = 'You do not have permission to view API keys'
+		render(<ClosedItems />)
+
+		for (const name of [EMBED_COPY.accessTitle, EMBED_COPY.embedCodeLabel]) {
+			const trigger = screen.getByRole('button', { name })
+			expect(trigger.querySelector('[data-slot="skeleton"]')).toBeNull()
+			expect(trigger.hasAttribute('aria-describedby')).toBe(false)
+		}
 	})
 })
 
