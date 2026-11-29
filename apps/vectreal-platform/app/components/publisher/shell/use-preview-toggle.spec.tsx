@@ -84,7 +84,7 @@ describe('usePreviewToggle', () => {
 		// The viewer still shows the camera looked through; your view from
 		// before is only put back on a later frame.
 		const { store, restore, toggle } = setup(view)
-		const yourView = { ...view, position: [9, 9, 9] as const }
+		const yourView: SceneCameraSnapshot = { ...view, position: [9, 9, 9] }
 		store.set(lookThroughAtom, {
 			cameraId: 'detail',
 			before: { cameraId: 'detail', name: 'Detail' },
