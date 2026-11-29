@@ -17,6 +17,7 @@ import {
 	openComposeToolAtom,
 	isClickToPlaceActiveAtom,
 	isPreviewModeAtom,
+	localLightPlacementAtom,
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
@@ -26,9 +27,9 @@ import {
 } from '../../lib/stores/scene-settings-store'
 import { PublisherViewCube } from './publisher-view-cube'
 import { usePublisherViewerCapture } from './publisher-viewer-capture-context'
+import { useLocalLightPlacement } from './use-local-light-placement'
 
 import type { HotspotDefinition } from '@vctrl/core'
-import type { Object3D } from 'three'
 
 // ---------------------------------------------------------------------------
 // TransformControls gizmo for the active hotspot
@@ -232,14 +233,14 @@ HotspotGizmo.displayName = 'HotspotGizmo'
 
 interface ClickToPlaceProps {
 	isActive: boolean
-	activeHotspotId: string | null
-	modelRoot: Object3D | null
 	gizmoGrabbedRef: React.MutableRefObject<boolean>
-	onPlace: (id: string, position: [number, number, number]) => void
+	/** The ray through the click, prepared for picking the model. */
+	onPick: (ray: THREE.Raycaster) => void
 }
 
 /**
- * Places the armed hotspot where a click lands on the model.
+ * Hands `onPick` the ray through a click on the canvas, for placing the armed
+ * hotspot or local light where it lands on the model.
  *
  * The gesture is resolved on pointerup rather than pointerdown because
  * OrbitControls shares this canvas: a press is only a placement once it has
@@ -252,10 +253,8 @@ interface ClickToPlaceProps {
  */
 function ClickToPlace({
 	isActive,
-	activeHotspotId,
-	modelRoot,
 	gizmoGrabbedRef,
-	onPlace
+	onPick
 }: ClickToPlaceProps) {
 	const { camera, gl } = useThree()
 	const placementRay = useMemo(
@@ -264,7 +263,7 @@ function ClickToPlace({
 	)
 
 	useEffect(() => {
-		if (!isActive || !activeHotspotId) return
+		if (!isActive) return
 
 		const canvas = gl.domElement
 		let pressed: { button: number; x: number; y: number } | null = null
@@ -307,8 +306,7 @@ function ClickToPlace({
 				camera
 			)
 
-			const anchor = resolveHotspotAnchor(placementRay, modelRoot)
-			if (anchor) onPlace(activeHotspotId, anchor)
+			onPick(placementRay)
 		}
 
 		const handlePointerCancel = () => {
@@ -324,16 +322,7 @@ function ClickToPlace({
 			window.removeEventListener('pointerup', handlePointerUp)
 			window.removeEventListener('pointercancel', handlePointerCancel)
 		}
-	}, [
-		isActive,
-		activeHotspotId,
-		camera,
-		gizmoGrabbedRef,
-		gl,
-		modelRoot,
-		onPlace,
-		placementRay
-	])
+	}, [isActive, camera, gizmoGrabbedRef, gl, onPick, placementRay])
 
 	return null
 }
@@ -586,6 +575,21 @@ export const PublisherEditorScene = memo(() => {
 		[handleMoveHotspot, setIsClickToPlaceActive]
 	)
 
+	const placeHotspotOnModel = useCallback(
+		(ray: THREE.Raycaster) => {
+			const anchor = resolveHotspotAnchor(ray, modelRoot)
+			if (anchor && activeHotspotId) handlePlaceHotspot(activeHotspotId, anchor)
+		},
+		[activeHotspotId, handlePlaceHotspot, modelRoot]
+	)
+
+	const localLightPlacement = useAtomValue(localLightPlacementAtom)
+	const isLightPlacementArmed =
+		localLightPlacement !== null && openComposeTool === 'lighting'
+	const placeLocalLight = useLocalLightPlacement(modelRoot)
+	// A light has no gizmo yet, so nothing can be grabbed.
+	const noGizmoRef = useRef(false)
+
 	const activeHotspot = hotspots.find((h) => h.id === activeHotspotId) ?? null
 
 	return (
@@ -602,11 +606,14 @@ export const PublisherEditorScene = memo(() => {
 			)}
 
 			<ClickToPlace
-				isActive={isPlacementArmed}
-				activeHotspotId={activeHotspotId}
-				modelRoot={modelRoot}
+				isActive={isPlacementArmed && activeHotspotId !== null}
 				gizmoGrabbedRef={gizmoGrabbedRef}
-				onPlace={handlePlaceHotspot}
+				onPick={placeHotspotOnModel}
+			/>
+			<ClickToPlace
+				isActive={isLightPlacementArmed}
+				gizmoGrabbedRef={noGizmoRef}
+				onPick={placeLocalLight}
 			/>
 
 			{/*
@@ -618,7 +625,9 @@ export const PublisherEditorScene = memo(() => {
 			 * and disarming, so the affordance vanishes in the same moment. Taking
 			 * the cube off screen removes the overlap rather than guarding it.
 			 */}
-			{!isPlacementArmed && <PublisherViewCube onTurn={markViewMoved} />}
+			{!isPlacementArmed && !isLightPlacementArmed && (
+				<PublisherViewCube onTurn={markViewMoved} />
+			)}
 		</>
 	)
 })

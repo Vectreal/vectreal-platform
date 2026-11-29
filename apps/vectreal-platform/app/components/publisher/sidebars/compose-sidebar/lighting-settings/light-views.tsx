@@ -51,7 +51,7 @@ export const BRIGHT_SPOT_GLOSSARY = 'Where the environment glows'
 /** The view id of a light's own settings. */
 export const lightViewId = (role: SceneLightRole) => `light-${role}`
 
-const STRENGTH_PRESETS: SliderPreset[] = [
+export const STRENGTH_PRESETS: SliderPreset[] = [
 	{ value: 0.3, label: 'Subtle' },
 	{ value: 1, label: 'Even' },
 	{ value: 3, label: 'Strong' }
@@ -69,7 +69,7 @@ const HEIGHT_PRESETS: SliderPreset[] = [
 	{ value: 85, label: 'Overhead' }
 ]
 
-const COLOR_PRESETS: SliderPreset[] = [
+export const COLOR_PRESETS: SliderPreset[] = [
 	{ value: 3200, label: 'Warm' },
 	{ value: NEUTRAL_KELVIN, label: 'Neutral' },
 	{ value: 9000, label: 'Cool' }

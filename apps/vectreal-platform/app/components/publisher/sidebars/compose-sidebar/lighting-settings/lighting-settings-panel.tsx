@@ -16,7 +16,7 @@ import {
 } from '@vctrl/core'
 import { useAtomValue } from 'jotai/react'
 import { Globe, Lightbulb } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { preload } from 'react-dom'
 
 import {
@@ -52,6 +52,15 @@ import {
 	wrapDegrees
 } from './lighting-edits'
 import { formatDegrees, LightingGlobe } from './lighting-globe'
+import {
+	LOCAL_LIGHT_ADVANCED_VIEW,
+	LOCAL_LIGHT_VIEW,
+	LocalLightAdvancedSettings,
+	LocalLightList,
+	LocalLightSettings,
+	localLightLabel,
+	useLocalLightPlacementState
+} from './local-light-views'
 import { finishStatus, StudioFinishCard } from './studio-finish-card'
 import { ThumbnailGrid } from './thumbnail-grid'
 import { useBakePreview } from './use-bake-preview'
@@ -122,12 +131,33 @@ const LightingSettings = () => {
 	const hasOwnEnvironmentFiles = useAtomValue(environmentAtom).files != null
 	const view = useAtomValue(viewDirectionAtom)
 	const [path, setPath] = useState<string[]>([])
+	const [localLightId, setLocalLightId] = useState<string | null>(null)
+	const disarmLocalLight = useLocalLightPlacementState({
+		commit,
+		// The light just placed opens, as a new studio light does.
+		onPlaced: useCallback((id: string) => {
+			setLocalLightId(id)
+			setPath([LOCAL_LIGHT_VIEW])
+		}, [])
+	})
+	// Any move between views disarms a placement: the view that armed it,
+	// and its Cancel, are no longer on screen.
+	const navigate = useCallback(
+		(next: string[]) => {
+			disarmLocalLight()
+			setPath(next)
+		},
+		[disarmLocalLight]
+	)
 
 	const resolved = resolveLighting({ lighting })
 	const { environment, occlusion, bake } = resolved
 	const bakePreview = useBakePreview()
 	const setup = matchingSetup(lighting)
 	const enabledLights = resolved.lights.filter((light) => light.enabled)
+	const localSelected = resolved.localLights.find(
+		(light) => light.id === localLightId
+	)
 
 	// Said before any preview: a bake no material can take is off, and why.
 	const plan = useStudioFinishPlan()
@@ -203,7 +233,7 @@ const LightingSettings = () => {
 	}
 
 	return (
-		<DrillDown path={path} onPathChange={setPath} rootTitle="Lighting">
+		<DrillDown path={path} onPathChange={navigate} rootTitle="Lighting">
 			<DrillDownView id="root">
 				<SettingGroup label="Setup" value={setup?.label ?? 'Custom'}>
 					<ThumbnailGrid
@@ -252,6 +282,8 @@ const LightingSettings = () => {
 						}
 					/>
 				</div>
+
+				<LocalLightList lighting={lighting} onSelect={setLocalLightId} />
 
 				<StudioFinishCard
 					status={status}
@@ -377,6 +409,21 @@ const LightingSettings = () => {
 					<LightSettings role={role} {...draft} />
 				</DrillDownView>
 			))}
+
+			<DrillDownView
+				id={LOCAL_LIGHT_VIEW}
+				title={localSelected ? localLightLabel(localSelected) : 'Light'}
+				caption={
+					localSelected?.type === 'spot'
+						? 'Lights in one direction, in a cone.'
+						: 'Lights everything around it, like a bulb.'
+				}
+			>
+				<LocalLightSettings id={localLightId} {...draft} />
+			</DrillDownView>
+			<DrillDownView id={LOCAL_LIGHT_ADVANCED_VIEW} title="Advanced">
+				<LocalLightAdvancedSettings id={localLightId} {...draft} />
+			</DrillDownView>
 
 			<DrillDownView
 				id="finish"
