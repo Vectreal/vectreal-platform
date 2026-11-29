@@ -505,4 +505,16 @@ describe('the scene details door', () => {
 		expect(sheet.textContent).toContain('Scene Metrics')
 		expect(within(sheet).getByText('asset-0.png')).not.toBeNull()
 	})
+
+	// Under the sheet's `h3` Assets, a group is an `h4`, not its peer.
+	it('nests the group headings one rung under the sheet’s own', () => {
+		renderAside(withAssets())
+
+		fireEvent.click(screen.getByRole('button', { name: /scene details/i }))
+
+		const sheet = screen.getByRole('dialog')
+		expect(
+			within(sheet).getByRole('heading', { name: 'Draft working copy' }).tagName
+		).toBe('H4')
+	})
 })
