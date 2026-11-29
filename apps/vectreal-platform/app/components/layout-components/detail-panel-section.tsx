@@ -1,5 +1,11 @@
+import {
+	AccordionContent,
+	AccordionItem,
+	AccordionTrigger
+} from '@shared/components/ui/accordion'
 import { Separator } from '@shared/components/ui/separator'
 import { cn } from '@shared/utils'
+import { useId } from 'react'
 
 import type { ReactNode } from 'react'
 
@@ -61,6 +67,12 @@ interface DetailPanelSectionProps {
 	 * own, so a layout class meant for them belongs here.
 	 */
 	contentClassName?: string
+	/**
+	 * Makes the section an item of the `Accordion` around it: the title opens
+	 * and closes it, and `hint` says in a few words what is inside while it
+	 * is closed. Needs a `title`, which becomes the trigger.
+	 */
+	collapsible?: { value: string; hint?: ReactNode }
 	children?: ReactNode
 }
 
@@ -74,18 +86,63 @@ export function DetailPanelSection({
 	divider = false,
 	className,
 	contentClassName,
+	collapsible,
 	children
 }: DetailPanelSectionProps) {
+	const hintId = useId()
 	const hasHeader = Boolean(eyebrow || title || description || action)
+	const surfaceClassName = surface === 'raised' && 'ds-raised rounded-2xl p-5'
+
+	if (collapsible && title) {
+		// The item carries no `space-y`: a margin on the content would sit
+		// outside the animated height and jump at both ends of the motion.
+		return (
+			<AccordionItem
+				value={collapsible.value}
+				className={cn(surfaceClassName, className)}
+			>
+				<div className="space-y-1">
+					{eyebrow && (
+						<p className="text-muted-foreground text-eyebrow">{eyebrow}</p>
+					)}
+					{/*
+					  The hint describes the trigger rather than naming it, so the
+					  button keeps the title as its name whether open or closed. It
+					  stays the description while open too, where it is hidden: a
+					  screen reader then hears the summary beside the content.
+					*/}
+					<AccordionTrigger
+						heading={Heading}
+						action={action}
+						aria-describedby={collapsible.hint ? hintId : undefined}
+					>
+						<span className="flex min-w-0 flex-col gap-0.5">
+							<span className="text-foreground text-h4">{title}</span>
+							{collapsible.hint && (
+								<span
+									id={hintId}
+									aria-hidden
+									className="text-muted-foreground truncate text-sm group-data-[state=open]/accordion-trigger:hidden"
+								>
+									{collapsible.hint}
+								</span>
+							)}
+						</span>
+					</AccordionTrigger>
+				</div>
+				<AccordionContent className={cn('space-y-3 pt-3', contentClassName)}>
+					{description && (
+						<p className="text-muted-foreground text-sm">{description}</p>
+					)}
+					{divider && <Separator />}
+					{children}
+				</AccordionContent>
+			</AccordionItem>
+		)
+	}
 
 	return (
-		<section
-			className={cn(
-				'space-y-3',
-				surface === 'raised' && 'ds-raised rounded-2xl p-5',
-				className
-			)}
-		>
+		<section className={cn('space-y-3', surfaceClassName, className)}>
 			{hasHeader && (
 				<div className="space-y-1">
 					{eyebrow && (
