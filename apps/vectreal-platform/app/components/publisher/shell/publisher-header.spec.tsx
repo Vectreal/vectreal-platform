@@ -8,9 +8,15 @@
  * because the publisher carries no site nav.
  */
 import { cleanup, render, screen } from '@testing-library/react'
+import { getDefaultStore } from 'jotai'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
+import {
+	recordSceneChangeAtom,
+	resetSceneHistoryAtom
+} from '../../../lib/stores/scene-history-store'
+import { normalizationAtom } from '../../../lib/stores/scene-settings-store'
 import { PublisherHeader } from './publisher-header'
 
 import type { User } from '@supabase/supabase-js'
@@ -28,7 +34,8 @@ vi.mock('../../user-menu', () => ({
 function renderHeader(
 	showSceneControls: boolean,
 	user: null | User = null,
-	path = '/publisher'
+	path = '/publisher',
+	isPreviewMode = false
 ) {
 	render(
 		<MemoryRouter initialEntries={[path]}>
@@ -43,7 +50,7 @@ function renderHeader(
 				saveSceneSettings={vi.fn()}
 				onRequireAuth={vi.fn()}
 				onLogout={vi.fn()}
-				isPreviewMode={false}
+				isPreviewMode={isPreviewMode}
 				actionsDisabled={false}
 				showSceneControls={showSceneControls}
 			/>
@@ -140,5 +147,34 @@ describe('PublisherHeader', () => {
 		expect(screen.getByRole('link', { name: 'Vectreal home' })).toBeTruthy()
 		expect(screen.getByTestId('scene-name')).toBeTruthy()
 		expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
+		expect(screen.getByRole('button', { name: /^Undo/ })).toBeTruthy()
+		expect(screen.getByRole('button', { name: /^Redo/ })).toBeTruthy()
+	})
+
+	it('leaves undo off an empty stage, and off in Preview', () => {
+		const store = getDefaultStore()
+		store.set(resetSceneHistoryAtom)
+		store.set(normalizationAtom, (previous) => ({
+			...previous,
+			enabled: !previous.enabled
+		}))
+		store.set(recordSceneChangeAtom, {
+			gesture: 1,
+			isPointerDown: false,
+			releasedAt: null,
+			field: null,
+			now: 0
+		})
+
+		renderHeader(false)
+		expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull()
+		cleanup()
+
+		renderHeader(true)
+		expect(screen.getByRole('button', { name: /^Undo/ })).toBeEnabled()
+		cleanup()
+
+		renderHeader(true, null, '/publisher', true)
+		expect(screen.getByRole('button', { name: /^Undo/ })).toBeDisabled()
 	})
 })

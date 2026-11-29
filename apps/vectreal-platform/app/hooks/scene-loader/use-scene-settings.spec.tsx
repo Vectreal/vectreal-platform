@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest'
 
 import { newSceneCameraOptions } from '../../constants/viewer-defaults'
 import { lastSavedSettingsAtom } from '../../lib/stores/publisher-config-store'
+import { sceneHistoryAtom } from '../../lib/stores/scene-history-store'
 import {
 	animationAtom,
 	animationDriftAtom,
@@ -25,6 +26,7 @@ import {
 } from '../../lib/stores/scene-settings-store'
 import { useApplySceneSettings, useResetSceneState } from './use-scene-settings'
 
+import type { SceneHistory } from '../../lib/domain/scene/client/scene-history'
 import type {
 	AnimationSettings,
 	HotspotDefinition,
@@ -67,6 +69,21 @@ describe('useApplySceneSettings', () => {
 		apply(settings, { isSavedBaseline: true })
 
 		expect(store.get(lastSavedSettingsAtom)).not.toBeNull()
+	})
+
+	it('starts a new undo history from the scene it opens, with nothing to undo', () => {
+		const { store, apply } = arrange()
+		store.set(sceneHistoryAtom, {
+			past: [{} as SceneHistory['past'][number]],
+			future: [],
+			present: null
+		})
+
+		apply(settings, { isSavedBaseline: true })
+
+		const history = store.get(sceneHistoryAtom)
+		expect(history.past).toEqual([])
+		expect(history.present?.settings.hotspots).toEqual([hotspot])
 	})
 
 	it('leaves a restored draft with no baseline, so it still reads unsaved', () => {
@@ -126,10 +143,18 @@ describe('a scene\u2019s animation settings', () => {
 			)
 		})
 
+		store.set(sceneHistoryAtom, {
+			past: [{} as SceneHistory['past'][number]],
+			future: [],
+			present: null
+		})
+
 		result.current()
 
 		expect(store.get(animationAtom)).toBeUndefined()
 		expect(store.get(animationDriftAtom)).toBeNull()
+		// The scene that came before took its undo history with it.
+		expect(store.get(sceneHistoryAtom).past).toEqual([])
 	})
 })
 

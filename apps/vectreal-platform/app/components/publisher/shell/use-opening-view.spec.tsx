@@ -15,6 +15,7 @@ import {
 	viewArrivedAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
+import { sceneHistoryAtom } from '../../../lib/stores/scene-history-store'
 import {
 	cameraAtom,
 	environmentAtom,
@@ -22,8 +23,12 @@ import {
 	normalizationAtom,
 	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
-import { useOpeningViewCapture } from './use-opening-view'
+import {
+	useAutomaticOpeningView,
+	useOpeningViewCapture
+} from './use-opening-view'
 
+import type { ViewerInteractionEvent } from '@vctrl/viewer'
 import type { ReactNode } from 'react'
 
 const DATA_URL = 'data:image/webp;base64,b3BlbmluZw=='
@@ -46,6 +51,13 @@ const viewer = vi.hoisted(() => ({
 	whileShooting: null as null | (() => void)
 }))
 
+const model = vi.hoisted(() => ({
+	file: null as null | object,
+	source: null as null | string
+}))
+vi.mock('@vctrl/hooks/use-load-model', () => ({
+	useModelContext: () => model
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../publisher-viewer-capture-context', () => ({
 	usePublisherViewerCapture: () => ({
@@ -66,6 +78,8 @@ vi.mock('../publisher-viewer-capture-context', () => ({
 }))
 
 beforeEach(() => {
+	model.file = null
+	model.source = null
 	viewer.shown = snapshot
 	viewer.screenshot = 'ok'
 	viewer.shotWith = []
@@ -191,5 +205,38 @@ describe('setting the opening view', () => {
 			expect(store.get(cameraAtom).cameras?.[0]?.fov).toBe(30)
 			expect(store.get(viewMovedAtom)).toBe(true)
 		})
+	})
+})
+
+describe('an upload’s own opening view', () => {
+	/*
+	  Captured without being asked, as the upload's scene begins: it is where
+	  undo starts, not a step undo could take back.
+	*/
+	it('starts the undo history from the scene it leaves', async () => {
+		model.file = {}
+		model.source = 'files'
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [{ cameraId: 'cam-main', name: 'Main', fov: 50 }]
+		})
+		store.set(viewCameraIdAtom, 'cam-main')
+		viewer.shown = { ...snapshot, fov: 50 }
+		const wrapper = ({ children }: { children: ReactNode }) => (
+			<Provider store={store}>{children}</Provider>
+		)
+
+		const { result } = renderHook(() => useAutomaticOpeningView(), {
+			wrapper
+		})
+		await act(async () => {
+			result.current({
+				type: 'initial_framing_completed'
+			} as ViewerInteractionEvent)
+		})
+
+		const history = store.get(sceneHistoryAtom)
+		expect(history.past).toEqual([])
+		expect(history.present?.thumbnail.url).toBe(DATA_URL)
 	})
 })

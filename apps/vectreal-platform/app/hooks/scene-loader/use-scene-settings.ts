@@ -22,6 +22,7 @@ import {
 	sceneMetaAtom,
 	sceneMetaInitialState
 } from '../../lib/stores/publisher-config-store'
+import { resetSceneHistoryAtom } from '../../lib/stores/scene-history-store'
 import {
 	keptOriginalAtom,
 	keptOriginalInitialState,
@@ -79,9 +80,10 @@ export function useApplySceneSettings() {
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
+	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
 
 	/**
-	 * Puts a scene's settings into the atoms.
+	 * Puts a scene's settings into the atoms, and starts its undo history.
 	 *
 	 * `isSavedBaseline` is explicit at both call sites rather than defaulted,
 	 * because the two callers disagree and getting it wrong is invisible. A scene
@@ -149,9 +151,11 @@ export function useApplySceneSettings() {
 						}
 					: null
 			)
+			resetSceneHistory()
 		},
 		[
 			resetHotspotEditing,
+			resetSceneHistory,
 			setAnimation,
 			setAnimationDrift,
 			setBounds,
@@ -207,6 +211,7 @@ export function useResetSceneState() {
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
 	const setLastSavedSceneMeta = useSetAtom(lastSavedSceneMetaAtom)
 	const setLastSavedSceneId = useSetAtom(lastSavedSceneIdAtom)
+	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
 
 	return useCallback(() => {
 		setAnimation(undefined)
@@ -237,8 +242,10 @@ export function useResetSceneState() {
 		setLastSavedSettings(null)
 		setLastSavedSceneMeta(null)
 		setLastSavedSceneId(null)
+		resetSceneHistory()
 	}, [
 		resetHotspotEditing,
+		resetSceneHistory,
 		setAnimation,
 		setAnimationDrift,
 		setBakedShadowSource,

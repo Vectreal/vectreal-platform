@@ -13,6 +13,7 @@ import { useAutomaticOpeningView } from '../../components/publisher/shell/use-op
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
+import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
 import {
 	resolveSceneAltText,
@@ -85,6 +86,8 @@ const PublisherPage = () => {
 	// Here rather than in the Animation tool, so a saved config is matched to
 	// the model's clips whether or not that tool is ever opened.
 	useAnimationReconciliation()
+	// Undo steps are every change to the saved settings, wherever it came from.
+	useSceneHistoryRecorder()
 	// An optimization pass swaps the rendered object but keeps the load, so the
 	// viewer keeps the camera and framing where the user left them.
 	const modelKey =

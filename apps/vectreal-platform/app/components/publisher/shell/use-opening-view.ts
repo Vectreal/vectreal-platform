@@ -11,6 +11,7 @@ import {
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
+import { resetSceneHistoryAtom } from '../../../lib/stores/scene-history-store'
 import {
 	cameraAtom,
 	environmentAtom,
@@ -222,6 +223,7 @@ export function useAutomaticOpeningView() {
 	const { file, source } = useModelContext()
 	const { thumbnailUrl } = useAtomValue(sceneMetaAtom)
 	const { setOpeningView } = useOpeningViewCapture()
+	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
 	const capturedForRef = useRef<ModelFile | null>(null)
 
 	return useCallback(
@@ -231,8 +233,11 @@ export function useAutomaticOpeningView() {
 			if (capturedForRef.current === file) return
 
 			capturedForRef.current = file
-			void setOpeningView({ announce: false })
+			// Where an upload's scene begins, not an edit to take back.
+			void setOpeningView({ announce: false }).then((captured) => {
+				if (captured) resetSceneHistory()
+			})
 		},
-		[file, setOpeningView, source, thumbnailUrl]
+		[file, resetSceneHistory, setOpeningView, source, thumbnailUrl]
 	)
 }
