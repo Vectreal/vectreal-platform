@@ -46,8 +46,10 @@ const BUDGETS: Record<string, Budget> = {
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },
-	// 4.4, 70.9
-	sdk: { codeKB: 4.7, filesKB: 75 },
+	// 4.4, 70.9; 4.8, 76.6 on 29 Nov with the save schema for local lights
+	// (`lighting.localLights`), which every scene save is checked against, so
+	// code 4.7 -> 5 and files 75 -> 79
+	sdk: { codeKB: 5, filesKB: 79 },
 	// 19.4, 58.8
 	cli: { codeKB: 20.5, filesKB: 62 }
 }
