@@ -3,11 +3,11 @@ import { Box3, PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
-	CAMERA_LIMITS_LAYER,
 	cameraLimitsDrawing,
 	drawingPoints,
 	type CameraLimitsFocus
 } from './camera-limits-geometry'
+import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
 import { buildCaptureCamera } from './screenshot-pose'
 
 import type { CameraConstraints } from '@vctrl/core'

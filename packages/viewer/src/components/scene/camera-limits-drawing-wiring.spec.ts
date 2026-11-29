@@ -19,8 +19,18 @@ const drawing = read('camera-limits-drawing.tsx')
 describe('the camera limits drawing', () => {
 	it('is drawn only while the host sets a limit, for the aimed cameras', () => {
 		expect(viewer).toMatch(
-			/\{cameraLimitsFocus && \(\s*<CameraLimitsDrawing\s+focus=\{cameraLimitsFocus\}\s+cameras=\{aimedCameras\}\s+visitorLimits=\{visitorLimits\}/
+			/\{cameraLimitsFocus && \(\s*<Suspense fallback=\{null\}>\s*<CameraLimitsDrawing\s+focus=\{cameraLimitsFocus\}\s+cameras=\{aimedCameras\}\s+visitorLimits=\{visitorLimits\}/
 		)
+	})
+
+	it('loads apart from the viewer, so a page that never sets a limit never fetches it', () => {
+		expect(viewer).toMatch(
+			/const CameraLimitsDrawing = lazy\(\(\) =>\s*import\('\.\/components\/scene\/camera-limits-drawing'\)/
+		)
+		expect(viewer).not.toMatch(/^import .*camera-limits-drawing'/m)
+		// Captures name the layer without importing the drawing's geometry.
+		expect(read('screenshot-pose.ts')).toContain("from './camera-limits-layer'")
+		expect(read('scene-model.tsx')).toContain("from './camera-limits-layer'")
 	})
 
 	it('draws what a visitor gets, not the host’s editing controls', () => {

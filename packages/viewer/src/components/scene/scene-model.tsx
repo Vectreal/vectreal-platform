@@ -21,7 +21,7 @@ import {
 	Vector4
 } from 'three'
 
-import { CAMERA_LIMITS_LAYER } from './camera-limits-geometry'
+import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
 import { resolveClipPlanes, type ClipExtentRegistry } from './clip-planes'
 import { useModelFrame, type ModelKey } from './model-frame'
 import { worldBounds } from './model-measurement'

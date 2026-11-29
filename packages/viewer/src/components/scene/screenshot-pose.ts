@@ -4,7 +4,7 @@ import {
 	scaleOrbitDistanceLimits
 } from '@vctrl/core/scene-camera'
 
-import { CAMERA_LIMITS_LAYER } from './camera-limits-geometry'
+import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
 
 import type { SceneCameraSnapshot } from '../../types/viewer-types'
 import type { CameraConfig, CameraProps } from '@vctrl/core'

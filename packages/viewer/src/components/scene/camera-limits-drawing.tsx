@@ -19,16 +19,16 @@ import {
 
 import { isInsideGuard } from './camera-guard'
 import {
-	CAMERA_LIMITS_LAYER,
 	cameraLimitsDrawing,
 	drawingPoints,
 	type CameraLimitsFocus
 } from './camera-limits-geometry'
+import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
 import {
 	type ClipExtent,
 	type ClipExtentRegistry,
 	useClipExtents
-} from './clip-planes'
+} from './clip-extents'
 import { worldBounds } from './model-measurement'
 import { viewportAspectOf } from './viewport-aspect'
 

@@ -47,13 +47,6 @@ export interface CameraLimitsDrawing {
 	ghost: Vector3[][]
 }
 
-/**
- * The render layer the drawing sits on. The editor's camera sees it; a
- * capture's camera does not (`buildCaptureCamera`), so no thumbnail or
- * opening-view image carries it.
- */
-export const CAMERA_LIMITS_LAYER = 30
-
 /** Segments in a full circle of the band; a partial arc takes its share. */
 const ARC_SEGMENTS = 64
 /** Off the poles, where an azimuth stops meaning anything. */
