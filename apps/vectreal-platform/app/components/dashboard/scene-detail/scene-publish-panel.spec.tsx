@@ -16,6 +16,7 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
+import { formatShortDate } from '../../../constants/limit-format'
 import { NO_DOWNLOAD_EXTRAS } from '../../../lib/domain/scene/scene-environment-bytes'
 import { ScenePublishPanel } from './scene-publish-panel'
 
@@ -32,7 +33,11 @@ import type { ScenePublishStateResponse } from '../../../types/api'
   real one would drag the publish fetcher and the embed panel in with it.
 */
 vi.mock('./scene-share-drawer', () => ({
-	SceneShareDrawer: () => <button type="button">Publish &amp; Embed</button>
+	SceneShareDrawer: ({ publisherPath }: { publisherPath: string }) => (
+		<button type="button" data-publisher-path={publisherPath}>
+			Publish &amp; Embed
+		</button>
+	)
 }))
 
 const DRAFT: ScenePublishStateResponse = {
@@ -64,7 +69,6 @@ function renderPanel(
 			presentation={null}
 			canUpdateScene
 			publisherPath="/publisher/scene-1"
-			onPublish={vi.fn()}
 		/>,
 		{ wrapper: MemoryRouter }
 	)
@@ -129,7 +133,9 @@ describe('a published scene', () => {
 		  which is the number this product exists to keep small.
 		*/
 		expect(container.textContent).toContain('2.2 MB')
-		expect(container.textContent).toMatch(/Published\s/)
+		expect(container.textContent).toContain(
+			formatShortDate(PUBLISHED.publishedAt as string)
+		)
 	})
 
 	it('counts the environment map into the size a visitor downloads', () => {
@@ -157,8 +163,10 @@ describe('a published scene', () => {
 		renderPanel(PUBLISHED)
 
 		expect(
-			screen.getByRole('button', { name: /publish & embed/i })
-		).not.toBeNull()
+			screen
+				.getByRole('button', { name: /publish & embed/i })
+				.getAttribute('data-publisher-path')
+		).toBe('/publisher/scene-1')
 		expect(screen.queryByText('Not live')).toBeNull()
 	})
 

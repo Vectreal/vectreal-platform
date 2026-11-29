@@ -362,19 +362,17 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 		navigate(`/dashboard/projects/${project.id}`, { replace: true })
 	}, [navigate, project.id])
 
-	const openPublisherForPublishing = useCallback(() => {
+	// For the load-failure paths, which offer the Publisher as a way out.
+	const openPublisher = useCallback(() => {
 		navigate(publisherPath, { viewTransition: true })
 	}, [navigate, publisherPath])
 
 	// Stable, because the viewer is memoized.
 	const renderFailure = useCallback(
 		(retry: () => void) => (
-			<SceneRenderFailure
-				onRetry={retry}
-				onOpenPublisher={openPublisherForPublishing}
-			/>
+			<SceneRenderFailure onRetry={retry} onOpenPublisher={openPublisher} />
 		),
-		[openPublisherForPublishing]
+		[openPublisher]
 	)
 
 	// Always from the server: the document's manifest signs its asset URLs for
@@ -427,11 +425,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 								<Button type="button" onClick={retrySceneLoad}>
 									Retry
 								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									onClick={openPublisherForPublishing}
-								>
+								<Button type="button" variant="outline" onClick={openPublisher}>
 									Open in Publisher
 								</Button>
 							</div>
@@ -544,7 +538,6 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 					presentation={presentation}
 					canUpdateScene={canUpdateScene}
 					publisherPath={publisherPath}
-					onPublish={openPublisherForPublishing}
 					deleteRef={deleteRef}
 					canDelete={canDeleteScene}
 					onDeleted={handleDeleted}

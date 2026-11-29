@@ -51,7 +51,7 @@ import {
 } from '../../../../../lib/stores/upgrade-modal-store'
 import { InlineNotice } from '../../../../layout-components'
 import { LoadingThumbnailToggle } from '../../../../publishing/loading-thumbnail-toggle'
-import { ScenePublishStateControl } from '../../../../publishing/scene-publish-state-control'
+import { PublishingSection } from '../../../../publishing/scene-publish-sections/publishing-section'
 import {
 	useCompressesTexturesForGpu,
 	useDownloadExtras
@@ -545,23 +545,19 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 
 			<InlineNotice tone="neutral">{statusText}</InlineNotice>
 
-			<ScenePublishStateControl
+			<PublishingSection
 				publishState={publishState}
 				downloadExtras={downloadExtras}
-				onPublish={handlePublish}
-				isPublishActionPending={isWorking}
-				isPublishActionDisabled={!canPublish || isSaveRunning}
-				publishDisabledReason={
-					!canPublish
+				action={{
+					kind: 'publish',
+					onPublish: handlePublish,
+					isPending: isWorking,
+					disabledReason: !canPublish
 						? 'Model is not ready yet. Load and optimize your scene first.'
 						: isSaveRunning
 							? 'Saving. Publish once the save finishes.'
 							: undefined
-				}
-				publishDialogTitle="Publish Scene?"
-				publishDialogDescription="This creates or updates the published GLB for this scene and makes it available as your current published version."
-				revokeDialogTitle="Revoke publication?"
-				revokeDialogDescription="This removes the published GLB asset and sets this scene back to draft."
+				}}
 				onStateChange={handlePublishStateChange}
 			/>
 

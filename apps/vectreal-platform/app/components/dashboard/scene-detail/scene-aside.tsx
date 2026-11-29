@@ -25,7 +25,6 @@ interface SceneAsideProps {
 	presentation: ScenePresentationSettings | null
 	canUpdateScene: boolean
 	publisherPath: string
-	onPublish: () => void
 	deleteRef: DashboardEntityRef
 	canDelete: boolean
 	onDeleted: () => void
@@ -75,7 +74,6 @@ export function SceneAside({
 	presentation,
 	canUpdateScene,
 	publisherPath,
-	onPublish,
 	deleteRef,
 	canDelete,
 	onDeleted,
@@ -118,7 +116,6 @@ export function SceneAside({
 				presentation={presentation}
 				canUpdateScene={canUpdateScene}
 				publisherPath={publisherPath}
-				onPublish={onPublish}
 			/>
 
 			{/*
