@@ -37,11 +37,12 @@ const BUDGETS: Record<string, Budget> = {
 	core: { codeKB: 65, filesKB: 455 },
 	// 11.9, 85.9
 	hooks: { codeKB: 12.5, filesKB: 90 },
-	// 56.0, 397.5. Code raised 59 -> 63 on 29 Nov 2026: per-camera limits
-	// (#1462, #1467, #1470) took it to 57.5, and the editor's camera limits
-	// drawing to 60.5, 2.6 of it a chunk only a host passing
-	// `cameraLimitsFocus` loads. 63 is the same 5% above.
-	viewer: { codeKB: 63, filesKB: 420 },
+	// 56.0, 397.5; 60.0, 412.8 on 28 Nov with the poster entry
+	// (`@vctrl/viewer/poster`, 1.4 KB gz, which a host loads instead of the
+	// viewer, not beside it); 63.1, 424.7 on 29 Nov with the editor's camera
+	// limits drawing, a 2.6 KB gz chunk only a host passing
+	// `cameraLimitsFocus` loads, so code 63 -> 65
+	viewer: { codeKB: 65, filesKB: 435 },
 	// 4.7, 38.0
 	embed: { codeKB: 5, filesKB: 40 },
 	// 4.4, 70.9
