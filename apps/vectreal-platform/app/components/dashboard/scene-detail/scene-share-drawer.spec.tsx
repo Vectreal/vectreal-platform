@@ -63,21 +63,21 @@ vi.mock('../../embed/embed-options-panel', () => ({
 }))
 
 /*
-  Shaped like the real setting: the scene it writes to, what is stored, and
-  whether this actor may change it. Its fetcher is its own spec's subject.
+  Shaped like the real summary: what it reads, the poster it may show, and
+  where it sends an edit. Its own text is its own spec's subject.
 */
-vi.mock('./scene-loading-thumbnail-setting', () => ({
-	SceneLoadingThumbnailSetting: ({
-		sceneId,
+vi.mock('./scene-viewer-summary', () => ({
+	SceneViewerSummary: ({
 		presentation,
-		canUpdate
+		thumbnailUrl,
+		publisherPath
 	}: {
-		sceneId: string
-		presentation: { showLoadingThumbnail?: boolean } | null
-		canUpdate: boolean
+		presentation: { interactionStart?: string } | null
+		thumbnailUrl?: string | null
+		publisherPath: string
 	}) => (
-		<div data-testid="thumbnail-setting">
-			{`${sceneId}:${String(presentation?.showLoadingThumbnail)}:${canUpdate}`}
+		<div data-testid="viewer-summary">
+			{`${String(presentation?.interactionStart)}:${thumbnailUrl}:${publisherPath}`}
 		</div>
 	)
 }))
@@ -121,18 +121,15 @@ const PUBLISHED: ScenePublishStateResponse = {
 	publishedAssetSizeBytes: 2048
 }
 
-function open(
-	publishState: ScenePublishStateResponse,
-	{ canUpdateScene = true } = {}
-) {
+function open(publishState: ScenePublishStateResponse) {
 	render(
 		<SceneShareDrawer
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={publishState}
 			downloadExtras={NO_DOWNLOAD_EXTRAS}
-			presentation={{ showLoadingThumbnail: true }}
-			canUpdateScene={canUpdateScene}
+			presentation={{ interactionStart: 'tap' }}
+			thumbnailUrl="/thumb.webp"
 			publisherPath="/publisher/scene-1"
 		/>
 	)
@@ -204,32 +201,29 @@ describe('the trigger', () => {
 	})
 })
 
-describe('the loading thumbnail setting', () => {
+describe('the Viewer summary', () => {
 	it('is absent while the scene is a draft, which no embed shows', () => {
 		open(DRAFT)
 
-		expect(screen.queryByTestId('thumbnail-setting')).toBeNull()
+		expect(screen.queryByTestId('viewer-summary')).toBeNull()
 	})
 
 	it('comes after the embed block, which belongs under Publishing', () => {
 		open(PUBLISHED)
 
-		const embed = screen.getByTestId('embed-panel')
-		const viewer = screen.getByRole('heading', { name: 'Viewer' })
 		expect(
-			embed.compareDocumentPosition(viewer) & Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy()
-		expect(
-			embed.compareDocumentPosition(screen.getByTestId('thumbnail-setting')) &
+			screen
+				.getByTestId('embed-panel')
+				.compareDocumentPosition(screen.getByTestId('viewer-summary')) &
 				Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy()
 	})
 
-	it('is handed this scene, its stored choice and the permission', () => {
-		open(PUBLISHED, { canUpdateScene: false })
+	it('is handed the stored settings, the poster and the way to the Publisher', () => {
+		open(PUBLISHED)
 
-		expect(screen.getByTestId('thumbnail-setting').textContent).toBe(
-			'scene-1:true:false'
+		expect(screen.getByTestId('viewer-summary').textContent).toBe(
+			'tap:/thumb.webp:/publisher/scene-1'
 		)
 	})
 })

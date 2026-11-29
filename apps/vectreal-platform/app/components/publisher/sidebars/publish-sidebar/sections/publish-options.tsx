@@ -101,8 +101,7 @@ export const PublishOptions: FC<PublishOptionsProps> = ({ sceneId }) => {
 					<LoadSceneSetting />
 					{/*
 					  Beside Load, since Load decides it: on click, the thumbnail is
-					  the poster, so the switch reads on and fixed, and says why, as
-					  it does on scene detail.
+					  the poster, so the switch reads on and fixed, and says why.
 					*/}
 					<LoadingThumbnailToggle
 						checked={

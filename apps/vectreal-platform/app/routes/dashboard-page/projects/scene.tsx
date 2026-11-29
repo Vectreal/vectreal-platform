@@ -17,10 +17,7 @@ import { useSceneMetadata } from '../../../hooks/use-scene-metadata'
 import { loadAuthenticatedSession } from '../../../lib/domain/auth/auth-loader.server'
 import { toSceneRef } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import { resolveSceneMembership } from '../../../lib/domain/dashboard/dashboard-permissions.server'
-import {
-	canDeleteScene,
-	canUpdateScene
-} from '../../../lib/domain/dashboard/scene-detail-capabilities'
+import { canDeleteScene } from '../../../lib/domain/dashboard/scene-detail-capabilities'
 import { buildTextureThumbnailUrls } from '../../../lib/domain/dashboard/scene-texture-thumbnails'
 import { buildInternalPreviewPath } from '../../../lib/domain/embed/embed-snippet'
 import {
@@ -239,8 +236,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		manifest,
 		presentation,
 		shadowNotStored,
-		canDeleteScene: canDeleteScene(membership),
-		canUpdateScene: canUpdateScene(membership)
+		canDeleteScene: canDeleteScene(membership)
 	})
 }
 
@@ -289,8 +285,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 		downloadExtras,
 		presentation,
 		shadowNotStored,
-		canDeleteScene,
-		canUpdateScene
+		canDeleteScene
 	} = loaderData
 	// Cast back from the serialized type; see `EmbedLayout`.
 	const manifest = loaderData.manifest as SceneEmbedManifestResponse | null
@@ -536,7 +531,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 					publishState={publishState}
 					downloadExtras={downloadExtras}
 					presentation={presentation}
-					canUpdateScene={canUpdateScene}
+					thumbnailUrl={sceneState.thumbnailUrl ?? null}
 					publisherPath={publisherPath}
 					deleteRef={deleteRef}
 					canDelete={canDeleteScene}

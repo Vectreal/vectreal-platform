@@ -67,8 +67,8 @@ function renderPanel(
 			publishState={publishState}
 			downloadExtras={downloadExtras}
 			presentation={null}
-			canUpdateScene
 			publisherPath="/publisher/scene-1"
+			thumbnailUrl={null}
 		/>,
 		{ wrapper: MemoryRouter }
 	)

@@ -162,8 +162,8 @@ function renderAside(
 			projectId="project-1"
 			publishState={PUBLISH_STATE}
 			presentation={null}
-			canUpdateScene
 			publisherPath="/publisher/scene-1"
+			thumbnailUrl={null}
 			deleteRef={DELETE_REF}
 			canDelete
 			onDeleted={vi.fn()}
