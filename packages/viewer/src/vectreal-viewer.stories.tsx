@@ -413,6 +413,57 @@ export const BakedLights: Story = {
 	)
 }
 
+const LOCAL_LIGHTING: LightingSettings = {
+	...BAKED_LIGHTING,
+	environment: { map: 'studio-soft', intensity: 0.3 },
+	bake: { lights: true },
+	localLights: [
+		{
+			id: 'warm-glow',
+			type: 'glow',
+			position: [-0.75, 0.7, 0.45],
+			color: '#ffb36b',
+			intensity: 2,
+			reach: 1.6
+		},
+		{
+			id: 'blue-spot',
+			type: 'spot',
+			position: [0.4, 1.8, 0.7],
+			target: [0, 0.5, 0],
+			color: '#7fb2ff',
+			intensity: 3,
+			reach: 3,
+			beam: 30,
+			softness: 0.4
+		}
+	]
+}
+
+/**
+ * Local lights over live and baked studio lights: a warm Glow to the left and
+ * a narrow blue Spot from above. The light map stands in for the studio lights
+ * only, so both spheres should show the two local lights alike, and neither
+ * casts a shadow.
+ */
+export const LocalLights: Story = {
+	parameters: timeDependentCapture,
+	render: (args) => (
+		<div style={{ display: 'flex', height: '100%' }}>
+			{[false, true].map((baked) => (
+				<div key={String(baked)} style={{ flex: 1 }}>
+					<VectrealViewer
+						{...args}
+						model={createBakedLightsSphere(baked)}
+						envOptions={undefined}
+						lighting={LOCAL_LIGHTING}
+					/>
+				</div>
+			))}
+		</div>
+	)
+}
+
 /**
  * A scene saved before `lighting`, with the publisher's angled "Studio" shadow.
  * Its shadow's light becomes the key and now lights the model from the side

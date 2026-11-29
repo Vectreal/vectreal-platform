@@ -17,6 +17,7 @@ const read = (file: string) =>
 
 const viewer = read('../../vectreal-viewer.tsx')
 const lights = read('scene-lights.tsx')
+const localLights = read('scene-local-lights.tsx')
 
 describe('the scene lights', () => {
 	it('are mounted from the resolved lighting, with the map the scene loads', () => {
@@ -39,6 +40,18 @@ describe('the scene lights', () => {
 		expect(lights).toMatch(
 			/light\.intensity \* irradiance \* lighting\.environment\.intensity/
 		)
+	})
+
+	it('draw the local lights at the same environment light, with or without studio lights', () => {
+		expect(lights).toContain('if (!isLit && !hasLocalLights) return null')
+		expect(lights).toMatch(
+			/<SceneLocalLights\s+lights=\{drawnLocalLights\(lighting\)\}\s+environmentLight=\{irradiance \* lighting\.environment\.intensity\}/
+		)
+		expect(localLights).toContain(
+			'intensity={localLightCandela(light, environmentLight)}'
+		)
+		// No shadows: the studio lights own every shadow.
+		expect(localLights).not.toContain('castShadow')
 	})
 
 	it('turn with the environment', () => {

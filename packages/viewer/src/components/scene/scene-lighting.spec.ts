@@ -8,8 +8,11 @@ import {
 	groundBakeSources,
 	lightDirection,
 	litLights,
+	drawnLocalLights,
+	localLightCandela,
 	sceneIrradiance,
-	shadowFilterRadius
+	shadowFilterRadius,
+	spotHalfAngle
 } from './scene-lighting'
 
 import type { LightingSettings } from '@vctrl/core'
@@ -181,5 +184,41 @@ describe('groundBakeSources', () => {
 			1
 		)
 		expect(sources).toEqual([])
+	})
+})
+
+describe('local lights', () => {
+	it('draws the local lights that are on, a dark one included', () => {
+		const lighting = resolveLighting({
+			lighting: {
+				localLights: [
+					{ id: 'on', type: 'glow', position: [0, 1, 0] },
+					{ id: 'off', type: 'glow', position: [0, 1, 0], enabled: false },
+					{ id: 'dark', type: 'spot', position: [0, 1, 0], intensity: 0 }
+				]
+			}
+		})
+		// Kept at 0 so a slider passing through it recompiles nothing.
+		expect(drawnLocalLights(lighting).map((light) => light.id)).toEqual([
+			'on',
+			'dark'
+		])
+	})
+
+	it('lights a facing surface half its reach away as the environment does, at 1', () => {
+		const reach = 3
+		const environmentLight = 2.4
+		const candela = localLightCandela({ intensity: 1, reach }, environmentLight)
+		// three's falloff for a light with a reach, half that reach away.
+		const d = reach / 2
+		const received = (candela * (1 - (d / reach) ** 4) ** 2) / d ** 2
+		expect(received).toBeCloseTo(environmentLight, 10)
+		expect(localLightCandela({ intensity: 2, reach }, environmentLight)).toBe(
+			2 * candela
+		)
+	})
+
+	it("turns a spot's full beam into three's half-angle", () => {
+		expect(spotHalfAngle(90)).toBeCloseTo(Math.PI / 4, 10)
 	})
 })
