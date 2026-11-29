@@ -319,6 +319,17 @@ describe('an STL loads as geometry, whichever spelling it arrives in', () => {
 		expect(y / Math.max(x, z)).toBeCloseTo(4, 5)
 	})
 
+	it('reads an STL as millimeters, the unit slicers and CAD write', async () => {
+		/*
+		  glTF and USDZ read positions as meters, so a part 4 mm tall must come
+		  out 0.004 tall. Read as meters it stood a thousand times too big in AR
+		  Quick Look (#1517).
+		*/
+		const result = await new ModelLoader().loadFromBuffer(TALL_IN_Z, 'part.stl')
+
+		expect(extents(result)[1]).toBeCloseTo(0.004, 9)
+	})
+
 	it('has a bridge only for formats the loader accepts', async () => {
 		// A bridge for a format `MODEL_FORMATS` does not import is dead code: the
 		// file is refused by `formatFor` before any parser is reached.
