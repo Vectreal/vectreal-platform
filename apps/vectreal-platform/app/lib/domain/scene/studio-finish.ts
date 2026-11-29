@@ -8,17 +8,11 @@ import type {
 import type { LightingSettings } from '@vctrl/core'
 
 /**
- * What a draft records about the studio finish it saved: what it was made
- * from, so it is shown only while the scene still is that, and what each bake
- * did, which decides whether there is anything to show.
- *
- * Every finish is current while its model and bakes are, as
- * `describeFinishSource` and `storedFinishSource` read them, so a codec
- * switch leaves it in place. One saved now is the model with its bakes drawn
- * in and no codec applied (`unencoded`), which publish encodes with the
- * codecs asked for then. One saved before is a whole published file, Draco
- * and KTX2 included: still the right bake to show, but publish bakes again
- * rather than encode a file that is already encoded.
+ * What `scene_settings.studio_finish` holds for a finish an older release
+ * stored: what it was made from and what each bake did. Finishes now stay on
+ * the author's device and nothing reads or writes the column; it keeps this
+ * type until the stored ones are removed. `reports` is also the shape a
+ * finish kept on the device records.
  */
 export interface SavedStudioFinish {
 	source: string

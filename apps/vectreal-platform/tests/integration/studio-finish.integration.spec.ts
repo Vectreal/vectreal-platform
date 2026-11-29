@@ -3,7 +3,8 @@
  * it stays on the author's device: a save describes what the saved scene's
  * finish would be made from, which keys the device's copy, and never links a
  * finish. A finish an older release stored stays linked, apart from the
- * model and off every embed, until it is removed as its own step.
+ * model and off every embed, until it is removed as its own step. No page
+ * shows it: a draft loads its working scene.
  *
  * Opt-in, because it writes to whatever `DATABASE_URL` points at:
  *
@@ -284,24 +285,13 @@ describe('the studio finish and the server', () => {
 		expect(row?.id).toBe(finishId)
 	})
 
-	it('resolves a stored finish while the scene is as it was saved, apart from the model', async () => {
+	it('keeps a stored finish apart from the model on screen', async () => {
 		const { sceneId, finishId } = await draftWithStoredFinish()
 
-		const finish = await sceneSettingsService.resolveSceneFinish(sceneId)
-		expect(finish).toMatchObject({ asset: { id: finishId }, reports })
-		const { assets: modelAssets } =
+		const { assets: modelAssets, finishAsset } =
 			await sceneSettingsService.getSceneAssetRecords(sceneId)
 		expect(modelAssets.map(({ id }) => id)).not.toContain(finishId)
-	})
-
-	it('retires a stored finish once a baked light moves', async () => {
-		const { sceneId, model } = await draftWithStoredFinish()
-
-		await save(sceneId, model, {
-			lighting: { ...baked, lights: [{ role: 'key', azimuth: 31 }] }
-		})
-
-		expect(await sceneSettingsService.resolveSceneFinish(sceneId)).toBeNull()
+		expect(finishAsset?.id).toBe(finishId)
 	})
 
 	it('keeps a stored finish out of what a settings-only save relinks as the model', async () => {

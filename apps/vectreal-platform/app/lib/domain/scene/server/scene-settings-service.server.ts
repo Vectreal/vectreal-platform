@@ -37,8 +37,7 @@ import { findNewRemoteArtwork } from '../hotspot-artwork'
 import {
 	describeFinishSource,
 	describePublishSource,
-	publishSourceMatches,
-	storedFinishSource
+	publishSourceMatches
 } from '../publish-source'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
@@ -877,30 +876,6 @@ class SceneSettingsService {
 	 */
 	async readSceneFinishSource(sceneId: string): Promise<string | null> {
 		return this.db.transaction((tx) => readFinishSource(tx, sceneId))
-	}
-
-	/**
-	 * The scene's saved studio finish while it is current: its file, what each
-	 * bake did, and whether publish can encode it rather than bake again. Null
-	 * when there is none, or once a new model or a lighting change has left it
-	 * describing something else; see `SavedStudioFinish`.
-	 */
-	async resolveSceneFinish(sceneId: string) {
-		return this.db.transaction(async (tx) => {
-			const saved = await getSceneSettingsWithAssetsRow(tx, sceneId)
-			const finish = saved?.settings.studioFinish
-			if (!saved?.finishAsset || !finish) return null
-			const current = await readFinishSource(tx, sceneId)
-			if (!current || !finish.source) return null
-			if (storedFinishSource(finish.source) !== current) return null
-			const { bakes = null } = JSON.parse(current) as { bakes?: string | null }
-			return {
-				asset: saved.finishAsset,
-				reports: finish.reports,
-				bakes,
-				unencoded: finish.unencoded === true
-			}
-		})
 	}
 
 	/**
