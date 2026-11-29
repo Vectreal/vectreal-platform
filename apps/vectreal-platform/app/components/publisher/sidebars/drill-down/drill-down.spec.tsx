@@ -8,7 +8,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { DrillDown, DrillDownTrigger, DrillDownView } from './drill-down'
+import {
+	DRILL_DOWN_HEADER_CLASS,
+	DrillDown,
+	DrillDownTrigger,
+	DrillDownView
+} from './drill-down'
 
 function Harness({
 	initialPath = [],
@@ -85,6 +90,24 @@ describe('DrillDown', () => {
 		expect(row?.className).toContain('top-0')
 		expect(row?.parentElement).toBe(view)
 		expect(view?.tagName).toBe('SECTION')
+	})
+
+	/*
+	  The header above the scroller hides its divider through a has-selector
+	  on the bar's marker, so the bar must carry exactly that marker, and only
+	  while a nested view is open.
+	*/
+	it('marks the back bar the panel header hides its divider for', () => {
+		const { rerender } = render(<Harness initialPath={['content']} />)
+
+		const bar = screen
+			.getByRole('button', { name: 'Back to Hotspots' })
+			.closest('.sticky')
+		expect(bar?.hasAttribute('data-drill-down-bar')).toBe(true)
+		expect(DRILL_DOWN_HEADER_CLASS).toContain('[data-drill-down-bar]')
+
+		rerender(<Harness key="root" />)
+		expect(document.querySelector('[data-drill-down-bar]')).toBeNull()
 	})
 
 	it('goes back to the trigger it came from', async () => {

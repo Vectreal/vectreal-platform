@@ -1,3 +1,4 @@
+import { cn } from '@shared/utils'
 import { ModelProvider } from '@vctrl/hooks/use-load-model'
 import { VectrealViewer } from '@vctrl/viewer'
 import { createStore, Provider, useAtomValue } from 'jotai'
@@ -16,7 +17,11 @@ import {
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
 import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
-import { DrillDown, DrillDownView } from '../../drill-down'
+import {
+	DRILL_DOWN_HEADER_CLASS,
+	DrillDown,
+	DrillDownView
+} from '../../drill-down'
 import { BakeSection } from './bake-section'
 import LightingSettings from './lighting-settings-panel'
 import { finishStatus, StudioFinishCard } from './studio-finish-card'
@@ -82,8 +87,13 @@ function PanelOverScene({ plan }: { plan?: StudioFinishPlan }) {
 				<div className="bg-background relative h-dvh w-full">
 					<Scene />
 					<div className="pointer-events-none absolute inset-y-0 left-0 p-4">
-						<div className="shell-panel pointer-events-auto flex h-full w-[21rem] flex-col overflow-hidden">
-							<div className="border-shell-border-soft shrink-0 border-b p-4">
+						<div className="shell-panel group/sidebar pointer-events-auto flex h-full w-[21rem] flex-col overflow-hidden">
+							<div
+								className={cn(
+									'border-shell-border-soft shrink-0 border-b p-4',
+									DRILL_DOWN_HEADER_CLASS
+								)}
+							>
 								<h2 className="text-foreground text-h3">Lighting</h2>
 							</div>
 							<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-auto overflow-x-clip">
