@@ -87,9 +87,11 @@ port = 54324
 
 [storage]
 enabled = true
-# The maximum file size allowed, in bytes: decimal, like every limit the
-# app states (`MAX_STORED_FILE_BYTES`, `PLAN_LIMITS`). 50 MB.
-file_size_limit = "50000000"
+# The largest upload storage accepts at all, in bytes. Written as a bare
+# number because the CLI reads "MB" and "MiB" alike as 1024². It caps every
+# bucket, so it is at least the `assets` bucket's `MAX_STORED_FILE_BYTES`:
+# 100 MB.
+file_size_limit = "100000000"
 
 # Image transformation API is available to Supabase Pro plan.
 # [storage.image_transformation]

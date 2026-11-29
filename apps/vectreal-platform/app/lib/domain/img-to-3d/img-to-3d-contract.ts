@@ -26,7 +26,11 @@ export const IMG_TO_3D_IMAGE_TYPES = [
 	'image/jpeg',
 	'image/webp'
 ] as const
-/** The runtime's own default limit, mirrored so a large file fails here first. */
+/**
+ * The largest input image, in decimal bytes. The runtime's own default is
+ * 10 MiB (`DEFAULT_MAX_IMAGE_BYTES`), slightly looser, so a large file still
+ * fails here first.
+ */
 export const IMG_TO_3D_MAX_IMAGE_BYTES = 10_000_000
 
 export type ImgTo3dResolution = (typeof IMG_TO_3D_RESOLUTIONS)[number]
