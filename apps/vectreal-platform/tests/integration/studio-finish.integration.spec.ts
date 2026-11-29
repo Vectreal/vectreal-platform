@@ -197,6 +197,20 @@ describe('the studio finish and the server', () => {
 		expect(source.bakes).toEqual(expect.any(String))
 	})
 
+	// The device keys its finish by what the save answered, read in the
+	// save's own transaction, so a save beside it cannot answer for it.
+	it('answers a save with what the scene it saved is described as', async () => {
+		const sceneId = randomUUID()
+		const model = [await makeAsset('scene.gltf')]
+
+		const saved = await save(sceneId, model, { lighting: baked })
+
+		expect(saved.finishSource).toBe(await sourceOf(sceneId))
+		expect(saved.finishSource).not.toBeNull()
+		const unchanged = await save(sceneId, model, { lighting: baked })
+		expect(unchanged.finishSource).toBe(saved.finishSource)
+	})
+
 	it('describes it anew once a baked light moves', async () => {
 		const sceneId = randomUUID()
 		const model = [await makeAsset('scene.gltf')]

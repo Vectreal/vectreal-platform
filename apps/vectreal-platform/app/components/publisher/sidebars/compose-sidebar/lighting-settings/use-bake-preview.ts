@@ -31,6 +31,7 @@ import {
 	bakePreviewAtom,
 	currentSceneIdAtom,
 	hasUnsavedChangesAtom,
+	openingFramedAtom,
 	savedFinishSourceAtom,
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
@@ -284,7 +285,8 @@ export function useDeviceFinish() {
 	const current = useCurrentPreview()
 	const saved = useAtomValue(savedFinishSourceAtom)
 	const openSceneId = useAtomValue(currentSceneIdAtom)
-	const { optimizer } = useModelContext(true)
+	const framed = useAtomValue(openingFramedAtom)
+	const { optimizer, file } = useModelContext(true)
 	const { passRevision, savedPassRevision, isPending } = useAtomValue(
 		optimizationRuntimeAtom
 	)
@@ -299,8 +301,12 @@ export function useDeviceFinish() {
 	const source = saved?.source ?? null
 	const asSaved =
 		Boolean(sceneId && source && document) &&
-		// The key names the scene on screen, never one opened before it.
+		// The key names the scene on screen, never one opened before it, and
+		// that scene's own model has loaded: opening one scene from another
+		// keeps the last one's document until the new model replaces it.
 		sceneId === openSceneId &&
+		framed?.sceneId === openSceneId &&
+		framed.file === file &&
 		!isPending &&
 		isIdle &&
 		passRevision === savedPassRevision &&

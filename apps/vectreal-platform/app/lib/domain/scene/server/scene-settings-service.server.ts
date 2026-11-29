@@ -253,8 +253,13 @@ class SceneSettingsService {
 			params.projectId
 		)
 
-		const saveResult = await this.db.transaction((tx) =>
-			this.saveInTransaction(tx, params)
+		const { finishSource, ...saveResult } = await this.db.transaction(
+			async (tx) => ({
+				...(await this.saveInTransaction(tx, params)),
+				// Read with what this save wrote, so a save of the same scene
+				// committing beside it cannot answer for it.
+				finishSource: await readFinishSource(tx, params.sceneId)
+			})
 		)
 
 		await this.updateSceneAggregateMetadata(
@@ -264,13 +269,13 @@ class SceneSettingsService {
 		)
 
 		if ('unchanged' in saveResult && saveResult.unchanged) {
-			return saveResult
+			return { ...saveResult, finishSource }
 		}
 
 		// Post-commit so storage deletes stay out of the DB transaction.
 		await this.collectUnreferencedAssets(saveResult.removedAssetIds ?? [])
 
-		return saveResult.savedSettings
+		return { ...saveResult.savedSettings, finishSource }
 	}
 
 	/**

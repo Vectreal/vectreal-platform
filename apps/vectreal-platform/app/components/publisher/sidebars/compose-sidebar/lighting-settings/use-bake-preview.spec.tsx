@@ -14,6 +14,7 @@ import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
 	currentSceneIdAtom,
+	openingFramedAtom,
 	processAtom,
 	savedFinishSourceAtom,
 	type BakePreview
@@ -41,6 +42,7 @@ import type { MockInstance } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
 	document: {} as object | null,
+	modelFile: { name: 'chair.glb' } as object,
 	runPublishExportInWorker: vi.fn(),
 	loadToThreeJS: vi.fn(),
 	exportDocumentGLB: vi.fn(),
@@ -53,7 +55,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
 	useModelContext: () => ({
-		optimizer: { _getDocument: () => mocks.document }
+		optimizer: { _getDocument: () => mocks.document },
+		file: mocks.modelFile
 	})
 }))
 vi.mock('@vctrl/core/model-exporter', () => ({
@@ -901,6 +904,10 @@ describe('the finish this device keeps', () => {
 		store.set(lightingAtom, lighting)
 		store.set(savedFinishSourceAtom, { sceneId: 's1', source })
 		store.set(currentSceneIdAtom, 's1')
+		store.set(openingFramedAtom, {
+			sceneId: 's1',
+			file: mocks.modelFile as never
+		})
 		prepare(store)
 		const wrapper = ({ children }: { children: ReactNode }) => (
 			<Provider store={store}>{children}</Provider>
@@ -966,6 +973,24 @@ describe('the finish this device keeps', () => {
 			'another scene is on screen',
 			(store: ReturnType<typeof createStore>) =>
 				store.set(currentSceneIdAtom, 's2')
+		],
+		[
+			// Opening one scene from another keeps the last one's document
+			// until the new model has loaded and framed.
+			"the open scene's model has not framed yet",
+			(store: ReturnType<typeof createStore>) =>
+				store.set(openingFramedAtom, {
+					sceneId: 's0',
+					file: mocks.modelFile as never
+				})
+		],
+		[
+			'the model framed for the open scene is not the one on screen',
+			(store: ReturnType<typeof createStore>) =>
+				store.set(openingFramedAtom, {
+					sceneId: 's1',
+					file: { name: 'other.glb' } as never
+				})
 		],
 		[
 			'the scene has changes since it was saved',
