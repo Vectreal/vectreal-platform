@@ -123,9 +123,9 @@ function details(
 	const assets = overrides.assets ?? []
 
 	return {
-		fileSizeBytes: 4_194_304,
+		fileSizeBytes: 4_000_000,
 		assetCount: assets.length,
-		textureBytes: 1_048_576,
+		textureBytes: 1_000_000,
 		textureCount: 3,
 		meshesCount: 12,
 		verticesCount: 48_000,
@@ -251,8 +251,8 @@ describe('scene metrics', () => {
 		renderAside(
 			details({
 				assets: [asset(1), asset(2), asset(3)],
-				fileSizeBytes: 4_194_304,
-				textureBytes: 1_048_576,
+				fileSizeBytes: 4_000_000,
+				textureBytes: 1_000_000,
 				textureCount: 7,
 				meshesCount: 12,
 				verticesCount: 48_000
@@ -374,7 +374,7 @@ describe('the scene details door', () => {
 	const withAssets = () =>
 		details({
 			assets: Array.from({ length: 7 }, (_, index) => asset(index)),
-			fileSizeBytes: 632_832
+			fileSizeBytes: 618_000
 		})
 
 	it('says what is behind it', () => {
@@ -386,7 +386,7 @@ describe('the scene details door', () => {
 	})
 
 	it('speaks of one asset in the singular', () => {
-		renderAside(details({ assets: [asset(0)], fileSizeBytes: 632_832 }))
+		renderAside(details({ assets: [asset(0)], fileSizeBytes: 618_000 }))
 
 		expect(
 			screen.getByRole('button', { name: /scene details/i }).textContent
@@ -394,7 +394,7 @@ describe('the scene details door', () => {
 	})
 
 	it('says so when the scene has none', () => {
-		renderAside(details({ fileSizeBytes: 632_832 }))
+		renderAside(details({ fileSizeBytes: 618_000 }))
 
 		expect(
 			screen.getByRole('button', { name: /scene details/i }).textContent

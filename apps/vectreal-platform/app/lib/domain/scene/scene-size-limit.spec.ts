@@ -1,7 +1,7 @@
 import { isSceneOverSizeLimit } from './scene-size-limit'
 
 describe('isSceneOverSizeLimit', () => {
-	const limit = 50 * 1024 * 1024 // 50 MB
+	const limit = 50_000_000 // 50 MB
 
 	it('is true when bytes exceed a numeric limit', () => {
 		expect(isSceneOverSizeLimit(limit + 1, limit)).toBe(true)

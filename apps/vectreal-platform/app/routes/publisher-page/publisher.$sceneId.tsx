@@ -20,6 +20,7 @@ import {
 } from '../../lib/domain/scene/scene-presentation'
 import {
 	comparedEnvironmentQualityAtom,
+	cameraLimitsFocusAtom,
 	currentSceneIdAtom,
 	failedEnvironmentFilesAtom,
 	viewDirectionAtom,
@@ -254,6 +255,14 @@ const PublisherPage = () => {
 		}),
 		[camera, selectedCameraId]
 	)
+	const limitsFocus = useAtomValue(cameraLimitsFocusAtom)
+	const cameraLimitsFocus = useMemo(
+		() =>
+			limitsFocus && !isPreviewMode && selectedCameraId
+				? { ...limitsFocus, cameraId: selectedCameraId }
+				: null,
+		[isPreviewMode, limitsFocus, selectedCameraId]
+	)
 
 	return (
 		<div className="z-0 grow overflow-clip">
@@ -284,6 +293,8 @@ const PublisherPage = () => {
 					controlsOptions={viewportControls}
 					// The editor moves freely; each camera's limits apply in Preview.
 					freeCamera={!isPreviewMode}
+					// And the editor draws the limit being set, which Preview enforces.
+					cameraLimitsFocus={cameraLimitsFocus}
 					// Thumbnails and opening views are what a visitor opens on.
 					captureControlsOptions={controls}
 					lighting={lighting}

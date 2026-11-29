@@ -82,14 +82,39 @@ There are no x/y/z inputs. Select a camera to jump into its view, then orbit to 
 
 Adjust the perspective camera's FoV in degrees, either from the presets or the numeric input. Wider FoV (e.g. 90°) exaggerates depth; narrower (e.g. 30°) produces a more orthographic feel.
 
+### Limits
+
+Each camera sets how far visitors can move away from its view. Open a camera in the **Camera** tool and choose **Limits**:
+
+- **Zoom** on or off, and how far: **Closer** and **Farther**, as a multiple of the camera's own distance, from 1× to 10×. The end of each slider is **No limit**.
+- **Pan** on or off. While it is on, the point visitors turn around stays inside the model.
+- **Lowest angle** and **Highest angle**, the angles visitors can look from: 0° is level, 90° looks straight down. The range always takes in the camera's own view, so the view you saved is one visitors can reach.
+- **All the way round**, or, with it off, how far visitors can turn to the camera's **Left** and **Right**, in degrees. A camera limited this way does not auto rotate.
+
+**Apply to all cameras** gives every camera these limits, each widened where needed to take in that camera's own view. **Save as new camera** copies the limits of the camera it was saved from. The Interaction tool's caption says where they are set: "Zoom, pan and angle limits are set on each camera."
+
+A new scene's first camera starts at 2× closer and farther, with angles from level to 85°. A scene saved before cameras had limits keeps what its scene-wide controls gave it, until you change a camera's limits.
+
+The editor itself always moves freely, so you can frame a view from anywhere. Visitors get the limits of the camera in view, and so does **Try in Preview**; while the view flies between cameras, the limits open and close again on arrival. Whatever the limits, a visitor's move never takes the camera inside the model: it stops at the model's edge. A camera you saved inside the model, an interior shot, is left free.
+
 ### Auto Rotate
 
-Turn on **Auto rotate** in the Interaction tool to continuously orbit the model, and set **Rotation Speed** under **Fine-tune** to control how fast it turns. The speed is disabled while Auto rotate is off.
+Turn on **Auto rotate** in the Interaction tool to continuously orbit the model, and set **Rotation Speed** under **Fine-tune** to control how fast it turns. The speed is disabled while Auto rotate is off, and a camera whose limits stop it partway round does not turn by itself.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Auto rotate"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx title="Fine-tune"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/constants.ts label: 'Rotation Speed',
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-limits-view.tsx label="All the way round"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-limits-view.tsx Apply to all cameras
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-limits-view.tsx value >= ZOOM_FACTOR_MAX ? 'No limit'
+present apps/vectreal-platform/app/lib/domain/scene/camera-limits.ts export const ZOOM_FACTOR_MAX = 10
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx Zoom, pan and angle limits are set on each camera.
+present packages/core/src/scene-camera/camera-constraints.ts export const DEFAULT_ZOOM_FACTOR = 2
+present packages/core/src/scene-camera/camera-constraints.ts export const DEFAULT_HIGHEST_TILT = 85
+present apps/vectreal-platform/app/constants/viewer-defaults.ts constraints: defaultCameraConstraints(0)
+present packages/viewer/src/vectreal-viewer.tsx ? { autoRotate: false }
+present packages/viewer/src/components/scene/camera-guard.ts export function isInsideGuard
 */}
 
 ---

@@ -55,7 +55,7 @@ describe('environmentQualityChoice', () => {
 
 describe('qualityLabel', () => {
 	it('names the quality with what it downloads, when that is known', () => {
-		expect(qualityLabel('compressed', 73_838)).toBe('Compressed 72 KB')
+		expect(qualityLabel('compressed', 73_838)).toBe('Compressed 74 KB')
 		expect(qualityLabel('lossless', null)).toBe('Lossless')
 	})
 })
