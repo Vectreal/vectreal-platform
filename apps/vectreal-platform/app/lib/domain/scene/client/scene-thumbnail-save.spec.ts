@@ -18,7 +18,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(captured),
 			lastSavedSceneMeta: meta(''),
 			frameChanged: false,
-			reusableThumbnailAssetId: storedId
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.capturedThumbnail).toBe(captured)
@@ -30,7 +31,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(captured),
 			lastSavedSceneMeta: meta(captured),
 			frameChanged: false,
-			reusableThumbnailAssetId: storedId
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.fallbackThumbnailUrl).toBe('')
@@ -41,7 +43,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(captured),
 			lastSavedSceneMeta: meta(stored),
 			frameChanged: false,
-			reusableThumbnailAssetId: storedId
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.fallbackThumbnailUrl).toBe(stored)
@@ -52,7 +55,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(''),
 			lastSavedSceneMeta: null,
 			frameChanged: false,
-			reusableThumbnailAssetId: storedId
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.needsCapture).toBe(true)
@@ -63,7 +67,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(stored),
 			lastSavedSceneMeta: meta(stored),
 			frameChanged: true,
-			reusableThumbnailAssetId: storedId
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.needsCapture).toBe(true)
@@ -74,7 +79,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(captured),
 			lastSavedSceneMeta: meta(stored),
 			frameChanged: true,
-			reusableThumbnailAssetId: storedId
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.capturedThumbnail).toBeNull()
@@ -87,7 +93,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(stored),
 			lastSavedSceneMeta: meta(stored),
 			frameChanged: false,
-			reusableThumbnailAssetId: storedId
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.needsCapture).toBe(false)
@@ -104,7 +111,8 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(stored),
 			lastSavedSceneMeta: meta(stored),
 			frameChanged: false,
-			reusableThumbnailAssetId: undefined
+			reusableThumbnailAssetId: undefined,
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.needsCapture).toBe(true)
@@ -116,9 +124,41 @@ describe('planThumbnailForSave', () => {
 			sceneMetaState: meta(captured),
 			lastSavedSceneMeta: meta(stored),
 			frameChanged: false,
-			reusableThumbnailAssetId: 'some-other-thumbnail'
+			reusableThumbnailAssetId: 'some-other-thumbnail',
+			storedThumbnailHasSizes: true
 		})
 
 		expect(plan.fallbackThumbnailUrl).toBe('')
+	})
+
+	it('takes a fresh capture to replace a stored thumbnail saved without sizes', () => {
+		const plan = planThumbnailForSave({
+			sceneMetaState: meta(stored),
+			lastSavedSceneMeta: meta(stored),
+			frameChanged: false,
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: false
+		})
+
+		expect(plan.needsCapture).toBe(true)
+		// Kept to fall back on if the capture fails.
+		expect(plan.fallbackThumbnailUrl).toBe(stored)
+	})
+
+	it('keeps a stored thumbnail that still paints the frame over a stale capture', () => {
+		// Taken again only for lacking sizes; should that capture fail, the
+		// stored image of this frame beats one of a frame since left.
+		const plan = planThumbnailForSave({
+			sceneMetaState: meta(captured),
+			lastSavedSceneMeta: meta(stored),
+			frameChanged: false,
+			pendingCaptureIsCurrent: false,
+			reusableThumbnailAssetId: storedId,
+			storedThumbnailHasSizes: false
+		})
+
+		expect(plan.needsCapture).toBe(true)
+		expect(plan.pendingCapture).toBeNull()
+		expect(plan.fallbackThumbnailUrl).toBe(stored)
 	})
 })

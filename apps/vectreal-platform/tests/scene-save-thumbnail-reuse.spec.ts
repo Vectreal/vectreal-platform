@@ -24,6 +24,11 @@ import type { SceneSettings } from '@vctrl/core'
 const PNG_DATA_URL =
 	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 const STORED_URL = '/api/scenes/s1/thumbnail/thumb-old'
+/** The sizes a thumbnail saved since sizes existed is listed with. */
+const STORED_SIZES = {
+	'scene-thumbnail-640.webp': { assetId: 'size-640', contentHash: 's' },
+	'scene-thumbnail-1280.webp': { assetId: 'size-1280', contentHash: 't' }
+}
 
 interface Committed {
 	sceneAssetIds: string[]
@@ -113,12 +118,47 @@ describe('the stored thumbnail on a save', () => {
 
 	it('is relinked when the server lists it as reusable', async () => {
 		const committed = await save({
-			[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' }
+			[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' },
+			...STORED_SIZES
 		})
 
 		expect(committed.captures).toBe(0)
 		expect(committed.thumbnailUrl).toBe(STORED_URL)
 		expect(committed.sceneAssetIds).toContain('thumb-old')
+	})
+
+	it('is replaced by a fresh capture when it was saved without sizes', async () => {
+		// Captured before sizes, and before thumbnails were framed for their
+		// own aspect: the next save takes it again.
+		const committed = await save({
+			[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' }
+		})
+
+		expect(committed.captures).toBe(1)
+		expect(committed.thumbnailUrl).toBe('/api/scenes/s1/thumbnail/thumb-new')
+	})
+
+	it('keeps a stored thumbnail saved without sizes when the capture fails', async () => {
+		const committed = await save(
+			{
+				[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' }
+			},
+			{ captureFails: true }
+		)
+
+		expect(committed.captures).toBe(1)
+		expect(committed.thumbnailUrl).toBe(STORED_URL)
+		expect(committed.sceneAssetIds).toContain('thumb-old')
+	})
+
+	it('is kept with only one of its sizes stored', async () => {
+		const committed = await save({
+			[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' },
+			'scene-thumbnail-640.webp': STORED_SIZES['scene-thumbnail-640.webp']
+		})
+
+		expect(committed.captures).toBe(0)
+		expect(committed.thumbnailUrl).toBe(STORED_URL)
 	})
 
 	it('is replaced by a fresh capture on a save into another project', async () => {
@@ -141,7 +181,8 @@ describe('a save after the frame behind the model changed', () => {
 	afterEach(() => vi.unstubAllGlobals())
 
 	const reusable = {
-		[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' }
+		[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' },
+		...STORED_SIZES
 	}
 	const openingCamera = {
 		cameraId: 'cam-main',
@@ -317,7 +358,8 @@ describe('a save after "Set opening view"', () => {
 	afterEach(() => vi.unstubAllGlobals())
 
 	const reusable = {
-		[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' }
+		[SCENE_THUMBNAIL_FILENAME]: { assetId: 'thumb-old', contentHash: 'h' },
+		...STORED_SIZES
 	}
 	const lastSaved: SceneSettings = {
 		camera: {

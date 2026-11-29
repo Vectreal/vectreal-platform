@@ -54,6 +54,14 @@ async function save({
 							[SCENE_THUMBNAIL_FILENAME]: {
 								assetId: 'thumb-old',
 								contentHash: 'h'
+							},
+							'scene-thumbnail-640.webp': {
+								assetId: 'size-640',
+								contentHash: 's'
+							},
+							'scene-thumbnail-1280.webp': {
+								assetId: 'size-1280',
+								contentHash: 't'
 							}
 						}
 					: {}
