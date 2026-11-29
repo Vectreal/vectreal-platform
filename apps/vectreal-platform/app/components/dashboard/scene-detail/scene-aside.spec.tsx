@@ -254,7 +254,7 @@ describe('what the aside puts on screen', () => {
 			within(aside)
 				.getAllByRole('heading')
 				.map((h) => h.textContent)
-		).toEqual(['Scene Metrics', 'Assets'])
+		).toEqual(['Scene Metrics', 'Assets', 'Draft working copy'])
 	})
 })
 
@@ -382,6 +382,13 @@ describe('the asset list', () => {
   The list adds up: Live's files and the hosted map are the download size,
   and every group together is the Stored figure.
 */
+/** A group of the aside's asset list: its heading and rows. */
+function groupOf(label: string): HTMLElement {
+	return screen
+		.getAllByRole('heading', { name: label })[0]
+		.closest('.space-y-2') as HTMLElement
+}
+
 describe('the asset groups', () => {
 	const glb = {
 		...asset(10),
@@ -409,16 +416,44 @@ describe('the asset groups', () => {
 			{ environmentBytes: 55_552, sideAssetBytes: 31_494 }
 		)
 
-		const live = screen.getAllByRole('region', { name: 'Live' })[0]
+		const live = groupOf('Live')
 		expect(live.textContent).toContain(
 			`${formatFileSize(1_729_586 + 55_552)} download`
 		)
 		expect(live.textContent).toContain('+ environment map, hosted')
-		const draft = screen.getAllByRole('region', {
-			name: 'Draft working copy'
-		})[0]
+		const draft = groupOf('Draft working copy')
 		expect(draft.textContent).toContain(formatFileSize(2_902_308))
 		expect(draft.textContent).toContain('uncompressed, compressed on publish')
+	})
+})
+
+describe('the asset groups, collapsed', () => {
+	/*
+	  The budget runs across groups, and a group cut short keeps its heading and
+	  full size, so the list adds up to Stored before it is expanded.
+	*/
+	it('keeps every heading and size while hiding rows past six', () => {
+		const draftFiles = Array.from({ length: 7 }, (_, index) => asset(index))
+		const original = { ...asset(20), name: 'source.glb', fileSize: 4_234_624 }
+		renderAside(
+			details({
+				fileGroups: [
+					{ key: 'draft', files: draftFiles, bytes: 7 * 1024 },
+					{ key: 'original', files: [original], bytes: 4_234_624 }
+				]
+			})
+		)
+
+		expect(screen.queryByText('asset-6.png')).toBeNull()
+		expect(screen.queryByText('source.glb')).toBeNull()
+		expect(groupOf('Draft working copy').textContent).toContain(
+			formatFileSize(7 * 1024)
+		)
+		expect(groupOf('Original').textContent).toContain(formatFileSize(4_234_624))
+
+		fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }))
+
+		expect(screen.getByText('source.glb')).not.toBeNull()
 	})
 })
 

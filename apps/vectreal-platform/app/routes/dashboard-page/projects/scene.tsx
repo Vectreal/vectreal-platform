@@ -36,19 +36,14 @@ import {
 	buildPreviewSceneEndpoint
 } from '../../../lib/domain/scene/client/preview-scene-endpoint'
 import { useSceneModel } from '../../../lib/domain/scene/client/use-scene-model'
-import {
-	selectEmbedServableAssets,
-	sideAssetIds
-} from '../../../lib/domain/scene/embed-asset-policy'
 import { isPublishedShadowNotStored } from '../../../lib/domain/scene/ground-bake-note'
 import { sceneEnvironmentBytes } from '../../../lib/domain/scene/scene-environment-bytes'
 import {
 	DASHBOARD_SCENE_LOAD_ERROR_HEADING,
 	getDashboardSceneLoadErrorMessage
 } from '../../../lib/domain/scene/scene-load-error-messages'
-import { shouldShowLoadingThumbnail } from '../../../lib/domain/scene/scene-presentation'
 import { parseSceneRouteParams } from '../../../lib/domain/scene/scene-route-params'
-import { groupSceneFiles } from '../../../lib/domain/scene/scene-stored-files'
+import { buildSceneFiles } from '../../../lib/domain/scene/scene-stored-files'
 import {
 	getScene,
 	getSceneFolderAncestry
@@ -175,26 +170,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	})
 
 	const sceneAssets = storedAssets.assets
-	/*
-	  What an embed fetches beside the GLB, read the way the manifest and the
-	  asset route read it, so the Live group lists exactly what visitors load.
-	*/
-	const servedIds =
-		publishedMeta && !(settingsData instanceof EmbedSettingsReadFailure)
-			? sideAssetIds(
-					selectEmbedServableAssets({
-						sceneId,
-						publishedAssetId: publishedMeta.publishedAssetId,
-						sceneAssets: settingsData?.assets ?? [],
-						bakedShadowAssetId: settingsData?.settings?.shadows?.baked?.assetId,
-						showsLoadingThumbnail: shouldShowLoadingThumbnail(
-							settingsData?.settings?.presentation
-						),
-						hotspots: settingsData?.settings?.hotspots
-					})
-				)
-			: new Set<string>()
-	const { groups: fileGroups, storedBytes } = groupSceneFiles({
+	const sceneFiles = buildSceneFiles({
+		sceneId,
 		published: publishedMeta
 			? {
 					id: publishedMeta.publishedAssetId,
@@ -204,8 +181,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 					mimeType: publishedMeta.publishedAssetMimeType ?? null
 				}
 			: null,
+		settings:
+			settingsData instanceof EmbedSettingsReadFailure
+				? null
+				: (settingsData?.settings ?? {}),
 		modelAssets: sceneAssets.map(toStoredFile),
-		servedIds,
 		source: storedAssets.sourceAsset
 			? toStoredFile(storedAssets.sourceAsset)
 			: null,
@@ -215,6 +195,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		compressesGeometryOnPublish:
 			stats?.optimizationSettings?.draco?.enabled === true
 	})
+	const { groups: fileGroups, storedBytes } = sceneFiles
 
 	const sceneDetails: SceneDetailsSummary = {
 		storedBytes,
@@ -247,7 +228,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 				settingsData instanceof EmbedSettingsReadFailure || !settingsData
 					? null
 					: sceneEnvironmentBytes(settingsData.settings ?? {}),
-			sideAssetBytes: stats?.sideAssetBytes ?? 0
+			// The Live group's own side files, so the card and the list agree.
+			sideAssetBytes: sceneFiles.sideAssetBytes
 		},
 		folderPath,
 		sceneDetails,

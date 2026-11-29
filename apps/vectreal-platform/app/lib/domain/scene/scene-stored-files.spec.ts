@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { groupSceneFiles, UNCOMPRESSED_BUFFER_NOTE } from './scene-stored-files'
+import {
+	buildSceneFiles,
+	groupSceneFiles,
+	UNCOMPRESSED_BUFFER_NOTE
+} from './scene-stored-files'
 
 /** Skate shoe on production, 27 Nov 2026: one published GLB, a re-saved draft. */
 const file = (
@@ -103,5 +107,51 @@ describe('groupSceneFiles', () => {
 
 		expect(noted(true)).toBe(UNCOMPRESSED_BUFFER_NOTE)
 		expect(noted(false)).toBeUndefined()
+	})
+})
+
+describe('buildSceneFiles', () => {
+	const build = (
+		settings: Parameters<typeof buildSceneFiles>[0]['settings'],
+		published: typeof PUBLISHED | null = PUBLISHED
+	) =>
+		buildSceneFiles({
+			sceneId: 'scene-1',
+			published,
+			settings,
+			modelAssets: MODEL,
+			source: SOURCE,
+			finish: FINISH,
+			compressesGeometryOnPublish: true
+		})
+
+	// The card adds this to the GLB, so the card and Live are one figure.
+	it('reports the side files Live lists as what the download adds', () => {
+		const files = build({
+			shadows: { baked: { assetId: 'bake' } },
+			presentation: { showLoadingThumbnail: true }
+		})
+
+		expect(files.groups[0].files.map((f) => f.id)).toEqual([
+			'glb',
+			'bake',
+			'thumb'
+		])
+		expect(files.sideAssetBytes).toBe(31_494 + 29_716)
+		expect(files.groups[0].bytes).toBe(1_698_092 + files.sideAssetBytes)
+	})
+
+	it('serves no side files when the settings could not be read', () => {
+		const files = build(null)
+
+		expect(files.groups[0].files.map((f) => f.id)).toEqual(['glb'])
+		expect(files.sideAssetBytes).toBe(0)
+	})
+
+	it('has no Live group, and nothing to add, for a draft', () => {
+		const files = build({ shadows: { baked: { assetId: 'bake' } } }, null)
+
+		expect(files.groups.map((g) => g.key)).not.toContain('live')
+		expect(files.sideAssetBytes).toBe(0)
 	})
 })

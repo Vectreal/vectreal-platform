@@ -1,7 +1,11 @@
+import { selectEmbedServableAssets, sideAssetIds } from './embed-asset-policy'
+import { shouldShowLoadingThumbnail } from './scene-presentation'
+
 import type {
 	SceneAssetSummary,
 	SceneFileGroup
 } from '../../../types/dashboard'
+import type { HotspotDefinition, ScenePresentationSettings } from '@vctrl/core'
 
 /** The note on a draft buffer: it is stored as edited, not as it ships. */
 export const UNCOMPRESSED_BUFFER_NOTE = 'uncompressed, compressed on publish'
@@ -97,4 +101,63 @@ function isBuffer(file: StoredFile): boolean {
 
 function sumBytes(files: readonly SceneAssetSummary[]): number {
 	return files.reduce((total, file) => total + (file.fileSize ?? 0), 0)
+}
+
+/**
+ * The scene page's files, from what its loader read: the publication, the
+ * saved settings an embed reads live (null when that read failed) and the
+ * linked assets. Returns the groups, what they store, and the bytes Live
+ * serves beside the GLB, which the page adds to its download size, so the
+ * publishing card and the Live group are one figure from one read.
+ */
+export function buildSceneFiles({
+	sceneId,
+	published,
+	settings,
+	modelAssets,
+	source,
+	finish,
+	compressesGeometryOnPublish
+}: {
+	sceneId: string
+	published: StoredFile | null
+	settings: {
+		shadows?: { baked?: { assetId?: null | string } | null } | null
+		presentation?: null | ScenePresentationSettings
+		hotspots?: null | readonly HotspotDefinition[]
+	} | null
+	modelAssets: readonly StoredFile[]
+	source: StoredFile | null
+	finish: StoredFile | null
+	compressesGeometryOnPublish: boolean
+}): { groups: SceneFileGroup[]; storedBytes: number; sideAssetBytes: number } {
+	const servedIds =
+		published && settings
+			? sideAssetIds(
+					selectEmbedServableAssets({
+						sceneId,
+						publishedAssetId: published.id,
+						sceneAssets: modelAssets,
+						bakedShadowAssetId: settings.shadows?.baked?.assetId,
+						showsLoadingThumbnail: shouldShowLoadingThumbnail(
+							settings.presentation
+						),
+						hotspots: settings.hotspots
+					})
+				)
+			: new Set<string>()
+	const { groups, storedBytes } = groupSceneFiles({
+		published,
+		modelAssets,
+		servedIds,
+		source,
+		finish,
+		compressesGeometryOnPublish
+	})
+	const live = groups.find((group) => group.key === 'live')
+	return {
+		groups,
+		storedBytes,
+		sideAssetBytes: live ? live.bytes - (published?.fileSize ?? 0) : 0
+	}
 }

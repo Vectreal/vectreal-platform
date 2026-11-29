@@ -64,18 +64,21 @@ export function SceneAssetsSection({
 	)
 	const hasMore = fileCount > COLLAPSED_LIMIT
 
-	// Collapsed, the first rows in group order; a group with none left drops out.
+	/*
+	  Collapsed, the first rows in group order. Every group keeps its heading
+	  and full size even with none of its rows left, so the list still adds up
+	  to Stored before it is expanded.
+	*/
 	const visibleGroups = useMemo(() => {
 		if (expanded || !hasMore) return groups
 		let budget = COLLAPSED_LIMIT
-		return groups
-			.map((group) => {
-				const files = group.files.slice(0, Math.max(budget, 0))
-				budget -= files.length
-				return { ...group, files }
-			})
-			.filter((group) => group.files.length > 0)
+		return groups.map((group) => {
+			const files = group.files.slice(0, Math.max(budget, 0))
+			budget -= files.length
+			return { ...group, files }
+		})
 	}, [expanded, groups, hasMore])
+	const GroupHeading = headingLevel === 'h2' ? 'h3' : 'h4'
 
 	return (
 		<DetailPanelSection
@@ -95,13 +98,11 @@ export function SceneAssetsSection({
 								? group.bytes + environmentBytes
 								: group.bytes
 						return (
-							<section
-								key={group.key}
-								aria-label={GROUP_LABELS[group.key]}
-								className="space-y-2"
-							>
-								<div className="text-muted-foreground text-eyebrow flex items-baseline justify-between gap-2">
-									<span>{GROUP_LABELS[group.key]}</span>
+							<div key={group.key} className="space-y-2">
+								<div className="text-muted-foreground text-label-xs flex items-baseline justify-between gap-2">
+									<GroupHeading className="font-medium">
+										{GROUP_LABELS[group.key]}
+									</GroupHeading>
 									<span className="tabular-nums">
 										{isLive && environmentBytes !== null
 											? `${formatFileSize(headBytes)} download`
@@ -116,14 +117,14 @@ export function SceneAssetsSection({
 									/>
 								))}
 								{isLive && environmentBytes !== null && (
-									<p className="text-muted-foreground px-3 text-xs">
+									<p className="text-muted-foreground text-label-xs px-3">
 										+ environment map, hosted ·{' '}
 										<span className="tabular-nums">
 											{formatFileSize(environmentBytes)}
 										</span>
 									</p>
 								)}
-							</section>
+							</div>
 						)
 					})}
 
