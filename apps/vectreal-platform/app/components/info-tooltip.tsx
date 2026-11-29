@@ -16,6 +16,11 @@ interface InfoTooltipProps {
 	content: string | ReactNode
 	/** Icon classes. Sized down when the trigger sits beside small label type. */
 	className?: string
+	/**
+	 * The trigger's name, where several sit in one list and "More information"
+	 * six times over would not say which is which.
+	 */
+	label?: string
 }
 
 /**
@@ -26,13 +31,17 @@ interface InfoTooltipProps {
  * under `asChild` it merges onto whatever it is given: an `<svg>` has no
  * default tab stop, and the tooltip could not be opened by keyboard at all.
  */
-export const InfoTooltip = ({ content, className }: InfoTooltipProps) => (
+export const InfoTooltip = ({
+	content,
+	className,
+	label = 'More information'
+}: InfoTooltipProps) => (
 	<TooltipProvider>
 		<Tooltip>
 			<TooltipTrigger asChild>
 				<button
 					type="button"
-					aria-label="More information"
+					aria-label={label}
 					className="focus-visible:ring-ring focus-visible:ring-offset-background inline-flex shrink-0 cursor-help items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
 				>
 					<Info

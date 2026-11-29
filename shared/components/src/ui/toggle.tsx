@@ -20,6 +20,12 @@ interface ToggleRowProps extends SwitchRootProps {
 	layout?: 'row'
 	label: React.ReactNode
 	description?: React.ReactNode
+	/**
+	 * Beside the label and outside it: an info tooltip's trigger, say, which
+	 * holds the explanation a dense list leaves out of `description`. Outside,
+	 * because a `<label>` must not contain another control.
+	 */
+	info?: React.ReactNode
 }
 
 type ToggleProps = ToggleTileProps | ToggleRowProps
@@ -77,6 +83,7 @@ function Toggle(props: ToggleProps) {
 function ToggleRow({
 	label,
 	description,
+	info,
 	className,
 	id,
 	layout: _layout,
@@ -85,17 +92,33 @@ function ToggleRow({
 	const generatedId = React.useId()
 	const switchId = id ?? generatedId
 	const descriptionId = `${switchId}-description`
+	const labelElement = (
+		<label htmlFor={switchId} className="text-sm font-medium">
+			{label}
+		</label>
+	)
 
 	return (
 		<div
 			data-slot="toggle"
 			data-layout="row"
-			className={cn('flex items-start justify-between gap-4', className)}
+			className={cn(
+				'flex items-start justify-between gap-4',
+				// A one-line row, its explanation in `info`, centers its switch on
+				// the label.
+				info && !description && 'items-center',
+				className
+			)}
 		>
 			<div className="min-w-0 flex-1">
-				<label htmlFor={switchId} className="text-sm font-medium">
-					{label}
-				</label>
+				{info ? (
+					<div className="flex items-center gap-1.5">
+						{labelElement}
+						{info}
+					</div>
+				) : (
+					labelElement
+				)}
 				{description && (
 					<p
 						id={descriptionId}

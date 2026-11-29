@@ -4,7 +4,7 @@ import {
 } from '@shared/components/ui/toggle-group'
 import { matchViewerLocale } from '@vctrl/core'
 
-import { SettingGroup } from '../../sidebar-section'
+import { InfoTooltip } from '../../../../info-tooltip'
 
 import type { SceneLocale, ScenePresentationSettings } from '@vctrl/core'
 
@@ -29,10 +29,17 @@ export const ViewerLanguageSetting = ({
 	presentation,
 	onChange
 }: ViewerLanguageSettingProps) => (
-	<SettingGroup
-		label="Viewer language"
-		description="The viewer's own words. Browser follows each visitor's language."
-	>
+	<div className="space-y-2">
+		<div className="flex items-center gap-1.5">
+			<span aria-hidden className="text-sm font-medium">
+				Viewer language
+			</span>
+			<InfoTooltip
+				label="About Viewer language"
+				content="The viewer's own words. Browser follows each visitor's language."
+				className="size-3.5"
+			/>
+		</div>
 		<ToggleGroup
 			type="single"
 			aria-label="Viewer language"
@@ -51,5 +58,5 @@ export const ViewerLanguageSetting = ({
 				</ToggleGroupItem>
 			))}
 		</ToggleGroup>
-	</SettingGroup>
+	</div>
 )

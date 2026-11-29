@@ -116,16 +116,16 @@ present packages/viewer/src/components/canvas-wrapper.tsx <LastFrameCapture onCa
 present packages/sdk/src/scene-settings.ts unloadWhenOffscreen: z.boolean().optional()
 */}
 
-### Load
+### Loads on click
 
-**Load**, first in the **Viewer** item of **Publish settings**, decides when the scene loads. **Right away** loads it with the page. **On click** shows the scene's thumbnail with one **View in 3D** button (**In 3D ansehen** in German) and loads nothing else: no model, no environment map and no viewer code. Nothing in the scene responds until then, so the page scrolls past it as usual. A click turns the button into the loader, and the scene appears ready to move. If the load fails, the thumbnail comes back with **Couldn't load, try again**. Choose it for a page with several scenes, or a scene far down a page that most visitors may never reach. The thumbnail is the one the Publisher saves with the scene.
+**Loads on click**, first in the **Viewer** item of **Publish settings**, decides when the scene loads. Off, the default, loads it with the page. On, the scene shows its thumbnail with one **View in 3D** button (**In 3D ansehen** in German) and loads nothing else: no model, no environment map and no viewer code. Nothing in the scene responds until then, so the page scrolls past it as usual. A click turns the button into the loader, and the scene appears ready to move. If the load fails, the thumbnail comes back with **Couldn't load, try again**. Choose it for a page with several scenes, or a scene far down a page that most visitors may never reach. The thumbnail is the one the Publisher saves with the scene.
 
 An embedding page using `@vctrl/embed` hears `waiting_for_visitor` while the scene waits, and `ready()` waits without a time limit until the load starts; `loadScene()` starts it from the page, for its own button or when its section scrolls into view.
 
 **Viewer language**, in the **Viewer** item of **Publish settings**, sets the language of the viewer's own words: the poster's button, the first-time hint, "How to move" in the info popover and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` (load right away) or `tap` (load on click), and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/load-scene-setting.tsx label="Load"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/load-scene-setting.tsx label="Loads on click"
 present packages/viewer/src/locales/de.ts viewInThreeD: 'In 3D ansehen'
 present apps/vectreal-platform/app/lib/domain/embed/embed-resource-hints.ts embedWaitsForVisitor(manifest)
 present packages/embed/src/embed.ts loadScene(): void
@@ -147,7 +147,7 @@ present packages/viewer/src/components/fullscreen-control.tsx document.fullscree
 Screen readers announce the viewer as a 3D viewer, named by the **Alt text** field in the **Viewer** item of **Publish settings**, or by the scene's name and description while it is empty. Tab reaches the viewer, where the arrow keys orbit, Shift and the arrows pan, plus and minus zoom, and Home returns to the current camera, each only while that control is on.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Alt text"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="About Alt text"
 present packages/viewer/src/locales/en.ts viewerRole: '3D viewer'
 */}
 
@@ -449,7 +449,7 @@ The slide shows in Dawn's **Stacked** and **2 columns** desktop layouts and in t
 
 In Horizon the slide comes last, after the photos and Shopify's own 3D slot, so none of their dots, thumbnails or zoom positions move. The slide adds its own dot or thumbnail to the gallery's controls, or one more to its counter, with the scene's poster as the thumbnail. Horizon shows no gallery controls for a product with a single photo, so there the slide is reached by swiping on a phone.
 
-The slide shows a poster (the file metafield `vectreal.poster`, or else the product's featured image) with Dawn's 3D button, and starts loading the scene in the background once the page is idle, unless the shopper's browser asks to save data. Once the scene has loaded it replaces the poster. Once loaded, the scene takes the swipes on its slide. A scene set to **Load: On click** (see [Load](#load)) would show its own poster inside the slide after the section's, so leave this one on **Right away**: the section already waits for the page to be idle.
+The slide shows a poster (the file metafield `vectreal.poster`, or else the product's featured image) with Dawn's 3D button, and starts loading the scene in the background once the page is idle, unless the shopper's browser asks to save data. Once the scene has loaded it replaces the poster. Once loaded, the scene takes the swipes on its slide. A scene with **Loads on click** on (see [Loads on click](#loads-on-click)) would show its own poster inside the slide after the section's, so leave it off for this one: the section already waits for the page to be idle.
 
 {/* claims
 present examples/shopify/vectreal-scene-tour.liquid activateCamera(camera)

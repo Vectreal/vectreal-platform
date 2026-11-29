@@ -48,6 +48,14 @@ import type { BakePassOutcome } from '../../../../../workers/publish-export.work
 import type { Optimizations } from '@vctrl/core'
 import type { MockInstance } from 'vitest'
 
+// Radix's popper measures an open tooltip's trigger with a ResizeObserver,
+// which jsdom does not implement.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
+
 const mocks = vi.hoisted(() => ({
 	getDocument: vi.fn(),
 	toastSuccess: vi.fn(),
@@ -244,34 +252,66 @@ describe('the publish panel', () => {
 
 	it('loads a new scene right away, until the author makes it load on click', () => {
 		const store = renderPanel(balancedPreset)
-		const load = screen.getByRole('radiogroup', { name: 'Load' })
-		expect(
-			within(load).getByRole('radio', { name: 'Right away' })
-		).toBeChecked()
+		const loadsOnClick = screen.getByRole('switch', { name: 'Loads on click' })
+		expect(loadsOnClick.getAttribute('aria-checked')).toBe('false')
 
-		fireEvent.click(within(load).getByRole('radio', { name: 'On click' }))
+		fireEvent.click(loadsOnClick)
 		expect(store.get(presentationAtom).interactionStart).toBe('tap')
-		expect(
-			screen.getByText(
-				'Visitors see the thumbnail and View in 3D until they click.'
-			)
-		).toBeTruthy()
+
+		/*
+		  Written, not removed: a presentation of 'tap' alone would empty out,
+		  and an empty presentation saves as no change, so it kept loading on
+		  click.
+		*/
+		fireEvent.click(loadsOnClick)
+		expect(store.get(presentationAtom).interactionStart).toBe('immediate')
 	})
 
-	it('fixes the loading thumbnail on while the scene loads on click, and frees it after', () => {
+	it('explains each Viewer row on demand rather than under it', async () => {
+		renderPanel(balancedPreset)
+
+		const triggers = screen.getAllByRole('button', { name: /^About / })
+		expect(
+			triggers.map((trigger) => trigger.getAttribute('aria-label'))
+		).toEqual([
+			'About Loads on click',
+			'About Show thumbnail while loading',
+			'About Info button',
+			'About Full screen',
+			'About Alt text',
+			'About Viewer language',
+			'About Unload when off-screen'
+		])
+		for (const trigger of triggers) {
+			await act(async () => trigger.focus())
+			const id = trigger.getAttribute('aria-describedby') ?? ''
+			const copy = document.getElementById(id)?.textContent ?? ''
+			expect(copy.length).toBeGreaterThan(0)
+			await act(async () => trigger.blur())
+			// Only in the tooltip: closed, the row carries no paragraph of it.
+			expect(document.body.textContent).not.toContain(copy)
+		}
+	})
+
+	it('fixes the loading thumbnail on while the scene loads on click, and frees it after', async () => {
 		const store = renderPanel(balancedPreset)
 		const thumbnail = () =>
 			screen.getByRole('switch', { name: /Show thumbnail while loading/ })
-		const load = screen.getByRole('radiogroup', { name: 'Load' })
+		const loadsOnClick = () =>
+			screen.getByRole('switch', { name: 'Loads on click' })
 
 		// On click, the thumbnail is the poster, so it is on and says why.
-		fireEvent.click(within(load).getByRole('radio', { name: 'On click' }))
+		fireEvent.click(loadsOnClick())
 		expect(thumbnail().getAttribute('aria-checked')).toBe('true')
 		expect(thumbnail().hasAttribute('disabled')).toBe(true)
-		expect(screen.getByText(/always shows it, as its poster/)).not.toBeNull()
+		const why = screen.getByRole('button', {
+			name: 'About Show thumbnail while loading'
+		})
+		await act(async () => why.focus())
+		expect(why).toHaveAccessibleDescription(/always shows it, as its poster/)
 
 		// Right away, it is the author's choice again, and it is written.
-		fireEvent.click(within(load).getByRole('radio', { name: 'Right away' }))
+		fireEvent.click(loadsOnClick())
 		expect(thumbnail().getAttribute('aria-checked')).toBe('false')
 		fireEvent.click(thumbnail())
 		expect(store.get(presentationAtom).showLoadingThumbnail).toBe(true)

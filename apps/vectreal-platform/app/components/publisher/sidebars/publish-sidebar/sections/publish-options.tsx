@@ -19,6 +19,7 @@ import { presentationAtom } from '../../../../../lib/stores/scene-settings-store
 import { EmbedAccessSection } from '../../../../embed/embed-access-section'
 import { EmbedCodeSection } from '../../../../embed/embed-code-section'
 import { useEmbedApiKeys } from '../../../../embed/use-embed-api-keys'
+import { InfoTooltip } from '../../../../info-tooltip'
 import { DetailPanelSection, InlineNotice } from '../../../../layout-components'
 import {
 	LoadingThumbnailToggle,
@@ -26,7 +27,7 @@ import {
 } from '../../../../publishing/loading-thumbnail-toggle'
 import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-size-projection'
 import { itemVariants } from '../../animation'
-import { PanelCaption, SettingGroup } from '../../sidebar-section'
+import { PanelCaption } from '../../sidebar-section'
 import { GPU_TEXTURES_LABEL, GpuTexturesToggle } from '../gpu-textures-toggle'
 import { LoadSceneSetting } from './load-scene-setting'
 import { ViewerLanguageSetting } from './viewer-language-setting'
@@ -117,7 +118,7 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 						value: 'viewer',
 						hint: describeViewerPresentation(presentation)
 					}}
-					contentClassName="space-y-4"
+					contentClassName="space-y-3"
 				>
 					<PanelCaption>
 						These apply to embeds and preview links as soon as you save.
@@ -125,8 +126,9 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 
 					<LoadSceneSetting />
 					{/*
-					  Beside Load, since Load decides it: on click, the thumbnail is
-					  the poster, so the switch reads on and fixed, and says why.
+					  Under Loads on click, since that decides it: on click, the
+					  thumbnail is the poster, so the switch reads on and fixed, and
+					  its tooltip says why.
 					*/}
 					<LoadingThumbnailToggle
 						checked={
@@ -145,20 +147,38 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 						checked={shouldShowInfoPopover(presentation)}
 						onCheckedChange={handleToggleInfoPopover}
 						label="Info button"
-						description="Opens the scene's name and description."
+						info={
+							<InfoTooltip
+								label="About Info button"
+								content="A button that opens the scene's name and description."
+								className="size-3.5"
+							/>
+						}
 					/>
 					<Toggle
 						checked={shouldShowFullscreenButton(presentation)}
 						onCheckedChange={handleToggleFullscreenButton}
 						label="Full screen"
-						description="Where the visitor's browser allows it."
+						info={
+							<InfoTooltip
+								label="About Full screen"
+								content="A button that fills the screen, where the visitor's browser allows it."
+								className="size-3.5"
+							/>
+						}
 					/>
 
-					<SettingGroup
-						label="Alt text"
-						htmlFor={altTextId}
-						description="What screen readers announce. Left empty, the scene's name and description."
-					>
+					<div className="space-y-2">
+						<div className="flex items-center gap-1.5">
+							<label htmlFor={altTextId} className="text-sm font-medium">
+								Alt text
+							</label>
+							<InfoTooltip
+								label="About Alt text"
+								content="What screen readers announce. Left empty, the scene's name and description."
+								className="size-3.5"
+							/>
+						</div>
 						<Textarea
 							id={altTextId}
 							value={presentation.altText ?? ''}
@@ -166,7 +186,7 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 							placeholder={resolveSceneAltText(undefined, sceneMeta)}
 							className="min-h-16 text-sm"
 						/>
-					</SettingGroup>
+					</div>
 					<ViewerLanguageSetting
 						presentation={presentation}
 						onChange={setPresentation}
@@ -175,7 +195,13 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 						checked={shouldUnloadWhenOffscreen(presentation)}
 						onCheckedChange={handleToggleUnloadWhenOffscreen}
 						label="Unload when off-screen"
-						description="Frees graphics memory while scrolled out of view. Off only pauses it."
+						info={
+							<InfoTooltip
+								label="About Unload when off-screen"
+								content="Frees graphics memory while scrolled out of view. Off only pauses it."
+								className="size-3.5"
+							/>
+						}
 					/>
 				</DetailPanelSection>
 

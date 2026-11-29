@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { LoadingThumbnailToggle } from './loading-thumbnail-toggle'
+import {
+	LoadingThumbnailToggle,
+	THUMBNAIL_INFO
+} from './loading-thumbnail-toggle'
+
+// Radix's popper measures an open tooltip's trigger with a ResizeObserver,
+// which jsdom does not implement.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
 
 const toggle = () =>
 	screen.getByRole('switch', { name: /show thumbnail while loading/i })
@@ -28,7 +39,10 @@ describe('the loading thumbnail toggle', () => {
 		expect(onCheckedChange).toHaveBeenCalledWith(true)
 	})
 
-	it('cannot be changed, and says why, when unavailable', () => {
+	const info = () =>
+		screen.getByRole('button', { name: 'About Show thumbnail while loading' })
+
+	it('cannot be changed, and says why, when unavailable', async () => {
 		const onCheckedChange = vi.fn()
 		render(
 			<LoadingThumbnailToggle
@@ -42,15 +56,17 @@ describe('the loading thumbnail toggle', () => {
 
 		expect(toggle()).toHaveProperty('disabled', true)
 		expect(onCheckedChange).not.toHaveBeenCalled()
-		expect(document.body.textContent).toContain('Not yours to change.')
+		// Said on the switch too, where a screen reader lands.
+		expect(toggle()).toHaveAccessibleDescription('Not yours to change.')
+		await act(async () => info().focus())
+		expect(info()).toHaveAccessibleDescription(/Not yours to change\./)
 	})
 
-	it('says what it does, and leaves when it applies to its section', () => {
+	it('says what it does in its tooltip, not under the row', async () => {
 		render(<LoadingThumbnailToggle checked={false} onCheckedChange={vi.fn()} />)
 
-		expect(document.body.textContent).toContain(
-			"Embeds show this scene's saved thumbnail behind the loader until the 3D scene is ready."
-		)
-		expect(document.body.textContent).not.toMatch(/Applies|undefined/)
+		expect(document.body.textContent).not.toContain(THUMBNAIL_INFO)
+		await act(async () => info().focus())
+		expect(info()).toHaveAccessibleDescription(THUMBNAIL_INFO)
 	})
 })
