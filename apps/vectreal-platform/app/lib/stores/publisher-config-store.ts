@@ -38,7 +38,7 @@ import type {
 	SceneSettings
 } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
-import type { SceneCameraSnapshot } from '@vctrl/viewer'
+import type { CameraLimitsFocus, SceneCameraSnapshot } from '@vctrl/viewer'
 import type { Object3D } from 'three'
 
 /**
@@ -284,6 +284,16 @@ const viewportControlsAtom = atom((get) =>
 )
 
 /**
+ * The camera limit the author is setting in the selected camera's Limits:
+ * the control under the pointer or keyboard focus, and the limit a slider is
+ * being moved to. The editor's viewport draws it (`cameraLimitsFocus` on the
+ * viewer); null while no Limits control is in use.
+ */
+const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
+	null
+)
+
+/**
  * A camera the Camera tool should open on, left by a link from another tool
  * and taken by the Camera tool's panel as it mounts.
  */
@@ -511,6 +521,7 @@ export {
 	viewMovedAtom,
 	viewportControlsAtom,
 	cameraToolOpenRequestAtom,
+	cameraLimitsFocusAtom,
 	openCameraInCameraToolAtom,
 	openHotspotInHotspotToolAtom,
 	isClickToPlaceActiveAtom,
