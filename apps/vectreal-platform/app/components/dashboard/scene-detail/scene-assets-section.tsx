@@ -1,4 +1,5 @@
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { formatFileSize } from '@shared/utils'
+import { motion, useReducedMotion } from 'framer-motion'
 import { ChevronDown, Package } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
@@ -9,13 +10,26 @@ import {
 } from '../scene-asset-list-item'
 
 import type { TextureThumbnailUrls } from '../../../lib/domain/dashboard/scene-texture-thumbnails'
-import type { SceneAssetSummary } from '../../../types/dashboard'
+import type {
+	SceneFileGroup,
+	SceneFileGroupKey
+} from '../../../types/dashboard'
 
 /** Rows shown before the list asks to be expanded. */
 const COLLAPSED_LIMIT = 6
 
+const GROUP_LABELS: Record<SceneFileGroupKey, string> = {
+	live: 'Live',
+	draft: 'Draft working copy',
+	original: 'Original',
+	finish: 'Studio finish'
+}
+
 interface SceneAssetsSectionProps {
-	assets: SceneAssetSummary[]
+	/** Every stored file, grouped by `groupSceneFiles`. */
+	groups: SceneFileGroup[]
+	/** The hosted environment map a visitor also loads, when its size is known. */
+	environmentBytes: number | null
 	/** A thumbnail URL per image asset. Never the bytes - see `buildTextureThumbnailUrls`. */
 	textureUrls?: TextureThumbnailUrls
 	/** `h2` in the aside, `h3` under the details sheet's own title. */
@@ -24,15 +38,19 @@ interface SceneAssetsSectionProps {
 }
 
 /**
- * Every asset linked to this scene.
+ * Every file the scene stores, under what it is for: Live (what a visitor
+ * loads), the draft's working copy, the kept original and the studio finish.
+ *
+ * Each group heads with its own size, so the list adds up: Live's files and
+ * the hosted environment map are the download size the publishing card
+ * shows, and every group together is the Stored figure in Scene Metrics.
  *
  * The one list. The aside used to render the first four with an "…and N more"
- * row that opened a drawer holding the same list again, expandable to the full
- * set - two renderings of one thing, and the shorter one existed only to point
- * at the longer.
+ * row that opened a drawer holding the same list again.
  */
 export function SceneAssetsSection({
-	assets,
+	groups,
+	environmentBytes,
 	textureUrls,
 	headingLevel = 'h2',
 	className
@@ -40,20 +58,24 @@ export function SceneAssetsSection({
 	const [expanded, setExpanded] = useState(false)
 	const reduceMotion = useReducedMotion()
 
-	const hasMore = assets.length > COLLAPSED_LIMIT
-	const initial = assets.slice(0, COLLAPSED_LIMIT)
-	const extra = assets.slice(COLLAPSED_LIMIT)
-
-	const assetPropsById = useMemo(
-		() =>
-			new Map(
-				assets.map((asset) => [
-					asset.id,
-					buildAssetListItemProps(asset, textureUrls)
-				])
-			),
-		[assets, textureUrls]
+	const fileCount = groups.reduce(
+		(count, group) => count + group.files.length,
+		0
 	)
+	const hasMore = fileCount > COLLAPSED_LIMIT
+
+	// Collapsed, the first rows in group order; a group with none left drops out.
+	const visibleGroups = useMemo(() => {
+		if (expanded || !hasMore) return groups
+		let budget = COLLAPSED_LIMIT
+		return groups
+			.map((group) => {
+				const files = group.files.slice(0, Math.max(budget, 0))
+				budget -= files.length
+				return { ...group, files }
+			})
+			.filter((group) => group.files.length > 0)
+	}, [expanded, groups, hasMore])
 
 	return (
 		<DetailPanelSection
@@ -61,43 +83,49 @@ export function SceneAssetsSection({
 			headingLevel={headingLevel}
 			className={className}
 		>
-			{assets.length === 0 ? (
+			{fileCount === 0 ? (
 				<EmptyState size="inline" icon={Package} title="No linked assets" />
 			) : (
-				<div className="space-y-2">
-					{initial.map((asset) => (
-						<SceneAssetListItem
-							key={asset.id}
-							className="ds-tint-raised"
-							{...(assetPropsById.get(asset.id) ||
-								buildAssetListItemProps(asset, textureUrls))}
-						/>
-					))}
-
-					<AnimatePresence initial={false}>
-						{expanded && (
-							<motion.div
-								key="extra-assets"
-								initial={reduceMotion ? false : { opacity: 0, height: 0 }}
-								animate={{ opacity: 1, height: 'auto' }}
-								exit={reduceMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
-								transition={{
-									duration: reduceMotion ? 0 : 0.3,
-									ease: 'easeInOut'
-								}}
-								className="space-y-2 overflow-hidden"
+				<div className="space-y-4">
+					{visibleGroups.map((group) => {
+						const isLive = group.key === 'live'
+						// Live heads with what a visitor downloads: its files and the map.
+						const headBytes =
+							isLive && environmentBytes !== null
+								? group.bytes + environmentBytes
+								: group.bytes
+						return (
+							<section
+								key={group.key}
+								aria-label={GROUP_LABELS[group.key]}
+								className="space-y-2"
 							>
-								{extra.map((asset) => (
+								<div className="text-muted-foreground text-eyebrow flex items-baseline justify-between gap-2">
+									<span>{GROUP_LABELS[group.key]}</span>
+									<span className="tabular-nums">
+										{isLive && environmentBytes !== null
+											? `${formatFileSize(headBytes)} download`
+											: formatFileSize(headBytes)}
+									</span>
+								</div>
+								{group.files.map((asset) => (
 									<SceneAssetListItem
 										key={asset.id}
 										className="ds-tint-raised"
-										{...(assetPropsById.get(asset.id) ||
-											buildAssetListItemProps(asset, textureUrls))}
+										{...buildAssetListItemProps(asset, textureUrls)}
 									/>
 								))}
-							</motion.div>
-						)}
-					</AnimatePresence>
+								{isLive && environmentBytes !== null && (
+									<p className="text-muted-foreground px-3 text-xs">
+										+ environment map, hosted ·{' '}
+										<span className="tabular-nums">
+											{formatFileSize(environmentBytes)}
+										</span>
+									</p>
+								)}
+							</section>
+						)
+					})}
 
 					{hasMore && (
 						<button
@@ -113,7 +141,9 @@ export function SceneAssetsSection({
 							>
 								<ChevronDown className="h-3.5 w-3.5" />
 							</motion.span>
-							{expanded ? 'Show fewer' : `Show ${extra.length} more`}
+							{expanded
+								? 'Show fewer'
+								: `Show ${fileCount - COLLAPSED_LIMIT} more`}
 						</button>
 					)}
 				</div>

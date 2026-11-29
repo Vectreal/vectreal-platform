@@ -185,7 +185,8 @@ describe('the studio finish a draft keeps', () => {
 
 		const finish = await sceneSettingsService.resolveSceneFinish(sceneId)
 		expect(finish).toMatchObject({ asset: { id: finishId }, reports })
-		const modelAssets = await sceneSettingsService.getSceneAssetRecords(sceneId)
+		const { assets: modelAssets } =
+			await sceneSettingsService.getSceneAssetRecords(sceneId)
 		expect(modelAssets.map(({ id }) => id)).not.toContain(finishId)
 	})
 
@@ -322,7 +323,8 @@ describe('the studio finish a draft keeps', () => {
 			.set({ usageType: 'gltf-asset' })
 			.where(eq(schema.sceneAssets.assetId, finishId))
 
-		const modelAssets = await sceneSettingsService.getSceneAssetRecords(sceneId)
+		const { assets: modelAssets } =
+			await sceneSettingsService.getSceneAssetRecords(sceneId)
 		expect(modelAssets.map(({ id }) => id)).not.toContain(finishId)
 		expect(
 			await sceneSettingsService.resolveSceneFinish(sceneId)

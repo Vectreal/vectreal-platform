@@ -24,6 +24,7 @@
  * the query throws or, worse, silently reads the wrong one.
  */
 
+import { formatFileSize } from '@shared/utils'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -85,6 +86,7 @@ vi.mock('./scene-publish-panel', () => ({
 }))
 
 import type { DashboardEntityRef } from '../../../lib/domain/dashboard/dashboard-confirmation'
+import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 import type {
 	SceneAssetSummary,
@@ -117,29 +119,45 @@ function asset(index: number): SceneAssetSummary {
 	}
 }
 
+/** A scene's details, its files as one draft group unless `fileGroups` says otherwise. */
 function details(
-	overrides: Partial<SceneDetailsSummary> = {}
+	overrides: Partial<SceneDetailsSummary> & {
+		assets?: SceneAssetSummary[]
+	} = {}
 ): SceneDetailsSummary {
-	const assets = overrides.assets ?? []
+	const { assets = [], ...rest } = overrides
+	const fileGroups =
+		rest.fileGroups ??
+		(assets.length > 0
+			? [
+					{
+						key: 'draft' as const,
+						files: assets,
+						bytes: assets.reduce((sum, a) => sum + (a.fileSize ?? 0), 0)
+					}
+				]
+			: [])
 
 	return {
-		fileSizeBytes: 4_194_304,
+		storedBytes: 4_194_304,
 		assetCount: assets.length,
-		textureBytes: 1_048_576,
 		textureCount: 3,
 		meshesCount: 12,
 		verticesCount: 48_000,
-		...overrides,
-		assets
+		...rest,
+		fileGroups
 	}
 }
 
 /** Only `details` ever varies; the rest is what the route always passes. */
-function renderAside(sceneDetails: SceneDetailsSummary = details()) {
+function renderAside(
+	sceneDetails: SceneDetailsSummary = details(),
+	downloadExtras: DownloadExtras = NO_DOWNLOAD_EXTRAS
+) {
 	return render(
 		<SceneAside
 			details={sceneDetails}
-			downloadExtras={NO_DOWNLOAD_EXTRAS}
+			downloadExtras={downloadExtras}
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={PUBLISH_STATE}
@@ -187,7 +205,7 @@ describe('what the aside puts on screen', () => {
 	it('keeps the two headline figures where there is no column', () => {
 		renderAside(details({ assets: [asset(1), asset(2), asset(3)] }))
 
-		expect(glance('Size')).toBe('4.0 MB')
+		expect(glance('Stored')).toBe('4.0 MB')
 		expect(glance('Assets')).toBe('3')
 	})
 
@@ -251,17 +269,16 @@ describe('scene metrics', () => {
 		renderAside(
 			details({
 				assets: [asset(1), asset(2), asset(3)],
-				fileSizeBytes: 4_194_304,
-				textureBytes: 1_048_576,
+				storedBytes: 4_194_304,
 				textureCount: 7,
 				meshesCount: 12,
 				verticesCount: 48_000
 			})
 		)
 
-		expect(metric('Size')).toBe('4.0 MB')
+		expect(metric('Stored')).toBe('4.0 MB')
 		expect(metric('Assets')).toBe('3')
-		expect(metric('Texture Size')).toBe('1.0 MB')
+		expect(metric('Textures')).toBe('7')
 		expect(metric('Meshes / Vertices')).toBe('12 / 48000')
 	})
 
@@ -277,34 +294,25 @@ describe('scene metrics', () => {
 		expect(screen.queryByText('Meshes')).toBeNull()
 	})
 
-	it('reports texture weight when it is known and the count when it is not', () => {
-		const { unmount } = renderAside()
-		expect(metric('Texture Size')).toBe('1.0 MB')
-		unmount()
+	// The draft's texture weight described the draft, not the live file.
+	it('names no texture weight, only the count', () => {
+		renderAside()
 
-		renderAside(details({ textureBytes: null }))
-		/*
-		  Not a dash. A scene saved before `currentTextureBytes` existed has only a
-		  count, and the count is true where the dash is not.
-		*/
-		expect(metric('Texture Size')).toBe('3 textures')
+		expect(screen.queryByText('Texture Size')).toBeNull()
+		expect(metric('Textures')).toBe('3')
 	})
 
 	it('falls back to a dash rather than printing null', () => {
 		renderAside(
 			details({
-				fileSizeBytes: null,
-				textureBytes: null,
 				textureCount: null,
 				meshesCount: null,
 				verticesCount: null
 			})
 		)
 
-		expect(metric('Size')).toBe('-')
-		expect(metric('Texture Size')).toBe('-')
+		expect(metric('Textures')).toBe('-')
 		expect(metric('Meshes / Vertices')).toBe('- / -')
-		expect(glance('Size')).toBe('-')
 	})
 })
 
@@ -370,11 +378,55 @@ describe('the asset list', () => {
 	})
 })
 
+/*
+  The list adds up: Live's files and the hosted map are the download size,
+  and every group together is the Stored figure.
+*/
+describe('the asset groups', () => {
+	const glb = {
+		...asset(10),
+		name: 'scene.glb',
+		type: 'model',
+		fileSize: 1_698_092
+	}
+	const bake = { ...asset(11), name: 'shadow-bake.png', fileSize: 31_494 }
+	const buffer = {
+		...asset(12),
+		name: 'buffer.bin',
+		type: 'model',
+		fileSize: 2_902_308,
+		note: 'uncompressed, compressed on publish'
+	}
+
+	it('heads each group with its size, and Live with the download', () => {
+		renderAside(
+			details({
+				fileGroups: [
+					{ key: 'live', files: [glb, bake], bytes: 1_729_586 },
+					{ key: 'draft', files: [buffer], bytes: 2_902_308 }
+				]
+			}),
+			{ environmentBytes: 55_552, sideAssetBytes: 31_494 }
+		)
+
+		const live = screen.getAllByRole('region', { name: 'Live' })[0]
+		expect(live.textContent).toContain(
+			`${formatFileSize(1_729_586 + 55_552)} download`
+		)
+		expect(live.textContent).toContain('+ environment map, hosted')
+		const draft = screen.getAllByRole('region', {
+			name: 'Draft working copy'
+		})[0]
+		expect(draft.textContent).toContain(formatFileSize(2_902_308))
+		expect(draft.textContent).toContain('uncompressed, compressed on publish')
+	})
+})
+
 describe('the scene details door', () => {
 	const withAssets = () =>
 		details({
 			assets: Array.from({ length: 7 }, (_, index) => asset(index)),
-			fileSizeBytes: 632_832
+			storedBytes: 632_832
 		})
 
 	it('says what is behind it', () => {
@@ -382,11 +434,11 @@ describe('the scene details door', () => {
 
 		expect(
 			screen.getByRole('button', { name: /scene details/i }).textContent
-		).toContain('7 assets · 618 KB')
+		).toContain('7 assets · 618 KB stored')
 	})
 
 	it('speaks of one asset in the singular', () => {
-		renderAside(details({ assets: [asset(0)], fileSizeBytes: 632_832 }))
+		renderAside(details({ assets: [asset(0)], storedBytes: 632_832 }))
 
 		expect(
 			screen.getByRole('button', { name: /scene details/i }).textContent
@@ -394,7 +446,7 @@ describe('the scene details door', () => {
 	})
 
 	it('says so when the scene has none', () => {
-		renderAside(details({ fileSizeBytes: 632_832 }))
+		renderAside(details({ storedBytes: 632_832 }))
 
 		expect(
 			screen.getByRole('button', { name: /scene details/i }).textContent

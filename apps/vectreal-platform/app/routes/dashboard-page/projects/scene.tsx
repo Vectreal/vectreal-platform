@@ -36,14 +36,19 @@ import {
 	buildPreviewSceneEndpoint
 } from '../../../lib/domain/scene/client/preview-scene-endpoint'
 import { useSceneModel } from '../../../lib/domain/scene/client/use-scene-model'
+import {
+	selectEmbedServableAssets,
+	sideAssetIds
+} from '../../../lib/domain/scene/embed-asset-policy'
 import { isPublishedShadowNotStored } from '../../../lib/domain/scene/ground-bake-note'
 import { sceneEnvironmentBytes } from '../../../lib/domain/scene/scene-environment-bytes'
 import {
 	DASHBOARD_SCENE_LOAD_ERROR_HEADING,
 	getDashboardSceneLoadErrorMessage
 } from '../../../lib/domain/scene/scene-load-error-messages'
+import { shouldShowLoadingThumbnail } from '../../../lib/domain/scene/scene-presentation'
 import { parseSceneRouteParams } from '../../../lib/domain/scene/scene-route-params'
-import { resolveSceneSizeBytes } from '../../../lib/domain/scene/scene-stored-size'
+import { groupSceneFiles } from '../../../lib/domain/scene/scene-stored-files'
 import {
 	getScene,
 	getSceneFolderAncestry
@@ -55,13 +60,27 @@ import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboar
 import { toViewerLoadingThumbnail } from '../../../lib/viewer/viewer-loading-thumbnail'
 import { Route } from './+types/scene'
 
-import type {
-	SceneAdditionalMetrics,
-	SceneEmbedManifestResponse
-} from '../../../types/api'
+import type { SceneEmbedManifestResponse } from '../../../types/api'
 import type { SceneDetailsSummary } from '../../../types/dashboard'
 import type { ModelSource } from '@vctrl/hooks/use-load-model'
 import type { ShouldRevalidateFunction } from 'react-router'
+
+/** A linked asset row as the scene page lists it. */
+function toStoredFile(asset: {
+	id: string
+	name: string
+	type: string
+	fileSize: number | null
+	mimeType: string | null
+}) {
+	return {
+		id: asset.id,
+		name: asset.name,
+		type: asset.type,
+		fileSize: asset.fileSize ?? null,
+		mimeType: asset.mimeType ?? null
+	}
+}
 
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const parsedParams = parseSceneRouteParams(params)
@@ -94,7 +113,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	const [
 		folderPath,
 		stats,
-		sceneAssets,
+		storedAssets,
 		membership,
 		publishedMeta,
 		settingsData
@@ -155,29 +174,61 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		manifest
 	})
 
-	const additionalMetrics = stats?.additionalMetrics as
-		SceneAdditionalMetrics | null | undefined
+	const sceneAssets = storedAssets.assets
+	/*
+	  What an embed fetches beside the GLB, read the way the manifest and the
+	  asset route read it, so the Live group lists exactly what visitors load.
+	*/
+	const servedIds =
+		publishedMeta && !(settingsData instanceof EmbedSettingsReadFailure)
+			? sideAssetIds(
+					selectEmbedServableAssets({
+						sceneId,
+						publishedAssetId: publishedMeta.publishedAssetId,
+						sceneAssets: settingsData?.assets ?? [],
+						bakedShadowAssetId: settingsData?.settings?.shadows?.baked?.assetId,
+						showsLoadingThumbnail: shouldShowLoadingThumbnail(
+							settingsData?.settings?.presentation
+						),
+						hotspots: settingsData?.settings?.hotspots
+					})
+				)
+			: new Set<string>()
+	const { groups: fileGroups, storedBytes } = groupSceneFiles({
+		published: publishedMeta
+			? {
+					id: publishedMeta.publishedAssetId,
+					name: publishedMeta.publishedAssetName ?? 'scene.glb',
+					type: 'model',
+					fileSize: publishedMeta.publishedAssetSizeBytes ?? null,
+					mimeType: publishedMeta.publishedAssetMimeType ?? null
+				}
+			: null,
+		modelAssets: sceneAssets.map(toStoredFile),
+		servedIds,
+		source: storedAssets.sourceAsset
+			? toStoredFile(storedAssets.sourceAsset)
+			: null,
+		finish: storedAssets.finishAsset
+			? toStoredFile(storedAssets.finishAsset)
+			: null,
+		compressesGeometryOnPublish:
+			stats?.optimizationSettings?.draco?.enabled === true
+	})
 
 	const sceneDetails: SceneDetailsSummary = {
-		fileSizeBytes: resolveSceneSizeBytes(stats, sceneAssets),
-		assetCount: sceneAssets.length,
-		textureBytes:
-			additionalMetrics?.currentTextureBytes ??
-			additionalMetrics?.initialTextureBytes ??
-			null,
+		storedBytes,
+		assetCount: fileGroups.reduce(
+			(count, group) => count + group.files.length,
+			0
+		),
 		textureCount:
 			stats?.optimized?.texturesCount ?? stats?.baseline?.texturesCount ?? null,
 		meshesCount:
 			stats?.optimized?.meshesCount ?? stats?.baseline?.meshesCount ?? null,
 		verticesCount:
 			stats?.optimized?.verticesCount ?? stats?.baseline?.verticesCount ?? null,
-		assets: sceneAssets.map((asset) => ({
-			id: asset.id,
-			name: asset.name,
-			type: asset.type,
-			fileSize: asset.fileSize ?? null,
-			mimeType: asset.mimeType ?? null
-		}))
+		fileGroups
 	}
 
 	return data({

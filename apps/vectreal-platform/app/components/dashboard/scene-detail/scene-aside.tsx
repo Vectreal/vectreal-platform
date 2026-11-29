@@ -127,20 +127,14 @@ export function SceneAside({
 			  the metrics grid uses for them at every other width.
 			*/}
 			<StatGrid className="xl:hidden">
-				<StatTile
-					label="Size"
-					value={
-						typeof details.fileSizeBytes === 'number'
-							? formatFileSize(details.fileSizeBytes)
-							: '-'
-					}
-				/>
+				<StatTile label="Stored" value={formatFileSize(details.storedBytes)} />
 				<StatTile label="Assets" value={details.assetCount} />
 			</StatGrid>
 
 			<SceneDetailsSheet
 				className="xl:hidden"
 				details={details}
+				environmentBytes={downloadExtras.environmentBytes}
 				textureUrls={textureUrls}
 			/>
 
@@ -152,7 +146,8 @@ export function SceneAside({
 			  its content height until something says otherwise.
 			*/}
 			<SceneAssetsSection
-				assets={details.assets}
+				groups={details.fileGroups}
+				environmentBytes={downloadExtras.environmentBytes}
 				textureUrls={textureUrls}
 				className="hidden min-h-0 flex-col overflow-y-auto xl:flex"
 			/>
