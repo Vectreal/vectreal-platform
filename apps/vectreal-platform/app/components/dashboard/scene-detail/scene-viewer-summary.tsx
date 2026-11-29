@@ -1,4 +1,5 @@
 import { Button } from '@shared/components/ui/button'
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router'
 
@@ -68,10 +69,11 @@ export const SceneViewerSummary: FC<SceneViewerSummaryProps> = ({
 			*/}
 			{presentation !== null && loadsOnClick && thumbnailUrl && (
 				<figure className="space-y-2">
-					<img
+					<ProgressiveImage
 						src={thumbnailUrl}
 						alt="The scene's thumbnail, shown as its poster"
-						className="shell-nested aspect-video w-full rounded-xl object-contain"
+						fit="contain"
+						className="shell-nested aspect-video w-full rounded-xl"
 					/>
 					<figcaption className="text-muted-foreground text-xs">
 						Visitors see this until they click.

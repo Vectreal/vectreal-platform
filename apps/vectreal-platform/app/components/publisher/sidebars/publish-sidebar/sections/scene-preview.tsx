@@ -1,4 +1,5 @@
 import { Button } from '@shared/components/ui/button'
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { motion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
 import { Camera, Image as ImageIcon, Loader2 } from 'lucide-react'
@@ -31,21 +32,20 @@ export const ScenePreview: FC = () => {
 			className="space-y-3"
 		>
 			<div className="shell-nested relative aspect-video w-full overflow-hidden rounded-xl">
-				{thumbnailUrl ? (
-					<img
-						src={thumbnailUrl}
-						alt="Scene opening view"
-						className="h-full w-full object-cover"
-						loading="lazy"
-					/>
-				) : (
-					<div className="flex h-full w-full flex-col items-center justify-center gap-2">
-						<ImageIcon className="text-muted-foreground/40 h-7 w-7" />
-						<p className="text-muted-foreground text-xs">
-							No opening view set yet
-						</p>
-					</div>
-				)}
+				<ProgressiveImage
+					src={thumbnailUrl}
+					alt="Scene opening view"
+					loading="lazy"
+					className="h-full w-full"
+					fallback={
+						<div className="flex h-full w-full flex-col items-center justify-center gap-2">
+							<ImageIcon className="text-muted-foreground/40 h-7 w-7" />
+							<p className="text-muted-foreground text-xs">
+								No opening view set yet
+							</p>
+						</div>
+					}
+				/>
 			</div>
 
 			<Button
