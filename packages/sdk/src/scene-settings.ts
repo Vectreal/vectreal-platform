@@ -170,10 +170,43 @@ export const sceneShadowsSchema = z.object({
 /** A scene has at most one light per role, so at most three lights. */
 export const SCENE_LIGHT_ROLES = ['key', 'fill', 'rim'] as const
 
+/** `glow` lights everything around it; `spot` lights in one direction. */
+export const SCENE_LOCAL_LIGHT_TYPES = ['glow', 'spot'] as const
+
+/**
+ * The most local lights a scene draws: each one costs every lit pixel on every
+ * frame. The same limit as `MAX_LOCAL_LIGHTS` in `@vctrl/core`; the platform's
+ * settings spec holds the two together.
+ */
+export const MAX_SCENE_LOCAL_LIGHTS = 4
+
+/**
+ * A light at a place in the scene, in the space hotspots and cameras use. It
+ * casts no shadow and is never baked.
+ */
+const sceneLocalLightSchema = z.object({
+	id: z.string().min(1),
+	name: z.string().optional(),
+	type: z.enum(SCENE_LOCAL_LIGHT_TYPES),
+	enabled: z.boolean().optional(),
+	position: vector3,
+	/** Where a spot aims; absent, straight down. A glow ignores it. */
+	target: vector3.optional(),
+	/** 1 lights a surface half its reach away about as much as the environment. */
+	intensity: nonNegative.optional(),
+	color: hexColor.optional(),
+	/** The distance at which its light has faded to nothing. */
+	reach: finite.positive().optional(),
+	/** A spot's cone, the full angle across it in degrees. */
+	beam: finite.min(1).max(160).optional(),
+	/** How gradually a spot's cone fades at its edge, 0 to 1. */
+	softness: finite.min(0).max(1).optional()
+})
+
 /**
  * How a scene is lit: an environment and up to three studio lights, from which
- * every shadow follows. Supersedes `environment` and `shadows`, which stay
- * accepted for scenes saved before it.
+ * every shadow follows, and up to four local lights that cast none. Supersedes
+ * `environment` and `shadows`, which stay accepted for scenes saved before it.
  */
 export const sceneLightingSchema = z.object({
 	environment: z
@@ -233,7 +266,16 @@ export const sceneLightingSchema = z.object({
 				.optional()
 		})
 		.optional(),
-	bake: z.object({ lights: z.boolean().optional() }).optional()
+	bake: z.object({ lights: z.boolean().optional() }).optional(),
+	localLights: z
+		.array(sceneLocalLightSchema)
+		.max(MAX_SCENE_LOCAL_LIGHTS)
+		.refine(
+			(lights) =>
+				new Set(lights.map((light) => light.id)).size === lights.length,
+			'Each local light id may appear once.'
+		)
+		.optional()
 })
 
 export const sceneNormalizationSchema = z.object({

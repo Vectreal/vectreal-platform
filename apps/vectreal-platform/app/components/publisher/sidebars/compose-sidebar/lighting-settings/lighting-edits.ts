@@ -39,7 +39,8 @@ export function matchingSetup(
 
 /**
  * `setup`'s look, keeping the author's resolution, quality, background,
- * occlusion and bake.
+ * occlusion, bake and local lights. A setup is the environment and the studio
+ * lights; the lights placed in the scene stay where the author put them.
  */
 export function withSetup(
 	lighting: LightingSettings,
@@ -54,7 +55,8 @@ export function withSetup(
 		},
 		background: lighting.background ?? setup.lighting.background,
 		occlusion: lighting.occlusion,
-		bake: lighting.bake
+		bake: lighting.bake,
+		localLights: lighting.localLights
 	}
 }
 

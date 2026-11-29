@@ -57,7 +57,8 @@ describe('withSetup', () => {
 			environment: { map: 'night-city', resolution: '4k' },
 			background: { type: 'gradient', top: '#000000', bottom: '#111111' },
 			occlusion: { mode: 'live', live: { atRest: true } },
-			bake: { lights: true }
+			bake: { lights: true },
+			localLights: [{ id: 'cabin', type: 'glow', position: [0, 0.6, 0.2] }]
 		}
 
 		const next = withSetup(current, product)
@@ -68,6 +69,7 @@ describe('withSetup', () => {
 		expect(next.background).toEqual(current.background)
 		expect(next.occlusion).toEqual(current.occlusion)
 		expect(next.bake).toEqual(current.bake)
+		expect(next.localLights).toEqual(current.localLights)
 		expect(matchingSetup(next)?.id).toBe(product.id)
 	})
 })

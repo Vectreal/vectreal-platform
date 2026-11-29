@@ -533,10 +533,72 @@ export interface LightingSettings {
 	 * studio lights.
 	 */
 	bake?: { lights?: boolean }
+	/**
+	 * Lights that stand at a place in the scene, at most
+	 * {@link MAX_LOCAL_LIGHTS}. None is valid, and a scene saved before them
+	 * has none. They cast no shadows and are never baked: the studio lights
+	 * own every shadow and the light map.
+	 */
+	localLights?: SceneLocalLight[]
 }
 
 /** Key, fill and rim: the classic studio setup, one light per role. */
 export const MAX_SCENE_LIGHTS = 3
+
+/**
+ * `glow` lights everything around it, as a bulb does. `spot` lights in one
+ * direction, in a cone.
+ */
+export type SceneLocalLightType = 'glow' | 'spot'
+
+/**
+ * A light at a place in the scene: inside a car, under a shelf, in a lamp.
+ *
+ * Its points are in the space hotspots and cameras use, the viewer's: the
+ * model after the viewer has scaled and centered it. A change to the model's
+ * normalization moves them with the hotspots.
+ */
+export interface SceneLocalLight {
+	/** Stable across saves; names the light in the publisher. */
+	id: string
+	name?: string
+	type: SceneLocalLightType
+	/** Off keeps the light where it is for when it is turned back on. */
+	enabled?: boolean
+	/** Where the light stands. */
+	position: [number, number, number]
+	/**
+	 * The point a `spot` aims at. Absent, it points straight down. A `glow`
+	 * ignores it.
+	 */
+	target?: [number, number, number]
+	/**
+	 * Strength relative to the environment's own diffuse light: at 1, a
+	 * surface facing the light half its reach away gets about as much light
+	 * from it as from the whole environment.
+	 */
+	intensity?: number
+	/** `#rrggbb` hex. */
+	color?: string
+	/**
+	 * The distance at which its light has faded to nothing, in the same space
+	 * as `position`.
+	 */
+	reach?: number
+	/** A `spot`'s cone, as the full angle across it, in degrees. */
+	beam?: number
+	/** How gradually a `spot`'s cone fades at its edge: 0 is sharp, 1 softest. */
+	softness?: number
+}
+
+/**
+ * The most local lights a scene draws. Each one adds to every lit pixel's
+ * cost on every frame, on phones too, so the cap is a performance budget.
+ */
+export const MAX_LOCAL_LIGHTS = 4
+
+/** The narrowest and widest a spot's {@link SceneLocalLight.beam} can be. */
+export const LOCAL_LIGHT_BEAM_RANGE = [1, 160] as const
 
 /**
  * Options for runtime model size normalization.

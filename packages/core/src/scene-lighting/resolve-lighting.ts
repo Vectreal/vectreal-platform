@@ -1,3 +1,4 @@
+import { LOCAL_LIGHT_BEAM_RANGE, MAX_LOCAL_LIGHTS } from '../types'
 import {
 	DEFAULT_ENVIRONMENT_PRESET,
 	resolveSceneBackdrop
@@ -10,6 +11,7 @@ import type {
 	SceneBackdrop,
 	SceneLight,
 	SceneLightingBackground,
+	SceneLocalLight,
 	SceneOcclusionSettings,
 	SceneSettings,
 	ShadowsProps
@@ -17,6 +19,10 @@ import type {
 
 /** A scene light with every field answered. */
 export type ResolvedSceneLight = Required<SceneLight>
+
+/** A local light with every field answered. */
+export type ResolvedLocalLight = Required<Omit<SceneLocalLight, 'name'>> &
+	Pick<SceneLocalLight, 'name'>
 
 /** A scene's lighting with every field answered, as the viewer draws it. */
 export interface ResolvedLighting {
@@ -39,6 +45,8 @@ export interface ResolvedLighting {
 		live: { intensity: number; atRest: boolean }
 	}
 	bake: { lights: boolean }
+	/** Readable entries only, at most {@link MAX_LOCAL_LIGHTS}. */
+	localLights: ResolvedLocalLight[]
 }
 
 const DEFAULT_ENVIRONMENT: ResolvedLighting['environment'] = {
@@ -57,6 +65,20 @@ const DEFAULT_LIGHT: Omit<ResolvedSceneLight, 'role'> = {
 	size: 20,
 	intensity: 1,
 	color: '#ffffff'
+}
+
+/*
+  A light saved without a reach gets 2 units, which is most of a model the
+  viewer has normalized to its default size. The publisher always writes one
+  measured against the model.
+*/
+const DEFAULT_LOCAL_LIGHT = {
+	enabled: true,
+	intensity: 1,
+	color: '#ffffff',
+	reach: 2,
+	beam: 45,
+	softness: 0.5
 }
 
 const DEFAULT_ENVIRONMENT_BACKGROUND = { intensity: 1, blur: 0.5 }
@@ -147,7 +169,8 @@ export function resolveLighting(
 			mode: lighting.occlusion?.mode ?? 'off',
 			live: filled(DEFAULT_OCCLUSION_LIVE, lighting.occlusion?.live)
 		},
-		bake: { lights: lighting.bake?.lights ?? false }
+		bake: { lights: lighting.bake?.lights ?? false },
+		localLights: resolveLocalLights(lighting.localLights)
 	}
 }
 
@@ -160,6 +183,73 @@ function resolveLight(light: SceneLight): ResolvedSceneLight {
 	return HEX_COLOR.test(resolved.color)
 		? resolved
 		: { ...resolved, color: DEFAULT_LIGHT.color }
+}
+
+const isFiniteNumber = (value: unknown): value is number =>
+	typeof value === 'number' && Number.isFinite(value)
+
+const isPoint = (value: unknown): value is [number, number, number] =>
+	Array.isArray(value) && value.length === 3 && value.every(isFiniteNumber)
+
+const clamp = (value: number, min: number, max: number) =>
+	Math.min(Math.max(value, min), max)
+
+/**
+ * The local lights a viewer can draw. The save schema refuses a malformed
+ * light, but the column holds whatever any earlier writer stored and the
+ * viewer runs inside customers' pages, so an entry it cannot place - no id,
+ * an unknown type, a position that is not three finite numbers, an id
+ * already taken - is dropped rather than drawn, and the rest still light the
+ * scene. A readable entry's other fields fall back to their defaults one by
+ * one. Past {@link MAX_LOCAL_LIGHTS}, the rest are dropped.
+ */
+function resolveLocalLights(lights: unknown): ResolvedLocalLight[] {
+	if (!Array.isArray(lights)) return []
+	const resolved: ResolvedLocalLight[] = []
+	const ids = new Set<string>()
+	for (const light of lights as Array<Partial<SceneLocalLight> | null>) {
+		if (resolved.length === MAX_LOCAL_LIGHTS) break
+		if (
+			!light ||
+			typeof light.id !== 'string' ||
+			!light.id ||
+			ids.has(light.id) ||
+			(light.type !== 'glow' && light.type !== 'spot') ||
+			!isPoint(light.position)
+		) {
+			continue
+		}
+		ids.add(light.id)
+		resolved.push(resolveLocalLight(light as SceneLocalLight))
+	}
+	return resolved
+}
+
+function resolveLocalLight(light: SceneLocalLight): ResolvedLocalLight {
+	const D = DEFAULT_LOCAL_LIGHT
+	const [x, y, z] = light.position
+	const number = (value: unknown, fallback: number) =>
+		isFiniteNumber(value) ? value : fallback
+	const reach = number(light.reach, D.reach)
+	return {
+		id: light.id,
+		...(typeof light.name === 'string' ? { name: light.name } : {}),
+		type: light.type,
+		enabled: typeof light.enabled === 'boolean' ? light.enabled : D.enabled,
+		position: [x, y, z],
+		target: isPoint(light.target)
+			? [light.target[0], light.target[1], light.target[2]]
+			: [x, y - 1, z],
+		intensity: Math.max(number(light.intensity, D.intensity), 0),
+		// Checked like a studio light's: a publisher swatch paints it into a style.
+		color:
+			typeof light.color === 'string' && HEX_COLOR.test(light.color)
+				? light.color
+				: D.color,
+		reach: reach > 0 ? reach : D.reach,
+		beam: clamp(number(light.beam, D.beam), ...LOCAL_LIGHT_BEAM_RANGE),
+		softness: clamp(number(light.softness, D.softness), 0, 1)
+	}
 }
 
 function resolveBackground(
@@ -223,7 +313,8 @@ function migrateLegacyLighting({
 				atRest: shadows.aoAtRest ?? D.aoAtRest
 			}
 		},
-		bake: { lights: false }
+		bake: { lights: false },
+		localLights: []
 	}
 }
 
