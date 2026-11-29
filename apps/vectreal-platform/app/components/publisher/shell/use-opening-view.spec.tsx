@@ -12,6 +12,7 @@ import { buildThumbnailFrameSignature } from '../../../lib/domain/scene/client/s
 import {
 	capturedThumbnailFrameAtom,
 	sceneMetaAtom,
+	viewArrivedAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
 import {
@@ -40,7 +41,9 @@ const snapshot = {
 const viewer = vi.hoisted(() => ({
 	shown: null as null | { fov: number },
 	screenshot: 'ok' as 'ok' | 'fails',
-	shotWith: [] as number[]
+	shotWith: [] as number[],
+	/** Runs while the screenshot is taken, as the author might act meanwhile. */
+	whileShooting: null as null | (() => void)
 }))
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -49,6 +52,7 @@ vi.mock('../publisher-viewer-capture-context', () => ({
 		requestSceneCameraSnapshot: async () => viewer.shown,
 		requestSceneScreenshot: async () => {
 			viewer.shotWith.push(viewer.shown?.fov ?? -1)
+			viewer.whileShooting?.()
 			return viewer.screenshot === 'ok' ? DATA_URL : null
 		},
 		restoreSceneCameraSnapshot: (
@@ -65,6 +69,7 @@ beforeEach(() => {
 	viewer.shown = snapshot
 	viewer.screenshot = 'ok'
 	viewer.shotWith = []
+	viewer.whileShooting = null
 })
 
 describe('setting the opening view', () => {
@@ -165,6 +170,14 @@ describe('setting the opening view', () => {
 
 			expect(store.get(cameraAtom).cameras?.[0]?.fov).toBe(30)
 			expect(store.get(viewMovedAtom)).toBe(true)
+		})
+
+		it('leaves a view that went to a camera meanwhile on it', async () => {
+			const { store, setOpeningView } = setup('side')
+			viewer.whileShooting = () => store.set(viewArrivedAtom)
+			await act(() => setOpeningView({ announce: false }))
+
+			expect(store.get(viewMovedAtom)).toBe(false)
 		})
 
 		it('leaves the view moved when the capture fails', async () => {

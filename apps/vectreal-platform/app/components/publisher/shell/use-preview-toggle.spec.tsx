@@ -33,7 +33,7 @@ const view: SceneCameraSnapshot = {
 	viewportAspect: 16 / 9
 }
 
-const setup = (snapshot: null | SceneCameraSnapshot) => {
+const setup = (snapshot: null | SceneCameraSnapshot, selected = 'detail') => {
 	const store = createStore()
 	store.set(cameraAtom, {
 		cameras: [
@@ -41,7 +41,7 @@ const setup = (snapshot: null | SceneCameraSnapshot) => {
 			{ cameraId: 'detail', name: 'Detail' }
 		]
 	})
-	store.set(selectedCameraIdAtom, 'detail')
+	store.set(selectedCameraIdAtom, selected)
 	const restore = vi.fn((_view: SceneCameraSnapshot, onApplied?: () => void) =>
 		onApplied?.()
 	)
@@ -63,10 +63,29 @@ const setup = (snapshot: null | SceneCameraSnapshot) => {
 		async () => snapshot
 	)
 	result.current.capture.registerSceneCameraSnapshotRestore(restore)
-	return { store, restore, toggle: () => result.current.toggle }
+	const execute = vi.fn()
+	result.current.capture.registerCommandExecutor({ execute })
+	return { store, restore, execute, toggle: () => result.current.toggle }
 }
 
 describe('usePreviewToggle', () => {
+	it('sends the view to the opening camera when it was already selected', async () => {
+		const { execute, toggle } = setup(view, 'opening')
+
+		await act(() => toggle().enterPreview())
+		expect(execute).toHaveBeenCalledWith({
+			type: 'activate_camera',
+			cameraId: 'opening'
+		})
+	})
+
+	it('lets selecting the opening camera fly there', async () => {
+		const { execute, toggle } = setup(view)
+
+		await act(() => toggle().enterPreview())
+		expect(execute).not.toHaveBeenCalled()
+	})
+
 	it('puts the view read on entering back on screen on exit', async () => {
 		const { store, restore, toggle } = setup(view)
 

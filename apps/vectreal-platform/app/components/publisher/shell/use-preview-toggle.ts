@@ -1,4 +1,4 @@
-import { useSetAtom } from 'jotai/react'
+import { useSetAtom, useStore } from 'jotai/react'
 import { useCallback } from 'react'
 
 import {
@@ -6,6 +6,7 @@ import {
 	exitPreviewModeAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
+import { selectedCameraIdAtom } from '../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 
 /**
@@ -17,12 +18,30 @@ export function usePreviewToggle() {
 	const enter = useSetAtom(enterPreviewModeAtom)
 	const exit = useSetAtom(exitPreviewModeAtom)
 	const setViewMoved = useSetAtom(viewMovedAtom)
-	const { requestSceneCameraSnapshot, restoreSceneCameraSnapshot } =
-		usePublisherViewerCapture()
+	const store = useStore()
+	const {
+		requestSceneCameraSnapshot,
+		restoreSceneCameraSnapshot,
+		commandExecutor
+	} = usePublisherViewerCapture()
 
+	/**
+	 * Preview opens on the opening camera. Selecting it flies there; when it
+	 * was already selected, the selection does not change, so the view is sent
+	 * there, out of wherever the author moved it and with the camera's lens.
+	 */
 	const enterPreview = useCallback(async () => {
-		enter(await requestSceneCameraSnapshot())
-	}, [enter, requestSceneCameraSnapshot])
+		const view = await requestSceneCameraSnapshot()
+		const selected = store.get(selectedCameraIdAtom)
+		enter(view)
+		const opening = store.get(selectedCameraIdAtom)
+		if (opening === selected) {
+			commandExecutor.current?.execute({
+				type: 'activate_camera',
+				cameraId: opening
+			})
+		}
+	}, [commandExecutor, enter, requestSceneCameraSnapshot, store])
 
 	const exitPreview = useCallback(() => {
 		const returned = exit()

@@ -8,6 +8,7 @@ import { resolveDefaultSceneCameraId } from '../../../lib/domain/scene/scene-cam
 import {
 	capturedThumbnailFrameAtom,
 	sceneMetaAtom,
+	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
 import {
@@ -51,8 +52,8 @@ export const OPENING_VIEW_CAPTURE_OPTIONS = {
  * with it is shot through it.
  *
  * Resolves to an undo that makes the view moved again, for a capture that then
- * fails or a camera the view is not on, or null when the view could not be
- * read. A view on its camera, or a camera with no lens of its own, is left as
+ * fails or a camera the view is not on, unless the view has since gone to a
+ * camera; or null when the view could not be read. A view on its camera, or a camera with no lens of its own, is left as
  * it is.
  */
 export function useCameraLensOnView() {
@@ -72,7 +73,12 @@ export function useCameraLensOnView() {
 			await new Promise<void>((resolve) =>
 				restoreSceneCameraSnapshot({ ...view, fov: lens }, resolve)
 			)
-			return () => store.set(viewMovedAtom, true)
+			const arrivals = store.get(viewArrivalsAtom)
+			return () => {
+				if (store.get(viewArrivalsAtom) === arrivals) {
+					store.set(viewMovedAtom, true)
+				}
+			}
 		},
 		[requestSceneCameraSnapshot, restoreSceneCameraSnapshot, store]
 	)
