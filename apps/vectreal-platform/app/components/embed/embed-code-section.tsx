@@ -17,7 +17,7 @@ import { AiHandoffMenu } from '../ai-handoff/ai-handoff-menu'
 import { DetailPanelSection } from '../layout-components'
 import { EmbedKeySelect } from './embed-key-select'
 import { EmbedSnippetCard } from './embed-snippet-card'
-import { HEADING_LINK_CLASS } from './heading-link'
+import { CONTENT_LINK_CLASS, HEADING_LINK_CLASS } from './heading-link'
 
 import type { AiHandoffKind } from '../../lib/ai-handoff/ai-handoff-targets'
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
@@ -155,7 +155,7 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 					variant="ghost"
 					size="sm"
 					asChild
-					className={HEADING_LINK_CLASS}
+					className={collapsible ? CONTENT_LINK_CLASS : HEADING_LINK_CLASS}
 				>
 					<Link to={EMBED_DOCS_PATH} target="_blank" rel="noreferrer">
 						{EMBED_COPY.docsLink}

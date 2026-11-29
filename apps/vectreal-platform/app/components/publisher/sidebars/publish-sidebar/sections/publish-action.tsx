@@ -29,7 +29,10 @@ import {
 	upgradeModalAtom
 } from '../../../../../lib/stores/upgrade-modal-store'
 import { PublishingSection } from '../../../../publishing/scene-publish-sections/publishing-section'
-import { useDownloadExtras } from '../../../optimization/use-publish-size-projection'
+import {
+	useDownloadExtras,
+	usePublishedFileState
+} from '../../../optimization/use-publish-size-projection'
 import {
 	reusableFinish,
 	settledPreview,
@@ -45,6 +48,10 @@ import type { SaveSceneFn } from '../../../../../types/publisher-scene'
 import type { PublishExportProgress } from '../../../../../workers/publish-export.worker.types'
 
 type PublishStatus = 'idle' | 'saving' | 'publishing' | 'success' | 'error'
+
+/** The footer's line while republishing would ship the same file. */
+export const UP_TO_DATE_NOTE =
+	'Up to date. Setting changes go live when you save.'
 
 interface PublishActionProps {
 	sceneId?: string
@@ -341,14 +348,31 @@ export const PublishAction: FC<PublishActionProps> = ({
 		dispatchProgress
 	])
 
-	// One line under the button: why the last try failed, or what pressing it
-	// does first. The button's spinner and the progress panel cover the rest.
+	/*
+	  Nothing publishing would change: the published file is what the saved
+	  scene, and anything unsaved here, would ship. Settings an embed reads
+	  live don't count; saving puts them on every embed. A publish from before
+	  the file was fingerprinted reads unknown, never current.
+
+	  Republish stays on regardless. The fingerprint records what a publish
+	  asked for, not what it shipped, so a bake that failed or textures left
+	  uncompressed still read current, and only republishing retries them.
+	*/
+	const publishedFileState = usePublishedFileState()
+	const isUpToDate =
+		publishState.status === 'published' && publishedFileState === 'current'
+
+	// One line under the button: why the last try failed, that it would ship
+	// the same file, or what pressing it does first. The button's spinner and
+	// the progress panel cover the rest.
 	const note =
 		publishStatus === 'error'
 			? publishError || 'Publishing failed. Retry to continue.'
-			: hasUnsavedChanges && !isWorking
-				? 'Saves your latest changes first.'
-				: undefined
+			: isUpToDate && !isWorking
+				? UP_TO_DATE_NOTE
+				: hasUnsavedChanges && !isWorking
+					? 'Saves your latest changes first.'
+					: undefined
 
 	// Revoking deletes the published GLB, so the size it gave the scene goes
 	// with it, here as on the server; what the scene stores describes it again.

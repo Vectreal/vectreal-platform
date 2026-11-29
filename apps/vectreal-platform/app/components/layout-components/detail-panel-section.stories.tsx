@@ -1,5 +1,8 @@
 import { Accordion } from '@shared/components/ui/accordion'
+import { Button } from '@shared/components/ui/button'
+import { ExternalLink } from 'lucide-react'
 
+import { CONTENT_LINK_CLASS } from '../embed/heading-link'
 import { DetailPanelSection } from './detail-panel-section'
 
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -32,13 +35,16 @@ export const Plain: Story = {
 	}
 }
 
-/** Four sections as a publish panel would hold them, Publishing open. */
+/**
+ * Four sections as a publish panel would hold them, Publishing and Access
+ * open. Access's link sits at the end of its content, off the toggle row.
+ */
 export const Collapsible: Story = {
 	args: { title: 'Publishing' },
 	render: () => (
 		<Accordion
 			type="multiple"
-			defaultValue={['publishing']}
+			defaultValue={['publishing', 'access']}
 			className="space-y-4"
 		>
 			<DetailPanelSection
@@ -60,6 +66,12 @@ export const Collapsible: Story = {
 			<DetailPanelSection
 				title="Access"
 				collapsible={{ value: 'access', hint: 'Key "Shop" · 2 domains' }}
+				action={
+					<Button variant="ghost" size="sm" className={CONTENT_LINK_CLASS}>
+						Project settings
+						<ExternalLink />
+					</Button>
+				}
 			>
 				<p className="text-muted-foreground text-sm">shop.example.com</p>
 			</DetailPanelSection>

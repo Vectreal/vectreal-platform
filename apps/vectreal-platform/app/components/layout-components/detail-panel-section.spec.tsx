@@ -186,10 +186,23 @@ describe('DetailPanelSection, collapsible', () => {
 		expect(screen.getByText('Embed code').className).toContain('text-h4')
 	})
 
-	it('keeps its action beside the heading, not inside it', () => {
+	/*
+	  Moritz, 29 Nov: a link beside the chevron was one slip away from leaving
+	  the editor. The whole row is the toggle, and the action sits at the end
+	  of the open content instead.
+	*/
+	it('puts its action at the end of the open content, never on the toggle row', () => {
 		renderItems()
+		expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Access' }))
 		const action = screen.getByRole('button', { name: 'Edit' })
-		const heading = screen.getByRole('heading', { name: 'Access' })
-		expect(heading.contains(action)).toBe(false)
+		const content = screen.getByText('Allowed domains').parentElement
+		expect(content?.lastElementChild?.contains(action)).toBe(true)
+		expect(
+			screen
+				.getByRole('heading', { name: 'Access' })
+				.parentElement?.contains(action)
+		).toBe(false)
 	})
 })
