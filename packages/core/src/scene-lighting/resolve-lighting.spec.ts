@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	aimLegacyLight,
+	bakedLightsSignature,
+	groundBakeSignatureOptions,
 	aimLight,
 	LEGACY_LIGHTING_DEFAULTS,
 	resolveLighting
 } from '.'
+import { MAX_LOCAL_LIGHTS } from '../types'
 
 describe('resolveLighting for a scene saved with lighting', () => {
 	it('fills every field a partial save leaves out', () => {
@@ -36,7 +39,8 @@ describe('resolveLighting for a scene saved with lighting', () => {
 			ground: { enabled: false },
 			background: { type: 'none' },
 			occlusion: { mode: 'off', live: { intensity: 1.4, atRest: false } },
-			bake: { lights: false }
+			bake: { lights: false },
+			localLights: []
 		})
 	})
 
@@ -131,7 +135,8 @@ describe('resolveLighting for a scene saved before lighting', () => {
 			ground: { enabled: false },
 			background: { type: 'none' },
 			occlusion: { mode: 'off', live: { intensity: 1.4, atRest: false } },
-			bake: { lights: false }
+			bake: { lights: false },
+			localLights: []
 		})
 	})
 
@@ -304,5 +309,130 @@ describe('aimLight', () => {
 		// The viewer draws a light at azimuth + rotation.
 		expect(aimLight(toward(100, 20), 60).azimuth).toBeCloseTo(40)
 		expect(aimLight(toward(-170, 20), 60).azimuth).toBeCloseTo(130)
+	})
+})
+
+describe('resolveLighting for local lights', () => {
+	const glow = (id: string, extra: object = {}) => ({
+		id,
+		type: 'glow' as const,
+		position: [0, 1, 0] as [number, number, number],
+		...extra
+	})
+
+	it('reads a scene saved before local lights, or before lighting, as none', () => {
+		expect(resolveLighting({ lighting: {} }).localLights).toEqual([])
+		expect(resolveLighting({}).localLights).toEqual([])
+		expect(resolveLighting({ shadows: { enabled: true } }).localLights).toEqual(
+			[]
+		)
+	})
+
+	it('fills every field a light leaves out', () => {
+		expect(
+			resolveLighting({ lighting: { localLights: [glow('a')] } }).localLights
+		).toEqual([
+			{
+				id: 'a',
+				type: 'glow',
+				enabled: true,
+				position: [0, 1, 0],
+				// Straight down from where it stands.
+				target: [0, 0, 0],
+				intensity: 1,
+				color: '#ffffff',
+				reach: 2,
+				beam: 45,
+				softness: 0.5
+			}
+		])
+	})
+
+	it('keeps what a light sets, its name included', () => {
+		const spot = {
+			id: 'shelf',
+			name: 'Shelf',
+			type: 'spot' as const,
+			enabled: false,
+			position: [0.4, 1.2, 0] as [number, number, number],
+			target: [0.4, 0, 0.1] as [number, number, number],
+			intensity: 2,
+			color: '#ffd9a8',
+			reach: 0.9,
+			beam: 30,
+			softness: 0.2
+		}
+		expect(
+			resolveLighting({ lighting: { localLights: [spot] } }).localLights
+		).toEqual([spot])
+	})
+
+	it('drops a light it cannot place and draws the rest', () => {
+		const stored = [
+			null,
+			{ type: 'glow', position: [0, 0, 0] },
+			{ id: 'b', type: 'area', position: [0, 0, 0] },
+			{ id: 'c', type: 'glow', position: [0, Number.NaN, 0] },
+			{ id: 'd', type: 'glow', position: [0, 0] },
+			glow('kept'),
+			glow('kept')
+		]
+		const ids = resolveLighting({
+			lighting: { localLights: stored as never }
+		}).localLights.map((light) => light.id)
+		expect(ids).toEqual(['kept'])
+	})
+
+	it('falls back field by field where a readable light holds a bad value', () => {
+		const [light] = resolveLighting({
+			lighting: {
+				localLights: [
+					glow('a', {
+						target: ['x', 0, 0],
+						color: 'tomato',
+						intensity: -1,
+						reach: 0,
+						beam: 400,
+						softness: -3,
+						enabled: 'yes'
+					})
+				] as never
+			}
+		}).localLights
+		expect(light).toMatchObject({
+			target: [0, 0, 0],
+			color: '#ffffff',
+			intensity: 0,
+			reach: 2,
+			beam: 160,
+			softness: 0,
+			enabled: true
+		})
+	})
+
+	it(`draws at most ${MAX_LOCAL_LIGHTS}, in the order saved`, () => {
+		const ids = resolveLighting({
+			lighting: {
+				localLights: ['a', 'b', 'c', 'd', 'e'].map((id) => glow(id))
+			}
+		}).localLights.map((light) => light.id)
+		expect(ids).toEqual(['a', 'b', 'c', 'd'])
+	})
+
+	it('leaves both bake signatures as they were: local lights are never baked', () => {
+		const lighting = {
+			lights: [{ role: 'key' as const, azimuth: 30 }],
+			ground: { enabled: true },
+			bake: { lights: true }
+		}
+		const without = resolveLighting({ lighting })
+		const withLocal = resolveLighting({
+			lighting: { ...lighting, localLights: [glow('a'), glow('b')] }
+		})
+		expect(withLocal.localLights).toHaveLength(2)
+		expect(bakedLightsSignature(withLocal)).toBe(bakedLightsSignature(without))
+		expect(groundBakeSignatureOptions(withLocal)).toEqual(
+			groundBakeSignatureOptions(without)
+		)
 	})
 })

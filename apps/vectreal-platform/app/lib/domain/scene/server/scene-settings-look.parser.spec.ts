@@ -1,12 +1,26 @@
-import { MAX_SCENE_LIGHTS } from '@vctrl/core'
-import { ENVIRONMENT_PRESETS, SCENE_LIGHT_ROLES } from '@vctrl/sdk'
+import {
+	LOCAL_LIGHT_BEAM_RANGE,
+	MAX_LOCAL_LIGHTS,
+	MAX_SCENE_LIGHTS
+} from '@vctrl/core'
+import {
+	ENVIRONMENT_PRESETS,
+	MAX_SCENE_LOCAL_LIGHTS,
+	SCENE_LIGHT_ROLES,
+	SCENE_LOCAL_LIGHT_TYPES,
+	sceneLightingSchema
+} from '@vctrl/sdk'
 import { expectTypeOf } from 'vitest'
 
 import { withSceneSettingsDefaults } from '../../../../constants/viewer-defaults'
 import { SceneSettingsParser } from './scene-settings.parser.server'
 
 import type { SceneSettingsRequest } from '../../../../types/api'
-import type { EnvironmentKey, SceneLightRole } from '@vctrl/core'
+import type {
+	EnvironmentKey,
+	SceneLightRole,
+	SceneLocalLightType
+} from '@vctrl/core'
 
 /**
  * Bounds, controls, lighting, environment, shadows and normalization on the
@@ -179,5 +193,91 @@ describe('look settings on the save path', () => {
 			(typeof SCENE_LIGHT_ROLES)[number]
 		>().toEqualTypeOf<SceneLightRole>()
 		expect(SCENE_LIGHT_ROLES).toHaveLength(MAX_SCENE_LIGHTS)
+	})
+
+	describe('local lights', () => {
+		const glow = (id: string) => ({
+			id,
+			type: 'glow',
+			position: [0, 0.6, 0.2]
+		})
+
+		it('keeps local lights as the publisher writes them', () => {
+			const lighting = {
+				localLights: [
+					{
+						id: 'cabin',
+						name: 'Cabin',
+						type: 'glow',
+						enabled: true,
+						position: [0, 0.6, 0.2],
+						intensity: 0.8,
+						color: '#ffd9a8',
+						reach: 0.9
+					},
+					{
+						id: 'shelf',
+						type: 'spot',
+						position: [0.4, 1.2, 0],
+						target: [0.4, 0, 0],
+						beam: 50,
+						softness: 0.3
+					}
+				]
+			}
+			expect(parsed(parse({ lighting })).lighting).toEqual(lighting)
+		})
+
+		it('refuses a fifth local light and a second light with one id', async () => {
+			expect(
+				await refusal(
+					parse({
+						lighting: {
+							localLights: ['a', 'b', 'c', 'd', 'e'].map(glow)
+						}
+					})
+				)
+			).toContain('lighting.localLights')
+			expect(
+				await refusal(
+					parse({ lighting: { localLights: [glow('a'), glow('a')] } })
+				)
+			).toContain('lighting.localLights')
+		})
+
+		it('refuses a local light the viewer could not place or draw', async () => {
+			for (const light of [
+				{ type: 'glow', position: [0, 0, 0] },
+				{ id: 'a', type: 'area', position: [0, 0, 0] },
+				{ id: 'a', type: 'glow', position: [0, 0] },
+				{ id: 'a', type: 'glow', position: [0, 0, 0], color: 'tomato' },
+				{ id: 'a', type: 'glow', position: [0, 0, 0], reach: 0 },
+				{ id: 'a', type: 'spot', position: [0, 0, 0], beam: 170 },
+				{ id: 'a', type: 'spot', position: [0, 0, 0], softness: 2 }
+			]) {
+				expect(
+					await refusal(parse({ lighting: { localLights: [light] } }))
+				).toContain('lighting.localLights')
+			}
+		})
+
+		it('names the same types, limit and beam range as core', () => {
+			// A type core draws and the schema lacks would refuse every save
+			// that adds one; a limit apart would save lights the viewer drops.
+			expectTypeOf<
+				(typeof SCENE_LOCAL_LIGHT_TYPES)[number]
+			>().toEqualTypeOf<SceneLocalLightType>()
+			expect(MAX_SCENE_LOCAL_LIGHTS).toBe(MAX_LOCAL_LIGHTS)
+			const [narrowest, widest] = LOCAL_LIGHT_BEAM_RANGE
+			const spot = (beam: number) =>
+				sceneLightingSchema.safeParse({
+					localLights: [{ id: 'a', type: 'spot', position: [0, 0, 0], beam }]
+				}).success
+			expect([spot(narrowest), spot(widest)]).toEqual([true, true])
+			expect([spot(narrowest - 0.01), spot(widest + 0.01)]).toEqual([
+				false,
+				false
+			])
+		})
 	})
 })
