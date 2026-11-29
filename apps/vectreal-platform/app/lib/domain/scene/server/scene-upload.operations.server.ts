@@ -6,7 +6,10 @@ import { isBillingStateReadOnly } from '../../../../constants/plan-config'
 import { getDbClient } from '../../../../db/client'
 import { projects } from '../../../../db/schema/project/projects'
 import { scenes } from '../../../../db/schema/project/scenes'
-import { uploadSceneAssets } from '../../asset/asset-storage.server'
+import {
+	recordThumbnailPlaceholder,
+	uploadSceneAssets
+} from '../../asset/asset-storage.server'
 import {
 	EntitlementRequiredError,
 	isRoutableDomainError
@@ -22,11 +25,13 @@ import {
 	userExists
 } from '../../user/user-repository.server'
 import { STUDIO_FINISH_FILENAME } from '../scene-asset-roles'
+import { thumbnailSizeFileName } from '../scene-thumbnail-sizes'
 import { resolveSceneAndProject } from './scene-operation-context.server'
 import { sceneSettingsService } from './scene-settings-service.server'
 
 import type { EntitlementKey } from '../../../../constants/plan-config'
 import type { SceneSettingsRequest } from '../../../../types/api'
+import type { ThumbnailUploadExtras } from '../scene-thumbnail-sizes'
 
 type UploadPreparedScene = {
 	sceneId: string
@@ -229,11 +234,54 @@ export async function prepareSceneUpload(
 	}
 }
 
+/**
+ * Stores a thumbnail's prepared sizes after the thumbnail itself, and gives
+ * up on them rather than on the thumbnail: they only make it load faster, so
+ * a storage limit or a failed write leaves the thumbnail as it always was.
+ * Same batch as the thumbnail, so a save that never commits reclaims them
+ * with the rest of its uploads; the save links the ones returned.
+ */
+async function storeThumbnailSizes(
+	request: SceneSettingsRequest,
+	userId: string,
+	sceneId: string,
+	projectId: string,
+	sizes: ThumbnailUploadExtras['sizes']
+): Promise<string[]> {
+	try {
+		const stored = await uploadSceneAssets(
+			sceneId,
+			userId,
+			projectId,
+			await Promise.all(
+				sizes.map(async (size) => ({
+					// Named here, not by the client: the name is what keeps a size
+					// out of the model (`isUrlServedSceneAsset`).
+					fileName: thumbnailSizeFileName(size.width),
+					data: new Uint8Array(await size.file.arrayBuffer()),
+					mimeType: size.file.type,
+					type: 'image' as const
+				}))
+			),
+			request.requestId
+		)
+		return stored.map((size) => size.assetId)
+	} catch (error) {
+		console.warn('[scene-upload] thumbnail sizes not stored', {
+			sceneId,
+			error: error instanceof Error ? error.message : String(error)
+		})
+		return []
+	}
+}
+
 export async function uploadSceneAsset(
 	request: SceneSettingsRequest,
 	userId: string,
 	file: File,
-	kind: 'buffer' | 'image'
+	kind: 'buffer' | 'image',
+	/** A thumbnail's prepared sizes and placeholder, sent with it. */
+	thumbnailExtras?: ThumbnailUploadExtras
 ): Promise<Response> {
 	try {
 		const { sceneId, projectId } = await prepareSceneUpload(request, userId)
@@ -260,12 +308,38 @@ export async function uploadSceneAsset(
 			request.requestId
 		)
 
+		// On the row whether this upload created it or reused it: a reused row
+		// keeps its metadata, and would otherwise keep no placeholder. Like the
+		// sizes, it only makes the thumbnail load nicer, so it never fails it.
+		if (thumbnailExtras?.placeholder) {
+			await recordThumbnailPlaceholder(
+				uploadResult.assetId,
+				thumbnailExtras.placeholder
+			).catch((error: unknown) =>
+				console.warn('[scene-upload] thumbnail placeholder not stored', {
+					sceneId,
+					error: error instanceof Error ? error.message : String(error)
+				})
+			)
+		}
+
 		return ApiResponse.success({
 			sceneId,
 			projectId,
 			assetId: uploadResult.assetId,
 			fileName: uploadResult.fileName,
-			mimeType: uploadResult.mimeType
+			mimeType: uploadResult.mimeType,
+			...(thumbnailExtras?.sizes.length
+				? {
+						sizeAssetIds: await storeThumbnailSizes(
+							request,
+							userId,
+							sceneId,
+							projectId,
+							thumbnailExtras.sizes
+						)
+					}
+				: {})
 		})
 	} catch (error) {
 		/*

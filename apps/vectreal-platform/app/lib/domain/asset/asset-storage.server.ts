@@ -587,6 +587,25 @@ export async function findSceneThumbnailAsset(
 }
 
 /**
+ * Records a scene thumbnail's blurred placeholder on its asset row
+ * (`scene-thumbnail-sizes.ts`). Written after the upload rather than with it,
+ * because content-hash reuse hands back an existing row without touching its
+ * metadata. Only this key changes, so the row's `requestId`, and with it
+ * every reclaim scope, stays as it was.
+ */
+export async function recordThumbnailPlaceholder(
+	assetId: string,
+	placeholder: string
+): Promise<void> {
+	await db
+		.update(assets)
+		.set({
+			metadata: sql`(coalesce(${assets.metadata}::jsonb, '{}'::jsonb) || jsonb_build_object('thumbnailPlaceholder', ${placeholder}::text))::json`
+		})
+		.where(eq(assets.id, assetId))
+}
+
+/**
  * Narrows a set of asset ids to the ones nothing points at any more.
  *
  * There are three ways an asset is still in use, and every caller that deletes
