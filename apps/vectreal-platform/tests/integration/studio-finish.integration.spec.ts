@@ -248,6 +248,28 @@ describe('the studio finish and the server', () => {
 		expect(await linkedFinishIds(sceneId)).toEqual([finishId])
 	})
 
+	// A model change relinks the scene's assets and collects what it dropped:
+	// the path that would delete a stored finish if it stopped carrying it.
+	it('keeps a stored finish linked, and its file, through a save with a new model', async () => {
+		const { deleteAssets } =
+			await import('../../app/lib/domain/asset/asset-storage.server')
+		const { sceneId, model, finishId } = await draftWithStoredFinish()
+		vi.mocked(deleteAssets).mockClear()
+
+		await save(sceneId, [model[0], await makeAsset('textures/edited.png')], {
+			lighting: baked
+		})
+
+		expect(await linkedFinishIds(sceneId)).toEqual([finishId])
+		const deleted = vi.mocked(deleteAssets).mock.calls.flatMap(([ids]) => ids)
+		expect(deleted).not.toContain(finishId)
+		const [row] = await db
+			.select({ id: schema.assets.id })
+			.from(schema.assets)
+			.where(eq(schema.assets.id, finishId))
+		expect(row?.id).toBe(finishId)
+	})
+
 	it('resolves a stored finish while the scene is as it was saved, apart from the model', async () => {
 		const { sceneId, finishId } = await draftWithStoredFinish()
 
