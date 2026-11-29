@@ -344,8 +344,25 @@ function DrillDownView({
 			tabIndex={-1}
 			className={cn('space-y-4 outline-none', className)}
 		>
+			{/*
+			  Sticky, so the way back stays in reach however long the view runs.
+			  A direct child of the view, because sticky holds only inside its
+			  parent. It spans the host's gutter (`--drill-down-gutter`, the
+			  column's horizontal padding, 1rem unless the host sets it) on the
+			  panel's own surface, so rows scrolling under it don't show beside or
+			  through it (`--drill-down-surface`, the panel's, which the phone sheet
+			  sets to its own). Hosts give their scroller `scroll-pt-8`, so a
+			  control focused from below never lands under it. `mb-1` keeps the
+			  title close: the view's `space-y-*` sets the bottom margin through a
+			  zero-specificity selector.
+			*/}
 			{depth > 0 && (
-				<div className="space-y-1">
+				<div
+					className={cn(
+						'sticky top-0 z-10 -mx-[var(--drill-down-gutter,1rem)] bg-[var(--drill-down-surface,var(--shell-surface))] px-[var(--drill-down-gutter,1rem)] py-1 backdrop-blur-md',
+						title && 'mb-1'
+					)}
+				>
 					<button
 						type="button"
 						onClick={pop}
@@ -355,16 +372,16 @@ function DrillDownView({
 						<ChevronLeft className="size-3.5 shrink-0" />
 						<span className="truncate">{parentTitle}</span>
 					</button>
-					{title && (
-						<h3
-							data-drill-down-heading
-							tabIndex={-1}
-							className="text-foreground truncate text-base font-medium outline-none"
-						>
-							{title}
-						</h3>
-					)}
 				</div>
+			)}
+			{depth > 0 && title && (
+				<h3
+					data-drill-down-heading
+					tabIndex={-1}
+					className="text-foreground truncate text-base font-medium outline-none"
+				>
+					{title}
+				</h3>
 			)}
 			{caption && <PanelCaption>{caption}</PanelCaption>}
 			{children}

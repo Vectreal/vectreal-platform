@@ -86,8 +86,10 @@ function PanelOverScene({ plan }: { plan?: StudioFinishPlan }) {
 							<div className="border-shell-border-soft shrink-0 border-b p-4">
 								<h2 className="text-foreground text-h3">Lighting</h2>
 							</div>
-							<div className="no-scrollbar min-h-0 flex-1 overflow-auto p-4">
-								<LightingSettings />
+							<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-auto overflow-x-clip">
+								<div className="p-4">
+									<LightingSettings />
+								</div>
 							</div>
 						</div>
 					</div>
