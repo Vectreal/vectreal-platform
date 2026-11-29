@@ -73,4 +73,13 @@ describe('the loading thumbnail toggle', () => {
 		)
 		expect(document.body.textContent).toContain('Applies right away.')
 	})
+
+	it('leaves the timing out where its section already says it', () => {
+		render(<LoadingThumbnailToggle checked={false} onCheckedChange={vi.fn()} />)
+
+		expect(document.body.textContent).toContain(
+			"Embeds show this scene's saved thumbnail behind the loader until the 3D scene is ready."
+		)
+		expect(document.body.textContent).not.toMatch(/Applies|undefined/)
+	})
 })

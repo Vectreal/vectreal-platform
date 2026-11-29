@@ -17,6 +17,7 @@ import {
 } from '../../optimization/use-publish-size-projection'
 import { sidebarContentVariants } from '../animation'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
+import { GpuTexturesToggle } from './gpu-textures-toggle'
 import { KeepOriginalToggle } from './keep-original-toggle'
 import { usePublishSidebarContext } from './publish-sidebar-context'
 import { DeliverySummary } from './sections/delivery-summary'
@@ -112,6 +113,9 @@ const PublishSidebarContent: FC = () => {
 
 							{/* Beside the optimization, which is what makes an original worth keeping. */}
 							{isAuthenticated && <KeepOriginalToggle />}
+
+							{/* What ships: it changes the size Delivery reports above. */}
+							{canAccessPublishFeatures && <GpuTexturesToggle />}
 
 							<DrillDownTrigger
 								to="download"

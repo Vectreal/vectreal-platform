@@ -3,7 +3,7 @@
  * Everything that shapes how a visitor moves lives in the Interaction tool:
  * moving, starting, and getting between cameras.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { describe, expect, it } from 'vitest'
 
@@ -45,20 +45,11 @@ const twoViews = () => {
 }
 
 describe('the Interaction tool, starting', () => {
-	it('loads a new scene right away, until the author makes it load on click', () => {
-		const store = renderPanel()
-		const load = screen.getByRole('radiogroup', { name: 'Load' })
-		expect(
-			within(load).getByRole('radio', { name: 'Right away' })
-		).toBeChecked()
+	it('leaves when the scene loads to the Publish view', () => {
+		// Load decides what a page downloads, so it moved out of this tool.
+		renderPanel()
 
-		fireEvent.click(within(load).getByRole('radio', { name: 'On click' }))
-		expect(store.get(presentationAtom).interactionStart).toBe('tap')
-		expect(
-			screen.getByText(
-				'Visitors see the thumbnail and View in 3D until they click.'
-			)
-		).toBeTruthy()
+		expect(screen.queryByRole('radiogroup', { name: 'Load' })).toBeNull()
 	})
 
 	it('shows visitors how to interact on a new scene, until the author turns it off', () => {

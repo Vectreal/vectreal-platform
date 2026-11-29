@@ -3,8 +3,11 @@ import { Toggle } from '@shared/components/ui/toggle'
 interface LoadingThumbnailToggleProps {
 	checked: boolean
 	onCheckedChange: (checked: boolean) => void
-	/** When the change reaches visitors: with the next save, or at once. */
-	appliesOn: 'save' | 'change'
+	/**
+	 * When the change reaches visitors: with the next save, or at once. Left
+	 * out where the surrounding section already says it.
+	 */
+	appliesOn?: 'save' | 'change'
 	/**
 	 * Why the switch cannot be changed here, shown in place of when it applies.
 	 * Present means disabled: a disabled switch with no reason tells nobody
@@ -41,7 +44,12 @@ export function LoadingThumbnailToggle({
 			onCheckedChange={onCheckedChange}
 			disabled={Boolean(unavailableReason)}
 			label="Show thumbnail while loading"
-			description={`Embeds show this scene's saved thumbnail behind the loader until the 3D scene is ready. ${unavailableReason ?? APPLIES[appliesOn]}`}
+			description={[
+				"Embeds show this scene's saved thumbnail behind the loader until the 3D scene is ready.",
+				unavailableReason ?? (appliesOn && APPLIES[appliesOn])
+			]
+				.filter(Boolean)
+				.join(' ')}
 		/>
 	)
 }

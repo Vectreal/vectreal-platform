@@ -44,6 +44,9 @@ vi.mock('./sections/embed-options', () => ({ EmbedOptions: probe('embed') }))
 vi.mock('./sections/optimization-options', () => ({
 	OptimizationOptions: probe('optimization')
 }))
+vi.mock('./gpu-textures-toggle', () => ({
+	GpuTexturesToggle: probe('gpu-textures')
+}))
 vi.mock('./keep-original-toggle', () => ({
 	KeepOriginalToggle: probe('keep-original')
 }))
@@ -114,12 +117,19 @@ describe('the footer', () => {
 		expect(screen.queryByRole('button', { name: 'Save Scene' })).toBeNull()
 	})
 
+	it('offers GPU-compressed textures on the root once the scene is saved', () => {
+		renderSignedIn('scene-1')
+
+		expect(screen.getByTestId('gpu-textures')).not.toBeNull()
+	})
+
 	it('asks for a first save before anything can be published', () => {
 		renderSignedIn()
 
 		const save = screen.getByRole('button', { name: 'Save Scene' })
 		expect(scrollingColumn()?.contains(save)).toBe(false)
 		expect(screen.queryByTestId('publish-action')).toBeNull()
+		expect(screen.queryByTestId('gpu-textures')).toBeNull()
 	})
 
 	it('keeps sign-in out of the scrolling column too', () => {
