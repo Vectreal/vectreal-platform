@@ -28,6 +28,13 @@ export const defaultBoundsOptions: BoundsProps = {
 	maxDuration: 0
 }
 
+/**
+ * The lens of your view, the editor's own camera: the default camera's lens,
+ * so a scene left on its opening camera looks the same from either. It is not
+ * stored and not a setting; a camera's lens shows only while the view is on it.
+ */
+export const EDITOR_VIEW_FOV = 60
+
 export const defaultCameraOptions: CameraProps = {
 	activeCameraId: 'default',
 	cameras: [
@@ -37,7 +44,7 @@ export const defaultCameraOptions: CameraProps = {
 			// Tagged so a hotspot that links it does not read as owning it; see
 			// `withCameraKinds`.
 			kind: 'scene',
-			fov: 60,
+			fov: EDITOR_VIEW_FOV,
 			initial: true
 		}
 	],

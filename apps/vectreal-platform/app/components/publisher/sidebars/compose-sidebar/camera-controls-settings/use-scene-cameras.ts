@@ -3,6 +3,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 
+import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import {
 	cameraElevation,
 	cameraLimits,
@@ -19,10 +20,7 @@ import {
 	interactionSwitchesTo,
 	removeCamera
 } from '../../../../../lib/domain/scene/scene-hotspot-camera-links'
-import {
-	viewLensAtom,
-	viewMovedAtom
-} from '../../../../../lib/stores/publisher-config-store'
+import { viewMovedAtom } from '../../../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
 	controlsAtom,
@@ -63,10 +61,12 @@ export function useSceneCameras() {
 	const hotspotCameraMode = useAtomValue(hotspotCameraModeAtom)
 	const [hotspots, setHotspots] = useAtom(hotspotsAtom)
 	const [interactions, setInteractions] = useAtom(interactionsAtom)
-	const { requestSceneCameraSnapshot, commandExecutor } =
-		usePublisherViewerCapture()
+	const {
+		requestSceneCameraSnapshot,
+		restoreSceneCameraSnapshot,
+		commandExecutor
+	} = usePublisherViewerCapture()
 	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
-	const [viewLens, setViewLens] = useAtom(viewLensAtom)
 	const { setOpeningView } = useOpeningViewCapture()
 
 	const normalizedCamera = useMemo(() => normalizeCameraState(camera), [camera])
@@ -187,16 +187,14 @@ export function useSceneCameras() {
 	}, [hotspots, limits, setCamera])
 
 	/**
-	 * On the camera, a new lens is the camera's, and the view takes it where it
-	 * is. Once the author has moved off it, the lens is tried out on the view
-	 * alone until the view is saved into a camera.
+	 * Field of view is always the selected camera's lens. On the camera the
+	 * view takes it where it is; off it, your view keeps its own lens
+	 * (`EDITOR_VIEW_FOV`) and the camera shows the new one when the view
+	 * goes back to it.
 	 */
 	const setFov = useCallback(
-		(fov: number) => {
-			if (isViewMoved) setViewLens(fov)
-			else updateSelected((entry) => ({ ...entry, fov }))
-		},
-		[isViewMoved, setViewLens, updateSelected]
+		(fov: number) => updateSelected((entry) => ({ ...entry, fov })),
+		[updateSelected]
 	)
 
 	/** Drops a moved view and flies back to the camera as saved. */
@@ -217,8 +215,15 @@ export function useSceneCameras() {
 	 */
 	const select = selectCamera
 
+	/**
+	 * A new camera starts at the current view. Off a camera that view has your
+	 * view's lens, `EDITOR_VIEW_FOV`, read as the target rather than off the
+	 * screen, where it may still be easing in.
+	 */
 	const add = useCallback(async () => {
-		const snapshot = await requestSceneCameraSnapshot()
+		const captured = await requestSceneCameraSnapshot()
+		const snapshot =
+			captured && isViewMoved ? { ...captured, fov: EDITOR_VIEW_FOV } : captured
 		let newCameraId = ''
 		setCamera((prev) => {
 			const normalized = normalizeCameraState(prev)
@@ -264,7 +269,13 @@ export function useSceneCameras() {
 			})
 		})
 		if (newCameraId) selectCamera(newCameraId)
-	}, [requestSceneCameraSnapshot, selectCamera, selectedCameraId, setCamera])
+	}, [
+		isViewMoved,
+		requestSceneCameraSnapshot,
+		selectCamera,
+		selectedCameraId,
+		setCamera
+	])
 
 	const removeSelected = useCallback(() => {
 		const next = removeCamera(
@@ -378,9 +389,24 @@ export function useSceneCameras() {
 	 * that frame. Capturing both together is what stops the load from jumping.
 	 * Other cameras are navigational and leave the opening view alone.
 	 *
+	 * The camera keeps its own lens: your view's is not one the author set.
+	 * The view takes the camera's lens first, where it stands, so the pose and
+	 * the opening thumbnail are read with it and the view is then on the
+	 * camera as it was saved.
+	 *
 	 * Resolves to whether a view was captured.
 	 */
 	const captureCurrentView = useCallback(async (): Promise<boolean> => {
+		const lens = selectedCamera?.fov
+		if (isViewMoved && typeof lens === 'number') {
+			const view = await requestSceneCameraSnapshot()
+			if (!view) return false
+			// Before the restore, so your view's lens lets go of the camera.
+			setViewMoved(false)
+			await new Promise<void>((resolve) =>
+				restoreSceneCameraSnapshot({ ...view, fov: lens }, resolve)
+			)
+		}
 		let captured: boolean
 		if (isEditingDefaultCamera) {
 			captured = await setOpeningView()
@@ -391,17 +417,16 @@ export function useSceneCameras() {
 			}
 			captured = !!snapshot
 		}
-		// The camera now holds the view, lens included: it is on the camera.
-		if (captured) {
-			setViewMoved(false)
-			setViewLens(null)
-		}
+		// The camera now holds the view: it is on the camera.
+		if (captured) setViewMoved(false)
 		return captured
 	}, [
 		isEditingDefaultCamera,
+		isViewMoved,
 		requestSceneCameraSnapshot,
+		restoreSceneCameraSnapshot,
+		selectedCamera?.fov,
 		setOpeningView,
-		setViewLens,
 		setViewMoved,
 		updateSelected
 	])
@@ -428,8 +453,6 @@ export function useSceneCameras() {
 		applyLimitsToAll,
 		/** Whether the view has moved off the selected camera. */
 		isViewMoved,
-		/** The lens on screen: a moved view's own, else the camera's. */
-		viewFov: (isViewMoved ? viewLens : null) ?? selectedCamera?.fov,
 		backToCamera
 	}
 }

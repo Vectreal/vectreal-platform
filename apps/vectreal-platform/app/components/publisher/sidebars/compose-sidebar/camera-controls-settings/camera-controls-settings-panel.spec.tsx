@@ -9,12 +9,12 @@ import { createStore, Provider } from 'jotai'
 import { useEffect } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import {
 	cameraLimitsFocusAtom,
 	cameraToolOpenRequestAtom,
 	enterPreviewModeAtom,
 	openCameraInCameraToolAtom,
-	viewLensAtom,
 	viewMovedAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
@@ -233,8 +233,8 @@ describe('CameraControlsSettingsPanel deleting a camera', () => {
 })
 
 /**
- * The view moved off the selected camera: the panel offers to save it, and a
- * lens tried out on it stays off the camera until then.
+ * The view moved off the selected camera: the panel offers to save it, and
+ * Field of view still edits the camera, since your view's lens is not one.
  */
 describe('CameraControlsSettingsPanel with a moved view', () => {
 	const snapshot: SceneCameraSnapshot = {
@@ -246,11 +246,19 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		viewportAspect: 16 / 9
 	}
 
-	/** Stands in for the viewer: its capture and its command executor. */
+	/**
+	 * Stands in for the viewer: its capture, which reads the view last put on
+	 * screen, its restore and its command executor.
+	 */
 	function FakeViewer({ execute }: { execute: (command: unknown) => void }) {
 		const capture = usePublisherViewerCapture()
 		useEffect(() => {
-			capture.registerSceneCameraSnapshotCapture(async () => snapshot)
+			let shown = snapshot
+			capture.registerSceneCameraSnapshotCapture(async () => shown)
+			capture.registerSceneCameraSnapshotRestore((view, onApplied) => {
+				shown = view
+				onApplied?.()
+			})
 			capture.registerCommandExecutor({ execute })
 		}, [capture, execute])
 		return null
@@ -295,16 +303,15 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		expect(screen.queryByRole('button', { name: /to this view/ })).toBeNull()
 	})
 
-	it('tries a lens out on the view, not the camera', async () => {
+	it("edits the camera's lens, not the view's", async () => {
 		const { store } = await renderMoved(true)
 		const slider = screen.getByRole('slider', { name: 'Field of view' })
 		fireEvent.keyDown(slider, { key: 'ArrowRight' })
 
-		expect(store.get(viewLensAtom)).toBe(51)
-		expect(sideFov(store)).toBe(50)
+		expect(sideFov(store)).toBe(51)
 	})
 
-	it('writes the view into the camera on Update', async () => {
+	it('writes the view into the camera on Update, keeping its lens', async () => {
 		const { store } = await renderMoved(true)
 		fireEvent.click(
 			screen.getByRole('button', { name: 'Update “Side” to this view' })
@@ -315,7 +322,7 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 			.get(cameraAtom)
 			.cameras?.find((c) => c.cameraId === 'side')
 		expect(side?.position).toEqual(snapshot.position)
-		expect(side?.fov).toBe(35)
+		expect(side?.fov).toBe(50)
 	})
 
 	it('saves the view as a new camera', async () => {
@@ -325,7 +332,8 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		await waitFor(() => expect(store.get(cameraAtom).cameras).toHaveLength(3))
 		expect(store.get(cameraAtom).cameras?.[2]).toMatchObject({
 			position: snapshot.position,
-			fov: 35,
+			// Your view's own lens, not the one on screen while it eases in.
+			fov: EDITOR_VIEW_FOV,
 			// Side's limits, the angles widened to take in the new view (35.3°).
 			constraints: { pan: false, tilt: { lowest: 0, highest: 36 } }
 		})

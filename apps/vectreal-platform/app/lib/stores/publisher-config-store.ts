@@ -197,15 +197,10 @@ const previewModeStateAtom = atom<{
 /**
  * Whether the author has moved the editor view away from the camera it last
  * went to (orbit, zoom, pan, double-click, the view cube). Arriving at a
- * camera ends it; until then the Camera tool offers to save the view.
+ * camera ends it; until then the Camera tool offers to save the view, and the
+ * view has its own lens (`EDITOR_VIEW_FOV`, eased in by `EditorViewTracker`).
  */
 const viewMovedAtom = atom(false)
-
-/**
- * The lens of a moved view, while the author tries one out before saving it
- * into a camera. Null means the view has the camera's own lens.
- */
-const viewLensAtom = atom<null | number>(null)
 
 /** How many times the viewer has arrived at a camera (`viewArrivedAtom`). */
 const viewArrivalsAtom = atom(0)
@@ -216,7 +211,6 @@ const viewArrivalsAtom = atom(0)
  */
 const viewArrivedAtom = atom(null, (_get, set) => {
 	set(viewMovedAtom, false)
-	set(viewLensAtom, null)
 	set(viewArrivalsAtom, (count) => count + 1)
 })
 
@@ -541,7 +535,6 @@ export {
 	exitPreviewModeAtom,
 	viewArrivalsAtom,
 	viewArrivedAtom,
-	viewLensAtom,
 	viewMovedAtom,
 	viewportControlsAtom,
 	cameraToolOpenRequestAtom,

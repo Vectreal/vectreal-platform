@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
 	isPreviewModeAtom,
-	viewLensAtom,
 	viewMovedAtom,
 	viewportControlsAtom
 } from '../../../lib/stores/publisher-config-store'
@@ -83,7 +82,7 @@ describe('usePreviewToggle', () => {
 		expect(store.get(viewportControlsAtom).maxPolarAngle).toBe(Math.PI)
 	})
 
-	it('keeps a moved view moved across preview, with its own lens', async () => {
+	it('keeps a moved view moved across preview', async () => {
 		const { store, toggle } = setup(view)
 		store.set(viewMovedAtom, true)
 
@@ -93,7 +92,6 @@ describe('usePreviewToggle', () => {
 		act(() => toggle().exitPreview())
 
 		expect(store.get(viewMovedAtom)).toBe(true)
-		expect(store.get(viewLensAtom)).toBe(view.fov)
 	})
 
 	it('restores nothing when no view could be read', async () => {

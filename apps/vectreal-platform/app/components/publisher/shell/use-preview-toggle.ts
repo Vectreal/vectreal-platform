@@ -4,7 +4,6 @@ import { useCallback } from 'react'
 import {
 	enterPreviewModeAtom,
 	exitPreviewModeAtom,
-	viewLensAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
@@ -18,7 +17,6 @@ export function usePreviewToggle() {
 	const enter = useSetAtom(enterPreviewModeAtom)
 	const exit = useSetAtom(exitPreviewModeAtom)
 	const setViewMoved = useSetAtom(viewMovedAtom)
-	const setViewLens = useSetAtom(viewLensAtom)
 	const { requestSceneCameraSnapshot, restoreSceneCameraSnapshot } =
 		usePublisherViewerCapture()
 
@@ -32,12 +30,10 @@ export function usePreviewToggle() {
 		const { view, viewMoved } = returned
 		// The viewer puts it back on its next frame, after the selection moving
 		// back and the editor's controls have landed. That arrival ends a moved
-		// view, so whether this one had moved is set again once it is back.
-		restoreSceneCameraSnapshot(view, () => {
-			setViewMoved(viewMoved)
-			setViewLens(viewMoved ? view.fov : null)
-		})
-	}, [exit, restoreSceneCameraSnapshot, setViewLens, setViewMoved])
+		// view, so whether this one had moved is set again once it is back, and
+		// a moved view takes its own lens again.
+		restoreSceneCameraSnapshot(view, () => setViewMoved(viewMoved))
+	}, [exit, restoreSceneCameraSnapshot, setViewMoved])
 
 	return { enterPreview, exitPreview }
 }

@@ -6,6 +6,7 @@ import { useAtomValue } from 'jotai/react'
 import { ArrowUpToLine, Camera, Frame, Link, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import { describeCameraLimits } from '../../../../../lib/domain/scene/camera-limits'
 import { canEditCameraSettingsAtom } from '../../../../../lib/stores/publisher-config-store'
 import { DrillDownTrigger } from '../../drill-down'
@@ -312,7 +313,7 @@ export function CameraDetail({
 				presets={FOV_PRESETS}
 				formatValue={(value) => `${Math.round(value)}°`}
 				disabled={isLocked}
-				value={cameras.viewFov ?? 60}
+				value={cameras.selectedCamera?.fov ?? EDITOR_VIEW_FOV}
 				onValueChange={cameras.setFov}
 			/>
 

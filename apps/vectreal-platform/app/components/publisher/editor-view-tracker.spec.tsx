@@ -1,26 +1,31 @@
 // @vitest-environment jsdom
 /**
  * When the editor view counts as moved off its camera: the camera changing
- * while the author's own input is under way, and nothing else.
+ * while the author's own input is under way, and nothing else. A moved view
+ * has its own lens, eased in from the camera's.
  */
 import { act, render } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { EventDispatcher, PerspectiveCamera } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import {
 	viewArrivedAtom,
-	viewLensAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
-import { EditorViewTracker } from './publisher-editor-scene'
+import { EditorViewTracker, easeViewLens } from './publisher-editor-scene'
 
 const three = vi.hoisted(() => ({
-	state: null as null | Record<string, unknown>
+	state: null as null | Record<string, unknown>,
+	frames: [] as Array<(state: unknown, deltaS: number) => void>
 }))
 
 vi.mock('@react-three/fiber', () => ({
-	useThree: (select: (state: unknown) => unknown) => select(three.state)
+	useThree: (select: (state: unknown) => unknown) => select(three.state),
+	useFrame: (callback: (state: unknown, deltaS: number) => void) => {
+		three.frames = [callback]
+	}
 }))
 vi.mock('@react-three/drei', () => ({
 	GizmoHelper: () => null,
@@ -28,12 +33,17 @@ vi.mock('@react-three/drei', () => ({
 	TransformControls: () => null
 }))
 
+let reducedMotion = false
 let camera: PerspectiveCamera
 let controls: EventDispatcher<{ change: object }>
 let canvas: HTMLCanvasElement
 let viewerRoot: HTMLDivElement
 
 beforeEach(() => {
+	reducedMotion = false
+	window.matchMedia = ((query: string) => ({
+		matches: reducedMotion && query.includes('reduce')
+	})) as unknown as typeof window.matchMedia
 	camera = new PerspectiveCamera(50, 16 / 9)
 	controls = new EventDispatcher()
 	document.body.innerHTML = ''
@@ -159,14 +169,58 @@ describe('EditorViewTracker', () => {
 		expect(store.get(viewMovedAtom)).toBe(false)
 	})
 
-	it('gives the camera the lens being tried out, and keeps it through a flight', () => {
-		const store = mount()
-		act(() => store.set(viewLensAtom, 30))
-		expect(camera.fov).toBe(30)
+	/** Draws `count` frames `deltaS` apart. */
+	const frames = (count: number, deltaS = 1 / 60) => {
+		for (let i = 0; i < count; i++) three.frames[0]?.({}, deltaS)
+	}
 
-		// A flight writes the lens it started with.
-		camera.fov = 50
-		change()
-		expect(camera.fov).toBe(30)
+	it("eases a moved view from the camera's lens to its own", () => {
+		const store = mount()
+		frames(5)
+		// On the camera, the lens is the camera's.
+		expect(camera.fov).toBe(50)
+
+		act(() => store.set(viewMovedAtom, true))
+		frames(1)
+		expect(camera.fov).toBeGreaterThan(50)
+		expect(camera.fov).toBeLessThan(EDITOR_VIEW_FOV)
+		frames(60)
+		expect(camera.fov).toBe(EDITOR_VIEW_FOV)
+	})
+
+	it('cuts to the lens under reduced motion', () => {
+		reducedMotion = true
+		const store = mount()
+		act(() => store.set(viewMovedAtom, true))
+		frames(1)
+		expect(camera.fov).toBe(EDITOR_VIEW_FOV)
+	})
+
+	it('keeps its own lens over one the viewer writes while it is moved', () => {
+		const store = mount()
+		act(() => store.set(viewMovedAtom, true))
+		frames(60)
+		// A camera's new Field of view, applied by the viewer where the view is.
+		camera.fov = 30
+		frames(1)
+		expect(camera.fov).toBe(EDITOR_VIEW_FOV)
+	})
+
+	it('lets go of the lens on arriving at a camera', () => {
+		const store = mount()
+		act(() => store.set(viewMovedAtom, true))
+		frames(60)
+		act(() => store.set(viewArrivedAtom))
+		// The flight there carries the camera's lens.
+		camera.fov = 35
+		frames(5)
+		expect(camera.fov).toBe(35)
+	})
+
+	it('settles on the lens, from either side', () => {
+		expect(easeViewLens(EDITOR_VIEW_FOV, 1 / 60)).toBe(EDITOR_VIEW_FOV)
+		expect(easeViewLens(30, 10)).toBe(EDITOR_VIEW_FOV)
+		expect(easeViewLens(90, 1 / 60)).toBeLessThan(90)
+		expect(easeViewLens(90, 1 / 60)).toBeGreaterThan(EDITOR_VIEW_FOV)
 	})
 })

@@ -1,21 +1,22 @@
 import { TransformControls } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 
+import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import { applyHotspotPlacement } from '../../lib/domain/scene/client/apply-hotspot-placement'
 import {
 	isHotspotPlacementGesture,
 	prepareHotspotRaycaster,
 	resolveHotspotAnchor
 } from '../../lib/domain/scene/scene-hotspot-placement'
+import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
 import {
 	openComposeToolAtom,
 	isClickToPlaceActiveAtom,
 	viewArrivalsAtom,
-	viewLensAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
 import {
@@ -344,10 +345,27 @@ function ClickToPlace({
 const FOCUS_INPUT_MS = 1000
 /** Two touches closer than this are a double-tap, as the viewer reads them. */
 const DOUBLE_TAP_MS = 300
+/** How quickly your view's lens settles on `EDITOR_VIEW_FOV`, in seconds. */
+const VIEW_LENS_EASE_S = 0.12
+/** Closer than this, in degrees, the lens is there. */
+const VIEW_LENS_SETTLED_DEG = 0.05
+
+/**
+ * One frame of your view's lens settling on `EDITOR_VIEW_FOV` from `from`,
+ * `deltaS` seconds after the last; the target itself once it is close.
+ */
+export function easeViewLens(from: number, deltaS: number): number {
+	const next =
+		EDITOR_VIEW_FOV +
+		(from - EDITOR_VIEW_FOV) * Math.exp(-Math.max(0, deltaS) / VIEW_LENS_EASE_S)
+	return Math.abs(next - EDITOR_VIEW_FOV) < VIEW_LENS_SETTLED_DEG
+		? EDITOR_VIEW_FOV
+		: next
+}
 
 /**
  * Notes when the author moves the view off the camera it last went to, and
- * gives a moved view the lens the author is trying out.
+ * gives a moved view its own lens, `EDITOR_VIEW_FOV`.
  *
  * Moved means the camera changed (OrbitControls' `change`) while the author's
  * own input was under way: a press on the canvas until it is released, a wheel
@@ -366,10 +384,9 @@ export function EditorViewTracker() {
 	}
 	const canvas = useThree((state) => state.gl.domElement)
 	const invalidate = useThree((state) => state.invalidate)
-	const setViewMoved = useSetAtom(viewMovedAtom)
-	const viewLens = useAtomValue(viewLensAtom)
-	const viewLensRef = useRef(viewLens)
-	viewLensRef.current = viewLens
+	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
+	/** The lens your view shows while moved, as this last wrote it. */
+	const viewLens = useRef<null | number>(null)
 
 	const store = useStore()
 
@@ -432,17 +449,6 @@ export function EditorViewTracker() {
 		}
 		const changed = () => {
 			if (pressed || brief || focusing) setViewMoved(true)
-			// A flight carries the lens it started with; a moved view keeps the
-			// one the author is trying out.
-			const lens = viewLensRef.current
-			if (
-				lens !== null &&
-				camera instanceof THREE.PerspectiveCamera &&
-				camera.fov !== lens
-			) {
-				camera.fov = lens
-				camera.updateProjectionMatrix()
-			}
 		}
 
 		const unsubscribe = store.sub(viewArrivalsAtom, endInput)
@@ -466,14 +472,31 @@ export function EditorViewTracker() {
 		}
 	}, [camera, canvas, controls, setViewMoved, store])
 
+	// Off the camera, the view eases from the camera's lens to its own. A
+	// flight to a camera carries the lens there: arriving ends the move as the
+	// flight sets off (`viewArrivedAtom`), and this lets go of the lens.
 	useEffect(() => {
-		if (viewLens === null || !(camera instanceof THREE.PerspectiveCamera)) {
-			return
+		if (isViewMoved) invalidate()
+		else viewLens.current = null
+	}, [invalidate, isViewMoved])
+
+	// Before the frame is drawn (the composer draws at priority 1), so a lens
+	// the viewer writes in between, a camera's new Field of view among them,
+	// never reaches the screen while the view is off that camera.
+	useFrame((_state, deltaS) => {
+		if (!store.get(viewMovedAtom)) return
+		if (!(camera instanceof THREE.PerspectiveCamera)) return
+		const from = viewLens.current ?? camera.fov
+		const lens = prefersReducedMotion()
+			? EDITOR_VIEW_FOV
+			: easeViewLens(from, deltaS)
+		viewLens.current = lens
+		if (camera.fov !== lens) {
+			camera.fov = lens
+			camera.updateProjectionMatrix()
 		}
-		camera.fov = viewLens
-		camera.updateProjectionMatrix()
-		invalidate()
-	}, [camera, invalidate, viewLens])
+		if (lens !== EDITOR_VIEW_FOV) invalidate()
+	})
 
 	return null
 }
