@@ -475,8 +475,12 @@ describe('the viewer', () => {
 		expect(viewer).toMatch(
 			/const activeConstraints = useMemo\(\s*\(\) =>\s*constraintsFor\(\s*activeCameraId \?\?/
 		)
-		expect(controlsElement).toContain('enableZoom={activeConstraints.zoom}')
-		expect(controlsElement).toContain('enablePan={activeConstraints.pan}')
+		// Through `controlsSwitches`, which a host's runtime switches go over.
+		expect(viewer).toContain(
+			'controlsSwitches(activeConstraints, controlsOptionsOverride)'
+		)
+		expect(controlsElement).toContain('enableZoom={switches.zoom}')
+		expect(controlsElement).toContain('enablePan={switches.pan}')
 		expect(controlsElement).toContain('enableRotate={activeConstraints.rotate}')
 	})
 
@@ -488,8 +492,8 @@ describe('the viewer', () => {
 
 	it('gives the keyboard the same switches', () => {
 		const keys = viewer.slice(viewer.indexOf('const viewerKeys = useMemo('))
-		expect(keys.slice(0, 900)).toContain('activeConstraints.zoom')
-		expect(keys.slice(0, 900)).toContain('activeConstraints.pan')
+		expect(keys.slice(0, 900)).toContain('enableZoom: switches.zoom')
+		expect(keys.slice(0, 900)).toContain('enablePan: switches.pan')
 	})
 
 	it('frees a camera’s own limits in a host’s editing view', () => {

@@ -88,6 +88,7 @@ import {
 import { shouldShowCameraControls } from './components/scene/camera-controls-rule'
 import { type CameraLimitsFocus } from './components/scene/camera-limits-geometry'
 import { type ClipExtentRegistry } from './components/scene/clip-planes'
+import { controlsSwitches } from './components/scene/controls-switches'
 import EnvironmentPrewarm from './components/scene/environment-prewarm'
 import {
 	type LiveBakeSkipReason,
@@ -1279,6 +1280,11 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		return () => container.removeEventListener('keydown', handleKeyDown)
 	}, [container, showSceneViewReturn])
 
+	const switches = useMemo(
+		() => controlsSwitches(activeConstraints, controlsOptionsOverride),
+		[activeConstraints, controlsOptionsOverride]
+	)
+
 	const viewerKeys = useMemo(
 		() =>
 			resolveViewerKeys(
@@ -1288,8 +1294,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 					enabled:
 						controlsOptions?.enabled ?? controlsEnabledOverride ?? undefined,
 					enableRotate: activeConstraints.rotate,
-					enableZoom: controlsOptionsOverride?.zoom ?? activeConstraints.zoom,
-					enablePan: controlsOptionsOverride?.pan ?? activeConstraints.pan
+					enableZoom: switches.zoom,
+					enablePan: switches.pan
 				},
 				{ canReturnHome: activeCameraId !== null }
 			),
@@ -1297,7 +1303,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 			controlsEnabledOverride,
 			controlsOptions?.enabled,
 			activeConstraints,
-			controlsOptionsOverride,
+			switches,
 			activeCameraId
 		]
 	)
@@ -1615,8 +1621,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 										/>
 										<SceneControls
 											{...controlsOptions}
-											enableZoom={activeConstraints.zoom}
-											enablePan={activeConstraints.pan}
+											enableZoom={switches.zoom}
+											enablePan={switches.pan}
 											enableRotate={activeConstraints.rotate}
 											{...(activeConstraints.azimuth.relative
 												? { autoRotate: false }
@@ -1628,12 +1634,6 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												? {
 														autoRotate: autoRotateOverride.enabled,
 														autoRotateSpeed: autoRotateOverride.speed
-													}
-												: {})}
-											{...(controlsOptionsOverride !== null
-												? {
-														enableZoom: controlsOptionsOverride.zoom,
-														enablePan: controlsOptionsOverride.pan
 													}
 												: {})}
 										/>
