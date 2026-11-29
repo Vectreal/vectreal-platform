@@ -178,6 +178,10 @@ function CameraRows({
 	)
 }
 
+/** A quiet text action under the camera's buttons. */
+const TEXT_ACTION =
+	'shell-focus text-muted-foreground hover:text-foreground rounded-md px-1 py-0.5 text-xs font-medium underline-offset-4 transition-colors hover:underline'
+
 /**
  * The drill-down's root: every camera, in the order visitors step through.
  * How visitors move between them is set in the Interaction tool.
@@ -265,43 +269,63 @@ export function CameraDetail({
 				)}
 			</SettingRow>
 
-			{cameras.isViewMoved && !isLocked && (
+			{cameras.isViewOffCamera && (
 				<div className="space-y-2">
-					<Button
-						className="w-full"
-						onClick={async (event) => {
-							const focusHeading = headingFocuser(event.currentTarget)
-							await cameras.add()
-							focusHeading()
-						}}
-					>
-						<Plus className="size-4" />
-						Save as new camera
-					</Button>
-					<Button
-						variant="secondary"
-						className="w-full min-w-0"
-						onClick={async (event) => {
-							const focusHeading = headingFocuser(event.currentTarget)
-							if (await cameras.captureCurrentView()) focusHeading()
-						}}
-					>
-						<Camera className="size-4 shrink-0" />
-						<span className="truncate">
-							Update “{cameraName(selectedCamera ?? {})}” to this view
-						</span>
-					</Button>
-					<button
-						type="button"
-						className="shell-focus text-muted-foreground hover:text-foreground mx-auto block rounded-md px-1 py-0.5 text-xs font-medium underline-offset-4 transition-colors hover:underline"
-						onClick={(event) => {
-							const focusHeading = headingFocuser(event.currentTarget)
-							cameras.backToCamera()
-							focusHeading()
-						}}
-					>
-						Back to camera
-					</button>
+					{!isLocked && (
+						<>
+							<Button
+								className="w-full"
+								onClick={async (event) => {
+									const focusHeading = headingFocuser(event.currentTarget)
+									await cameras.add()
+									focusHeading()
+								}}
+							>
+								<Plus className="size-4" />
+								Save as new camera
+							</Button>
+							<Button
+								variant="secondary"
+								className="w-full min-w-0"
+								onClick={async (event) => {
+									const focusHeading = headingFocuser(event.currentTarget)
+									if (await cameras.captureCurrentView()) focusHeading()
+								}}
+							>
+								<Camera className="size-4 shrink-0" />
+								<span className="truncate">
+									Update “{cameraName(selectedCamera ?? {})}” to this view
+								</span>
+							</Button>
+						</>
+					)}
+					<div className="flex justify-center gap-3">
+						{/*
+						  Show keeps your view and frames it on the camera, so the
+						  action stays where it was pressed; Back to camera puts the
+						  view on it, which ends these actions.
+						*/}
+						<button
+							type="button"
+							className={TEXT_ACTION}
+							onClick={cameras.show}
+						>
+							Show
+						</button>
+						{!isLocked && (
+							<button
+								type="button"
+								className={TEXT_ACTION}
+								onClick={(event) => {
+									const focusHeading = headingFocuser(event.currentTarget)
+									cameras.backToCamera()
+									focusHeading()
+								}}
+							>
+								Back to camera
+							</button>
+						)}
+					</div>
 				</div>
 			)}
 

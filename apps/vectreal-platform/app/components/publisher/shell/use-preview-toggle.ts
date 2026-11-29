@@ -6,7 +6,7 @@ import {
 	exitPreviewModeAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
-import { selectedCameraIdAtom } from '../../../lib/stores/scene-settings-store'
+import { viewCameraIdAtom } from '../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 
 /**
@@ -26,16 +26,16 @@ export function usePreviewToggle() {
 	} = usePublisherViewerCapture()
 
 	/**
-	 * Preview opens on the opening camera. Selecting it flies there; when it
-	 * was already selected, the selection does not change, so the view is sent
-	 * there, out of wherever the author moved it and with the camera's lens.
+	 * Preview opens on the opening camera. Handing your view that camera flies
+	 * there; when your view was already on it, nothing changes, so the view is
+	 * sent there, out of wherever the author moved it and with its lens.
 	 */
 	const enterPreview = useCallback(async () => {
 		const view = await requestSceneCameraSnapshot()
-		const selected = store.get(selectedCameraIdAtom)
+		const before = store.get(viewCameraIdAtom)
 		enter(view)
-		const opening = store.get(selectedCameraIdAtom)
-		if (opening === selected) {
+		const opening = store.get(viewCameraIdAtom)
+		if (opening === before) {
 			commandExecutor.current?.execute({
 				type: 'activate_camera',
 				cameraId: opening

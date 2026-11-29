@@ -16,7 +16,7 @@ import {
 	environmentAtom,
 	lightingAtom,
 	normalizationAtom,
-	selectedCameraIdAtom
+	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 import { applySnapshotToCamera } from '../sidebars/compose-sidebar/camera-controls-settings/camera-state'
@@ -46,15 +46,16 @@ export const OPENING_VIEW_CAPTURE_OPTIONS = {
 }
 
 /**
- * Puts a camera's own lens on a moved view, where it stands, before the view
- * is captured into that camera: your view's lens (`EDITOR_VIEW_FOV`) is not
- * one the author set, so a capture keeps the camera's, and an image captured
- * with it is shot through it.
+ * Puts a camera's own lens on the view, where it stands, before the view is
+ * captured into that camera: the lens on screen is your view's
+ * (`EDITOR_VIEW_FOV`) or another camera's, neither one the author set on this
+ * camera, so a capture keeps the camera's, and an image captured with it is
+ * shot through it.
  *
  * Resolves to an undo that makes the view moved again, for a capture that then
  * fails or a camera the view is not on, unless the view has since gone to a
- * camera; or null when the view could not be read. A view on its camera, or a camera with no lens of its own, is left as
- * it is.
+ * camera; or null when the view could not be read. A view already on the
+ * camera, or a camera with no lens of its own, is left as it is.
  */
 export function useCameraLensOnView() {
 	const { requestSceneCameraSnapshot, restoreSceneCameraSnapshot } =
@@ -62,8 +63,13 @@ export function useCameraLensOnView() {
 	const store = useStore()
 
 	return useCallback(
-		async (lens: number | undefined): Promise<null | (() => void)> => {
-			if (!store.get(viewMovedAtom) || typeof lens !== 'number') {
+		async (cameraId: string | undefined): Promise<null | (() => void)> => {
+			const lens = store
+				.get(cameraAtom)
+				.cameras?.find((entry) => entry.cameraId === cameraId)?.fov
+			const isOnCamera =
+				!store.get(viewMovedAtom) && store.get(viewCameraIdAtom) === cameraId
+			if (isOnCamera || typeof lens !== 'number') {
 				return () => undefined
 			}
 			const view = await requestSceneCameraSnapshot()
@@ -113,11 +119,10 @@ export function useOpeningViewCapture() {
 			let undoLens: null | (() => void) = null
 
 			try {
-				const cameras = store.get(cameraAtom).cameras
-				const openingCameraId = resolveDefaultSceneCameraId(cameras)
-				undoLens = await showCameraLens(
-					cameras?.find((entry) => entry.cameraId === openingCameraId)?.fov
+				const openingCameraId = resolveDefaultSceneCameraId(
+					store.get(cameraAtom).cameras
 				)
+				undoLens = await showCameraLens(openingCameraId)
 				// Both reads come from the same frame, before anything is written back,
 				// so the pose and the image cannot describe different views.
 				const [snapshot, dataUrl] = undoLens
@@ -170,7 +175,7 @@ export function useOpeningViewCapture() {
 				})
 				// The view now holds the opening camera's pose and lens. It is on
 				// that camera only if that is the camera it last went to.
-				if (store.get(selectedCameraIdAtom) !== openingCameraId) undoLens?.()
+				if (store.get(viewCameraIdAtom) !== openingCameraId) undoLens?.()
 				if (announce) {
 					toast.success('Opening view updated. Save to keep it.')
 				}

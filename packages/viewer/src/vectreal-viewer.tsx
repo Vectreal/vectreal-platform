@@ -316,6 +316,13 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	cameraLimitsFocus?: CameraLimitsFocus | null
 
 	/**
+	 * A camera a host shows in the scene: its body, its view cone and the
+	 * point it looks at, as the viewer poses it on this viewport. A host's
+	 * editing aid, never drawn in a capture; leave it unset for visitors.
+	 */
+	shownCameraId?: string | null
+
+	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
 	 * from which every shadow follows. Wins over `envOptions` and
 	 * `shadowsOptions`; see `LightingSettings` in `@vctrl/core`.
@@ -668,6 +675,15 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	) => void
 
 	/**
+	 * Callback that receives a function framing the view on a camera, for an
+	 * editor's "Show": the camera's body becomes the orbit point, with the
+	 * flight a double-click focus makes, and the view keeps its distance,
+	 * direction and lens. It names no camera, so the camera in view is
+	 * unchanged.
+	 */
+	onCameraShowReady?: (show: null | ((cameraId: string) => void)) => void
+
+	/**
 	 * Callback invoked when the viewer emits runtime interaction events.
 	 */
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
@@ -723,6 +739,12 @@ const CameraLimitsDrawing = lazy(() =>
 		default: module.CameraLimitsDrawing
 	}))
 )
+// The same chunk: `shownCameraId` is the same host's aid.
+const ShownCameraDrawing = lazy(() =>
+	import('./components/scene/camera-limits-drawing').then((module) => ({
+		default: module.ShownCameraDrawing
+	}))
+)
 
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
@@ -751,6 +773,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		captureControlsOptions,
 		freeCamera = false,
 		cameraLimitsFocus = null,
+		shownCameraId = null,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -792,6 +815,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onScreenshotCaptureReady,
 		onCameraSnapshotCaptureReady,
 		onCameraSnapshotRestoreReady,
+		onCameraShowReady,
 		onInteractionEvent,
 		onCommandExecutorReady,
 		onRawDiagonalComputed,
@@ -1671,6 +1695,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												onCameraSnapshotRestoreReady={
 													onCameraSnapshotRestoreReady
 												}
+												onCameraShowReady={onCameraShowReady}
 												onCommandExecutorReady={cameraLayer.register}
 												onInitialFramingComplete={handleInitialFramingComplete}
 												onInteractionEvent={handleInteractionEvent}
@@ -1682,6 +1707,16 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														cameras={aimedCameras}
 														visitorLimits={visitorLimits}
 														model={model}
+														openingPose={openingPose}
+														clipExtents={clipExtents}
+													/>
+												</Suspense>
+											)}
+											{shownCameraId && (
+												<Suspense fallback={null}>
+													<ShownCameraDrawing
+														cameraId={shownCameraId}
+														cameras={aimedCameras}
 														openingPose={openingPose}
 														clipExtents={clipExtents}
 													/>

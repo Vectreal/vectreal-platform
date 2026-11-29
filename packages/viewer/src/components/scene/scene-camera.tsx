@@ -74,6 +74,8 @@ interface SceneCameraProps extends CameraProps {
 	onCameraSnapshotRestoreReady?: (
 		restore: null | SceneCameraSnapshotRestore
 	) => void
+	/** See `onCameraShowReady` on the viewer. */
+	onCameraShowReady?: (show: null | ((cameraId: string) => void)) => void
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
 	onCommandExecutorReady?: (executor: null | ViewerCommandExecutor) => void
 	/** A host's `set_transition`, which wins over `sceneTransition` while set. */
@@ -239,6 +241,7 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		onInitialFramingComplete,
 		onCameraSnapshotCaptureReady,
 		onCameraSnapshotRestoreReady,
+		onCameraShowReady,
 		onCommandExecutorReady,
 		onInteractionEvent,
 		openingPose,
@@ -886,6 +889,31 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		rememberPose,
 		sceneCamera,
 		syncConstraints
+	])
+
+	// Show: the double-click focus, aimed at where the camera stands.
+	useEffect(() => {
+		if (!onCameraShowReady) return
+		onCameraShowReady((cameraId) => {
+			if (!cameras?.some((entry) => entry.cameraId === cameraId)) return
+			const { targetPosition } = resolveCameraSelection(
+				cameras,
+				cameraId,
+				controls?.target ?? new Vector3(0, 0, 0),
+				sceneCamera as PerspectiveCamera,
+				sceneTransitionRef.current,
+				openingPose.current
+			)
+			focusRequest?.current?.(targetPosition.clone())
+		})
+		return () => onCameraShowReady(null)
+	}, [
+		cameras,
+		controls?.target,
+		focusRequest,
+		onCameraShowReady,
+		openingPose,
+		sceneCamera
 	])
 
 	// The controls were recreated, or the limits changed (an edit to a camera,

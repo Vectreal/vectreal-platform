@@ -31,6 +31,7 @@ import {
 	openComposeToolAtom,
 	stageLightingAtom,
 	viewArrivedAtom,
+	viewMovedAtom,
 	viewportControlsAtom
 } from '../../lib/stores/publisher-config-store'
 import { comparedModelAtom } from '../../lib/stores/scene-optimization-store'
@@ -41,7 +42,8 @@ import {
 	presentationAtom,
 	rawModelDiagonalAtom,
 	sceneViewerSettingsAtom,
-	selectedCameraIdAtom
+	selectedCameraIdAtom,
+	viewCameraIdAtom
 } from '../../lib/stores/scene-settings-store'
 import { toViewerLoadingThumbnail } from '../../lib/viewer/viewer-loading-thumbnail'
 
@@ -108,7 +110,9 @@ const PublisherPage = () => {
 		hotspots
 	} = useAtomValue(sceneViewerSettingsAtom)
 
-	const [selectedCameraId, setSelectedCameraId] = useAtom(selectedCameraIdAtom)
+	const selectedCameraId = useAtomValue(selectedCameraIdAtom)
+	const viewCameraId = useAtomValue(viewCameraIdAtom)
+	const isViewMoved = useAtomValue(viewMovedAtom)
 	const [activeHotspotId, setActiveHotspotId] = useAtom(activeHotspotIdAtom)
 	const heldHotspotCardId = useAtomValue(heldHotspotCardIdAtom)
 	const sceneMeta = useAtomValue(sceneMetaAtom)
@@ -129,6 +133,7 @@ const PublisherPage = () => {
 		registerSceneScreenshotCapture,
 		registerSceneCameraSnapshotCapture,
 		registerSceneCameraSnapshotRestore,
+		registerCameraShow,
 		registerShadowBakeCapture,
 		registerCommandExecutor,
 		registerHotspotPositionSetter
@@ -141,19 +146,18 @@ const PublisherPage = () => {
 	const captureOpeningView = useAutomaticOpeningView()
 
 	/**
-	 * Mirrors the viewer's own camera changes back into the atom the sidebar
-	 * reads.
+	 * Mirrors the viewer's own camera changes back into the camera your view
+	 * is on (`viewArrivedAtom`), which the viewer is handed back as its active
+	 * camera. The selection is the Camera tool's and does not follow.
 	 *
-	 * Clicking a hotspot activates its linked camera inside the viewer, through
-	 * the same command path an embed uses, and that path writes the viewer's
-	 * internal selection directly. Without this the atom never learns: the camera
-	 * sidebar would highlight the wrong entry, and the next unrelated edit to the
-	 * camera list would see the two disagree and fly the camera back to the stale
-	 * value.
+	 * A command (Back to camera, a hotspot or the switcher in Preview) moves
+	 * the viewer's internal selection directly. Without this the atom never
+	 * learns, and the next unrelated edit to the camera list would see the two
+	 * disagree and fly the view back to the stale camera.
 	 *
 	 * It cannot loop. The write re-runs the viewer's selection effect, which
 	 * recomputes the identical key and signature the command path already stored
-	 * and returns before animating or re-emitting. `selectedCameraIdAtom` is not
+	 * and returns before animating or re-emitting. `viewCameraIdAtom` is not
 	 * part of `sceneViewerSettingsAtom`, so it also cannot mark the scene dirty.
 	 */
 	// Whether the viewer is playing, as it reports it. Drives the stage's own
@@ -189,8 +193,7 @@ const PublisherPage = () => {
 	const handleInteractionEvent = useCallback(
 		(event: ViewerInteractionEvent) => {
 			if (event.type === 'camera_changed' && event.cameraId) {
-				setSelectedCameraId(event.cameraId)
-				viewArrived()
+				viewArrived(event.cameraId)
 			}
 			if (event.type === 'animation_state_changed') {
 				setAnimationStatus({
@@ -216,7 +219,6 @@ const PublisherPage = () => {
 			file,
 			setFailedEnvironmentFiles,
 			setOpeningFramed,
-			setSelectedCameraId,
 			viewArrived
 		]
 	)
@@ -249,12 +251,17 @@ const PublisherPage = () => {
 	// Memoized: a fresh object here re-creates the viewer's screenshot capture on
 	// every render, which would de-register it for the frame a save runs in.
 	const cameraOptions = useMemo(
-		() => ({
-			...camera,
-			activeCameraId: selectedCameraId ?? camera.activeCameraId
-		}),
-		[camera, selectedCameraId]
+		() => ({ ...camera, activeCameraId: viewCameraId }),
+		[camera, viewCameraId]
 	)
+	// The selected camera, drawn while the Camera tool is open and your view is
+	// not on it; from inside it there is nothing to see.
+	const shownCameraId =
+		openComposeTool === 'camera-controls' &&
+		!isPreviewMode &&
+		(isViewMoved || viewCameraId !== selectedCameraId)
+			? selectedCameraId
+			: null
 	const limitsFocus = useAtomValue(cameraLimitsFocusAtom)
 	const cameraLimitsFocus = useMemo(
 		() =>
@@ -366,6 +373,9 @@ const PublisherPage = () => {
 					onScreenshotCaptureReady={registerSceneScreenshotCapture}
 					onCameraSnapshotCaptureReady={registerSceneCameraSnapshotCapture}
 					onCameraSnapshotRestoreReady={registerSceneCameraSnapshotRestore}
+					onCameraShowReady={registerCameraShow}
+					// The camera the Camera tool edits, where it stands.
+					shownCameraId={shownCameraId}
 					onCommandExecutorReady={registerCommandExecutor}
 					onRawDiagonalComputed={setRawDiagonal}
 					onInteractionEvent={handleInteractionEvent}

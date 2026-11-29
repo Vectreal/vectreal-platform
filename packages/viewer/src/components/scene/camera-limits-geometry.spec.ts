@@ -3,6 +3,7 @@ import { Box3, PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
+	cameraDrawing,
 	cameraLimitsDrawing,
 	drawingPoints,
 	type CameraLimitsFocus
@@ -236,5 +237,53 @@ describe('a capture', () => {
 		)
 		expect(capture.layers.isEnabled(CAMERA_LIMITS_LAYER)).toBe(false)
 		expect(capture.layers.isEnabled(0)).toBe(true)
+	})
+})
+
+describe('a camera shown in the scene', () => {
+	const shown = cameraDrawing(pose)
+
+	it('stands its body at the camera, a short way towards what it sees', () => {
+		const tips = shown.body.flat()
+		expect(tips.some((point) => point.equals(pose.position))).toBe(true)
+		for (const point of tips) {
+			expect(point.distanceTo(pose.position)).toBeLessThan(
+				pose.position.distanceTo(target) * 0.3
+			)
+		}
+	})
+
+	it('reaches its view cone out to the point it looks at, as wide as its lens', () => {
+		const far = shown.cone
+			.flat()
+			.filter((point) => Math.abs(point.z - target.z) < 1e-9)
+		expect(far).not.toHaveLength(0)
+		// 10 away at 50°: half the height is 10 · tan 25°.
+		const halfHeight = 10 * Math.tan((25 * Math.PI) / 180)
+		const heights = far.map((point) => Math.abs(point.y - target.y))
+		expect(Math.max(...heights)).toBeCloseTo(halfHeight)
+		const widths = far.map((point) => Math.abs(point.x - target.x))
+		expect(Math.max(...widths)).toBeCloseTo(halfHeight * pose.aspect)
+	})
+
+	it('marks the point it looks at with a cross facing the camera', () => {
+		expect(shown.lookAt).toHaveLength(2)
+		for (const [a, b] of shown.lookAt) {
+			expect(
+				a.clone().add(b).multiplyScalar(0.5).distanceTo(target)
+			).toBeLessThan(1e-9)
+			// Square to the line of sight.
+			expect(Math.abs(b.clone().sub(a).z)).toBeLessThan(1e-9)
+		}
+	})
+
+	it('draws nothing for a camera standing on the point it looks at', () => {
+		expect(
+			drawingPoints({
+				lines: cameraDrawing({ ...pose, position: target.clone() }).body,
+				dashed: [],
+				ghost: []
+			})
+		).toEqual([])
 	})
 })

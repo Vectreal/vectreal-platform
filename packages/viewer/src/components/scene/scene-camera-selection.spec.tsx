@@ -338,3 +338,47 @@ describe('a lens edit to the camera in view', () => {
 		expect(events).toContainEqual({ type: 'camera_changed', cameraId: 'hero' })
 	})
 })
+
+describe('showing a camera', () => {
+	const mountShowing = async (events: ViewerInteractionEvent[] = []) => {
+		let show: null | ((cameraId: string) => void) = null
+		await mount(events, {
+			// Filled by the camera layer, as the viewer's double-click does.
+			focusRequest: { current: null },
+			onCameraShowReady: (next) => {
+				show = next
+			}
+		})
+		events.length = 0
+		return (cameraId: string) => act(() => show?.(cameraId))
+	}
+	const target = () => (three.state?.controls as { target: Vector3 }).target
+
+	it('flies the orbit point to where the camera stands, keeping the view’s distance and lens', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const show = await mountShowing(events)
+		const offset = camera.position.clone().sub(target())
+		camera.fov = 60
+
+		show('side')
+		step(clock + 2000)
+
+		expect(target().distanceTo(SIDE)).toBeLessThan(1e-6)
+		expect(
+			camera.position.clone().sub(target()).distanceTo(offset)
+		).toBeLessThan(1e-6)
+		expect(camera.fov).toBe(60)
+		// The view has not gone to the camera it shows.
+		expect(events).toEqual([])
+	})
+
+	it('shows nothing for a camera that is not there', async () => {
+		const show = await mountShowing()
+		const before = target().clone()
+
+		show('gone')
+		step(clock + 2000)
+
+		expect(target().equals(before)).toBe(true)
+	})
+})

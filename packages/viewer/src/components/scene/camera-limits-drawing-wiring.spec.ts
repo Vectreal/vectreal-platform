@@ -57,6 +57,29 @@ describe('the camera limits drawing', () => {
 	})
 })
 
+describe('a camera a host shows', () => {
+	it('is drawn only for the camera the host names, from the aimed cameras', () => {
+		expect(viewer).toMatch(
+			/\{shownCameraId && \(\s*<Suspense fallback=\{null\}>\s*<ShownCameraDrawing\s+cameraId=\{shownCameraId\}\s+cameras=\{aimedCameras\}/
+		)
+	})
+
+	it('loads with the limits drawing, apart from the viewer', () => {
+		expect(viewer).toMatch(
+			/const ShownCameraDrawing = lazy\(\(\) =>\s*import\('\.\/components\/scene\/camera-limits-drawing'\)/
+		)
+	})
+
+	it('shares the limits drawing’s layer and clip planes', () => {
+		const shown = drawing.slice(
+			drawing.indexOf('export function ShownCameraDrawing')
+		)
+		expect(shown).toMatch(
+			/useEditorOverlay\(group, camera, points, clipExtents\)/
+		)
+	})
+})
+
 describe('a capture with no pose to resolve', () => {
 	it('renders the live camera without the drawing', () => {
 		const model = read('scene-model.tsx')

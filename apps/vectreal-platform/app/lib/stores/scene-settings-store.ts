@@ -55,6 +55,17 @@ const selectedCameraIdAtom = atom<string>(
 		defaultCameraOptions.cameras?.[0]?.cameraId ??
 		'default'
 )
+/**
+ * The camera your view last went to, which the editor's viewer stands on
+ * (its `activeCameraId`). Held apart from the selection, which only picks the
+ * camera the Camera tool edits and draws: selecting a camera does not move
+ * your view. In memory only, never saved.
+ */
+const viewCameraIdAtom = atom<string>(
+	defaultCameraOptions.activeCameraId ??
+		defaultCameraOptions.cameras?.[0]?.cameraId ??
+		'default'
+)
 const controlsAtom = atom<ControlsProps>(defaultControlsOptions)
 const environmentAtom = atom<EnvironmentProps>(defaultEnvOptions)
 /**
@@ -209,5 +220,6 @@ export {
 	rawModelDiagonalAtom,
 	selectedCameraIdAtom,
 	sceneViewerSettingsAtom,
-	shadowsAtom
+	shadowsAtom,
+	viewCameraIdAtom
 }
