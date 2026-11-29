@@ -1,6 +1,5 @@
 import type { KeptOriginalRef } from '../../lib/domain/scene/client/scene-save-orchestrator'
 import type { SourceToSave } from '../../lib/domain/scene/client/scene-source-to-save'
-import type { StudioFinishToSave } from '../../lib/domain/scene/studio-finish'
 import type { SceneMetaState } from '../../types/publisher-config'
 import type { SaveLocationTarget } from '../../types/publisher-scene'
 import type { SceneOptimizationRuntimeState } from '../../types/scene-optimization'
@@ -38,8 +37,6 @@ export interface ScenePersistenceState {
 	suppressDirtyDetection: boolean
 	/** The author changed whether the scene keeps its original since the last save. */
 	hasUnsavedOriginalChoice: boolean
-	/** A studio finish is drawing, or was drawn since the last save sent one. */
-	hasUnsavedFinish: boolean
 }
 
 export interface SceneOptimizationSaveState {
@@ -64,15 +61,6 @@ export interface SceneSaveFlowActions {
 	prepareGltfDocumentForUpload: () => Promise<unknown>
 	captureSceneThumbnail: (targetCameraId?: string) => Promise<null | string>
 	captureShadowBake: () => Promise<ShadowBakeResult | null>
-	/**
-	 * The studio finish this save sends for the lighting it writes, once any
-	 * bake in flight settles; none keeps the stored one.
-	 */
-	captureStudioFinish: (
-		lighting: SceneSettings['lighting']
-	) => Promise<StudioFinishToSave | undefined>
-	/** Records that the finish the last capture returned is now stored. */
-	markFinishSaved: () => void
 	/** What this save does with the scene's original, read when it starts. */
 	resolveSource: () => SourceToSave
 	/**

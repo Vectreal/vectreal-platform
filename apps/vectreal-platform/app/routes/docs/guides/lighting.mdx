@@ -173,6 +173,11 @@ as does a new optimization pass or model. Publishing draws it again either way.
 [Publishing](/docs/guides/publish-embed#publishing-a-scene) says what it
 needs.
 
+The finish stays in this browser and is never uploaded. Once the scene is
+saved, the next publish from the same browser uses it instead of drawing it
+again. In another browser, or after clearing site data, publishing draws it
+again.
+
 ### Live occlusion
 
 Without **Depth**, ambient occlusion can be drawn live instead, in the same

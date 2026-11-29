@@ -14,7 +14,6 @@ import {
 import {
 	SceneAssetBinaryDataMap,
 	SaveSceneSettingsParams,
-	SaveStudioFinish,
 	UpdateSceneSettingsParams
 } from '../../../../types/api'
 import { reportServerError } from '../../../observability/report-server-error.server'
@@ -108,22 +107,14 @@ type SaveSceneFromAssetIdsParams = Omit<SaveSceneSettingsParams, 'gltfJson'> & {
 	sceneAssetIds: string[]
 	/** The kept original. Left out, any original the scene had is unlinked. */
 	sourceAssetId?: string | null
-	/**
-	 * The studio finish the save made for exactly what it saves, recorded
-	 * against the publish fingerprint it commits; null drops the scene's
-	 * finish. Left out, as a save that only edits settings leaves it, the
-	 * stored finish stays, and is shown only while it still matches.
-	 */
-	studioFinish?: SaveStudioFinish | null
 }
 
 // Every id the request names, so each is checked to belong to the project.
 function linkedAssetIdsOf({
 	sceneAssetIds,
-	sourceAssetId,
-	studioFinish
+	sourceAssetId
 }: SaveSceneFromAssetIdsParams): string[] {
-	return [sceneAssetIds, sourceAssetId, studioFinish?.assetId]
+	return [sceneAssetIds, sourceAssetId]
 		.flat()
 		.filter((id): id is string => typeof id === 'string')
 }
@@ -262,8 +253,13 @@ class SceneSettingsService {
 			params.projectId
 		)
 
-		const saveResult = await this.db.transaction((tx) =>
-			this.saveInTransaction(tx, params)
+		const { finishSource, ...saveResult } = await this.db.transaction(
+			async (tx) => ({
+				...(await this.saveInTransaction(tx, params)),
+				// Read with what this save wrote, so a save of the same scene
+				// committing beside it cannot answer for it.
+				finishSource: await readFinishSource(tx, params.sceneId)
+			})
 		)
 
 		await this.updateSceneAggregateMetadata(
@@ -273,13 +269,13 @@ class SceneSettingsService {
 		)
 
 		if ('unchanged' in saveResult && saveResult.unchanged) {
-			return saveResult
+			return { ...saveResult, finishSource }
 		}
 
 		// Post-commit so storage deletes stay out of the DB transaction.
 		await this.collectUnreferencedAssets(saveResult.removedAssetIds ?? [])
 
-		return saveResult.savedSettings
+		return { ...saveResult.savedSettings, finishSource }
 	}
 
 	/**
@@ -367,7 +363,6 @@ class SceneSettingsService {
 			settings,
 			sceneAssetIds,
 			sourceAssetId = null,
-			studioFinish,
 			optimizationReport,
 			optimizationSettings,
 			initialSceneBytes
@@ -393,10 +388,10 @@ class SceneSettingsService {
 			? await getSceneAssetLinks(tx, existingSettings.id)
 			: { assetIds: [], sourceAssetId: null, finishAssetId: null }
 		const existingAssetIds = existingLinks.assetIds
-		const finishAssetId =
-			studioFinish === undefined
-				? existingLinks.finishAssetId
-				: (studioFinish?.assetId ?? null)
+		// A studio finish is kept on the author's device and no longer saved.
+		// One stored before that stays linked, so a save never reclaims it by
+		// accident; removing those is its own approved step.
+		const finishAssetId = existingLinks.finishAssetId
 		// Every id the scene will link, the original and the finish included, so
 		// dropping either reads as a change and leaves it to the GC.
 		const linkedAssetIds = [sceneAssetIds, sourceAssetId, finishAssetId]
@@ -508,21 +503,6 @@ class SceneSettingsService {
 				label: 'latest',
 				description: 'Latest scene statistics'
 			})
-		}
-
-		// Recorded last, against everything this save wrote: the finish shows
-		// only while the scene would still publish the file it is.
-		if (studioFinish !== undefined) {
-			await tx
-				.update(sceneSettings)
-				.set({
-					studioFinish: studioFinish && {
-						source: (await readFinishSource(tx, updatedScene.id)) ?? '',
-						reports: studioFinish.reports,
-						...(studioFinish.unencoded ? { unencoded: true as const } : {})
-					}
-				})
-				.where(eq(sceneSettings.id, savedSettings.id))
 		}
 
 		return { savedSettings, unchanged: false as const, removedAssetIds }
@@ -888,6 +868,15 @@ class SceneSettingsService {
 			.where(eq(sceneStats.sceneId, sceneId))
 
 		return publishedRecord?.assetId ?? null
+	}
+
+	/**
+	 * What a studio finish of the saved scene would be made from, which keys
+	 * the finish kept on the author's device; see `describeFinishSource`.
+	 * Null when the scene has no saved settings.
+	 */
+	async readSceneFinishSource(sceneId: string): Promise<string | null> {
+		return this.db.transaction((tx) => readFinishSource(tx, sceneId))
 	}
 
 	/**

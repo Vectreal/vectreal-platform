@@ -1,8 +1,9 @@
 /**
- * Asks a real Postgres what a draft does with the studio finish saved with
- * it: kept apart from the model, shown only while it still matches what the
- * scene would publish, kept by a save that leaves it out, and never offered
- * to an embed.
+ * Asks a real Postgres what the server does with the studio finish now that
+ * it stays on the author's device: a save describes what the saved scene's
+ * finish would be made from, which keys the device's copy, and never links a
+ * finish. A finish an older release stored stays linked, apart from the
+ * model and off every embed, until it is removed as its own step.
  *
  * Opt-in, because it writes to whatever `DATABASE_URL` points at:
  *
@@ -35,7 +36,7 @@ type Db = ReturnType<typeof import('../../app/db/client').getDbClient>
 type Service =
 	typeof import('../../app/lib/domain/scene/server/scene-settings-service.server')
 
-describe('the studio finish a draft keeps', () => {
+describe('the studio finish and the server', () => {
 	let schema: Schema
 	let db: Db
 	let sceneSettingsService: Service['sceneSettingsService']
@@ -63,12 +64,7 @@ describe('the studio finish a draft keeps', () => {
 	const save = (
 		sceneId: string,
 		sceneAssetIds: string[],
-		settings: Partial<SceneSettings> = {},
-		studioFinish?: {
-			assetId: string
-			reports: typeof reports
-			unencoded?: true
-		} | null
+		settings: Partial<SceneSettings> = {}
 	) =>
 		sceneSettingsService.saveSceneSettingsFromAssetIds({
 			sceneId,
@@ -77,8 +73,7 @@ describe('the studio finish a draft keeps', () => {
 			meta: { name: 'Chair', description: '', thumbnailUrl: '' },
 			settings: settings as SceneSettings,
 			sceneAssetIds,
-			optimizationSettings: balancedPreset,
-			studioFinish
+			optimizationSettings: balancedPreset
 		})
 
 	const publish = async (sceneId: string) =>
@@ -136,52 +131,161 @@ describe('the studio finish a draft keeps', () => {
 		bake: { lights: true }
 	}
 
+	const sourceOf = (sceneId: string) =>
+		sceneSettingsService.readSceneFinishSource(sceneId)
+
 	/**
-	 * A saved draft with a finish made for its baked lighting: a bake before
-	 * any codec, unless `encoded` says it is a whole published file, as every
-	 * finish saved before the codecs left it was.
+	 * A saved draft carrying a finish as a release before the finish moved to
+	 * the device stored it: linked under its own role, recorded against the
+	 * scene as saved.
 	 */
-	const draftWithFinish = async ({ encoded = false } = {}) => {
+	const draftWithStoredFinish = async () => {
 		const sceneId = randomUUID()
 		const model = [
 			await makeAsset('scene.gltf'),
 			await makeAsset('textures/diffuse.png')
 		]
+		await save(sceneId, model, { lighting: baked })
 		const finishId = await makeAsset('studio-finish.glb')
-		await save(
-			sceneId,
-			model,
-			{ lighting: baked },
-			{ assetId: finishId, reports, ...(encoded ? {} : { unencoded: true }) }
-		)
-		if (encoded) {
-			// As a release before the fix recorded it: against the whole
-			// publish source, codecs included.
-			const [row] = await db
-				.select({ studioFinish: schema.sceneSettings.studioFinish })
-				.from(schema.sceneSettings)
-				.where(eq(schema.sceneSettings.sceneId, sceneId))
-			const { model: ids, bakes } = JSON.parse(row.studioFinish!.source)
-			await db
-				.update(schema.sceneSettings)
-				.set({
-					studioFinish: {
-						...row.studioFinish!,
-						source: JSON.stringify({
-							model: ids,
-							draco: { method: 'edgebreaker' },
-							gpuTextures: true,
-							bakes
-						})
-					}
-				})
-				.where(eq(schema.sceneSettings.sceneId, sceneId))
-		}
+		const [row] = await db
+			.select({ id: schema.sceneSettings.id })
+			.from(schema.sceneSettings)
+			.where(eq(schema.sceneSettings.sceneId, sceneId))
+		await db.insert(schema.sceneAssets).values({
+			sceneSettingsId: row.id,
+			assetId: finishId,
+			usageType: 'studio-finish'
+		})
+		await db
+			.update(schema.sceneSettings)
+			.set({
+				studioFinish: {
+					source: (await sourceOf(sceneId))!,
+					reports,
+					unencoded: true
+				}
+			})
+			.where(eq(schema.sceneSettings.sceneId, sceneId))
 		return { sceneId, model, finishId }
 	}
 
-	it('resolves while the scene is as it was saved, apart from the model', async () => {
-		const { sceneId, finishId } = await draftWithFinish()
+	const linkedFinishIds = async (sceneId: string) => {
+		const rows = await db
+			.select({ assetId: schema.sceneAssets.assetId })
+			.from(schema.sceneAssets)
+			.innerJoin(
+				schema.sceneSettings,
+				eq(schema.sceneSettings.id, schema.sceneAssets.sceneSettingsId)
+			)
+			.where(eq(schema.sceneSettings.sceneId, sceneId))
+		const finishes = await db
+			.select({ id: schema.assets.id, name: schema.assets.name })
+			.from(schema.assets)
+		const names = new Map(finishes.map(({ id, name }) => [id, name]))
+		return rows
+			.map(({ assetId }) => assetId)
+			.filter((id) => names.get(id) === 'studio-finish.glb')
+	}
+
+	it('describes the saved scene by its model and its bakes', async () => {
+		const sceneId = randomUUID()
+		const model = [await makeAsset('scene.gltf')]
+		await save(sceneId, model, { lighting: baked })
+
+		const source = JSON.parse((await sourceOf(sceneId))!)
+		expect(source.model).toEqual([...model].sort())
+		expect(source.bakes).toEqual(expect.any(String))
+	})
+
+	// The device keys its finish by what the save answered, read in the
+	// save's own transaction, so a save beside it cannot answer for it.
+	it('answers a save with what the scene it saved is described as', async () => {
+		const sceneId = randomUUID()
+		const model = [await makeAsset('scene.gltf')]
+
+		const saved = await save(sceneId, model, { lighting: baked })
+
+		expect(saved.finishSource).toBe(await sourceOf(sceneId))
+		expect(saved.finishSource).not.toBeNull()
+		const unchanged = await save(sceneId, model, { lighting: baked })
+		expect(unchanged.finishSource).toBe(saved.finishSource)
+	})
+
+	it('describes it anew once a baked light moves', async () => {
+		const sceneId = randomUUID()
+		const model = [await makeAsset('scene.gltf')]
+		await save(sceneId, model, { lighting: baked })
+		const before = await sourceOf(sceneId)
+
+		await save(sceneId, model, {
+			lighting: { ...baked, lights: [{ role: 'key', azimuth: 31 }] }
+		})
+
+		expect(await sourceOf(sceneId)).not.toBe(before)
+	})
+
+	// A codec switch republishes the same finish, so it must keep its key.
+	it('describes it the same through a change to how publishing encodes it', async () => {
+		const sceneId = randomUUID()
+		const model = [await makeAsset('scene.gltf')]
+		await save(sceneId, model, { lighting: baked })
+		const before = await sourceOf(sceneId)
+
+		await save(sceneId, model, {
+			lighting: baked,
+			presentation: { compressTexturesForGpu: false }
+		})
+
+		expect(await sourceOf(sceneId)).toBe(before)
+	})
+
+	it('describes nothing for a scene with no saved settings', async () => {
+		expect(await sourceOf(randomUUID())).toBeNull()
+	})
+
+	it('links no finish on a save', async () => {
+		const sceneId = randomUUID()
+		await save(sceneId, [await makeAsset('scene.gltf')], { lighting: baked })
+
+		expect(await linkedFinishIds(sceneId)).toEqual([])
+	})
+
+	// Removing a stored finish is its own approved step, never a side effect.
+	it('keeps a finish an older release stored linked through later saves', async () => {
+		const { sceneId, model, finishId } = await draftWithStoredFinish()
+
+		await save(sceneId, model, {
+			lighting: baked,
+			presentation: { showInfoPopover: true }
+		})
+
+		expect(await linkedFinishIds(sceneId)).toEqual([finishId])
+	})
+
+	// A model change relinks the scene's assets and collects what it dropped:
+	// the path that would delete a stored finish if it stopped carrying it.
+	it('keeps a stored finish linked, and its file, through a save with a new model', async () => {
+		const { deleteAssets } =
+			await import('../../app/lib/domain/asset/asset-storage.server')
+		const { sceneId, model, finishId } = await draftWithStoredFinish()
+		vi.mocked(deleteAssets).mockClear()
+
+		await save(sceneId, [model[0], await makeAsset('textures/edited.png')], {
+			lighting: baked
+		})
+
+		expect(await linkedFinishIds(sceneId)).toEqual([finishId])
+		const deleted = vi.mocked(deleteAssets).mock.calls.flatMap(([ids]) => ids)
+		expect(deleted).not.toContain(finishId)
+		const [row] = await db
+			.select({ id: schema.assets.id })
+			.from(schema.assets)
+			.where(eq(schema.assets.id, finishId))
+		expect(row?.id).toBe(finishId)
+	})
+
+	it('resolves a stored finish while the scene is as it was saved, apart from the model', async () => {
+		const { sceneId, finishId } = await draftWithStoredFinish()
 
 		const finish = await sceneSettingsService.resolveSceneFinish(sceneId)
 		expect(finish).toMatchObject({ asset: { id: finishId }, reports })
@@ -190,8 +294,8 @@ describe('the studio finish a draft keeps', () => {
 		expect(modelAssets.map(({ id }) => id)).not.toContain(finishId)
 	})
 
-	it('retires once a baked light moves', async () => {
-		const { sceneId, model } = await draftWithFinish()
+	it('retires a stored finish once a baked light moves', async () => {
+		const { sceneId, model } = await draftWithStoredFinish()
 
 		await save(sceneId, model, {
 			lighting: { ...baked, lights: [{ role: 'key', azimuth: 31 }] }
@@ -200,77 +304,8 @@ describe('the studio finish a draft keeps', () => {
 		expect(await sceneSettingsService.resolveSceneFinish(sceneId)).toBeNull()
 	})
 
-	// The trigger of the lost finish: Publish > GPU-compressed textures.
-	it('stays through a change to how publishing encodes the textures', async () => {
-		const { sceneId, model, finishId } = await draftWithFinish()
-
-		await save(sceneId, model, {
-			lighting: baked,
-			presentation: { compressTexturesForGpu: false }
-		})
-
-		expect(
-			await sceneSettingsService.resolveSceneFinish(sceneId)
-		).toMatchObject({ asset: { id: finishId }, unencoded: true })
-	})
-
-	// Finishes hidden by a codec switch before the fix are found again.
-	it('finds a finish saved as a published file again after a codec switch', async () => {
-		const { sceneId, model, finishId } = await draftWithFinish({
-			encoded: true
-		})
-
-		await save(sceneId, model, {
-			lighting: baked,
-			presentation: { compressTexturesForGpu: false }
-		})
-
-		expect(
-			await sceneSettingsService.resolveSceneFinish(sceneId)
-		).toMatchObject({ asset: { id: finishId }, unencoded: false })
-	})
-
-	it('stays through the GPU switch turned on and back off, saved each time', async () => {
-		const { sceneId, model, finishId } = await draftWithFinish()
-
-		for (const compressTexturesForGpu of [true, false]) {
-			await save(sceneId, model, {
-				lighting: baked,
-				presentation: { compressTexturesForGpu }
-			})
-			expect(
-				await sceneSettingsService.resolveSceneFinish(sceneId)
-			).toMatchObject({ asset: { id: finishId } })
-		}
-	})
-
-	it('retires a finish saved as a published file once its model changes', async () => {
-		const { sceneId } = await draftWithFinish({ encoded: true })
-
-		await save(sceneId, [await makeAsset('scene.gltf')], { lighting: baked })
-
-		expect(await sceneSettingsService.resolveSceneFinish(sceneId)).toBeNull()
-	})
-
-	it('stays through a save that leaves it out, and goes with one that drops it', async () => {
-		const { sceneId, model, finishId } = await draftWithFinish()
-
-		await save(sceneId, model, {
-			lighting: baked,
-			presentation: { showInfoPopover: true }
-		})
-		expect(
-			await sceneSettingsService.resolveSceneFinish(sceneId)
-		).toMatchObject({
-			asset: { id: finishId }
-		})
-
-		await save(sceneId, model, { lighting: baked }, null)
-		expect(await sceneSettingsService.resolveSceneFinish(sceneId)).toBeNull()
-	})
-
-	it('is kept out of what a settings-only save relinks as the model', async () => {
-		const { sceneId, finishId } = await draftWithFinish()
+	it('keeps a stored finish out of what a settings-only save relinks as the model', async () => {
+		const { sceneId, finishId } = await draftWithStoredFinish()
 
 		const stored = await db.transaction((tx) =>
 			sceneSettingsService.readSceneSettingsWithin(tx, sceneId)
@@ -279,33 +314,10 @@ describe('the studio finish a draft keeps', () => {
 		expect(stored?.sceneAssetIds).not.toContain(finishId)
 	})
 
-	it('is the model of the draft manifest, at an address only a member can open', async () => {
-		const { sceneId, finishId } = await draftWithFinish()
-		const { buildDraftFinishManifest } =
-			await import('../../app/lib/domain/embed/inline-embed-manifest.server')
-		const { readEmbedSceneSettings } =
-			await import('../../app/lib/domain/scene/server/scene-manifest.server')
-
-		const manifest = await buildDraftFinishManifest(
-			new Request('http://localhost/'),
-			{
-				projectId,
-				sceneId,
-				finish: (await sceneSettingsService.resolveSceneFinish(sceneId))!.asset,
-				settingsData: await readEmbedSceneSettings(sceneId)
-			}
-		)
-
-		expect(manifest?.publishedModel?.url).toBe(
-			`/api/scenes/${sceneId}/assets/${finishId}`
-		)
-		expect(JSON.stringify(manifest)).not.toMatch(/token=|sig=|signature/)
-	})
-
 	// The embed's asset policy serves what this lists, so leaving it out here
 	// is what keeps the finish off every embed.
-	it('is not among the assets an embed is served from', async () => {
-		const { sceneId, finishId } = await draftWithFinish()
+	it('keeps a stored finish off the assets an embed is served from', async () => {
+		const { sceneId, finishId } = await draftWithStoredFinish()
 
 		const settingsData =
 			await sceneSettingsService.getSceneSettingsWithAssetRefs(sceneId, {
@@ -315,24 +327,8 @@ describe('the studio finish a draft keeps', () => {
 		expect(settingsData?.assets.map(({ id }) => id)).not.toContain(finishId)
 	})
 
-	// A release from before the role relinks every asset as part of the model.
-	it('is still the finish after an older release relinks it as the model', async () => {
-		const { sceneId, finishId } = await draftWithFinish()
-		await db
-			.update(schema.sceneAssets)
-			.set({ usageType: 'gltf-asset' })
-			.where(eq(schema.sceneAssets.assetId, finishId))
-
-		const { assets: modelAssets } =
-			await sceneSettingsService.getSceneAssetRecords(sceneId)
-		expect(modelAssets.map(({ id }) => id)).not.toContain(finishId)
-		expect(
-			await sceneSettingsService.resolveSceneFinish(sceneId)
-		).toMatchObject({ asset: { id: finishId } })
-	})
-
-	it('leaves a published scene current, since the published file is not it', async () => {
-		const { sceneId } = await draftWithFinish()
+	it('leaves a published scene current, since the published file is not the finish', async () => {
+		const { sceneId } = await draftWithStoredFinish()
 		await publish(sceneId)
 
 		expect(await isCurrent(sceneId)).toBe(true)

@@ -26,8 +26,8 @@ export interface SavedStudioFinish {
 	unencoded?: true
 }
 
-/** The studio finish a save sends: its file, before any codec, and what each bake did. */
-export interface StudioFinishToSave {
+/** A studio finish publish can encode: its file, before any codec, and what each bake did. */
+export interface StudioFinishFile {
 	bytes: ArrayBuffer
 	reports: SavedStudioFinish['reports']
 }

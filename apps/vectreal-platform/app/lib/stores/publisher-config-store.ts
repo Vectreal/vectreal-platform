@@ -448,24 +448,46 @@ interface BakePreview {
 	reports?: Pick<PublishExportOutcome, 'occlusion' | 'lights'>
 	/**
 	 * Once ready: the model with its bakes drawn in and no codec applied,
-	 * which publish encodes rather than baking again. A finish restored from
-	 * before codecs left it has none, so publish bakes again.
+	 * which publish encodes rather than baking again.
 	 */
 	file?: ArrayBuffer
 	/** Why the UV set laid out for the bakes failed, for error tracking. */
 	uvLayoutFailure?: string
 	/**
-	 * The server holds this finish: restored from the one saved with the
-	 * scene, or sent by a save since. A save leaves it as stored rather than
-	 * sending it again, and it is no unsaved change.
+	 * The saved scene and finish source this device keeps this finish under,
+	 * once restored from it or written to it, so it is not written again.
 	 */
-	stored?: true
+	keptAs?: string
 	durationMs?: number
 	/** Once failed: why nothing was drawn. */
 	failure?: StudioFinishFailure
 }
 
 const bakePreviewAtom = atom<BakePreview | null>(null)
+
+/**
+ * What the saved scene's studio finish would be made from, as the server
+ * describes it (`describeFinishSource`), for the scene it was read for. Set
+ * from the publisher loader and from each save, and the key the finish this
+ * device keeps is stored and found under. Null before either has answered.
+ */
+type SavedFinishSource = { sceneId: string; source: string | null } | null
+const savedFinishSourceAtom = atom<SavedFinishSource>(null)
+
+/**
+ * What the publisher loader contributes: the open scene's source as it
+ * loaded, once per scene. After that each save sets it as it lands, since a
+ * revalidation answering after a later save, or after another device saved,
+ * would describe a model other than the one on screen.
+ */
+function loadedFinishSource(
+	saved: SavedFinishSource,
+	sceneId: string | null,
+	source: string | null
+): SavedFinishSource {
+	if (!sceneId) return null
+	return saved?.sceneId === sceneId ? saved : { sceneId, source }
+}
 
 /**
  * Which materials each studio finish bake could take, for the document and
@@ -498,6 +520,8 @@ export {
 	comparedEnvironmentQualityAtom,
 	stageLightingAtom,
 	bakePreviewAtom,
+	savedFinishSourceAtom,
+	loadedFinishSource,
 	studioFinishPlanAtom,
 	viewDirectionAtom,
 	currentSceneIdAtom,

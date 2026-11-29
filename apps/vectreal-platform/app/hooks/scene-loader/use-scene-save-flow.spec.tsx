@@ -8,7 +8,8 @@ import { defaultBoundsOptions } from '../../constants/viewer-defaults'
 import {
 	capturedThumbnailFrameAtom,
 	environmentFilesOf,
-	failedEnvironmentFilesAtom
+	failedEnvironmentFilesAtom,
+	savedFinishSourceAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
 import {
@@ -30,17 +31,13 @@ const {
 	mockExecuteSceneSaveOrchestrator,
 	dispatchSaveProgress,
 	resolveSource,
-	recordSavedSource,
-	captureStudioFinish,
-	markFinishSaved
+	recordSavedSource
 } = vi.hoisted(() => ({
 	mockSetAtom: vi.fn(),
 	mockExecuteSceneSaveOrchestrator: vi.fn(),
 	dispatchSaveProgress: vi.fn(),
 	resolveSource: vi.fn(),
-	recordSavedSource: vi.fn(),
-	captureStudioFinish: vi.fn(),
-	markFinishSaved: vi.fn()
+	recordSavedSource: vi.fn()
 }))
 
 vi.mock('jotai/react', async () => {
@@ -109,15 +106,13 @@ interface SceneSaveFlowHarnessProps {
 	initialCurrentSettings: SceneSettings
 	initialLastSavedSettings: SceneSettings | null
 	hasUnsavedOriginalChoice?: boolean
-	hasUnsavedFinish?: boolean
 }
 
 function SceneSaveFlowHarness({
 	apiRef,
 	initialCurrentSettings,
 	initialLastSavedSettings,
-	hasUnsavedOriginalChoice = false,
-	hasUnsavedFinish = false
+	hasUnsavedOriginalChoice = false
 }: SceneSaveFlowHarnessProps) {
 	const [currentSettings, setCurrentSettings] = useState(initialCurrentSettings)
 	const [sceneMetaState, setSceneMetaState] = useState(sceneMeta)
@@ -160,8 +155,6 @@ function SceneSaveFlowHarness({
 		prepareGltfDocumentForUpload: vi.fn().mockResolvedValue(null),
 		captureSceneThumbnail: vi.fn().mockResolvedValue(null),
 		captureShadowBake: vi.fn().mockResolvedValue(null),
-		captureStudioFinish,
-		markFinishSaved,
 		resolveSource,
 		recordSavedSource
 	}))
@@ -182,8 +175,7 @@ function SceneSaveFlowHarness({
 		lastSavedSceneId,
 		setLastSavedSceneId,
 		suppressDirtyDetection: false,
-		hasUnsavedOriginalChoice,
-		hasUnsavedFinish
+		hasUnsavedOriginalChoice
 	}
 
 	const { saveSceneSettings } = useSceneSaveFlow({
@@ -437,19 +429,6 @@ describe('useSceneSaveFlow', () => {
 		)
 	})
 
-	it('hands the save what it keeps of the studio finish', async () => {
-		mockExecuteSceneSaveOrchestrator.mockResolvedValue({ unchanged: true })
-		const apiRef = renderHarness()
-
-		await act(async () => {
-			await apiRef.current?.saveSceneSettings()
-		})
-
-		expect(mockExecuteSceneSaveOrchestrator).toHaveBeenCalledWith(
-			expect.objectContaining({ captureStudioFinish })
-		)
-	})
-
 	it('tells the save whether the environment map fell back', async () => {
 		const store = getDefaultStore()
 		store.set(
@@ -516,6 +495,36 @@ describe('useSceneSaveFlow', () => {
 		})
 
 		expect(recordSavedSource).not.toHaveBeenCalled()
+	})
+
+	// The finish source names the scene on screen, never the one left behind.
+	it('records no finish source once another scene has opened', async () => {
+		const store = getDefaultStore()
+		store.set(savedFinishSourceAtom, { sceneId: 'scene-2', source: 'source-2' })
+		let finish: (result: unknown) => void = () => {}
+		mockExecuteSceneSaveOrchestrator.mockReturnValue(
+			new Promise((resolve) => (finish = resolve))
+		)
+		const apiRef = renderHarness()
+
+		let saving: Promise<unknown> = Promise.resolve()
+		act(() => {
+			saving = apiRef.current?.saveSceneSettings() ?? saving
+		})
+		act(() => apiRef.current?.openScene('scene-2'))
+		await act(async () => {
+			finish({
+				sceneId: 'scene-1',
+				keptOriginal: null,
+				finishSource: 'source-1'
+			})
+			await saving
+		})
+
+		expect(store.get(savedFinishSourceAtom)).toEqual({
+			sceneId: 'scene-2',
+			source: 'source-2'
+		})
 	})
 
 	it('reports a choice about the original as unsaved again when the save fails', async () => {
@@ -594,40 +603,27 @@ describe('useSceneSaveFlow', () => {
 		)
 	})
 
-	// A finish takes minutes to draw: one the save state ignored stayed
-	// unsaved under a Save that read "Saved".
-	it('counts a studio finish drawn since the last save as an unsaved change', async () => {
-		const settings = createSettings(1)
-		const apiRef: { current: HarnessApi | null } = { current: null }
-		renderHarnessWith({
-			apiRef,
-			initialCurrentSettings: settings,
-			initialLastSavedSettings: settings,
-			hasUnsavedFinish: true
+	// The device keeps the finish under this key, so it must name the scene
+	// the save wrote before the save reads as done.
+	it("records the saved scene's finish source as the save lands", async () => {
+		const store = getDefaultStore()
+		store.set(savedFinishSourceAtom, null)
+		mockExecuteSceneSaveOrchestrator.mockResolvedValue({
+			sceneId: 'scene-1',
+			keptOriginal: null,
+			hotspotArtworkRewrites: [],
+			finishSource: 'source-1'
+		})
+		const apiRef = renderHarness()
+
+		await act(async () => {
+			await apiRef.current?.saveSceneSettings()
 		})
 
-		await waitFor(() =>
-			expect(apiRef.current?.getHasUnsavedChanges()).toBe(true)
-		)
-	})
-
-	it('records the finish as stored once a save committed it, and only then', async () => {
-		for (const studioFinishSaved of [true, false]) {
-			markFinishSaved.mockClear()
-			mockExecuteSceneSaveOrchestrator.mockResolvedValue({
-				sceneId: 'scene-1',
-				keptOriginal: null,
-				hotspotArtworkRewrites: [],
-				studioFinishSaved
-			})
-			const apiRef = renderHarness()
-
-			await act(async () => {
-				await apiRef.current?.saveSceneSettings()
-			})
-
-			expect(markFinishSaved).toHaveBeenCalledTimes(studioFinishSaved ? 1 : 0)
-		}
+		expect(store.get(savedFinishSourceAtom)).toEqual({
+			sceneId: 'scene-1',
+			source: 'source-1'
+		})
 	})
 
 	it('counts a pass since the last save as unsaved until it is saved', async () => {

@@ -1,47 +1,34 @@
 /**
- * A save keeps the studio finish the preview drew for exactly what it saves,
- * so the draft's own surfaces show it, and otherwise leaves the stored one.
+ * A save never sends the studio finish: it stays on the author's device. The
+ * save hands back what the saved scene's finish would be made from, which is
+ * the key the device keeps the finish under.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { executeSceneSaveOrchestrator } from '../app/lib/domain/scene/client/scene-save-orchestrator'
-import { STUDIO_FINISH_FILENAME } from '../app/lib/domain/scene/scene-asset-roles'
 import { ok, stubSceneApi } from './fixtures/scene-api-stub'
 
-import type { StudioFinishToSave } from '../app/lib/domain/scene/studio-finish'
-
-const reports = { occlusion: { baked: ['body'], skipped: [] } }
-const finish: StudioFinishToSave = {
-	bytes: new Uint8Array([0x67, 0x6c, 0x54, 0x46]).buffer,
-	reports
-}
-
-async function save(
-	captureStudioFinish:
-		| ((lighting: unknown) => Promise<StudioFinishToSave | undefined>)
-		| undefined,
-	existingAssets: Record<string, { assetId: string; contentHash: string }> = {}
-) {
+async function save(commitResponse: Record<string, unknown>) {
 	const uploaded: string[] = []
 	let commit: FormData | null = null
 	stubSceneApi(async (form) => {
 		const action = form.get('action')
 		if (action === 'prepare-scene-upload') {
-			return ok({ sceneId: 's1', projectId: 'p1', existingAssets })
+			return ok({ sceneId: 's1', projectId: 'p1', existingAssets: {} })
 		}
 		if (action === 'upload-scene-asset') {
 			uploaded.push((form.get('file') as File).name)
-			return ok({ assetId: 'finish-new' })
+			return ok({ assetId: 'asset-new' })
 		}
 		if (action === 'upload-scene-gltf') return ok({ assetId: 'gltf-1' })
 		commit = form
-		return ok({ sceneId: 's1' })
+		return ok(commitResponse)
 	})
 
-	await executeSceneSaveOrchestrator({
+	const result = await executeSceneSaveOrchestrator({
 		userId: 'u1',
 		currentSceneId: 's1',
-		currentSettings: {},
+		currentSettings: { lighting: { occlusion: { mode: 'baked' } } },
 		sceneMetaState: { name: 'Chair' } as never,
 		lastSavedSceneMeta: { name: 'Chair' } as never,
 		lastSavedSettings: {} as never,
@@ -52,115 +39,35 @@ async function save(
 			data: { asset: { version: '2.0' } },
 			assets: new Map()
 		}),
-		captureSceneThumbnail: async () => null,
-		captureStudioFinish
+		captureSceneThumbnail: async () => null
 	})
 
-	const sent = commit!.get('studioFinish')
-	return {
-		uploaded,
-		studioFinish: sent === null ? 'omitted' : JSON.parse(String(sent))
-	}
+	return { uploaded, commit: commit! as FormData, result }
 }
 
-describe('a saved studio finish', () => {
+describe('a save and the studio finish', () => {
 	afterEach(() => vi.unstubAllGlobals())
 
-	it('uploads the finish the preview drew and links it with its reports', async () => {
-		const { uploaded, studioFinish } = await save(async () => finish)
+	it('uploads no finish and sends none with the commit', async () => {
+		const { uploaded, commit } = await save({ sceneId: 's1' })
 
-		expect(uploaded).toEqual([STUDIO_FINISH_FILENAME])
-		expect(studioFinish).toEqual({
-			assetId: 'finish-new',
-			reports,
-			unencoded: true
-		})
+		expect(uploaded).not.toContain('studio-finish.glb')
+		expect(commit.has('studioFinish')).toBe(false)
 	})
 
-	it('reuses the stored finish when its bytes are the ones saved', async () => {
-		const hash = Array.from(
-			new Uint8Array(await crypto.subtle.digest('SHA-256', finish.bytes))
-		)
-			.map((byte) => byte.toString(16).padStart(2, '0'))
-			.join('')
+	it('hands back the finish source the commit answered with', async () => {
+		const source = JSON.stringify({ model: ['a'], bakes: 'x' })
 
-		const { uploaded, studioFinish } = await save(async () => finish, {
-			[STUDIO_FINISH_FILENAME]: { assetId: 'finish-old', contentHash: hash }
-		})
-
-		expect(uploaded).toEqual([])
-		expect(studioFinish).toEqual({
-			assetId: 'finish-old',
-			reports,
-			unencoded: true
-		})
-	})
-
-	it('reads the finish when the save starts, not after its uploads', async () => {
-		const reads: string[] = []
-		stubSceneApi(async (form) => {
-			reads.push(String(form.get('action')))
-			return ok({ sceneId: 's1', projectId: 'p1', existingAssets: {} })
-		})
-		await executeSceneSaveOrchestrator({
-			userId: 'u1',
-			currentSceneId: 's1',
-			currentSettings: {},
-			sceneMetaState: { name: 'Chair' } as never,
-			lastSavedSceneMeta: { name: 'Chair' } as never,
-			lastSavedSettings: {} as never,
-			optimizationSettings: {},
-			optimizationReport: null,
-			createRequestId: () => 'req-1',
-			prepareGltfDocumentForUpload: async () => ({
-				data: { asset: { version: '2.0' } },
-				assets: new Map()
-			}),
-			captureSceneThumbnail: async () => null,
-			captureStudioFinish: async () => {
-				reads.push('capture')
-				return undefined
-			}
-		}).catch(() => {})
-
-		expect(reads[0]).toBe('capture')
-	})
-
-	// A pass started while a save waits on a bake must not reach the upload
-	// with the settings and report captured before it.
-	it('asks for the finish drawn for the lighting it saves, once the model is exported', async () => {
-		stubSceneApi(async () =>
-			ok({ sceneId: 's1', projectId: 'p1', existingAssets: {} })
-		)
-		const lighting = { occlusion: { mode: 'baked' as const } }
-		const captureStudioFinish = vi.fn(async () => undefined)
-		const prepareGltfDocumentForUpload = vi.fn(async () => ({
-			data: { asset: { version: '2.0' } },
-			assets: new Map()
-		}))
-		await executeSceneSaveOrchestrator({
-			userId: 'u1',
-			currentSceneId: 's1',
-			currentSettings: { lighting },
-			sceneMetaState: { name: 'Chair' } as never,
-			lastSavedSceneMeta: { name: 'Chair' } as never,
-			lastSavedSettings: {} as never,
-			optimizationSettings: {},
-			optimizationReport: null,
-			createRequestId: () => 'req-1',
-			prepareGltfDocumentForUpload,
-			captureSceneThumbnail: async () => null,
-			captureStudioFinish
-		}).catch(() => {})
-
-		expect(captureStudioFinish).toHaveBeenCalledWith(lighting)
 		expect(
-			prepareGltfDocumentForUpload.mock.invocationCallOrder[0]
-		).toBeLessThan(captureStudioFinish.mock.invocationCallOrder[0])
+			(await save({ sceneId: 's1', finishSource: source })).result.finishSource
+		).toBe(source)
+		expect(
+			(await save({ sceneId: 's1', unchanged: true, finishSource: source }))
+				.result.finishSource
+		).toBe(source)
 	})
 
-	it('leaves the stored finish alone when there is none to send', async () => {
-		expect((await save(async () => undefined)).studioFinish).toBe('omitted')
-		expect((await save(undefined)).studioFinish).toBe('omitted')
+	it('reads no finish source from a commit that sent none', async () => {
+		expect((await save({ sceneId: 's1' })).result.finishSource).toBeNull()
 	})
 })
