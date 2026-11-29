@@ -41,9 +41,20 @@ describe('the viewer is named and takes keys', () => {
 		expect(keys).toContain(
 			'controlsOptions?.enabled ?? controlsEnabledOverride ?? undefined'
 		)
-		expect(keys).toContain('controlsOptionsOverride?.zoom')
-		expect(keys).toContain('controlsOptionsOverride?.pan')
+		expect(keys).toContain('enableZoom: switches.zoom')
+		expect(keys).toContain('enablePan: switches.pan')
 		expect(keys).toContain('canReturnHome: activeCameraId !== null')
+	})
+
+	it('gives the pointer the zoom and pan the keys get', () => {
+		expect(source).toContain(
+			'controlsSwitches(activeConstraints, controlsOptionsOverride)'
+		)
+		const controls = between('<SceneControls', '/>')
+		expect(controls).toContain('enableZoom={switches.zoom}')
+		expect(controls).toContain('enablePan={switches.pan}')
+		// Nothing after them puts the host's raw override back over both.
+		expect(controls).not.toContain('controlsOptionsOverride')
 	})
 
 	it('sends Home back to the camera in use', () => {
