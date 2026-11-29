@@ -11,10 +11,15 @@ import { useCompressesTexturesForGpu } from '../../optimization/use-publish-size
 /**
  * Whether the published file keeps its textures compressed on the GPU.
  *
- * On the sidebar root, beside the optimization: it changes the size the
- * Delivery summary above reports, so it sits where what ships is decided,
- * not among the viewer's settings.
+ * In the Publish view's Advanced item: it applies only to the published file
+ * (Download never uses it), and it is a technical choice most authors leave
+ * at its default. Labeled by what it does for a visitor, not by how.
+ *
+ * `GPU_TEXTURES_LABEL` is shared with the closed item's hint, so the two
+ * name it the same way.
  */
+export const GPU_TEXTURES_LABEL = 'Faster loading on phones'
+
 export function GpuTexturesToggle() {
 	// The settings the document was derived from decide the default, not
 	// edits in the drawer that were never applied.
@@ -33,8 +38,8 @@ export function GpuTexturesToggle() {
 					})
 				)
 			}
-			label="GPU-compressed textures"
-			description="Keeps textures compressed on the GPU, so the scene appears sooner and uses less memory, most of all on phones. Publishing takes longer. Off by default on the Original preset."
+			label={GPU_TEXTURES_LABEL}
+			description="The scene appears sooner and uses less memory on a visitor's device. Publishing takes a little longer. Off by default on the Original preset."
 		/>
 	)
 }

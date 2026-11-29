@@ -13,6 +13,23 @@ interface EmbedAccessSectionProps {
 	projectId: string
 	/** The project's keys, read once by the host for both embed sections. */
 	keysApi: EmbedApiKeysApi
+	/** An accordion item, closed to `embedAccessHint`, in an `Accordion`. */
+	collapsible?: { value: string }
+}
+
+/**
+ * What Access holds, in the words its closed accordion item shows. Silent
+ * until the keys have answered, for the reason the section waits too.
+ */
+export function embedAccessHint({
+	hasAnswer,
+	allowedDomains
+}: Pick<EmbedApiKeysApi, 'hasAnswer' | 'allowedDomains'>): string | undefined {
+	if (!hasAnswer) return undefined
+	if (allowedDomains.length === 0) return 'No sites allowed yet'
+	return allowedDomains.length === 1
+		? '1 site allowed'
+		: `${allowedDomains.length} sites allowed`
 }
 
 /**
@@ -24,11 +41,15 @@ interface EmbedAccessSectionProps {
  */
 export const EmbedAccessSection: FC<EmbedAccessSectionProps> = ({
 	projectId,
-	keysApi
+	keysApi,
+	collapsible
 }) => (
 	<DetailPanelSection
 		title={EMBED_COPY.accessTitle}
 		headingLevel="h4"
+		collapsible={
+			collapsible && { ...collapsible, hint: embedAccessHint(keysApi) }
+		}
 		action={
 			/*
 			  The class goes on `Button`, not on the `Link`. Radix's `Slot` joins

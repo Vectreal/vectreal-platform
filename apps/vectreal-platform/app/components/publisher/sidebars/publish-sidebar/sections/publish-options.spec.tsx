@@ -39,7 +39,6 @@ import {
 	lightingAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
-import { GpuTexturesToggle } from '../gpu-textures-toggle'
 import { PublishAction } from './publish-action'
 import { PublishOptions } from './publish-options'
 
@@ -85,6 +84,17 @@ vi.mock(
 		runPublishExportInWorker: mocks.runPublishExportInWorker
 	})
 )
+// Access and Embed code read the project's keys over fetchers; here they are
+// placeholders, so these specs cover where the view puts them.
+vi.mock('../../../../embed/use-embed-api-keys', () => ({
+	useEmbedApiKeys: () => ({})
+}))
+vi.mock('../../../../embed/embed-access-section', () => ({
+	EmbedAccessSection: () => <div data-testid="access" />
+}))
+vi.mock('../../../../embed/embed-code-section', () => ({
+	EmbedCodeSection: () => <div data-testid="embed-code" />
+}))
 vi.mock('../../../../../lib/domain/scene/client/scene-publish', () => ({
 	publishSceneFromGlb: mocks.publishSceneFromGlb
 }))
@@ -132,11 +142,10 @@ function renderPanel(
 	const store = createStore()
 	store.set(optimizationAtom, (state) => ({ ...state, derivedFrom }))
 	prepare?.(store)
-	render(
+	const { container } = render(
 		<Provider store={store}>
 			{/* The view and its action, as the sidebar shows them together. */}
-			<PublishOptions sceneId="scene-1" />
-			<GpuTexturesToggle />
+			<PublishOptions sceneId="scene-1" isPublished={false} />
 			<PublishAction
 				sceneId="scene-1"
 				publishState={{ sceneId: 'scene-1', status: 'draft' } as never}
@@ -144,11 +153,15 @@ function renderPanel(
 			/>
 		</Provider>
 	)
+	// Opened, as an author does, to reach the controls inside.
+	const view = within(container)
+	fireEvent.click(view.getByRole('button', { name: 'Viewer' }))
+	fireEvent.click(view.getByRole('button', { name: 'Advanced' }))
 	return store
 }
 
 const textureSwitch = () =>
-	screen.getByRole('switch', { name: /GPU-compressed textures/ })
+	screen.getByRole('switch', { name: /Faster loading on phones/ })
 
 describe('the publish panel', () => {
 	/*
@@ -1028,5 +1041,86 @@ describe('the publish panel', () => {
 			optimizedSceneBytes: 5,
 			latestSceneStats: { currentSceneBytes: null }
 		})
+	})
+})
+
+/*
+  The Publish view, opened from the footer island: everything about the
+  published scene as closed items, each saying in a line what is inside.
+*/
+describe('the Publish view', () => {
+	function renderView(derivedFrom: Optimizations, isPublished = false) {
+		const store = createStore()
+		store.set(optimizationAtom, (state) => ({ ...state, derivedFrom }))
+		render(
+			<Provider store={store}>
+				<PublishOptions
+					sceneId="scene-1"
+					projectId="project-1"
+					isPublished={isPublished}
+				/>
+			</Provider>
+		)
+	}
+	const item = (name: string) => screen.getByRole('button', { name })
+	const hintOf = (name: string) =>
+		document.getElementById(item(name).getAttribute('aria-describedby') ?? '')
+			?.textContent
+
+	it('shows each item closed, one heading level below the view', () => {
+		renderView(balancedPreset)
+
+		for (const name of ['Viewer', 'Advanced']) {
+			expect(item(name).getAttribute('aria-expanded')).toBe('false')
+			expect(screen.getByRole('heading', { name, level: 4 })).not.toBeNull()
+		}
+	})
+
+	it('sums up the viewer while closed', () => {
+		renderView(balancedPreset)
+
+		expect(hintOf('Viewer')).toBe('Loads right away · Info button')
+	})
+
+	it('says while closed whether phones load it faster, as the switch has it', () => {
+		renderView(balancedPreset)
+		expect(hintOf('Advanced')).toBe('Faster loading on phones · On')
+	})
+
+	it('says Off on the Original preset, where the switch starts off', () => {
+		renderView(originalPreset)
+		expect(hintOf('Advanced')).toBe('Faster loading on phones · Off')
+	})
+
+	it('follows the switch, not just the preset', () => {
+		renderView(balancedPreset)
+		fireEvent.click(item('Advanced'))
+		fireEvent.click(screen.getByRole('switch', { name: /Faster loading/ }))
+		fireEvent.click(item('Advanced'))
+
+		expect(hintOf('Advanced')).toBe('Faster loading on phones · Off')
+	})
+
+	it('adds Access and Embed code, between Viewer and Advanced, once live', () => {
+		renderView(balancedPreset, true)
+
+		const access = screen.getByTestId('access')
+		expect(
+			item('Viewer').compareDocumentPosition(access) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+		expect(
+			screen
+				.getByTestId('embed-code')
+				.compareDocumentPosition(item('Advanced')) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+	})
+
+	it('leaves Access and Embed code out of a scene that is not live', () => {
+		renderView(balancedPreset)
+
+		expect(screen.queryByTestId('access')).toBeNull()
+		expect(screen.queryByTestId('embed-code')).toBeNull()
 	})
 })

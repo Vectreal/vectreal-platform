@@ -27,6 +27,21 @@ interface EmbedCodeSectionProps {
 	projectId: string
 	/** The project's keys, read once by the host for both embed sections. */
 	keysApi: EmbedApiKeysApi
+	/** An accordion item, closed to `embedCodeHint`, in an `Accordion`. */
+	collapsible?: { value: string }
+}
+
+/**
+ * Whether there is a snippet to take, in the words its closed accordion item
+ * shows. The hook picks the first usable key itself, so no token after an
+ * answer means the project has none to use. Silent until the keys answer.
+ */
+export function embedCodeHint({
+	hasAnswer,
+	token
+}: Pick<EmbedApiKeysApi, 'hasAnswer' | 'token'>): string | undefined {
+	if (!hasAnswer) return undefined
+	return token ? 'Ready to copy' : 'Needs a key'
 }
 
 /**
@@ -40,12 +55,13 @@ interface EmbedCodeSectionProps {
 export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 	sceneId,
 	projectId,
-	keysApi
+	keysApi,
+	collapsible
 }) => {
 	// Read after mount rather than during render, because `window` is not a thing
 	// a render may reach for. Not a hydration fix: neither host server-renders
 	// this subtree - the drawer is behind a portal that renders nothing while
-	// closed, and the publisher's Embed accordion has no `defaultValue`, so it is
+	// closed, and the Publish view's Embed code item starts closed, so it is
 	// collapsed and unmounted on first paint.
 	const [origin, setOrigin] = useState('')
 	useEffect(() => setOrigin(window.location.origin), [])
@@ -126,6 +142,9 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 		<DetailPanelSection
 			title={EMBED_COPY.embedCodeLabel}
 			headingLevel="h4"
+			collapsible={
+				collapsible && { ...collapsible, hint: embedCodeHint(keysApi) }
+			}
 			action={
 				/*
 				  `target="_blank"`, like the project-settings link in Access. In the
