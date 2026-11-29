@@ -10,6 +10,7 @@ import { useCallback, useId, type FC } from 'react'
 import { originalPreset } from '../../../../../constants/optimizations'
 import { optimizationsMatch } from '../../../../../lib/domain/scene/client/optimization-inference'
 import {
+	resolveInteractionStart,
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
 	shouldShowInfoPopover,
@@ -24,7 +25,10 @@ import {
 import { documentOptimizationsAtom } from '../../../../../lib/stores/scene-optimization-store'
 import { presentationAtom } from '../../../../../lib/stores/scene-settings-store'
 import { InlineNotice } from '../../../../layout-components'
-import { LoadingThumbnailToggle } from '../../../../publishing/loading-thumbnail-toggle'
+import {
+	LoadingThumbnailToggle,
+	TAP_THUMBNAIL_REASON
+} from '../../../../publishing/loading-thumbnail-toggle'
 import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-size-projection'
 import { itemVariants } from '../../animation'
 import { usePublishExport } from '../../compose-sidebar/lighting-settings/use-bake-preview'
@@ -139,9 +143,18 @@ export const PublishOptions: FC<PublishOptionsProps> = ({ sceneId }) => {
 						description="Frees the visitor's graphics memory while the scene is scrolled out of view. Off keeps it loaded and only pauses it, for a page that scrolls back to it often. Applies to embeds and preview links as soon as you save."
 					/>
 					<LoadingThumbnailToggle
-						checked={shouldShowLoadingThumbnail(presentation)}
+						checked={
+							// On, and fixed, on a scene that loads on click: its poster is it.
+							resolveInteractionStart(presentation) === 'tap' ||
+							shouldShowLoadingThumbnail(presentation)
+						}
 						onCheckedChange={handleToggleLoadingThumbnail}
 						appliesOn="save"
+						unavailableReason={
+							resolveInteractionStart(presentation) === 'tap'
+								? TAP_THUMBNAIL_REASON
+								: undefined
+						}
 					/>
 					<SettingGroup
 						label="Alt text"

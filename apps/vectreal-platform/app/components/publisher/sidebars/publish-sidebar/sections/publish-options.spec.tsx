@@ -245,6 +245,31 @@ describe('the publish panel', () => {
 		)
 	})
 
+	it('shows the loading thumbnail as fixed on for a scene that loads on click', () => {
+		renderPanel(balancedPreset, (store) =>
+			store.set(presentationAtom, { interactionStart: 'tap' })
+		)
+		const thumbnail = screen.getByRole('switch', {
+			name: /Show thumbnail while loading/
+		})
+
+		expect(thumbnail.getAttribute('aria-checked')).toBe('true')
+		expect(thumbnail.hasAttribute('disabled')).toBe(true)
+		expect(screen.getByText(/always shows it, as its poster/)).not.toBeNull()
+	})
+
+	it('leaves the loading thumbnail to the author for a scene that loads right away', () => {
+		renderPanel(balancedPreset, (store) =>
+			store.set(presentationAtom, { interactionStart: 'immediate' })
+		)
+		const thumbnail = screen.getByRole('switch', {
+			name: /Show thumbnail while loading/
+		})
+
+		expect(thumbnail.getAttribute('aria-checked')).toBe('false')
+		expect(thumbnail.hasAttribute('disabled')).toBe(false)
+	})
+
 	it('offers a full screen button, off until the author turns it on', () => {
 		const store = renderPanel(balancedPreset)
 		const toggle = screen.getByRole('switch', { name: /Full screen button/ })

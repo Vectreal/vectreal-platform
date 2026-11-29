@@ -42,7 +42,6 @@ import {
 	storedFinishSource
 } from '../publish-source'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
-import { shouldShowLoadingThumbnail } from '../scene-presentation'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
 import {
 	sceneMetadataPatch,
@@ -975,9 +974,7 @@ class SceneSettingsService {
 							publishedAssetId: '',
 							sceneAssets: saved.assets,
 							bakedShadowAssetId: saved.settings.shadows?.baked?.assetId,
-							showsLoadingThumbnail: shouldShowLoadingThumbnail(
-								saved.settings.presentation
-							),
+							presentation: saved.settings.presentation,
 							hotspots: await getHotspotsBySceneSettingsId(
 								tx,
 								saved.settings.id

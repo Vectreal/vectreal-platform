@@ -9,11 +9,16 @@ import {
 	hotspotArtworkAssetIdFromUrl,
 	isHotspotArtworkAsset
 } from './hotspot-artwork'
+import {
+	resolveInteractionStart,
+	shouldShowLoadingThumbnail
+} from './scene-presentation'
 
 import type {
 	HotspotDefinition,
 	PublishedModelRef,
-	SceneAssetRefMap
+	SceneAssetRefMap,
+	ScenePresentationSettings
 } from '@vctrl/core'
 
 /**
@@ -54,7 +59,7 @@ export interface PublishedModelRow {
  * Every asset id an embed is allowed to fetch, and therefore every asset id the
  * embed manifest is allowed to reference. Deliberately a closed set: the
  * optimized GLB, the persisted shadow bake that lives outside it, the scene's
- * saved thumbnail when its author chose to show it while loading, and the
+ * saved thumbnail when a visitor sees it (`servesSceneThumbnail`), and the
  * uploaded artwork of the markers an embed draws.
  */
 export interface EmbedServableAssets {
@@ -66,6 +71,20 @@ export interface EmbedServableAssets {
 
 const GLB_MIME_TYPE = 'model/gltf-binary'
 const FALLBACK_GLB_FILENAME = 'scene.glb'
+
+/**
+ * Whether visitors see the scene's saved thumbnail, so whether an embed may
+ * fetch it: behind the loader when the author chose that, and always as the
+ * poster of a scene that loads on click, which has nothing else to show.
+ */
+export function servesSceneThumbnail(
+	presentation: ScenePresentationSettings | null | undefined
+): boolean {
+	return (
+		shouldShowLoadingThumbnail(presentation) ||
+		resolveInteractionStart(presentation) === 'tap'
+	)
+}
 
 /**
  * Resolves the bake from two independent sources and requires them to agree.
@@ -82,15 +101,15 @@ export function selectEmbedServableAssets({
 	publishedAssetId,
 	sceneAssets,
 	bakedShadowAssetId,
-	showsLoadingThumbnail = false,
+	presentation,
 	hotspots
 }: {
 	sceneId: string
 	publishedAssetId: string
 	sceneAssets: readonly EmbedAssetRow[]
 	bakedShadowAssetId?: string | null
-	/** The author's `presentation.showLoadingThumbnail`. */
-	showsLoadingThumbnail?: boolean
+	/** The scene's stored presentation, which decides whether the thumbnail is served. */
+	presentation?: ScenePresentationSettings | null
 	/** The scene's stored hotspots, before any redaction. */
 	hotspots?: readonly HotspotDefinition[] | null
 }): EmbedServableAssets {
@@ -105,9 +124,9 @@ export function selectEmbedServableAssets({
 			? declaredBakeId
 			: null
 
-	// Opted into per scene, and found by the link and its stable name: the
-	// thumbnail's id is not recorded anywhere a save could forge.
-	const thumbnailAssetId = showsLoadingThumbnail
+	// Decided by the presentation, and found by the link and its stable name:
+	// the thumbnail's id is not recorded anywhere a save could forge.
+	const thumbnailAssetId = servesSceneThumbnail(presentation)
 		? (sceneAssets.find((asset) => asset.name === SCENE_THUMBNAIL_FILENAME)
 				?.id ?? null)
 		: null

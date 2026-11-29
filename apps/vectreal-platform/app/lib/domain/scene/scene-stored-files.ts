@@ -1,5 +1,4 @@
 import { selectEmbedServableAssets, sideAssetIds } from './embed-asset-policy'
-import { shouldShowLoadingThumbnail } from './scene-presentation'
 
 import type {
 	SceneAssetSummary,
@@ -139,9 +138,7 @@ export function buildSceneFiles({
 						publishedAssetId: published.id,
 						sceneAssets: modelAssets,
 						bakedShadowAssetId: settings.shadows?.baked?.assetId,
-						showsLoadingThumbnail: shouldShowLoadingThumbnail(
-							settings.presentation
-						),
+						presentation: settings.presentation,
 						hotspots: settings.hotspots
 					})
 				)

@@ -130,7 +130,10 @@ describe('an embed that is still loading its scene', () => {
 							byteSize: 4
 						}
 					},
-					settings: null,
+					// The author chose it behind the loader.
+					settings: {
+						presentation: { showLoadingThumbnail: true }
+					} as never,
 					settingsUpdatedAt: null
 				}}
 			/>
@@ -138,5 +141,38 @@ describe('an embed that is still loading its scene', () => {
 		expect(captured.at(-1)?.loadingThumbnail?.src).toBe(
 			'/api/scenes/s/assets/thumb-1?exp=1&sig=c'
 		)
+	})
+
+	it('draws no thumbnail behind the loader the author did not choose', () => {
+		// Served as the poster of a scene that loads on click, not for this.
+		captured.length = 0
+		loadState.current = { file: null }
+		render(
+			<SceneEmbedPage
+				projectId="p"
+				sceneId="s"
+				initialManifest={{
+					sceneId: 's',
+					meta: null,
+					publishedModel: {
+						url: '/m.glb',
+						fileName: 'm.glb',
+						mimeType: 'model/gltf-binary',
+						byteSize: 1
+					},
+					assetRefs: {
+						'thumb-1': {
+							url: '/api/scenes/s/assets/thumb-1?exp=1&sig=c',
+							fileName: 'scene-thumbnail.webp',
+							mimeType: 'image/webp',
+							byteSize: 4
+						}
+					},
+					settings: null,
+					settingsUpdatedAt: null
+				}}
+			/>
+		)
+		expect(captured.at(-1)?.loadingThumbnail).toBeUndefined()
 	})
 })

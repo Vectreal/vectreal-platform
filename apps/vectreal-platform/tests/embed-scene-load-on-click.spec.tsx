@@ -142,6 +142,9 @@ describe('a scene that loads on click', () => {
 		expect(screen.getByRole('progressbar')).toBeTruthy()
 		// No more "Tap to rotate": nothing withholds input once it shows.
 		expect(viewer?.interactionStart).toBeUndefined()
+		// The poster covers the load, so the viewer draws no thumbnail of its
+		// own behind the loader, which the author did not choose here.
+		expect(viewer?.loadingThumbnail).toBeUndefined()
 
 		act(() => viewer?.onInteractionEvent?.({ type: 'viewer_ready' }))
 		expect(screen.queryByRole('progressbar')).toBeNull()

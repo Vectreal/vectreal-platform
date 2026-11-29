@@ -8,7 +8,6 @@ import {
 } from '../embed-asset-policy'
 import { redactSettingsForEmbed } from '../embed-settings-policy'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
-import { shouldShowLoadingThumbnail } from '../scene-presentation'
 import { sceneSettingsService } from './scene-settings-service.server'
 
 import type {
@@ -203,7 +202,7 @@ export async function composeEmbedSceneManifest(
 		publishedAssetId: published.assetId,
 		sceneAssets: settingsData.assets ?? [],
 		bakedShadowAssetId: settings?.shadows?.baked?.assetId,
-		showsLoadingThumbnail: shouldShowLoadingThumbnail(settings?.presentation),
+		presentation: settings?.presentation,
 		hotspots: settings?.hotspots
 	})
 

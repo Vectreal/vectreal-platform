@@ -348,7 +348,7 @@ describe('the loading thumbnail', () => {
 			sceneId: SCENE_ID,
 			publishedAssetId: PUBLISHED_ASSET_ID,
 			sceneAssets: SCENE_ASSETS,
-			showsLoadingThumbnail: true
+			presentation: { showLoadingThumbnail: true }
 		})
 		expect(isEmbedServableAssetId(thumbnail.id, servable)).toBe(true)
 		expect(
@@ -373,13 +373,42 @@ describe('the loading thumbnail', () => {
 		)
 	})
 
+	it('is servable as the poster of a scene that loads on click', () => {
+		/*
+		  The poster shows the thumbnail and nothing else, so a scene that
+		  loads on click serves it whether or not its author also chose it
+		  behind the loader. Without it the poster was an empty frame.
+		*/
+		const servable = selectEmbedServableAssets({
+			sceneId: SCENE_ID,
+			publishedAssetId: PUBLISHED_ASSET_ID,
+			sceneAssets: SCENE_ASSETS,
+			presentation: { interactionStart: 'tap' }
+		})
+		expect(isEmbedServableAssetId(thumbnail.id, servable)).toBe(true)
+		expect(buildEmbedAssetRefs(servable, SCENE_ASSETS, url)).toHaveProperty(
+			thumbnail.id
+		)
+	})
+
+	it('stays private for a scene that loads right away without it', () => {
+		expect(
+			selectEmbedServableAssets({
+				sceneId: SCENE_ID,
+				publishedAssetId: PUBLISHED_ASSET_ID,
+				sceneAssets: SCENE_ASSETS,
+				presentation: { interactionStart: 'immediate' }
+			}).thumbnailAssetId
+		).toBeNull()
+	})
+
 	it('is nothing for a scene that has no thumbnail linked', () => {
 		expect(
 			selectEmbedServableAssets({
 				sceneId: SCENE_ID,
 				publishedAssetId: PUBLISHED_ASSET_ID,
 				sceneAssets: SCENE_ASSETS.filter((asset) => asset !== thumbnail),
-				showsLoadingThumbnail: true
+				presentation: { showLoadingThumbnail: true }
 			}).thumbnailAssetId
 		).toBeNull()
 	})
@@ -397,7 +426,7 @@ describe('the bytes an embed fetches beside the model', () => {
 			publishedAssetId: PUBLISHED_ASSET_ID,
 			sceneAssets: SCENE_ASSETS,
 			bakedShadowAssetId: BAKE_ASSET_ID,
-			showsLoadingThumbnail: true
+			presentation: { showLoadingThumbnail: true }
 		})
 
 		expect(sideAssetBytes(servable, SCENE_ASSETS)).toBe(27530 + 4096)

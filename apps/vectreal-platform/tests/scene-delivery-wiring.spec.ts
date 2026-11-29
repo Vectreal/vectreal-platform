@@ -372,13 +372,25 @@ describe('the /embed document head', () => {
 })
 
 describe('the loading thumbnail', () => {
-	it('is servable to an embed only where its author showed it', () => {
+	/*
+	  Every place that asks what an embed may fetch hands the policy the
+	  scene's presentation, so `servesSceneThumbnail` decides it once: the
+	  manifest, the asset route, the stored-files list and the download size
+	  cannot disagree about whether the thumbnail is served.
+	*/
+	it('is decided by the policy from the stored presentation, everywhere', () => {
 		expect(read('lib/domain/scene/server/scene-manifest.server.ts')).toContain(
-			'showsLoadingThumbnail: shouldShowLoadingThumbnail(settings?.presentation)'
+			'presentation: settings?.presentation'
 		)
-		expect(read('lib/domain/embed/embed-asset-serving.server.ts')).toMatch(
-			/showsLoadingThumbnail: shouldShowLoadingThumbnail\(\s*settingsData\?\.settings\?\.presentation\s*\)/
+		expect(read('lib/domain/embed/embed-asset-serving.server.ts')).toContain(
+			'presentation: settingsData?.settings?.presentation'
 		)
+		expect(read('lib/domain/scene/scene-stored-files.ts')).toContain(
+			'presentation: settings.presentation'
+		)
+		expect(
+			read('lib/domain/scene/server/scene-settings-service.server.ts')
+		).toContain('presentation: saved.settings.presentation')
 	})
 })
 

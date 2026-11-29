@@ -13,6 +13,13 @@ interface LoadingThumbnailToggleProps {
 	unavailableReason?: string
 }
 
+/**
+ * Why the switch is fixed on a scene that loads on click: the thumbnail is
+ * that scene's poster, so it is served whatever the switch says.
+ */
+export const TAP_THUMBNAIL_REASON =
+	'A scene that loads on click always shows it, as its poster.'
+
 const APPLIES = {
 	save: 'Applies as soon as you save.',
 	change: 'Applies right away.'
