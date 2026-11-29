@@ -62,7 +62,7 @@ export type SceneSettingsWithAssets = {
 	assets: SceneAssetRecord[]
 	/** The original the model was optimized from, when the scene keeps one. */
 	sourceAsset: SceneAssetRecord | null
-	/** The saved studio finish's file, current or not; see `resolveSceneFinish`. */
+	/** A studio finish an older release stored, until its removal. */
 	finishAsset: SceneAssetRecord | null
 }
 
