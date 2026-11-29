@@ -59,6 +59,12 @@ export type EmbedEventMap = {
 	 * whether trying again can help, as it can after a network failure.
 	 */
 	load_failed: { code: string; recoverable: boolean }
+	/**
+	 * The scene loads only when a visitor asks: the frame shows its poster
+	 * and has loaded nothing. `ready()` waits without a time limit until the
+	 * load starts, and `loadScene()` starts it. Once per wait.
+	 */
+	waiting_for_visitor: void
 	camera_changed: { cameraId: string }
 	auto_rotate_changed: { enabled: boolean }
 	animation_state_changed: {
@@ -182,7 +188,8 @@ export class VectrealEmbed {
 	 * Rejects when the scene fails to load (`load_failed`), and after
 	 * `readyTimeout` with no word from the frame. Each `load_progress` starts
 	 * that wait again, so a large scene on a slow network is not given up on
-	 * while it is still arriving.
+	 * while it is still arriving. A scene waiting for a visitor's click
+	 * (`waiting_for_visitor`) has no time limit until its load starts.
 	 */
 	ready(): Promise<EmbedReadyInfo> {
 		return new Promise((resolve, reject) => {
@@ -206,7 +213,11 @@ export class VectrealEmbed {
 				this.off('viewer_ready', onReady)
 				this.off('load_failed', onFailed)
 				this.off('load_progress', waitAgain)
+				this.off('waiting_for_visitor', pause)
+				this.loadRequests.delete(waitAgain)
 			}
+			// Nothing loads until a visitor asks, which may be never.
+			const pause = () => window.clearTimeout(timer)
 			const waitAgain = () => {
 				window.clearTimeout(timer)
 				timer = window.setTimeout(() => {
@@ -230,7 +241,10 @@ export class VectrealEmbed {
 			this.on('viewer_ready', onReady)
 			this.on('load_failed', onFailed)
 			this.on('load_progress', waitAgain)
-			waitAgain()
+			this.on('waiting_for_visitor', pause)
+			// `loadScene()` starts the load, so silence counts again from there.
+			this.loadRequests.add(waitAgain)
+			if (!this.isWaitingForVisitor) waitAgain()
 		})
 	}
 
@@ -271,6 +285,28 @@ export class VectrealEmbed {
 	 */
 	returnToSceneView(): void {
 		this.sendCommand({ type: 'return_to_scene_view' })
+	}
+
+	/**
+	 * Load a scene that waits for a visitor's click, as pressing its poster
+	 * would: for a page that starts the load itself, from its own button or
+	 * when its section scrolls into view. Does nothing to a scene that is
+	 * loading or loaded already.
+	 *
+	 * Sent at once rather than queued like the commands, which wait for a
+	 * viewer that this is what brings.
+	 */
+	loadScene(): void {
+		this.postToIframe({
+			source: HOSTED_PREVIEW_HOST_SOURCE,
+			type: 'load_scene'
+		})
+		// Asked for until the frame reports the load; see `waiting_for_visitor`.
+		this.loadRequested = true
+		this.isWaitingForVisitor = false
+		// A retry after a failure: the old failure is not this load's answer.
+		this.loadFailure = null
+		this.loadRequests.forEach((restart) => restart())
 	}
 
 	/** Override the transition behaviour for subsequent camera switches. */
@@ -393,6 +429,16 @@ export class VectrealEmbed {
 	 * ready() called after it rejects rather than waiting out the timeout.
 	 */
 	private loadFailure: EmbedEventMap['load_failed'] | null = null
+	/** Whether the frame last said it shows a poster and waits for a click. */
+	private isWaitingForVisitor = false
+	/**
+	 * Whether `loadScene()` was called and the frame has not reported the load
+	 * since. A frame that still answers `waiting_for_visitor` then never got the
+	 * request (it had not hydrated yet), so the request is sent again.
+	 */
+	private loadRequested = false
+	/** Each waiting `ready()`'s restart of its timeout, run by `loadScene()`. */
+	private loadRequests = new Set<() => void>()
 
 	// ---------------------------------------------------------------------------
 	// Private helpers
@@ -477,7 +523,25 @@ export class VectrealEmbed {
 		}
 
 		switch (data.type) {
+			case 'waiting_for_visitor':
+				// Pings carry on: the pong that follows the load ends them.
+				this.sceneId = data.sceneId
+				if (this.loadRequested) {
+					// Sent before the frame listened, or crossed with this reply.
+					this.postToIframe({
+						source: HOSTED_PREVIEW_HOST_SOURCE,
+						type: 'load_scene'
+					})
+					break
+				}
+				if (this.isWaitingForVisitor) break
+				this.isWaitingForVisitor = true
+				this.emit('waiting_for_visitor', undefined as void)
+				break
+
 			case 'pong':
+				this.loadRequested = false
+				this.isWaitingForVisitor = false
 				this.stopPingPolling()
 				this.sceneId = data.sceneId
 				this.cameras = data.cameras
@@ -491,6 +555,8 @@ export class VectrealEmbed {
 				break
 
 			case 'load_failed':
+				this.loadRequested = false
+				this.isWaitingForVisitor = false
 				this.loadFailure = { code: data.code, recoverable: data.recoverable }
 				this.emit('load_failed', this.loadFailure)
 				break
@@ -525,6 +591,8 @@ export class VectrealEmbed {
 			case 'load_progress':
 				// A visitor's retry is loading, so the failure is no longer the answer.
 				this.loadFailure = null
+				this.loadRequested = false
+				this.isWaitingForVisitor = false
 				this.emit('load_progress', event.progress)
 				break
 			case 'camera_changed':

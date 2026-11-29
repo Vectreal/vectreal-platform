@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from 'react'
 import AnimationPlaybackBar from '../../components/publisher/animation-playback-bar'
 import { PublisherEditorScene } from '../../components/publisher/publisher-editor-scene'
 import { usePublisherViewerCapture } from '../../components/publisher/publisher-viewer-capture-context'
+import { PreviewPoster } from '../../components/publisher/shell/preview-poster'
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
 import { useAutomaticOpeningView } from '../../components/publisher/shell/use-opening-view'
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
@@ -15,6 +16,7 @@ import { useShownBake } from '../../components/publisher/sidebars/compose-sideba
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
 import {
+	resolveInteractionStart,
 	resolveSceneAltText,
 	shouldShowSceneViewReturn
 } from '../../lib/domain/scene/scene-presentation'
@@ -373,6 +375,13 @@ const PublisherPage = () => {
 				>
 					{file?.model && <PublisherEditorScene />}
 				</ClientVectrealViewer>
+				{isPreviewMode && resolveInteractionStart(presentation) === 'tap' && (
+					<PreviewPoster
+						thumbnailUrl={sceneMeta.thumbnailUrl}
+						presentation={presentation}
+						label={resolveSceneAltText(presentation, sceneMeta)}
+					/>
+				)}
 				<AnimationPlaybackBar
 					visible={
 						!isPreviewMode &&

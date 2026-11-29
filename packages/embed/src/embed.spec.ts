@@ -9,7 +9,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { VectrealEmbed } from './embed'
-import { HOSTED_PREVIEW_VIEWER_SOURCE, isViewerCommand } from './protocol'
+import {
+	HOSTED_PREVIEW_VIEWER_SOURCE,
+	isHostedPreviewIncomingMessage,
+	isViewerCommand
+} from './protocol'
 
 const ORIGIN = 'https://vectreal.com'
 
@@ -380,6 +384,153 @@ describe('VectrealEmbed skipped shadow bake', () => {
 			reason: 'touch_device',
 			estimatedDraws: 21_632
 		})
+		embed.destroy()
+	})
+})
+
+describe('VectrealEmbed and a scene that waits for a visitor', () => {
+	afterEach(() => vi.useRealTimers())
+
+	function waiting(from: HTMLIFrameElement) {
+		window.dispatchEvent(
+			new MessageEvent('message', {
+				origin: ORIGIN,
+				source: from.contentWindow,
+				data: {
+					source: HOSTED_PREVIEW_VIEWER_SOURCE,
+					type: 'waiting_for_visitor',
+					sceneId: 'scene-a'
+				}
+			})
+		)
+	}
+
+	it('says so once, however often the frame answers a ping', () => {
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own)
+		const onWaiting = vi.fn()
+		embed.on('waiting_for_visitor', onWaiting)
+
+		waiting(own)
+		waiting(own)
+
+		expect(onWaiting).toHaveBeenCalledOnce()
+		embed.destroy()
+	})
+
+	it('lets ready() wait past the timeout until the load starts, then counts again', async () => {
+		vi.useFakeTimers()
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own, { readyTimeout: 50 })
+		const ready = embed.ready()
+		let rejected = false
+		ready.catch(() => (rejected = true))
+
+		waiting(own)
+		await vi.advanceTimersByTimeAsync(500)
+		expect(rejected).toBe(false)
+
+		// The visitor clicked: the load reports, and silence counts again.
+		viewerEvent(own, {
+			type: 'load_progress',
+			progress: { phase: 'fetching', bytes: { loaded: 1, total: null } }
+		})
+		await vi.advanceTimersByTimeAsync(51)
+		expect(rejected).toBe(true)
+		embed.destroy()
+	})
+
+	it('has no time limit for a ready() asked after the frame said it waits', async () => {
+		vi.useFakeTimers()
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own, { readyTimeout: 50 })
+		waiting(own)
+		const ready = embed.ready()
+
+		await vi.advanceTimersByTimeAsync(500)
+		pong(own, 'scene-a')
+		viewerReady(own)
+		await expect(ready).resolves.toMatchObject({ sceneId: 'scene-a' })
+		embed.destroy()
+	})
+
+	it('asks the frame to load with a message the frame accepts', () => {
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own)
+		const post = vi.spyOn(own.contentWindow as Window, 'postMessage')
+
+		embed.loadScene()
+
+		const message = post.mock.calls.at(-1)?.[0]
+		expect(message).toEqual({ source: 'vectreal-host', type: 'load_scene' })
+		expect(isHostedPreviewIncomingMessage(message)).toBe(true)
+		embed.destroy()
+	})
+
+	it('counts the timeout again from loadScene()', async () => {
+		vi.useFakeTimers()
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own, { readyTimeout: 50 })
+		const ready = embed.ready()
+		let rejected = false
+		ready.catch(() => (rejected = true))
+
+		waiting(own)
+		await vi.advanceTimersByTimeAsync(500)
+		expect(rejected).toBe(false)
+
+		embed.loadScene()
+		await vi.advanceTimersByTimeAsync(51)
+		expect(rejected).toBe(true)
+		embed.destroy()
+	})
+
+	it('asks again when the frame still waits after loadScene(), and keeps counting', async () => {
+		vi.useFakeTimers()
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own, { readyTimeout: 50 })
+		const post = vi.spyOn(own.contentWindow as Window, 'postMessage')
+		const ready = embed.ready()
+		let rejected = false
+		ready.catch(() => (rejected = true))
+
+		// Before the frame listened: its next answer still says it waits.
+		embed.loadScene()
+		post.mockClear()
+		waiting(own)
+
+		expect(post).toHaveBeenCalledWith(
+			{ source: 'vectreal-host', type: 'load_scene' },
+			ORIGIN
+		)
+		await vi.advanceTimersByTimeAsync(51)
+		expect(rejected).toBe(true)
+		embed.destroy()
+	})
+
+	it('lets a retry with loadScene() wait instead of rejecting with the old failure', async () => {
+		vi.useFakeTimers()
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own, { readyTimeout: 60_000 })
+		window.dispatchEvent(
+			new MessageEvent('message', {
+				origin: ORIGIN,
+				source: own.contentWindow,
+				data: {
+					source: HOSTED_PREVIEW_VIEWER_SOURCE,
+					type: 'load_failed',
+					sceneId: 'scene-a',
+					code: 'url_http',
+					recoverable: true
+				}
+			})
+		)
+
+		embed.loadScene()
+		const ready = embed.ready()
+		pong(own, 'scene-a')
+		viewerReady(own)
+		await expect(ready).resolves.toMatchObject({ sceneId: 'scene-a' })
 		embed.destroy()
 	})
 })

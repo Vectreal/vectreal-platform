@@ -67,10 +67,13 @@ const BUDGETS_KB: Record<string, number> = {
  * catch-all chunk (`vite.config.ts`); 1,054 KB before. Raised from 845 to
  * 850 on 27 Nov 2026 at 845.2 KB, for the read check that drops a camera's
  * unreadable stored limits (#1461): a soft tracker, and validation is never
- * cut to fit it.
+ * cut to fit it. Raised from 850 to 855 on 29 Nov 2026 at 850.9 KB, for the
+ * poster a click-to-load scene shows (#1479). Such a scene now fetches
+ * nothing past this chunk until the click; this chunk still carries
+ * three.js, and splitting it out is what brings the figure down.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 850
+const EMBED_BUDGET_KB = 855
 
 /**
  * The share of its budget at which a route starts to warn: 3% is about 12 KB on

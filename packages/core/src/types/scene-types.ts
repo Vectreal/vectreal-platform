@@ -697,11 +697,12 @@ export interface ScenePresentationSettings {
 	 */
 	unloadWhenOffscreen?: boolean
 	/**
-	 * When visitors can start moving the scene: `immediate`, as the page
-	 * loads, or `tap`, once they press the viewer's "Tap to rotate" button.
-	 * Until then touches and the wheel scroll the page around the viewer and
-	 * an auto-rotating scene keeps turning. Absent means `immediate`, so
-	 * scenes saved before this field existed keep the viewer they had.
+	 * When the scene loads on a published page: `immediate`, with the page,
+	 * or `tap`, once a visitor clicks its poster (the saved thumbnail and a
+	 * "View in 3D" button). Until then nothing of the scene loads or responds.
+	 * Absent means `immediate`, so scenes saved before this field existed
+	 * load as they did. The name predates that meaning: `tap` once only held
+	 * the controls of a scene that had already loaded.
 	 */
 	interactionStart?: SceneInteractionStart
 	/**
@@ -713,7 +714,7 @@ export interface ScenePresentationSettings {
 	locale?: SceneLocale
 }
 
-/** When visitors can start moving a scene; see `interactionStart`. */
+/** When a published scene loads; see `interactionStart`. */
 export type SceneInteractionStart = 'immediate' | 'tap'
 
 /**

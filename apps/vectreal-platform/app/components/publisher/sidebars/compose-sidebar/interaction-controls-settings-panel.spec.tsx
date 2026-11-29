@@ -45,15 +45,20 @@ const twoViews = () => {
 }
 
 describe('the Interaction tool, starting', () => {
-	it('waits for a tap on a new scene, until the author starts right away', () => {
+	it('loads a new scene right away, until the author makes it load on click', () => {
 		const store = renderPanel()
-		const start = screen.getByRole('radiogroup', { name: 'Start moving' })
+		const load = screen.getByRole('radiogroup', { name: 'Load' })
 		expect(
-			within(start).getByRole('radio', { name: 'After a tap' })
+			within(load).getByRole('radio', { name: 'Right away' })
 		).toBeChecked()
 
-		fireEvent.click(within(start).getByRole('radio', { name: 'Right away' }))
-		expect(store.get(presentationAtom).interactionStart).toBe('immediate')
+		fireEvent.click(within(load).getByRole('radio', { name: 'On click' }))
+		expect(store.get(presentationAtom).interactionStart).toBe('tap')
+		expect(
+			screen.getByText(
+				'Visitors see the thumbnail and View in 3D until they click.'
+			)
+		).toBeTruthy()
 	})
 
 	it('shows visitors how to interact on a new scene, until the author turns it off', () => {

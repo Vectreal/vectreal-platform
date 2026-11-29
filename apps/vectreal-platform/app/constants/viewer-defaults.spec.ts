@@ -169,11 +169,11 @@ describe('the interaction hint', () => {
 	})
 })
 
-describe('when interaction starts', () => {
-	it('waits for a tap on a new scene', () => {
-		expect(withSceneSettingsDefaults({}).presentation.interactionStart).toBe(
-			'tap'
-		)
+describe('when a scene loads', () => {
+	it('loads right away on a new scene', () => {
+		expect(
+			withSceneSettingsDefaults({}).presentation.interactionStart
+		).toBeUndefined()
 	})
 
 	it('stays immediate for a scene saved with a presentation before it existed', () => {

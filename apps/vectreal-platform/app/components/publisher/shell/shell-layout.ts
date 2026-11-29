@@ -22,6 +22,12 @@
  * Class strings are literal so Tailwind's scanner still finds them.
  */
 export const PUBLISHER_LAYER = {
+	/**
+	 * The poster of a scene that loads on click, over the canvas in Preview.
+	 * The card's rung: the card is hidden in Preview, and every control sits
+	 * on a higher one.
+	 */
+	previewPoster: 'z-10',
 	/** The bottom-right column of the stage: save progress over the publish card. */
 	card: 'z-10',
 	/**
