@@ -81,6 +81,9 @@ export const EMBED_COPY = {
 	allowedDomainsLabel: 'Allowed domains',
 	allowedDomainsEmpty:
 		'This project allows no domains, so every third-party site is refused - even with a valid key. Add the site you are embedding on before you ship.',
+	allowedDomainsLoading: 'Loading the allowed domains...',
+	allowedDomainsUnavailable:
+		'The allowed domains could not be loaded. Try again from the key picker.',
 	editProject: 'Project settings',
 	docsLink: 'Embedding guide',
 	embedCodeLabel: 'Embed Code',
