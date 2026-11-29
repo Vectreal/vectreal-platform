@@ -6,18 +6,21 @@
  */
 import { act, renderHook } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildThumbnailFrameSignature } from '../../../lib/domain/scene/client/scene-change-detection'
 import {
 	capturedThumbnailFrameAtom,
-	sceneMetaAtom
+	sceneMetaAtom,
+	viewArrivedAtom,
+	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
 	environmentAtom,
 	lightingAtom,
-	normalizationAtom
+	normalizationAtom,
+	selectedCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
 import { useOpeningViewCapture } from './use-opening-view'
 
@@ -31,13 +34,43 @@ const snapshot = {
 	fov: 40
 }
 
+/**
+ * Stands in for the viewer: the view on screen, which a restore replaces,
+ * and the lens each screenshot was shot with.
+ */
+const viewer = vi.hoisted(() => ({
+	shown: null as null | { fov: number },
+	screenshot: 'ok' as 'ok' | 'fails',
+	shotWith: [] as number[],
+	/** Runs while the screenshot is taken, as the author might act meanwhile. */
+	whileShooting: null as null | (() => void)
+}))
+
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../publisher-viewer-capture-context', () => ({
 	usePublisherViewerCapture: () => ({
-		requestSceneCameraSnapshot: async () => snapshot,
-		requestSceneScreenshot: async () => DATA_URL
+		requestSceneCameraSnapshot: async () => viewer.shown,
+		requestSceneScreenshot: async () => {
+			viewer.shotWith.push(viewer.shown?.fov ?? -1)
+			viewer.whileShooting?.()
+			return viewer.screenshot === 'ok' ? DATA_URL : null
+		},
+		restoreSceneCameraSnapshot: (
+			view: { fov: number },
+			onApplied?: () => void
+		) => {
+			viewer.shown = view
+			onApplied?.()
+		}
 	})
 }))
+
+beforeEach(() => {
+	viewer.shown = snapshot
+	viewer.screenshot = 'ok'
+	viewer.shotWith = []
+	viewer.whileShooting = null
+})
 
 describe('setting the opening view', () => {
 	it('records the frame the captured image painted', async () => {
@@ -93,6 +126,67 @@ describe('setting the opening view', () => {
 		expect(store.get(cameraAtom).cameras?.[0]?.constraints?.tilt).toEqual({
 			lowest: 0,
 			highest: 12
+		})
+	})
+
+	describe('from a moved view, with its own lens', () => {
+		const setup = (selected: string) => {
+			const store = createStore()
+			store.set(cameraAtom, {
+				cameras: [
+					{ cameraId: 'cam-main', name: 'Main', fov: 30 },
+					{ cameraId: 'side', name: 'Side', fov: 50 }
+				]
+			})
+			store.set(selectedCameraIdAtom, selected)
+			store.set(viewMovedAtom, true)
+			// Your view's lens.
+			viewer.shown = { ...snapshot, fov: 60 }
+			const wrapper = ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
+			const { result } = renderHook(() => useOpeningViewCapture(), {
+				wrapper
+			})
+			return { store, setOpeningView: result.current.setOpeningView }
+		}
+
+		it('keeps the opening camera’s lens, and shoots the thumbnail with it', async () => {
+			const { store, setOpeningView } = setup('cam-main')
+			await act(() => setOpeningView({ announce: false }))
+
+			expect(store.get(cameraAtom).cameras?.[0]).toMatchObject({
+				position: snapshot.position,
+				fov: 30
+			})
+			expect(viewer.shotWith).toEqual([30])
+			// The view is on the camera it last went to.
+			expect(store.get(viewMovedAtom)).toBe(false)
+		})
+
+		it('leaves the view moved when it last went to another camera', async () => {
+			const { store, setOpeningView } = setup('side')
+			await act(() => setOpeningView({ announce: false }))
+
+			expect(store.get(cameraAtom).cameras?.[0]?.fov).toBe(30)
+			expect(store.get(viewMovedAtom)).toBe(true)
+		})
+
+		it('leaves a view that went to a camera meanwhile on it', async () => {
+			const { store, setOpeningView } = setup('side')
+			viewer.whileShooting = () => store.set(viewArrivedAtom)
+			await act(() => setOpeningView({ announce: false }))
+
+			expect(store.get(viewMovedAtom)).toBe(false)
+		})
+
+		it('leaves the view moved when the capture fails', async () => {
+			const { store, setOpeningView } = setup('cam-main')
+			viewer.screenshot = 'fails'
+			await act(() => setOpeningView({ announce: false }))
+
+			expect(store.get(cameraAtom).cameras?.[0]?.fov).toBe(30)
+			expect(store.get(viewMovedAtom)).toBe(true)
 		})
 	})
 })

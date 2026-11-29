@@ -782,11 +782,11 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 
 		// Only animate when switching between cameras; apply property edits instantly
 		// so sidebar changes don't re-trigger the transition for the active camera.
-		if (
+		const isLensEdit =
 			inView?.cameraId === selectionKey &&
 			flight.progress() === null &&
 			isLensOnlyEdit(inView.signature, signature)
-		) {
+		if (isLensEdit) {
 			// A new lens is applied where the view is: an author who orbited away
 			// and then changes the field of view keeps the view they were exploring.
 			const activeCamera = sceneCamera as PerspectiveCamera
@@ -810,6 +810,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			startTransition(selection)
 		}
 		viewSelection.current = requestedSelection.current
+		// A new lens leaves the view where it is, so it has not gone to the
+		// camera: a host reading `camera_changed` as "the view is on it" (the
+		// Publisher's moved view) would be told it is.
+		if (isLensEdit) return
 		onInteractionEvent?.({
 			type: 'camera_changed',
 			cameraId: selection.cameraId

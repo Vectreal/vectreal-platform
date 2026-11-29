@@ -308,8 +308,22 @@ describe('a lens edit to the camera in view', () => {
 		expect(target.distanceTo(new Vector3(1, 1, 1))).toBeLessThan(1e-6)
 	})
 
+	it('does not report the view as gone to the camera', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		events.length = 0
+
+		rerender({ cameras: [{ ...cameras()[0], fov: 30 }, cameras()[1]] })
+
+		expect(events.filter((event) => event.type === 'camera_changed')).toEqual(
+			[]
+		)
+	})
+
 	it('still puts the camera back when its pose was edited too', async () => {
-		const { rerender } = await mount()
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		events.length = 0
 
 		camera.position.set(4, 4, 4)
 		rerender({
@@ -321,5 +335,6 @@ describe('a lens edit to the camera in view', () => {
 
 		expect(camera.fov).toBe(30)
 		expect(camera.position.distanceTo(new Vector3(0, 0, 12))).toBeLessThan(1e-6)
+		expect(events).toContainEqual({ type: 'camera_changed', cameraId: 'hero' })
 	})
 })

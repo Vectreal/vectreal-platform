@@ -8,6 +8,8 @@ import { act, renderHook } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
 
+import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
+import { viewMovedAtom } from '../../../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
 	hotspotsAtom,
@@ -150,5 +152,28 @@ describe('useHotspotEdits adding a marker', () => {
 			)
 		expect(minted?.position).toEqual([0, 0, 4])
 		expect(minted?.framingAspect).toBe(1)
+	})
+
+	it("gives a camera made off a camera your view's lens", async () => {
+		const { store, edits } = arrange()
+		store.set(viewMovedAtom, true)
+		// Read while your view's lens is still easing in.
+		cameraSnapshot.current = {
+			position: [0, 0, 2],
+			rotation: [0, 0, 0],
+			target: [0, 0, 0],
+			fov: 52,
+			framingAspect: 1,
+			viewportAspect: 1
+		}
+
+		await act(() => edits().add())
+
+		const minted = store
+			.get(cameraAtom)
+			.cameras?.find(
+				(c) => c.kind === 'hotspot' && c.cameraId !== 'knob-camera'
+			)
+		expect(minted?.fov).toBe(EDITOR_VIEW_FOV)
 	})
 })
