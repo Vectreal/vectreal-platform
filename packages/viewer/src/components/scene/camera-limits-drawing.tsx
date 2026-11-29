@@ -19,6 +19,7 @@ import {
 
 import { isInsideGuard } from './camera-guard'
 import {
+	cameraDrawing,
 	cameraLimitsDrawing,
 	drawingPoints,
 	type CameraLimitsFocus
@@ -89,6 +90,49 @@ function isStoredInside(position: unknown, bounds: Box3): boolean {
 			bounds
 		)
 	)
+}
+
+/** How many drawings each camera is showing the layer for. */
+const layerUsers = new WeakMap<PerspectiveCamera, number>()
+
+/**
+ * What every editor drawing in the scene shares: registered with the clip
+ * planes, which have to contain its `points`; on its own layer, which the
+ * editor's camera sees and captures leave out; and never an occluder for the
+ * shadow bake.
+ */
+function useEditorOverlay(
+	group: RefObject<Group | null>,
+	camera: PerspectiveCamera,
+	points: Vector3[],
+	clipExtents: ClipExtentRegistry
+) {
+	const extents = useMemo<readonly ClipExtent[] | null>(() => {
+		if (points.length === 0) return null
+		const sphere = new Sphere().setFromPoints(points)
+		return [{ kind: 'sphere', center: sphere.center, radius: sphere.radius }]
+	}, [points])
+	useClipExtents(clipExtents, extents)
+
+	// The editor's camera sees the layer for as long as there is a drawing:
+	// counted, since both drawings share it and either can unmount first.
+	useLayoutEffect(() => {
+		layerUsers.set(camera, (layerUsers.get(camera) ?? 0) + 1)
+		camera.layers.enable(CAMERA_LIMITS_LAYER)
+		return () => {
+			const users = (layerUsers.get(camera) ?? 1) - 1
+			layerUsers.set(camera, users)
+			if (users === 0) camera.layers.disable(CAMERA_LIMITS_LAYER)
+		}
+	}, [camera])
+
+	// Every line, including drei's inner meshes, on the layer only.
+	useLayoutEffect(() => {
+		group.current?.traverse((object) => {
+			object.layers.set(CAMERA_LIMITS_LAYER)
+			object.castShadow = false
+		})
+	})
 }
 
 /**
@@ -162,29 +206,11 @@ export function CameraLimitsDrawing({
 		size
 	])
 
-	const extents = useMemo<readonly ClipExtent[] | null>(() => {
-		if (!drawing) return null
-		const points = drawingPoints(drawing)
-		if (points.length === 0) return null
-		const sphere = new Sphere().setFromPoints(points)
-		return [{ kind: 'sphere', center: sphere.center, radius: sphere.radius }]
-	}, [drawing])
-	useClipExtents(clipExtents, extents)
-
-	// The editor's camera sees the layer for as long as there is a drawing.
-	useLayoutEffect(() => {
-		camera.layers.enable(CAMERA_LIMITS_LAYER)
-		return () => camera.layers.disable(CAMERA_LIMITS_LAYER)
-	}, [camera])
-
-	// Every line, including drei's inner meshes, on the layer only, and never
-	// an occluder for the shadow bake.
-	useLayoutEffect(() => {
-		group.current?.traverse((object) => {
-			object.layers.set(CAMERA_LIMITS_LAYER)
-			object.castShadow = false
-		})
-	})
+	const points = useMemo(
+		() => (drawing ? drawingPoints(drawing) : []),
+		[drawing]
+	)
+	useEditorOverlay(group, camera, points, clipExtents)
 
 	if (!drawing) return null
 	return (
@@ -217,6 +243,95 @@ export function CameraLimitsDrawing({
 			{drawing.ghost.map((points, index) => (
 				<Line
 					key={`ghost-${index}`}
+					points={points}
+					color={COLOR}
+					lineWidth={2}
+					{...OVERLAY}
+				/>
+			))}
+		</group>
+	)
+}
+
+interface ShownCameraDrawingProps {
+	cameraId: string
+	cameras: CameraProps['cameras']
+	openingPose: RefObject<OpeningPose | null>
+	clipExtents: ClipExtentRegistry
+}
+
+/**
+ * Draws a camera a host shows in the scene (`cameraDrawing`): its body where
+ * it stands, its view cone, and the point it looks at, as the viewer would
+ * pose it on this viewport. An editing aid, on the limits drawing's layer.
+ */
+export function ShownCameraDrawing({
+	cameraId,
+	cameras,
+	openingPose,
+	clipExtents
+}: ShownCameraDrawingProps) {
+	const camera = useThree((state) => state.camera) as PerspectiveCamera
+	const controls = useThree(
+		(state) => state.controls as { target?: Vector3 } | null
+	)
+	// Read for the fit: the pose follows the viewport's shape.
+	const size = useThree((state) => state.size)
+	const group = useRef<Group>(null)
+
+	const drawing = useMemo(() => {
+		if (!cameras?.some((entry) => entry.cameraId === cameraId)) return null
+		const aspect = viewportAspectOf(camera) ?? camera.aspect
+		const pose = resolveCameraPose(
+			cameras,
+			cameraId,
+			{
+				position: camera.position,
+				target: controls?.target ?? new Vector3(),
+				fov: camera.fov,
+				viewportAspect: aspect
+			},
+			openingPose.current
+		)
+		// Without a pose of its own it would stand at your eye.
+		if (!pose.framing) return null
+		return cameraDrawing({
+			position: pose.position,
+			target: pose.target,
+			up: camera.up,
+			fov: pose.fov,
+			aspect
+		})
+		// `size` changes with the camera's aspect, which is read in place.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [camera, cameraId, cameras, controls, openingPose, size])
+
+	const points = useMemo(
+		() =>
+			drawing
+				? [...drawing.body, ...drawing.cone, ...drawing.lookAt].flat()
+				: [],
+		[drawing]
+	)
+	useEditorOverlay(group, camera, points, clipExtents)
+
+	if (!drawing) return null
+	return (
+		<group ref={group}>
+			{drawing.cone.map((points, index) => (
+				<Line
+					key={`cone-${index}`}
+					points={points}
+					color={COLOR}
+					lineWidth={1}
+					transparent
+					opacity={0.35}
+					{...OVERLAY}
+				/>
+			))}
+			{[...drawing.body, ...drawing.lookAt].map((points, index) => (
+				<Line
+					key={`body-${index}`}
 					points={points}
 					color={COLOR}
 					lineWidth={2}

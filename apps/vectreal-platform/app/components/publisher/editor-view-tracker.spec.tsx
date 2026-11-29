@@ -119,7 +119,7 @@ describe('EditorViewTracker', () => {
 		const store = mount()
 		keyOn(viewerRoot)
 		// Home: the viewer arrives at the opening camera, then flies there.
-		act(() => store.set(viewArrivedAtom))
+		act(() => store.set(viewArrivedAtom, 'default'))
 		change()
 		expect(store.get(viewMovedAtom)).toBe(false)
 	})
@@ -142,7 +142,9 @@ describe('EditorViewTracker', () => {
 	it('does not count a double-click that sent the view home, whichever listener runs first', () => {
 		// The viewer's listener, registered before the tracker's.
 		let store: ReturnType<typeof mount> | null = null
-		canvas.addEventListener('dblclick', () => store?.set(viewArrivedAtom))
+		canvas.addEventListener('dblclick', () =>
+			store?.set(viewArrivedAtom, 'default')
+		)
 		store = mount()
 		canvas.dispatchEvent(new Event('dblclick'))
 		change()
@@ -233,7 +235,7 @@ describe('EditorViewTracker', () => {
 		const store = mount()
 		act(() => store.set(viewMovedAtom, true))
 		frames(60)
-		act(() => store.set(viewArrivedAtom))
+		act(() => store.set(viewArrivedAtom, 'default'))
 		// The flight there carries the camera's lens.
 		camera.fov = 35
 		frames(5)

@@ -41,8 +41,11 @@ const BUDGETS: Record<string, Budget> = {
 	// (`@vctrl/viewer/poster`, 1.4 KB gz, which a host loads instead of the
 	// viewer, not beside it); 63.1, 424.7 on 29 Nov with the editor's camera
 	// limits drawing, a 2.6 KB gz chunk only a host passing
-	// `cameraLimitsFocus` loads, so code 63 -> 65
-	viewer: { codeKB: 65, filesKB: 435 },
+	// `cameraLimitsFocus` loads, so code 63 -> 65; 64.6, 437.6 on 29 Nov
+	// with the editor's shown camera on main: +1.8 drawing chunk, +1.0
+	// index (`shownCameraId`, `onCameraShowReady`), +2.1 types, so files
+	// 435 -> 438
+	viewer: { codeKB: 65, filesKB: 438 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

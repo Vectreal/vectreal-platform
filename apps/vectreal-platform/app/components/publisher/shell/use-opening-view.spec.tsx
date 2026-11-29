@@ -20,7 +20,7 @@ import {
 	environmentAtom,
 	lightingAtom,
 	normalizationAtom,
-	selectedCameraIdAtom
+	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
 import { useOpeningViewCapture } from './use-opening-view'
 
@@ -78,6 +78,9 @@ describe('setting the opening view', () => {
 		const environment = { preset: 'studio-key', background: true } as const
 		const openingCamera = { cameraId: 'cam-main', name: 'Main', fov: 50 }
 		store.set(cameraAtom, { cameras: [openingCamera] })
+		// Your view is on the opening camera, with its lens.
+		store.set(viewCameraIdAtom, 'cam-main')
+		viewer.shown = { ...snapshot, fov: 50 }
 		store.set(environmentAtom, environment)
 		const lighting = {
 			environment: { map: 'studio-key', rotation: 30 }
@@ -96,7 +99,7 @@ describe('setting the opening view', () => {
 		expect(store.get(capturedThumbnailFrameAtom)).toEqual({
 			thumbnailUrl: DATA_URL,
 			frame: buildThumbnailFrameSignature({
-				camera: { cameras: [{ ...openingCamera, ...snapshot }] },
+				camera: { cameras: [{ ...openingCamera, ...snapshot, fov: 50 }] },
 				environment,
 				lighting,
 				normalization
@@ -130,7 +133,7 @@ describe('setting the opening view', () => {
 	})
 
 	describe('from a moved view, with its own lens', () => {
-		const setup = (selected: string) => {
+		const setup = (onCamera: string) => {
 			const store = createStore()
 			store.set(cameraAtom, {
 				cameras: [
@@ -138,7 +141,7 @@ describe('setting the opening view', () => {
 					{ cameraId: 'side', name: 'Side', fov: 50 }
 				]
 			})
-			store.set(selectedCameraIdAtom, selected)
+			store.set(viewCameraIdAtom, onCamera)
 			store.set(viewMovedAtom, true)
 			// Your view's lens.
 			viewer.shown = { ...snapshot, fov: 60 }
@@ -174,7 +177,7 @@ describe('setting the opening view', () => {
 
 		it('leaves a view that went to a camera meanwhile on it', async () => {
 			const { store, setOpeningView } = setup('side')
-			viewer.whileShooting = () => store.set(viewArrivedAtom)
+			viewer.whileShooting = () => store.set(viewArrivedAtom, 'side')
 			await act(() => setOpeningView({ announce: false }))
 
 			expect(store.get(viewMovedAtom)).toBe(false)

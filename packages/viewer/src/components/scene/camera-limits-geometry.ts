@@ -83,22 +83,31 @@ function boxEdges(box: Box3): Vector3[][] {
 	return edges
 }
 
-/** A wireframe camera at `position`, looking at `target`. */
+/** Which way a camera at `position` looking at `target` faces, and its sides. */
+function cameraBasis(position: Vector3, target: Vector3, up: Vector3) {
+	const forward = target.clone().sub(position).normalize()
+	const right = forward.clone().cross(up)
+	if (right.lengthSq() < 1e-12) right.set(1, 0, 0)
+	right.normalize()
+	return { forward, right, cameraUp: right.clone().cross(forward) }
+}
+
+/**
+ * A wireframe camera at `position`, looking at `target`, `depthShare` of the
+ * way there: a small body by default, or its whole view cone at 1. The body
+ * carries a mark for which way is up.
+ */
 function frustum(
 	position: Vector3,
 	target: Vector3,
 	up: Vector3,
 	fov: number,
-	aspect: number
+	aspect: number,
+	depthShare = GHOST_DEPTH
 ): Vector3[][] {
-	const forward = target.clone().sub(position)
-	const depth = forward.length() * GHOST_DEPTH
+	const depth = position.distanceTo(target) * depthShare
 	if (depth === 0) return []
-	forward.normalize()
-	const right = forward.clone().cross(up)
-	if (right.lengthSq() < 1e-12) right.set(1, 0, 0)
-	right.normalize()
-	const cameraUp = right.clone().cross(forward)
+	const { forward, right, cameraUp } = cameraBasis(position, target, up)
 	const halfHeight = depth * Math.tan((fov * Math.PI) / 360)
 	const halfWidth = halfHeight * aspect
 	const center = position.clone().addScaledVector(forward, depth)
@@ -108,12 +117,53 @@ function frustum(
 			.addScaledVector(right, x * halfWidth)
 			.addScaledVector(cameraUp, y * halfHeight)
 	const corners = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)]
-	return [
+	const lines = [
 		...corners.map((corner) => [position.clone(), corner]),
-		[...corners, corners[0].clone()],
-		// Which way is up on the ghost, as a camera helper draws it.
-		[at(-0.5, 1.15), at(0, 1.6), at(0.5, 1.15), at(-0.5, 1.15)]
+		[...corners, corners[0].clone()]
 	]
+	if (depthShare === 1) return lines
+	// Which way is up on the ghost, as a camera helper draws it.
+	return [...lines, [at(-0.5, 1.15), at(0, 1.6), at(0.5, 1.15), at(-0.5, 1.15)]]
+}
+
+/** The look-at mark's half width, as a share of the camera's distance. */
+const LOOK_AT = 0.03
+
+/** A camera drawn in the scene (`cameraDrawing`), as polylines. */
+export interface CameraDrawing {
+	/** The camera itself, small, at its position. */
+	body: Vector3[][]
+	/** What it sees: its view cone, out to the point it looks at. */
+	cone: Vector3[][]
+	/** The point it looks at, as a cross facing the camera. */
+	lookAt: Vector3[][]
+}
+
+/**
+ * A camera as the editor shows it in the scene: its body where it stands, its
+ * view cone sized by its lens and the viewport's shape, and the point it looks
+ * at.
+ */
+export function cameraDrawing(pose: CameraLimitsPose): CameraDrawing {
+	const { position, target, up, fov, aspect } = pose
+	const distance = position.distanceTo(target)
+	if (distance === 0) return { body: [], cone: [], lookAt: [] }
+	const { right, cameraUp } = cameraBasis(position, target, up)
+	const arm = distance * LOOK_AT
+	return {
+		body: frustum(position, target, up, fov, aspect),
+		cone: frustum(position, target, up, fov, aspect, 1),
+		lookAt: [
+			[
+				target.clone().addScaledVector(right, -arm),
+				target.clone().addScaledVector(right, arm)
+			],
+			[
+				target.clone().addScaledVector(cameraUp, -arm),
+				target.clone().addScaledVector(cameraUp, arm)
+			]
+		]
+	}
 }
 
 /**

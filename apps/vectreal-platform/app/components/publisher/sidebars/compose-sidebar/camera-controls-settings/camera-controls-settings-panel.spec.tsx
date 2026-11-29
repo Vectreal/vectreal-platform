@@ -22,7 +22,8 @@ import {
 	controlsAtom,
 	hotspotsAtom,
 	interactionsAtom,
-	selectedCameraIdAtom
+	selectedCameraIdAtom,
+	viewCameraIdAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import {
 	PublisherViewerCaptureProvider,
@@ -250,9 +251,16 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 	 * Stands in for the viewer: its capture, which reads the view last put on
 	 * screen, its restore and its command executor.
 	 */
-	function FakeViewer({ execute }: { execute: (command: unknown) => void }) {
+	function FakeViewer({
+		execute,
+		show = () => true
+	}: {
+		execute: (command: unknown) => void
+		show?: (cameraId: string) => boolean
+	}) {
 		const capture = usePublisherViewerCapture()
 		useEffect(() => {
+			capture.registerCameraShow(show)
 			let shown = snapshot
 			capture.registerSceneCameraSnapshotCapture(async () => shown)
 			capture.registerSceneCameraSnapshotRestore((view, onApplied) => {
@@ -260,11 +268,12 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 				onApplied?.()
 			})
 			capture.registerCommandExecutor({ execute })
-		}, [capture, execute])
+		}, [capture, execute, show])
 		return null
 	}
 
-	const renderMoved = async (moved: boolean) => {
+	/** Side selected, with your view on `onCamera`, moved off it or not. */
+	const renderMoved = async (moved: boolean, onCamera = 'side') => {
 		const store = createStore()
 		store.set(cameraAtom, {
 			cameras: [
@@ -277,11 +286,13 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 				}
 			]
 		})
+		store.set(viewCameraIdAtom, onCamera)
 		const execute = vi.fn()
+		const show = vi.fn(() => true)
 		render(
 			<Provider store={store}>
 				<PublisherViewerCaptureProvider>
-					<FakeViewer execute={execute} />
+					<FakeViewer execute={execute} show={show} />
 					<CameraControlsSettingsPanel />
 				</PublisherViewerCaptureProvider>
 			</Provider>
@@ -289,7 +300,7 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		fireEvent.click(await screen.findByRole('button', { name: /^Side/ }))
 		await screen.findByRole('heading', { name: 'Side' })
 		act(() => store.set(viewMovedAtom, moved))
-		return { store, execute }
+		return { store, execute, show }
 	}
 
 	const sideFov = (store: ReturnType<typeof createStore>) =>
@@ -337,6 +348,56 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 			// Side's limits, the angles widened to take in the new view (35.3°).
 			constraints: { pan: false, tilt: { lowest: 0, highest: 36 } }
 		})
+	})
+
+	it('selects a camera without moving your view', async () => {
+		const { store, execute } = await renderMoved(false, 'front')
+
+		expect(execute).not.toHaveBeenCalled()
+		expect(store.get(viewCameraIdAtom)).toBe('front')
+		// Your view is not on Side, so what it sees can be saved into it.
+		expect(
+			screen.getByRole('button', { name: 'Update “Side” to this view' })
+		).toBeTruthy()
+	})
+
+	it('frames your view on the camera with Show, leaving it moved', async () => {
+		const { store, show } = await renderMoved(false, 'front')
+		fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+
+		expect(show).toHaveBeenCalledWith('side')
+		expect(store.get(viewMovedAtom)).toBe(true)
+		expect(store.get(viewCameraIdAtom)).toBe('front')
+	})
+
+	it('leaves your view on its camera when Show had nothing to frame', async () => {
+		const { store, show } = await renderMoved(false, 'front')
+		show.mockReturnValue(false)
+		fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+
+		expect(store.get(viewMovedAtom)).toBe(false)
+	})
+
+	it('puts your view on the camera it updates', async () => {
+		const { store } = await renderMoved(false, 'front')
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Update “Side” to this view' })
+		)
+
+		await waitFor(() => expect(store.get(viewCameraIdAtom)).toBe('side'))
+		expect(store.get(viewMovedAtom)).toBe(false)
+		// Side keeps its own lens, not Front's on screen.
+		expect(sideFov(store)).toBe(50)
+	})
+
+	it('puts your view on a camera saved from it', async () => {
+		const { store } = await renderMoved(true)
+		fireEvent.click(screen.getByRole('button', { name: 'Save as new camera' }))
+
+		await waitFor(() => expect(store.get(cameraAtom).cameras).toHaveLength(3))
+		expect(store.get(viewCameraIdAtom)).toBe(
+			store.get(cameraAtom).cameras?.[2]?.cameraId
+		)
 	})
 
 	it('flies back to the camera as saved', async () => {

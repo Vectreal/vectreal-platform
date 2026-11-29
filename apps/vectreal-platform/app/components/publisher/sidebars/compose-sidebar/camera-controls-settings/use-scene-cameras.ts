@@ -29,7 +29,8 @@ import {
 	hotspotsAtom,
 	interactionsAtom,
 	selectCameraAtom,
-	selectedCameraIdAtom
+	selectedCameraIdAtom,
+	viewCameraIdAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
 import {
@@ -64,9 +65,10 @@ export function useSceneCameras() {
 	const hotspotCameraMode = useAtomValue(hotspotCameraModeAtom)
 	const [hotspots, setHotspots] = useAtom(hotspotsAtom)
 	const [interactions, setInteractions] = useAtom(interactionsAtom)
-	const { requestSceneCameraSnapshot, commandExecutor } =
+	const { requestSceneCameraSnapshot, commandExecutor, showCamera } =
 		usePublisherViewerCapture()
 	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
+	const [viewCameraId, setViewCameraId] = useAtom(viewCameraIdAtom)
 	const { setOpeningView } = useOpeningViewCapture()
 	const showCameraLens = useCameraLensOnView()
 
@@ -101,6 +103,8 @@ export function useSceneCameras() {
 		selectedCameraId
 	)
 	const isEditingDefaultCamera = defaultCameraId === editorTargetCameraId
+	/** Whether your view is anywhere but on the selected camera. */
+	const isViewOffCamera = isViewMoved || viewCameraId !== editorTargetCameraId
 	// Greying the button out is courtesy; `removeCamera` is what enforces both
 	// floors, since the panel is not the only thing that can reach the atom.
 	const canDeleteSelected =
@@ -198,7 +202,7 @@ export function useSceneCameras() {
 		[updateSelected]
 	)
 
-	/** Drops a moved view and flies back to the camera as saved. */
+	/** Flies your view to the selected camera as saved. */
 	const backToCamera = useCallback(() => {
 		commandExecutor.current?.execute({
 			type: 'activate_camera',
@@ -207,9 +211,18 @@ export function useSceneCameras() {
 	}, [commandExecutor, editorTargetCameraId])
 
 	/**
-	 * Selecting only changes the selection and moves the viewport. Writing the
-	 * live viewport into a saved camera is reserved for "Set camera to current
-	 * view", so reviewing cameras never overwrites one.
+	 * Frames your view on the selected camera where it stands, with your
+	 * view's own lens: the view has left the camera it was on.
+	 */
+	const show = useCallback(() => {
+		if (showCamera(editorTargetCameraId)) setViewMoved(true)
+	}, [editorTargetCameraId, setViewMoved, showCamera])
+
+	/**
+	 * Selecting only changes the selection: the camera is drawn in the scene,
+	 * and your view stays where it is. Writing the view into a saved camera is
+	 * reserved for "Update to this view", so reviewing cameras never
+	 * overwrites one.
 	 *
 	 * A hotspot's camera is picked into the hotspot camera mode, so closing the
 	 * tool puts the author back where they were; a scene camera stays picked.
@@ -269,13 +282,18 @@ export function useSceneCameras() {
 				cameras: [...(normalized.cameras ?? []), newCamera]
 			})
 		})
-		if (newCameraId) selectCamera(newCameraId)
+		if (newCameraId) {
+			selectCamera(newCameraId)
+			// It holds the view on screen: the view is on it.
+			setViewCameraId(newCameraId)
+		}
 	}, [
 		isViewMoved,
 		requestSceneCameraSnapshot,
 		selectCamera,
 		selectedCameraId,
-		setCamera
+		setCamera,
+		setViewCameraId
 	])
 
 	const removeSelected = useCallback(() => {
@@ -306,6 +324,10 @@ export function useSceneCameras() {
 		setHotspots(next.hotspots)
 		setInteractions(next.interactions)
 		if (notice) toast.info(notice)
+		// Your view, if it was on the camera, goes to the one the scene opens on.
+		if (viewCameraId === editorTargetCameraId && nextCamera.activeCameraId) {
+			setViewCameraId(nextCamera.activeCameraId)
+		}
 		// Deleting the hotspot camera the mode stands on ends the mode the way
 		// closing the tool would, back where the author started.
 		if (hotspotCameraMode) exitHotspotCamera()
@@ -320,7 +342,9 @@ export function useSceneCameras() {
 		selectCamera,
 		setCamera,
 		setHotspots,
-		setInteractions
+		setInteractions,
+		setViewCameraId,
+		viewCameraId
 	])
 
 	/**
@@ -400,7 +424,7 @@ export function useSceneCameras() {
 		if (isEditingDefaultCamera) {
 			captured = await setOpeningView()
 		} else {
-			const undoLens = await showCameraLens(selectedCamera?.fov)
+			const undoLens = await showCameraLens(editorTargetCameraId)
 			const snapshot = undoLens ? await requestSceneCameraSnapshot() : null
 			if (snapshot) {
 				updateSelected((entry) => applySnapshotToCamera(entry, snapshot))
@@ -409,14 +433,18 @@ export function useSceneCameras() {
 			}
 			captured = !!snapshot
 		}
-		// The camera now holds the view: it is on the camera.
-		if (captured) setViewMoved(false)
+		// The camera now holds the view: your view is on it.
+		if (captured) {
+			setViewCameraId(editorTargetCameraId)
+			setViewMoved(false)
+		}
 		return captured
 	}, [
+		editorTargetCameraId,
 		isEditingDefaultCamera,
 		requestSceneCameraSnapshot,
-		selectedCamera?.fov,
 		setOpeningView,
+		setViewCameraId,
 		setViewMoved,
 		showCameraLens,
 		updateSelected
@@ -442,9 +470,9 @@ export function useSceneCameras() {
 		limits,
 		setLimits,
 		applyLimitsToAll,
-		/** Whether the view has moved off the selected camera. */
-		isViewMoved,
-		backToCamera
+		isViewOffCamera,
+		backToCamera,
+		show
 	}
 }
 

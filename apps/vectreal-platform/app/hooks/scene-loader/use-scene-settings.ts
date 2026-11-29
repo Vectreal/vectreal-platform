@@ -46,6 +46,7 @@ import {
 	rawModelDiagonalAtom,
 	resetHotspotEditingAtom,
 	selectedCameraIdAtom,
+	viewCameraIdAtom,
 	shadowsAtom
 } from '../../lib/stores/scene-settings-store'
 
@@ -73,6 +74,7 @@ export function useApplySceneSettings() {
 	const setPresentation = useSetAtom(presentationAtom)
 	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
+	const setViewCameraId = useSetAtom(viewCameraIdAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
@@ -122,11 +124,13 @@ export function useApplySceneSettings() {
 			setNormalization(normalization)
 			setPresentation(presentation)
 			setHotspots(settings.hotspots ?? [])
-			setSelectedCameraId(
+			// The scene opens on its default camera, which is also the one selected.
+			const openingCameraId =
 				resolveDefaultSceneCameraId(camera.cameras) ??
-					defaultCameraOptions.activeCameraId ??
-					'default'
-			)
+				defaultCameraOptions.activeCameraId ??
+				'default'
+			setSelectedCameraId(openingCameraId)
+			setViewCameraId(openingCameraId)
 			resetHotspotEditing()
 			setLastSavedSettings(
 				isSavedBaseline
@@ -161,7 +165,8 @@ export function useApplySceneSettings() {
 			setNormalization,
 			setPresentation,
 			setSelectedCameraId,
-			setShadows
+			setShadows,
+			setViewCameraId
 		]
 	)
 }
@@ -189,6 +194,7 @@ export function useResetSceneState() {
 	const setPresentation = useSetAtom(presentationAtom)
 	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
+	const setViewCameraId = useSetAtom(viewCameraIdAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
@@ -215,11 +221,12 @@ export function useResetSceneState() {
 		setNormalization(defaultNormalizationOptions)
 		setPresentation(defaultPresentationOptions)
 		setHotspots([])
-		setSelectedCameraId(
+		const openingCameraId =
 			defaultCameraOptions.activeCameraId ??
-				defaultCameraOptions.cameras?.[0]?.cameraId ??
-				'default'
-		)
+			defaultCameraOptions.cameras?.[0]?.cameraId ??
+			'default'
+		setSelectedCameraId(openingCameraId)
+		setViewCameraId(openingCameraId)
 		resetHotspotEditing()
 		setBakedShadowSource(null)
 		setRawModelDiagonal(0)
@@ -253,6 +260,7 @@ export function useResetSceneState() {
 		setRawModelDiagonal,
 		setSceneMetaState,
 		setSelectedCameraId,
+		setViewCameraId,
 		setShadows
 	])
 }

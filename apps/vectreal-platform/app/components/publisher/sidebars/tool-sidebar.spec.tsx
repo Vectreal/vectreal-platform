@@ -17,7 +17,8 @@ import {
 import {
 	cameraAtom,
 	hotspotCameraModeAtom,
-	selectedCameraIdAtom
+	selectedCameraIdAtom,
+	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
 import { PublisherViewerCaptureProvider } from '../publisher-viewer-capture-context'
 import { ToolSidebar } from './tool-sidebar'
@@ -66,6 +67,29 @@ describe('ToolSidebar', () => {
 
 		expect(store.get(hotspotCameraModeAtom)).toBeNull()
 		expect(store.get(selectedCameraIdAtom)).toBe('front')
+	})
+
+	it('takes your view off a hotspot’s camera once the Camera tool is not open', () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'front', name: 'Front', kind: 'scene', initial: true },
+				{ cameraId: 'hotspot-camera-1', name: 'Knob', kind: 'hotspot' }
+			]
+		})
+		store.set(selectedCameraIdAtom, 'front')
+		store.set(openCameraInCameraToolAtom, 'hotspot-camera-1')
+		// Back to camera put your view on the hotspot's camera.
+		store.set(viewCameraIdAtom, 'hotspot-camera-1')
+		store.set(processAtom, (prev) => ({ ...prev, showSidebar: false }))
+
+		render(
+			<Provider store={store}>
+				<ToolSidebar />
+			</Provider>
+		)
+
+		expect(store.get(viewCameraIdAtom)).toBe('front')
 	})
 	it('keeps the mode while the Camera tool is the open tool', () => {
 		const store = createStore()

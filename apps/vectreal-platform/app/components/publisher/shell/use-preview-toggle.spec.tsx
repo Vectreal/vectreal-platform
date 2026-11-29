@@ -13,7 +13,7 @@ import {
 } from '../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
-	selectedCameraIdAtom
+	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
 import {
 	PublisherViewerCaptureProvider,
@@ -33,7 +33,7 @@ const view: SceneCameraSnapshot = {
 	viewportAspect: 16 / 9
 }
 
-const setup = (snapshot: null | SceneCameraSnapshot, selected = 'detail') => {
+const setup = (snapshot: null | SceneCameraSnapshot, onCamera = 'detail') => {
 	const store = createStore()
 	store.set(cameraAtom, {
 		cameras: [
@@ -41,7 +41,7 @@ const setup = (snapshot: null | SceneCameraSnapshot, selected = 'detail') => {
 			{ cameraId: 'detail', name: 'Detail' }
 		]
 	})
-	store.set(selectedCameraIdAtom, selected)
+	store.set(viewCameraIdAtom, onCamera)
 	const restore = vi.fn((_view: SceneCameraSnapshot, onApplied?: () => void) =>
 		onApplied?.()
 	)
@@ -69,7 +69,7 @@ const setup = (snapshot: null | SceneCameraSnapshot, selected = 'detail') => {
 }
 
 describe('usePreviewToggle', () => {
-	it('sends the view to the opening camera when it was already selected', async () => {
+	it('sends the view to the opening camera when it was already on it', async () => {
 		const { execute, toggle } = setup(view, 'opening')
 
 		await act(() => toggle().enterPreview())
@@ -79,7 +79,7 @@ describe('usePreviewToggle', () => {
 		})
 	})
 
-	it('lets selecting the opening camera fly there', async () => {
+	it('lets handing the view the opening camera fly there', async () => {
 		const { execute, toggle } = setup(view)
 
 		await act(() => toggle().enterPreview())
@@ -91,12 +91,12 @@ describe('usePreviewToggle', () => {
 
 		await act(() => toggle().enterPreview())
 		expect(store.get(isPreviewModeAtom)).toBe(true)
-		expect(store.get(selectedCameraIdAtom)).toBe('opening')
+		expect(store.get(viewCameraIdAtom)).toBe('opening')
 		expect(restore).not.toHaveBeenCalled()
 
 		act(() => toggle().exitPreview())
 		expect(store.get(isPreviewModeAtom)).toBe(false)
-		expect(store.get(selectedCameraIdAtom)).toBe('detail')
+		expect(store.get(viewCameraIdAtom)).toBe('detail')
 		expect(restore.mock.calls[0]?.[0]).toBe(view)
 		expect(store.get(viewportControlsAtom).maxPolarAngle).toBe(Math.PI)
 	})
@@ -140,6 +140,28 @@ describe('the publisher route wires the restore', () => {
 		)
 	})
 
+	it('stands the viewer on your view’s camera, not the selection', () => {
+		const route = readFileSync(
+			join(
+				import.meta.dirname,
+				'../../../routes/publisher-page/publisher.$sceneId.tsx'
+			),
+			'utf8'
+		)
+		expect(route).toMatch(/activeCameraId: viewCameraId \}/)
+		// The selected camera is drawn while the Camera tool is open, outside
+		// Preview, unless your view is on it; Show reaches the viewer.
+		expect(route).toMatch(
+			/openComposeTool === 'camera-controls' &&\s*!isPreviewMode &&\s*\(isViewMoved \|\| viewCameraId !== selectedCameraId\)\s*\?\s*selectedCameraId\s*:\s*null/
+		)
+		expect(route).toContain('shownCameraId={shownCameraId}')
+		expect(route).toContain('onCameraShowReady={registerCameraShow}')
+		const arrival = route.slice(
+			route.indexOf("event.type === 'camera_changed'")
+		)
+		expect(arrival.slice(0, 200)).not.toContain('setSelectedCameraId')
+	})
+
 	it('ends a moved view when the viewer arrives at a camera', () => {
 		const route = readFileSync(
 			join(
@@ -151,7 +173,7 @@ describe('the publisher route wires the restore', () => {
 		const arrival = route.slice(
 			route.indexOf("event.type === 'camera_changed'")
 		)
-		expect(arrival.slice(0, 400)).toContain('viewArrived()')
+		expect(arrival.slice(0, 400)).toContain('viewArrived(event.cameraId)')
 	})
 
 	it('frees the editor from each camera’s limits outside Preview', () => {

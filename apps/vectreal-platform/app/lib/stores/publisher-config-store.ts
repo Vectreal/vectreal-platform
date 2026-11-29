@@ -16,7 +16,7 @@ import {
 	exitHotspotCameraAtom,
 	lightingAtom,
 	selectCameraAtom,
-	selectedCameraIdAtom
+	viewCameraIdAtom
 } from './scene-settings-store'
 
 import type { SceneCurrentLocation } from '../../types/api'
@@ -176,8 +176,8 @@ const hasUnsavedChangesAtom = selectAtom(
  * lets the tool bar enter preview from any tool.
  *
  * The camera is part of that. Preview shows the scene as a visitor first sees
- * it, so it starts on the default camera, and the editor's camera (often a
- * hotspot's, which the preview picker does not list) comes back on exit.
+ * it, so your view goes to the default camera, and the camera it was on (often
+ * a hotspot's, which the preview picker does not list) comes back on exit.
  */
 const previewModeStateAtom = atom<{
 	active: boolean
@@ -185,15 +185,16 @@ const previewModeStateAtom = atom<{
 		ProcessState,
 		'mode' | 'activeComposeTool' | 'showSidebar' | 'showPublishPanel'
 	>
-	returnToCameraId: null | string
+	/** The camera your view was on (`viewCameraIdAtom`), put back on exit. */
+	returnViewCameraId: null | string
 	/** Where the author was looking, put back on exit. */
 	returnView: null | SceneCameraSnapshot
-	/** Whether that view had moved away from the selected camera. */
+	/** Whether that view had moved away from the camera it was on. */
 	returnViewMoved: boolean
 }>({
 	active: false,
 	returnTo: null,
-	returnToCameraId: null,
+	returnViewCameraId: null,
 	returnView: null,
 	returnViewMoved: false
 })
@@ -213,7 +214,8 @@ const viewArrivalsAtom = atom(0)
  * The viewer arrived at a camera (`camera_changed`): the view is on it, with
  * its lens, and any input under way when it set off is no longer moving it.
  */
-const viewArrivedAtom = atom(null, (_get, set) => {
+const viewArrivedAtom = atom(null, (_get, set, cameraId: string) => {
+	set(viewCameraIdAtom, cameraId)
 	set(viewMovedAtom, false)
 	set(viewArrivalsAtom, (count) => count + 1)
 })
@@ -224,15 +226,14 @@ const enterPreviewModeAtom = atom(
 	null,
 	(get, set, returnView: null | SceneCameraSnapshot = null) => {
 		if (get(previewModeStateAtom).active) return
-		// Out of the hotspot camera mode first, so what preview hands back on exit
-		// is the scene camera the author left for it, not a hotspot's close-up.
+		// Out of the hotspot camera mode first, as closing the Camera tool does.
 		set(exitHotspotCameraAtom)
 		const { mode, activeComposeTool, showSidebar, showPublishPanel } =
 			get(processAtom)
 		set(previewModeStateAtom, {
 			active: true,
 			returnTo: { mode, activeComposeTool, showSidebar, showPublishPanel },
-			returnToCameraId: get(selectedCameraIdAtom),
+			returnViewCameraId: get(viewCameraIdAtom),
 			returnView,
 			returnViewMoved: get(viewMovedAtom)
 		})
@@ -242,32 +243,37 @@ const enterPreviewModeAtom = atom(
 			showPublishPanel: false
 		}))
 		const defaultCameraId = resolveDefaultSceneCameraId(get(cameraAtom).cameras)
-		if (defaultCameraId) set(selectedCameraIdAtom, defaultCameraId)
+		if (defaultCameraId) set(viewCameraIdAtom, defaultCameraId)
 	}
 )
 
 /**
- * Leaves preview, handing back the view entering it recorded, if any, and
- * whether it had moved off the selected camera, for `usePreviewToggle` to put
- * back.
+ * Leaves preview, putting your view's camera back and handing back the view
+ * entering it recorded, if any, and whether it had moved off that camera, for
+ * `usePreviewToggle` to put back.
  */
 const exitPreviewModeAtom = atom(
 	null,
 	(get, set): null | { view: SceneCameraSnapshot; viewMoved: boolean } => {
-		const { active, returnTo, returnToCameraId, returnView, returnViewMoved } =
-			get(previewModeStateAtom)
+		const {
+			active,
+			returnTo,
+			returnViewCameraId,
+			returnView,
+			returnViewMoved
+		} = get(previewModeStateAtom)
 		if (!active) return null
 		set(previewModeStateAtom, {
 			active: false,
 			returnTo: null,
-			returnToCameraId: null,
+			returnViewCameraId: null,
 			returnView: null,
 			returnViewMoved: false
 		})
 		if (returnTo) {
 			set(processAtom, (prev) => ({ ...prev, ...returnTo }))
 		}
-		if (returnToCameraId) set(selectedCameraIdAtom, returnToCameraId)
+		if (returnViewCameraId) set(viewCameraIdAtom, returnViewCameraId)
 		return returnView ? { view: returnView, viewMoved: returnViewMoved } : null
 	}
 )
@@ -298,8 +304,9 @@ const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
 const cameraToolOpenRequestAtom = atom<null | string>(null)
 
 /**
- * Switches to the Camera tool drilled into one camera, with the view moved to
- * it, so a camera another tool points at is edited where cameras are edited.
+ * Switches to the Camera tool drilled into one camera, so a camera another
+ * tool points at is edited where cameras are edited. Your view stays where it
+ * is; the camera is drawn in the scene.
  *
  * Selected the way the Camera tool selects, so a hotspot's camera enters the
  * hotspot camera mode and closing the Camera tool puts back the camera the

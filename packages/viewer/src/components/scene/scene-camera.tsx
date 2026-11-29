@@ -74,6 +74,8 @@ interface SceneCameraProps extends CameraProps {
 	onCameraSnapshotRestoreReady?: (
 		restore: null | SceneCameraSnapshotRestore
 	) => void
+	/** See `onCameraShowReady` on the viewer. */
+	onCameraShowReady?: (show: null | ((cameraId: string) => boolean)) => void
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
 	onCommandExecutorReady?: (executor: null | ViewerCommandExecutor) => void
 	/** A host's `set_transition`, which wins over `sceneTransition` while set. */
@@ -114,6 +116,9 @@ interface SceneCameraProps extends CameraProps {
 	 */
 	focusRequest?: RefObject<((point: Vector3) => void) | null>
 }
+
+/** Closer than this, a pose is the one on screen. */
+const POSE_EPSILON = 1e-6
 
 /** A focus slides a short way, so it takes less time than a camera switch. */
 export const FOCUS_FLIGHT_MS = 450
@@ -239,6 +244,7 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		onInitialFramingComplete,
 		onCameraSnapshotCaptureReady,
 		onCameraSnapshotRestoreReady,
+		onCameraShowReady,
 		onCommandExecutorReady,
 		onInteractionEvent,
 		openingPose,
@@ -557,10 +563,20 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				selection.transition.duration ?? DEFAULT_SCENE_TRANSITION.duration
 			)
 
-			// A visitor who asked for less motion arrives without the flight.
+			// A visitor who asked for less motion arrives without the flight, and
+			// so does a view already where the camera is (an editor saving the
+			// view into it): a flight there would only hold the view still.
+			const activeCamera = sceneCamera as PerspectiveCamera
+			const isThere =
+				activeCamera.position.distanceTo(selection.targetPosition) <
+					POSE_EPSILON &&
+				(controls?.target?.distanceTo(selection.targetLookAt) ?? Infinity) <
+					POSE_EPSILON &&
+				Math.abs(activeCamera.fov - selection.targetFov) < POSE_EPSILON
 			if (
 				normalizedType === 'none' ||
 				durationMs === 0 ||
+				isThere ||
 				prefersReducedMotion()
 			) {
 				applyCameraInstantly(selection)
@@ -581,7 +597,13 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			)
 			syncConstraints()
 		},
-		[applyCameraInstantly, flight, syncConstraints]
+		[
+			applyCameraInstantly,
+			controls?.target,
+			flight,
+			sceneCamera,
+			syncConstraints
+		]
 	)
 
 	const executeViewerCommand = useCallback(
@@ -886,6 +908,37 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		rememberPose,
 		sceneCamera,
 		syncConstraints
+	])
+
+	// Show: the double-click focus, aimed at where the camera stands.
+	useEffect(() => {
+		if (!onCameraShowReady) return
+		onCameraShowReady((cameraId) => {
+			const focus = focusRequest?.current
+			if (!focus || !cameras?.some((entry) => entry.cameraId === cameraId)) {
+				return false
+			}
+			const { targetPosition, framing } = resolveCameraSelection(
+				cameras,
+				cameraId,
+				controls?.target ?? new Vector3(0, 0, 0),
+				sceneCamera as PerspectiveCamera,
+				sceneTransitionRef.current,
+				openingPose.current
+			)
+			// Without a pose of its own the camera stands at your eye.
+			if (!framing) return false
+			focus(targetPosition.clone())
+			return true
+		})
+		return () => onCameraShowReady(null)
+	}, [
+		cameras,
+		controls?.target,
+		focusRequest,
+		onCameraShowReady,
+		openingPose,
+		sceneCamera
 	])
 
 	// The controls were recreated, or the limits changed (an edit to a camera,

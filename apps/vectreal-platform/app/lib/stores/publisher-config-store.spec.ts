@@ -31,6 +31,7 @@ import {
 	processAtom,
 	processInitialState,
 	stageLightingAtom,
+	viewArrivedAtom,
 	viewMovedAtom,
 	viewportControlsAtom
 } from './publisher-config-store'
@@ -43,7 +44,8 @@ import {
 	hotspotCameraModeAtom,
 	hotspotsAtom,
 	lightingAtom,
-	selectedCameraIdAtom
+	selectedCameraIdAtom,
+	viewCameraIdAtom
 } from './scene-settings-store'
 
 import type { ProcessState } from '../../types/publisher-config'
@@ -180,8 +182,9 @@ describe('preview mode', () => {
 					{ cameraId: 'hotspot-camera-1790000000000-a1b2', name: 'Knob' }
 				]
 			}))
-			// The author left the editor on a hotspot's camera.
-			store.set(selectedCameraIdAtom, 'hotspot-camera-1790000000000-a1b2')
+			// The author left your view on a hotspot's camera.
+			store.set(viewCameraIdAtom, 'hotspot-camera-1790000000000-a1b2')
+			store.set(selectedCameraIdAtom, 'side')
 			return store
 		}
 
@@ -190,30 +193,32 @@ describe('preview mode', () => {
 
 			store.set(enterPreviewModeAtom)
 
-			expect(store.get(selectedCameraIdAtom)).toBe('front')
+			expect(store.get(viewCameraIdAtom)).toBe('front')
+			// The selection is the Camera tool's, and stays.
+			expect(store.get(selectedCameraIdAtom)).toBe('side')
 		})
 
-		it("puts the editor's camera back on the way out", () => {
+		it("puts your view's camera back on the way out", () => {
 			const store = sceneWithHotspotCamera()
 
 			store.set(enterPreviewModeAtom)
 			// The visitor picks another camera while previewing.
-			store.set(selectedCameraIdAtom, 'side')
+			store.set(viewArrivedAtom, 'side')
 			store.set(exitPreviewModeAtom)
 
-			expect(store.get(selectedCameraIdAtom)).toBe(
+			expect(store.get(viewCameraIdAtom)).toBe(
 				'hotspot-camera-1790000000000-a1b2'
 			)
 		})
 
-		it("keeps the editor's camera when entered twice", () => {
+		it("keeps your view's camera when entered twice", () => {
 			const store = sceneWithHotspotCamera()
 
 			store.set(enterPreviewModeAtom)
 			store.set(enterPreviewModeAtom)
 			store.set(exitPreviewModeAtom)
 
-			expect(store.get(selectedCameraIdAtom)).toBe(
+			expect(store.get(viewCameraIdAtom)).toBe(
 				'hotspot-camera-1790000000000-a1b2'
 			)
 		})
@@ -224,8 +229,22 @@ describe('preview mode', () => {
  * A hotspot's linked camera is edited in the Camera tool, so the link has to
  * land there with that camera in view, whatever was open before.
  */
+describe('viewArrivedAtom', () => {
+	it('puts your view on the camera it arrived at, unmoved, leaving the selection', () => {
+		const store = createStore()
+		store.set(selectedCameraIdAtom, 'side')
+		store.set(viewMovedAtom, true)
+
+		store.set(viewArrivedAtom, 'front')
+
+		expect(store.get(viewCameraIdAtom)).toBe('front')
+		expect(store.get(viewMovedAtom)).toBe(false)
+		expect(store.get(selectedCameraIdAtom)).toBe('side')
+	})
+})
+
 describe('openCameraInCameraToolAtom', () => {
-	it('opens the Camera tool on that camera, with the view moved to it', () => {
+	it('opens the Camera tool on that camera, leaving your view where it is', () => {
 		const store = storeWith({
 			mode: 'compose',
 			activeComposeTool: 'hotspots',
@@ -238,6 +257,7 @@ describe('openCameraInCameraToolAtom', () => {
 		expect(store.get(openComposeToolAtom)).toBe('camera-controls')
 		expect(store.get(processAtom).showPublishPanel).toBe(false)
 		expect(store.get(selectedCameraIdAtom)).toBe('hotspot-camera-1')
+		expect(store.get(viewCameraIdAtom)).toBe('default')
 		expect(store.get(cameraToolOpenRequestAtom)).toBe('hotspot-camera-1')
 	})
 })
@@ -444,7 +464,7 @@ describe('preview keeps the editor view', () => {
 		viewportAspect: 16 / 9
 	}
 
-	it('hands back the view entering recorded, with the selection put back', () => {
+	it("hands back the view entering recorded, with your view's camera put back", () => {
 		const store = createStore()
 		store.set(cameraAtom, {
 			cameras: [
@@ -452,12 +472,12 @@ describe('preview keeps the editor view', () => {
 				{ cameraId: 'detail', name: 'Detail' }
 			]
 		})
-		store.set(selectedCameraIdAtom, 'detail')
+		store.set(viewCameraIdAtom, 'detail')
 
 		store.set(enterPreviewModeAtom, view)
-		expect(store.get(selectedCameraIdAtom)).toBe('opening')
+		expect(store.get(viewCameraIdAtom)).toBe('opening')
 		expect(store.set(exitPreviewModeAtom)).toEqual({ view, viewMoved: false })
-		expect(store.get(selectedCameraIdAtom)).toBe('detail')
+		expect(store.get(viewCameraIdAtom)).toBe('detail')
 		// A second exit has nothing left to hand back.
 		expect(store.set(exitPreviewModeAtom)).toBeNull()
 	})

@@ -41,13 +41,13 @@ describe('the opening pose is wired into SceneCamera', () => {
 	})
 
 	it('hands it to every selection made after framing', () => {
-		// The camera command and the selection effect; initialization runs before
-		// any framing, so it has none to pass.
+		// The camera command, the selection effect and Show; initialization runs
+		// before any framing, so it has none to pass.
 		expect(
 			source.match(
 				/sceneTransition(?:Ref\.current)?,\s*openingPose\.current\s*\)/g
 			)
-		).toHaveLength(2)
+		).toHaveLength(3)
 	})
 
 	it('leaves it out of an edit to the camera already in view', () => {

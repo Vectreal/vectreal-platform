@@ -55,6 +55,17 @@ const selectedCameraIdAtom = atom<string>(
 		defaultCameraOptions.cameras?.[0]?.cameraId ??
 		'default'
 )
+/**
+ * The camera your view last went to, which the editor's viewer stands on
+ * (its `activeCameraId`). Held apart from the selection, which only picks the
+ * camera the Camera tool edits and draws: selecting a camera does not move
+ * your view. In memory only, never saved.
+ */
+const viewCameraIdAtom = atom<string>(
+	defaultCameraOptions.activeCameraId ??
+		defaultCameraOptions.cameras?.[0]?.cameraId ??
+		'default'
+)
 const controlsAtom = atom<ControlsProps>(defaultControlsOptions)
 const environmentAtom = atom<EnvironmentProps>(defaultEnvOptions)
 /**
@@ -110,13 +121,27 @@ const exitHotspotCameraAtom = atom(null, (get, set) => {
 	const stillThere = cameras?.some(
 		(entry) => entry.cameraId === mode.returnToCameraId
 	)
+	const returnToCameraId = stillThere
+		? mode.returnToCameraId
+		: (resolveDefaultSceneCameraId(cameras) ?? mode.returnToCameraId)
 	set(hotspotCameraModeAtom, null)
-	set(
-		selectedCameraIdAtom,
-		stillThere
-			? mode.returnToCameraId
-			: (resolveDefaultSceneCameraId(cameras) ?? mode.returnToCameraId)
+	set(selectedCameraIdAtom, returnToCameraId)
+})
+
+/**
+ * Outside the Camera tool your view is never on a hotspot's camera: placing a
+ * marker writes its camera, and the viewer applies an edit to the camera in
+ * view at once, so standing on it jerked the view with every placement. Your
+ * view goes to the selected camera instead, which leaving the tool has put
+ * back to a scene camera.
+ */
+const leaveHotspotCameraViewAtom = atom(null, (get, set) => {
+	const inView = get(cameraAtom).cameras?.find(
+		(entry) => entry.cameraId === get(viewCameraIdAtom)
 	)
+	if (inView && isPairedHotspotCamera(inView)) {
+		set(viewCameraIdAtom, get(selectedCameraIdAtom))
+	}
 })
 
 /**
@@ -192,6 +217,7 @@ export {
 	heldHotspotCardIdAtom,
 	exitHotspotCameraAtom,
 	hotspotCameraModeAtom,
+	leaveHotspotCameraViewAtom,
 	resetHotspotEditingAtom,
 	selectCameraAtom,
 	animationAtom,
@@ -209,5 +235,6 @@ export {
 	rawModelDiagonalAtom,
 	selectedCameraIdAtom,
 	sceneViewerSettingsAtom,
-	shadowsAtom
+	shadowsAtom,
+	viewCameraIdAtom
 }

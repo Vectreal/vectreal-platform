@@ -13,9 +13,11 @@ import {
 	exitHotspotCameraAtom,
 	hotspotCameraModeAtom,
 	hotspotsAtom,
+	leaveHotspotCameraViewAtom,
 	resetHotspotEditingAtom,
 	selectCameraAtom,
-	selectedCameraIdAtom
+	selectedCameraIdAtom,
+	viewCameraIdAtom
 } from './scene-settings-store'
 
 import type { HotspotDefinition } from '@vctrl/core'
@@ -66,6 +68,31 @@ describe('editing a hotspot', () => {
 	})
 })
 
+describe('your view outside the Camera tool', () => {
+	it('leaves a hotspot’s camera for the selected camera', () => {
+		// Back to camera or Update put your view on it; placing the marker
+		// would write the camera the view stands on.
+		const store = arrange()
+		store.set(selectCameraAtom, 'handle-cam')
+		store.set(viewCameraIdAtom, 'handle-cam')
+		// However the mode ended: here by picking a scene camera.
+		store.set(selectCameraAtom, 'side')
+
+		store.set(leaveHotspotCameraViewAtom)
+
+		expect(store.get(viewCameraIdAtom)).toBe('side')
+	})
+
+	it('stays on a scene camera', () => {
+		const store = arrange()
+		store.set(viewCameraIdAtom, 'front')
+
+		store.set(leaveHotspotCameraViewAtom)
+
+		expect(store.get(viewCameraIdAtom)).toBe('front')
+	})
+})
+
 describe('the hotspot camera mode, from the Camera tool', () => {
 	it('enters for a hotspot’s camera, tagged or not', () => {
 		const store = arrange()
@@ -105,6 +132,16 @@ describe('the hotspot camera mode, from the Camera tool', () => {
 		store.set(selectCameraAtom, 'legacy-side')
 
 		expect(store.get(hotspotCameraModeAtom)).toBeNull()
+	})
+
+	it('leaves your view where it is: leaving the Camera tool moves it', () => {
+		const store = arrange()
+		store.set(selectCameraAtom, 'handle-cam')
+		store.set(viewCameraIdAtom, 'handle-cam')
+
+		store.set(exitHotspotCameraAtom)
+
+		expect(store.get(viewCameraIdAtom)).toBe('handle-cam')
 	})
 
 	it('returns to where it started however many hotspot cameras were hopped', () => {
