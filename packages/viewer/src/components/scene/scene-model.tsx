@@ -22,6 +22,11 @@ import {
 } from 'three'
 
 import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
+import {
+	readCaptureLimits,
+	renderCapture,
+	resolveCaptureSize
+} from './capture-render'
 import { resolveClipPlanes, type ClipExtentRegistry } from './clip-planes'
 import { useModelFrame, type ModelKey } from './model-frame'
 import { worldBounds } from './model-measurement'
@@ -503,19 +508,20 @@ const SceneModel = memo((props: ModelProps) => {
 					// The live camera's planes were solved for where it is; the pose
 					// needs its own, or a model nearer or farther is clipped away.
 					fitClipPlanes(captureCamera)
-					// Drawn into the region the image is read from, which has the
-					// output's shape, so the camera projects without stretching.
-					// The renderer's viewport is in CSS pixels; the region is in
-					// drawing-buffer ones, counted from the top, and WebGL counts
-					// its y from the bottom.
-					const pixelRatio = gl.getPixelRatio()
-					gl.setViewport(
-						region.x / pixelRatio,
-						(canvas.height - region.y - region.height) / pixelRatio,
-						region.width / pixelRatio,
-						region.height / pixelRatio
+					// Off-screen at the output's own size, antialiased, rather than a
+					// crop of the canvas (see `capture-render.ts`). Smaller only
+					// where this GPU or device cannot hold that size.
+					const size = resolveCaptureSize(options, readCaptureLimits(gl))
+					const rendered = renderCapture(gl, scene, captureCamera, size)
+					const dataUrl = await buildScreenshotDataUrl(
+						rendered,
+						{ x: 0, y: 0, ...size },
+						true,
+						{ ...options, ...size },
+						backdrop
 					)
-					gl.render(scene, captureCamera)
+					onScreenshot?.(dataUrl)
+					return dataUrl
 				} else {
 					// No pose to resolve (an unknown camera, an empty model): the
 					// live frame, cropped, without what the editor draws over it.
@@ -531,7 +537,7 @@ const SceneModel = memo((props: ModelProps) => {
 				const dataUrl = await buildScreenshotDataUrl(
 					canvas,
 					region,
-					pose !== null,
+					false,
 					options,
 					backdrop
 				)

@@ -32,8 +32,11 @@ import type { ViewerInteractionEvent } from '@vctrl/viewer'
  * environment with the model still out of frame.
  */
 export const OPENING_VIEW_CAPTURE_OPTIONS = {
-	width: 1280,
-	height: 720,
+	// A scene that loads on click shows this as its poster, full screen too;
+	// the viewer renders it at this size, or 1920x1080 where the GPU or
+	// device cannot hold it.
+	width: 2560,
+	height: 1440,
 	mimeType: 'image/webp' as const,
 	quality: 0.86,
 	mode: 'viewport' as const
