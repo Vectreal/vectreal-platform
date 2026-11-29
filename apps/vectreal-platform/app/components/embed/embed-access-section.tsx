@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 
 import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
 import { DetailPanelSection, InlineNotice } from '../layout-components'
-import { HEADING_LINK_CLASS } from './heading-link'
+import { CONTENT_LINK_CLASS, HEADING_LINK_CLASS } from './heading-link'
 
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
 import type { FC } from 'react'
@@ -34,7 +34,7 @@ export function embedAccessHint({
 
 /**
  * Where a scene may be embedded: the domains its project allows. They are
- * set in project settings, which the heading row links to.
+ * set in project settings, which the section links to.
  *
  * The key is not here. It is chosen beside the snippet it goes into, in
  * `EmbedCodeSection`; this section is the rule a site has to meet.
@@ -57,7 +57,12 @@ export const EmbedAccessSection: FC<EmbedAccessSectionProps> = ({
 			  so `hover:text-foreground` on the child lost to ghost's own
 			  `hover:text-foreground/90` on source order alone and never applied.
 			*/
-			<Button variant="ghost" size="sm" asChild className={HEADING_LINK_CLASS}>
+			<Button
+				variant="ghost"
+				size="sm"
+				asChild
+				className={collapsible ? CONTENT_LINK_CLASS : HEADING_LINK_CLASS}
+			>
 				<Link
 					to={`/dashboard/projects/${projectId}/edit`}
 					target="_blank"
