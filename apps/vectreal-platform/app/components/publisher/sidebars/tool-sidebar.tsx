@@ -79,7 +79,9 @@ export const ToolSidebar = memo(({ isMobile = false }: ToolSidebarProps) => {
 				{/*
 				  The padding sits inside the scroller, as in the Publish sidebar:
 				  on the scroller itself it would hold a drill-down's sticky back
-				  link 1rem below the top, with rows showing above it. `scroll-pt-8`
+				  link 1rem below the top, with rows showing above it. The link
+				  rises by this 1rem top padding to sit snug under the header, so a
+				  different top padding sets `--drill-down-inset-top`. `scroll-pt-8`
 				  keeps a focused control clear of that link, and `overflow-x-clip`
 				  holds the full-width link inside while a view slides.
 				*/}

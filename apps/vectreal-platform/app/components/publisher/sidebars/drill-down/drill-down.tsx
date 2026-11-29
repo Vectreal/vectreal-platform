@@ -38,6 +38,15 @@ import { PanelCaption } from '../sidebar-section'
 
 const ROOT_VIEW_ID = 'root'
 
+/**
+ * For the header above a drill-down's scroller, in a panel marked
+ * `group/sidebar`: drops its bottom border while a nested view's back link,
+ * which draws its own, sits snug under it, so the two never stack. The border
+ * fades, since the bar mounts and unmounts with its view's slide.
+ */
+const DRILL_DOWN_HEADER_CLASS =
+	'transition-colors duration-(--duration-base) group-has-[[data-drill-down-bar]]/sidebar:border-b-transparent motion-reduce:transition-none'
+
 const SLIDE_TRANSITION = { duration: duration.base, ease: ease.out }
 
 type FocusIntent =
@@ -398,16 +407,21 @@ function DrillDownView({
 			  column's horizontal padding, 1rem unless the host sets it) on the
 			  panel's own surface, so rows scrolling under it don't show beside or
 			  through it (`--drill-down-surface`, the panel's, which the phone sheet
-			  sets to its own). Hosts give their scroller `scroll-pt-8`, so a
-			  control focused from below never lands under it. `mb-1` keeps the
-			  title close (a hidden one takes no room, so the view's own spacing
-			  stays): the view's `space-y-*` sets the bottom margin through a
-			  zero-specificity selector.
+			  sets to its own). It rises by the column's top padding
+			  (`--drill-down-inset-top`, 1rem unless the host sets it) to sit snug
+			  under the panel's header at rest as well as while scrolled, and its
+			  own bottom border stands in for the header's, which
+			  `DRILL_DOWN_HEADER_CLASS` hides while it is there. Hosts give their
+			  scroller `scroll-pt-8`, so a control focused from below never lands
+			  under it. `mb-1` keeps the title close (a hidden one takes no room,
+			  so the view's own spacing stays): the view's `space-y-*` sets the
+			  bottom margin through a zero-specificity selector.
 			*/}
 			{depth > 0 && (
 				<div
+					data-drill-down-bar
 					className={cn(
-						'sticky top-0 z-10 -mx-[var(--drill-down-gutter,1rem)] bg-[var(--drill-down-surface,var(--shell-surface))] px-[var(--drill-down-gutter,1rem)] py-1 backdrop-blur-md',
+						'border-shell-border-soft sticky top-0 z-10 -mx-[var(--drill-down-gutter,1rem)] -mt-[var(--drill-down-inset-top,1rem)] border-b bg-[var(--drill-down-surface,var(--shell-surface))] px-[var(--drill-down-gutter,1rem)] py-1 backdrop-blur-md',
 						title && !hideTitle && 'mb-1'
 					)}
 				>
@@ -499,5 +513,11 @@ function useDrillDownNavigation(): Pick<DrillDownContextValue, 'push' | 'pop'> {
 	return { push, pop }
 }
 
-export { DrillDown, DrillDownTrigger, DrillDownView, useDrillDownNavigation }
+export {
+	DRILL_DOWN_HEADER_CLASS,
+	DrillDown,
+	DrillDownTrigger,
+	DrillDownView,
+	useDrillDownNavigation
+}
 export type { DrillDownController }

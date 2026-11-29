@@ -1,4 +1,5 @@
 export {
+	DRILL_DOWN_HEADER_CLASS,
 	DrillDown,
 	DrillDownTrigger,
 	DrillDownView,

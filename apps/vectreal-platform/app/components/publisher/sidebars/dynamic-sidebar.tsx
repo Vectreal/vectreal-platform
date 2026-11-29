@@ -11,6 +11,8 @@ import { AnimatePresence, motion, type Variants } from 'framer-motion'
 import { X } from 'lucide-react'
 import { createContext, useCallback, useContext, type ReactNode } from 'react'
 
+import { DRILL_DOWN_HEADER_CLASS } from './drill-down'
+
 // ---------------------------------------------------------------------------
 // Animation variants
 // ---------------------------------------------------------------------------
@@ -131,7 +133,7 @@ export const DynamicSidebar = ({
 					  which every publisher sheet already does inside its body. The sheet is
 					  opaque, so a drill-down's sticky back link takes its surface.
 					*/
-					className="flex h-[60svh] flex-col [--drill-down-surface:var(--background)]"
+					className="group/sidebar flex h-[60svh] flex-col [--drill-down-surface:var(--background)]"
 					onOpenAutoFocus={(event) => {
 						// Focus the sheet itself, which announces it by its title. The
 						// first control inside can be a tooltip trigger, and a tooltip
@@ -148,7 +150,12 @@ export const DynamicSidebar = ({
 					  drawer, and its content is not padded `p-6`.
 					*/}
 					{showMobileHeader && (
-						<DrawerHeader className="border-shell-border-soft shrink-0 border-b p-4 pr-14 pb-3">
+						<DrawerHeader
+							className={cn(
+								'border-shell-border-soft shrink-0 border-b p-4 pr-14 pb-3',
+								DRILL_DOWN_HEADER_CLASS
+							)}
+						>
 							<DrawerTitle>{title}</DrawerTitle>
 							{description && (
 								<DrawerDescription>{description}</DrawerDescription>
@@ -217,7 +224,7 @@ export const DynamicSidebar = ({
 						variants={variants}
 						transition={{ type: 'tween', ease: 'easeInOut', duration: 0.3 }}
 						className={cn(
-							'shell-panel w-detail-panel pointer-events-auto relative z-20 flex h-full flex-col overflow-hidden',
+							'shell-panel w-detail-panel group/sidebar pointer-events-auto relative z-20 flex h-full flex-col overflow-hidden',
 							className
 						)}
 					>
@@ -229,7 +236,12 @@ export const DynamicSidebar = ({
 							  a `text-xs` description where the drawer uses `text-sm`, and
 							  a ghost icon button that was a fourth close treatment.
 							*/
-							<div className="border-shell-border-soft flex shrink-0 items-start justify-between gap-2 border-b p-4">
+							<div
+								className={cn(
+									'border-shell-border-soft flex shrink-0 items-start justify-between gap-2 border-b p-4',
+									DRILL_DOWN_HEADER_CLASS
+								)}
+							>
 								<div className="min-w-0">
 									<h2 className="text-foreground text-h3">{title}</h2>
 									{description && (

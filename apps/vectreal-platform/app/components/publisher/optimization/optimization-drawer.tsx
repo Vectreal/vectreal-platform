@@ -1,6 +1,6 @@
 import { Button } from '@shared/components/ui/button'
 import { Kbd } from '@shared/components/ui/kbd'
-import { formatFileSize } from '@shared/utils'
+import { cn, formatFileSize } from '@shared/utils'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
 import { Eye, LoaderCircle, SlidersHorizontal } from 'lucide-react'
@@ -21,6 +21,7 @@ import {
 } from '../../../lib/stores/scene-optimization-store'
 import { PUBLISHER_LAYER } from '../shell/shell-layout'
 import {
+	DRILL_DOWN_HEADER_CLASS,
 	DrillDown,
 	DrillDownTrigger,
 	DrillDownView
@@ -188,7 +189,12 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 				  the shared one and carries the sr-only "Close" the hand-rolled one
 				  never had.
 				*/}
-				<div className="border-shell-border-soft shrink-0 border-b px-5 py-4 pr-16">
+				<div
+					className={cn(
+						'border-shell-border-soft shrink-0 border-b px-5 py-4 pr-16',
+						DRILL_DOWN_HEADER_CLASS
+					)}
+				>
 					<div className="flex items-start justify-between gap-2">
 						<motion.div
 							initial={{ opacity: 0, y: 10 }}
