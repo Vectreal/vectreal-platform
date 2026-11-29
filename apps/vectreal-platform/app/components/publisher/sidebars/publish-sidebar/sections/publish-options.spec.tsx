@@ -25,8 +25,7 @@ import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
 	processAtom,
-	sceneMetaAtom,
-	studioFinishPlanAtom
+	sceneMetaAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	dispatchSaveProgressAtom,
@@ -40,6 +39,7 @@ import {
 	lightingAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
+import { GpuTexturesToggle } from '../gpu-textures-toggle'
 import { PublishAction } from './publish-action'
 import { PublishOptions } from './publish-options'
 
@@ -136,6 +136,7 @@ function renderPanel(
 		<Provider store={store}>
 			{/* The view and its action, as the sidebar shows them together. */}
 			<PublishOptions sceneId="scene-1" />
+			<GpuTexturesToggle />
 			<PublishAction
 				sceneId="scene-1"
 				publishState={{ sceneId: 'scene-1', status: 'draft' } as never}
@@ -210,30 +211,47 @@ describe('the publish panel', () => {
 		expect(textureSwitch()).toBeChecked()
 	})
 
-	it('offers the studio finish only while the lighting asks for none', () => {
+	it('leaves the studio finish to the Lighting tool', () => {
+		// Publishing is not where the finish is offered; the Lighting tool owns it.
 		renderPanel(balancedPreset)
-		expect(
-			screen.getByRole('button', { name: 'Add studio finish' })
-		).toBeTruthy()
-	})
-
-	it('offers no studio finish already asked for, even one the model cannot take', () => {
-		renderPanel(balancedPreset, (store) => {
-			store.set(lightingAtom, { occlusion: { mode: 'baked' } })
-			store.set(studioFinishPlanAtom, {
-				source: { document: mocks.getDocument(), passRevision: 0 },
-				plan: {
-					occlusion: {
-						baked: [],
-						skipped: [{ material: 'Body', reason: 'tiling-uvs' }]
-					},
-					lights: { baked: [], skipped: [] }
-				}
-			})
-		})
 		expect(
 			screen.queryByRole('button', { name: 'Add studio finish' })
 		).toBeNull()
+	})
+
+	it('loads a new scene right away, until the author makes it load on click', () => {
+		const store = renderPanel(balancedPreset)
+		const load = screen.getByRole('radiogroup', { name: 'Load' })
+		expect(
+			within(load).getByRole('radio', { name: 'Right away' })
+		).toBeChecked()
+
+		fireEvent.click(within(load).getByRole('radio', { name: 'On click' }))
+		expect(store.get(presentationAtom).interactionStart).toBe('tap')
+		expect(
+			screen.getByText(
+				'Visitors see the thumbnail and View in 3D until they click.'
+			)
+		).toBeTruthy()
+	})
+
+	it('fixes the loading thumbnail on while the scene loads on click, and frees it after', () => {
+		const store = renderPanel(balancedPreset)
+		const thumbnail = () =>
+			screen.getByRole('switch', { name: /Show thumbnail while loading/ })
+		const load = screen.getByRole('radiogroup', { name: 'Load' })
+
+		// On click, the thumbnail is the poster, so it is on and says why.
+		fireEvent.click(within(load).getByRole('radio', { name: 'On click' }))
+		expect(thumbnail().getAttribute('aria-checked')).toBe('true')
+		expect(thumbnail().hasAttribute('disabled')).toBe(true)
+		expect(screen.getByText(/always shows it, as its poster/)).not.toBeNull()
+
+		// Right away, it is the author's choice again, and it is written.
+		fireEvent.click(within(load).getByRole('radio', { name: 'Right away' }))
+		expect(thumbnail().getAttribute('aria-checked')).toBe('false')
+		fireEvent.click(thumbnail())
+		expect(store.get(presentationAtom).showLoadingThumbnail).toBe(true)
 	})
 
 	it('forgets the choice once it is switched back to the default', () => {
@@ -243,19 +261,6 @@ describe('the publish panel', () => {
 		expect(store.get(presentationAtom)).not.toHaveProperty(
 			'compressTexturesForGpu'
 		)
-	})
-
-	it('shows the loading thumbnail as fixed on for a scene that loads on click', () => {
-		renderPanel(balancedPreset, (store) =>
-			store.set(presentationAtom, { interactionStart: 'tap' })
-		)
-		const thumbnail = screen.getByRole('switch', {
-			name: /Show thumbnail while loading/
-		})
-
-		expect(thumbnail.getAttribute('aria-checked')).toBe('true')
-		expect(thumbnail.hasAttribute('disabled')).toBe(true)
-		expect(screen.getByText(/always shows it, as its poster/)).not.toBeNull()
 	})
 
 	it('leaves the loading thumbnail to the author for a scene that loads right away', () => {
@@ -272,7 +277,7 @@ describe('the publish panel', () => {
 
 	it('offers a full screen button, off until the author turns it on', () => {
 		const store = renderPanel(balancedPreset)
-		const toggle = screen.getByRole('switch', { name: /Full screen button/ })
+		const toggle = screen.getByRole('switch', { name: /^Full screen/ })
 		expect(toggle).not.toBeChecked()
 		fireEvent.click(toggle)
 		expect(store.get(presentationAtom).showFullscreenButton).toBe(true)
