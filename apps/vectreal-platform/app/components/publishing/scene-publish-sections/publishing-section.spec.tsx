@@ -242,6 +242,46 @@ describe('revoking', () => {
 		)
 	})
 
+	/*
+	  Every revoke answers with the same body. Keyed on content, the second
+	  one was taken for the first: no draft state, no toast, dialog left open.
+	*/
+	it('takes the scene off the web again after a republish', async () => {
+		const onStateChange = vi.fn()
+		renderSection(
+			PUBLISHED,
+			publish(() => Promise.resolve(PUBLISHED)),
+			onStateChange
+		)
+		const revoke = async () => {
+			fireEvent.pointerDown(
+				screen.getByRole('button', { name: 'More publishing actions' }),
+				{ button: 0, ctrlKey: false }
+			)
+			fireEvent.click(
+				await screen.findByRole('menuitem', { name: 'Revoke publication' })
+			)
+			fireEvent.click(
+				await screen.findByRole('button', { name: 'Revoke publication' })
+			)
+			expect(await screen.findByText('Not live')).not.toBeNull()
+			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+		}
+
+		await revoke()
+		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(
+			await screen.findByRole('button', { name: 'Confirm publish' })
+		)
+		expect(await screen.findByText('Live')).not.toBeNull()
+		await revoke()
+
+		const drafts = onStateChange.mock.calls.filter(
+			([next]) => next.status === 'draft'
+		)
+		expect(drafts).toHaveLength(2)
+	})
+
 	it('is not offered for a draft', () => {
 		renderSection(DRAFT, publish())
 
