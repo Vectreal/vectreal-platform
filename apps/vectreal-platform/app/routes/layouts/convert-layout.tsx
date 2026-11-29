@@ -38,8 +38,11 @@ import {
  * description keeps two lines' room so a shorter one
  * does not pull the switcher and the stage up under the reader's pointer.
  *
- * Below the converter, every converter again, grouped the way the index groups
- * them. The switcher only reaches the targets of the current source, and this
+ * Below the converter, what the source format carries into the target and what
+ * it loses, in a band of its own: server-rendered and there before anything is
+ * dropped, but after the tool, so the page still opens on the converter and
+ * the hero stays at two lines. Then every converter again, grouped the way the
+ * index groups them. The switcher only reaches the targets of the current source, and this
  * is what keeps every pair a link from every pair.
  */
 export default function ConvertLayout() {
@@ -75,8 +78,8 @@ export default function ConvertLayout() {
 				actions={pair && <ConvertFormatSwitch pair={pair} />}
 			/>
 			{/*
-			  A pair page is two bands: the converter, then every converter, ruled
-			  into the frame as that band's last row. The index is that row alone,
+			  A pair page is three bands: the converter, what comes across, then
+			  every converter, ruled into the frame as that band's last row. The index is that row alone,
 			  straight under the head: a band around it would only open on an empty
 			  cell, so the row's own top rule is the one under the head.
 			*/}
@@ -85,6 +88,18 @@ export default function ConvertLayout() {
 					<>
 						<Band aria-label="Converter">
 							<Outlet />
+						</Band>
+						<Band aria-labelledby="what-comes-across">
+							<h2 id="what-comes-across" className="text-h2 mb-16">
+								What comes across
+							</h2>
+							<FadeSwap
+								as="div"
+								value={pair.slug}
+								className="text-body text-muted-foreground max-w-2xl"
+							>
+								<p>{pair.whatComesAcross}</p>
+							</FadeSwap>
 						</Band>
 						<Band aria-labelledby="every-converter" flush>
 							<h2 id="every-converter" className="text-h2 mb-16">
