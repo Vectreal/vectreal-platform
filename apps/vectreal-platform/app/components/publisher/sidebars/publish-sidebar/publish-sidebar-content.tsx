@@ -72,7 +72,7 @@ const PublishSidebarContent: FC = () => {
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="no-scrollbar min-h-0 flex-1 overflow-y-auto pb-2">
+			<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-x-clip overflow-y-auto pb-2">
 				<motion.div
 					variants={sidebarContentVariants}
 					initial={reduceMotion ? false : 'initial'}
