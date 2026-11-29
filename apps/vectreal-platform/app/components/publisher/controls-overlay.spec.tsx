@@ -23,7 +23,8 @@ const { model, probe, drawerFlow, sizeLabel } = vi.hoisted(() => ({
 	model: { status: 'empty' },
 	sizeLabel: {
 		excludesTextureEncoding: false,
-		environmentBytes: null as null | number
+		environmentBytes: null as null | number,
+		liveBytes: null as null | number
 	},
 	drawerFlow: { args: [] as { isOverSizeLimit: boolean }[] },
 	probe: (name: string) => () => <div data-testid={name} />
@@ -73,16 +74,19 @@ vi.mock('./shell/tool-bar', () => ({ ToolBar: probe('tool-bar') }))
 vi.mock('./shell/publish-card', () => ({
 	PublishCard: ({
 		sceneBytes,
+		liveBytes,
 		isSceneSizeLoading,
 		sizeExcludesTextureEncoding
 	}: {
 		sceneBytes: null | number
+		liveBytes?: null | number
 		isSceneSizeLoading: boolean
 		sizeExcludesTextureEncoding: boolean
 	}) => (
 		<div
 			data-testid="publish-card"
 			data-bytes={String(sceneBytes)}
+			data-live-bytes={String(liveBytes ?? null)}
 			data-loading={String(isSceneSizeLoading)}
 			data-excludes-textures={String(sizeExcludesTextureEncoding)}
 		/>
@@ -99,20 +103,23 @@ vi.mock('./shell/publisher-surface-fallback', () => ({
 vi.mock('./sidebars/use-scene-size-initializer', () => ({
 	useSceneSizeInitializer: () => undefined
 }))
-vi.mock('./optimization/use-publish-size-projection', () => ({
-	usePublishSizeProjection: () => undefined,
-	useSizeExcludesTextureEncoding: () => sizeLabel.excludesTextureEncoding,
-	useLiveDownloadBytes: () => null,
-	nextPublishModelBytes: (
-		live: null | number,
-		resolved: null | number,
-		projected: null | number
-	) => (live === null ? resolved : projected),
-	useDownloadExtras: () => ({
-		environmentBytes: sizeLabel.environmentBytes,
-		sideAssetBytes: 0
+vi.mock(
+	'./optimization/use-publish-size-projection',
+	async (importOriginal) => ({
+		nextPublishModelBytes: (
+			await importOriginal<
+				typeof import('./optimization/use-publish-size-projection')
+			>()
+		).nextPublishModelBytes,
+		usePublishSizeProjection: () => undefined,
+		useSizeExcludesTextureEncoding: () => sizeLabel.excludesTextureEncoding,
+		useLiveDownloadBytes: () => sizeLabel.liveBytes,
+		useDownloadExtras: () => ({
+			environmentBytes: sizeLabel.environmentBytes,
+			sideAssetBytes: 0
+		})
 	})
-}))
+)
 vi.mock('../../hooks/use-publisher-scene', () => ({
 	usePublisherScene: () => ({
 		openSceneId: null,
@@ -359,6 +366,34 @@ describe('the publisher shell', () => {
 			getDefaultStore().set(optimizationRuntimeAtom, (prev) => ({
 				...prev,
 				optimizedSceneBytes: null
+			}))
+		})
+	})
+
+	/*
+	  Beside a live size the card's next-publish figure is the measured
+	  projection only. Before one lands that is nothing, not the published
+	  file the resolved size falls back to.
+	*/
+	it('hands the card the live size and no next publish before one is measured', async () => {
+		model.status = 'ready'
+		sizeLabel.liveBytes = 1500
+		getDefaultStore().set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			optimizedSceneBytes: null,
+			latestSceneStats: { currentSceneBytes: 2000 } as never
+		}))
+
+		renderShell()
+
+		const card = await screen.findByTestId('publish-card')
+		expect(card.dataset.liveBytes).toBe('1500')
+		expect(card.dataset.bytes).toBe('null')
+		sizeLabel.liveBytes = null
+		act(() => {
+			getDefaultStore().set(optimizationRuntimeAtom, (prev) => ({
+				...prev,
+				latestSceneStats: null
 			}))
 		})
 	})
