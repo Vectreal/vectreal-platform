@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
+	currentSceneIdAtom,
 	processAtom,
 	savedFinishSourceAtom,
 	type BakePreview
@@ -899,6 +900,7 @@ describe('the finish this device keeps', () => {
 		const store = createStore()
 		store.set(lightingAtom, lighting)
 		store.set(savedFinishSourceAtom, { sceneId: 's1', source })
+		store.set(currentSceneIdAtom, 's1')
 		prepare(store)
 		const wrapper = ({ children }: { children: ReactNode }) => (
 			<Provider store={store}>{children}</Provider>
@@ -959,6 +961,11 @@ describe('the finish this device keeps', () => {
 			'the lighting on screen is not the one saved',
 			(store: ReturnType<typeof createStore>) =>
 				store.set(lightingAtom, litLighting)
+		],
+		[
+			'another scene is on screen',
+			(store: ReturnType<typeof createStore>) =>
+				store.set(currentSceneIdAtom, 's2')
 		],
 		[
 			'the scene has changes since it was saved',
@@ -1070,5 +1077,10 @@ describe('the finish this device keeps', () => {
 
 		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalled())
 		expect(store.get(bakePreviewAtom)?.keptAs).toBeUndefined()
+		// Nor tries again on every change to the preview.
+		await act(async () =>
+			store.set(bakePreviewAtom, (now) => now && { ...now, shown: false })
+		)
+		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
 	})
 })

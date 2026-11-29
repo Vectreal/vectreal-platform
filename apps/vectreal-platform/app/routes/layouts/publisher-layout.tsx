@@ -32,6 +32,7 @@ import { hasSupabaseAuthCookie } from '../../lib/sessions/supabase-auth-cookie'
 import {
 	currentLocationAtom,
 	maxSceneBytesAtom,
+	loadedFinishSource,
 	processAtom,
 	savedFinishSourceAtom,
 	saveLocationAtom,
@@ -265,11 +266,12 @@ const PublisherLayoutContent = ({
 	useAuthResumeRevalidation({ enabled: Boolean(loaderData.user) })
 	useDeviceFinish()
 
-	// The saved scene's finish source as loaded; a save sets it as it lands.
 	const setSavedFinishSource = useSetAtom(savedFinishSourceAtom)
 	const { sceneId, finishSource } = loaderData
 	useLayoutEffect(() => {
-		setSavedFinishSource(sceneId ? { sceneId, source: finishSource } : null)
+		setSavedFinishSource((saved) =>
+			loadedFinishSource(saved, sceneId, finishSource)
+		)
 	}, [sceneId, finishSource, setSavedFinishSource])
 
 	const { currentLocation, projectId, maxSceneBytes } = loaderData

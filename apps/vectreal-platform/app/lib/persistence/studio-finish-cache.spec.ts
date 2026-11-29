@@ -14,21 +14,29 @@ import {
 } from './studio-finish-cache'
 
 const store = vi.hoisted(() => ({
-	rows: new Map<string, Record<string, unknown>>(),
+	stores: new Map<string, Map<string, Record<string, unknown>>>(),
+	filePuts: 0,
 	failing: false
 }))
+const tableOf = (name: string) => {
+	if (!store.stores.has(name)) store.stores.set(name, new Map())
+	return store.stores.get(name)!
+}
+/** The scenes whose file is kept. */
+const kept = () => tableOf('files')
 
 vi.mock('idb', () => ({
 	openDB: async () => {
 		if (store.failing) throw new Error('storage blocked')
 		return {
-			get: async (_: string, key: string) => store.rows.get(key),
-			put: async (_: string, row: { sceneId: string }) => {
-				store.rows.set(row.sceneId, row)
+			get: async (name: string, key: string) => tableOf(name).get(key),
+			put: async (name: string, row: { sceneId: string }) => {
+				if (name === 'files') store.filePuts += 1
+				tableOf(name).set(row.sceneId, row)
 			},
-			getAll: async () => [...store.rows.values()],
-			delete: async (_: string, key: string) => {
-				store.rows.delete(key)
+			getAll: async (name: string) => [...tableOf(name).values()],
+			delete: async (name: string, key: string) => {
+				tableOf(name).delete(key)
 			}
 		}
 	}
@@ -42,7 +50,8 @@ const finish = (bytes = 8, source = 'source-1') => ({
 })
 
 beforeEach(() => {
-	store.rows.clear()
+	store.stores.clear()
+	store.filePuts = 0
 	store.failing = false
 })
 
@@ -61,8 +70,17 @@ describe('the finish this device keeps', () => {
 		await writeCachedFinish('s1', finish(8, 'old'))
 		await writeCachedFinish('s1', finish(8, 'new'))
 
-		expect(store.rows.size).toBe(1)
+		expect(kept().size).toBe(1)
 		expect((await readCachedFinish('s1'))?.source).toBe('new')
+	})
+
+	it('marks a finish used without writing its file again', async () => {
+		await writeCachedFinish('s1', finish())
+		const puts = store.filePuts
+
+		await readCachedFinish('s1')
+
+		expect(store.filePuts).toBe(puts)
 	})
 
 	it('has nothing for a scene it never kept one for', async () => {
@@ -89,10 +107,10 @@ describe('the finish this device keeps', () => {
 		await writeCachedFinish('s-new', finish())
 		now.mockRestore()
 
-		expect(store.rows.size).toBe(STUDIO_FINISH_CACHE_LIMITS.rows)
-		expect(store.rows.has('s0')).toBe(true)
-		expect(store.rows.has('s1')).toBe(false)
-		expect(store.rows.has('s-new')).toBe(true)
+		expect(kept().size).toBe(STUDIO_FINISH_CACHE_LIMITS.rows)
+		expect(kept().has('s0')).toBe(true)
+		expect(kept().has('s1')).toBe(false)
+		expect(kept().has('s-new')).toBe(true)
 	})
 
 	it('says a finish over the byte limit on its own was not kept', async () => {
@@ -101,7 +119,7 @@ describe('the finish this device keeps', () => {
 		limits.bytes = 4
 		try {
 			expect(await writeCachedFinish('s1', finish(8))).toBe(false)
-			expect(store.rows.has('s1')).toBe(false)
+			expect(kept().has('s1')).toBe(false)
 		} finally {
 			limits.bytes = bytes
 		}

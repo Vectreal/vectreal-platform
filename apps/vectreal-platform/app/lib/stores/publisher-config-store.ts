@@ -471,10 +471,23 @@ const bakePreviewAtom = atom<BakePreview | null>(null)
  * from the publisher loader and from each save, and the key the finish this
  * device keeps is stored and found under. Null before either has answered.
  */
-const savedFinishSourceAtom = atom<{
-	sceneId: string
+type SavedFinishSource = { sceneId: string; source: string | null } | null
+const savedFinishSourceAtom = atom<SavedFinishSource>(null)
+
+/**
+ * What the publisher loader contributes: the open scene's source as it
+ * loaded, once per scene. After that each save sets it as it lands, since a
+ * revalidation answering after a later save, or after another device saved,
+ * would describe a model other than the one on screen.
+ */
+function loadedFinishSource(
+	saved: SavedFinishSource,
+	sceneId: string | null,
 	source: string | null
-} | null>(null)
+): SavedFinishSource {
+	if (!sceneId) return null
+	return saved?.sceneId === sceneId ? saved : { sceneId, source }
+}
 
 /**
  * Which materials each studio finish bake could take, for the document and
@@ -508,6 +521,7 @@ export {
 	stageLightingAtom,
 	bakePreviewAtom,
 	savedFinishSourceAtom,
+	loadedFinishSource,
 	studioFinishPlanAtom,
 	viewDirectionAtom,
 	currentSceneIdAtom,

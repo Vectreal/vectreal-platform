@@ -21,12 +21,20 @@ export interface CachedStudioFinish {
 	file: ArrayBuffer
 }
 
-interface FinishRow {
+/** The finish itself, read only when it is used. */
+interface FinishFile {
 	sceneId: string
 	source: string
 	reports: SavedStudioFinish['reports']
-	/** A Blob, so reading a row does not copy the file until it is used. */
 	blob: Blob
+}
+
+/**
+ * When a finish was last used and how big it is, apart from its file, so
+ * marking it used and choosing what to evict never rewrite or load the file.
+ */
+interface FinishUsage {
+	sceneId: string
 	bytes: number
 	usedAt: number
 }
@@ -38,12 +46,14 @@ export const STUDIO_FINISH_CACHE_LIMITS = {
 } as const
 
 const DB_NAME = 'vectreal-studio-finish'
-const STORE_NAME = 'finishes'
+const FILES = 'files'
+const USAGE = 'usage'
 
 const openFinishDB = () =>
 	openDB(DB_NAME, 1, {
 		upgrade(db) {
-			db.createObjectStore(STORE_NAME, { keyPath: 'sceneId' })
+			db.createObjectStore(FILES, { keyPath: 'sceneId' })
+			db.createObjectStore(USAGE, { keyPath: 'sceneId' })
 		}
 	})
 
@@ -52,7 +62,7 @@ const openFinishDB = () =>
  * first. The row just written stays unless it alone is over the byte limit.
  */
 export function finishesToEvict(
-	rows: readonly Pick<FinishRow, 'sceneId' | 'bytes' | 'usedAt'>[],
+	rows: readonly FinishUsage[],
 	keep: string,
 	limits: { rows: number; bytes: number } = STUDIO_FINISH_CACHE_LIMITS
 ): string[] {
@@ -86,9 +96,14 @@ export async function readCachedFinish(
 ): Promise<CachedStudioFinish | null> {
 	try {
 		const db = await openFinishDB()
-		const row = (await db.get(STORE_NAME, sceneId)) as FinishRow | undefined
+		const row = (await db.get(FILES, sceneId)) as FinishFile | undefined
 		if (!row) return null
-		await db.put(STORE_NAME, { ...row, usedAt: Date.now() })
+		const usage = (await db.get(USAGE, sceneId)) as FinishUsage | undefined
+		await db.put(USAGE, {
+			sceneId,
+			bytes: usage?.bytes ?? row.blob.size,
+			usedAt: Date.now()
+		} satisfies FinishUsage)
 		return {
 			source: row.source,
 			reports: row.reports,
@@ -106,19 +121,23 @@ export async function writeCachedFinish(
 ): Promise<boolean> {
 	try {
 		const db = await openFinishDB()
-		const row: FinishRow = {
+		const bytes = finish.file.byteLength
+		const usage = (await db.getAll(USAGE)) as FinishUsage[]
+		const next: FinishUsage = { sceneId, bytes, usedAt: Date.now() }
+		const evicted = finishesToEvict(
+			[...usage.filter((each) => each.sceneId !== sceneId), next],
+			sceneId
+		)
+		await Promise.all(evicted.map((id) => removeFinish(db, id)))
+		if (evicted.includes(sceneId)) return false
+		await db.put(FILES, {
 			sceneId,
 			source: finish.source,
 			reports: finish.reports,
-			blob: new Blob([finish.file], { type: 'model/gltf-binary' }),
-			bytes: finish.file.byteLength,
-			usedAt: Date.now()
-		}
-		await db.put(STORE_NAME, row)
-		const rows = (await db.getAll(STORE_NAME)) as FinishRow[]
-		const evicted = finishesToEvict(rows, sceneId)
-		await Promise.all(evicted.map((id) => db.delete(STORE_NAME, id)))
-		return !evicted.includes(sceneId)
+			blob: new Blob([finish.file], { type: 'model/gltf-binary' })
+		} satisfies FinishFile)
+		await db.put(USAGE, next)
+		return true
 	} catch {
 		return false
 	}
@@ -127,9 +146,15 @@ export async function writeCachedFinish(
 /** Drops the scene's finish, as when it no longer matches the saved scene. */
 export async function deleteCachedFinish(sceneId: string): Promise<void> {
 	try {
-		const db = await openFinishDB()
-		await db.delete(STORE_NAME, sceneId)
+		await removeFinish(await openFinishDB(), sceneId)
 	} catch {
 		// Nothing to undo: a row left behind is never used while it mismatches.
 	}
+}
+
+async function removeFinish(
+	db: Awaited<ReturnType<typeof openFinishDB>>,
+	sceneId: string
+) {
+	await Promise.all([db.delete(FILES, sceneId), db.delete(USAGE, sceneId)])
 }

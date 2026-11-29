@@ -29,6 +29,7 @@ import {
 } from '../../../../../lib/persistence/studio-finish-cache'
 import {
 	bakePreviewAtom,
+	currentSceneIdAtom,
 	hasUnsavedChangesAtom,
 	savedFinishSourceAtom,
 	type BakePreview
@@ -282,6 +283,7 @@ export function useDeviceFinish() {
 	const [preview, setPreview] = useAtom(bakePreviewAtom)
 	const current = useCurrentPreview()
 	const saved = useAtomValue(savedFinishSourceAtom)
+	const openSceneId = useAtomValue(currentSceneIdAtom)
 	const { optimizer } = useModelContext(true)
 	const { passRevision, savedPassRevision, isPending } = useAtomValue(
 		optimizationRuntimeAtom
@@ -297,6 +299,8 @@ export function useDeviceFinish() {
 	const source = saved?.source ?? null
 	const asSaved =
 		Boolean(sceneId && source && document) &&
+		// The key names the scene on screen, never one opened before it.
+		sceneId === openSceneId &&
 		!isPending &&
 		isIdle &&
 		passRevision === savedPassRevision &&
@@ -358,7 +362,9 @@ export function useDeviceFinish() {
 	])
 
 	// Keeps a finish drawn for the saved scene, once per scene and source.
-	const writingRef = useRef<ArrayBuffer | null>(null)
+	// The last file and key written, so neither a re-render mid-write nor a
+	// write the device refused (full, blocked, over the limit) repeats it.
+	const writtenRef = useRef<{ file: ArrayBuffer; key: string } | null>(null)
 	const keepable =
 		Boolean(key) &&
 		current?.keptAs !== key &&
@@ -368,14 +374,14 @@ export function useDeviceFinish() {
 		const finish = reusableFinish(current)
 		if (!keepable || !key || !sceneId || !source || !finish) return
 		const file = finish.bytes
-		if (writingRef.current === file) return
-		writingRef.current = file
+		const written = writtenRef.current
+		if (written?.file === file && written.key === key) return
+		writtenRef.current = { file, key }
 		void writeCachedFinish(sceneId, {
 			source,
 			reports: finish.reports,
 			file
 		}).then((kept) => {
-			writingRef.current = null
 			if (!kept) return
 			setPreview((now) => (now?.file === file ? { ...now, keptAs: key } : now))
 		})

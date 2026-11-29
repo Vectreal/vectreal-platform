@@ -178,19 +178,19 @@ export const useSceneSaveFlow = ({
 					})
 					// What it kept describes the scene it saved. Another scene opened
 					// meanwhile has its own original, which this must not overwrite.
-					// The saved scene's finish key, set before the save reads as
-					// done, so a finish is never kept under the scene it replaced.
-					const finishSceneId =
-						('sceneId' in result && typeof result.sceneId === 'string'
-							? result.sceneId
-							: null) ?? savedSceneId
-					if (finishSceneId) {
-						store.set(savedFinishSourceAtom, {
-							sceneId: finishSceneId,
-							source: result.finishSource
-						})
-					}
 					if (currentSceneIdRef.current === savedSceneId) {
+						// The saved scene's finish key, set before the save reads as
+						// done, so a finish is never kept under the scene it replaced.
+						const finishSceneId =
+							('sceneId' in result && typeof result.sceneId === 'string'
+								? result.sceneId
+								: null) ?? savedSceneId
+						if (finishSceneId) {
+							store.set(savedFinishSourceAtom, {
+								sceneId: finishSceneId,
+								source: result.finishSource
+							})
+						}
 						recordSavedSource(result.keptOriginal)
 						// Uploaded artwork now has its address: the editor holds that
 						// rather than the picked image, so the next save relinks it.

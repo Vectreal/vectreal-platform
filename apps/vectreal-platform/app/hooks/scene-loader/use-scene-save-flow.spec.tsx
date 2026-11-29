@@ -497,6 +497,36 @@ describe('useSceneSaveFlow', () => {
 		expect(recordSavedSource).not.toHaveBeenCalled()
 	})
 
+	// The finish source names the scene on screen, never the one left behind.
+	it('records no finish source once another scene has opened', async () => {
+		const store = getDefaultStore()
+		store.set(savedFinishSourceAtom, { sceneId: 'scene-2', source: 'source-2' })
+		let finish: (result: unknown) => void = () => {}
+		mockExecuteSceneSaveOrchestrator.mockReturnValue(
+			new Promise((resolve) => (finish = resolve))
+		)
+		const apiRef = renderHarness()
+
+		let saving: Promise<unknown> = Promise.resolve()
+		act(() => {
+			saving = apiRef.current?.saveSceneSettings() ?? saving
+		})
+		act(() => apiRef.current?.openScene('scene-2'))
+		await act(async () => {
+			finish({
+				sceneId: 'scene-1',
+				keptOriginal: null,
+				finishSource: 'source-1'
+			})
+			await saving
+		})
+
+		expect(store.get(savedFinishSourceAtom)).toEqual({
+			sceneId: 'scene-2',
+			source: 'source-2'
+		})
+	})
+
 	it('reports a choice about the original as unsaved again when the save fails', async () => {
 		mockExecuteSceneSaveOrchestrator.mockRejectedValue(new Error('offline'))
 		const settings = createSettings(1)
