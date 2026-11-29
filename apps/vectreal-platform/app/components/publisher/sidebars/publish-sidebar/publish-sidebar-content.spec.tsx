@@ -23,6 +23,9 @@ const { probe } = vi.hoisted(() => ({
 	probe: (name: string) => () => <div data-testid={name} />
 }))
 
+vi.mock('@vctrl/hooks/use-load-model', () => ({
+	useModelContext: () => ({ optimizer: { report: null } })
+}))
 vi.mock('../../../../hooks/use-publisher-save-action', () => ({
 	usePublisherSaveAction: () => ({ handleSaveScene: vi.fn() })
 }))

@@ -13,6 +13,10 @@ import { processAtom } from '../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
 import { PublishCard } from './publish-card'
 
+vi.mock('@vctrl/hooks/use-load-model', () => ({
+	useModelContext: () => ({ optimizer: { report: null } })
+}))
+
 const renderCard = (sizeExcludesTextureEncoding: boolean) =>
 	render(
 		<PublishCard
