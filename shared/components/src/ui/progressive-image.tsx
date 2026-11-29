@@ -25,6 +25,13 @@ export interface ProgressiveImageProps {
 	 * one.
 	 */
 	versions?: readonly ImageVersion[]
+	/**
+	 * Whether the smallest version paints first when the browser picks a larger
+	 * one. On by default; a small surface with a `placeholder` turns it off,
+	 * since the placeholder already covers the wait and the smallest version
+	 * would be a second download thrown away.
+	 */
+	smallestFirst?: boolean
 	/** A tiny image (a data URL of a few hundred bytes), drawn blurred until a real one has loaded. */
 	placeholder?: null | string
 	/** As on `<img>`: how wide the image is drawn, so the browser can pick a version. */
@@ -117,6 +124,7 @@ export function ProgressiveImage({
 	src,
 	alt,
 	versions,
+	smallestFirst = true,
 	placeholder,
 	sizes,
 	width,
@@ -165,7 +173,7 @@ export function ProgressiveImage({
 			}
 		: null
 	const preview: Layer | null =
-		srcSet && versions?.[0]
+		srcSet && smallestFirst && versions?.[0]
 			? {
 					key: `preview:${versions[0].src}`,
 					src: versions[0].src,

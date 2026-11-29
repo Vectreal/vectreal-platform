@@ -34,6 +34,7 @@ export interface ProjectBrowseItem {
 	counts: SceneStatusCounts
 	/** Borrowed from the project's most recently updated scene that has one. */
 	thumbnailUrl: null | string
+	thumbnailPlaceholder: null | string
 	/** Null when the project has no scenes. Never a fabricated "today". */
 	updatedAt: Date | null
 }
@@ -256,6 +257,7 @@ export function ProjectsBrowser({
 								organizationName: item.organizationName,
 								counts: item.counts,
 								thumbnailUrl: item.thumbnailUrl,
+								thumbnailPlaceholder: item.thumbnailPlaceholder,
 								updatedAt: item.updatedAt
 							}}
 							canDelete={item.canDelete}

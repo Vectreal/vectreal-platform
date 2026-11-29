@@ -17,6 +17,29 @@ export const THUMBNAIL_SIZE_WIDTHS = [640, 1280] as const
 
 export type ThumbnailSizeWidth = (typeof THUMBNAIL_SIZE_WIDTHS)[number]
 
+/** The query parameter that asks the thumbnail route for a size. */
+export const THUMBNAIL_SIZE_PARAM = 'w'
+
+/** The size a thumbnail URL's query asks for, or null for the full image. */
+export function thumbnailSizeWidthFromParam(
+	value: null | string
+): null | ThumbnailSizeWidth {
+	return THUMBNAIL_SIZE_WIDTHS.find((width) => String(width) === value) ?? null
+}
+
+/**
+ * A stored thumbnail's prepared sizes as image versions, smallest first. A
+ * scene whose sizes were not stored answers each with its full image.
+ */
+export function thumbnailSizeVersions(
+	thumbnailUrl: string
+): { src: string; width: ThumbnailSizeWidth }[] {
+	return THUMBNAIL_SIZE_WIDTHS.map((width) => ({
+		src: `${thumbnailUrl}?${THUMBNAIL_SIZE_PARAM}=${width}`,
+		width
+	}))
+}
+
 /** Width of the placeholder, a few hundred bytes drawn blurred while the image loads. */
 export const THUMBNAIL_PLACEHOLDER_WIDTH = 32
 

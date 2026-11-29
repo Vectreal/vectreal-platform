@@ -30,6 +30,7 @@ import {
 	validateFolderMove,
 	validateSceneMove
 } from '../../dashboard/folder-move'
+import { withThumbnailPlaceholders } from './scene-thumbnail-placeholders.server'
 
 import type { SceneSummary } from '../../../../components/dashboard/scene-card'
 import type {
@@ -81,7 +82,10 @@ async function verifyProjectAccess(
 }
 
 /** A recent scene as a list renders it, with the folder a move or delete needs. */
-export type RecentScene = SceneSummary & { folderId: string | null }
+export type RecentScene = SceneSummary & {
+	folderId: string | null
+	thumbnailPlaceholder: null | string
+}
 
 /**
  * The scenes this user touched last, across every organization they belong to.
@@ -96,7 +100,7 @@ export async function getRecentScenesForUser(
 	userId: string,
 	limit: number
 ): Promise<RecentScene[]> {
-	return await db
+	const rows = await db
 		.select({
 			id: scenes.id,
 			name: scenes.name,
@@ -116,6 +120,8 @@ export async function getRecentScenesForUser(
 		.where(eq(organizationMemberships.userId, userId))
 		.orderBy(desc(scenes.updatedAt))
 		.limit(limit)
+
+	return withThumbnailPlaceholders(rows)
 }
 
 export async function getProjectsScenes(

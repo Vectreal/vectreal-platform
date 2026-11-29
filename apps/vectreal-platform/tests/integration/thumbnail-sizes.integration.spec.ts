@@ -246,6 +246,72 @@ describe('thumbnail sizes', () => {
 		expect(scene).toMatchObject({ assetCount: 1, storageBytes: 3 * 64 })
 	})
 
+	it('finds the sizes and placeholder of the thumbnail a scene shows', async () => {
+		const uploaded = await uploadWithSizes(100)
+		const [size640, size1280] = uploaded.sizeAssetIds ?? []
+		await save(uploaded.assetId, [uploaded.assetId, size640, size1280])
+		await db
+			.update(schema.scenes)
+			.set({ thumbnailUrl: buildSceneThumbnailUrl(sceneId, uploaded.assetId) })
+			.where(eq(schema.scenes.id, sceneId))
+		const { findSceneThumbnailSizeAssetId } =
+			await import('../../app/lib/domain/asset/asset-storage.server')
+		const { getRecentScenesForUser } =
+			await import('../../app/lib/domain/scene/server/scene-folder-repository.server')
+
+		expect(
+			await findSceneThumbnailSizeAssetId(
+				sceneId,
+				uploaded.assetId,
+				'scene-thumbnail-640.webp'
+			)
+		).toBe(size640)
+		expect(
+			await findSceneThumbnailSizeAssetId(
+				sceneId,
+				uploaded.assetId,
+				'scene-thumbnail-1280.webp'
+			)
+		).toBe(size1280)
+
+		// The sizes belong to the thumbnail linked with them, never to another
+		// one the scene's URL might still name while a save is landing.
+		const next = await uploadWithSizes(110)
+		await save(next.assetId, [next.assetId, ...(next.sizeAssetIds ?? [])])
+		await db
+			.update(schema.scenes)
+			.set({ thumbnailUrl: buildSceneThumbnailUrl(sceneId, uploaded.assetId) })
+			.where(eq(schema.scenes.id, sceneId))
+		expect(
+			await findSceneThumbnailSizeAssetId(
+				sceneId,
+				uploaded.assetId,
+				'scene-thumbnail-640.webp'
+			)
+		).toBeUndefined()
+		await save(next.assetId, [next.assetId, ...(next.sizeAssetIds ?? [])])
+		await db
+			.update(schema.scenes)
+			.set({ thumbnailUrl: buildSceneThumbnailUrl(sceneId, next.assetId) })
+			.where(eq(schema.scenes.id, sceneId))
+		expect(
+			(await getRecentScenesForUser(userId, 10)).find(
+				(scene) => scene.id === sceneId
+			)
+		).toMatchObject({ thumbnailPlaceholder: PLACEHOLDER })
+
+		// A URL naming an image stored in another project gets no placeholder.
+		const { withThumbnailPlaceholders } =
+			await import('../../app/lib/domain/scene/server/scene-thumbnail-placeholders.server')
+		const [elsewhere] = await withThumbnailPlaceholders([
+			{
+				projectId: randomUUID(),
+				thumbnailUrl: buildSceneThumbnailUrl(sceneId, next.assetId)
+			}
+		])
+		expect(elsewhere.thumbnailPlaceholder).toBeNull()
+	})
+
 	it('keeps the thumbnail when its sizes would pass the storage limit', async () => {
 		const [usage] = await db
 			.select({

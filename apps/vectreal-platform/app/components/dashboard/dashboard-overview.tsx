@@ -54,6 +54,7 @@ function ResumeCard({ scene }: { scene: SceneSummary }) {
 				>
 					<SceneThumbnail
 						src={scene.thumbnailUrl}
+						placeholder={scene.thumbnailPlaceholder}
 						className="rounded-none sm:h-full"
 					/>
 				</Link>

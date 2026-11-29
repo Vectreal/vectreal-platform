@@ -14,6 +14,7 @@ export interface ProjectCardData {
 	counts: SceneStatusCounts
 	/** From the project's most recently updated scene that has one. */
 	thumbnailUrl?: null | string
+	thumbnailPlaceholder?: null | string
 	/**
 	 * Null when the project has no scenes. `projects` has no timestamp column of
 	 * its own, so this is derived from its scenes - and a project without scenes
@@ -53,6 +54,7 @@ export function ProjectCard({
 			title={project.name}
 			subtitle={project.organizationName}
 			thumbnailUrl={project.thumbnailUrl}
+			thumbnailPlaceholder={project.thumbnailPlaceholder}
 			status={<StatusBreakdown counts={project.counts} />}
 			footer={
 				/*
