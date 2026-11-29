@@ -22,6 +22,7 @@ import { Link, useFetcher } from 'react-router'
 import { toast } from 'sonner'
 
 import { formatShortDate } from '../../../constants/limit-format'
+import { useOncePerFetcherResponse } from '../../../hooks/use-once-per-fetcher-response'
 import {
 	NO_DOWNLOAD_EXTRAS,
 	sceneDownloadBytes,
@@ -170,14 +171,9 @@ export function PublishingSection({
 	const [publishDialogOpen, setPublishDialogOpen] = useState(false)
 	const [revokeDialogOpen, setRevokeDialogOpen] = useState(false)
 	const [isRunningPublishAction, setIsRunningPublishAction] = useState(false)
-	const handledRevokeResponseRef = useRef<string | null>(null)
 	const moreActionsRef = useRef<HTMLButtonElement>(null)
 	const actionRowRef = useRef<HTMLDivElement>(null)
-	const {
-		submit: submitRevoke,
-		state: revokeFetcherState,
-		data: revokeFetcherData
-	} = revokeFetcher
+	const { submit: submitRevoke, state: revokeFetcherState } = revokeFetcher
 
 	useEffect(() => {
 		setOptimisticState(null)
@@ -189,19 +185,11 @@ export function PublishingSection({
 		publishState.publishedAssetSizeBytes
 	])
 
-	useEffect(() => {
-		if (revokeFetcherState !== 'idle' || !revokeFetcherData) {
-			return
-		}
-
-		const signature = JSON.stringify(revokeFetcherData)
-		if (handledRevokeResponseRef.current === signature) {
-			return
-		}
-		handledRevokeResponseRef.current = signature
-
-		if (revokeFetcherData.success === false) {
-			toast.error(revokeFetcherData.error || 'Failed to revoke publication')
+	// Once per response, by identity: a second revoke returns the same body as
+	// the first, and keying on its content swallowed it.
+	useOncePerFetcherResponse(revokeFetcher, (response) => {
+		if (response.success === false) {
+			toast.error(response.error || 'Failed to revoke publication')
 			return
 		}
 
@@ -217,7 +205,7 @@ export function PublishingSection({
 		onStateChange?.(nextState)
 		setRevokeDialogOpen(false)
 		toast.success('Scene publication revoked')
-	}, [revokeFetcherState, revokeFetcherData, sceneId, onStateChange])
+	})
 
 	const effectivePublishState = optimisticState ?? publishState
 	const isPublished = effectivePublishState.status === 'published'
