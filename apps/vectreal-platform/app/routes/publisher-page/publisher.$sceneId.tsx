@@ -22,7 +22,8 @@ import {
 } from '../../lib/domain/scene/scene-presentation'
 import {
 	comparedEnvironmentQualityAtom,
-	cameraLimitsFocusAtom,
+	cameraLimitsDrawingAtom,
+	shownCameraIdAtom,
 	currentSceneIdAtom,
 	failedEnvironmentFilesAtom,
 	viewDirectionAtom,
@@ -33,7 +34,6 @@ import {
 	openComposeToolAtom,
 	stageLightingAtom,
 	viewArrivedAtom,
-	viewMovedAtom,
 	viewportControlsAtom
 } from '../../lib/stores/publisher-config-store'
 import { comparedModelAtom } from '../../lib/stores/scene-optimization-store'
@@ -43,9 +43,7 @@ import {
 	heldHotspotCardIdAtom,
 	presentationAtom,
 	rawModelDiagonalAtom,
-	lookThroughAtom,
 	sceneViewerSettingsAtom,
-	selectedCameraIdAtom,
 	viewCameraIdAtom
 } from '../../lib/stores/scene-settings-store'
 import { toViewerLoadingThumbnail } from '../../lib/viewer/viewer-loading-thumbnail'
@@ -115,10 +113,7 @@ const PublisherPage = () => {
 		hotspots
 	} = useAtomValue(sceneViewerSettingsAtom)
 
-	const selectedCameraId = useAtomValue(selectedCameraIdAtom)
 	const viewCameraId = useAtomValue(viewCameraIdAtom)
-	const isViewMoved = useAtomValue(viewMovedAtom)
-	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 	const [activeHotspotId, setActiveHotspotId] = useAtom(activeHotspotIdAtom)
 	const heldHotspotCardId = useAtomValue(heldHotspotCardIdAtom)
 	const sceneMeta = useAtomValue(sceneMetaAtom)
@@ -260,24 +255,10 @@ const PublisherPage = () => {
 		() => ({ ...camera, activeCameraId: viewCameraId }),
 		[camera, viewCameraId]
 	)
-	// The selected camera, drawn while the Camera tool is open and your view is
-	// not on it; from inside it there is nothing to see.
-	const shownCameraId =
-		openComposeTool === 'camera-controls' &&
-		!isPreviewMode &&
-		!isLookingThrough &&
-		(isViewMoved || viewCameraId !== selectedCameraId)
-			? selectedCameraId
-			: null
-	const limitsFocus = useAtomValue(cameraLimitsFocusAtom)
-	const cameraLimitsFocus = useMemo(
-		() =>
-			// Looking through the camera, the view is inside its limits.
-			limitsFocus && !isPreviewMode && !isLookingThrough && selectedCameraId
-				? { ...limitsFocus, cameraId: selectedCameraId }
-				: null,
-		[isLookingThrough, isPreviewMode, limitsFocus, selectedCameraId]
-	)
+	// The selected camera's drawings, one at a time and only while its view is
+	// open in the Camera tool (the store owns which).
+	const shownCameraId = useAtomValue(shownCameraIdAtom)
+	const cameraLimitsFocus = useAtomValue(cameraLimitsDrawingAtom)
 
 	return (
 		<div className="z-0 grow overflow-clip">
