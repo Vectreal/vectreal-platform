@@ -215,3 +215,25 @@ export function withCompressTexturesForGpu(
 		? rest
 		: { ...rest, compressTexturesForGpu }
 }
+
+/**
+ * What the viewer gives visitors, in a few words: when it loads, what shows
+ * while it does, then the buttons it draws, as "Loads on click · Info
+ * button". For a surface that reads the settings without changing them.
+ */
+export function describeViewerPresentation(
+	presentation: ScenePresentationSettings | undefined | null
+): string {
+	return [
+		resolveInteractionStart(presentation) === 'tap'
+			? 'Loads on click'
+			: 'Loads right away',
+		resolveInteractionStart(presentation) !== 'tap' &&
+			shouldShowLoadingThumbnail(presentation) &&
+			'Thumbnail while loading',
+		shouldShowInfoPopover(presentation ?? undefined) && 'Info button',
+		shouldShowFullscreenButton(presentation) && 'Full screen'
+	]
+		.filter(Boolean)
+		.join(' · ')
+}

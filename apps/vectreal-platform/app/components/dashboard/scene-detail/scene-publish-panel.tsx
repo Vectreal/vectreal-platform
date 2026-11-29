@@ -17,7 +17,8 @@ interface ScenePublishPanelProps {
 	/** What a visitor downloads besides the model: environment map, side files. */
 	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
-	canUpdateScene: boolean
+	/** The scene's saved thumbnail, shown as its poster on the Viewer summary. */
+	thumbnailUrl: string | null
 	publisherPath: string
 	className?: string
 }
@@ -47,7 +48,7 @@ export function ScenePublishPanel({
 	publishState,
 	downloadExtras,
 	presentation,
-	canUpdateScene,
+	thumbnailUrl,
 	publisherPath,
 	className
 }: ScenePublishPanelProps) {
@@ -109,7 +110,7 @@ export function ScenePublishPanel({
 					publishState={publishState}
 					downloadExtras={downloadExtras}
 					presentation={presentation}
-					canUpdateScene={canUpdateScene}
+					thumbnailUrl={thumbnailUrl}
 					publisherPath={publisherPath}
 				/>
 			) : (

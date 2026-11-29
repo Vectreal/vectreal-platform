@@ -23,7 +23,8 @@ interface SceneAsideProps {
 	/** What a visitor downloads besides the model: environment map, side files. */
 	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
-	canUpdateScene: boolean
+	/** The scene's saved thumbnail, shown as its poster on the Viewer summary. */
+	thumbnailUrl: string | null
 	publisherPath: string
 	deleteRef: DashboardEntityRef
 	canDelete: boolean
@@ -72,7 +73,7 @@ export function SceneAside({
 	publishState,
 	downloadExtras,
 	presentation,
-	canUpdateScene,
+	thumbnailUrl,
 	publisherPath,
 	deleteRef,
 	canDelete,
@@ -114,7 +115,7 @@ export function SceneAside({
 				publishState={publishState}
 				downloadExtras={downloadExtras}
 				presentation={presentation}
-				canUpdateScene={canUpdateScene}
+				thumbnailUrl={thumbnailUrl}
 				publisherPath={publisherPath}
 			/>
 
