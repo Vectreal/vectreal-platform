@@ -41,6 +41,7 @@ import {
 } from '@vctrl/core/scene-camera'
 // import { Perf } from 'r3f-perf'
 import {
+	lazy,
 	memo,
 	PropsWithChildren,
 	Suspense,
@@ -85,6 +86,7 @@ import {
 	SceneShadows
 } from './components/scene'
 import { shouldShowCameraControls } from './components/scene/camera-controls-rule'
+import { type CameraLimitsFocus } from './components/scene/camera-limits-geometry'
 import { type ClipExtentRegistry } from './components/scene/clip-planes'
 import EnvironmentPrewarm from './components/scene/environment-prewarm'
 import {
@@ -305,6 +307,14 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	freeCamera?: boolean
 
 	/**
+	 * The camera limit a host is setting: the viewer draws what that control
+	 * governs around the camera, and a ghost camera at a limit being dragged.
+	 * A host's editing aid, never drawn in a capture; leave it unset for
+	 * visitors.
+	 */
+	cameraLimitsFocus?: CameraLimitsFocus | null
+
+	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
 	 * from which every shadow follows. Wins over `envOptions` and
 	 * `shadowsOptions`; see `LightingSettings` in `@vctrl/core`.
@@ -414,6 +424,10 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * Started, a "Done" button gives the page its scrolling back.
 	 *
 	 * A host that sends `set_controls_enabled` takes over from the button.
+	 *
+	 * @deprecated Removed in the next major version. Show a `ViewerPoster`
+	 * from `@vctrl/viewer/poster` until the visitor asks for the scene, then
+	 * mount the viewer: nothing loads or responds before that.
 	 */
 	interactionStart?: SceneInteractionStart
 	/**
@@ -699,6 +713,16 @@ export interface VectrealViewerProps extends PropsWithChildren {
  * };
  */
 /** The viewer's own loader: where the load is, in the viewer's language. */
+/*
+  The host's editing aid, in a chunk of its own: only a host that passes
+  `cameraLimitsFocus` loads it, so no visitor's page carries it.
+*/
+const CameraLimitsDrawing = lazy(() =>
+	import('./components/scene/camera-limits-drawing').then((module) => ({
+		default: module.CameraLimitsDrawing
+	}))
+)
+
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
 )
@@ -725,6 +749,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		controlsOptions,
 		captureControlsOptions,
 		freeCamera = false,
+		cameraLimitsFocus = null,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1070,6 +1095,27 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 			controlsOptions?.minAzimuthAngle,
 			controlsOptions?.maxAzimuthAngle
 		]
+	)
+	/*
+	  The same for the drawing of a camera's limits, which shows what a
+	  visitor gets: the capture's controls, which a host sets to the visitor's
+	  while its own editing controls are free.
+	*/
+	const visitorControls = captureControlsOptions ?? controlsOptions
+	const visitorLimits = useMemo(
+		() => ({
+			enableZoom: visitorControls?.enableZoom,
+			enablePan: visitorControls?.enablePan,
+			enableRotate: visitorControls?.enableRotate,
+			minDistance: visitorControls?.minDistance,
+			maxDistance: visitorControls?.maxDistance,
+			minPolarAngle: visitorControls?.minPolarAngle,
+			maxPolarAngle:
+				visitorControls?.maxPolarAngle ?? defaultControlsOptions.maxPolarAngle,
+			minAzimuthAngle: visitorControls?.minAzimuthAngle,
+			maxAzimuthAngle: visitorControls?.maxAzimuthAngle
+		}),
+		[visitorControls]
 	)
 	const constraintsFor = useCallback(
 		(cameraId: string) =>
@@ -1629,6 +1675,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												onInitialFramingComplete={handleInitialFramingComplete}
 												onInteractionEvent={handleInteractionEvent}
 											/>
+											{cameraLimitsFocus && (
+												<Suspense fallback={null}>
+													<CameraLimitsDrawing
+														focus={cameraLimitsFocus}
+														cameras={aimedCameras}
+														visitorLimits={visitorLimits}
+														model={model}
+														openingPose={openingPose}
+														clipExtents={clipExtents}
+													/>
+												</Suspense>
+											)}
 											{model && animations && animation.shouldMount && (
 												<SceneAnimation
 													model={model}
