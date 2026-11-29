@@ -16,6 +16,7 @@ import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
 import {
 	openComposeToolAtom,
 	isClickToPlaceActiveAtom,
+	isPreviewModeAtom,
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
@@ -447,8 +448,22 @@ export function EditorViewTracker() {
 				focusing = false
 			}, FOCUS_INPUT_MS)
 		}
+		// A flight writes its lens every frame, then updates the controls: a
+		// focus flight off a camera carries that camera's lens, so your view's
+		// is put back after it, whichever frame callback ran first.
 		const changed = () => {
 			if (pressed || brief || focusing) setViewMoved(true)
+			const lens = viewLens.current
+			if (
+				lens !== null &&
+				store.get(viewMovedAtom) &&
+				!store.get(isPreviewModeAtom) &&
+				camera instanceof THREE.PerspectiveCamera &&
+				camera.fov !== lens
+			) {
+				camera.fov = lens
+				camera.updateProjectionMatrix()
+			}
 		}
 
 		const unsubscribe = store.sub(viewArrivalsAtom, endInput)
@@ -484,7 +499,8 @@ export function EditorViewTracker() {
 	// the viewer writes in between, a camera's new Field of view among them,
 	// never reaches the screen while the view is off that camera.
 	useFrame((_state, deltaS) => {
-		if (!store.get(viewMovedAtom)) return
+		// Preview shows each camera's lens, as visitors see it.
+		if (!store.get(viewMovedAtom) || store.get(isPreviewModeAtom)) return
 		if (!(camera instanceof THREE.PerspectiveCamera)) return
 		const from = viewLens.current ?? camera.fov
 		const lens = prefersReducedMotion()

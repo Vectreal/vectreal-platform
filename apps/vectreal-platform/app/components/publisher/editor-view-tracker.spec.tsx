@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import {
+	enterPreviewModeAtom,
 	viewArrivedAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
@@ -196,6 +197,16 @@ describe('EditorViewTracker', () => {
 		expect(camera.fov).toBe(EDITOR_VIEW_FOV)
 	})
 
+	it('leaves each camera its lens in Preview', () => {
+		const store = mount()
+		act(() => {
+			store.set(enterPreviewModeAtom)
+			store.set(viewMovedAtom, true)
+		})
+		frames(60)
+		expect(camera.fov).toBe(50)
+	})
+
 	it('keeps its own lens over one the viewer writes while it is moved', () => {
 		const store = mount()
 		act(() => store.set(viewMovedAtom, true))
@@ -204,6 +215,18 @@ describe('EditorViewTracker', () => {
 		camera.fov = 30
 		frames(1)
 		expect(camera.fov).toBe(EDITOR_VIEW_FOV)
+	})
+
+	it('keeps its own lens through a flight that carries another', () => {
+		const store = mount()
+		act(() => store.set(viewMovedAtom, true))
+		frames(3)
+		const easing = camera.fov
+		// A double-click focus flight writes the lens it set off with, then
+		// updates the controls, after this frame's ease.
+		camera.fov = 50
+		change()
+		expect(camera.fov).toBe(easing)
 	})
 
 	it('lets go of the lens on arriving at a camera', () => {

@@ -32,7 +32,10 @@ import {
 	selectedCameraIdAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
-import { useOpeningViewCapture } from '../../../shell/use-opening-view'
+import {
+	useCameraLensOnView,
+	useOpeningViewCapture
+} from '../../../shell/use-opening-view'
 import { hotspotDisplayName } from '../hotspot-settings/use-hotspot-edits'
 import { describeCameraRemoval } from './camera-removal-notice'
 import {
@@ -61,13 +64,11 @@ export function useSceneCameras() {
 	const hotspotCameraMode = useAtomValue(hotspotCameraModeAtom)
 	const [hotspots, setHotspots] = useAtom(hotspotsAtom)
 	const [interactions, setInteractions] = useAtom(interactionsAtom)
-	const {
-		requestSceneCameraSnapshot,
-		restoreSceneCameraSnapshot,
-		commandExecutor
-	} = usePublisherViewerCapture()
+	const { requestSceneCameraSnapshot, commandExecutor } =
+		usePublisherViewerCapture()
 	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
 	const { setOpeningView } = useOpeningViewCapture()
+	const showCameraLens = useCameraLensOnView()
 
 	const normalizedCamera = useMemo(() => normalizeCameraState(camera), [camera])
 	const cameras = useMemo(
@@ -389,31 +390,22 @@ export function useSceneCameras() {
 	 * that frame. Capturing both together is what stops the load from jumping.
 	 * Other cameras are navigational and leave the opening view alone.
 	 *
-	 * The camera keeps its own lens: your view's is not one the author set.
-	 * The view takes the camera's lens first, where it stands, so the pose and
-	 * the opening thumbnail are read with it and the view is then on the
-	 * camera as it was saved.
+	 * The camera keeps its own lens (`useCameraLensOnView`), and the view is
+	 * then on the camera as it was saved.
 	 *
 	 * Resolves to whether a view was captured.
 	 */
 	const captureCurrentView = useCallback(async (): Promise<boolean> => {
-		const lens = selectedCamera?.fov
-		if (isViewMoved && typeof lens === 'number') {
-			const view = await requestSceneCameraSnapshot()
-			if (!view) return false
-			// Before the restore, so your view's lens lets go of the camera.
-			setViewMoved(false)
-			await new Promise<void>((resolve) =>
-				restoreSceneCameraSnapshot({ ...view, fov: lens }, resolve)
-			)
-		}
 		let captured: boolean
 		if (isEditingDefaultCamera) {
 			captured = await setOpeningView()
 		} else {
-			const snapshot = await requestSceneCameraSnapshot()
+			const undoLens = await showCameraLens(selectedCamera?.fov)
+			const snapshot = undoLens ? await requestSceneCameraSnapshot() : null
 			if (snapshot) {
 				updateSelected((entry) => applySnapshotToCamera(entry, snapshot))
+			} else {
+				undoLens?.()
 			}
 			captured = !!snapshot
 		}
@@ -422,12 +414,11 @@ export function useSceneCameras() {
 		return captured
 	}, [
 		isEditingDefaultCamera,
-		isViewMoved,
 		requestSceneCameraSnapshot,
-		restoreSceneCameraSnapshot,
 		selectedCamera?.fov,
 		setOpeningView,
 		setViewMoved,
+		showCameraLens,
 		updateSelected
 	])
 
