@@ -12,7 +12,7 @@ import {
 	isPreviewModeAtom,
 	sceneMetaAtom
 } from '../../../lib/stores/publisher-config-store'
-import { usePublishedFileIsCurrent } from '../optimization/use-publish-size-projection'
+import { usePublishedFileState } from '../optimization/use-publish-size-projection'
 
 import type { FC, ReactNode } from 'react'
 
@@ -57,7 +57,14 @@ const CardTrigger = ({
 )
 
 interface PublishCardProps {
+	/** What publishing now would ship, or the live file while it is current. */
 	sceneBytes?: null | number
+	/**
+	 * The live scene's download size while the next publish would ship
+	 * something else, or might; it leads, and `sceneBytes` follows as the next
+	 * publish.
+	 */
+	liveBytes?: null | number
 	isSceneSizeLoading?: boolean
 	/**
 	 * The size leaves out GPU texture encoding, which only publishing measures,
@@ -86,6 +93,7 @@ interface PublishCardProps {
  */
 export const PublishCard: FC<PublishCardProps> = ({
 	sceneBytes,
+	liveBytes = null,
 	isSceneSizeLoading = false,
 	sizeExcludesTextureEncoding = false,
 	statusText = null,
@@ -95,14 +103,22 @@ export const PublishCard: FC<PublishCardProps> = ({
 	disabled
 }) => {
 	const { thumbnailUrl } = useAtomValue(sceneMetaAtom)
-	const publishedFileIsCurrent = usePublishedFileIsCurrent()
+	const publishedFile = usePublishedFileState()
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
 
-	const estimate = estimateDeliveryTime(sceneBytes)
+	// The live file leads while there is one that differs: visitors get it
+	// until the next publish, and it is measured, so its load time is exact.
+	const headlineBytes = liveBytes ?? sceneBytes
+	const nextPublishBytes = liveBytes === null ? null : sceneBytes
+	const estimate = estimateDeliveryTime(headlineBytes)
+	const headlineExcludesTextures =
+		liveBytes === null && sizeExcludesTextureEncoding
+	// Only a change the server or this tab can name is called one; a publish
+	// it cannot match stays "Published".
 	const statusLabel = isPublished
-		? publishedFileIsCurrent
-			? 'Published'
-			: 'Unpublished changes'
+		? publishedFile === 'changed'
+			? 'Unpublished changes'
+			: 'Published'
 		: 'Draft'
 
 	return (
@@ -146,7 +162,7 @@ export const PublishCard: FC<PublishCardProps> = ({
 				disabled={disabled}
 				status={
 					<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-						{isPublished && publishedFileIsCurrent && (
+						{isPublished && publishedFile !== 'changed' && (
 							<span
 								aria-hidden
 								className="bg-foreground size-1.5 shrink-0 rounded-full"
@@ -166,30 +182,41 @@ export const PublishCard: FC<PublishCardProps> = ({
 						<span className="text-muted-foreground block truncate text-[11px]">
 							{statusText}
 						</span>
-					) : isSceneSizeLoading ? (
+					) : isSceneSizeLoading && liveBytes === null ? (
 						<Skeleton className="mt-1 h-3 w-28 rounded-sm" />
-					) : estimate && typeof sceneBytes === 'number' ? (
-						<span className="text-muted-foreground flex items-center gap-1.5 text-[11px] tabular-nums">
-							{estimate.isSlow && (
-								<span
-									className="size-1.5 shrink-0 rounded-full bg-amber-500"
-									aria-hidden
-								/>
-							)}
-							<span className="truncate">
-								{sizeExcludesTextureEncoding ? (
-									<>{formatFileSize(sceneBytes)} + GPU textures</>
-								) : (
-									<>
-										{formatFileSize(sceneBytes)} · {estimate.label} on{' '}
-										{DELIVERY_REFERENCE_LABEL}
-									</>
+					) : estimate && typeof headlineBytes === 'number' ? (
+						<>
+							<span className="text-muted-foreground flex items-center gap-1.5 text-[11px] tabular-nums">
+								{estimate.isSlow && (
+									<span
+										className="size-1.5 shrink-0 rounded-full bg-amber-500"
+										aria-hidden
+									/>
+								)}
+								<span className="truncate">
+									{headlineExcludesTextures ? (
+										<>{formatFileSize(headlineBytes)} + GPU textures</>
+									) : (
+										<>
+											{formatFileSize(headlineBytes)} · {estimate.label} on{' '}
+											{DELIVERY_REFERENCE_LABEL}
+										</>
+									)}
+								</span>
+								{estimate.isSlow && (
+									<span className="sr-only">, slow to load</span>
 								)}
 							</span>
-							{estimate.isSlow && (
-								<span className="sr-only">, slow to load</span>
-							)}
-						</span>
+							{liveBytes !== null &&
+								(isSceneSizeLoading ? (
+									<Skeleton className="mt-1 h-3 w-24 rounded-sm" />
+								) : typeof nextPublishBytes === 'number' ? (
+									<span className="text-muted-foreground block truncate text-[11px] tabular-nums">
+										Next publish: {formatFileSize(nextPublishBytes)}
+										{sizeExcludesTextureEncoding && ' + GPU textures'}
+									</span>
+								) : null)}
+						</>
 					) : (
 						<span className="text-muted-foreground block text-[11px]">
 							Size not measured yet

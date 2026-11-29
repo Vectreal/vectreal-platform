@@ -23,6 +23,12 @@ interface DeliverySummaryProps {
 	modelBytes?: null | number
 	/** What a visitor downloads besides the model. */
 	downloadExtras?: DownloadExtras
+	/**
+	 * The live scene's download size while the next publish would ship
+	 * something else, or might. It leads, and the model's figure follows as
+	 * the next publish.
+	 */
+	liveBytes?: null | number
 	sizeReductionPercent: null | number
 	/** The original upload, which the model is compared against once optimized. */
 	originalBytes?: null | number
@@ -51,12 +57,18 @@ interface DeliverySummaryProps {
 export const DeliverySummary: FC<DeliverySummaryProps> = ({
 	modelBytes,
 	downloadExtras = NO_DOWNLOAD_EXTRAS,
+	liveBytes = null,
 	sizeReductionPercent,
 	originalBytes = null,
 	sizeExcludesTextureEncoding = false,
 	onOpenOptimization
 }) => {
-	const sceneBytes = sceneDownloadBytes(modelBytes, downloadExtras)
+	const nextBytes = sceneDownloadBytes(modelBytes, downloadExtras)
+	// The live file leads while there is one that differs: visitors get it
+	// until the next publish, and it is measured, so its load time is exact.
+	const sceneBytes = liveBytes ?? nextBytes
+	const headlineExcludesTextures =
+		liveBytes === null && sizeExcludesTextureEncoding
 	const environmentBytes = downloadExtras.environmentBytes
 	const estimate = estimateDeliveryTime(sceneBytes)
 	const hasOptimized = sizeReductionPercent !== null
@@ -68,8 +80,8 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 	return (
 		<div className="space-y-3">
 			<div className="flex items-center justify-between gap-2">
-				<p className="text-muted-foreground text-eyebrow">Delivery</p>
-				{sizeExcludesTextureEncoding ? (
+				<p className="text-muted-foreground text-eyebrow">Download size</p>
+				{headlineExcludesTextures ? (
 					<span className="text-muted-foreground text-label-xs flex items-center gap-1">
 						+ GPU textures
 						<InfoTooltip content={TEXTURE_ENCODING_EXPLANATION + includesMap} />
@@ -99,6 +111,13 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 					</span>
 				) : null}
 			</p>
+
+			{liveBytes !== null && typeof nextBytes === 'number' ? (
+				<p className="text-muted-foreground text-xs tabular-nums">
+					Next publish: {formatFileSize(nextBytes)}
+					{sizeExcludesTextureEncoding && ' + GPU textures'}
+				</p>
+			) : null}
 
 			{/*
 			  Only offered while there is still headroom. Once a pass has run the
