@@ -10,6 +10,12 @@ import {
 import { SOURCE_MODEL_FILENAME } from '../scene-asset-roles'
 import { resolveDefaultSceneCameraId } from '../scene-camera'
 import {
+	THUMBNAIL_PLACEHOLDER_FIELD,
+	THUMBNAIL_SIZE_WIDTHS,
+	thumbnailSizeField,
+	thumbnailSizeFileName
+} from '../scene-thumbnail-sizes'
+import {
 	buildSceneThumbnailUrl,
 	thumbnailAssetIdFromUrl
 } from '../scene-thumbnail-url'
@@ -17,6 +23,7 @@ import { persistHotspotArtwork } from './hotspot-artwork-save'
 import { postFormWithProgress } from './post-form-with-progress'
 import { buildThumbnailFrameSignature } from './scene-change-detection'
 import { createFileFromDataUrl } from './scene-draft-serialization'
+import { renderThumbnailSizes } from './scene-thumbnail-renderer'
 import { planThumbnailForSave } from './scene-thumbnail-save'
 import {
 	buildImageMimeLookup,
@@ -345,6 +352,14 @@ export const executeSceneSaveOrchestrator = async ({
 		...sceneMetaState,
 		thumbnailUrl: fallbackThumbnailUrl
 	}
+	// The sizes linked beside the thumbnail: the stored ones while the stored
+	// thumbnail stays, the uploaded ones once a new one replaces it.
+	let thumbnailSizeAssetIds = fallbackThumbnailUrl
+		? THUMBNAIL_SIZE_WIDTHS.flatMap((width) => {
+				const stored = existingAssets?.[thumbnailSizeFileName(width)]
+				return stored ? [stored.assetId] : []
+			})
+		: []
 
 	if (thumbnailDataUrl) {
 		const thumbnailFile = createFileFromDataUrl(
@@ -368,6 +383,23 @@ export const executeSceneSaveOrchestrator = async ({
 			}
 			uploadThumbnailFormData.append('kind', 'image')
 			uploadThumbnailFormData.append('file', thumbnailFile)
+			// The smaller sizes and the placeholder go with the image they are
+			// made from, so the server records them on its row in one step.
+			const prepared = await renderThumbnailSizes(thumbnailFile)
+			if (prepared) {
+				for (const size of prepared.sizes) {
+					uploadThumbnailFormData.append(
+						thumbnailSizeField(size.width),
+						size.file
+					)
+				}
+				if (prepared.placeholder) {
+					uploadThumbnailFormData.append(
+						THUMBNAIL_PLACEHOLDER_FIELD,
+						prepared.placeholder
+					)
+				}
+			}
 			onProgress?.({
 				type: 'file-added',
 				file: {
@@ -392,6 +424,9 @@ export const executeSceneSaveOrchestrator = async ({
 						uploadedThumbnail.assetId
 					)
 				}
+				thumbnailSizeAssetIds = Array.isArray(uploadedThumbnail.sizeAssetIds)
+					? uploadedThumbnail.sizeAssetIds
+					: []
 				// The save goes ahead: the author may want the scene stored anyway,
 				// and the Environment panel already says the map failed. What they
 				// cannot see from there is that the preview now carries the room.
@@ -761,7 +796,7 @@ export const executeSceneSaveOrchestrator = async ({
 		sceneMetaForSave.thumbnailUrl
 	)
 	if (thumbnailAssetId) {
-		sceneAssetIds.push(thumbnailAssetId)
+		sceneAssetIds.push(thumbnailAssetId, ...thumbnailSizeAssetIds)
 	}
 
 	const formData = new FormData()

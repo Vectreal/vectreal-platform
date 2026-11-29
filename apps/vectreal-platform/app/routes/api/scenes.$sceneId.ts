@@ -1,4 +1,5 @@
 import { ApiResponse } from '@shared/utils'
+import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 import { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router'
 
 import { UUID_REGEX } from '../../constants/utility-constants'
@@ -8,6 +9,7 @@ import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboa
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { createEmbedAssetUrls } from '../../lib/domain/embed/embed-asset-signature.server'
 import { buildPreviewAssetUrl } from '../../lib/domain/scene/client/preview-scene-endpoint'
+import { readThumbnailUploadExtras } from '../../lib/domain/scene/scene-thumbnail-sizes'
 import {
 	getScene,
 	updateSceneMetadata
@@ -509,11 +511,20 @@ export async function action({ request, params }: ActionFunctionArgs) {
 					)
 				}
 
+				const thumbnailExtras =
+					file.name === SCENE_THUMBNAIL_FILENAME
+						? readThumbnailUploadExtras(actionRequest)
+						: undefined
+				if (thumbnailExtras && 'error' in thumbnailExtras) {
+					return ApiResponse.badRequest(thumbnailExtras.error)
+				}
+
 				return await sceneUploadOps.uploadSceneAsset(
 					{ ...requestData, action },
 					authResult.user.id,
 					file,
-					kind
+					kind,
+					thumbnailExtras
 				)
 			}
 

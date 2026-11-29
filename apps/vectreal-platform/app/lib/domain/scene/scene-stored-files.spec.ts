@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	buildSceneFiles,
 	groupSceneFiles,
+	THUMBNAIL_SIZES_NOTE,
 	UNCOMPRESSED_BUFFER_NOTE
 } from './scene-stored-files'
 
@@ -160,5 +161,50 @@ describe('buildSceneFiles', () => {
 
 		expect(files.groups.map((g) => g.key)).not.toContain('live')
 		expect(files.sideAssetBytes).toBe(0)
+	})
+})
+
+describe("a thumbnail's prepared sizes", () => {
+	const SIZE_640 = file('s640', 'scene-thumbnail-640.webp', 15_348)
+	const SIZE_1280 = file('s1280', 'scene-thumbnail-1280.webp', 32_890)
+	const SIZED = [...MODEL, SIZE_640, SIZE_1280]
+	const sizeBytes = 15_348 + 32_890
+
+	it('are counted in the thumbnail row rather than listed', () => {
+		const { groups, storedBytes } = groupSceneFiles({
+			published: null,
+			modelAssets: SIZED,
+			servedIds: new Set(),
+			source: null,
+			finish: null,
+			compressesGeometryOnPublish: false
+		})
+		const files = groups.flatMap((group) => group.files)
+
+		expect(files.map((f) => f.id)).not.toEqual(expect.arrayContaining(['s640']))
+		expect(files.map((f) => f.id)).not.toEqual(
+			expect.arrayContaining(['s1280'])
+		)
+		expect(files.find((f) => f.id === 'thumb')).toMatchObject({
+			fileSize: 29_716 + sizeBytes,
+			note: THUMBNAIL_SIZES_NOTE
+		})
+		expect(storedBytes).toBe(
+			SIZED.reduce((total, asset) => total + asset.fileSize, 0)
+		)
+	})
+
+	it('add nothing to what a visitor downloads', () => {
+		const files = buildSceneFiles({
+			sceneId: 'scene-1',
+			published: PUBLISHED,
+			settings: { presentation: { showLoadingThumbnail: true } },
+			modelAssets: SIZED,
+			source: null,
+			finish: null,
+			compressesGeometryOnPublish: false
+		})
+
+		expect(files.sideAssetBytes).toBe(29_716)
 	})
 })
