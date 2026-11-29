@@ -31,6 +31,7 @@ interface EntityCardProps {
 	/** Where it lives: the organization for a project, the project for a scene. */
 	subtitle?: ReactNode
 	thumbnailUrl?: null | string
+	thumbnailPlaceholder?: null | string
 	/** One line of state, under the title. */
 	status?: ReactNode
 	/** The quiet line at the foot, usually a date. */
@@ -48,6 +49,7 @@ export function EntityCard({
 	title,
 	subtitle,
 	thumbnailUrl,
+	thumbnailPlaceholder,
 	status,
 	footer,
 	menuItems,
@@ -60,7 +62,11 @@ export function EntityCard({
 				viewTransition
 				className="ds-raised-interactive block overflow-hidden rounded-2xl"
 			>
-				<SceneThumbnail src={thumbnailUrl} className="rounded-none" />
+				<SceneThumbnail
+					src={thumbnailUrl}
+					placeholder={thumbnailPlaceholder}
+					className="rounded-none"
+				/>
 
 				<div className="space-y-3 p-5">
 					<div className="min-w-0">

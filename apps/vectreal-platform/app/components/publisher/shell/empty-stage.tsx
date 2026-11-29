@@ -349,6 +349,7 @@ export const EmptyStage = ({
 											>
 												<SceneThumbnail
 													src={scene.thumbnailUrl}
+													placeholder={scene.thumbnailPlaceholder}
 													className="mb-3 aspect-4/3 rounded-lg"
 												/>
 												<span className="text-foreground block truncate text-sm font-medium">

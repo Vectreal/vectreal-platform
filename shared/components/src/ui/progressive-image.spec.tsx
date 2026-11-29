@@ -310,6 +310,25 @@ describe('ProgressiveImage', () => {
 		expect(screen.getByText('none')).toBeTruthy()
 	})
 
+	it('goes straight from the placeholder to the picked image when asked to', () => {
+		const { container } = render(
+			<ProgressiveImage
+				src="/full.webp"
+				width={2560}
+				versions={VERSIONS}
+				smallestFirst={false}
+				placeholder={PLACEHOLDER}
+				alt="A chair"
+			/>
+		)
+
+		expect(
+			Array.from(container.querySelectorAll('img')).map((img) =>
+				img.getAttribute('src')
+			)
+		).toEqual([PLACEHOLDER, '/full.webp'])
+	})
+
 	it('does not fade under reduced motion', () => {
 		reducedMotion = true
 		render(<ProgressiveImage src="/full.webp" alt="A chair" />)

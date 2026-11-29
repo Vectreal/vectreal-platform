@@ -28,6 +28,7 @@ import {
 } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import { getUserProjects } from '../../../lib/domain/project/project-repository.server'
 import { getProjectsScenes } from '../../../lib/domain/scene/server/scene-folder-repository.server'
+import { withThumbnailPlaceholders } from '../../../lib/domain/scene/server/scene-thumbnail-placeholders.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { shouldRevalidateWithinScope } from '../../../lib/navigation/dashboard-route-behavior'
 import { renameDialogAtom } from '../../../lib/stores/dashboard-management-store'
@@ -50,7 +51,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 	const scenesByProject = await getProjectsScenes(projectIds, user.id)
 
 	// Flatten scenes map to array
-	const scenes = Array.from(scenesByProject.values()).flat()
+	const scenes = await withThumbnailPlaceholders(
+		Array.from(scenesByProject.values()).flat()
+	)
 
 	const projectsTotalByOrganization = userProjects.reduce<
 		Record<string, number>
@@ -253,6 +256,7 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 				const counts = { published: 0, draft: 0, archived: 0 }
 				let latestSceneUpdate: Date | null = null
 				let thumbnailUrl: null | string = null
+				let thumbnailPlaceholder: null | string = null
 				let thumbnailUpdatedAt: Date | null = null
 
 				for (const scene of projectScenes) {
@@ -274,6 +278,7 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 						(!thumbnailUpdatedAt || sceneUpdatedAt > thumbnailUpdatedAt)
 					) {
 						thumbnailUrl = scene.thumbnailUrl
+						thumbnailPlaceholder = scene.thumbnailPlaceholder
 						thumbnailUpdatedAt = sceneUpdatedAt
 					}
 				}
@@ -292,6 +297,7 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 					sceneCount: projectScenes.length,
 					counts,
 					thumbnailUrl,
+					thumbnailPlaceholder,
 					// Null, not today. `projects` has no timestamp of its own, so a
 					// project with no scenes genuinely has no date to report.
 					updatedAt: latestSceneUpdate
