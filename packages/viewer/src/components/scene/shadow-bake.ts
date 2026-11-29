@@ -2,7 +2,6 @@ import {
 	FloatType,
 	Mesh,
 	MeshBasicMaterial,
-	type Object3D,
 	OrthographicCamera,
 	PlaneGeometry,
 	RGBAFormat,
@@ -21,21 +20,6 @@ import {
  * asset (base64-inlined into the scene aggregate) lean.
  */
 export const PERSISTED_BAKE_RESOLUTION = 512
-
-/**
- * Cheap geometric fingerprint of the model — total vertex count. Combined with
- * the measured footprint/radius it distinguishes models that happen to share a
- * bounding box, so a different model invalidates a persisted bake.
- */
-export const computeModelFingerprint = (model: Object3D): number => {
-	let vertices = 0
-	model.traverse((object) => {
-		const geometry = (object as Mesh).geometry
-		const position = geometry?.attributes?.position
-		if (position) vertices += position.count
-	})
-	return vertices
-}
 
 // The signature and the rule for a stored bake live in `@vctrl/core`, so the
 // dashboard asks the question the viewer's gate asks, without the viewer.

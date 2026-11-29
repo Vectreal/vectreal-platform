@@ -151,4 +151,21 @@ describe('the publisher route wires the restore', () => {
 			/^\s*freeCamera=\{!isPreviewMode\}$/m
 		)
 	})
+
+	it('draws the camera limit being set in the editor only, never in Preview', () => {
+		const route = readFileSync(
+			join(
+				import.meta.dirname,
+				'../../../routes/publisher-page/publisher.$sceneId.tsx'
+			),
+			'utf8'
+		)
+		const viewer = route.slice(route.indexOf('<ClientVectrealViewer'))
+		expect(viewer.slice(0, viewer.indexOf('/>'))).toMatch(
+			/^\s*cameraLimitsFocus=\{cameraLimitsFocus\}$/m
+		)
+		expect(route).toMatch(
+			/const cameraLimitsFocus = useMemo\(\s*\(\) =>\s*limitsFocus && !isPreviewMode && selectedCameraId/
+		)
+	})
 })

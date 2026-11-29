@@ -1,6 +1,19 @@
 import { Box3, type Material, type Mesh, type Object3D } from 'three'
 
-import { computeModelFingerprint } from './shadow-bake'
+/**
+ * Cheap geometric fingerprint of the model: total vertex count. Combined with
+ * the measured footprint/radius it distinguishes models that happen to share a
+ * bounding box, so a different model invalidates a persisted bake.
+ */
+export const computeModelFingerprint = (model: Object3D): number => {
+	let vertices = 0
+	model.traverse((object) => {
+		const geometry = (object as Mesh).geometry
+		const position = geometry?.attributes?.position
+		if (position) vertices += position.count
+	})
+	return vertices
+}
 
 /** What one walk of a model's geometry yields, kept for the model's lifetime. */
 export interface ModelMeasurement {

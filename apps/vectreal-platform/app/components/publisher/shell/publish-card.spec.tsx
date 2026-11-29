@@ -4,6 +4,7 @@
  * encode the textures for the GPU, the size leaves that out, and no load time
  * can be read from it.
  */
+import { formatFileSize } from '@shared/utils'
 import { render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
@@ -25,16 +26,47 @@ const renderCard = (sizeExcludesTextureEncoding: boolean) =>
 	)
 
 describe('PublishCard size line', () => {
+	/*
+	  While the next publish would ship something else, or might, the live
+	  file leads: visitors get it until then, and it is measured.
+	*/
+	it('leads with the live size and gives the next publish beneath it', () => {
+		render(
+			<PublishCard
+				sceneBytes={400_000}
+				liveBytes={1_753_644}
+				sizeExcludesTextureEncoding
+				isPublished
+				onOpenPublishPanel={vi.fn()}
+				onOpenOptimization={vi.fn()}
+				disabled={false}
+			/>
+		)
+
+		expect(
+			screen.getByText(
+				(text) =>
+					text.startsWith(`${formatFileSize(1_753_644)} · `) &&
+					text.endsWith('on 4G')
+			)
+		).toBeTruthy()
+		expect(
+			screen.getByText(
+				`Next publish: ${formatFileSize(400_000)} + GPU textures`
+			)
+		).toBeTruthy()
+	})
+
 	it('gives the size and its load time', () => {
 		renderCard(false)
 
-		expect(screen.getByText(/^861 KB · ~0\.6s on 4G$/)).toBeTruthy()
+		expect(screen.getByText(/^881 KB · ~0\.6s on 4G$/)).toBeTruthy()
 	})
 
 	it('names GPU textures instead of a load time when the size leaves them out', () => {
 		renderCard(true)
 
-		expect(screen.getByText('861 KB + GPU textures')).toBeTruthy()
+		expect(screen.getByText('881 KB + GPU textures')).toBeTruthy()
 		expect(screen.queryByText(/on 4G/)).toBeNull()
 	})
 })
@@ -83,6 +115,14 @@ describe('PublishCard status', () => {
 		renderPublished(store)
 
 		expect(screen.getByText('Unpublished changes')).toBeTruthy()
+	})
+
+	// A publish the server cannot match is not called a change.
+	it('stays Published for a publish from before fingerprints', () => {
+		renderPublished(withStats(null))
+
+		expect(screen.getByText('Published')).toBeTruthy()
+		expect(screen.queryByText('Unpublished changes')).toBeNull()
 	})
 
 	it('stays Published through an unsaved settings edit', () => {
