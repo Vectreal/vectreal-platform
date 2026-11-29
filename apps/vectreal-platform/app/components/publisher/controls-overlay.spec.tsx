@@ -103,6 +103,11 @@ vi.mock('./optimization/use-publish-size-projection', () => ({
 	usePublishSizeProjection: () => undefined,
 	useSizeExcludesTextureEncoding: () => sizeLabel.excludesTextureEncoding,
 	useLiveDownloadBytes: () => null,
+	nextPublishModelBytes: (
+		live: null | number,
+		resolved: null | number,
+		projected: null | number
+	) => (live === null ? resolved : projected),
 	useDownloadExtras: () => ({
 		environmentBytes: sizeLabel.environmentBytes,
 		sideAssetBytes: 0

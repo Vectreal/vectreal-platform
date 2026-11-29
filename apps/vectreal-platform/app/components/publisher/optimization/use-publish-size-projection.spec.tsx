@@ -27,7 +27,9 @@ import {
 	presentationAtom
 } from '../../../lib/stores/scene-settings-store'
 import {
+	nextPublishModelBytes,
 	useDownloadExtras,
+	useLiveDownloadBytes,
 	usePublishedFileIsCurrent,
 	usePublishSizeProjection,
 	useSizeExcludesTextureEncoding
@@ -435,6 +437,88 @@ describe('useDownloadExtras', () => {
 
 	it('adds none before the scene has stats', () => {
 		expect(renderExtras().result.current.sideAssetBytes).toBe(0)
+	})
+})
+
+/*
+  The live line: the published file with what an embed reads from the saved
+  settings, shown only while publishing now would ship something else, or
+  might.
+*/
+describe('useLiveDownloadBytes', () => {
+	const renderLive = () =>
+		renderHook(() => useLiveDownloadBytes(), {
+			wrapper: ({ children }: { children: ReactNode }) =>
+				createElement(Provider, { store }, children)
+		})
+	const stats = (publishedIsCurrent: boolean | null, currentSceneBytes = 995) =>
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: {
+				currentSceneBytes,
+				publishedIsCurrent,
+				sideAssetBytes: 5
+			} as never
+		}))
+
+	const savedStudioKey = () =>
+		store.set(lastSavedSettingsAtom, {
+			lighting: {
+				environment: {
+					map: 'studio-key',
+					resolution: '1k',
+					quality: 'compressed'
+				}
+			}
+		} as never)
+
+	it('is the published file, its side files and map for a publish it cannot match', () => {
+		stats(null)
+		savedStudioKey()
+
+		expect(renderLive().result.current).toBe(995 + 5 + 55_552)
+	})
+
+	it('is nothing while the published file is current', () => {
+		stats(true)
+
+		expect(renderLive().result.current).toBeNull()
+	})
+
+	it('is nothing for a scene that is not published', () => {
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: { currentSceneBytes: null } as never
+		}))
+
+		expect(renderLive().result.current).toBeNull()
+	})
+
+	it('reads the environment map from the saved settings, not the edited ones', () => {
+		stats(false)
+		savedStudioKey()
+		store.set(lightingAtom, (prev) => ({
+			...prev,
+			environment: {
+				...prev.environment,
+				map: 'studio-key',
+				resolution: '4k',
+				quality: 'compressed'
+			}
+		}))
+
+		expect(renderLive().result.current).toBe(995 + 5 + 55_552)
+	})
+})
+
+describe('nextPublishModelBytes', () => {
+	it('takes the resolved size when there is no live one', () => {
+		expect(nextPublishModelBytes(null, 900, null)).toBe(900)
+	})
+
+	it('takes only a measured projection beside a live size', () => {
+		expect(nextPublishModelBytes(1000, 995, null)).toBeNull()
+		expect(nextPublishModelBytes(1000, 995, 400)).toBe(400)
 	})
 })
 

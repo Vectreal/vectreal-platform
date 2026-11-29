@@ -139,6 +139,19 @@ export function useLiveDownloadBytes(): null | number {
 }
 
 /**
+ * The model size a surface shows as what publishing now would ship. Beside a
+ * live size only a measured projection counts: the resolved figure falls back
+ * to the published file, which would print the live size twice.
+ */
+export function nextPublishModelBytes(
+	liveBytes: null | number,
+	resolvedModelBytes: null | number | undefined,
+	projectedModelBytes: null | number
+): null | number | undefined {
+	return liveBytes === null ? resolvedModelBytes : projectedModelBytes
+}
+
+/**
  * Whether the size shown leaves out GPU texture encoding: a projection, for a
  * scene whose publish will encode its textures by an amount only the encode
  * can tell.

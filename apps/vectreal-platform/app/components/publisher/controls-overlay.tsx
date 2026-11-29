@@ -33,6 +33,7 @@ import OptimizationDrawer from './optimization/optimization-drawer'
 import {
 	useDownloadExtras,
 	useLiveDownloadBytes,
+	nextPublishModelBytes,
 	usePublishSizeProjection,
 	useSizeExcludesTextureEncoding
 } from './optimization/use-publish-size-projection'
@@ -428,11 +429,11 @@ const OverlayControls = ({
 							<SaveProgressPanel onRetry={() => void handleSaveScene()} />
 							<PublishCard
 								sceneBytes={sceneDownloadBytes(
-									// Beside a live size, only a measured projection is the
-									// next publish: the fallback is the live file itself.
-									liveDownloadBytes === null
-										? currentSceneBytes
-										: optimizedSceneBytes,
+									nextPublishModelBytes(
+										liveDownloadBytes,
+										currentSceneBytes,
+										optimizedSceneBytes
+									),
 									downloadExtras
 								)}
 								liveBytes={liveDownloadBytes}

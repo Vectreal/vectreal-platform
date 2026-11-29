@@ -12,6 +12,7 @@ import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimizati
 import {
 	useDownloadExtras,
 	useLiveDownloadBytes,
+	nextPublishModelBytes,
 	useSizeExcludesTextureEncoding
 } from '../../optimization/use-publish-size-projection'
 import { sidebarContentVariants } from '../animation'
@@ -82,13 +83,11 @@ const PublishSidebarContent: FC = () => {
 				>
 					<DrillDownView id="root" className="space-y-3">
 						<DeliverySummary
-							// Beside a live size, only a measured projection is the
-							// next publish: the fallback is the live file itself.
-							modelBytes={
-								liveDownloadBytes === null
-									? currentSceneBytes
-									: optimizedSceneBytes
-							}
+							modelBytes={nextPublishModelBytes(
+								liveDownloadBytes,
+								currentSceneBytes,
+								optimizedSceneBytes
+							)}
 							downloadExtras={downloadExtras}
 							liveBytes={liveDownloadBytes}
 							sizeReductionPercent={viewModel.sizeReductionPercent}
