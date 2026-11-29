@@ -1,3 +1,4 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { Skeleton } from '@shared/components/ui/skeleton'
 import { cn, formatFileSize } from '@shared/utils'
 import { motion } from 'framer-motion'
@@ -142,18 +143,17 @@ export const PublishCard: FC<PublishCardProps> = ({
 					INNER_RADIUS
 				)}
 			>
-				{thumbnailUrl ? (
-					<img
-						src={thumbnailUrl}
-						alt=""
-						className="h-full w-full object-cover"
-						loading="lazy"
-					/>
-				) : (
-					<div className="text-muted-foreground/40 flex h-full w-full items-center justify-center">
-						<ImageIcon className="h-6 w-6" />
-					</div>
-				)}
+				<ProgressiveImage
+					src={thumbnailUrl}
+					alt=""
+					loading="lazy"
+					className="h-full w-full"
+					fallback={
+						<div className="text-muted-foreground/40 flex h-full w-full items-center justify-center">
+							<ImageIcon className="h-6 w-6" />
+						</div>
+					}
+				/>
 			</div>
 
 			<CardTrigger
