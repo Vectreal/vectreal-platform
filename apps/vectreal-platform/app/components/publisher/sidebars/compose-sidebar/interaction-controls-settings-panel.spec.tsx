@@ -49,7 +49,7 @@ describe('the Interaction tool, starting', () => {
 		// Load decides what a page downloads, so it moved out of this tool.
 		renderPanel()
 
-		expect(screen.queryByRole('radiogroup', { name: 'Load' })).toBeNull()
+		expect(screen.queryByRole('switch', { name: 'Loads on click' })).toBeNull()
 	})
 
 	it('shows visitors how to interact on a new scene, until the author turns it off', () => {

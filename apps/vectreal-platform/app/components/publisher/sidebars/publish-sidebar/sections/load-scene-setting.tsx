@@ -1,19 +1,13 @@
-import {
-	ToggleGroup,
-	ToggleGroupItem
-} from '@shared/components/ui/toggle-group'
+import { Toggle } from '@shared/components/ui/toggle'
 import { useAtom } from 'jotai/react'
 
 import { resolveInteractionStart } from '../../../../../lib/domain/scene/scene-presentation'
 import { presentationAtom } from '../../../../../lib/stores/scene-settings-store'
-import { SettingGroup } from '../../sidebar-section'
+import { InfoTooltip } from '../../../../info-tooltip'
 
-import type { SceneInteractionStart } from '@vctrl/core'
-
-const LOADS: { value: SceneInteractionStart; label: string }[] = [
-	{ value: 'immediate', label: 'Right away' },
-	{ value: 'tap', label: 'On click' }
-]
+/** What "Loads on click" does, in its tooltip. */
+export const LOADS_ON_CLICK_INFO =
+	'Visitors see the thumbnail as a poster with View in 3D, and the scene downloads only once they click.'
 
 /**
  * When a published scene loads: as the page does, or only once a visitor
@@ -21,39 +15,35 @@ const LOADS: { value: SceneInteractionStart; label: string }[] = [
  *
  * In the Publish view, not the Interaction tool where it started as "Start
  * moving": it decides what a page downloads and when, which is a delivery
- * choice, not a way of moving the scene.
+ * choice, not a way of moving the scene. One switch, like the rows below it:
+ * off is the default, loading with the page.
  */
 export const LoadSceneSetting = () => {
 	const [presentation, setPresentation] = useAtom(presentationAtom)
-	const load = resolveInteractionStart(presentation)
 
 	return (
-		<SettingGroup
-			label="Load"
-			description={
-				load === 'tap'
-					? 'Visitors see the thumbnail and View in 3D until they click.'
-					: 'Visitors see the scene as the page loads.'
+		<Toggle
+			label="Loads on click"
+			info={
+				<InfoTooltip
+					label="About Loads on click"
+					content={LOADS_ON_CLICK_INFO}
+					className="size-3.5"
+				/>
 			}
-		>
-			<ToggleGroup
-				type="single"
-				aria-label="Load"
-				value={load}
-				onValueChange={(value) => {
-					if (value)
-						setPresentation((previous) => ({
-							...previous,
-							interactionStart: value as SceneInteractionStart
-						}))
-				}}
-			>
-				{LOADS.map(({ value, label }) => (
-					<ToggleGroupItem key={value} value={value}>
-						{label}
-					</ToggleGroupItem>
-				))}
-			</ToggleGroup>
-		</SettingGroup>
+			checked={resolveInteractionStart(presentation) === 'tap'}
+			/*
+			  Off is written as 'immediate', not removed. A presentation holding
+			  only 'tap' would empty out, an empty presentation saves as no
+			  change to the stored column, and the scene would go on loading on
+			  click.
+			*/
+			onCheckedChange={(onClick) =>
+				setPresentation((previous) => ({
+					...previous,
+					interactionStart: onClick ? 'tap' : 'immediate'
+				}))
+			}
+		/>
 	)
 }
