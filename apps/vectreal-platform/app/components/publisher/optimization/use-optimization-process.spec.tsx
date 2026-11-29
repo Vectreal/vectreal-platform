@@ -21,6 +21,7 @@ import {
 import { useOptimizationProcess } from './use-optimization-process'
 
 import type { SceneOptimizationRuntimeState } from '../../../types/scene-optimization'
+import type { LoadProgress } from '@vctrl/core'
 import type { ReactNode } from 'react'
 
 const { runOptimizationPass, refreshOptimizedSizeInfo } = vi.hoisted(() => ({
@@ -68,9 +69,22 @@ const setSource = vi.hoisted(() =>
 	})
 )
 
-vi.mock('@vctrl/hooks/use-load-model', () => ({
+/** Whether the scene's own load failed. */
+const sceneFailed = vi.hoisted(() => ({ current: false }))
+/** The scene's own load, while it is still on its way. */
+const sceneLoad = vi.hoisted(() => ({
+	current: null as LoadProgress | null
+}))
+
+vi.mock('@vctrl/hooks/use-load-model', async (importActual) => ({
+	...(await importActual<typeof import('@vctrl/hooks/use-load-model')>()),
+	useLoadProgress: () => sceneLoad.current,
 	useModelContext: () => ({
-		status: 'ready',
+		status: sceneLoad.current
+			? 'loading'
+			: sceneFailed.current
+				? 'error'
+				: 'ready',
 		loadId: renderedLoad.id,
 		isLatestLoad: (loadId: number) => loadId === loads.latest,
 		file: null,
@@ -119,6 +133,8 @@ beforeEach(() => {
 	loads.latest = 1
 	renderedLoad.id = 1
 	drawer.open = true
+	sceneLoad.current = null
+	sceneFailed.current = false
 })
 
 describe('useOptimizationProcess', () => {
@@ -542,6 +558,127 @@ describe('useOptimizationProcess', () => {
 			await settle()
 			expect(store.get(keptOriginalAtom).stored).toBeNull()
 			expect(result.current.isLoadingOriginal).toBe(false)
+		})
+
+		it('waits on the scene first, then on the original with its bytes', async () => {
+			let push: (chunk: Uint8Array) => void = () => {}
+			let close: () => void = () => {}
+			const body = new ReadableStream<Uint8Array>({
+				start(controller) {
+					push = (chunk) => controller.enqueue(chunk)
+					close = () => controller.close()
+				}
+			})
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async () => new Response(body, { status: 200 }))
+			)
+			const fetchSpy = vi.mocked(fetch)
+			sceneLoad.current = { phase: 'parsing' }
+			const { result, store } = renderProcess()
+			act(() => store.set(keptOriginalAtom, keptAs(stored)))
+			expect(result.current.sourceWait).toEqual({
+				subject: 'scene',
+				progress: { phase: 'parsing' }
+			})
+			expect(fetchSpy).not.toHaveBeenCalled()
+
+			sceneLoad.current = null
+			act(() => rerenderHook.current())
+			act(() => push(new Uint8Array([7, 7])))
+			await settle()
+			expect(result.current.sourceWait).toEqual({
+				subject: 'original',
+				progress: { phase: 'fetching', bytes: { loaded: 2, total: 3 } }
+			})
+
+			act(() => push(new Uint8Array([7])))
+			act(() => close())
+			await settle()
+			expect(result.current.sourceWait).toBeNull()
+			expect(setSource).toHaveBeenCalledWith(new Uint8Array([7, 7, 7]))
+		})
+
+		it("keeps a newer download's progress when an older one moves on", async () => {
+			const streams: ((chunk: Uint8Array | null) => void)[] = []
+			const body = () =>
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						streams.push((chunk) =>
+							chunk ? controller.enqueue(chunk) : controller.close()
+						)
+					}
+				})
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async () => new Response(body(), { status: 200 }))
+			)
+			const { result, store } = renderProcess()
+			act(() => store.set(keptOriginalAtom, keptAs(stored)))
+			// The scene hydrates again and states its original anew.
+			act(() => store.set(keptOriginalAtom, keptAs({ ...stored })))
+			await settle()
+			const [older, newer] = streams
+
+			act(() => newer(new Uint8Array([2])))
+			await settle()
+			act(() => older(new Uint8Array([1, 1])))
+			await settle()
+			act(() => older(null))
+			await settle()
+
+			expect(result.current.sourceWait).toEqual({
+				subject: 'original',
+				progress: { phase: 'fetching', bytes: { loaded: 1, total: 3 } }
+			})
+		})
+
+		it('waits on nothing once the scene failed to load', () => {
+			const { fetchSpy } = holdDownloads()
+			sceneFailed.current = true
+			const { result, store } = renderProcess()
+			act(() => store.set(keptOriginalAtom, keptAs(stored)))
+
+			expect(fetchSpy).not.toHaveBeenCalled()
+			expect(result.current.sourceWait).toBeNull()
+		})
+
+		it('says the scene is being prepared until the download starts', () => {
+			const { fetchSpy } = holdDownloads()
+			optimizerReady.current = false
+			const { result, store } = renderProcess()
+			act(() => store.set(keptOriginalAtom, keptAs(stored)))
+
+			expect(fetchSpy).not.toHaveBeenCalled()
+			expect(result.current.sourceWait).toEqual({
+				subject: 'original',
+				progress: { phase: 'preparing' }
+			})
+		})
+
+		it('waits on nothing while the drawer is closed', () => {
+			drawer.open = false
+			sceneLoad.current = { phase: 'fetching' }
+			const { result } = renderProcess()
+			expect(result.current.sourceWait).toBeNull()
+		})
+
+		it('says the original did not load, and tries again when asked', async () => {
+			vi.spyOn(console, 'warn').mockImplementation(() => {})
+			const fetchSpy = vi.fn(async () => new Response(null, { status: 500 }))
+			vi.stubGlobal('fetch', fetchSpy)
+			const { result, store } = renderProcess()
+			act(() => store.set(keptOriginalAtom, keptAs(stored)))
+			await settle()
+			expect(result.current.isOriginalUnreadable).toBe(true)
+			expect(result.current.sourceWait).toBeNull()
+
+			fetchSpy.mockImplementation(async () => answer(new Uint8Array([7, 7, 7])))
+			act(() => result.current.retryOriginal())
+			expect(result.current.isOriginalUnreadable).toBe(false)
+			await settle()
+			expect(fetchSpy).toHaveBeenCalledTimes(2)
+			expect(store.get(keptOriginalAtom).stored).toBeNull()
 		})
 
 		it('never loads while the drawer is closed', () => {

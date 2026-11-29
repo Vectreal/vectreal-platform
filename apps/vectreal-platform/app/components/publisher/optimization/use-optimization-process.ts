@@ -1,6 +1,10 @@
-import { useModelContext } from '@vctrl/hooks/use-load-model'
+import {
+	fetchManifestAssetData,
+	useLoadProgress,
+	useModelContext
+} from '@vctrl/hooks/use-load-model'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { originalPreset } from '../../../constants/optimizations'
 import {
@@ -21,7 +25,7 @@ import { useOptimizationSteps } from './use-optimization-steps'
 import { useSceneSizeCalculator } from './utils'
 
 import type { SceneSourceRef } from '../../../types/api'
-import type { Optimizations } from '@vctrl/core'
+import type { LoadProgress, Optimizations } from '@vctrl/core'
 
 export type SizeInfo = {
 	initialSceneBytes?: number | null
@@ -54,6 +58,15 @@ interface DeriveRequest {
 	source: Uint8Array | null
 }
 
+/**
+ * What the drawer is waiting on before any choice can be made: the scene's own
+ * model, or, once that is here, the kept original it derives presets from.
+ */
+export interface SourceWait {
+	subject: 'scene' | 'original'
+	progress: LoadProgress
+}
+
 interface OptimizationProcessOptions {
 	/** Whether the drawer is open, which is when a kept original loads. */
 	isOpen: boolean
@@ -63,6 +76,7 @@ export const useOptimizationProcess = ({
 	isOpen
 }: OptimizationProcessOptions) => {
 	const model = useModelContext(true)
+	const sceneProgress = useLoadProgress(model)
 	const { optimizer, file, isLatestLoad } = model
 	const loadId = model.status === 'ready' ? model.loadId : null
 	const {
@@ -210,6 +224,9 @@ export const useOptimizationProcess = ({
 	 */
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const loadingOriginalRef = useRef<SceneSourceRef | null>(null)
+	const [originalProgress, setOriginalProgress] = useState<LoadProgress | null>(
+		null
+	)
 	useEffect(() => {
 		if (!isOpen) {
 			if (unreadable) {
@@ -229,11 +246,20 @@ export const useOptimizationProcess = ({
 
 		void (async () => {
 			try {
-				const response = await fetch(stored.url)
-				if (!response.ok) throw new Error(`HTTP ${response.status}`)
-				const bytes = new Uint8Array(await response.arrayBuffer())
+				setOriginalProgress({ phase: 'fetching' })
+				const { original } = await fetchManifestAssetData(
+					{ original: stored },
+					{
+						onBytes: (bytes) => {
+							if (isOwner()) setOriginalProgress({ phase: 'fetching', bytes })
+						}
+					}
+				)
 				if (!isOwner()) return
-				await setSource(bytes)
+				setOriginalProgress({ phase: 'parsing' })
+				// Fetched bytes are always a `Uint8Array`; the map's type also
+				// covers the base64 and array forms a serialized scene carries.
+				await setSource(original.data as Uint8Array)
 				if (!isOwner()) return
 				setOptimizationState((prev) => ({
 					...prev,
@@ -249,6 +275,7 @@ export const useOptimizationProcess = ({
 			} finally {
 				if (loadingOriginalRef.current === stored) {
 					loadingOriginalRef.current = null
+					setOriginalProgress(null)
 				}
 			}
 		})()
@@ -265,6 +292,32 @@ export const useOptimizationProcess = ({
 		store
 	])
 	const isLoadingOriginal = isOpen && stored !== null && !unreadable
+
+	// The scene's own load comes first: the original only downloads once the
+	// scene is on screen, so until then the scene is what the drawer waits on.
+	// A scene that failed to load never reaches its original, so nothing is
+	// waited on then; the stage says what went wrong.
+	const sourceWait: SourceWait | null = !isOpen
+		? null
+		: sceneProgress
+			? { subject: 'scene', progress: sceneProgress }
+			: isLoadingOriginal && loadId !== null
+				? {
+						subject: 'original',
+						// Before its download starts, the optimizer is still
+						// taking the scene in.
+						progress:
+							originalProgress ??
+							(isPreparing || !isReady
+								? { phase: 'preparing' }
+								: { phase: 'fetching' })
+					}
+				: null
+
+	/** Downloads the kept original again after a failed attempt. */
+	const retryOriginal = useCallback(() => {
+		store.set(keptOriginalAtom, (prev) => ({ ...prev, unreadable: false }))
+	}, [store])
 
 	/** Makes the document the current source plus `settings`. */
 	const derive = useCallback(
@@ -372,6 +425,9 @@ export const useOptimizationProcess = ({
 		resolvedMetrics,
 		isPending,
 		isLoadingOriginal,
+		isOriginalUnreadable: isOpen && stored !== null && unreadable,
+		retryOriginal,
+		sourceWait,
 		isOptimizerPreparing: isPreparing,
 		isOptimizerReady: isReady,
 		hasImproved: resolvedMetrics.hasImproved,

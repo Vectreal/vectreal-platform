@@ -200,6 +200,23 @@ describe('LoadProgressIndicator', () => {
 		expect(live()?.textContent).toBe(LOAD_PROGRESS_WORDS.preparing)
 	})
 
+	it('stays silent when another indicator announces the same load', () => {
+		const { container } = render(
+			<LoadProgressIndicator
+				delayMs={0}
+				announce={false}
+				progress={{ phase: 'parsing' }}
+			/>
+		)
+		expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe(
+			''
+		)
+		// Still drawn and still a named progress bar for anyone who looks.
+		expect(screen.getByRole('progressbar').getAttribute('aria-label')).toBe(
+			LOAD_PROGRESS_WORDS.parsing
+		)
+	})
+
 	it('draws nothing for a load faster than its delay', () => {
 		vi.useFakeTimers()
 		const { container } = render(
