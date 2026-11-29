@@ -86,29 +86,33 @@ vi.mock(
 vi.mock('../../../../../lib/domain/scene/client/scene-publish', () => ({
 	publishSceneFromGlb: mocks.publishSceneFromGlb
 }))
-vi.mock('../../../../publishing/scene-publish-state-control', () => ({
-	ScenePublishStateControl: ({
-		onPublish,
-		onStateChange,
-		isPublishActionDisabled
-	}: {
-		onPublish: () => void
-		onStateChange?: (state: { status: 'draft' | 'published' }) => void
-		isPublishActionDisabled?: boolean
-	}) => (
-		<>
-			<button onClick={onPublish} disabled={isPublishActionDisabled}>
-				Publish Scene
-			</button>
-			<button onClick={() => onStateChange?.({ status: 'draft' })}>
-				Revoke
-			</button>
-			<button onClick={() => onStateChange?.({ status: 'published' })}>
-				Report published
-			</button>
-		</>
-	)
-}))
+vi.mock(
+	'../../../../publishing/scene-publish-sections/publishing-section',
+	() => ({
+		PublishingSection: ({
+			action,
+			onStateChange
+		}: {
+			action: { onPublish: () => void; disabledReason?: string }
+			onStateChange?: (state: { status: 'draft' | 'published' }) => void
+		}) => (
+			<>
+				<button
+					onClick={action.onPublish}
+					disabled={Boolean(action.disabledReason)}
+				>
+					Publish Scene
+				</button>
+				<button onClick={() => onStateChange?.({ status: 'draft' })}>
+					Revoke
+				</button>
+				<button onClick={() => onStateChange?.({ status: 'published' })}>
+					Report published
+				</button>
+			</>
+		)
+	})
+)
 
 const PUBLISHED = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0])
 

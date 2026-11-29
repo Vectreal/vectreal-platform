@@ -1,11 +1,9 @@
 import { Button } from '@shared/components/ui/button'
-import { cn, formatFileSize } from '@shared/utils'
 import { ExternalLink, Rocket } from 'lucide-react'
 import { Link } from 'react-router'
 
-import { sceneDownloadBytes } from '../../../lib/domain/scene/scene-environment-bytes'
 import { DetailPanelSection } from '../../layout-components'
-import { SCENE_STATUS_DOT } from '../scene-status'
+import { PublishStatusLine } from '../../publishing/scene-publish-sections/publishing-section'
 import { SceneShareDrawer } from './scene-share-drawer'
 
 import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
@@ -21,14 +19,6 @@ interface ScenePublishPanelProps {
 	presentation: ScenePresentationSettings | null
 	canUpdateScene: boolean
 	publisherPath: string
-	/**
-	 * Forwarded to the drawer's publish control, which takes a callback.
-	 *
-	 * This panel's own affordances are real `Link`s to the same destination -
-	 * they are navigations, and a navigation should be middle-clickable - so the
-	 * two spellings of one route sit side by side here deliberately.
-	 */
-	onPublish: () => void
 	className?: string
 }
 
@@ -59,24 +49,9 @@ export function ScenePublishPanel({
 	presentation,
 	canUpdateScene,
 	publisherPath,
-	onPublish,
 	className
 }: ScenePublishPanelProps) {
 	const isPublished = publishState.status === 'published'
-
-	const publishedAt = publishState.publishedAt
-		? new Date(publishState.publishedAt)
-		: null
-	const publishedOn =
-		publishedAt && !Number.isNaN(publishedAt.getTime())
-			? publishedAt.toLocaleDateString()
-			: null
-	const downloadBytes = sceneDownloadBytes(
-		publishState.publishedAssetSizeBytes,
-		downloadExtras
-	)
-	const publishedSize =
-		downloadBytes === null ? null : formatFileSize(downloadBytes)
 
 	return (
 		<DetailPanelSection
@@ -117,52 +92,26 @@ export function ScenePublishPanel({
 			className={className}
 			contentClassName="space-y-3"
 		>
-			<p className="flex items-center gap-2 pt-1">
-				{/*
-				  One vocabulary for a scene's status, from `scene-status.tsx`.
-
-				  This painted a draft in brand orange, on the argument that a draft is
-				  the state with something to do about it. The dashboard had settled
-				  the opposite way: `--orange` identifies Vectreal and marks what to do
-				  next, and a scene's status is neither, so `--success` means live and
-				  not-live is neutral. Until now the same scene wore a neutral dot on
-				  the dashboard and an orange one on its own page - the last surface
-				  still disagreeing.
-				*/}
-				<span
-					aria-hidden
-					className={cn(
-						'size-2 shrink-0 rounded-full',
-						SCENE_STATUS_DOT[isPublished ? 'published' : 'draft']
-					)}
-				/>
-				<span className="text-h4 text-foreground">
-					{isPublished ? 'Live' : 'Not live'}
-				</span>
-			</p>
+			{/*
+			  The status line both publish surfaces share, so a scene's status
+			  reads the same on its card, in its drawer and in the Publisher.
+			*/}
+			<PublishStatusLine
+				publishState={publishState}
+				downloadExtras={downloadExtras}
+				className="pt-1"
+			/>
 
 			{isPublished ? (
-				<>
-					{/*
-					  The two facts a published scene is asked about: when it went out,
-					  and what it costs a visitor to load.
-					*/}
-					<p className="text-muted-foreground text-xs">
-						{[publishedOn && `Published ${publishedOn}`, publishedSize]
-							.filter(Boolean)
-							.join(' · ') || 'Published'}
-					</p>
-
-					<SceneShareDrawer
-						sceneId={sceneId}
-						projectId={projectId}
-						publishState={publishState}
-						downloadExtras={downloadExtras}
-						presentation={presentation}
-						canUpdateScene={canUpdateScene}
-						onPublish={onPublish}
-					/>
-				</>
+				<SceneShareDrawer
+					sceneId={sceneId}
+					projectId={projectId}
+					publishState={publishState}
+					downloadExtras={downloadExtras}
+					presentation={presentation}
+					canUpdateScene={canUpdateScene}
+					publisherPath={publisherPath}
+				/>
 			) : (
 				<>
 					<p className="text-muted-foreground text-xs">

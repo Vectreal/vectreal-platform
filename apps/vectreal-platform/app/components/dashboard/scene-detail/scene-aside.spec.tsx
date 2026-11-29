@@ -164,7 +164,6 @@ function renderAside(
 			presentation={null}
 			canUpdateScene
 			publisherPath="/publisher/scene-1"
-			onPublish={vi.fn()}
 			deleteRef={DELETE_REF}
 			canDelete
 			onDeleted={vi.fn()}

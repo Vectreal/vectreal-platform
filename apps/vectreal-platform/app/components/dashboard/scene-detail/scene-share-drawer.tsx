@@ -1,6 +1,6 @@
 import { EmbedOptionsPanel } from '../../embed/embed-options-panel'
 import { DetailPanelSection } from '../../layout-components'
-import { ScenePublishStateControl } from '../../publishing/scene-publish-state-control'
+import { PublishingSection } from '../../publishing/scene-publish-sections/publishing-section'
 import { SceneLoadingThumbnailSetting } from './scene-loading-thumbnail-setting'
 import { SceneSurfaceDrawer } from './scene-surface-drawer'
 
@@ -16,8 +16,8 @@ interface SceneShareDrawerProps {
 	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
 	canUpdateScene: boolean
-	/** Publishing happens in the publisher; this navigates there. */
-	onPublish: () => void
+	/** Publishing happens in the Publisher; the section links there. */
+	publisherPath: string
 	className?: string
 }
 
@@ -43,7 +43,7 @@ export function SceneShareDrawer({
 	downloadExtras,
 	presentation,
 	canUpdateScene,
-	onPublish,
+	publisherPath,
 	className
 }: SceneShareDrawerProps) {
 	const isPublished = publishState.status === 'published'
@@ -56,16 +56,10 @@ export function SceneShareDrawer({
 			triggerClassName={className}
 		>
 			<DetailPanelSection title="Publishing">
-				<ScenePublishStateControl
+				<PublishingSection
 					publishState={publishState}
 					downloadExtras={downloadExtras}
-					onPublish={onPublish}
-					draftActionMode="immediate"
-					publishButtonText="Open Publisher to Publish"
-					republishButtonText="Open Publisher to Republish"
-					publishDisabledReason="Publishing is managed in the Publisher workflow to ensure optimized output and texture consistency."
-					revokeDialogTitle="Revoke scene publication?"
-					revokeDialogDescription="This deletes the published GLB asset and returns this scene to draft state."
+					action={{ kind: 'open-publisher', to: publisherPath }}
 				/>
 			</DetailPanelSection>
 

@@ -14,7 +14,7 @@
  */
 
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { NO_DOWNLOAD_EXTRAS } from '../../../lib/domain/scene/scene-environment-bytes'
 import { SceneShareDrawer } from './scene-share-drawer'
@@ -83,24 +83,24 @@ vi.mock('./scene-loading-thumbnail-setting', () => ({
 }))
 
 /*
-  Shaped like the real control, not a bare marker. As a propless stub both
-  `publishState` and `onPublish` could be deleted from the call site with every
-  test still green - and `onPublish` is the whole "publishing happens in the
-  Publisher" path, which is the only thing this surface offers a draft.
+  Shaped like the real section, not a bare marker. As a propless stub both
+  `publishState` and the action could be deleted from the call site with every
+  test still green - and the action is the whole "publishing happens in the
+  Publisher" path, the only one this surface has.
 */
-vi.mock('../../publishing/scene-publish-state-control', () => ({
-	ScenePublishStateControl: ({
+vi.mock('../../publishing/scene-publish-sections/publishing-section', () => ({
+	PublishingSection: ({
 		publishState,
-		onPublish
+		action
 	}: {
 		publishState: ScenePublishStateResponse
-		onPublish: () => void
+		action: { kind: string; to?: string }
 	}) => (
 		<div data-testid="publish-control">
 			<span data-testid="publish-status">{publishState.status}</span>
-			<button type="button" onClick={onPublish}>
+			<a data-testid="publish-action" data-kind={action.kind} href={action.to}>
 				Publish this scene
-			</button>
+			</a>
 		</div>
 	)
 }))
@@ -121,8 +121,6 @@ const PUBLISHED: ScenePublishStateResponse = {
 	publishedAssetSizeBytes: 2048
 }
 
-const onPublish = vi.fn()
-
 function open(
 	publishState: ScenePublishStateResponse,
 	{ canUpdateScene = true } = {}
@@ -135,16 +133,12 @@ function open(
 			downloadExtras={NO_DOWNLOAD_EXTRAS}
 			presentation={{ showLoadingThumbnail: true }}
 			canUpdateScene={canUpdateScene}
-			onPublish={onPublish}
+			publisherPath="/publisher/scene-1"
 		/>
 	)
 
 	fireEvent.click(screen.getByRole('button', { name: /publish & embed/i }))
 }
-
-beforeEach(() => {
-	onPublish.mockClear()
-})
 
 describe('the embed block', () => {
 	it('is absent while the scene is a draft', () => {
@@ -187,17 +181,16 @@ describe('the publish control', () => {
 		expect(screen.getByTestId('publish-status').textContent).toBe('published')
 	})
 
-	it('routes publishing back out to the caller', () => {
+	it('sends publishing to the Publisher, as a link', () => {
 		/*
-		  Publishing is the Publisher's job and this drawer only navigates there.
-		  Dropping `onPublish` from the call site leaves a control that renders
-		  correctly and does nothing when pressed.
+		  Publishing is the Publisher's job: this drawer has no model loaded, so
+		  its only action goes there. A link, so it can open in a new tab.
 		*/
 		open(DRAFT)
 
-		fireEvent.click(screen.getByRole('button', { name: 'Publish this scene' }))
-
-		expect(onPublish).toHaveBeenCalledTimes(1)
+		const action = screen.getByTestId('publish-action')
+		expect(action.dataset.kind).toBe('open-publisher')
+		expect(action.getAttribute('href')).toBe('/publisher/scene-1')
 	})
 })
 
