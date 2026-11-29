@@ -141,6 +141,13 @@ describe('buildSceneFiles', () => {
 		expect(files.groups[0].bytes).toBe(1_698_092 + files.sideAssetBytes)
 	})
 
+	it('lists the thumbnail as Live for a scene that loads on click', () => {
+		// Its poster, served whether or not it also shows behind the loader.
+		const files = build({ presentation: { interactionStart: 'tap' } })
+
+		expect(files.groups[0].files.map((f) => f.id)).toContain('thumb')
+	})
+
 	it('serves no side files when the settings could not be read', () => {
 		const files = build(null)
 

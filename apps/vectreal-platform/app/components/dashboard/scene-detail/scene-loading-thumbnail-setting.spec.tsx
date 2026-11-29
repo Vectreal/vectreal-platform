@@ -78,6 +78,18 @@ describe('the dashboard loading thumbnail setting', () => {
 		expect(isOn()).toBe(true)
 	})
 
+	it('says a scene that loads on click always shows it, and takes no change', () => {
+		// Its poster: served whatever the switch says, so the switch cannot hide it.
+		renderSetting({ interactionStart: 'tap' })
+
+		expect(isOn()).toBe(true)
+		expect(toggle().hasAttribute('disabled')).toBe(true)
+		expect(screen.getByText(/always shows it, as its poster/)).not.toBeNull()
+
+		fireEvent.click(toggle())
+		expect(fetcher.submit).not.toHaveBeenCalled()
+	})
+
 	it('posts only the field it changes, as JSON, with the CSRF token', () => {
 		renderSetting()
 

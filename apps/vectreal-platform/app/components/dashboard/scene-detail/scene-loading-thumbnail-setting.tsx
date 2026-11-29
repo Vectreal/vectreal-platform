@@ -3,8 +3,14 @@ import { useFetcher } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
 
-import { shouldShowLoadingThumbnail } from '../../../lib/domain/scene/scene-presentation'
-import { LoadingThumbnailToggle } from '../../publishing/loading-thumbnail-toggle'
+import {
+	resolveInteractionStart,
+	shouldShowLoadingThumbnail
+} from '../../../lib/domain/scene/scene-presentation'
+import {
+	LoadingThumbnailToggle,
+	TAP_THUMBNAIL_REASON
+} from '../../publishing/loading-thumbnail-toggle'
 
 import type { ScenePresentationSettings } from '@vctrl/core'
 
@@ -58,9 +64,12 @@ export function SceneLoadingThumbnailSetting({
 		fetcher.state === 'idle'
 			? undefined
 			: (fetcher.json as PresentationUpdateRequest | undefined)
+	// On, and fixed, for a scene that loads on click: its poster is the thumbnail.
+	const loadsOnClick = resolveInteractionStart(presentation) === 'tap'
 	const checked =
-		writing?.presentation.showLoadingThumbnail ??
-		shouldShowLoadingThumbnail(presentation)
+		loadsOnClick ||
+		(writing?.presentation.showLoadingThumbnail ??
+			shouldShowLoadingThumbnail(presentation))
 
 	useEffect(() => {
 		if (fetcher.state === 'idle' && fetcher.data?.success === false) {
@@ -92,7 +101,9 @@ export function SceneLoadingThumbnailSetting({
 					? "This setting couldn't be loaded. Reload the page to try again."
 					: !canUpdate
 						? "You can't change this setting for this scene."
-						: undefined
+						: loadsOnClick
+							? TAP_THUMBNAIL_REASON
+							: undefined
 			}
 		/>
 	)
