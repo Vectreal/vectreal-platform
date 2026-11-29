@@ -32,13 +32,13 @@ Geometry compression happens when you publish. The Publisher encodes the geometr
 
 When you publish, textures are also encoded as KTX2, which the GPU keeps compressed: the scene appears sooner and uses less memory, most of all on phones. Colour and emissive maps use the compact ETC1S mode; normal, roughness and other data maps use UASTC, which keeps their values precise. A texture whose KTX2 version would be more than three times the size of its WebP stays WebP, so the setting never balloons the published file. Encoding takes a few seconds per texture.
 
-It is on by default for every preset except **Original**, and the **GPU-compressed textures** switch under **Published file** in the publish panel overrides it for the scene.
+It is on by default for every preset except **Original**, and the **GPU-compressed textures** switch in the publish panel, below **Optimization**, overrides it for the scene.
 
 {/* claims
 present packages/core/src/model-exporter/geometry-codec.ts export const DRACO_SIZE_MARGIN = 0.15
 present packages/core/src/model-optimizer/ktx2-compression.ts export const KTX2_MAX_GROWTH = 3
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="GPU-compressed textures"
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx <SidebarSection title="Published file">
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/gpu-textures-toggle.tsx label="GPU-compressed textures"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/publish-sidebar-content.tsx {canAccessPublishFeatures && <GpuTexturesToggle />}
 present apps/vectreal-platform/app/lib/domain/scene/scene-presentation.ts return presentation?.compressTexturesForGpu ?? !isOriginalPreset
 */}
 

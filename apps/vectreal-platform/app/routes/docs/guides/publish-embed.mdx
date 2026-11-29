@@ -52,9 +52,9 @@ present apps/vectreal-platform/app/lib/domain/scene/client/studio-finish-reasons
 
 > **Draft scenes are never accessible to external embed principals.** They remain viewable only by authenticated collaborators with project access.
 
-### Show scene info
+### Info button
 
-The **Publish** sidebar's **Viewer** section decides what the viewer draws besides the model. **Show scene info** adds an info button to the viewer, opening this scene's name and description. Switch it off for a scene whose title and copy already sit on the page around it.
+The **Publish** sidebar's **Viewer** section decides what the viewer draws besides the model. **Info button** adds an info button to the viewer, opening this scene's name and description. Switch it off for a scene whose title and copy already sit on the page around it.
 
 A scene with nothing stored for it shows the button, so every scene published before the toggle existed renders exactly as it did. The setting belongs to the scene rather than to one embed: it applies to embeds and to preview links as soon as you save, with nothing to republish.
 
@@ -64,7 +64,7 @@ A scene with two or more saved cameras gets a switcher along the bottom of the v
 
 The arrows step through the cameras in the order the **Camera** tool lists them, and the scene opens on the one at the top. Drag a camera by its handle to change the order, or focus the handle and use the arrow keys, Home and End. **Move to top** in a camera's own view makes it the opening view. A hotspot's camera is listed after the others and has no handle, since it is not in that order.
 
-To leave it out, open the **Interaction** tool and switch off **Camera switcher** under **Between cameras**. The toggle is offered once the scene has two cameras to switch between. Like **Show scene info**, it belongs to the scene and applies to embeds and preview links as soon as you save.
+To leave it out, open the **Interaction** tool and switch off **Camera switcher** under **Between cameras**. The toggle is offered once the scene has two cameras to switch between. Like **Info button**, it belongs to the scene and applies to embeds and preview links as soon as you save.
 
 One embed can drop it without changing the scene: add `cameraControls=0` to the iframe `src`, as described under [URL parameters](/docs/guides/embed-sdk#url-parameters). Do that when your page switches cameras itself, so the visitor is not offered two controls for the same thing.
 
@@ -109,14 +109,14 @@ present packages/sdk/src/scene-settings.ts unloadWhenOffscreen: z.boolean().opti
 
 ### Load
 
-**Load** in the **Interaction** tool, under **Starting**, decides when the scene loads. **Right away** loads it with the page. **On click** shows the scene's thumbnail with one **View in 3D** button (**In 3D ansehen** in German) and loads nothing else: no model, no environment map and no viewer code. Nothing in the scene responds until then, so the page scrolls past it as usual. A click turns the button into the loader, and the scene appears ready to move. If the load fails, the thumbnail comes back with **Couldn't load, try again**. Choose it for a page with several scenes, or a scene far down a page that most visitors may never reach. The thumbnail is the one the Publisher saves with the scene.
+**Load**, first in the **Publish** sidebar's **Viewer** section, decides when the scene loads. **Right away** loads it with the page. **On click** shows the scene's thumbnail with one **View in 3D** button (**In 3D ansehen** in German) and loads nothing else: no model, no environment map and no viewer code. Nothing in the scene responds until then, so the page scrolls past it as usual. A click turns the button into the loader, and the scene appears ready to move. If the load fails, the thumbnail comes back with **Couldn't load, try again**. Choose it for a page with several scenes, or a scene far down a page that most visitors may never reach. The thumbnail is the one the Publisher saves with the scene.
 
 An embedding page using `@vctrl/embed` hears `waiting_for_visitor` while the scene waits, and `ready()` waits without a time limit until the load starts; `loadScene()` starts it from the page, for its own button or when its section scrolls into view.
 
 **Viewer language**, in the **Publish** sidebar's **Viewer** section, sets the language of the viewer's own words: the poster's button, the first-time hint, "How to move" in the info popover and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` (load right away) or `tap` (load on click), and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/load-scene-setting.tsx label="Load"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/load-scene-setting.tsx label="Load"
 present packages/viewer/src/locales/de.ts viewInThreeD: 'In 3D ansehen'
 present apps/vectreal-platform/app/lib/domain/embed/embed-resource-hints.ts embedWaitsForVisitor(manifest)
 present packages/embed/src/embed.ts loadScene(): void
@@ -125,10 +125,10 @@ present packages/sdk/src/scene-settings.ts interactionStart: z.enum(['immediate'
 
 ### Full screen button
 
-Switch on **Full screen button** in the **Viewer** section to give visitors a button in the scene's bottom-right corner that shows it full screen. It is off by default, applies to embeds and preview links as soon as you save, and appears only where the browser allows it: the embed snippet's iframe carries `allowfullscreen`, and Safari on iPhone shows nothing, since it takes only video full screen.
+Switch on **Full screen** in the **Viewer** section to give visitors a button in the scene's bottom-right corner that shows it full screen. It is off by default, applies to embeds and preview links as soon as you save, and appears only where the browser allows it: the embed snippet's iframe carries `allowfullscreen`, and Safari on iPhone shows nothing, since it takes only video full screen.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Full screen button"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Full screen"
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts allowfullscreen
 present packages/viewer/src/components/fullscreen-control.tsx document.fullscreenEnabled
 */}
@@ -182,12 +182,12 @@ present packages/viewer/src/components/scene/scene-view-return.ts camera.kind ==
 
 Embeds carry a small **Vectreal** badge in the top right corner of the viewer on the free plan, linking back to vectreal.com. Paid plans do not.
 
-It is independent of **Show scene info**: switching the info button off does not take the badge with it. Internal `/preview` links never render it at all, on any plan.
+It is independent of **Info button**: switching the info button off does not take the badge with it. Internal `/preview` links never render it at all, on any plan.
 
 The badge is resolved from the plan of the organization that owns the scene, at the moment the embed document loads rather than when the scene was published. An upgrade therefore takes effect on the next embed load, not the next scene save. It follows the plan that is actually in effect, so a paid subscription that has lapsed is served as a free one and the badge returns.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Show scene info"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Info button"
 present apps/vectreal-platform/app/constants/plan-config.ts embed_branding_removal: false
 present apps/vectreal-platform/app/lib/domain/embed/embed-branding-policy.ts return !decision.granted
 */}
@@ -226,7 +226,7 @@ Where a picker is on screen it greys those out with the reason. But the Embed se
 
 A preview key appearing somewhere public is not, by itself, a breach: it is in the `src` of every embed already, so being readable is how it works. What restricts it is the owning project's allowed domain list - but that list is enforced by the browser sending a `Referer`, not by the server proving one, so it does not stop a determined holder of the key from reading the published scenes it points at. Replace a key when you want the old value refused, not merely because it was seen.
 
-Refusal applies to everything an embed asks for from then on: the page and its scene. The files the scene points at (its model, its shadow and, when shown, its loading thumbnail) are fetched through signed URLs, handed out with the scene and cached by Cloudflare for every visitor. A signed URL carries no key, so it works for anyone who has it, from any site, until it expires at the end of the next UTC day, so between 24 and 48 hours after it was issued. Nothing you change reaches a URL already handed out: revoking or rotating a key or narrowing its allowed domains takes effect for those files only once their URLs expire, which can take up to 48 hours. The model is held that long even after **Revoke publication** or deleting the scene. The shadow and the loading thumbnail are checked again every few minutes, so a scene that is no longer published, or a thumbnail turned off, stops being served within about five minutes.
+Refusal applies to everything an embed asks for from then on: the page and its scene. The files the scene points at (its model, its shadow and, when visitors see it, its thumbnail: behind the loader if you chose that, and always as the poster of a scene that loads on click) are fetched through signed URLs, handed out with the scene and cached by Cloudflare for every visitor. A signed URL carries no key, so it works for anyone who has it, from any site, until it expires at the end of the next UTC day, so between 24 and 48 hours after it was issued. Nothing you change reaches a URL already handed out: revoking or rotating a key or narrowing its allowed domains takes effect for those files only once their URLs expire, which can take up to 48 hours. The model is held that long even after **Revoke publication** or deleting the scene. The shadow and the thumbnail are checked again every few minutes, so a scene that is no longer published, or a thumbnail no longer shown, stops being served within about five minutes.
 
 So the reason to replace one is that you want the old value refused - not that it was seen. **Rotate** rather than revoke: rotating issues a new secret for the same key, keeping its name, description, projects and expiry, so only the snippet has to change:
 

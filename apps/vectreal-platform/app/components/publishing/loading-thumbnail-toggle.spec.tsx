@@ -9,13 +9,7 @@ const toggle = () =>
 
 describe('the loading thumbnail toggle', () => {
 	it('reports the choice it is handed', () => {
-		render(
-			<LoadingThumbnailToggle
-				checked
-				onCheckedChange={vi.fn()}
-				appliesOn="save"
-			/>
-		)
+		render(<LoadingThumbnailToggle checked onCheckedChange={vi.fn()} />)
 
 		expect(toggle().getAttribute('aria-checked')).toBe('true')
 	})
@@ -26,7 +20,6 @@ describe('the loading thumbnail toggle', () => {
 			<LoadingThumbnailToggle
 				checked={false}
 				onCheckedChange={onCheckedChange}
-				appliesOn="change"
 			/>
 		)
 
@@ -41,7 +34,6 @@ describe('the loading thumbnail toggle', () => {
 			<LoadingThumbnailToggle
 				checked={false}
 				onCheckedChange={onCheckedChange}
-				appliesOn="change"
 				unavailableReason="Not yours to change."
 			/>
 		)
@@ -51,26 +43,14 @@ describe('the loading thumbnail toggle', () => {
 		expect(toggle()).toHaveProperty('disabled', true)
 		expect(onCheckedChange).not.toHaveBeenCalled()
 		expect(document.body.textContent).toContain('Not yours to change.')
-		expect(document.body.textContent).not.toContain('Applies right away.')
 	})
 
-	it('says when the change reaches visitors', () => {
-		const { rerender } = render(
-			<LoadingThumbnailToggle
-				checked={false}
-				onCheckedChange={vi.fn()}
-				appliesOn="save"
-			/>
-		)
-		expect(document.body.textContent).toContain('Applies as soon as you save.')
+	it('says what it does, and leaves when it applies to its section', () => {
+		render(<LoadingThumbnailToggle checked={false} onCheckedChange={vi.fn()} />)
 
-		rerender(
-			<LoadingThumbnailToggle
-				checked={false}
-				onCheckedChange={vi.fn()}
-				appliesOn="change"
-			/>
+		expect(document.body.textContent).toContain(
+			"Embeds show this scene's saved thumbnail behind the loader until the 3D scene is ready."
 		)
-		expect(document.body.textContent).toContain('Applies right away.')
+		expect(document.body.textContent).not.toMatch(/Applies|undefined/)
 	})
 })

@@ -4,9 +4,9 @@ import {
 } from '@shared/components/ui/toggle-group'
 import { useAtom } from 'jotai/react'
 
-import { resolveInteractionStart } from '../../../../lib/domain/scene/scene-presentation'
-import { presentationAtom } from '../../../../lib/stores/scene-settings-store'
-import { SettingGroup } from '../sidebar-section'
+import { resolveInteractionStart } from '../../../../../lib/domain/scene/scene-presentation'
+import { presentationAtom } from '../../../../../lib/stores/scene-settings-store'
+import { SettingGroup } from '../../sidebar-section'
 
 import type { SceneInteractionStart } from '@vctrl/core'
 
@@ -18,6 +18,10 @@ const LOADS: { value: SceneInteractionStart; label: string }[] = [
 /**
  * When a published scene loads: as the page does, or only once a visitor
  * clicks its poster (stored as `interactionStart: 'tap'`).
+ *
+ * In the Publish view, not the Interaction tool where it started as "Start
+ * moving": it decides what a page downloads and when, which is a delivery
+ * choice, not a way of moving the scene.
  */
 export const LoadSceneSetting = () => {
 	const [presentation, setPresentation] = useAtom(presentationAtom)

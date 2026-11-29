@@ -372,13 +372,25 @@ describe('the /embed document head', () => {
 })
 
 describe('the loading thumbnail', () => {
-	it('is servable to an embed only where its author showed it', () => {
+	/*
+	  Every place that asks what an embed may fetch hands the policy the
+	  scene's presentation, so `servesSceneThumbnail` decides it once: the
+	  manifest, the asset route, the stored-files list and the download size
+	  cannot disagree about whether the thumbnail is served.
+	*/
+	it('is decided by the policy from the stored presentation, everywhere', () => {
 		expect(read('lib/domain/scene/server/scene-manifest.server.ts')).toContain(
-			'showsLoadingThumbnail: shouldShowLoadingThumbnail(settings?.presentation)'
+			'presentation: settings?.presentation'
 		)
-		expect(read('lib/domain/embed/embed-asset-serving.server.ts')).toMatch(
-			/showsLoadingThumbnail: shouldShowLoadingThumbnail\(\s*settingsData\?\.settings\?\.presentation\s*\)/
+		expect(read('lib/domain/embed/embed-asset-serving.server.ts')).toContain(
+			'presentation: settingsData?.settings?.presentation'
 		)
+		expect(read('lib/domain/scene/scene-stored-files.ts')).toContain(
+			'presentation: settings.presentation'
+		)
+		expect(
+			read('lib/domain/scene/server/scene-settings-service.server.ts')
+		).toContain('presentation: saved.settings.presentation')
 	})
 })
 
@@ -450,14 +462,14 @@ describe('the dashboard scene page', () => {
 		)
 	})
 
-	it('gates the thumbnail toggle on scene:update', () => {
-		expect(route).toContain('canUpdateScene: canUpdateScene(membership)')
-	})
-
 	it('reads the publication and settings alongside its other queries', () => {
 		expect(route).toMatch(
 			/settingsData\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*readEmbedSceneSettings\(sceneId\)\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\)\s*\]\)/
 		)
+	})
+
+	it('hands the drawer the scene thumbnail, the poster its Viewer summary shows', () => {
+		expect(route).toContain('thumbnailUrl={sceneState.thumbnailUrl ?? null}')
 	})
 
 	it('hands the drawer the stored presentation, null only when unread', () => {

@@ -1,8 +1,8 @@
 import { EmbedOptionsPanel } from '../../embed/embed-options-panel'
 import { DetailPanelSection } from '../../layout-components'
 import { PublishingSection } from '../../publishing/scene-publish-sections/publishing-section'
-import { SceneLoadingThumbnailSetting } from './scene-loading-thumbnail-setting'
 import { SceneSurfaceDrawer } from './scene-surface-drawer'
+import { SceneViewerSummary } from './scene-viewer-summary'
 
 import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
@@ -15,7 +15,8 @@ interface SceneShareDrawerProps {
 	/** What a visitor downloads besides the model: environment map, side files. */
 	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
-	canUpdateScene: boolean
+	/** The scene's saved thumbnail, shown as the poster it is. */
+	thumbnailUrl: string | null
 	/** Publishing happens in the Publisher; the section links there. */
 	publisherPath: string
 	className?: string
@@ -42,7 +43,7 @@ export function SceneShareDrawer({
 	publishState,
 	downloadExtras,
 	presentation,
-	canUpdateScene,
+	thumbnailUrl,
 	publisherPath,
 	className
 }: SceneShareDrawerProps) {
@@ -85,13 +86,11 @@ export function SceneShareDrawer({
 					  under `h3 Publishing`, and a titled section ahead of them would
 					  adopt them in the outline.
 					*/}
-					<DetailPanelSection title="Viewer">
-						<SceneLoadingThumbnailSetting
-							sceneId={sceneId}
-							presentation={presentation}
-							canUpdate={canUpdateScene}
-						/>
-					</DetailPanelSection>
+					<SceneViewerSummary
+						presentation={presentation}
+						thumbnailUrl={thumbnailUrl}
+						publisherPath={publisherPath}
+					/>
 				</>
 			)}
 		</SceneSurfaceDrawer>

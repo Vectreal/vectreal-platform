@@ -21,6 +21,7 @@ import {
 	resolveSceneAltText,
 	shouldShowInfoPopover
 } from '../../lib/domain/scene/scene-presentation'
+import { shouldShowLoadingThumbnail } from '../../lib/domain/scene/scene-presentation'
 import { useErrorReport } from '../../lib/observability/use-error-report'
 import { toViewerLoadingThumbnail } from '../../lib/viewer/viewer-loading-thumbnail'
 import { EmbedErrorState } from './embed-error-state'
@@ -242,12 +243,25 @@ const SceneEmbedScene = ({
 
 	// From the manifest the document carried until the scene data exists, so
 	// the thumbnail is up from the first paint rather than after the model.
+	// Behind the loader only where the author chose that: a scene that loads
+	// on click is served its thumbnail for the poster, not for this.
+	const showsThumbnailWhileLoading = shouldShowLoadingThumbnail(
+		initialManifest?.settings?.presentation ?? sceneData?.presentation
+	)
 	const loadingThumbnail = useMemo(
 		() =>
-			toViewerLoadingThumbnail(
-				embedThumbnailUrl(sceneData?.assetRefs ?? initialManifest?.assetRefs)
-			),
-		[sceneData?.assetRefs, initialManifest?.assetRefs]
+			showsThumbnailWhileLoading
+				? toViewerLoadingThumbnail(
+						embedThumbnailUrl(
+							sceneData?.assetRefs ?? initialManifest?.assetRefs
+						)
+					)
+				: undefined,
+		[
+			showsThumbnailWhileLoading,
+			sceneData?.assetRefs,
+			initialManifest?.assetRefs
+		]
 	)
 
 	if (loadFailed) {
