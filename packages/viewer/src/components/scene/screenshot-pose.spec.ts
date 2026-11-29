@@ -403,15 +403,24 @@ describe('the scene screenshot', () => {
 		)
 	})
 
-	it('draws it into the region the image is read from', () => {
+	/*
+	  Moritz, 29 Nov: the poster looked low resolution. It was a crop of the
+	  canvas, which has no antialiasing under the composer, scaled up to the
+	  output. A posed capture now renders off-screen at the output's own size.
+	*/
+	it('renders it off-screen at the output size, not as a crop of the canvas', () => {
+		expect(capture).toMatch(
+			/const size = resolveCaptureSize\(options, readCaptureLimits\(gl\)\)\s*const rendered = renderCapture\(gl, scene, captureCamera, size\)/
+		)
+		expect(capture).not.toMatch(/gl\.render\(scene, captureCamera\)/)
+	})
+
+	it('crops the live frame to the output shape when there is no pose', () => {
 		expect(capture).toMatch(
 			/const region = centeredCaptureRegion\(\s*canvas\.width,\s*canvas\.height,\s*outputAspect\s*\)/
 		)
 		expect(capture).toMatch(
-			/gl\.setViewport\(\s*region\.x \/ pixelRatio,\s*\(canvas\.height - region\.y - region\.height\) \/ pixelRatio,\s*region\.width \/ pixelRatio,\s*region\.height \/ pixelRatio\s*\)\s*gl\.render\(scene, captureCamera\)/
-		)
-		expect(capture).toMatch(
-			/buildScreenshotDataUrl\(\s*canvas,\s*region,\s*pose !== null,/
+			/buildScreenshotDataUrl\(\s*canvas,\s*region,\s*false,/
 		)
 		expect(capture).toMatch(/finally \{\s*gl\.setViewport\(viewport\)/)
 	})
