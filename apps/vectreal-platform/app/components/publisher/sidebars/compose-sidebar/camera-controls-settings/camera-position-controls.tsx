@@ -9,6 +9,7 @@ import {
 	rawModelDiagonalAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { SettingGroup } from '../../sidebar-section'
+import { CameraLooksAt } from './camera-looks-at'
 
 import type { SceneCameras } from './use-scene-cameras'
 
@@ -115,42 +116,49 @@ export function CameraPositionControls({
 	if (!orbit) return null
 
 	return (
-		<SettingGroup label="Position">
-			<div className="space-y-2">
-				<Slider
-					label="Turn"
-					min={-180}
-					max={180}
-					step={1}
-					formatValue={formatTurn}
-					disabled={disabled}
-					value={turn}
-					onValueChange={(degrees) => setOrbit({ azimuth: degrees / DEGREES })}
-				/>
-				<Slider
-					label="Height"
-					// Short of straight up or down, where the turn could not be read
-					// back and the controls cannot look.
-					min={-89}
-					max={89}
-					step={1}
-					formatValue={formatHeight}
-					disabled={disabled}
-					value={height}
-					onValueChange={(elevation) => setOrbit({ elevation })}
-				/>
-				<Slider
-					label="Distance"
-					min={distanceRange[0]}
-					max={distanceRange[1]}
-					step={0.1}
-					mapping={valueMappings.log}
-					formatValue={formatDistance}
-					disabled={disabled}
-					value={distance}
-					onValueChange={(factor) => setOrbit({ distance: factor * modelSize })}
-				/>
-			</div>
-		</SettingGroup>
+		<>
+			<SettingGroup label="Position">
+				<div className="space-y-2">
+					<Slider
+						label="Turn"
+						min={-180}
+						max={180}
+						step={1}
+						formatValue={formatTurn}
+						disabled={disabled}
+						value={turn}
+						onValueChange={(degrees) =>
+							setOrbit({ azimuth: degrees / DEGREES })
+						}
+					/>
+					<Slider
+						label="Height"
+						// Short of straight up or down, where the turn could not be read
+						// back and the controls cannot look.
+						min={-89}
+						max={89}
+						step={1}
+						formatValue={formatHeight}
+						disabled={disabled}
+						value={height}
+						onValueChange={(elevation) => setOrbit({ elevation })}
+					/>
+					<Slider
+						label="Distance"
+						min={distanceRange[0]}
+						max={distanceRange[1]}
+						step={0.1}
+						mapping={valueMappings.log}
+						formatValue={formatDistance}
+						disabled={disabled}
+						value={distance}
+						onValueChange={(factor) =>
+							setOrbit({ distance: factor * modelSize })
+						}
+					/>
+				</div>
+			</SettingGroup>
+			<CameraLooksAt cameras={cameras} disabled={disabled} />
+		</>
 	)
 }

@@ -4,13 +4,23 @@
  * "Open in Camera tool"). The panel opens on that camera as if its row had
  * been clicked, and takes the request only once.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor
+} from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { useEffect } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { BoxGeometry, Group, Mesh } from 'three'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import {
+	cameraAimArmedAtom,
+	cameraAimPickAtom,
 	cameraLimitsFocusAtom,
 	cameraToolOpenRequestAtom,
 	cameraToolPathAtom,
@@ -38,6 +48,14 @@ import { POSITION_ANNOUNCE_DELAY_MS } from './camera-position-controls'
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
 
 const { toastInfo } = vi.hoisted(() => ({ toastInfo: vi.fn() }))
+
+/** The model on stage, which Looks at › Center of model reads. */
+const loaded = vi.hoisted(() => ({ model: null as unknown }))
+vi.mock('@vctrl/hooks/use-load-model', () => ({
+	useModelContext: () => ({
+		file: loaded.model ? { model: loaded.model } : null
+	})
+}))
 vi.mock('sonner', () => ({
 	toast: { info: toastInfo, success: vi.fn(), error: vi.fn() }
 }))
@@ -653,6 +671,145 @@ describe('CameraControlsSettingsPanel position', () => {
 		)
 
 		expect(screen.queryByRole('slider', { name: 'Turn' })).toBeNull()
+	})
+})
+
+/**
+ * Looks at: the model's center, a hotspot, or a point picked on the model.
+ * Choosing one moves the camera with it, keeping its angles and distance.
+ */
+describe('CameraControlsSettingsPanel looks at', () => {
+	const renderSide = async (target: [number, number, number] = [0, 0, 0]) => {
+		// A unit box at the origin, so the model's center is [0, 0, 0], in the
+		// group the viewer centers and normalizes it with.
+		loaded.model = new Mesh(new BoxGeometry(1, 1, 1))
+		new Group().add(loaded.model as Mesh)
+		const store = createStore()
+		store.set(hotspotsAtom, [
+			{
+				id: 'knob',
+				name: 'Knob',
+				worldPosition: [0, 0.5, 0],
+				visible: true,
+				internalOnly: false,
+				stylePreset: 'dot'
+			}
+		])
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'side', name: 'Side', fov: 40, position: [0, 0, 5], target }
+			]
+		})
+		renderPanel(store)
+		fireEvent.click(await screen.findByRole('button', { name: /^Side/ }))
+		await screen.findByRole('heading', { name: 'Side' })
+		return store
+	}
+	const side = (store: ReturnType<typeof createStore>) =>
+		store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'side')
+	const looksAt = () => screen.getByRole('combobox', { name: 'Looks at' })
+
+	afterEach(() => {
+		loaded.model = null
+	})
+
+	it('names what the camera looks at', async () => {
+		await renderSide()
+		expect(looksAt().textContent).toBe('Center of model')
+
+		cleanup()
+		await renderSide([0, 0.5, 0])
+		expect(looksAt().textContent).toBe('Knob')
+
+		cleanup()
+		await renderSide([0.3, 0.1, 0])
+		expect(looksAt().textContent).toBe('Another point')
+	})
+
+	it('aims at a hotspot chosen from the list, keeping its distance', async () => {
+		// Radix Select scrolls its options and captures the pointer.
+		Element.prototype.scrollIntoView ??= () => {}
+		Element.prototype.hasPointerCapture ??= () => false
+		const store = await renderSide()
+
+		fireEvent.keyDown(looksAt(), { key: 'Enter' })
+		fireEvent.click(await screen.findByRole('option', { name: 'Knob' }))
+
+		expect(side(store)?.target).toEqual([0, 0.5, 0])
+		const [x = 0, y = 0, z = 0] = (side(store)?.position ?? []) as number[]
+		expect(Math.hypot(x, y - 0.5, z)).toBeCloseTo(5)
+	})
+
+	it('names a hotspot at the model’s center as the hotspot', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(hotspotsAtom, (hotspots) =>
+				hotspots.map((hotspot) => ({ ...hotspot, worldPosition: [0, 0, 0] }))
+			)
+		)
+
+		expect(looksAt().textContent).toBe('Knob')
+	})
+
+	it('aims at the model’s center where it is now, not where it was', async () => {
+		Element.prototype.scrollIntoView ??= () => {}
+		Element.prototype.hasPointerCapture ??= () => false
+		const store = await renderSide([0, 0.5, 0])
+		// Moved by the viewer's centering since it was read, above the model.
+		;(loaded.model as Mesh).parent?.position.set(1, 0, 0)
+
+		fireEvent.keyDown(looksAt(), { key: 'Enter' })
+		fireEvent.click(
+			await screen.findByRole('option', { name: 'Center of model' })
+		)
+
+		const [x = 0, y = 0, z = 0] = (side(store)?.target ?? []) as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[1, 0, 0].map((axis) => axis.toFixed(6))
+		)
+	})
+
+	it('aims at a point picked on the model, keeping its distance', async () => {
+		const store = await renderSide()
+
+		fireEvent.click(screen.getByRole('switch', { name: /Pick a point/ }))
+		expect(store.get(cameraAimArmedAtom)).toBe(true)
+		// The canvas catches the click and disarms; the panel applies it.
+		act(() => {
+			store.set(cameraAimPickAtom, [0.3, 0.1, 0])
+			store.set(cameraAimArmedAtom, false)
+		})
+
+		expect(side(store)?.target).toEqual([0.3, 0.1, 0])
+		const [x = 0, y = 0, z = 0] = (side(store)?.position ?? []) as number[]
+		expect(Math.hypot(x - 0.3, y - 0.1, z)).toBeCloseTo(5)
+		expect(store.get(cameraAimPickAtom)).toBeNull()
+	})
+
+	it('disarms on Escape and on leaving the camera’s view', async () => {
+		const store = await renderSide()
+		fireEvent.click(screen.getByRole('switch', { name: /Pick a point/ }))
+
+		fireEvent.keyDown(window, { key: 'Escape' })
+		expect(store.get(cameraAimArmedAtom)).toBe(false)
+
+		fireEvent.click(screen.getByRole('switch', { name: /Pick a point/ }))
+		fireEvent.click(screen.getByRole('button', { name: 'Back to Camera' }))
+		await waitFor(() => expect(store.get(cameraAimArmedAtom)).toBe(false))
+	})
+
+	it('leaves Esc to a menu open on top while armed', async () => {
+		Element.prototype.scrollIntoView ??= () => {}
+		Element.prototype.hasPointerCapture ??= () => false
+		const store = await renderSide()
+		fireEvent.click(screen.getByRole('switch', { name: /Pick a point/ }))
+		fireEvent.keyDown(looksAt(), { key: 'Enter' })
+		const option = await screen.findByRole('option', {
+			name: 'Center of model'
+		})
+
+		fireEvent.keyDown(option, { key: 'Escape' })
+		expect(store.get(cameraAimArmedAtom)).toBe(true)
 	})
 })
 

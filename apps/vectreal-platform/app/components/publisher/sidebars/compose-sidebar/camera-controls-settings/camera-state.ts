@@ -1,6 +1,9 @@
 import { slugify } from '@shared/utils'
 import { DEFAULT_SCENE_TRANSITION } from '@vctrl/core'
-import { poseAtOrbitAnchor } from '@vctrl/core/scene-camera'
+import {
+	poseAtOrbitAnchor,
+	resolveHotspotCameraTargets
+} from '@vctrl/core/scene-camera'
 import { Vector3 } from 'three'
 
 import {
@@ -201,4 +204,36 @@ export function applyOrbitToCamera(
 				constraints: withElevationInTilt(posed.constraints, elevation)
 			}
 		: posed
+}
+
+/**
+ * The camera aimed at `target`, moved with it so its angles and distance stay
+ * as they were (`cameraOrbit`), with its lens and framing kept. The target is
+ * written, so a hotspot camera aimed elsewhere stops following its hotspot;
+ * aimed at the hotspot it follows, its stored aim is cleared instead, so it
+ * follows it again. A camera without a position or an aim of its own is
+ * returned as it is.
+ */
+export function applyAimToCamera(
+	cameraEntry: CameraEntry,
+	target: [number, number, number],
+	hotspots?: readonly HotspotDefinition[]
+): CameraEntry {
+	const orbit = cameraOrbit(cameraEntry, hotspots)
+	if (!orbit) return cameraEntry
+	const { position, rotation } = poseAtOrbitAnchor(
+		new Vector3(...target),
+		orbit.anchor
+	)
+	const { target: _target, lookAt: _lookAt, ...unaimed } = cameraEntry
+	const [following] = resolveHotspotCameraTargets([unaimed], hotspots) ?? []
+	const followsTarget =
+		following?.target?.every((axis, index) => axis === target[index]) ?? false
+	return {
+		...(followsTarget ? unaimed : { ...cameraEntry, target }),
+		position: position.toArray(),
+		...(cameraEntry.rotation !== undefined && {
+			rotation: [rotation.x, rotation.y, rotation.z]
+		})
+	}
 }

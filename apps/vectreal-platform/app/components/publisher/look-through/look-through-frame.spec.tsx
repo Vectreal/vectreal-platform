@@ -35,6 +35,11 @@ import { useLookThrough } from './use-look-through'
 
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
 
+// The Camera panel's Looks at reads the model on stage; there is none here.
+vi.mock('@vctrl/hooks/use-load-model', () => ({
+	useModelContext: () => ({ file: null })
+}))
+
 const toasts = vi.hoisted(() => ({
 	shown: [] as Array<{
 		message: string

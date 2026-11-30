@@ -18,6 +18,8 @@ import {
 	isClickToPlaceActiveAtom,
 	isPreviewModeAtom,
 	localLightPlacementAtom,
+	cameraAimArmedAtom,
+	cameraAimPickAtom,
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
@@ -595,6 +597,20 @@ export const PublisherEditorScene = memo(() => {
 	const isLightPlacementArmed =
 		localLightPlacement !== null && openComposeTool === 'lighting'
 	const placeLocalLight = useLocalLightPlacement(modelRoot)
+
+	const isCameraAimArmed =
+		useAtomValue(cameraAimArmedAtom) && openComposeTool === 'camera-controls'
+	// A point on the model the selected camera is to look at; a miss leaves
+	// it armed, so the author can try again.
+	const pickCameraAim = useCallback(
+		(ray: THREE.Raycaster) => {
+			const point = resolveHotspotAnchor(ray, modelRoot)
+			if (!point) return
+			store.set(cameraAimPickAtom, point)
+			store.set(cameraAimArmedAtom, false)
+		},
+		[modelRoot, store]
+	)
 	// A light has no gizmo yet, so nothing can be grabbed.
 	const noGizmoRef = useRef(false)
 
@@ -623,6 +639,11 @@ export const PublisherEditorScene = memo(() => {
 				gizmoGrabbedRef={noGizmoRef}
 				onPick={placeLocalLight}
 			/>
+			<ClickToPlace
+				isActive={isCameraAimArmed}
+				gizmoGrabbedRef={noGizmoRef}
+				onPick={pickCameraAim}
+			/>
 
 			{/*
 			 * Withdrawn while a placement is armed. drei's GizmoViewcube guards its
@@ -633,7 +654,7 @@ export const PublisherEditorScene = memo(() => {
 			 * and disarming, so the affordance vanishes in the same moment. Taking
 			 * the cube off screen removes the overlap rather than guarding it.
 			 */}
-			{!isPlacementArmed && !isLightPlacementArmed && (
+			{!isPlacementArmed && !isLightPlacementArmed && !isCameraAimArmed && (
 				<PublisherViewCube onTurn={markViewMoved} />
 			)}
 		</>

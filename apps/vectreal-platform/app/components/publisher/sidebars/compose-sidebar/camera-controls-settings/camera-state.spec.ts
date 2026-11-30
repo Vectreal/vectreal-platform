@@ -3,10 +3,12 @@
  * normalizing has to fill exactly what each type uses: a type change keeps
  * the timing the new type can use and defaults the rest.
  */
+import { Object3D, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { cameraOrbit } from '../../../../../lib/domain/scene/camera-limits'
 import {
+	applyAimToCamera,
 	applyOrbitToCamera,
 	applySnapshotToCamera,
 	normalizeTransition
@@ -161,5 +163,70 @@ describe('applyOrbitToCamera', () => {
 		expect(
 			applyOrbitToCamera(poseless, { distance: 2, azimuth: 0, elevation: 0 })
 		).toBe(poseless)
+	})
+})
+
+describe('applyAimToCamera', () => {
+	const camera = {
+		cameraId: 'a',
+		name: 'A',
+		position: [0, 0, 4] as [number, number, number],
+		target: [0, 0, 0] as [number, number, number],
+		fov: 35
+	}
+
+	it('aims at the point and moves with it, keeping its angles and distance', () => {
+		const aimed = applyAimToCamera(camera, [1, 2, 0])
+		expect(aimed.target).toEqual([1, 2, 0])
+		const [x, y, z] = aimed.position as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[1, 2, 4].map((axis) => axis.toFixed(6))
+		)
+		expect(aimed.fov).toBe(35)
+		expect(aimed.rotation).toBeUndefined()
+	})
+
+	it('turns a stored rotation to look at the new point', () => {
+		// Stored looking somewhere else, so only a rewrite looks at the point.
+		const aimed = applyAimToCamera(
+			{ ...camera, rotation: [0, 1, 0] },
+			[1, 0, 0]
+		)
+		const viewer = new Object3D()
+		viewer.position.fromArray(aimed.position as number[])
+		viewer.rotation.fromArray(aimed.rotation as [number, number, number])
+		const forward = new Vector3(0, 0, -1).applyQuaternion(viewer.quaternion)
+		const toTarget = new Vector3(1, 0, 0).sub(viewer.position).normalize()
+		expect(forward.dot(toTarget)).toBeCloseTo(1)
+	})
+
+	it('lets a hotspot camera aimed back at its hotspot follow it again', () => {
+		const hotspots = [
+			{ id: 'h', linkedCameraId: 'cam', worldPosition: [0, 0, 1] } as never
+		]
+		const hotspotCamera = {
+			cameraId: 'cam',
+			name: 'Cam',
+			kind: 'hotspot' as const,
+			position: [0, 0, 3] as [number, number, number]
+		}
+		const elsewhere = applyAimToCamera(hotspotCamera, [1, 0, 1], hotspots)
+		expect(elsewhere.target).toEqual([1, 0, 1])
+
+		const back = applyAimToCamera(elsewhere, [0, 0, 1], hotspots)
+		expect(back.target).toBeUndefined()
+		const [x, y, z] = back.position as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[0, 0, 3].map((axis) => axis.toFixed(6))
+		)
+	})
+
+	it('leaves a camera without an aim of its own as it is', () => {
+		const unaimed = {
+			cameraId: 'b',
+			name: 'B',
+			position: [0, 0, 2] as [number, number, number]
+		}
+		expect(applyAimToCamera(unaimed, [1, 1, 1])).toBe(unaimed)
 	})
 })
