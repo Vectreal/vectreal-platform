@@ -47,7 +47,10 @@ export interface PublishSceneController {
 	publish: () => Promise<ScenePublishStateResponse | void>
 	/** Whether a publish is running, wherever it was started. */
 	isPublishing: boolean
-	/** Why the last publish did not ship, until the next one starts. */
+	/**
+	 * Why the last publish of the open scene did not ship, until the next one
+	 * starts. Another scene opened since has none of its own.
+	 */
 	error: string | null
 }
 
@@ -72,7 +75,15 @@ export function usePublishScene({
 	sceneId?: string
 	saveSceneSettings: SaveSceneFn
 }): PublishSceneController {
-	const [error, setError] = useState<string | null>(null)
+	const [failure, setFailure] = useState<{
+		sceneId?: string
+		message: string
+	} | null>(null)
+	const setError = useCallback(
+		(message: string | null) =>
+			setFailure(message === null ? null : { sceneId, message }),
+		[sceneId]
+	)
 	const dispatchProgress = useSetAtom(dispatchSaveProgressAtom)
 	const { optimizer, file } = useModelContext(true)
 	const navigate = useNavigate()
@@ -327,8 +338,10 @@ export function usePublishScene({
 		showPublishedFinish,
 		isOptimizing,
 		passRevision,
-		dispatchProgress
+		dispatchProgress,
+		setError
 	])
 
+	const error = failure && failure.sceneId === sceneId ? failure.message : null
 	return { publish, isPublishing, error }
 }

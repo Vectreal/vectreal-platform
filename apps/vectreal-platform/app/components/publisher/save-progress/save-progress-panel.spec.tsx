@@ -38,13 +38,16 @@ const uploading: SavePanelState = {
 const renderPanel = (
 	state: SavePanelState | null,
 	onRetry = vi.fn(),
-	onRetryPublish = vi.fn()
+	onRetryPublish: (() => void) | null = vi.fn()
 ) => {
 	const store = createStore()
 	store.set(savePanelAtom, state)
 	const view = render(
 		<Provider store={store}>
-			<SaveProgressPanel onRetry={onRetry} onRetryPublish={onRetryPublish} />
+			<SaveProgressPanel
+				onRetry={onRetry}
+				onRetryPublish={onRetryPublish ?? undefined}
+			/>
 		</Provider>
 	)
 	return { store, onRetry, onRetryPublish, view }
@@ -305,6 +308,16 @@ describe('SaveProgressPanel', () => {
 			expect(
 				screen.getByRole('button', { name: 'Show save details' })
 			).toBeTruthy()
+		})
+
+		it('offers no retry for a publish of another scene', () => {
+			renderPanel(
+				{ ...uploadingGlb, status: 'failed', message: 'Network' },
+				vi.fn(),
+				null
+			)
+
+			expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
 		})
 
 		it('retries a failed publish as a publish, not a save', () => {

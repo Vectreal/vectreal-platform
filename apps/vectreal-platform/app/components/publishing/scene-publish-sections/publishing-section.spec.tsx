@@ -132,14 +132,9 @@ describe('the Publisher action', () => {
 		expect(onPublish).toHaveBeenCalledTimes(1)
 	})
 
-	it('turns off Publish and Revoke while a publish runs, and says why', () => {
-		renderSection(
-			PUBLISHED,
-			publish(vi.fn(), {
-				isPending: true,
-				disabledReason: 'Publishing. Publish again once it finishes.'
-			})
-		)
+	// The host's reason is a separate prop; running alone turns both off.
+	it('turns off Publish and Revoke while a publish runs', () => {
+		renderSection(PUBLISHED, publish(vi.fn(), { isPending: true }))
 
 		expect(
 			screen.getByRole('button', { name: 'Republish' }).hasAttribute('disabled')
@@ -149,9 +144,6 @@ describe('the Publisher action', () => {
 				.getByRole('button', { name: 'More publishing actions' })
 				.hasAttribute('disabled')
 		).toBe(true)
-		expect(
-			screen.getByText('Publishing. Publish again once it finishes.')
-		).not.toBeNull()
 	})
 
 	it('shows nothing a publish returns once another scene is shown', async () => {

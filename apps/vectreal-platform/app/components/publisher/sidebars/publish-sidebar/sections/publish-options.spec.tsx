@@ -159,11 +159,17 @@ const PUBLISHED = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0])
 const saveSceneSettings = vi.fn()
 
 /** The action with the run the publisher shell owns, as the sidebar gets it. */
-function PublishActionWithRun({ status }: { status: 'draft' | 'published' }) {
-	const publish = usePublishScene({ sceneId: 'scene-1', saveSceneSettings })
+function PublishActionWithRun({
+	status,
+	sceneId = 'scene-1'
+}: {
+	status: 'draft' | 'published'
+	sceneId?: string
+}) {
+	const publish = usePublishScene({ sceneId, saveSceneSettings })
 	return (
 		<PublishAction
-			publishState={{ sceneId: 'scene-1', status } as never}
+			publishState={{ sceneId, status } as never}
 			publish={publish}
 		/>
 	)
@@ -639,20 +645,23 @@ describe('the publish panel', () => {
 		saveSceneSettings.mockImplementation(async () => {
 			order.push('save')
 		})
+		// A scene that bakes, so the export runs twice: the bake, then the encode.
 		mocks.runPublishExportInWorker.mockImplementation(async () => {
-			order.push('encode')
+			order.push('export')
 			return {
 				buffer: PUBLISHED.slice().buffer,
-				geometryCodec: 'none'
+				geometryCodec: 'none',
+				occlusion: { baked: ['body'], skipped: [] }
 			}
 		})
-		renderPanel(balancedPreset, (store) =>
+		renderPanel(balancedPreset, (store) => {
+			store.set(lightingAtom, { occlusion: { mode: 'baked' } })
 			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
-		)
+		})
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
 
 		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
-		expect(order).toEqual(['save', 'encode'])
+		expect(order).toEqual(['save', 'export', 'export'])
 	})
 
 	it('is off while it runs, and says why', async () => {
@@ -760,6 +769,25 @@ describe('the publish panel', () => {
 
 		await screen.findByText('network down')
 		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
+	})
+
+	it('keeps a failure with its scene, not the one opened after', async () => {
+		mocks.publishSceneFromGlb.mockRejectedValue(new Error('network down'))
+		const store = createStore()
+		const { rerender } = render(
+			<Provider store={store}>
+				<PublishActionWithRun status="draft" />
+			</Provider>
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+		await screen.findByText('network down')
+
+		rerender(
+			<Provider store={store}>
+				<PublishActionWithRun status="draft" sceneId="scene-2" />
+			</Provider>
+		)
+		expect(screen.queryByText('network down')).toBeNull()
 	})
 
 	it('says nothing under the button with nothing unsaved', () => {

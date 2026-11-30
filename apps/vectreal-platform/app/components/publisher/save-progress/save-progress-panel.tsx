@@ -351,8 +351,11 @@ const headline = (
 interface SaveProgressPanelProps {
 	/** Runs the same save again. Files already stored come back as saved. */
 	onRetry: () => void
-	/** Publishes again, with the scene and options as they are now. */
-	onRetryPublish: () => void
+	/**
+	 * Publishes the open scene again, with its options as they are now. Left
+	 * out while the failed publish was another scene's, which has no Retry.
+	 */
+	onRetryPublish?: () => void
 }
 
 /**
@@ -439,7 +442,7 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
 	// toggle first.
 	const retry = () => {
 		if (hasFocus) toggleRef.current?.focus()
-		if (state?.publish) onRetryPublish()
+		if (state?.publish) onRetryPublish?.()
 		else onRetry()
 	}
 
@@ -612,7 +615,12 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
 						</Reveal>
 
 						{/* A publish is the one place a publish shows, so it retries here too. */}
-						<Reveal show={status === 'failed'}>
+						<Reveal
+							show={
+								status === 'failed' &&
+								(!state.publish || onRetryPublish !== undefined)
+							}
+						>
 							<Button
 								type="button"
 								size="sm"

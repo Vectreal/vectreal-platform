@@ -438,7 +438,10 @@ const OverlayControls = ({
 						>
 							<SaveProgressPanel
 								onRetry={() => void handleSaveScene()}
-								onRetryPublish={() => void publish.publish()}
+								// Only the open scene's own failure: retrying publishes what is open.
+								onRetryPublish={
+									publish.error ? () => void publish.publish() : undefined
+								}
 							/>
 							<PublishCard
 								sceneBytes={sceneDownloadBytes(
