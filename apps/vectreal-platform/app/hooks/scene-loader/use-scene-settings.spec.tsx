@@ -15,7 +15,10 @@ import { createStore, Provider } from 'jotai'
 import { describe, expect, it } from 'vitest'
 
 import { newSceneCameraOptions } from '../../constants/viewer-defaults'
-import { lastSavedSettingsAtom } from '../../lib/stores/publisher-config-store'
+import {
+	cameraToolPathAtom,
+	lastSavedSettingsAtom
+} from '../../lib/stores/publisher-config-store'
 import { sceneHistoryAtom } from '../../lib/stores/scene-history-store'
 import {
 	animationAtom,
@@ -187,5 +190,24 @@ describe('a new scene', () => {
 		result.current()
 
 		expect(store.get(cameraAtom)).toBe(newSceneCameraOptions)
+	})
+})
+
+describe('the Camera tool’s open view', () => {
+	it('belongs to the scene it was opened in', () => {
+		const opened = arrange()
+		opened.store.set(cameraToolPathAtom, ['camera'])
+		opened.apply(settings, { isSavedBaseline: true, history: 'start' })
+		expect(opened.store.get(cameraToolPathAtom)).toEqual([])
+
+		const store = createStore()
+		store.set(cameraToolPathAtom, ['camera', 'limits'])
+		const { result } = renderHook(() => useResetSceneState(), {
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
+		})
+		result.current()
+		expect(store.get(cameraToolPathAtom)).toEqual([])
 	})
 })

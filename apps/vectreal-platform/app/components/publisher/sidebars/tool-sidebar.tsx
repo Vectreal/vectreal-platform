@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect } from 'react'
 import {
 	arePublisherActionsDisabledAtom,
 	cameraToolOpenRequestAtom,
+	cameraToolPathAtom,
 	openComposeToolAtom,
 	processAtom,
 	toolSidebarStateAtom
@@ -43,11 +44,13 @@ export const ToolSidebar = memo(({ isMobile = false }: ToolSidebarProps) => {
 	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 
 	// A request to open the Camera tool on one camera belongs to the opening
-	// that made it, and so does looking through a hotspot's camera there. Both
-	// end once the Camera tool is not the open tool, so a switch away before
+	// that made it, and so do looking through a hotspot's camera there and the
+	// view the tool has open (it opens on the list each time). All end once
+	// the Camera tool is not the open tool, so a switch away before
 	// its panel mounts cannot leave them for later: a hotspot camera left
 	// active would move the view with every marker placed in the Hotspot tool.
 	const setCameraToolOpenRequest = useSetAtom(cameraToolOpenRequestAtom)
+	const setCameraToolPath = useSetAtom(cameraToolPathAtom)
 	const exitHotspotCamera = useSetAtom(exitHotspotCameraAtom)
 	const leaveHotspotCameraView = useSetAtom(leaveHotspotCameraViewAtom)
 	const isCameraToolOpen =
@@ -55,13 +58,15 @@ export const ToolSidebar = memo(({ isMobile = false }: ToolSidebarProps) => {
 	useEffect(() => {
 		if (isCameraToolOpen) return
 		setCameraToolOpenRequest(null)
+		setCameraToolPath([])
 		exitHotspotCamera()
 		leaveHotspotCameraView()
 	}, [
 		exitHotspotCamera,
 		isCameraToolOpen,
 		leaveHotspotCameraView,
-		setCameraToolOpenRequest
+		setCameraToolOpenRequest,
+		setCameraToolPath
 	])
 
 	const handleOpenChange = useCallback(

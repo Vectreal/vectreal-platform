@@ -160,3 +160,31 @@ describe('ToolSidebar while looking through a camera', () => {
 		expect(await screen.findByRole('heading', { name: 'Front' })).toBeTruthy()
 	})
 })
+
+describe('ToolSidebar and the Camera tool’s open view', () => {
+	it('clears it once the Camera tool is not open, however it was left', () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [{ cameraId: 'front', name: 'Front', initial: true }]
+		})
+		store.set(openCameraInCameraToolAtom, 'front')
+		render(
+			<Provider store={store}>
+				<PublisherViewerCaptureProvider>
+					<ToolSidebar />
+				</PublisherViewerCaptureProvider>
+			</Provider>
+		)
+		act(() => store.set(cameraToolPathAtom, ['camera']))
+
+		// Another tool, as a hotspot marker clicked mid Look through opens.
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'hotspots'
+			}))
+		)
+
+		expect(store.get(cameraToolPathAtom)).toEqual([])
+	})
+})

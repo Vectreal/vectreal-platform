@@ -1,14 +1,11 @@
-import { useAtom, useSetAtom, useStore } from 'jotai/react'
+import { useAtom, useSetAtom } from 'jotai/react'
 import { memo, useCallback, useEffect } from 'react'
 
 import {
 	cameraToolOpenRequestAtom,
 	cameraToolPathAtom
 } from '../../../../../lib/stores/publisher-config-store'
-import {
-	exitHotspotCameraAtom,
-	lookThroughAtom
-} from '../../../../../lib/stores/scene-settings-store'
+import { exitHotspotCameraAtom } from '../../../../../lib/stores/scene-settings-store'
 import {
 	DrillDown,
 	DrillDownView,
@@ -43,10 +40,10 @@ function OpenRequestedCamera() {
 
 /**
  * The open view, in the store (`cameraToolPathAtom`) because the editor draws
- * the selected camera only while its view is open. The tool opens on the
- * list each time, so it is cleared as the panel unmounts, except while
- * looking through a camera: the panel steps aside for it (`ToolSidebar`) and
- * comes back on the camera's view.
+ * the selected camera only while its view is open. It outlives the panel,
+ * which steps aside while looking through a camera and comes back on the
+ * camera's view; `ToolSidebar` clears it once the Camera tool is not open,
+ * so the tool opens on the list each time.
  *
  * Stepping back out of a hotspot camera's view puts back the camera the
  * author had before. Closing the tool does too, and `ToolSidebar` owns that,
@@ -55,13 +52,6 @@ function OpenRequestedCamera() {
 function useCameraToolPath() {
 	const [path, setPath] = useAtom(cameraToolPathAtom)
 	const exitHotspotCamera = useSetAtom(exitHotspotCameraAtom)
-	const store = useStore()
-	useEffect(
-		() => () => {
-			if (!store.get(lookThroughAtom)) setPath([])
-		},
-		[setPath, store]
-	)
 
 	const onPathChange = useCallback(
 		(next: string[]) => {
