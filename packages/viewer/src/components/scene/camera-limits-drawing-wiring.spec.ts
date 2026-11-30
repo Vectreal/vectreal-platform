@@ -173,44 +173,28 @@ describe('the shown camera’s handles', () => {
 describe('the shown camera’s orbit', () => {
 	const handles = read('shown-camera-handles.tsx')
 
-	it('reveals its sphere on hover over the knob, circle or arc, and at rest on touch', () => {
+	// What the knob does is the shared `OrbitKnobHandles`'s, guarded in
+	// `orbit-knob-handles-wiring.spec.ts`; here, how the camera mounts it.
+	it('orbits the point the camera looks at, named after the camera', () => {
 		expect(handles).toMatch(
-			/const shown: OrbitSphereShown = dragging\s*\?\s*'dragging'\s*:\s*hovered \|\| coarse\s*\?\s*'revealed'\s*:\s*'off'/
+			/<OrbitKnobHandles\s+center=\{target\}\s+position=\{position\}\s+label=\{name\}/
 		)
-		expect(handles).toMatch(
-			/<OrbitSphereGuide\s+center=\{target\}\s+radius=\{anchor\.distance\}\s+shown=\{shown\}/
-		)
-		for (const part of ['circle', 'arc', 'knob']) {
-			expect(handles).toContain(`onHoverChange={hoverOf('${part}')}`)
-		}
+		expect(drawing).toMatch(/name=\{shown\.name\}/)
 	})
 
-	it('leaves a ghost and trail from where a drag started', () => {
-		expect(handles).toMatch(/setDragStart\(position\.clone\(\)\)/)
-		// Mounted throughout, so it can fade once the drag lets go.
-		expect(handles).toMatch(
-			/\*\/\}\s*<OrbitDragGhost center=\{target\} from=\{dragStart\} to=\{position\} \/>/
-		)
-		expect(handles).not.toMatch(/dragging && \(\s*<OrbitDragGhost/)
+	it('grabs the knob across the camera’s whole body, on a full sphere', () => {
+		expect(handles).toMatch(/knobMinRadius=\{bodyRadius\}/)
+		expect(handles).not.toMatch(/range=/)
+		// Its own dots, Distance and Looks at, stay over the model.
+		expect(handles).not.toMatch(/hideBehindModel/)
 	})
 
-	it('moves the height only along the turn arc, catching on level', () => {
+	it('stores every drag in the camera’s own distance', () => {
 		expect(handles).toMatch(
-			/const dragArc = [\s\S]*?withDetent\(\s*orbitAtRay\(ray, target, position, \{\s*heightOnly: true,\s*snap: shiftKey\s*\}\)/
+			/onAnchor=\{\(next\) => onOrbit\(stored\(next\)\)\}/
 		)
 		expect(handles).toMatch(
-			/const dragKnob = [\s\S]*?withDetent\(\s*orbitAtRay\(ray, target, position, \{ snap: shiftKey \}\)/
-		)
-		// Shift's steps instead of the catch.
-		expect(handles).toMatch(/if \(snap\) return next/)
-	})
-
-	it('keeps the sphere a moment after the pointer leaves a part', () => {
-		expect(handles).toMatch(
-			/leaving\.current = setTimeout\(\s*\(\) => setHovered\(\(current\) => \(current === part \? null : current\)\),\s*HOVER_LINGER_MS\s*\)/
-		)
-		expect(handles).toMatch(
-			/clearTimeout\(leaving\.current\)\s*if \(isHovered\) return setHovered\(part\)/
+			/const stored = \(next: OrbitAnchor\): OrbitAnchor => \(\{\s*\.\.\.next,\s*distance: next\.distance \/ fit\s*\}\)/
 		)
 	})
 
@@ -218,24 +202,6 @@ describe('the shown camera’s orbit', () => {
 		expect(read('orbit-sphere-guide.tsx')).toMatch(
 			/useFade\(from \? 1 : 0, from \? 0 : GHOST_FADE_MS,/
 		)
-	})
-
-	it('takes no press on the turn arc while it is not shown', () => {
-		expect(handles).toMatch(
-			/\{lit && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Height: \$\{height\}`\}/
-		)
-	})
-
-	it('hides the knob behind the model, and no other dot', () => {
-		expect(handles.match(/hideBehindModel/g)).toHaveLength(1)
-		expect(handles).toMatch(
-			/shape=\{\{ kind: 'dot', minRadius: bodyRadius \}\}\s*hideBehindModel/
-		)
-	})
-
-	it('names the knob after the camera', () => {
-		expect(handles).toMatch(/label=\{`\$\{name\}: \$\{turn\}, \$\{height\}`\}/)
-		expect(drawing).toMatch(/name=\{shown\.name\}/)
 	})
 })
 
