@@ -1,0 +1,364 @@
+import { Html } from '@react-three/drei'
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState
+} from 'react'
+import {
+	Camera,
+	Mesh,
+	OrthographicCamera,
+	PerspectiveCamera,
+	Vector3,
+	type Intersection,
+	type Ray,
+	type Raycaster
+} from 'three'
+
+import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
+
+/** The brand orange, which the canvas cannot read from the page's tokens. */
+const COLOR = '#fc6c18'
+
+/** Half the target a finger gets: 44 px across. */
+export const TOUCH_TARGET_RADIUS_PX = 22
+/** Half the target a mouse or pen gets: 20 px across. */
+export const POINTER_TARGET_RADIUS_PX = 10
+/** Half the dot drawn for a handle, smaller than what it answers to. */
+const DOT_RADIUS_PX = 5
+
+/** What a handle answers a press on. */
+export type EditorHandleShape =
+	| {
+			kind: 'dot'
+			/**
+			 * At least this big in world units, for a handle on a part the
+			 * drawing already shows (a camera's body), which can be larger on
+			 * screen than the target.
+			 */
+			minRadius?: number
+	  }
+	| {
+			kind: 'path'
+			/** Points in order, pressed anywhere along the lines between them. */
+			points: readonly Vector3[]
+			/**
+			 * A dot handle on the path that wins where both answer: the path
+			 * leaves that dot's whole target free (a ring through a camera's
+			 * body, which moves it more freely).
+			 */
+			clearOf?: { position: Vector3; minRadius?: number }
+	  }
+
+export interface EditorHandleDrag {
+	/** The pointer's ray, in world space. */
+	ray: Ray
+	shiftKey: boolean
+	altKey: boolean
+}
+
+export interface EditorHandleProps {
+	/** Where the handle sits: its dot, and its label. */
+	position: Vector3
+	/** Its name and value ("Turn: 30° left"), shown on hover and while dragged. */
+	label: string
+	/** Called on every move of a drag; the caller decides where it goes. */
+	onDrag: (drag: EditorHandleDrag) => void
+	onDragStart?: () => void
+	onDragEnd?: () => void
+	/** A dot at `position` (the default) or a path, such as a ring. */
+	shape?: EditorHandleShape
+	/** Whether to draw the dot; off where the drawing already shows the part. */
+	showDot?: boolean
+}
+
+/** World units per CSS pixel at `point`, as `camera` sees it. */
+export function worldPerPixel(
+	camera: Camera,
+	point: Vector3,
+	viewportHeight: number
+): number {
+	if (viewportHeight <= 0) return 0
+	if (camera instanceof OrthographicCamera) {
+		return (camera.top - camera.bottom) / camera.zoom / viewportHeight
+	}
+	const fov = camera instanceof PerspectiveCamera ? camera.fov : 50
+	const distance = camera.getWorldPosition(new Vector3()).distanceTo(point)
+	return (2 * distance * Math.tan((fov * Math.PI) / 360)) / viewportHeight
+}
+
+/** Whether the primary pointer is a finger. */
+const isCoarsePointer = () =>
+	typeof window !== 'undefined' &&
+	typeof window.matchMedia === 'function' &&
+	window.matchMedia('(pointer: coarse)').matches
+
+const ringClosest = new Vector3()
+const rayClosest = new Vector3()
+
+/**
+ * Where `ray` passes `shape` within `radiusPx` on screen, or null: the hit a
+ * press on the handle needs, measured in pixels so the target keeps its size
+ * at any zoom.
+ */
+export function hitHandle(
+	ray: Ray,
+	camera: Camera,
+	viewportHeight: number,
+	position: Vector3,
+	shape: EditorHandleShape,
+	radiusPx: number
+): Vector3 | null {
+	if (shape.kind === 'dot') {
+		const radius = Math.max(
+			radiusPx * worldPerPixel(camera, position, viewportHeight),
+			shape.minRadius ?? 0
+		)
+		return ray.distanceSqToPoint(position) <= radius * radius
+			? ray.closestPointToPoint(position, new Vector3())
+			: null
+	}
+	const { points, clearOf } = shape
+	const clearRadius = clearOf
+		? Math.max(
+				radiusPx * worldPerPixel(camera, clearOf.position, viewportHeight),
+				clearOf.minRadius ?? 0
+			)
+		: 0
+	let best: Vector3 | null = null
+	let bestDistance = Infinity
+	for (let index = 0; index + 1 < points.length; index++) {
+		const start = points[index]
+		const end = points[index + 1]
+		const distanceSq = ray.distanceSqToSegment(
+			start,
+			end,
+			rayClosest,
+			ringClosest
+		)
+		const radius = radiusPx * worldPerPixel(camera, ringClosest, viewportHeight)
+		if (distanceSq > radius * radius) continue
+		if (clearOf && ringClosest.distanceTo(clearOf.position) <= clearRadius) {
+			continue
+		}
+		const along = ray.origin.distanceTo(rayClosest)
+		if (along < bestDistance) {
+			bestDistance = along
+			best = rayClosest.clone()
+		}
+	}
+	return best
+}
+
+/**
+ * The pointer dragging a handle on each canvas: one drag at a time, so a
+ * second finger neither starts another nor ends this one.
+ */
+const draggingPointer = new WeakMap<HTMLCanvasElement, number>()
+
+/** How many handles each raycaster is reaching the editor layer for. */
+const raycasterUsers = new WeakMap<Raycaster, number>()
+
+/**
+ * A handle on an editor drawing: something a host drags in the scene, such
+ * as a camera's body or a light's bulb. Shared by every in-scene editing aid,
+ * so they all answer the same way:
+ *
+ * - A press on it drags it and wins over orbiting your view: the controls
+ *   pause until it lets go (or the press is cancelled), and the pointer stays
+ *   captured, so the drag goes on past the handle's edge. A press anywhere
+ *   else orbits as before, and a double-click on it focuses nothing.
+ * - It answers within 22 px of a finger and 10 px of a mouse or pen, and is
+ *   drawn smaller, at a size that does not change with zoom.
+ * - Hover and a drag show its `label` beside it.
+ *
+ * It does not move itself. Each drag move hands the caller the pointer's ray,
+ * and the caller decides where that puts what it moves, which then comes
+ * back as `position`. On the editor layer, so captures leave it out.
+ */
+export function EditorHandle({
+	position,
+	label,
+	onDrag,
+	onDragStart,
+	onDragEnd,
+	shape = { kind: 'dot' },
+	showDot = true
+}: EditorHandleProps) {
+	const camera = useThree((state) => state.camera)
+	const raycaster = useThree((state) => state.raycaster)
+	const gl = useThree((state) => state.gl)
+	const controls = useThree(
+		(state) => state.controls as { enabled?: boolean } | null
+	)
+	const height = useThree((state) => state.size.height)
+	const [hovered, setHovered] = useState(false)
+	const [dragging, setDragging] = useState(false)
+	const dot = useRef<Mesh>(null)
+	const hitMesh = useRef<Mesh>(null)
+	const isDragging = useRef(false)
+	const radiusPx = useMemo(
+		() =>
+			isCoarsePointer() ? TOUCH_TARGET_RADIUS_PX : POINTER_TARGET_RADIUS_PX,
+		[]
+	)
+
+	// Events reach the handle on the editor layer, which the raycaster leaves
+	// out by default. Counted, since several handles share the raycaster.
+	useLayoutEffect(() => {
+		raycasterUsers.set(raycaster, (raycasterUsers.get(raycaster) ?? 0) + 1)
+		raycaster.layers.enable(CAMERA_LIMITS_LAYER)
+		return () => {
+			const users = (raycasterUsers.get(raycaster) ?? 1) - 1
+			raycasterUsers.set(raycaster, users)
+			if (users === 0) raycaster.layers.disable(CAMERA_LIMITS_LAYER)
+		}
+	}, [raycaster])
+
+	// Read by the raycast through a ref, so it answers what is on screen now.
+	const live = useRef({ position, shape, height, radiusPx })
+	live.current = { position, shape, height, radiusPx }
+	const raycast = useCallback(
+		(caster: Raycaster, intersects: Intersection[]) => {
+			const { position, shape, height, radiusPx } = live.current
+			const point = hitHandle(
+				caster.ray,
+				caster.camera ?? camera,
+				height,
+				position,
+				shape,
+				radiusPx
+			)
+			if (!point || !hitMesh.current) return
+			intersects.push({
+				distance: caster.ray.origin.distanceTo(point),
+				point,
+				object: hitMesh.current
+			})
+		},
+		[camera]
+	)
+
+	// Whether the controls were on before the press: given back as they were,
+	// so a handle never turns on controls something else had off.
+	const controlsWereEnabled = useRef<boolean | undefined>(undefined)
+	const stopListening = useRef<(() => void) | null>(null)
+	const pointerId = useRef<number | null>(null)
+	const end = useCallback(() => {
+		if (!isDragging.current) return
+		stopListening.current?.()
+		stopListening.current = null
+		if (draggingPointer.get(gl.domElement) === pointerId.current) {
+			draggingPointer.delete(gl.domElement)
+		}
+		pointerId.current = null
+		isDragging.current = false
+		setDragging(false)
+		if (controls && controlsWereEnabled.current !== undefined) {
+			controls.enabled = controlsWereEnabled.current
+		}
+		onDragEnd?.()
+	}, [controls, gl, onDragEnd])
+	// The latest `end`, for the page's listeners and for a drag the
+	// drawing's removal cuts short, which still ends and gives the controls
+	// back.
+	const endOnUnmount = useRef(end)
+	endOnUnmount.current = end
+	useEffect(() => () => endOnUnmount.current(), [])
+
+	const handlePointerDown = (event: ThreeEvent<PointerEvent>) => {
+		if (event.button !== 0) return
+		// One drag at a time on the canvas, whichever handle has it.
+		if (draggingPointer.has(gl.domElement)) return
+		event.stopPropagation()
+		;(event.target as unknown as Element).setPointerCapture(event.pointerId)
+		isDragging.current = true
+		pointerId.current = event.pointerId
+		draggingPointer.set(gl.domElement, event.pointerId)
+		setDragging(true)
+		// Ended by the page's own pointerup or pointercancel, listened for from
+		// the press itself: R3F hands no object a lost capture.
+		const finish = (up: PointerEvent) => {
+			if (up.pointerId === pointerId.current) endOnUnmount.current()
+		}
+		window.addEventListener('pointerup', finish)
+		window.addEventListener('pointercancel', finish)
+		stopListening.current = () => {
+			window.removeEventListener('pointerup', finish)
+			window.removeEventListener('pointercancel', finish)
+		}
+		controlsWereEnabled.current = controls?.enabled
+		if (controls) controls.enabled = false
+		onDragStart?.()
+	}
+	const handlePointerMove = (event: ThreeEvent<PointerEvent>) => {
+		if (!isDragging.current || event.pointerId !== pointerId.current) return
+		event.stopPropagation()
+		onDrag({ ray: event.ray, shiftKey: event.shiftKey, altKey: event.altKey })
+	}
+
+	const active = hovered || dragging
+	useEffect(() => {
+		if (!active) return
+		const canvas = gl.domElement
+		canvas.style.cursor = dragging ? 'grabbing' : 'grab'
+		return () => {
+			canvas.style.cursor = ''
+		}
+	}, [active, dragging, gl])
+
+	// A double-click on a handle is two presses on it, not a request to focus
+	// the view on what lies behind it.
+	useEffect(() => {
+		if (!active) return
+		const canvas = gl.domElement
+		const keep = (event: MouseEvent) => event.stopImmediatePropagation()
+		canvas.addEventListener('dblclick', keep, { capture: true })
+		return () => canvas.removeEventListener('dblclick', keep, { capture: true })
+	}, [active, gl])
+
+	// The dot keeps its size on screen.
+	useFrame((state) => {
+		const scale = DOT_RADIUS_PX * worldPerPixel(state.camera, position, height)
+		dot.current?.scale.setScalar(scale * (active ? 1.4 : 1))
+	})
+
+	return (
+		<group>
+			<mesh
+				ref={hitMesh}
+				raycast={raycast}
+				onPointerDown={handlePointerDown}
+				onPointerMove={handlePointerMove}
+				onPointerOver={(event) => {
+					event.stopPropagation()
+					setHovered(true)
+				}}
+				onPointerOut={() => setHovered(false)}
+			/>
+			{showDot && (
+				<mesh ref={dot} position={position} renderOrder={1}>
+					<sphereGeometry args={[1, 16, 12]} />
+					<meshBasicMaterial
+						color={COLOR}
+						depthTest={false}
+						depthWrite={false}
+						toneMapped={false}
+						transparent
+					/>
+				</mesh>
+			)}
+			{active && (
+				<Html position={position} style={{ pointerEvents: 'none' }}>
+					<div className="vv:bg-shell-surface vv:text-foreground vv:ml-3 vv:-translate-y-1/2 vv:rounded-full vv:px-2 vv:py-0.5 vv:text-xs vv:whitespace-nowrap vv:tabular-nums">
+						{label}
+					</div>
+				</Html>
+			)}
+		</group>
+	)
+}

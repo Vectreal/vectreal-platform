@@ -5,6 +5,7 @@ import {
 	resolveCameraPose,
 	type LegacyCameraControls,
 	type OpeningPose,
+	type OrbitAnchor,
 	type ResolvedCameraConstraints
 } from '@vctrl/core/scene-camera'
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
@@ -18,6 +19,7 @@ import {
 } from 'three'
 
 import { isInsideGuard } from './camera-guard'
+import { orbitRingPoints } from './camera-handles-geometry'
 import {
 	cameraDrawing,
 	cameraLimitsDrawing,
@@ -31,6 +33,7 @@ import {
 	useClipExtents
 } from './clip-extents'
 import { worldBounds } from './model-measurement'
+import { ShownCameraHandles } from './shown-camera-handles'
 import { viewportAspectOf } from './viewport-aspect'
 
 import type { CameraProps } from '@vctrl/core'
@@ -256,20 +259,31 @@ export function CameraLimitsDrawing({
 interface ShownCameraDrawingProps {
 	cameraId: string
 	cameras: CameraProps['cameras']
+	model: Object3D | null | undefined
 	openingPose: RefObject<OpeningPose | null>
 	clipExtents: ClipExtentRegistry
+	/**
+	 * Where a drag of the camera's handles puts it, in the distance it is
+	 * stored at (before this viewport's fit). Without it, no handles.
+	 */
+	onOrbit?: (anchor: OrbitAnchor) => void
 }
 
 /**
  * Draws a camera a host shows in the scene (`cameraDrawing`): its body where
  * it stands, its view cone, and the point it looks at, as the viewer would
  * pose it on this viewport. An editing aid, on the limits drawing's layer.
+ *
+ * With `onOrbit`, a camera with an aim of its own also gets handles
+ * (`ShownCameraHandles`).
  */
 export function ShownCameraDrawing({
 	cameraId,
 	cameras,
+	model,
 	openingPose,
-	clipExtents
+	clipExtents,
+	onOrbit
 }: ShownCameraDrawingProps) {
 	const camera = useThree((state) => state.camera) as PerspectiveCamera
 	const controls = useThree(
@@ -279,8 +293,9 @@ export function ShownCameraDrawing({
 	const size = useThree((state) => state.size)
 	const group = useRef<Group>(null)
 
-	const drawing = useMemo(() => {
-		if (!cameras?.some((entry) => entry.cameraId === cameraId)) return null
+	const shown = useMemo(() => {
+		const entry = cameras?.find((item) => item.cameraId === cameraId)
+		if (!entry) return null
 		const aspect = viewportAspectOf(camera) ?? camera.aspect
 		const pose = resolveCameraPose(
 			cameras,
@@ -295,23 +310,50 @@ export function ShownCameraDrawing({
 		)
 		// Without a pose of its own it would stand at your eye.
 		if (!pose.framing) return null
-		return cameraDrawing({
-			position: pose.position,
-			target: pose.target,
-			up: camera.up,
-			fov: pose.fov,
-			aspect
-		})
+		return {
+			drawing: cameraDrawing({
+				position: pose.position,
+				target: pose.target,
+				up: camera.up,
+				fov: pose.fov,
+				aspect
+			}),
+			pose: {
+				position: pose.position,
+				target: pose.target,
+				scale: pose.framing.scale
+			},
+			// A target of its own, or its hotspot's: a camera aimed only by a
+			// rotation has no fixed point to move around.
+			hasAim:
+				(entry.target ?? (entry as { lookAt?: unknown }).lookAt) !== undefined,
+			storedPosition: entry.position
+		}
 		// `size` changes with the camera's aspect, which is read in place.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [camera, cameraId, cameras, controls, openingPose, size])
+	const drawing = shown?.drawing ?? null
+
+	const handles = useMemo(() => {
+		if (!onOrbit || !shown?.hasAim || !model) return null
+		const bounds = worldBounds(model)
+		return {
+			bounds,
+			// The guard stays off for a camera saved inside the model.
+			guard: !isStoredInside(shown.storedPosition, bounds),
+			ring: orbitRingPoints(shown.pose.target, shown.pose.position)
+		}
+	}, [model, onOrbit, shown])
 
 	const points = useMemo(
 		() =>
 			drawing
-				? [...drawing.body, ...drawing.cone, ...drawing.lookAt].flat()
+				? [
+						...[...drawing.body, ...drawing.cone, ...drawing.lookAt].flat(),
+						...(handles?.ring ?? [])
+					]
 				: [],
-		[drawing]
+		[drawing, handles]
 	)
 	useEditorOverlay(group, camera, points, clipExtents)
 
@@ -338,6 +380,9 @@ export function ShownCameraDrawing({
 					{...OVERLAY}
 				/>
 			))}
+			{shown && handles && onOrbit && (
+				<ShownCameraHandles {...shown.pose} {...handles} onOrbit={onOrbit} />
+			)}
 		</group>
 	)
 }

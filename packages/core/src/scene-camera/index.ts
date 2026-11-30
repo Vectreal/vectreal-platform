@@ -36,6 +36,7 @@ export {
 	type CameraFlightPose
 } from './camera-flight'
 export { clampToOrbitLimits, type OrbitLimits } from './orbit-limits'
+export { formatDistance, formatHeight, formatTurn } from './orbit-format'
 export {
 	DEFAULT_HIGHEST_TILT,
 	DEFAULT_ZOOM_FACTOR,

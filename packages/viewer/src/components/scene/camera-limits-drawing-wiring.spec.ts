@@ -93,6 +93,45 @@ describe('a camera a host shows', () => {
 	})
 })
 
+describe('the shown camera’s handles', () => {
+	const shown = drawing.slice(
+		drawing.indexOf('export function ShownCameraDrawing')
+	)
+
+	it('report a drag for the camera the host names', () => {
+		expect(viewer).toMatch(
+			/shownCameraId && onShownCameraOrbit\s*\?\s*\(anchor: OrbitAnchor\) => onShownCameraOrbit\(shownCameraId, anchor\)/
+		)
+		expect(viewer).toMatch(
+			/<ShownCameraDrawing[\s\S]*?model=\{model\}[\s\S]*?onOrbit=\{orbitShownCamera\}/
+		)
+	})
+
+	it('are given only with a host to report to, to a camera with an aim of its own', () => {
+		expect(shown).toMatch(
+			/if \(!onOrbit \|\| !shown\?\.hasAim \|\| !model\) return null/
+		)
+		expect(shown).toMatch(
+			/hasAim:\s*\(entry\.target \?\? \(entry as \{ lookAt\?: unknown \}\)\.lookAt\) !==\s*undefined/
+		)
+		expect(shown).toMatch(/<ShownCameraHandles/)
+	})
+
+	it('keep the guard off for a camera saved inside the model', () => {
+		expect(shown).toMatch(
+			/guard: !isStoredInside\(shown\.storedPosition, bounds\)/
+		)
+	})
+
+	it('stay to drag when the view has moved off the camera it went to', () => {
+		expect(viewer).toMatch(/viewMoved=\{viewMoved\}/)
+	})
+
+	it('keep the ring inside the clip planes', () => {
+		expect(shown).toMatch(/\.\.\.\(handles\?\.ring \?\? \[\]\)/)
+	})
+})
+
 describe('a capture with no pose to resolve', () => {
 	it('renders the live camera without the drawing', () => {
 		const model = read('scene-model.tsx')

@@ -1,0 +1,164 @@
+/**
+ * What a press on an editor handle hits, measured in pixels, and how the
+ * handle takes a drag from the orbit controls. The drag itself needs a WebGL
+ * context this package's runner does not have, so it is guarded by source.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { PerspectiveCamera, Ray, Vector3 } from 'three'
+import { describe, expect, it } from 'vitest'
+
+import {
+	hitHandle,
+	POINTER_TARGET_RADIUS_PX,
+	TOUCH_TARGET_RADIUS_PX,
+	worldPerPixel
+} from './editor-handle'
+
+/** A camera 10 units from the origin, 100 px tall: 10 px is ~0.83 units. */
+const camera = new PerspectiveCamera(45, 1, 0.1, 100)
+camera.position.set(0, 0, 10)
+camera.updateMatrixWorld()
+const HEIGHT = 100
+const unitsPerPixel = worldPerPixel(camera, new Vector3(), HEIGHT)
+/** A ray from the camera, `px` pixels right of the origin. */
+const rayAt = (px: number) =>
+	new Ray(
+		camera.position.clone(),
+		new Vector3(px * unitsPerPixel, 0, 0).sub(camera.position).normalize()
+	)
+
+describe('worldPerPixel', () => {
+	it('is the view’s height at that distance over the viewport’s', () => {
+		expect(unitsPerPixel).toBeCloseTo((2 * 10 * Math.tan(Math.PI / 8)) / 100)
+	})
+})
+
+describe('hitHandle', () => {
+	const dot = { kind: 'dot' } as const
+
+	it('answers a mouse within 10 px of the dot, not past it', () => {
+		const at = (px: number) =>
+			hitHandle(rayAt(px), camera, HEIGHT, new Vector3(), dot, 10)
+		expect(at(9)).not.toBeNull()
+		expect(at(12)).toBeNull()
+	})
+
+	it('answers a finger within 22 px', () => {
+		expect(TOUCH_TARGET_RADIUS_PX * 2).toBe(44)
+		expect(POINTER_TARGET_RADIUS_PX * 2).toBe(20)
+		expect(
+			hitHandle(rayAt(20), camera, HEIGHT, new Vector3(), dot, 22)
+		).not.toBeNull()
+	})
+
+	it('answers across a part bigger on screen than its target', () => {
+		const body = { kind: 'dot', minRadius: 5 * unitsPerPixel * 4 } as const
+		expect(
+			hitHandle(rayAt(18), camera, HEIGHT, new Vector3(), body, 10)
+		).not.toBeNull()
+	})
+
+	it('leaves a dot on the path to the dot', () => {
+		const body = new Vector3(-1, 0, 0)
+		const path = {
+			kind: 'path',
+			points: [new Vector3(-1, -1, 0), new Vector3(-1, 1, 0)],
+			clearOf: { position: body }
+		} as const
+		const at = (y: number) =>
+			hitHandle(
+				new Ray(
+					camera.position.clone(),
+					new Vector3(-1, y * unitsPerPixel, 0).sub(camera.position).normalize()
+				),
+				camera,
+				HEIGHT,
+				new Vector3(),
+				path,
+				10
+			)
+		expect(at(4)).toBeNull()
+		expect(at(-4)).toBeNull()
+		expect(at(11)).not.toBeNull()
+	})
+
+	it('answers along a path, between its points', () => {
+		const path = {
+			kind: 'path',
+			points: [new Vector3(-1, -1, 0), new Vector3(-1, 1, 0)]
+		} as const
+		const near = new Ray(
+			camera.position.clone(),
+			new Vector3(-1 + 5 * unitsPerPixel, 0.3, 0)
+				.sub(camera.position)
+				.normalize()
+		)
+		expect(
+			hitHandle(near, camera, HEIGHT, new Vector3(), path, 10)
+		).not.toBeNull()
+		expect(hitHandle(rayAt(0), camera, HEIGHT, new Vector3(), path, 10)).toBe(
+			null
+		)
+	})
+})
+
+const source = readFileSync(
+	join(import.meta.dirname, 'editor-handle.tsx'),
+	'utf8'
+)
+
+describe('a drag on a handle', () => {
+	it('wins over orbiting: the press stops there and the controls pause until it lets go', () => {
+		expect(source).toMatch(
+			/handlePointerDown[\s\S]*?event\.stopPropagation\(\)[\s\S]*?setPointerCapture\(event\.pointerId\)[\s\S]*?controls\.enabled = false/
+		)
+		// Given back as they were before the press.
+		expect(source).toMatch(/controlsWereEnabled\.current = controls\?\.enabled/)
+		expect(source).toMatch(
+			/const end = [\s\S]*?controls\.enabled = controlsWereEnabled\.current/
+		)
+		// Let go or cancelled anywhere on the page, from the press on, or cut
+		// short by the drawing going away.
+		expect(source).toMatch(
+			/handlePointerDown[\s\S]*?window\.addEventListener\('pointerup', finish\)\s*window\.addEventListener\('pointercancel', finish\)/
+		)
+		expect(source).toMatch(
+			/useEffect\(\(\) => \(\) => endOnUnmount\.current\(\), \[\]\)/
+		)
+	})
+
+	it('reaches the handle on the editor layer, given back once the last handle goes', () => {
+		expect(source).toMatch(/raycaster\.layers\.enable\(CAMERA_LIMITS_LAYER\)/)
+		expect(source).toMatch(
+			/if \(users === 0\) raycaster\.layers\.disable\(CAMERA_LIMITS_LAYER\)/
+		)
+	})
+
+	it('is one drag at a time, owned by the pointer that pressed it', () => {
+		expect(source).toMatch(
+			/if \(draggingPointer\.has\(gl\.domElement\)\) return\s*event\.stopPropagation\(\)/
+		)
+		// Only that pointer's moves and its release count.
+		expect(source).toMatch(
+			/if \(up\.pointerId === pointerId\.current\) endOnUnmount\.current\(\)/
+		)
+		expect(source).toMatch(
+			/if \(!isDragging\.current \|\| event\.pointerId !== pointerId\.current\) return/
+		)
+		expect(source).toMatch(/draggingPointer\.delete\(gl\.domElement\)/)
+	})
+
+	it('keeps a double-click on it from focusing the view', () => {
+		expect(source).toMatch(
+			/const keep = \(event: MouseEvent\) => event\.stopImmediatePropagation\(\)\s*canvas\.addEventListener\('dblclick', keep, \{ capture: true \}\)/
+		)
+	})
+
+	it('hands each move’s ray to the caller', () => {
+		expect(source).toMatch(
+			/onDrag\(\{ ray: event\.ray, shiftKey: event\.shiftKey, altKey: event\.altKey \}\)/
+		)
+	})
+})

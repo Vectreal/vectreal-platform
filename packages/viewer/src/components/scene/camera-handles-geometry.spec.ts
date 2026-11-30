@@ -1,0 +1,189 @@
+import { orbitAnchor } from '@vctrl/core/scene-camera'
+import { Box3, Ray, Vector3 } from 'three'
+import { describe, expect, it } from 'vitest'
+
+import {
+	BODY_HANDLE_SHARE,
+	DISTANCE_HANDLE_SHARE,
+	distanceAlongLine,
+	distanceAtRay,
+	guardDistance,
+	orbitAtRay,
+	orbitRingPoints,
+	pointOnOrbitSphere
+} from './camera-handles-geometry'
+
+const origin = new Vector3()
+/** A ray from `from` toward `to`. */
+const rayFrom = (from: Vector3, to: Vector3) =>
+	new Ray(from.clone(), to.clone().sub(from).normalize())
+const degrees = (radians: number) => (radians * 180) / Math.PI
+
+describe('pointOnOrbitSphere', () => {
+	const ray = rayFrom(new Vector3(0, 0, 10), origin)
+
+	it('takes the crossing nearer the camera, in front of the target', () => {
+		const point = pointOnOrbitSphere(ray, origin, 2, new Vector3(0, 0, 2))
+		expect(point.z).toBeCloseTo(2)
+	})
+
+	it('keeps a camera behind the target behind it', () => {
+		const point = pointOnOrbitSphere(ray, origin, 2, new Vector3(0, 0, -2))
+		expect(point.z).toBeCloseTo(-2)
+	})
+
+	it('meets a ray past the edge at the sphere’s nearest point', () => {
+		const past = rayFrom(new Vector3(5, 0, 10), new Vector3(5, 0, 0))
+		const point = pointOnOrbitSphere(past, origin, 2, new Vector3(0, 0, 2))
+		expect(point.length()).toBeCloseTo(2)
+		expect(point.x).toBeCloseTo(2)
+	})
+})
+
+describe('orbitAtRay', () => {
+	const position = new Vector3(0, 0, 4)
+
+	it('turns and raises the camera to the pointer, keeping its distance', () => {
+		// Pointing at a spot up and to the right on the sphere.
+		const aim = new Vector3(2, 2, Math.sqrt(8))
+		const anchor = orbitAtRay(
+			rayFrom(aim.clone().multiplyScalar(3), aim),
+			origin,
+			position
+		)
+		expect(anchor.distance).toBeCloseTo(4)
+		expect(degrees(anchor.azimuth)).toBeCloseTo(
+			degrees(orbitAnchor(aim, origin).azimuth)
+		)
+		expect(anchor.elevation).toBeCloseTo(orbitAnchor(aim, origin).elevation)
+	})
+
+	it('turns only along the ring, at the height it had', () => {
+		const raised = new Vector3(0, 2, Math.sqrt(12))
+		const aim = new Vector3(2, 3, Math.sqrt(3))
+		const anchor = orbitAtRay(
+			rayFrom(aim.clone().multiplyScalar(3), aim),
+			origin,
+			raised,
+			{ turnOnly: true }
+		)
+		expect(anchor.elevation).toBeCloseTo(orbitAnchor(raised, origin).elevation)
+		expect(anchor.azimuth).toBeCloseTo(orbitAnchor(aim, origin).azimuth)
+	})
+
+	it('snaps the turn to 15° steps', () => {
+		const aim = new Vector3(Math.sin(0.4) * 4, 0, Math.cos(0.4) * 4)
+		const anchor = orbitAtRay(
+			rayFrom(aim.clone().multiplyScalar(3), aim),
+			origin,
+			position,
+			{ snap: true }
+		)
+		expect(degrees(anchor.azimuth)).toBeCloseTo(30)
+	})
+
+	it('stops short of straight up', () => {
+		const anchor = orbitAtRay(
+			rayFrom(new Vector3(0, 20, 0), origin),
+			origin,
+			position
+		)
+		expect(anchor.elevation).toBeCloseTo(89)
+	})
+})
+
+describe('distanceAlongLine', () => {
+	it('finds where the pointer passes the line', () => {
+		const ray = rayFrom(new Vector3(3, 5, 0), new Vector3(3, 0, 0))
+		expect(distanceAlongLine(ray, origin, new Vector3(1, 0, 0))).toBeCloseTo(3)
+	})
+
+	it('never goes behind the target', () => {
+		const ray = rayFrom(new Vector3(-3, 5, 0), new Vector3(-3, 0, 0))
+		expect(distanceAlongLine(ray, origin, new Vector3(1, 0, 0))).toBe(0)
+	})
+})
+
+describe('guardDistance', () => {
+	const bounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
+
+	it('is where the line from the target leaves the guard box', () => {
+		const margin = bounds.getSize(new Vector3()).length() * 0.02
+		expect(guardDistance(origin, new Vector3(0, 0, 1), bounds)).toBeCloseTo(
+			1 + margin
+		)
+	})
+
+	it('is zero for a target outside the box', () => {
+		expect(
+			guardDistance(new Vector3(0, 0, 5), new Vector3(0, 0, 1), bounds)
+		).toBe(0)
+	})
+})
+
+describe('the distance handle', () => {
+	it('sits in front of the body, clear of the body’s own target', () => {
+		const fromCamera = 1 - DISTANCE_HANDLE_SHARE
+		// The drawn body is 0.12 of the distance deep.
+		expect(fromCamera).toBeGreaterThan(0.12)
+		expect(fromCamera).toBeGreaterThan(BODY_HANDLE_SHARE * 3)
+	})
+})
+
+describe('distanceAtRay', () => {
+	const bounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
+	const position = new Vector3(0, 0, 4)
+	const pointerAt = (z: number) =>
+		rayFrom(new Vector3(0, 5, z), new Vector3(0, 0, z))
+
+	it('puts the camera where its handle is dragged', () => {
+		const distance = distanceAtRay(pointerAt(4), origin, position, {
+			bounds,
+			guard: true,
+			fit: 1
+		})
+		expect(distance).toBeCloseTo(4 / DISTANCE_HANDLE_SHARE)
+	})
+
+	it('holds it outside the model', () => {
+		const distance = distanceAtRay(pointerAt(0.1), origin, position, {
+			bounds,
+			guard: true,
+			fit: 1
+		})
+		expect(distance).toBeCloseTo(
+			guardDistance(origin, position.clone().normalize(), bounds)
+		)
+	})
+
+	it('lets a camera saved inside the model come close', () => {
+		const distance = distanceAtRay(pointerAt(0.1), origin, position, {
+			bounds,
+			guard: false,
+			fit: 1
+		})
+		expect(distance).toBeCloseTo(0.1 / DISTANCE_HANDLE_SHARE)
+	})
+
+	it('goes no farther than 50 model sizes of stored distance', () => {
+		const modelSize = bounds.getSize(new Vector3()).length()
+		const distance = distanceAtRay(pointerAt(1e6), origin, position, {
+			bounds,
+			guard: true,
+			fit: 2
+		})
+		expect(distance).toBeCloseTo(50 * modelSize * 2)
+	})
+})
+
+describe('orbitRingPoints', () => {
+	const target = new Vector3(1, 0, 0)
+	const position = new Vector3(1, 2, 3)
+
+	it('circles the target at the camera’s height and distance', () => {
+		for (const point of orbitRingPoints(target, position)) {
+			expect(point.y).toBeCloseTo(2)
+			expect(Math.hypot(point.x - 1, point.z)).toBeCloseTo(3)
+		}
+	})
+})
