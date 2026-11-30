@@ -356,9 +356,20 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	) => void
 
 	/**
-	 * A local light (`lighting.localLights`) a host shows handles for: its
-	 * bulb, the stem to the surface it stands off, a Spot's aim point, and
-	 * the ring where its light fades out. A host's editing aid, never drawn in
+	 * Shows, beside the shown camera's knob, the one-time hint "Drag the dot
+	 * to move it around the model". The host decides it is the first time
+	 * (the viewer remembers nothing) and hears `onOrbitHintDone` once it has
+	 * gone, after a drag or six seconds.
+	 */
+	showOrbitHint?: boolean
+
+	/** Told once the orbit hint has gone; see `showOrbitHint`. */
+	onOrbitHintDone?: () => void
+
+	/**
+	 * A local light (`lighting.localLights`) a host shows handles for, on
+	 * the orbit sphere around the model: its knob, a Distance dot, a Spot's
+	 * aim point, and a Reach dot on the ring where its light fades out. A host's editing aid, never drawn in
 	 * a capture; leave it unset for visitors. Needs `onShownLocalLightMove`.
 	 */
 	shownLocalLightId?: string | null
@@ -832,6 +843,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		shownCameraId = null,
 		onShownCameraOrbit,
 		onShownCameraAim,
+		showOrbitHint = false,
+		onOrbitHintDone,
 		shownLocalLightId = null,
 		onShownLocalLightMove,
 		lighting,
@@ -1813,6 +1826,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														onOrbit={orbitShownCamera}
 														onAim={aimShownCamera}
 														hotspots={hotspots}
+														showHint={showOrbitHint}
+														onHintDone={onOrbitHintDone}
 													/>
 												</Suspense>
 											)}

@@ -65,13 +65,16 @@ const BUDGETS: Record<string, Budget> = {
 	// `shownCameraId` loads (index -0.04), so code 62 -> 64 and files 305 -> 310
 	// 63.4, 310.1 on 30 Nov with the orbit knob shared by every drawing
 	// (`OrbitKnobHandles`, moved out of the camera's handles): +0.1 gz,
-	// +0.3 files for the module and its types, so files 310 -> 311
-	// 65.3, 316.5 on 30 Nov with a local light's handles on the orbit
-	// sphere (knob, height circle, turn arc, Distance dot, aim point, reach
-	// ring): +1.7 gz in a chunk only a host passing `shownLocalLightId`
-	// loads, the rest in the editor chunks it shares with the camera's
-	// handles and in index (the props), so code 64 -> 66 and files 311 -> 318
-	viewer: { codeKB: 66, filesKB: 318 },
+	// +0.3 files for the module and its types, so files 310 -> 311;
+	// 64.1, 312.4 on 30 Nov with the one-time orbit hint beside the knob (its
+	// arrow and tag, mounted from the drawing chunk; two viewer props), so
+	// code 64 -> 65 and files 311 -> 313
+	// 66.0, 318.8 on 30 Nov with a local light's handles on the orbit sphere
+	// (knob, height circle, turn arc, Distance dot, aim point, Reach dot):
+	// +1.7 gz in a chunk only a host passing `shownLocalLightId` loads, the
+	// rest in the editor chunks it shares with the camera's handles and in
+	// index (the props), so code 65 -> 67 and files 313 -> 320
+	viewer: { codeKB: 67, filesKB: 320 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

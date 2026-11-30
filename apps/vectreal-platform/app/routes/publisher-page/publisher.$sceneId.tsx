@@ -18,6 +18,7 @@ import {
 } from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
+import { useOrbitHint } from '../../components/publisher/use-orbit-hint'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
 import {
@@ -268,6 +269,8 @@ const PublisherPage = () => {
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
 	const aimCamera = useAimCamera()
+	// The first knob a browser sees says how to drag it, once.
+	const orbitHint = useOrbitHint()
 	// The local light whose view is open in the Lighting tool, and its drags,
 	// which the Lighting panel applies through its draft.
 	const shownLocalLightId = useAtomValue(shownLocalLightIdAtom)
@@ -389,6 +392,8 @@ const PublisherPage = () => {
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
 					onShownCameraAim={aimCamera}
+					showOrbitHint={orbitHint.show}
+					onOrbitHintDone={orbitHint.done}
 					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
 					onShownLocalLightMove={moveLocalLight}
 					onCommandExecutorReady={registerCommandExecutor}
