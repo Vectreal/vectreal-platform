@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
 	cameraToolPathAtom,
+	openCameraInCameraToolAtom,
 	processAtom,
 	sceneMetaAtom,
 	viewMovedAtom
@@ -28,6 +29,7 @@ import {
 	usePublisherViewerCapture
 } from '../publisher-viewer-capture-context'
 import { ToolBar } from '../shell/tool-bar'
+import { ToolSidebar } from '../sidebars/tool-sidebar'
 import { LookThroughFrame } from './look-through-frame'
 import { useLookThrough } from './use-look-through'
 
@@ -483,5 +485,64 @@ describe('Look through', () => {
 
 		act(() => toasts.shown[0]?.action?.onClick())
 		expect(store.get(sceneMetaAtom).thumbnailUrl).toBe('saved.webp')
+	})
+})
+
+/**
+ * On a phone the tool panel is a modal drawer whose backdrop sat over the
+ * tool bar: a tap on Cancel closed the drawer, which ended Look through as
+ * leaving the tool, and saved. The panel now steps aside while looking
+ * through, so Cancel is Cancel.
+ */
+describe('Look through on a phone', () => {
+	globalThis.ResizeObserver ??= class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+
+	it('cancels on Cancel, saving nothing', async () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [
+				{
+					cameraId: 'side',
+					name: 'Side',
+					initial: true,
+					position: [5, 0, 0],
+					target: [0, 0, 0],
+					fov: 40
+				}
+			]
+		})
+		store.set(viewCameraIdAtom, 'side')
+		store.set(openCameraInCameraToolAtom, 'side')
+		render(
+			<Provider store={store}>
+				<PublisherViewerCaptureProvider>
+					<FakeViewer />
+					<Entry />
+					<ToolBar />
+					<ToolSidebar isMobile />
+					<LookThroughFrame />
+				</PublisherViewerCaptureProvider>
+			</Provider>,
+			{ wrapper: Shell }
+		)
+		await screen.findByRole('heading', { name: 'Side' })
+		viewer.shown = yourView
+		await act(() => enter('side'))
+		viewer.shown = navigated
+
+		// The drawer steps aside, leaving the bar free to tap.
+		await waitFor(() =>
+			expect(screen.queryByRole('heading', { name: 'Side' })).toBeNull()
+		)
+		expect(store.get(lookThroughAtom)).not.toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.position).toEqual([5, 0, 0])
+		expect(toasts.shown).toEqual([])
 	})
 })
