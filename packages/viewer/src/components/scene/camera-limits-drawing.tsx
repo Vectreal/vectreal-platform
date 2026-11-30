@@ -8,7 +8,13 @@ import {
 	type OrbitAnchor,
 	type ResolvedCameraConstraints
 } from '@vctrl/core/scene-camera'
-import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import {
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	type RefObject
+} from 'react'
 import {
 	Box3,
 	Group,
@@ -33,6 +39,7 @@ import {
 	useClipExtents
 } from './clip-extents'
 import { worldBounds } from './model-measurement'
+import { OrbitHint } from './orbit-hint'
 import { ShownCameraHandles } from './shown-camera-handles'
 import { viewportAspectOf } from './viewport-aspect'
 
@@ -274,6 +281,10 @@ interface ShownCameraDrawingProps {
 	onAim?: (target: [number, number, number]) => void
 	/** The scene's hotspots, which the look-at point snaps to. */
 	hotspots?: readonly HotspotDefinition[]
+	/** Whether to show the one-time hint beside the knob (`OrbitHint`). */
+	showHint?: boolean
+	/** Told once the hint has gone, by a drag or by time. */
+	onHintDone?: () => void
 }
 
 /**
@@ -292,8 +303,21 @@ export function ShownCameraDrawing({
 	clipExtents,
 	onOrbit,
 	onAim,
-	hotspots
+	hotspots,
+	showHint = false,
+	onHintDone
 }: ShownCameraDrawingProps) {
+	// A drag ends the hint: the camera moved, so it was understood.
+	const [moved, setMoved] = useState(false)
+	const orbit = useMemo(
+		() =>
+			onOrbit &&
+			((anchor: OrbitAnchor) => {
+				setMoved(true)
+				onOrbit(anchor)
+			}),
+		[onOrbit]
+	)
 	const camera = useThree((state) => state.camera) as PerspectiveCamera
 	const controls = useThree(
 		(state) => state.controls as { target?: Vector3 } | null
@@ -419,11 +443,19 @@ export function ShownCameraDrawing({
 					{...OVERLAY}
 				/>
 			))}
-			{shown && handles && onOrbit && model && (
+			{shown && handles && orbit && model && showHint && onHintDone && (
+				<OrbitHint
+					center={shown.pose.target}
+					knob={shown.pose.position}
+					moved={moved}
+					onDone={onHintDone}
+				/>
+			)}
+			{shown && handles && orbit && model && (
 				<ShownCameraHandles
 					{...shown.pose}
 					{...handles}
-					onOrbit={onOrbit}
+					onOrbit={orbit}
 					model={model}
 					name={shown.name}
 					onAim={onAim}

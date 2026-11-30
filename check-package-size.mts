@@ -62,8 +62,11 @@ const BUDGETS: Record<string, Budget> = {
 	// 63.3, 309.8 on 30 Nov with the orbit sphere on the shown camera (knob,
 	// turn arc, the sphere revealed on hover, a drag's ghost and trail, the
 	// level detent): +1.7 gz all in the drawing chunk only a host passing
-	// `shownCameraId` loads (index -0.04), so code 62 -> 64 and files 305 -> 310
-	viewer: { codeKB: 64, filesKB: 310 },
+	// `shownCameraId` loads (index -0.04), so code 62 -> 64 and files 305 -> 310;
+	// 64.0, 311.9 on 30 Nov with the one-time orbit hint beside the knob (its
+	// arrow and tag, mounted from the drawing chunk; two viewer props), so
+	// code 64 -> 65 and files 310 -> 313
+	viewer: { codeKB: 65, filesKB: 313 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

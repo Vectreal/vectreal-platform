@@ -355,6 +355,17 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	) => void
 
 	/**
+	 * Shows, beside the shown camera's knob, the one-time hint "Drag the dot
+	 * to move it around the model". The host decides it is the first time
+	 * (the viewer remembers nothing) and hears `onOrbitHintDone` once it has
+	 * gone, after a drag or six seconds.
+	 */
+	showOrbitHint?: boolean
+
+	/** Told once the orbit hint has gone; see `showOrbitHint`. */
+	onOrbitHintDone?: () => void
+
+	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
 	 * from which every shadow follows. Wins over `envOptions` and
 	 * `shadowsOptions`; see `LightingSettings` in `@vctrl/core`.
@@ -810,6 +821,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		shownCameraId = null,
 		onShownCameraOrbit,
 		onShownCameraAim,
+		showOrbitHint = false,
+		onOrbitHintDone,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1776,6 +1789,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														onOrbit={orbitShownCamera}
 														onAim={aimShownCamera}
 														hotspots={hotspots}
+														showHint={showOrbitHint}
+														onHintDone={onOrbitHintDone}
 													/>
 												</Suspense>
 											)}

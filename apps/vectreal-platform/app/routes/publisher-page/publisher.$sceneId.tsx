@@ -18,6 +18,7 @@ import {
 } from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
+import { useOrbitHint } from '../../components/publisher/use-orbit-hint'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
 import {
@@ -266,6 +267,8 @@ const PublisherPage = () => {
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
 	const aimCamera = useAimCamera()
+	// The first knob a browser sees says how to drag it, once.
+	const orbitHint = useOrbitHint()
 	// Off the camera it last went to, your view stays put while that camera
 	// is edited, so its drawing and handles stay to drag.
 	const isViewMoved = useAtomValue(viewMovedAtom)
@@ -379,6 +382,8 @@ const PublisherPage = () => {
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
 					onShownCameraAim={aimCamera}
+					showOrbitHint={orbitHint.show}
+					onOrbitHintDone={orbitHint.done}
 					onCommandExecutorReady={registerCommandExecutor}
 					onRawDiagonalComputed={setRawDiagonal}
 					onInteractionEvent={handleInteractionEvent}
