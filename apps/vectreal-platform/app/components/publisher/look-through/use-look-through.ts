@@ -134,6 +134,12 @@ export function useLookThrough() {
 							action: {
 								label: 'Undo',
 								onClick: () => {
+									// Undo waits while a camera is looked through, as the
+									// header's does: Cancel there would put this edit back.
+									if (store.get(lookThroughAtom)) {
+										toast('Leave Look through to undo it.')
+										return
+									}
 									// A slider still settling is an edit made after it.
 									settlePendingSceneEdits()
 									if (latest() === step) store.set(undoSceneEditAtom)

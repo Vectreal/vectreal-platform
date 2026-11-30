@@ -490,6 +490,32 @@ describe('Look through', () => {
 		expect(side(store)?.position).toEqual([5, 0, 0])
 	})
 
+	it('waits to undo while the camera is looked through again', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+		await waitFor(() => expect(toasts.shown).toHaveLength(1))
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'camera-controls'
+			}))
+		)
+		await lookThroughSide(store)
+		expect(store.get(lookThroughAtom)).not.toBeNull()
+
+		act(() => toasts.shown[0]?.action?.onClick())
+
+		expect(side(store)?.position).toEqual([2, 3, 4])
+		expect(toasts.shown.at(-1)?.message).toBe('Leave Look through to undo it.')
+	})
+
 	it('offers no Undo when leaving changed nothing, and leaves the step before it', async () => {
 		const store = setup()
 		await lookThroughSide(store)
