@@ -12,6 +12,13 @@
  * between the save and the upload action.
  */
 
+/**
+ * Width of the full image the publisher captures, at 16:9. A device that
+ * cannot render that captures 1920 px instead, which only makes a browser
+ * picking by this width take the full image a little early.
+ */
+export const THUMBNAIL_CAPTURE_WIDTH = 2560
+
 /** Widths of the prepared sizes, smallest first. Heights keep the capture's aspect. */
 export const THUMBNAIL_SIZE_WIDTHS = [640, 1280] as const
 

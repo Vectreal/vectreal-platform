@@ -1,6 +1,10 @@
+import {
+	imageSrcSet,
+	placeholderBackground,
+	useSettledImage
+} from '@shared/components/ui/image-loading'
 import { useEffect, useRef, useState } from 'react'
 
-import { useSettledImage } from '../hooks/use-settled-image'
 import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
 import { cn, withHostClasses } from './class-names'
 import { useViewerMessages } from './viewer-messages'
@@ -35,7 +39,13 @@ const LoadingThumbnailBackdrop = ({
 	// can restyle the image in ways the fill cannot follow (its box, transform,
 	// filter or position), so a styled image keeps plain contain.
 	const fillsBands = isContained && !thumbnail.className
-	useThumbnailEdgeBands(bandsRef, imageRef, fillsBands, thumbnail.src)
+	useThumbnailEdgeBands(
+		bandsRef,
+		imageRef,
+		fillsBands,
+		thumbnail.src,
+		thumbnail.placeholder
+	)
 
 	const { status, onLoad, onError } = useSettledImage(imageRef, thumbnail.src)
 
@@ -93,11 +103,36 @@ const LoadingThumbnailBackdrop = ({
 					)}
 				/>
 			)}
+			{thumbnail.placeholder && (
+				<div
+					aria-hidden
+					className={cn('vv:absolute vv:inset-0', motionClassName)}
+					style={{
+						...placeholderBackground(
+							thumbnail.placeholder,
+							isContained ? 'contain' : 'cover',
+							status === 'loaded'
+						),
+						// The entry zoom's, so it stays under the image.
+						transform: undefined
+					}}
+				/>
+			)}
 			{status !== 'failed' && (
 				<img
 					ref={imageRef}
 					src={thumbnail.src}
+					srcSet={imageSrcSet(
+						thumbnail.src,
+						thumbnail.versions,
+						thumbnail.width
+					)}
+					// The viewer fills its frame, which an embed's viewport is.
+					sizes="100vw"
 					alt={thumbnail.alt || messages.loadingThumbnailAlt}
+					// Hidden until it has loaded: Safari draws the alt text of an
+					// image still on its way. A class, not a style, so the host's
+					// classes still style the image as they always have.
 					className={cn(imageClassName, status === 'loading' && 'vv:invisible')}
 					onLoad={onLoad}
 					onError={onError}

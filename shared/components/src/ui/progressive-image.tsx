@@ -8,11 +8,18 @@ import {
 	type ReactNode
 } from 'react'
 
-/** One prepared size of an image, `width` in pixels. */
-export interface ImageVersion {
-	src: string
-	width: number
-}
+import {
+	IMAGE_FADE as FADE,
+	IMAGE_FADE_MS as FADE_MS,
+	imageSrcSet,
+	PLACEHOLDER_BLUR,
+	prefersReducedMotion,
+	settleCompleteImage,
+	subscribeReducedMotion,
+	type ImageVersion
+} from './image-loading'
+
+export type { ImageVersion }
 
 export interface ProgressiveImageProps {
 	/** The full image. Empty or missing shows `fallback`. */
@@ -69,30 +76,6 @@ interface Layer {
 	alt: string
 	role: 'full' | 'placeholder' | 'previous' | 'preview'
 }
-
-/** `--duration-base` and `--ease-out`: an inline style cannot read a CSS rule. */
-const FADE_MS = 250
-const FADE = `opacity ${FADE_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`
-
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
-
-/*
-  Read only where the environment has `matchMedia`: every browser does, but
-  jsdom does not, and every component test that renders an image would have
-  to stub it.
-*/
-const reducedMotionQuery = () =>
-	typeof window.matchMedia === 'function'
-		? window.matchMedia(REDUCED_MOTION)
-		: null
-
-const subscribeReducedMotion = (onChange: () => void) => {
-	const query = reducedMotionQuery()
-	query?.addEventListener('change', onChange)
-	return () => query?.removeEventListener('change', onChange)
-}
-
-const prefersReducedMotion = () => reducedMotionQuery()?.matches ?? false
 
 const LAYER: CSSProperties = {
 	position: 'absolute',
@@ -151,16 +134,7 @@ export function ProgressiveImage({
 	const [shown, setShown] = useState<Layer | null>(null)
 	const [outgoing, setOutgoing] = useState<Layer | null>(null)
 
-	const candidates = [
-		...(versions ?? []),
-		...(src && width ? [{ src, width }] : [])
-	]
-	const srcSet =
-		src && versions?.length
-			? candidates
-					.map((version) => `${version.src} ${version.width}w`)
-					.join(', ')
-			: undefined
+	const srcSet = src ? imageSrcSet(src, versions, width) : undefined
 
 	const full: Layer | null = src
 		? {
@@ -342,32 +316,13 @@ function ImageLayer({
 	forget.current = onForget
 	useEffect(() => () => forget.current(), [])
 
-	/*
-	  An image can settle before React attaches its listeners: a cached one,
-	  or a server-rendered one that loaded or failed before hydration. A
-	  complete image with no width either failed or is an SVG with no size of
-	  its own, so `decode()`, which rejects only for the broken one, decides.
-	  Once per element: a layer is keyed by its source.
-	*/
+	// Once per element: a layer is keyed by its source.
 	useLayoutEffect(() => {
 		const image = imageRef.current
-		if (!image?.complete) return
-		if (image.naturalWidth > 0) {
-			settle.current('loaded')
-			return
-		}
-		if (typeof image.decode !== 'function') {
-			settle.current('failed')
-			return
-		}
-		let active = true
-		image.decode().then(
-			() => active && settle.current('loaded'),
-			() => active && settle.current('failed')
+		if (!image) return undefined
+		return settleCompleteImage(image, (loaded) =>
+			settle.current(loaded ? 'loaded' : 'failed')
 		)
-		return () => {
-			active = false
-		}
 	}, [])
 
 	return (
@@ -388,11 +343,7 @@ function ImageLayer({
 			style={{
 				...LAYER,
 				objectFit: fit,
-				...(layer.role === 'placeholder'
-					? // Blurred past its pixels, and scaled so the blur's soft edge
-						// stays outside the box.
-						{ filter: 'blur(16px)', transform: 'scale(1.1)' }
-					: {}),
+				...(layer.role === 'placeholder' ? PLACEHOLDER_BLUR : {}),
 				opacity: visible ? 1 : 0,
 				transition: reducedMotion
 					? 'none'

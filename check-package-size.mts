@@ -44,8 +44,11 @@ const BUDGETS: Record<string, Budget> = {
 	// `cameraLimitsFocus` loads, so code 63 -> 65; 64.6, 437.6 on 29 Nov
 	// with the editor's shown camera on main: +1.8 drawing chunk, +1.0
 	// index (`shownCameraId`, `onCameraShowReady`), +2.1 types, so files
-	// 435 -> 438
-	viewer: { codeKB: 65, filesKB: 438 },
+	// 435 -> 438; 65.2, 439.8 on 29 Nov with the poster and loading
+	// thumbnail drawing the thumbnail's sizes over its blurred placeholder
+	// (#1512): +0.6 code for the shared image core, +2.2 files with its types,
+	// so code 65 -> 66 and files 438 -> 440
+	viewer: { codeKB: 66, filesKB: 440 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

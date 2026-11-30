@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import {
-	embedThumbnailUrl,
+	embedThumbnail,
 	embedWaitsForVisitor
 } from '../../lib/domain/embed/embed-poster'
 import { useEmbedPosterBridge } from '../../lib/domain/embed/embed-poster-bridge'
@@ -252,15 +252,17 @@ const SceneEmbedScene = ({
 		() =>
 			showsThumbnailWhileLoading
 				? toViewerLoadingThumbnail(
-						embedThumbnailUrl(
-							sceneData?.assetRefs ?? initialManifest?.assetRefs
+						embedThumbnail(
+							sceneData?.assetRefs ?? initialManifest?.assetRefs,
+							initialManifest?.thumbnailPlaceholder
 						)
 					)
 				: undefined,
 		[
 			showsThumbnailWhileLoading,
 			sceneData?.assetRefs,
-			initialManifest?.assetRefs
+			initialManifest?.assetRefs,
+			initialManifest?.thumbnailPlaceholder
 		]
 	)
 
@@ -412,6 +414,10 @@ const SceneEmbedPage = (props: SceneEmbedPageProps) => {
 	const presentation = initialManifest?.settings?.presentation
 	const locale = presentation?.locale
 	const language = matchViewerLocale(locale)
+	const poster = embedThumbnail(
+		initialManifest?.assetRefs,
+		initialManifest?.thumbnailPlaceholder
+	)
 	const posterState: ViewerPosterState =
 		phase === 'failed' ? 'failed' : phase === 'loading' ? 'loading' : 'idle'
 	const shown = phase === 'shown'
@@ -431,7 +437,8 @@ const SceneEmbedPage = (props: SceneEmbedPageProps) => {
 				<>
 					<div className="absolute inset-0 z-10">
 						<ViewerPoster
-							thumbnail={embedThumbnailUrl(initialManifest?.assetRefs)}
+							thumbnail={poster?.src}
+							thumbnailSizes={poster}
 							label={resolveSceneAltText(
 								presentation,
 								initialManifest?.meta ?? undefined

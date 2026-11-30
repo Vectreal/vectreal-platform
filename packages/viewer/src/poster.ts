@@ -14,3 +14,4 @@ export {
 	type ViewerPosterProps,
 	type ViewerPosterState
 } from './components/viewer-poster'
+export type { ViewerImageSizes } from './types/viewer-types'

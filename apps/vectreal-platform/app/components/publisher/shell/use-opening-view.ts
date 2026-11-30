@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import { buildThumbnailFrameSignature } from '../../../lib/domain/scene/client/scene-change-detection'
 import { resolveDefaultSceneCameraId } from '../../../lib/domain/scene/scene-camera'
+import { THUMBNAIL_CAPTURE_WIDTH } from '../../../lib/domain/scene/scene-thumbnail-sizes'
 import {
 	capturedThumbnailFrameAtom,
 	sceneMetaAtom,
@@ -38,8 +39,8 @@ export const OPENING_VIEW_CAPTURE_OPTIONS = {
 	// A scene that loads on click shows this as its poster, full screen too;
 	// the viewer renders it at this size, or 1920x1080 where the GPU or
 	// device cannot hold it.
-	width: 2560,
-	height: 1440,
+	width: THUMBNAIL_CAPTURE_WIDTH,
+	height: (THUMBNAIL_CAPTURE_WIDTH * 9) / 16,
 	mimeType: 'image/webp' as const,
 	quality: 0.86,
 	mode: 'viewport' as const

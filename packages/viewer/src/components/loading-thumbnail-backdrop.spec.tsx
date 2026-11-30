@@ -115,6 +115,43 @@ describe('the bands a contained thumbnail leaves', () => {
 			/>
 		)
 		expect(container.querySelector('canvas')).toBeNull()
+		// Still the image's own class, its fit included.
+		expect(classesOf(container.querySelector('img'))).toContain('object-top')
+	})
+
+	it('are painted from the placeholder until the image loads', () => {
+		const context = stubCanvas()
+		const decoded: HTMLImageElement[] = []
+		const RealImage = window.Image
+		vi.stubGlobal(
+			'Image',
+			class extends RealImage {
+				constructor() {
+					super()
+					decoded.push(this)
+				}
+			}
+		)
+		const { container } = render(
+			<LoadingThumbnailBackdrop
+				thumbnail={{
+					src: '/thumb.webp',
+					objectFit: 'contain',
+					placeholder: 'data:image/webp;base64,UklGRhQAAABXRUJQ'
+				}}
+				isLoaded={false}
+			/>
+		)
+		expect(context.drawImage).not.toHaveBeenCalled()
+
+		load(decoded[0])
+		expect(context.drawImage.mock.calls[0][0]).toBe(decoded[0])
+
+		context.drawImage.mockClear()
+		const image = container.querySelector('img') as HTMLImageElement
+		load(image)
+		expect(context.drawImage.mock.calls[0][0]).toBe(image)
+		vi.unstubAllGlobals()
 	})
 
 	it('drop the previous thumbnail while the next one loads', () => {
@@ -170,6 +207,8 @@ describe('the loading thumbnail never shows as a broken image', () => {
 		expect(classesOf(container.querySelector('img'))).not.toContain(
 			'vv:invisible'
 		)
+		// Classes only, so a host's opacity or transition class still applies.
+		expect(container.querySelector('img')?.getAttribute('style')).toBeNull()
 	})
 
 	it('leaves the image out when it fails to load', () => {
@@ -199,5 +238,32 @@ describe('the loading thumbnail never shows as a broken image', () => {
 			/>
 		)
 		expect(container.querySelector('img')?.getAttribute('src')).toBe('/c.webp')
+	})
+})
+
+describe('a loading thumbnail saved with its sizes', () => {
+	it('loads the size the viewer needs over its blurred placeholder', () => {
+		const { container } = render(
+			<LoadingThumbnailBackdrop
+				thumbnail={{
+					src: '/thumb.webp',
+					versions: [{ src: '/thumb-1280.webp', width: 1280 }],
+					width: 2560,
+					placeholder: 'data:image/webp;base64,UklGRhQAAABXRUJQ'
+				}}
+				isLoaded={false}
+			/>
+		)
+		const image = container.querySelector('img') as HTMLImageElement
+		expect(image.getAttribute('srcset')).toBe(
+			'/thumb-1280.webp 1280w, /thumb.webp 2560w'
+		)
+		expect(image.getAttribute('sizes')).toBe('100vw')
+		const blur = image.previousElementSibling as HTMLElement
+		expect(blur.style.background).toContain('data:image/webp')
+		expect(blur.style.opacity).toBe('1')
+
+		fireEvent.load(image)
+		expect(blur.style.opacity).toBe('0')
 	})
 })

@@ -72,6 +72,25 @@ const manifest = (
 
 const onClick = () => manifest({ interactionStart: 'tap', altText: 'A vase' })
 
+const PLACEHOLDER = 'data:image/webp;base64,UklGRhQAAABXRUJQ'
+
+/** A manifest whose thumbnail was saved with its sizes and placeholder. */
+const withSizes = (
+	base: SceneEmbedManifestResponse
+): SceneEmbedManifestResponse => ({
+	...base,
+	assetRefs: {
+		...base.assetRefs,
+		size: {
+			url: '/thumb-1280.webp',
+			fileName: 'scene-thumbnail-1280.webp',
+			mimeType: 'image/webp',
+			byteSize: 1
+		}
+	},
+	thumbnailPlaceholder: PLACEHOLDER
+})
+
 beforeEach(() => {
 	captured.length = 0
 	load.calls = 0
@@ -106,6 +125,22 @@ describe('a scene that loads right away', () => {
 		expect(screen.queryByRole('button', { name: /in 3D/ })).toBeNull()
 	})
 
+	it('hands the viewer the thumbnail with its sizes to draw while loading', () => {
+		render(
+			<SceneEmbedPage
+				projectId="p"
+				sceneId="s"
+				initialManifest={withSizes(manifest({ showLoadingThumbnail: true }))}
+			/>
+		)
+		expect(captured.at(-1)?.loadingThumbnail).toMatchObject({
+			src: '/thumb.webp',
+			versions: [{ src: '/thumb-1280.webp', width: 1280 }],
+			width: 2560,
+			placeholder: PLACEHOLDER
+		})
+	})
+
 	it('loads at once without a manifest in the document', () => {
 		render(<SceneEmbedPage projectId="p" sceneId="s" />)
 		expect(load.calls).toBeGreaterThan(0)
@@ -126,6 +161,23 @@ describe('a scene that loads on click', () => {
 		// The poster's button is the only thing on the page that takes input.
 		expect(screen.getAllByRole('button')).toHaveLength(1)
 		screen.getByRole('button', { name: 'View A vase in 3D' })
+	})
+
+	it('draws the placeholder, then the size its frame needs', () => {
+		const { container } = render(
+			<SceneEmbedPage
+				projectId="p"
+				sceneId="s"
+				initialManifest={withSizes(onClick())}
+			/>
+		)
+		const image = container.querySelector('img')!
+		expect(
+			(image.previousElementSibling as HTMLElement).style.background
+		).toContain(PLACEHOLDER)
+		expect(image.getAttribute('srcset')).toBe(
+			'/thumb-1280.webp 1280w, /thumb.webp 2560w'
+		)
 	})
 
 	it('loads the scene behind the poster on the click, and shows it once the viewer is ready', () => {

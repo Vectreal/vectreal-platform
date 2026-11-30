@@ -1,6 +1,10 @@
+import {
+	imageSrcSet,
+	placeholderBackground,
+	useSettledImage
+} from '@shared/components/ui/image-loading'
 import { useEffect, useRef, type ReactNode } from 'react'
 
-import { useSettledImage } from '../hooks/use-settled-image'
 import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
 import {
 	useViewerColorScheme,
@@ -16,6 +20,8 @@ import {
 	useResolvedViewerMessages
 } from './viewer-messages'
 
+import type { ViewerImageSizes } from '../types/viewer-types'
+
 /**
  * `idle` offers the scene, `loading` shows the loader where the button was,
  * and `failed` offers it again after a load that did not finish.
@@ -25,6 +31,8 @@ export type ViewerPosterState = 'idle' | 'loading' | 'failed'
 export interface ViewerPosterProps {
 	/** The scene's still image, usually its saved thumbnail. Absent, the poster shows `background` alone. */
 	thumbnail?: string
+	/** Smaller copies of `thumbnail` and its placeholder, as the scene saved them. */
+	thumbnailSizes?: ViewerImageSizes
 	/**
 	 * What the scene shows, for the button's accessible name: "View {label}
 	 * in 3D". Usually the viewer's own `label`.
@@ -71,10 +79,12 @@ const classes = {
  *
  * The image is laid out as the viewer lays out its loading thumbnail
  * (contained, its bands filled with its own edges), so the loader that
- * replaces the poster lines up with it.
+ * replaces the poster lines up with it. Given `thumbnailSizes`, the browser
+ * picks the copy the frame needs, over the blurred placeholder.
  */
 export const ViewerPoster = ({
 	thumbnail,
+	thumbnailSizes,
 	label,
 	state = 'idle',
 	onActivate,
@@ -89,7 +99,14 @@ export const ViewerPoster = ({
 	const colorScheme = useViewerColorScheme(theme)
 	const bandsRef = useRef<HTMLCanvasElement>(null)
 	const imageRef = useRef<HTMLImageElement>(null)
-	useThumbnailEdgeBands(bandsRef, imageRef, Boolean(thumbnail), thumbnail ?? '')
+	const placeholder = thumbnailSizes?.placeholder
+	useThumbnailEdgeBands(
+		bandsRef,
+		imageRef,
+		Boolean(thumbnail),
+		thumbnail ?? '',
+		placeholder
+	)
 	const image = useSettledImage(imageRef, thumbnail)
 	const failed = state === 'failed'
 	const rootRef = useRef<HTMLDivElement>(null)
@@ -136,18 +153,39 @@ export const ViewerPoster = ({
 				{thumbnail && image.status !== 'failed' && (
 					<>
 						<canvas ref={bandsRef} aria-hidden className={classes.layer} />
+						{placeholder && (
+							// In the HTML, so the blur is the frame's first paint.
+							<div
+								aria-hidden
+								className={classes.layer}
+								style={placeholderBackground(
+									placeholder,
+									'contain',
+									image.status === 'loaded'
+								)}
+							/>
+						)}
 						<img
 							ref={imageRef}
 							src={thumbnail}
+							srcSet={imageSrcSet(
+								thumbnail,
+								thumbnailSizes?.versions,
+								thumbnailSizes?.width
+							)}
+							// The poster fills its frame, which an embed's viewport is.
+							sizes="100vw"
 							/*
 							  Decorative: the button and the host's frame title name the
-							  scene. Shown while it loads, unlike the loading thumbnail,
-							  so a server-rendered poster paints before hydration; with
-							  no alt text there is nothing for a browser to draw in its
-							  place, and one that fails is removed.
+							  scene. Drawn while it loads, so a server-rendered poster
+							  paints from the HTML, and faded in only when it had drawn
+							  nothing yet when the page took over; with no alt text there
+							  is nothing for a browser to draw in its place, and one that
+							  fails is removed.
 							*/
 							alt=""
 							className={cn(classes.layer, 'vv:object-contain')}
+							style={image.fade}
 							onLoad={image.onLoad}
 							onError={image.onError}
 						/>
