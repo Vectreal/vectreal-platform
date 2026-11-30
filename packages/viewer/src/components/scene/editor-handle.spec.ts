@@ -84,6 +84,33 @@ describe('hitHandle', () => {
 		expect(at(11)).not.toBeNull()
 	})
 
+	it('leaves every dot on the path to its dot', () => {
+		const dots = [0, 30].map((y) => ({
+			position: new Vector3(-1, y * unitsPerPixel, 0)
+		}))
+		const path = {
+			kind: 'path',
+			points: [new Vector3(-1, -5, 0), new Vector3(-1, 5, 0)],
+			clearOf: dots
+		} as const
+		const at = (y: number) =>
+			hitHandle(
+				new Ray(
+					camera.position.clone(),
+					new Vector3(-1, y * unitsPerPixel, 0).sub(camera.position).normalize()
+				),
+				camera,
+				HEIGHT,
+				new Vector3(),
+				path,
+				10
+			)
+		expect(at(4)).toBeNull()
+		expect(at(26)).toBeNull()
+		expect(at(15)).not.toBeNull()
+		expect(at(45)).not.toBeNull()
+	})
+
 	it('answers along a path, between its points', () => {
 		const path = {
 			kind: 'path',

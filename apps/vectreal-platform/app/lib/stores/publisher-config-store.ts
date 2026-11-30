@@ -44,6 +44,7 @@ import type {
 	SceneSettings
 } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
+import type { LocalLightMove } from '@vctrl/viewer'
 import type { CameraLimitsFocus, SceneCameraSnapshot } from '@vctrl/viewer'
 import type { Getter } from 'jotai'
 import type { Object3D } from 'three'
@@ -407,6 +408,28 @@ const localLightPlacementAtom = atom<LocalLightPlacementRequest | null>(null)
  */
 const localLightPickAtom = atom<LocalLightPick | null>(null)
 /**
+ * The local light whose view is open in the Lighting panel, set by the panel,
+ * which also clears it when it goes.
+ */
+const openLocalLightIdAtom = atom<string | null>(null)
+/**
+ * The local light whose handles the viewer draws (`shownLocalLightId`): the
+ * open one, while the Lighting tool is the open tool, so a drawer closing or
+ * a switch to another tool takes the handles away at once.
+ */
+const shownLocalLightIdAtom = atom((get) =>
+	get(openComposeToolAtom) === 'lighting' ? get(openLocalLightIdAtom) : null
+)
+/**
+ * A drag of the shown light's handles, waiting for the Lighting panel to
+ * apply it through its draft, as a click on the model is
+ * (`localLightPickAtom`). Each move holds where the light now is, so a move
+ * that replaces one not yet applied loses nothing.
+ */
+const localLightMoveAtom = atom<{ id: string; move: LocalLightMove } | null>(
+	null
+)
+/**
  * Whether the next click on the model aims the selected camera at that point
  * (the Camera tool's Looks at › Pick a point). The canvas puts the point it
  * caught in `cameraAimPickAtom` and disarms; the Camera panel applies it.
@@ -625,8 +648,11 @@ export {
 	openCameraInCameraToolAtom,
 	openHotspotInHotspotToolAtom,
 	isClickToPlaceActiveAtom,
+	localLightMoveAtom,
 	localLightPickAtom,
 	localLightPlacementAtom,
+	openLocalLightIdAtom,
+	shownLocalLightIdAtom,
 	cameraAimArmedAtom,
 	cameraAimPickAtom,
 	arePublisherActionsDisabledAtom,

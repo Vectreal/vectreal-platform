@@ -19,6 +19,7 @@ const read = (file: string) =>
 
 const scene = read('publisher-editor-scene.tsx')
 const hook = read('use-local-light-placement.ts')
+const route = read('../../routes/publisher-page/publisher.$sceneId.tsx')
 
 describe('local light placement in the editor', () => {
 	it('is armed by the placement and the open Lighting tool together', () => {
@@ -41,5 +42,15 @@ describe('local light placement in the editor', () => {
 		expect(hook).toContain('store.set(localLightPickAtom, {')
 		expect(hook).toContain('store.set(localLightPlacementAtom, null)')
 		expect(hook).not.toContain('lightingAtom')
+	})
+
+	it('shows the open light’s handles, outside Preview, and hands their drags to the panel', () => {
+		expect(route).toContain(
+			'shownLocalLightId={isPreviewMode ? null : shownLocalLightId}'
+		)
+		expect(route).toContain('onShownLocalLightMove={moveLocalLight}')
+		expect(route).toMatch(
+			/\(id: string, move: LocalLightMove\) => setLocalLightMove\(\{ id, move \}\)/
+		)
 	})
 })

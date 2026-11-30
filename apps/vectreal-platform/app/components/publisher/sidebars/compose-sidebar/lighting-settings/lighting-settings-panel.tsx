@@ -14,7 +14,7 @@ import {
 	type EnvironmentResolution,
 	type LightingSetupId
 } from '@vctrl/core'
-import { useAtomValue } from 'jotai/react'
+import { useAtomValue, useSetAtom } from 'jotai/react'
 import { Globe, Lightbulb } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { preload } from 'react-dom'
@@ -29,6 +29,7 @@ import {
 } from '../../../../../lib/lighting/lighting-thumbnails'
 import {
 	environmentLoadFailedAtom,
+	openLocalLightIdAtom,
 	viewDirectionAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { environmentAtom } from '../../../../../lib/stores/scene-settings-store'
@@ -172,6 +173,19 @@ const LightingSettings = () => {
 	useEffect(() => {
 		if (goneAt >= 0) navigate(path.slice(0, goneAt))
 	}, [goneAt, navigate, path])
+
+	// The light whose view is open gets its handles in the scene.
+	const setOpenLocalLightId = useSetAtom(openLocalLightIdAtom)
+	const openView = path.at(-1)
+	const shownLocalLightId =
+		(openView === LOCAL_LIGHT_VIEW || openView === LOCAL_LIGHT_ADVANCED_VIEW) &&
+		localSelected
+			? localSelected.id
+			: null
+	useEffect(() => {
+		setOpenLocalLightId(shownLocalLightId)
+	}, [setOpenLocalLightId, shownLocalLightId])
+	useEffect(() => () => setOpenLocalLightId(null), [setOpenLocalLightId])
 
 	// Said before any preview: a bake no material can take is off, and why.
 	const plan = useStudioFinishPlan()

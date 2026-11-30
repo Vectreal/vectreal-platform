@@ -25,6 +25,8 @@ import {
 	comparedEnvironmentQualityAtom,
 	cameraLimitsDrawingAtom,
 	shownCameraIdAtom,
+	shownLocalLightIdAtom,
+	localLightMoveAtom,
 	currentSceneIdAtom,
 	failedEnvironmentFilesAtom,
 	viewDirectionAtom,
@@ -50,7 +52,7 @@ import {
 } from '../../lib/stores/scene-settings-store'
 import { toViewerLoadingThumbnail } from '../../lib/viewer/viewer-loading-thumbnail'
 
-import type { ViewerInteractionEvent } from '@vctrl/viewer'
+import type { LocalLightMove, ViewerInteractionEvent } from '@vctrl/viewer'
 import type { ShouldRevalidateFunction } from 'react-router'
 
 export const shouldRevalidate: ShouldRevalidateFunction = ({
@@ -262,6 +264,14 @@ const PublisherPage = () => {
 	const shownCameraId = useAtomValue(shownCameraIdAtom)
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
+	// The local light whose view is open in the Lighting tool, and its drags,
+	// which the Lighting panel applies through its draft.
+	const shownLocalLightId = useAtomValue(shownLocalLightIdAtom)
+	const setLocalLightMove = useSetAtom(localLightMoveAtom)
+	const moveLocalLight = useCallback(
+		(id: string, move: LocalLightMove) => setLocalLightMove({ id, move }),
+		[setLocalLightMove]
+	)
 	// Off the camera it last went to, your view stays put while that camera
 	// is edited, so its drawing and handles stay to drag.
 	const isViewMoved = useAtomValue(viewMovedAtom)
@@ -374,6 +384,8 @@ const PublisherPage = () => {
 					// The camera the Camera tool edits, where it stands.
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
+					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
+					onShownLocalLightMove={moveLocalLight}
 					onCommandExecutorReady={registerCommandExecutor}
 					onRawDiagonalComputed={setRawDiagonal}
 					onInteractionEvent={handleInteractionEvent}

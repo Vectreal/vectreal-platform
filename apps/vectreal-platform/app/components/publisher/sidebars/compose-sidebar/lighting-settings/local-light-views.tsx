@@ -21,6 +21,7 @@ import {
 	withLocalLightPlaced
 } from '../../../../../lib/domain/scene/scene-local-light-placement'
 import {
+	localLightMoveAtom,
 	localLightPickAtom,
 	localLightPlacementAtom
 } from '../../../../../lib/stores/publisher-config-store'
@@ -116,6 +117,17 @@ export function useLocalLightPlacementState({
 }) {
 	const [placement, setPlacement] = useAtom(localLightPlacementAtom)
 	const [pick, setPick] = useAtom(localLightPickAtom)
+	const [move, setMove] = useAtom(localLightMoveAtom)
+
+	// A drag of a light's handles in the scene, through the draft as a click
+	// is, and to the scene at once: the handle follows the light the scene
+	// draws, and a local light is no input to the ground bake, which a
+	// slider's drag waits to spare.
+	useEffect(() => {
+		if (!move) return
+		setMove(null)
+		commit((prev) => withLocalLight(prev, move.id, move.move))
+	}, [move, setMove, commit])
 
 	useEffect(() => {
 		if (!pick) return
@@ -142,8 +154,9 @@ export function useLocalLightPlacementState({
 		() => () => {
 			setPlacement(null)
 			setPick(null)
+			setMove(null)
 		},
-		[setPlacement, setPick]
+		[setPlacement, setPick, setMove]
 	)
 
 	return useCallback(() => setPlacement(null), [setPlacement])
