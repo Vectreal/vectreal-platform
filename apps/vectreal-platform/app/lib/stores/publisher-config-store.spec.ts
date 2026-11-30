@@ -578,7 +578,7 @@ describe('the selected camera’s drawings', () => {
 		const lookingThrough = cameraTool(['camera'])
 		lookingThrough.set(lookThroughAtom, {
 			cameraId: 'detail',
-			before: { cameraId: 'detail' },
+			before: { cameraId: 'detail', name: 'Detail' },
 			returnView: null,
 			returnViewCameraId: 'hero',
 			returnViewMoved: false

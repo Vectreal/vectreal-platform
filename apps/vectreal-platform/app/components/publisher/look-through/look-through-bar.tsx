@@ -36,7 +36,8 @@ export function LookThroughBar() {
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	const selectedCameraId = useAtomValue(selectedCameraIdAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
-	const openView = useAtomValue(cameraToolPathAtom).at(-1)
+	// The camera's detail, or its Limits on top of it.
+	const isCameraViewOpen = useAtomValue(cameraToolPathAtom).includes('camera')
 	const camera = useAtomValue(cameraAtom).cameras?.find(
 		(entry) => entry.cameraId === lookThrough?.cameraId
 	)
@@ -45,7 +46,7 @@ export function LookThroughBar() {
 	const hasLeft =
 		!!lookThrough &&
 		(openComposeTool !== 'camera-controls' ||
-			openView !== 'camera' ||
+			!isCameraViewOpen ||
 			selectedCameraId !== lookThrough.cameraId ||
 			isPreviewMode)
 	useEffect(() => {

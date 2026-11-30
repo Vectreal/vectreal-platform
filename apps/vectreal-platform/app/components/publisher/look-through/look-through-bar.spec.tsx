@@ -337,6 +337,16 @@ describe('Look through', () => {
 		expect(toasts.shown[0]?.message).toBe('Side camera updated')
 	})
 
+	it('stays on while the camera’s Limits are open', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		act(() => store.set(cameraToolPathAtom, ['camera', 'limits']))
+
+		expect(store.get(lookThroughAtom)).not.toBeNull()
+		expect(screen.getByRole('region', { name: 'Look through' })).toBeTruthy()
+	})
+
 	it('writes the view when another camera is selected', async () => {
 		const store = setup()
 		await lookThroughSide(store)
