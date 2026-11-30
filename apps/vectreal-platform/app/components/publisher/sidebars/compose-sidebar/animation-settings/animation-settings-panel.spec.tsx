@@ -10,6 +10,7 @@ import { createStore, Provider } from 'jotai'
 import { AnimationClip } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { pendingSceneEditsAtom } from '../../../../../lib/stores/scene-history-store'
 import {
 	animationAtom,
 	animationDriftAtom
@@ -168,6 +169,17 @@ describe('AnimationSettingsPanel', () => {
 			expect(walkSpeed(store)).toBe(1)
 
 			unmount()
+
+			expect(walkSpeed(store)).toBe(1.05)
+		})
+
+		it('lands when an undo comes before the delay runs out', async () => {
+			const store = createStore()
+			await dragSpeedOnWalk(store)
+
+			act(() => {
+				for (const flush of store.get(pendingSceneEditsAtom).drafts) flush()
+			})
 
 			expect(walkSpeed(store)).toBe(1.05)
 		})

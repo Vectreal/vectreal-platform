@@ -282,6 +282,43 @@ describe('scene history', () => {
 		expect(redoButton()).toHaveAccessibleName('Redo: Model size change')
 	})
 
+	it('takes back all of a drag whose last value a panel held until Undo was clicked', async () => {
+		const store = arrange()
+		const original = store.get(lightingAtom)
+		const intensity = (value: number) =>
+			store.set(lightingAtom, (previous) => ({
+				...previous,
+				environment: { ...previous.environment, intensity: value }
+			}))
+		let held: null | number = 1.6
+		function HoldingPanel() {
+			usePendingSceneEdit(
+				useCallback(() => {
+					if (held === null) return
+					intensity(held)
+					held = null
+				}, [])
+			)
+			return null
+		}
+		render(
+			<Provider store={store}>
+				<HoldingPanel />
+			</Provider>
+		)
+
+		fireEvent.pointerDown(window)
+		act(() => intensity(1.2))
+		await settle()
+		fireEvent.pointerUp(window)
+		fireEvent.pointerDown(undoButton())
+		fireEvent.pointerUp(undoButton())
+		fireEvent.click(undoButton())
+
+		expect(store.get(lightingAtom)).toBe(original)
+		expect(undoButton()).toBeDisabled()
+	})
+
 	it('ignores the shortcut and the buttons while disabled', async () => {
 		const store = arrange({ disabled: true })
 		act(() =>

@@ -13,6 +13,9 @@ import {
 } from '../../lib/stores/scene-history-store'
 import { sceneViewerSettingsAtom } from '../../lib/stores/scene-settings-store'
 
+/** Marks Undo and Redo, whose presses the recorder does not count. */
+export const SCENE_HISTORY_CONTROL = 'data-scene-history-control'
+
 /** Whether keys typed here belong to the element rather than the Publisher. */
 export function isEditableTarget(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return false
@@ -57,7 +60,15 @@ export function useSceneHistoryRecorder() {
 		let releasedAt: null | number = null
 		let scheduled = false
 
-		const onPointerDown = () => {
+		const onPointerDown = (event: PointerEvent) => {
+			// Pressing Undo or Redo is not an edit, and must not cut off the one a
+			// panel still holds back, which it settles first.
+			if (
+				event.target instanceof Element &&
+				event.target.closest(`[${SCENE_HISTORY_CONTROL}]`)
+			) {
+				return
+			}
 			gesture += 1
 			isPointerDown = true
 			releasedAt = null

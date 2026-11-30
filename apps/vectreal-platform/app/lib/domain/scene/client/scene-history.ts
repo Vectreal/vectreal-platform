@@ -107,6 +107,19 @@ export function changedSettingsPaths(
 	return paths
 }
 
+/** Whether one path is the other or lies inside it. */
+const isRelatedPath = (a: string, b: string) =>
+	a === b || b.startsWith(`${a}.`) || a.startsWith(`${b}.`)
+
+/**
+ * Whether a change touches only what a step already changed. Related, not
+ * equal: the first edit to a setting the scene did not have yet replaces its
+ * whole object (`camera.sceneTransition`), and the drag that follows changes a
+ * field inside it (`camera.sceneTransition.duration`).
+ */
+const continuesPaths = (open: readonly string[], changed: readonly string[]) =>
+	changed.every((path) => open.some((step) => isRelatedPath(step, path)))
+
 const isSameThumbnail = (a: SceneSnapshot, b: SceneSnapshot) =>
 	a.thumbnail.url === b.thumbnail.url && a.thumbnail.frame === b.thumbnail.frame
 
@@ -155,7 +168,7 @@ export function recordSceneChange(
 	const joins =
 		open !== undefined &&
 		history.future.length === 0 &&
-		open.paths === paths &&
+		continuesPaths(open.paths.split('\n'), changed) &&
 		open.gesture === context.gesture &&
 		(context.isPointerDown ||
 			(context.field !== null && open.field === context.field) ||
@@ -164,7 +177,12 @@ export function recordSceneChange(
 				SCENE_HISTORY_JOIN_MS)
 
 	if (joins) {
-		const merged = { ...open, after: next, lastChangeAt: context.now }
+		const merged = {
+			...open,
+			after: next,
+			paths: [...new Set([...open.paths.split('\n'), ...changed])].join('\n'),
+			lastChangeAt: context.now
+		}
 		// A step that ends where it began (a toggle and back) is no step.
 		const past =
 			changedSettingsPaths(merged.before.settings, next.settings).length === 0

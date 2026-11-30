@@ -18,6 +18,7 @@ import {
 import { useAnnouncer } from './sidebars/compose-sidebar/reorder-list/use-announcer'
 import {
 	isEditableTarget,
+	SCENE_HISTORY_CONTROL,
 	useSettlePendingSceneEdits
 } from './use-scene-history-recorder'
 
@@ -81,6 +82,7 @@ function HistoryButton({
 			className="rounded-xl"
 			aria-label={name}
 			aria-keyshortcuts={keyShortcuts}
+			{...{ [SCENE_HISTORY_CONTROL]: '' }}
 			disabled={disabled || !label}
 			onClick={onClick}
 		>

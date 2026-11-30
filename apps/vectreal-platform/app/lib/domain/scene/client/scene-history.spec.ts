@@ -137,6 +137,59 @@ describe('recordSceneChange', () => {
 		expect(history.past).toHaveLength(2)
 	})
 
+	it('joins a drag whose first tick created the setting it moves', () => {
+		const withTransition = (duration?: number) =>
+			({
+				...base,
+				camera: {
+					...base.camera,
+					...(duration === undefined
+						? {}
+						: { sceneTransition: { type: 'smooth', duration } })
+				}
+			}) as unknown as SceneEditSettings
+		let history = recordSceneChange(
+			start(withTransition()),
+			snapshot(withTransition(0.5)),
+			context({ isPointerDown: true })
+		)
+		history = recordSceneChange(
+			history,
+			snapshot(withTransition(0.8)),
+			context({ isPointerDown: true })
+		)
+		expect(history.past).toHaveLength(1)
+		// Not a parent's sibling: a field elsewhere stays its own step.
+		history = recordSceneChange(
+			history,
+			snapshot({
+				...withTransition(0.8),
+				normalization: { enabled: false }
+			} as SceneEditSettings),
+			context({ isPointerDown: true })
+		)
+		expect(history.past).toHaveLength(2)
+	})
+
+	it('tells a field from another whose name starts the same', () => {
+		const withControls = (speed: number, speedLimit: number) =>
+			({
+				...base,
+				controls: { speed, speedLimit }
+			}) as unknown as SceneEditSettings
+		let history = recordSceneChange(
+			start(withControls(1, 1)),
+			snapshot(withControls(2, 1)),
+			context({ isPointerDown: true })
+		)
+		history = recordSceneChange(
+			history,
+			snapshot(withControls(2, 2)),
+			context({ isPointerDown: true })
+		)
+		expect(history.past).toHaveLength(2)
+	})
+
 	it('keeps changes to different settings apart', () => {
 		let history = recordSceneChange(
 			start(),
