@@ -1,4 +1,5 @@
 import { changedSettingsPaths } from '../../lib/domain/scene/client/scene-history'
+import { isPairedHotspotCamera } from '../../lib/domain/scene/scene-camera'
 import { hotspotDisplayName } from './sidebars/compose-sidebar/hotspot-settings/use-hotspot-edits'
 import { LIGHT_LABELS } from './sidebars/compose-sidebar/lighting-settings/light-views'
 import { matchingSetup } from './sidebars/compose-sidebar/lighting-settings/lighting-edits'
@@ -142,16 +143,20 @@ function describeLighting(
 	if (setup && fields.includes('environment') && fields.includes('lights')) {
 		return `Lighting setup ${quoted(setup.label)}`
 	}
-	if (fields.length !== 1) return 'Lighting'
-	const [field] = fields
-
-	// Studio finish's Depth bakes the occlusion; the live switch is another.
+	// Adding the finish from its card writes both its parts at once.
+	const finish = fields.every(
+		(field) => field === 'occlusion' || field === 'bake'
+	)
 	if (
-		field === 'occlusion' &&
-		(before.occlusion?.mode === 'baked' || after.occlusion?.mode === 'baked')
+		finish &&
+		(fields.includes('bake') ||
+			before.occlusion?.mode === 'baked' ||
+			after.occlusion?.mode === 'baked')
 	) {
 		return 'Studio finish'
 	}
+	if (fields.length !== 1) return 'Lighting'
+	const [field] = fields
 
 	if (field === 'environment') {
 		const changed = changedKeys(
@@ -261,6 +266,22 @@ function describeHotspot(before: HotspotDefinition, after: HotspotDefinition) {
 }
 
 function describeHotspots(before: SceneEditSettings, after: SceneEditSettings) {
+	// The sequence is kept in `sequenceIndex`, which a move rewrites on every
+	// hotspot it passes; the list itself keeps its order.
+	const moved = after.hotspots.filter((hotspot) => {
+		const previous = before.hotspots.find((entry) => entry.id === hotspot.id)
+		return previous && previous !== hotspot
+	})
+	if (
+		moved.length > 0 &&
+		before.hotspots.length === after.hotspots.length &&
+		moved.every((hotspot) => {
+			const previous = before.hotspots.find((entry) => entry.id === hotspot.id)!
+			return changedKeys(previous, hotspot).join() === 'sequenceIndex'
+		})
+	) {
+		return 'Hotspot order'
+	}
 	return (
 		describeList(before.hotspots, after.hotspots, (hotspot) => hotspot.id, {
 			added: (hotspot) => `Add hotspot ${quoted(hotspotDisplayName(hotspot))}`,
@@ -318,17 +339,17 @@ export function describeSceneStep(step: SceneHistoryStep): string {
 	)
 	const before = step.before.settings
 	const after = step.after.settings
-	// Deleting a camera also unlinks the hotspots and interactions that used
-	// it, and adding a hotspot adds its camera too: cameras coming or going
-	// while the hotspots stay is the camera's step.
-	const hotspotIds = (settings: SceneEditSettings) =>
-		settings.hotspots.map((hotspot) => hotspot.id).join()
-	const cameraIds = (settings: SceneEditSettings) =>
-		(settings.camera.cameras ?? []).map((camera) => camera.cameraId).join()
+	// Deleting a scene camera also unlinks the hotspots and interactions that
+	// used it: a scene camera coming or going is the camera's step. A
+	// hotspot's own camera comes and goes with hotspot edits, which name it.
+	const sceneCameraIds = (settings: SceneEditSettings) =>
+		(settings.camera.cameras ?? [])
+			.filter((camera) => !isPairedHotspotCamera(camera))
+			.map((camera) => camera.cameraId)
+			.join()
 	if (
 		sections.has('camera') &&
-		hotspotIds(before) === hotspotIds(after) &&
-		cameraIds(before) !== cameraIds(after)
+		sceneCameraIds(before) !== sceneCameraIds(after)
 	) {
 		return describeCameras(before.camera, after.camera)
 	}

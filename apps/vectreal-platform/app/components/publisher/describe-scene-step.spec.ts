@@ -191,6 +191,42 @@ describe('describeSceneStep', () => {
 		expect(describeSceneStep(step({ hotspots: [] }))).toBe(
 			'Delete hotspot “Lens”'
 		)
+		// The sequence is reordered through sequenceIndex, not the list.
+		const strapSeq = { ...lens, id: 'strap', name: 'Strap', sequenceIndex: 1 }
+		const lensSeq = { ...lens, sequenceIndex: 0 }
+		expect(
+			describeSceneStep(
+				step(
+					{
+						hotspots: [
+							{ ...lensSeq, sequenceIndex: 1 },
+							{ ...strapSeq, sequenceIndex: 0 }
+						]
+					},
+					{ hotspots: [lensSeq, strapSeq] }
+				)
+			)
+		).toBe('Hotspot order')
+		// Linking a hotspot to a scene camera drops the camera it had of its own.
+		const own = {
+			cameraId: 'cam-lens',
+			name: 'Lens Camera',
+			kind: 'hotspot'
+		} as CameraConfig
+		expect(
+			describeSceneStep(
+				step(
+					{
+						hotspots: [{ ...lens, linkedCameraId: 'front' }],
+						camera: { cameras: [front, detail] }
+					},
+					{
+						hotspots: [{ ...lens, linkedCameraId: 'cam-lens' }],
+						camera: { cameras: [front, detail, own] }
+					}
+				)
+			)
+		).toBe('Hotspot “Lens”')
 		// A new hotspot brings its own camera.
 		const strap = {
 			...lens,
@@ -206,7 +242,12 @@ describe('describeSceneStep', () => {
 						cameras: [
 							front,
 							detail,
-							{ ...detail, cameraId: 'cam-strap', name: 'Strap' }
+							{
+								...detail,
+								cameraId: 'cam-strap',
+								name: 'Strap',
+								kind: 'hotspot'
+							}
 						]
 					}
 				})
@@ -231,6 +272,21 @@ describe('describeSceneStep', () => {
 	})
 
 	it('names the Studio finish depth switch as the finish', () => {
+		expect(
+			lighting((l) => ({
+				...l,
+				occlusion: { mode: 'baked' },
+				bake: { lights: true }
+			}))
+		).toBe('Studio finish')
+		// The finish's lights alone, with depth handed back to live.
+		expect(
+			lighting((l) => ({
+				...l,
+				occlusion: { mode: 'live' },
+				bake: { lights: true }
+			}))
+		).toBe('Studio finish')
 		expect(lighting((l) => ({ ...l, occlusion: { mode: 'baked' } }))).toBe(
 			'Studio finish'
 		)
