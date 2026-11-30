@@ -959,7 +959,66 @@ export function prepareMaterialsForExport(
 	dropFailedTextures(object)
 	resolveAlphaMaps(object, three)
 	bottomUpDataTextures(object)
+	shareImages(object)
 	standardMaterialsFor(object, three, shininess)
+}
+
+/**
+ * One decoded picture for every texture that draws the same file, so the
+ * exporter writes each image once.
+ *
+ * `GLTFExporter` writes an image per image *object*, and the loaders make one
+ * per material link: `MTLLoader` loads a texture for every material that names
+ * a file, and `FBXLoader` one per texture record. The URL is already one per
+ * file (`resolveTexturesFromSiblings`), but each load decodes it into its own
+ * `img`, so an OBJ whose `.mtl` gives two materials one JPEG came out with that
+ * picture twice: three.js's male02 set, three JPEGs over five materials, became
+ * five PNGs and more than twice the size (#1515).
+ *
+ * Only the picture is shared, through the texture's `source`; each texture
+ * keeps its own wrapping, offset and color space, so two materials that tile
+ * one image differently still do. Runs after `bottomUpDataTextures`, because
+ * that turns each data texture's own pixels once, and a shared array would be
+ * turned once per texture.
+ *
+ * Exported for its own test. Package-internal; the barrel does not re-export
+ * it.
+ */
+export function shareImages(object: Object3D): void {
+	const kept: Texture[] = []
+	const seen = new Set<Texture>()
+
+	object.traverse((node) => {
+		const materials = (node as Mesh).material
+		if (!materials) return
+
+		for (const material of Array.isArray(materials) ? materials : [materials]) {
+			for (const value of Object.values(material)) {
+				const texture = value as Texture | null
+				if (!texture?.isTexture || seen.has(texture)) continue
+				seen.add(texture)
+
+				const twin = kept.find((other) => samePicture(other, texture))
+				if (twin) texture.source = twin.source
+				else kept.push(texture)
+			}
+		}
+	})
+}
+
+/**
+ * `sameImage`, at the same size. Pixels alone would call a 2x1 and a 1x2 image
+ * of the same bytes one picture, and sharing it would reshape one of them.
+ */
+function samePicture(a: Texture, b: Texture): boolean {
+	const left = a.image as { width?: number; height?: number } | null
+	const right = b.image as { width?: number; height?: number } | null
+
+	return (
+		left?.width === right?.width &&
+		left?.height === right?.height &&
+		sameImage(a, b)
+	)
 }
 
 /**
