@@ -5,7 +5,12 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { applySnapshotToCamera, normalizeTransition } from './camera-state'
+import { cameraOrbit } from '../../../../../lib/domain/scene/camera-limits'
+import {
+	applyOrbitToCamera,
+	applySnapshotToCamera,
+	normalizeTransition
+} from './camera-state'
 
 describe('normalizeTransition', () => {
 	it('reads a scene with no transition as a smooth one-second Smart move', () => {
@@ -82,5 +87,46 @@ describe('applySnapshotToCamera', () => {
 			}
 		)
 		expect(camera.constraints?.tilt?.lowest).toBe(-45)
+	})
+})
+
+describe('applyOrbitToCamera', () => {
+	const camera = {
+		cameraId: 'a',
+		name: 'A',
+		position: [0, 0, 4] as [number, number, number],
+		target: [1, 0, 0] as [number, number, number],
+		fov: 35,
+		framingAspect: 1
+	}
+
+	it('moves the camera around the point it looks at, keeping its lens', () => {
+		const moved = applyOrbitToCamera(camera, {
+			distance: 2,
+			azimuth: Math.PI / 2,
+			elevation: 0
+		})
+		const [x, , z] = moved.position as number[]
+		expect(x).toBeCloseTo(3)
+		expect(z).toBeCloseTo(0)
+		expect(moved.target).toEqual([1, 0, 0])
+		expect(moved.fov).toBe(35)
+		expect(moved.framingAspect).toBe(1)
+		expect(cameraOrbit(moved)?.anchor.distance).toBeCloseTo(2)
+	})
+
+	it('widens the camera’s tilt range to the height it now stands at', () => {
+		const moved = applyOrbitToCamera(
+			{ ...camera, constraints: { tilt: { lowest: 0, highest: 30 } } },
+			{ distance: 2, azimuth: 0, elevation: 60 }
+		)
+		expect(moved.constraints?.tilt?.highest).toBe(60)
+	})
+
+	it('leaves a camera with no position of its own as it is', () => {
+		const poseless = { cameraId: 'b', name: 'B', fov: 50 }
+		expect(
+			applyOrbitToCamera(poseless, { distance: 2, azimuth: 0, elevation: 0 })
+		).toBe(poseless)
 	})
 })

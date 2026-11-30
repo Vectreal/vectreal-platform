@@ -1,8 +1,11 @@
 import { slugify } from '@shared/utils'
 import { DEFAULT_SCENE_TRANSITION } from '@vctrl/core'
+import { poseAtOrbitAnchor } from '@vctrl/core/scene-camera'
+import { Vector3 } from 'three'
 
 import {
 	cameraElevation,
+	cameraOrbit,
 	withElevationInTilt
 } from '../../../../../lib/domain/scene/camera-limits'
 import { applyDefaultCameraFlag } from '../../../../../lib/domain/scene/scene-camera'
@@ -14,6 +17,8 @@ import type {
 	CameraTransitionEasing,
 	CameraTransitionType
 } from '@vctrl/core'
+import type { HotspotDefinition } from '@vctrl/core'
+import type { OrbitAnchor } from '@vctrl/core/scene-camera'
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
 
 export type CameraEntry = NonNullable<CameraProps['cameras']>[number]
@@ -159,4 +164,37 @@ export function normalizeCameraState(camera: CameraProps): CameraProps {
 		activeCameraId,
 		cameras: normalizedCameras
 	})
+}
+
+/**
+ * The camera moved to `anchor` around the point it looks at (`cameraOrbit`),
+ * still looking at it, with its lens and framing kept. As with a captured
+ * view, its limits widen to take the new height in. A camera with no
+ * position of its own is returned as it is.
+ */
+export function applyOrbitToCamera(
+	cameraEntry: CameraEntry,
+	anchor: OrbitAnchor,
+	hotspots?: readonly HotspotDefinition[]
+): CameraEntry {
+	const orbit = cameraOrbit(cameraEntry, hotspots)
+	if (!orbit) return cameraEntry
+	const { position, rotation } = poseAtOrbitAnchor(
+		new Vector3(...orbit.target),
+		anchor
+	)
+	const posed: CameraEntry = {
+		...cameraEntry,
+		position: position.toArray(),
+		rotation: [rotation.x, rotation.y, rotation.z],
+		target: orbit.target
+	}
+	// The height asked for, not one read back off the new position, which
+	// carries rounding a whole-degree tilt range would widen past.
+	return posed.constraints
+		? {
+				...posed,
+				constraints: withElevationInTilt(posed.constraints, anchor.elevation)
+			}
+		: posed
 }

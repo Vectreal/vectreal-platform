@@ -7,6 +7,7 @@ import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import {
 	cameraElevation,
 	cameraLimits,
+	cameraOrbit,
 	withElevationInTilt
 } from '../../../../../lib/domain/scene/camera-limits'
 import {
@@ -37,6 +38,7 @@ import { useCaptureViewIntoCamera } from '../../../shell/use-opening-view'
 import { hotspotDisplayName } from '../hotspot-settings/use-hotspot-edits'
 import { describeCameraRemoval } from './camera-removal-notice'
 import {
+	applyOrbitToCamera,
 	applySnapshotToCamera,
 	normalizeCameraState,
 	resolveEditorTargetCameraId,
@@ -47,6 +49,7 @@ import { defaultCameraOptions } from './constants'
 import { publishedSceneViewCameras } from './use-camera-switcher-setting'
 
 import type { CameraConstraints } from '@vctrl/core'
+import type { OrbitAnchor } from '@vctrl/core/scene-camera'
 
 /**
  * The scene's cameras, the one being edited, and every edit to them.
@@ -185,6 +188,28 @@ export function useSceneCameras() {
 			}
 		})
 	}, [hotspots, limits, setCamera])
+
+	/**
+	 * Where the selected camera stands around the point it looks at
+	 * (`cameraOrbit`); null for a camera with no position of its own.
+	 */
+	const orbit = selectedCamera ? cameraOrbit(selectedCamera, hotspots) : null
+
+	/**
+	 * Moves the selected camera around the point it looks at, keeping the
+	 * parts of `anchor` not given. Like any camera edit, a view standing on
+	 * the camera moves with it.
+	 */
+	const setOrbit = useCallback(
+		(next: Partial<OrbitAnchor>) =>
+			updateSelected((entry) => {
+				const current = cameraOrbit(entry, hotspots)
+				return current
+					? applyOrbitToCamera(entry, { ...current.anchor, ...next }, hotspots)
+					: entry
+			}),
+		[hotspots, updateSelected]
+	)
 
 	/**
 	 * Field of view is always the selected camera's lens. On the camera the
@@ -427,6 +452,8 @@ export function useSceneCameras() {
 		reorder,
 		moveSelectedToTop,
 		setFov,
+		orbit,
+		setOrbit,
 		captureCurrentView,
 		limits,
 		setLimits,

@@ -33,6 +33,7 @@ import {
 	useReorderDraft,
 	type ReorderOutcome
 } from '../reorder-list'
+import { CameraPositionControls } from './camera-position-controls'
 
 import type { SceneCameras } from './use-scene-cameras'
 import type { ReactNode } from 'react'
@@ -319,6 +320,14 @@ export function CameraDetail({
 						</Button>
 					)}
 				</div>
+			)}
+
+			{!isLookingThrough && (
+				<CameraPositionControls
+					cameras={cameras}
+					announce={announce}
+					disabled={isLocked}
+				/>
 			)}
 
 			<Slider

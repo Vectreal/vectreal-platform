@@ -1,10 +1,11 @@
-import { Vector3 } from 'three'
+import { Object3D, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
 	defaultCameraConstraints,
 	orbitAnchor,
 	orbitLimitsFor,
+	poseAtOrbitAnchor,
 	resolveCameraConstraints
 } from './camera-constraints'
 import { clampToOrbitLimits } from './orbit-limits'
@@ -169,6 +170,54 @@ describe('orbitAnchor', () => {
 		expect(anchor.distance).toBeCloseTo(Math.SQRT2 * 5)
 		expect(anchor.azimuth).toBeCloseTo(0)
 		expect(anchor.elevation).toBeCloseTo(45)
+	})
+})
+
+describe('poseAtOrbitAnchor', () => {
+	const target = new Vector3(1, 2, -3)
+
+	it('stands the camera where orbitAnchor read it', () => {
+		const position = new Vector3(4, 6, 2)
+		const { position: back } = poseAtOrbitAnchor(
+			target,
+			orbitAnchor(position, target, up),
+			up
+		)
+		expect(back.distanceTo(position)).toBeCloseTo(0)
+	})
+
+	it('turns right from the front and rises above the level', () => {
+		const { position } = poseAtOrbitAnchor(
+			origin,
+			{ distance: 2, azimuth: 90 * RADIANS, elevation: 30 },
+			up
+		)
+		expect(position.x).toBeCloseTo(2 * Math.cos(30 * RADIANS))
+		expect(position.y).toBeCloseTo(1)
+		expect(position.z).toBeCloseTo(0)
+	})
+
+	it('looks at the target', () => {
+		const { position, rotation } = poseAtOrbitAnchor(
+			target,
+			{ distance: 5, azimuth: -40 * RADIANS, elevation: 20 },
+			up
+		)
+		const camera = new Object3D()
+		camera.position.copy(position)
+		camera.rotation.copy(rotation)
+		const forward = new Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
+		const toTarget = target.clone().sub(position).normalize()
+		expect(forward.dot(toTarget)).toBeCloseTo(1)
+	})
+
+	it('holds the camera off straight up, where the controls cannot look', () => {
+		const { position } = poseAtOrbitAnchor(
+			origin,
+			{ distance: 1, azimuth: 0, elevation: 90 },
+			up
+		)
+		expect(orbitAnchor(position, origin, up).elevation).toBeLessThan(90)
 	})
 })
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	cameraElevation,
+	cameraOrbit,
 	cameraLimits,
 	describeCameraLimits,
 	withElevationInTilt
@@ -108,5 +109,29 @@ describe('describeCameraLimits', () => {
 				orbit: { left: 30, right: 45 }
 			})
 		).toBe('No zoom, pan, 30° / 45°')
+	})
+})
+
+describe('cameraOrbit', () => {
+	it('reads where a camera stands around its target', () => {
+		const orbit = cameraOrbit({
+			cameraId: 'a',
+			name: 'A',
+			position: [3, 0, 0],
+			target: [0, 0, 0]
+		})
+		expect(orbit?.target).toEqual([0, 0, 0])
+		expect(orbit?.anchor.distance).toBeCloseTo(3)
+		expect(orbit?.anchor.azimuth).toBeCloseTo(Math.PI / 2)
+	})
+
+	it('aims at the origin when the camera stores no target', () => {
+		const orbit = cameraOrbit({ cameraId: 'a', name: 'A', position: [0, 0, 2] })
+		expect(orbit?.target).toEqual([0, 0, 0])
+		expect(orbit?.anchor.distance).toBeCloseTo(2)
+	})
+
+	it('has nothing to read for a camera with no position', () => {
+		expect(cameraOrbit({ cameraId: 'a', name: 'A' })).toBeNull()
 	})
 })
