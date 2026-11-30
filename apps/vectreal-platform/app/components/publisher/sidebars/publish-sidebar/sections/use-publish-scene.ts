@@ -148,11 +148,12 @@ export function usePublishScene({
 								total: 1
 							}
 			)
+		// The scene this publish writes to; a failure is kept with it.
+		let targetSceneId = sceneId
 		try {
 			// First, so the saved scene is the one on screen now; the server
 			// fingerprints it when the publish lands. Saving after the export
 			// saved whatever the author had changed by then.
-			let targetSceneId = sceneId
 			if (requiresSaveBeforePublish) {
 				const saveResult = await saveSceneSettings()
 				targetSceneId =
@@ -318,7 +319,7 @@ export function usePublishScene({
 
 			const message =
 				error instanceof Error ? error.message : 'Failed to publish scene'
-			setError(message)
+			setFailure({ sceneId: targetSceneId, message })
 			dispatchProgress({ type: 'publish-failed', message })
 			toast.error(message)
 			return
