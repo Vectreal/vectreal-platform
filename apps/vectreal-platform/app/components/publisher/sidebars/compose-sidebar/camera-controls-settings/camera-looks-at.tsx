@@ -8,14 +8,17 @@ import {
 import { Toggle } from '@shared/components/ui/toggle'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtom, useAtomValue } from 'jotai/react'
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { Box3, Vector3 } from 'three'
 
 import {
 	cameraAimArmedAtom,
 	cameraAimPickAtom
 } from '../../../../../lib/stores/publisher-config-store'
-import { hotspotsAtom } from '../../../../../lib/stores/scene-settings-store'
+import {
+	hotspotsAtom,
+	normalizationAtom
+} from '../../../../../lib/stores/scene-settings-store'
 import { isEditableTarget } from '../../drill-down'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
 import { SettingGroup } from '../../sidebar-section'
@@ -34,19 +37,22 @@ const SAME_POINT = 1e-4
 
 /**
  * The model's center on stage, from its world bounds: where the viewer has
- * put it, after its centering and normalization.
+ * put it, after its centering and normalization. Read each time rather than
+ * kept, since both are applied to groups above the model and change under it;
+ * normalization is subscribed to so a change shows here.
  */
-function useModelCenter(): Point | null {
+function useModelCenter(): () => Point | null {
 	const { file } = useModelContext()
+	useAtomValue(normalizationAtom)
 	const model = file?.model ?? null
-	return useMemo(() => {
+	return () => {
 		if (!model) return null
 		model.updateWorldMatrix(true, true)
 		const box = new Box3().setFromObject(model)
 		return box.isEmpty()
 			? null
 			: (box.getCenter(new Vector3()).toArray() as Point)
-	}, [model])
+	}
 }
 
 /**
@@ -67,7 +73,8 @@ export function CameraLooksAt({
 	disabled: boolean
 }) {
 	const { orbit, setLooksAt } = cameras
-	const center = useModelCenter()
+	const modelCenter = useModelCenter()
+	const center = modelCenter()
 	const hotspots = useAtomValue(hotspotsAtom).filter(
 		(hotspot) => hotspot.worldPosition
 	)
@@ -112,11 +119,11 @@ export function CameraLooksAt({
 			point[2] - target[2]
 		) <=
 		SAME_POINT * scale
+	// A hotspot first: a hotspot camera aimed at its own hotspot, sitting at
+	// the center, is that hotspot's.
 	const current =
-		center && isAt(center)
-			? CENTER
-			: (hotspots.find((hotspot) => isAt(hotspot.worldPosition as Point))?.id ??
-				null)
+		hotspots.find((hotspot) => isAt(hotspot.worldPosition as Point))?.id ??
+		(center && isAt(center) ? CENTER : null)
 	const value =
 		current === null
 			? PICKED
@@ -125,7 +132,8 @@ export function CameraLooksAt({
 				: hotspotValue(current)
 
 	const choose = (next: string) => {
-		if (next === CENTER && center) return setLooksAt(center)
+		const fresh = next === CENTER ? modelCenter() : null
+		if (fresh) return setLooksAt(fresh)
 		const hotspot = hotspots.find((entry) => hotspotValue(entry.id) === next)
 		if (hotspot) setLooksAt(hotspot.worldPosition as Point)
 	}

@@ -3,6 +3,7 @@
  * normalizing has to fill exactly what each type uses: a type change keeps
  * the timing the new type can use and defaults the rest.
  */
+import { Object3D, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { cameraOrbit } from '../../../../../lib/domain/scene/camera-limits'
@@ -185,13 +186,18 @@ describe('applyAimToCamera', () => {
 		expect(aimed.rotation).toBeUndefined()
 	})
 
-	it('turns a stored rotation with it', () => {
+	it('turns a stored rotation to look at the new point', () => {
+		// Stored looking somewhere else, so only a rewrite looks at the point.
 		const aimed = applyAimToCamera(
-			{ ...camera, rotation: [0, 0, 0] },
+			{ ...camera, rotation: [0, 1, 0] },
 			[1, 0, 0]
 		)
-		expect(aimed.rotation).toBeDefined()
-		expect(aimed.position).not.toEqual(camera.position)
+		const viewer = new Object3D()
+		viewer.position.fromArray(aimed.position as number[])
+		viewer.rotation.fromArray(aimed.rotation as [number, number, number])
+		const forward = new Vector3(0, 0, -1).applyQuaternion(viewer.quaternion)
+		const toTarget = new Vector3(1, 0, 0).sub(viewer.position).normalize()
+		expect(forward.dot(toTarget)).toBeCloseTo(1)
 	})
 
 	it('leaves a camera without an aim of its own as it is', () => {

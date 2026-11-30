@@ -14,7 +14,7 @@ import {
 } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { useEffect } from 'react'
-import { BoxGeometry, Mesh } from 'three'
+import { BoxGeometry, Group, Mesh } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
@@ -680,8 +680,10 @@ describe('CameraControlsSettingsPanel position', () => {
  */
 describe('CameraControlsSettingsPanel looks at', () => {
 	const renderSide = async (target: [number, number, number] = [0, 0, 0]) => {
-		// A unit box at the origin, so the model's center is [0, 0, 0].
+		// A unit box at the origin, so the model's center is [0, 0, 0], in the
+		// group the viewer centers and normalizes it with.
 		loaded.model = new Mesh(new BoxGeometry(1, 1, 1))
+		new Group().add(loaded.model as Mesh)
 		const store = createStore()
 		store.set(hotspotsAtom, [
 			{
@@ -736,6 +738,35 @@ describe('CameraControlsSettingsPanel looks at', () => {
 		expect(side(store)?.target).toEqual([0, 0.5, 0])
 		const [x = 0, y = 0, z = 0] = (side(store)?.position ?? []) as number[]
 		expect(Math.hypot(x, y - 0.5, z)).toBeCloseTo(5)
+	})
+
+	it('names a hotspot at the model’s center as the hotspot', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(hotspotsAtom, (hotspots) =>
+				hotspots.map((hotspot) => ({ ...hotspot, worldPosition: [0, 0, 0] }))
+			)
+		)
+
+		expect(looksAt().textContent).toBe('Knob')
+	})
+
+	it('aims at the model’s center where it is now, not where it was', async () => {
+		Element.prototype.scrollIntoView ??= () => {}
+		Element.prototype.hasPointerCapture ??= () => false
+		const store = await renderSide([0, 0.5, 0])
+		// Moved by the viewer's centering since it was read, above the model.
+		;(loaded.model as Mesh).parent?.position.set(1, 0, 0)
+
+		fireEvent.keyDown(looksAt(), { key: 'Enter' })
+		fireEvent.click(
+			await screen.findByRole('option', { name: 'Center of model' })
+		)
+
+		const [x = 0, y = 0, z = 0] = (side(store)?.target ?? []) as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[1, 0, 0].map((axis) => axis.toFixed(6))
+		)
 	})
 
 	it('aims at a point picked on the model, keeping its distance', async () => {
