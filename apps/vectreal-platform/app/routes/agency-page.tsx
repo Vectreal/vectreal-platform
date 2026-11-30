@@ -1,5 +1,6 @@
 import { Button } from '@shared/components/ui/button'
 import { Card } from '@shared/components/ui/card'
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { cn } from '@shared/utils'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
@@ -119,13 +120,13 @@ export default function AgencyPage({ loaderData }: Route.ComponentProps) {
 											className="aspect-4/3"
 										/>
 									) : (
-										<img
+										<ProgressiveImage
 											src={`${MEDIA}/step-${step.id}.webp`}
 											alt={step.image}
 											width={640}
 											height={480}
 											loading="lazy"
-											className="ds-sunken aspect-4/3 w-full rounded-xl object-cover"
+											className="ds-sunken aspect-4/3 w-full rounded-xl"
 										/>
 									)}
 									<p className="text-body flex gap-3">
