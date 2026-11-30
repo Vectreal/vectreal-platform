@@ -42,24 +42,37 @@ export const LOAD_PROGRESS_EVENT_INTERVAL_MS = 250
 
 /**
  * Tells the host where the load is: `model_loaded` once per model, the moment
- * it reaches the viewer, and `load_progress` on every phase change and at
- * most every quarter second within a phase. A value held back by the
- * interval is sent when it ends, so the last word of a phase always arrives.
+ * it reaches the viewer, `load_progress` on every phase change and at most
+ * every quarter second within a phase, and `scene_shown` each time the
+ * loader has gone. A value held back by the interval is sent when it ends,
+ * so the last word of a phase always arrives.
  */
 export function useLoadEvents({
 	progress,
 	modelIdentity,
+	shown,
 	emit
 }: {
 	progress: LoadProgress | null
 	/** What makes a model a new one: its key, or the object itself. */
 	modelIdentity: unknown
+	/** The loader has gone and what replaced it is on screen. */
+	shown: boolean
 	emit: (event: ViewerInteractionEvent) => void
 }) {
 	const emitRef = useRef(emit)
 	useEffect(() => {
 		emitRef.current = emit
 	})
+	/*
+	  On each change to shown, not on the host's callback changing: a host's
+	  new callback is not news of a scene shown again. A host covering the
+	  load with its own poster lifts it here, not at `viewer_ready`, which the
+	  camera sends while the loader still hides the scene.
+	*/
+	useEffect(() => {
+		if (shown) emitRef.current({ type: 'scene_shown' })
+	}, [shown])
 
 	// Remembered across StrictMode's second mount, so it still fires once;
 	// forgotten when the model goes, so the same model coming back is news.

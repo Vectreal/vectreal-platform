@@ -112,6 +112,17 @@ export interface ViewerReadyInteractionEvent {
 }
 
 /**
+ * Emitted each time the loader has left and the finished scene is on screen:
+ * framed, its shaders compiled, its ground drawn. `viewer_ready` comes
+ * earlier, once the camera is framed and takes commands, while the loader
+ * still covers the scene. A scene that cannot be drawn sends `render_failed`
+ * instead.
+ */
+export interface SceneShownInteractionEvent {
+	type: 'scene_shown'
+}
+
+/**
  * Emitted once per model, the moment it reaches the viewer: parsed, before
  * the environment, shaders and framing that `viewer_ready` waits on.
  */
@@ -275,6 +286,7 @@ export type ViewerInteractionEvent =
 	| LoadProgressInteractionEvent
 	| ModelLoadedInteractionEvent
 	| RenderFailedInteractionEvent
+	| SceneShownInteractionEvent
 	| ShadowBakeSkippedInteractionEvent
 	| ViewerReadyInteractionEvent
 

@@ -42,7 +42,9 @@ vi.mock('../app/lib/domain/embed/hosted-preview-bridge', () => ({
 
 vi.mock('react-router', () => ({
 	useLocation: () => ({ pathname: '/embed/project/scene' }),
-	useSearchParams: () => [new URLSearchParams(), () => undefined]
+	useSearchParams: () => [new URLSearchParams(), () => undefined],
+	// The viewer reports a render failure, which asks this of the error.
+	isRouteErrorResponse: () => false
 }))
 
 const manifest = (
@@ -198,9 +200,49 @@ describe('a scene that loads on click', () => {
 		// own behind the loader, which the author did not choose here.
 		expect(viewer?.loadingThumbnail).toBeUndefined()
 
+		// Framed, but still behind the viewer's loader: the poster stays.
 		act(() => viewer?.onInteractionEvent?.({ type: 'viewer_ready' }))
+		expect(screen.getByRole('progressbar')).toBeTruthy()
+		expect(document.querySelector('img[src="/thumb.webp"]')).not.toBeNull()
+
+		act(() => viewer?.onInteractionEvent?.({ type: 'scene_shown' }))
 		expect(screen.queryByRole('progressbar')).toBeNull()
 		expect(document.querySelector('img[src="/thumb.webp"]')).toBeNull()
+	})
+
+	it("lifts for the viewer's own failure when the scene cannot be drawn here", () => {
+		render(
+			<SceneEmbedPage projectId="p" sceneId="s" initialManifest={onClick()} />
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'View A vase in 3D' }))
+		const viewer = captured.at(-1)
+
+		act(() =>
+			viewer?.onInteractionEvent?.({
+				type: 'render_failed',
+				reason: 'context_lost'
+			})
+		)
+		expect(screen.queryByRole('progressbar')).toBeNull()
+		expect(document.querySelector('img[src="/thumb.webp"]')).toBeNull()
+	})
+
+	it('draws the thumbnail once, as the poster, when the author also shows it while loading', () => {
+		render(
+			<SceneEmbedPage
+				projectId="p"
+				sceneId="s"
+				initialManifest={manifest({
+					interactionStart: 'tap',
+					showLoadingThumbnail: true
+				})}
+			/>
+		)
+		fireEvent.click(screen.getByRole('button', { name: /in 3D/ }))
+
+		// The viewer behind the poster draws none of its own: the poster leaves
+		// once the viewer is ready, and would uncover it mid-fade.
+		expect(captured.at(-1)?.loadingThumbnail).toBeUndefined()
 	})
 
 	it('puts the poster back with a retry when the load fails, and loads again on it', () => {
