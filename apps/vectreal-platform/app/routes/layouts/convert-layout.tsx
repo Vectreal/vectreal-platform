@@ -96,7 +96,7 @@ export default function ConvertLayout() {
 							<FadeSwap
 								as="div"
 								value={pair.slug}
-								className="text-body text-muted-foreground max-w-2xl"
+								className="text-body text-muted-foreground max-w-2xl break-words"
 							>
 								<p>{pair.whatComesAcross}</p>
 							</FadeSwap>
