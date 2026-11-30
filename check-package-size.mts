@@ -47,8 +47,10 @@ const BUDGETS: Record<string, Budget> = {
 	// 435 -> 438; 65.2, 439.8 on 29 Nov with the poster and loading
 	// thumbnail drawing the thumbnail's sizes over its blurred placeholder
 	// (#1512): +0.6 code for the shared image core, +2.2 files with its types,
-	// so code 65 -> 66 and files 438 -> 440
-	viewer: { codeKB: 66, filesKB: 440 },
+	// so code 65 -> 66 and files 438 -> 440; 65.3, 440.7 on 30 Nov with
+	// `scene_shown`, the event a poster in front of the viewer comes down on,
+	// so files 440 -> 441
+	viewer: { codeKB: 66, filesKB: 441 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

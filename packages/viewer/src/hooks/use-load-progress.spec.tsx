@@ -87,7 +87,8 @@ describe('useLoadEvents', () => {
 		vi.useFakeTimers()
 		const emit = vi.fn()
 		const { rerender } = renderHook(
-			({ progress }) => useLoadEvents({ progress, modelIdentity: null, emit }),
+			({ progress }) =>
+				useLoadEvents({ progress, modelIdentity: null, shown: false, emit }),
 			{
 				initialProps: {
 					progress: {
@@ -117,7 +118,8 @@ describe('useLoadEvents', () => {
 		vi.useFakeTimers()
 		const emit = vi.fn()
 		const { rerender } = renderHook(
-			({ progress }) => useLoadEvents({ progress, modelIdentity: null, emit }),
+			({ progress }) =>
+				useLoadEvents({ progress, modelIdentity: null, shown: false, emit }),
 			{
 				initialProps: {
 					progress: {
@@ -144,7 +146,8 @@ describe('useLoadEvents', () => {
 		vi.useFakeTimers()
 		const emit = vi.fn()
 		const { rerender } = renderHook(
-			({ progress }) => useLoadEvents({ progress, modelIdentity: null, emit }),
+			({ progress }) =>
+				useLoadEvents({ progress, modelIdentity: null, shown: false, emit }),
 			{
 				initialProps: {
 					progress: {
@@ -181,7 +184,12 @@ describe('useLoadEvents', () => {
 		const emit = vi.fn()
 		const { rerender } = renderHook(
 			({ identity }) =>
-				useLoadEvents({ progress: null, modelIdentity: identity, emit }),
+				useLoadEvents({
+					progress: null,
+					modelIdentity: identity,
+					shown: false,
+					emit
+				}),
 			{ initialProps: { identity: 'scene-a' as string | null } }
 		)
 		rerender({ identity: null })
@@ -197,6 +205,7 @@ describe('useLoadEvents', () => {
 				useLoadEvents({
 					progress: PARSING,
 					modelIdentity: null,
+					shown: false,
 					emit
 				}),
 			{ wrapper: StrictMode }
@@ -208,7 +217,13 @@ describe('useLoadEvents', () => {
 	it('says model_loaded once under StrictMode too', () => {
 		const emit = vi.fn()
 		renderHook(
-			() => useLoadEvents({ progress: null, modelIdentity: 'model', emit }),
+			() =>
+				useLoadEvents({
+					progress: null,
+					modelIdentity: 'model',
+					shown: false,
+					emit
+				}),
 			{ wrapper: StrictMode }
 		)
 		expect(types(emit)).toEqual(['model_loaded'])
@@ -219,7 +234,12 @@ describe('useLoadEvents', () => {
 		const first = {}
 		const { rerender } = renderHook(
 			({ identity }) =>
-				useLoadEvents({ progress: null, modelIdentity: identity, emit }),
+				useLoadEvents({
+					progress: null,
+					modelIdentity: identity,
+					shown: false,
+					emit
+				}),
 			{ initialProps: { identity: null as object | null } }
 		)
 		rerender({ identity: first })
@@ -227,5 +247,46 @@ describe('useLoadEvents', () => {
 		rerender({ identity: {} })
 
 		expect(types(emit)).toEqual(['model_loaded', 'model_loaded'])
+	})
+})
+
+describe('scene_shown', () => {
+	const shownEvents = (emit: ReturnType<typeof vi.fn>) =>
+		emit.mock.calls.filter(([event]) => event.type === 'scene_shown')
+
+	it('is sent each time the loader has gone, never while it is up', () => {
+		const emit = vi.fn()
+		const { rerender } = renderHook(
+			({ shown }) =>
+				useLoadEvents({ progress: null, modelIdentity: null, shown, emit }),
+			{ initialProps: { shown: false } }
+		)
+		expect(shownEvents(emit)).toHaveLength(0)
+
+		rerender({ shown: true })
+		expect(shownEvents(emit)).toHaveLength(1)
+
+		// A later load brings the loader back, then takes it away again.
+		rerender({ shown: false })
+		rerender({ shown: true })
+		expect(shownEvents(emit)).toHaveLength(2)
+	})
+
+	it("is not sent again for a host's new callback", () => {
+		const first = vi.fn()
+		const second = vi.fn()
+		const { rerender } = renderHook(
+			({ emit }) =>
+				useLoadEvents({
+					progress: null,
+					modelIdentity: null,
+					shown: true,
+					emit
+				}),
+			{ initialProps: { emit: first } }
+		)
+		rerender({ emit: second })
+		expect(shownEvents(first)).toHaveLength(1)
+		expect(shownEvents(second)).toHaveLength(0)
 	})
 })

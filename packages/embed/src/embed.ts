@@ -43,6 +43,12 @@ export type EmbedEventMap = {
 	viewer_ready: void
 	model_loaded: void
 	/**
+	 * The loader has gone and the finished scene is on screen. Again after
+	 * each later load. A scene that cannot be drawn sends `render_failed`
+	 * instead. From an iframe older than this SDK, never.
+	 */
+	scene_shown: void
+	/**
 	 * Where the scene's load is while it shows its loader: `fetching` with the
 	 * model's bytes, `parsing`, then `preparing` (environment, shaders,
 	 * framing). On every phase change and at most every 250 ms within one;
@@ -579,6 +585,9 @@ export class VectrealEmbed {
 				if (this.hasEmittedReady) break
 				this.hasEmittedReady = true
 				this.emit('viewer_ready', undefined as void)
+				break
+			case 'scene_shown':
+				this.emit('scene_shown', undefined as void)
 				break
 			case 'model_loaded':
 				/*

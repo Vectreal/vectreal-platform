@@ -1443,6 +1443,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	useLoadEvents({
 		progress: loadProgressNow,
 		modelIdentity: model ? (modelKey ?? model) : null,
+		shown: loadingState === 'ready',
 		emit: handleInteractionEvent
 	})
 	const loader =

@@ -74,8 +74,11 @@ const classes = {
  *
  * Its own entry, `@vctrl/viewer/poster`, which imports no three.js and no
  * viewer, so a page that shows only posters downloads neither. The host
- * mounts `VectrealViewer` when `onActivate` fires and keeps the poster on
- * top, in `loading`, until the viewer draws its own loader.
+ * mounts `VectrealViewer` when `onActivate` fires. It can hand over as soon
+ * as the viewer's code has arrived, to the viewer's own loader, or keep the
+ * poster on top, in `loading`, until the viewer sends `scene_shown`; a poster
+ * kept on top is then the only cover, so the viewer gets no
+ * `loadingThumbnail` to draw under it.
  *
  * The image is laid out as the viewer lays out its loading thumbnail
  * (contained, its bands filled with its own edges), so the loader that

@@ -544,6 +544,7 @@ Current commands:
 | Event | Payload | Meaning |
 |---|---|---|
 | `viewer_ready` | none | The camera has framed the model and takes commands. Emitted again when the canvas remounts or the camera settings change |
+| `scene_shown` | none | The loader has gone and the finished scene is on screen. Emitted again after each later load; a scene that cannot be drawn sends `render_failed` instead. A poster in front of the viewer comes down here |
 | `initial_framing_completed` | `{ cameraId: string \| null }` | Initial framing and stabilization completed |
 | `camera_changed` | `{ cameraId: string }` | Active camera changed |
 | `hotspot_activated` | `{ hotspotId: string; cameraId: string \| null }` | A visitor activated a hotspot |

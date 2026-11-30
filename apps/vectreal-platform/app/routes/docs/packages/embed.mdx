@@ -144,6 +144,7 @@ interface SetTransitionOptions {
 type EmbedEventMap = {
   viewer_ready: void
   model_loaded: void
+  scene_shown: void
   load_progress: {
     phase: 'fetching' | 'parsing' | 'preparing'
     bytes?: { loaded: number; total: number | null }

@@ -232,7 +232,13 @@ const SceneEmbedScene = ({
 	}, [failureCode, failureRecoverable])
 
 	const onInteractionEvent = useCallback((event: ViewerInteractionEvent) => {
-		if (event.type === 'viewer_ready') reportToRef.current?.onReady()
+		// Once the scene is on screen, not at `viewer_ready`: the camera sends
+		// that while the viewer's loader still hides the scene. A scene that
+		// cannot be drawn here shows the viewer's own failure, which says why
+		// and offers to try again, so the poster lifts for that too.
+		if (event.type === 'scene_shown' || event.type === 'render_failed') {
+			reportToRef.current?.onReady()
+		}
 		if (event.type === 'environment_load_failed') {
 			setEnvironmentFailure(
 				new Error(`Environment map failed to load: ${event.files.join(', ')}`)
@@ -243,11 +249,15 @@ const SceneEmbedScene = ({
 
 	// From the manifest the document carried until the scene data exists, so
 	// the thumbnail is up from the first paint rather than after the model.
-	// Behind the loader only where the author chose that: a scene that loads
-	// on click is served its thumbnail for the poster, not for this.
-	const showsThumbnailWhileLoading = shouldShowLoadingThumbnail(
-		initialManifest?.settings?.presentation ?? sceneData?.presentation
-	)
+	// Behind the loader only where the author chose that, and never for a
+	// scene that loads on click: its poster already shows the thumbnail over
+	// the load and leaves once the viewer is ready, which would uncover this
+	// one, blurred under its scrim, for the second its fade takes.
+	const showsThumbnailWhileLoading =
+		!embedWaitsForVisitor(initialManifest) &&
+		shouldShowLoadingThumbnail(
+			initialManifest?.settings?.presentation ?? sceneData?.presentation
+		)
 	const loadingThumbnail = useMemo(
 		() =>
 			showsThumbnailWhileLoading
