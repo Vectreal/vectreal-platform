@@ -1,4 +1,4 @@
-import { Quaternion, Spherical, Vector3 } from 'three'
+import { Euler, Matrix4, Quaternion, Spherical, Vector3 } from 'three'
 
 import type { CameraConstraints, ControlsProps } from '../types/scene-types'
 import type { OrbitLimits } from './orbit-limits'
@@ -124,6 +124,35 @@ export function orbitAnchor(
 		azimuth: spherical.theta,
 		elevation: 90 - spherical.phi / RADIANS
 	}
+}
+
+/**
+ * Where a camera stands at `anchor` around `target`, looking at it: the
+ * inverse of `orbitAnchor`, so a pose read as an anchor and written back is
+ * the pose it was. Elevation is held just short of straight up or down,
+ * where the controls cannot look.
+ */
+export function poseAtOrbitAnchor(
+	target: Vector3,
+	anchor: OrbitAnchor,
+	up: Vector3 = new Vector3(0, 1, 0)
+): { position: Vector3; rotation: Euler } {
+	const toYUp = new Quaternion().setFromUnitVectors(up, new Vector3(0, 1, 0))
+	const spherical = new Spherical(
+		anchor.distance,
+		(90 - anchor.elevation) * RADIANS,
+		anchor.azimuth
+	).makeSafe()
+	const position = new Vector3()
+		.setFromSpherical(spherical)
+		.applyQuaternion(toYUp.invert())
+		.add(target)
+	// A camera looks down its -z axis; Matrix4.lookAt with the eye first
+	// matches what Object3D.lookAt does for cameras.
+	const rotation = new Euler().setFromRotationMatrix(
+		new Matrix4().lookAt(position, target, up)
+	)
+	return { position, rotation }
 }
 
 /**

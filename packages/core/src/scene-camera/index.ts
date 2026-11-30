@@ -42,6 +42,7 @@ export {
 	defaultCameraConstraints,
 	orbitAnchor,
 	orbitLimitsFor,
+	poseAtOrbitAnchor,
 	resolveCameraConstraints,
 	type LegacyCameraControls,
 	type OrbitAnchor,

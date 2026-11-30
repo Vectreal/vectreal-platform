@@ -1,8 +1,11 @@
 import { slugify } from '@shared/utils'
 import { DEFAULT_SCENE_TRANSITION } from '@vctrl/core'
+import { poseAtOrbitAnchor } from '@vctrl/core/scene-camera'
+import { Vector3 } from 'three'
 
 import {
 	cameraElevation,
+	cameraOrbit,
 	withElevationInTilt
 } from '../../../../../lib/domain/scene/camera-limits'
 import { applyDefaultCameraFlag } from '../../../../../lib/domain/scene/scene-camera'
@@ -14,6 +17,8 @@ import type {
 	CameraTransitionEasing,
 	CameraTransitionType
 } from '@vctrl/core'
+import type { HotspotDefinition } from '@vctrl/core'
+import type { OrbitAnchor } from '@vctrl/core/scene-camera'
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
 
 export type CameraEntry = NonNullable<CameraProps['cameras']>[number]
@@ -159,4 +164,41 @@ export function normalizeCameraState(camera: CameraProps): CameraProps {
 		activeCameraId,
 		cameras: normalizedCameras
 	})
+}
+
+/**
+ * The camera moved to `anchor` around the point it is aimed at
+ * (`cameraOrbit`), still aimed there, with its lens and framing kept. Only
+ * what the camera already stores is written: a hotspot camera aimed at its
+ * hotspot keeps only a position, so it goes on following the hotspot. As
+ * with a captured view, its limits widen to take the new height in. A camera
+ * without a position or an aim of its own is returned as it is.
+ */
+export function applyOrbitToCamera(
+	cameraEntry: CameraEntry,
+	anchor: OrbitAnchor,
+	hotspots?: readonly HotspotDefinition[]
+): CameraEntry {
+	const orbit = cameraOrbit(cameraEntry, hotspots)
+	if (!orbit) return cameraEntry
+	const { position, rotation } = poseAtOrbitAnchor(
+		new Vector3(...orbit.target),
+		anchor
+	)
+	const posed: CameraEntry = {
+		...cameraEntry,
+		position: position.toArray(),
+		...(cameraEntry.rotation !== undefined && {
+			rotation: [rotation.x, rotation.y, rotation.z]
+		})
+	}
+	// Rounded, since a height read back off a position carries noise a
+	// whole-degree tilt range would widen past.
+	const elevation = Math.round(anchor.elevation * 1e6) / 1e6
+	return posed.constraints
+		? {
+				...posed,
+				constraints: withElevationInTilt(posed.constraints, elevation)
+			}
+		: posed
 }

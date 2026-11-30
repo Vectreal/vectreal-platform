@@ -10,6 +10,7 @@ import type {
 	ControlsProps,
 	HotspotDefinition
 } from '@vctrl/core'
+import type { OrbitAnchor } from '@vctrl/core/scene-camera'
 
 const DEGREES = 180 / Math.PI
 
@@ -28,23 +29,63 @@ const isTuple = (value: unknown): value is [number, number, number] =>
 	Array.isArray(value) && value.length === 3
 
 /**
- * The camera's elevation above the horizon, in degrees, from its saved pose
- * and what the viewer aims it at: its target (`lookAt` in older scenes), or a
- * hotspot camera saved without one at its hotspot (`hotspots`, as
- * `resolveHotspotCameraTargets` aims it). Level for a camera with no pose.
+ * A camera's position and the point the viewer aims it at, when it stores
+ * one: its target (`lookAt` in older scenes), or for a hotspot camera saved
+ * without one its hotspot (`hotspots`, as `resolveHotspotCameraTargets` aims
+ * it). `target` is null when the camera stores no aim, because the viewer
+ * then aims it from the live view.
+ */
+function cameraAim(
+	camera: CameraConfig,
+	hotspots?: readonly HotspotDefinition[]
+): {
+	position: [number, number, number]
+	target: [number, number, number] | null
+} | null {
+	const [aimed = camera] = resolveHotspotCameraTargets([camera], hotspots) ?? []
+	const { position } = aimed
+	if (!isTuple(position)) return null
+	const stored: unknown = aimed.target ?? (aimed as { lookAt?: unknown }).lookAt
+	return {
+		position: [position[0], position[1], position[2]],
+		target: isTuple(stored) ? [stored[0], stored[1], stored[2]] : null
+	}
+}
+
+/**
+ * Where a camera stands around the point it is aimed at (`cameraAim`). Null
+ * for a camera without a position, or without an aim of its own, which has
+ * no fixed point to stand around.
+ */
+export function cameraOrbit(
+	camera: CameraConfig,
+	hotspots?: readonly HotspotDefinition[]
+): { target: [number, number, number]; anchor: OrbitAnchor } | null {
+	const aim = cameraAim(camera, hotspots)
+	if (!aim?.target) return null
+	return {
+		target: aim.target,
+		anchor: orbitAnchor(
+			new Vector3(...aim.position),
+			new Vector3(...aim.target)
+		)
+	}
+}
+
+/**
+ * The camera's elevation above the horizon, in degrees, around the point it
+ * is aimed at, or the origin when it stores no aim. Level for a camera with
+ * no pose.
  */
 export function cameraElevation(
 	camera: CameraConfig,
 	hotspots?: readonly HotspotDefinition[]
 ): number {
-	const [aimed = camera] = resolveHotspotCameraTargets([camera], hotspots) ?? []
-	const { position } = aimed
-	if (!isTuple(position)) return 0
-	const stored: unknown = aimed.target ?? (aimed as { lookAt?: unknown }).lookAt
-	const aim = isTuple(stored) ? stored : [0, 0, 0]
+	const aim = cameraAim(camera, hotspots)
+	if (!aim) return 0
 	return orbitAnchor(
-		new Vector3(...(position as [number, number, number])),
-		new Vector3(...(aim as [number, number, number]))
+		new Vector3(...aim.position),
+		new Vector3(...(aim.target ?? [0, 0, 0]))
 	).elevation
 }
 

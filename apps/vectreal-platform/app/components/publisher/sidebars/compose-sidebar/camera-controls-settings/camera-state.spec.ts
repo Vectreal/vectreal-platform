@@ -5,7 +5,12 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { applySnapshotToCamera, normalizeTransition } from './camera-state'
+import { cameraOrbit } from '../../../../../lib/domain/scene/camera-limits'
+import {
+	applyOrbitToCamera,
+	applySnapshotToCamera,
+	normalizeTransition
+} from './camera-state'
 
 describe('normalizeTransition', () => {
 	it('reads a scene with no transition as a smooth one-second Smart move', () => {
@@ -82,5 +87,79 @@ describe('applySnapshotToCamera', () => {
 			}
 		)
 		expect(camera.constraints?.tilt?.lowest).toBe(-45)
+	})
+})
+
+describe('applyOrbitToCamera', () => {
+	const camera = {
+		cameraId: 'a',
+		name: 'A',
+		position: [0, 0, 4] as [number, number, number],
+		target: [1, 0, 0] as [number, number, number],
+		fov: 35,
+		framingAspect: 1
+	}
+
+	it('moves the camera around the point it looks at, keeping its lens', () => {
+		const moved = applyOrbitToCamera(camera, {
+			distance: 2,
+			azimuth: Math.PI / 2,
+			elevation: 0
+		})
+		const [x, , z] = moved.position as number[]
+		expect(x).toBeCloseTo(3)
+		expect(z).toBeCloseTo(0)
+		expect(moved.target).toEqual([1, 0, 0])
+		expect(moved.fov).toBe(35)
+		expect(moved.framingAspect).toBe(1)
+		expect(cameraOrbit(moved)?.anchor.distance).toBeCloseTo(2)
+	})
+
+	it('widens the camera’s tilt range to the height it now stands at', () => {
+		const moved = applyOrbitToCamera(
+			{ ...camera, constraints: { tilt: { lowest: 0, highest: 30 } } },
+			{ distance: 2, azimuth: 0, elevation: 60 }
+		)
+		expect(moved.constraints?.tilt?.highest).toBe(60)
+	})
+
+	it('keeps a hotspot camera following its hotspot: a position only', () => {
+		const hotspotCamera = {
+			cameraId: 'cam',
+			name: 'Cam',
+			kind: 'hotspot' as const,
+			position: [0, 0, 3] as [number, number, number]
+		}
+		const moved = applyOrbitToCamera(
+			hotspotCamera,
+			{ distance: 1, azimuth: 0, elevation: 0 },
+			[{ id: 'h', linkedCameraId: 'cam', worldPosition: [0, 0, 1] } as never]
+		)
+		const [x, y, z] = moved.position as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[0, 0, 2].map((axis) => axis.toFixed(6))
+		)
+		expect(moved.target).toBeUndefined()
+		expect(moved.rotation).toBeUndefined()
+	})
+
+	it('widens nothing on a turn at the height the tilt range already ends at', () => {
+		const atThirty = applyOrbitToCamera(
+			{ ...camera, constraints: { tilt: { lowest: 0, highest: 30 } } },
+			{ distance: 2, azimuth: 0, elevation: 30 }
+		)
+		const orbit = cameraOrbit(atThirty)
+		const turned = applyOrbitToCamera(atThirty, {
+			...orbit!.anchor,
+			azimuth: 0.3
+		})
+		expect(turned.constraints?.tilt?.highest).toBe(30)
+	})
+
+	it('leaves a camera with no position of its own as it is', () => {
+		const poseless = { cameraId: 'b', name: 'B', fov: 50 }
+		expect(
+			applyOrbitToCamera(poseless, { distance: 2, azimuth: 0, elevation: 0 })
+		).toBe(poseless)
 	})
 })

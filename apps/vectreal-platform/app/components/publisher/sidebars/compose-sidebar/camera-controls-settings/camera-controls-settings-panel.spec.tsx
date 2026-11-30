@@ -24,6 +24,7 @@ import {
 	hotspotsAtom,
 	interactionsAtom,
 	lookThroughAtom,
+	rawModelDiagonalAtom,
 	selectedCameraIdAtom,
 	viewCameraIdAtom
 } from '../../../../../lib/stores/scene-settings-store'
@@ -32,6 +33,7 @@ import {
 	usePublisherViewerCapture
 } from '../../../publisher-viewer-capture-context'
 import CameraControlsSettingsPanel from './camera-controls-settings-panel'
+import { POSITION_ANNOUNCE_DELAY_MS } from './camera-position-controls'
 
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
 
@@ -455,6 +457,204 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
  * the first is the opening view, and a hotspot's camera sits after them
  * without a handle, since it is not in that order.
  */
+/**
+ * Position: Turn, Height and Distance move the selected camera around the
+ * point it looks at, the sidebar path for every in-scene camera handle.
+ */
+describe('CameraControlsSettingsPanel position', () => {
+	const renderSide = async (modelDiagonal = 0) => {
+		const store = createStore()
+		store.set(rawModelDiagonalAtom, modelDiagonal)
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'front', name: 'Front', fov: 50 },
+				{
+					cameraId: 'side',
+					name: 'Side',
+					fov: 40,
+					position: [0, 0, 5],
+					target: [0, 0, 0]
+				}
+			]
+		})
+		renderPanel(store)
+		fireEvent.click(await screen.findByRole('button', { name: /^Side/ }))
+		await screen.findByRole('heading', { name: 'Side' })
+		return store
+	}
+	const side = (store: ReturnType<typeof createStore>) =>
+		store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'side')
+	const sidePosition = (store: ReturnType<typeof createStore>) =>
+		(side(store)?.position ?? []) as number[]
+
+	it('turns the camera around the point it looks at', async () => {
+		const store = await renderSide()
+
+		fireEvent.keyDown(screen.getByRole('slider', { name: 'Turn' }), {
+			key: 'ArrowRight'
+		})
+
+		const [x = 0, y = 0, z = 0] = sidePosition(store)
+		expect(Math.hypot(x, y, z)).toBeCloseTo(5)
+		expect(x).toBeCloseTo(5 * Math.sin(Math.PI / 180))
+		expect(side(store)?.target).toEqual([0, 0, 0])
+		expect(side(store)?.fov).toBe(40)
+	})
+
+	it('raises the camera and moves it closer', async () => {
+		const store = await renderSide()
+
+		fireEvent.keyDown(screen.getByRole('slider', { name: 'Height' }), {
+			key: 'ArrowUp'
+		})
+		fireEvent.keyDown(screen.getByRole('slider', { name: 'Distance' }), {
+			key: 'ArrowLeft'
+		})
+
+		const [, y = 0] = sidePosition(store)
+		expect(y).toBeGreaterThan(0)
+		const [x = 0, , z = 0] = sidePosition(store)
+		expect(Math.hypot(x, y, z)).toBeLessThan(5)
+	})
+
+	it('reads out where the camera stands once it rests, not on opening it', async () => {
+		await renderSide()
+		const status = () =>
+			screen
+				.getAllByRole('status')
+				.map((region) => region.textContent)
+				.join('')
+		// Past the rest it waits for: opening the camera is not a change.
+		await act(
+			() =>
+				new Promise((resolve) =>
+					setTimeout(resolve, POSITION_ANNOUNCE_DELAY_MS + 100)
+				)
+		)
+		expect(status()).toBe('')
+
+		fireEvent.keyDown(screen.getByRole('slider', { name: 'Turn' }), {
+			key: 'ArrowRight'
+		})
+
+		await waitFor(() =>
+			expect(status()).toBe("Side: 1° right, Level, 5.0× the model's size away")
+		)
+	})
+
+	it('reads nothing out for a rename, which does not move the camera', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, name: 'Profile' } : entry
+				)
+			}))
+		)
+
+		await act(
+			() =>
+				new Promise((resolve) =>
+					setTimeout(resolve, POSITION_ANNOUNCE_DELAY_MS + 100)
+				)
+		)
+		expect(
+			screen
+				.getAllByRole('status')
+				.map((region) => region.textContent)
+				.join('')
+		).toBe('')
+	})
+
+	it('reads nothing out when the model changes size, which does not move the camera', async () => {
+		const store = await renderSide()
+		act(() => store.set(rawModelDiagonalAtom, 2.5))
+
+		await act(
+			() =>
+				new Promise((resolve) =>
+					setTimeout(resolve, POSITION_ANNOUNCE_DELAY_MS + 100)
+				)
+		)
+		expect(
+			screen
+				.getAllByRole('status')
+				.map((region) => region.textContent)
+				.join('')
+		).toBe('')
+	})
+
+	it('offers no position for a camera aimed from the live view', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, target: undefined } : entry
+				)
+			}))
+		)
+
+		expect(screen.queryByRole('slider', { name: 'Turn' })).toBeNull()
+	})
+
+	it('keeps a camera standing past the usual range where it is on a nudge', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, position: [0, 0, 80] } : entry
+				)
+			}))
+		)
+		// Opened again, so the range is read for where it now stands.
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+		act(() => store.set(selectedCameraIdAtom, 'side'))
+
+		fireEvent.keyDown(await screen.findByRole('slider', { name: 'Distance' }), {
+			key: 'ArrowLeft'
+		})
+
+		const [, , z = 0] = sidePosition(store)
+		expect(z).toBeGreaterThan(70)
+	})
+
+	it('measures distance in the model’s size on stage', async () => {
+		await renderSide(2.5)
+
+		expect(
+			screen
+				.getByRole('slider', { name: 'Distance' })
+				.getAttribute('aria-valuetext')
+		).toBe('2.0×')
+	})
+
+	it('offers no position for a camera with none of its own', async () => {
+		const store = await renderSide()
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+
+		await screen.findByRole('heading', { name: 'Front' })
+		expect(screen.queryByRole('slider', { name: 'Turn' })).toBeNull()
+	})
+
+	it('hides position while looking through the camera', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(lookThroughAtom, {
+				cameraId: 'side',
+				before: { cameraId: 'side', name: 'Side' },
+				returnView: null,
+				returnViewCameraId: 'front',
+				returnViewMoved: false
+			})
+		)
+
+		expect(screen.queryByRole('slider', { name: 'Turn' })).toBeNull()
+	})
+})
+
 describe('CameraControlsSettingsPanel ordering the cameras', () => {
 	const sceneWithCameras = () => {
 		const store = createStore()
