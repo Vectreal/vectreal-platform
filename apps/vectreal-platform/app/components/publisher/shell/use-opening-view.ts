@@ -12,6 +12,7 @@ import {
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
+import { amendSceneHistoryAtom } from '../../../lib/stores/scene-history-store'
 import {
 	cameraAtom,
 	environmentAtom,
@@ -22,6 +23,7 @@ import {
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 import { applySnapshotToCamera } from '../sidebars/compose-sidebar/camera-controls-settings/camera-state'
 
+import type { CameraProps } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
 import type { ViewerInteractionEvent } from '@vctrl/viewer'
 
@@ -108,13 +110,22 @@ export function useOpeningViewCapture() {
 	const setSceneMeta = useSetAtom(sceneMetaAtom)
 	const setCapturedFrame = useSetAtom(capturedThumbnailFrameAtom)
 	const setCamera = useSetAtom(cameraAtom)
+	const amendSceneHistory = useSetAtom(amendSceneHistoryAtom)
 	const [isCapturing, setIsCapturing] = useState(false)
 	const showCameraLens = useCameraLensOnView()
 
 	const setOpeningView = useCallback(
 		async ({
-			announce = true
-		}: { announce?: boolean } = {}): Promise<boolean> => {
+			announce = true,
+			isEdit = true
+		}: {
+			announce?: boolean
+			/**
+			 * False for the opening view an upload gets on its own: where its
+			 * scene begins, not an edit undo could take back.
+			 */
+			isEdit?: boolean
+		} = {}): Promise<boolean> => {
 			if (isCapturing) return false
 			setIsCapturing(true)
 			let undoLens: null | (() => void) = null
@@ -145,7 +156,7 @@ export function useOpeningViewCapture() {
 					return false
 				}
 
-				setCamera((previous) => {
+				const toOpeningView = (previous: CameraProps): CameraProps => {
 					const defaultCameraId = resolveDefaultSceneCameraId(previous.cameras)
 					if (!defaultCameraId) return previous
 
@@ -157,7 +168,16 @@ export function useOpeningViewCapture() {
 								: entry
 						)
 					}
-				})
+				}
+				if (isEdit) {
+					setCamera(toOpeningView)
+				} else {
+					// The thumbnail written below, alone, is then not an edit either.
+					amendSceneHistory((settings) => ({
+						...settings,
+						camera: toOpeningView(settings.camera)
+					}))
+				}
 
 				// Writing the meta is enough to mark the scene dirty: a `data:` URL only
 				// ever comes from a capture in this session, which the change detection
@@ -193,6 +213,7 @@ export function useOpeningViewCapture() {
 			}
 		},
 		[
+			amendSceneHistory,
 			isCapturing,
 			requestSceneCameraSnapshot,
 			requestSceneScreenshot,
@@ -278,7 +299,7 @@ export function useAutomaticOpeningView() {
 			if (capturedForRef.current === file) return
 
 			capturedForRef.current = file
-			void setOpeningView({ announce: false })
+			void setOpeningView({ announce: false, isEdit: false })
 		},
 		[file, setOpeningView, source, thumbnailUrl]
 	)

@@ -32,6 +32,7 @@ import {
 } from '../../../../../lib/stores/scene-settings-store'
 import { InlineNotice } from '../../../../layout-components'
 import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
+import { usePendingSceneEdit } from '../../../use-scene-history-recorder'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../../drill-down'
 import { FieldSlider } from '../../field-slider'
 import { SettingGroup } from '../../sidebar-section'
@@ -125,16 +126,17 @@ const AnimationSettingsPanel = () => {
 		if (saved !== lastWritten.current) cancelPendingCommit()
 	}, [saved, cancelPendingCommit])
 
+	const flushPendingCommit = useCallback(() => {
+		const pending = pendingCommit.current
+		cancelPendingCommit()
+		if (pending) write(pending)
+	}, [cancelPendingCommit, write])
+
 	// Switching tools mid-drag unmounts the panel inside the commit delay;
 	// the edit lands rather than vanishing.
-	useEffect(
-		() => () => {
-			const pending = pendingCommit.current
-			cancelPendingCommit()
-			if (pending) write(pending)
-		},
-		[cancelPendingCommit, write]
-	)
+	useEffect(() => flushPendingCommit, [flushPendingCommit])
+	// So does an undo, which takes back the drag rather than the step before.
+	usePendingSceneEdit(flushPendingCommit)
 
 	const scheduleCommit = useCallback(
 		(next: AnimationSettings) => {

@@ -26,7 +26,10 @@ export function useOpenExampleScene(
 		async (example: ExampleScene) => {
 			const result = await openModel(sampleModelSource(example.model))
 			if (result.status !== 'ready' || !result.stillCurrent()) return
-			applySceneSettings(example.settings, { isSavedBaseline: false })
+			applySceneSettings(example.settings, {
+				isSavedBaseline: false,
+				history: 'start'
+			})
 		},
 		[applySceneSettings, openModel]
 	)

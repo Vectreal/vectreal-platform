@@ -158,6 +158,20 @@ const LightingSettings = () => {
 	const localSelected = resolved.localLights.find(
 		(light) => light.id === localLightId
 	)
+	// An undo can take away the light whose view is open: back to where it was
+	// opened from, which also disarms a placement aimed at it.
+	const goneAt = path.findIndex((view) =>
+		view === LOCAL_LIGHT_VIEW || view === LOCAL_LIGHT_ADVANCED_VIEW
+			? !localSelected
+			: LIGHT_ROLES.some(
+					(role) =>
+						view === lightViewId(role) &&
+						!resolved.lights.some((light) => light.role === role)
+				)
+	)
+	useEffect(() => {
+		if (goneAt >= 0) navigate(path.slice(0, goneAt))
+	}, [goneAt, navigate, path])
 
 	// Said before any preview: a bake no material can take is off, and why.
 	const plan = useStudioFinishPlan()
