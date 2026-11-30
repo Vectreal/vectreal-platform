@@ -1,4 +1,5 @@
 import { atom } from 'jotai'
+import { atomWithLazy } from 'jotai/utils'
 
 import {
 	amendSceneHistory,
@@ -119,6 +120,16 @@ function restoreSceneSnapshot(
 	if (!hasHotspot(get(heldHotspotCardIdAtom))) set(heldHotspotCardIdAtom, null)
 }
 
+/**
+ * What has to reach the history before an undo or redo: edits panels hold
+ * back for a moment (the Lighting panel's slider commit), and the recorder's
+ * change waiting for its microtask. Per store, created when first read.
+ */
+const pendingSceneEditsAtom = atomWithLazy(() => ({
+	drafts: new Set<() => void>(),
+	record: null as (() => void) | null
+}))
+
 /** Takes in the scene as it is now; see `recordSceneChange`. */
 const recordSceneChangeAtom = atom(
 	null,
@@ -138,6 +149,18 @@ const recordSceneChangeAtom = atom(
 const resetSceneHistoryAtom = atom(null, (get, set) => {
 	set(sceneHistoryAtom, {
 		...emptySceneHistory,
+		present: readSceneSnapshot(get)
+	})
+})
+
+/**
+ * Takes the scene on screen as the present without starting over: for the
+ * same scene put back on screen as the server stored it, whose values match
+ * what is there, so nothing it rewrote is a step.
+ */
+const rebaseSceneHistoryAtom = atom(null, (get, set) => {
+	set(sceneHistoryAtom, {
+		...get(sceneHistoryAtom),
 		present: readSceneSnapshot(get)
 	})
 })
@@ -191,6 +214,8 @@ export {
 	amendSceneHistoryAtom,
 	nextRedoLabelAtom,
 	nextUndoLabelAtom,
+	pendingSceneEditsAtom,
+	rebaseSceneHistoryAtom,
 	recordSceneChangeAtom,
 	redoSceneEditAtom,
 	resetSceneHistoryAtom,

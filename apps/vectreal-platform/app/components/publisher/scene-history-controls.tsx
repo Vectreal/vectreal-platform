@@ -16,13 +16,19 @@ import {
 	undoSceneEditAtom
 } from '../../lib/stores/scene-history-store'
 import { useAnnouncer } from './sidebars/compose-sidebar/reorder-list/use-announcer'
-import { isEditableTarget } from './use-scene-history-recorder'
+import {
+	isEditableTarget,
+	useSettlePendingSceneEdits
+} from './use-scene-history-recorder'
 
 import type { ReactNode } from 'react'
 
-/** A dialog or menu owns the keyboard while it is open. */
+/**
+ * A dialog or menu owns the keys pressed inside it. Not the phone's tool
+ * drawer, a dialog too, which holds the tools the edits come from.
+ */
 const KEYBOARD_OWNERS =
-	'[role="alertdialog"], [role="dialog"][aria-modal="true"], [role="menu"]'
+	'[role="alertdialog"], [role="menu"], [role="dialog"]:not([data-vaul-drawer])'
 
 /** Undo or redo for a key press, or null when it is neither. */
 export function sceneHistoryShortcut(
@@ -113,12 +119,18 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 	const redo = useSetAtom(redoSceneEditAtom)
 	const { announce, regions } = useAnnouncer()
 	const isApple = useIsApplePlatform()
+	const settlePendingSceneEdits = useSettlePendingSceneEdits()
 
+	// An edit a panel still holds back (a slider's last value, landing shortly
+	// after the drag) reaches the history first, so undo takes it back rather
+	// than the step before it, and it cannot land afterwards as a new step.
 	const runUndo = () => {
+		settlePendingSceneEdits()
 		const label = undo()
 		if (label) announce(`Undone: ${label}`)
 	}
 	const runRedo = () => {
+		settlePendingSceneEdits()
 		const label = redo()
 		if (label) announce(`Redone: ${label}`)
 	}
@@ -129,7 +141,12 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 			const action = sceneHistoryShortcut(event)
 			if (!action || event.defaultPrevented) return
 			if (isEditableTarget(event.target)) return
-			if (document.querySelector(KEYBOARD_OWNERS)) return
+			if (
+				event.target instanceof Element &&
+				event.target.closest(KEYBOARD_OWNERS)
+			) {
+				return
+			}
 			event.preventDefault()
 			if (action === 'undo') runUndo()
 			else runRedo()

@@ -1,11 +1,12 @@
 import { useStore } from 'jotai/react'
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 
 import {
 	capturedThumbnailFrameAtom,
 	sceneMetaAtom
 } from '../../lib/stores/publisher-config-store'
 import {
+	pendingSceneEditsAtom,
 	recordSceneChangeAtom,
 	resetSceneHistoryAtom,
 	sceneHistoryAtom
@@ -92,6 +93,11 @@ export function useSceneHistoryRecorder() {
 			queueMicrotask(flush)
 		}
 
+		const pending = store.get(pendingSceneEditsAtom)
+		pending.record = () => {
+			if (scheduled) flush()
+		}
+
 		window.addEventListener('pointerdown', onPointerDown, true)
 		window.addEventListener('pointerup', onPointerUp, true)
 		window.addEventListener('pointercancel', onPointerUp, true)
@@ -108,6 +114,32 @@ export function useSceneHistoryRecorder() {
 			window.removeEventListener('pointercancel', onPointerUp, true)
 			window.removeEventListener('keydown', onKeyDown, true)
 			for (const unsubscribe of unsubscribes) unsubscribe()
+			pending.record = null
 		}
+	}, [store])
+}
+
+/**
+ * Holds `flush` out for undo and redo to call first: for an edit a panel
+ * keeps back before it reaches the settings. `flush` writes it now, if any.
+ */
+export function usePendingSceneEdit(flush: () => void) {
+	const store = useStore()
+	useEffect(() => {
+		const { drafts } = store.get(pendingSceneEditsAtom)
+		drafts.add(flush)
+		return () => {
+			drafts.delete(flush)
+		}
+	}, [store, flush])
+}
+
+/** Brings every held-back edit into the history, as its own step or the last. */
+export function useSettlePendingSceneEdits() {
+	const store = useStore()
+	return useCallback(() => {
+		const { drafts, record } = store.get(pendingSceneEditsAtom)
+		for (const flush of drafts) flush()
+		record?.()
 	}, [store])
 }

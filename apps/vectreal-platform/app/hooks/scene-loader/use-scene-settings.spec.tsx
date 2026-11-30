@@ -58,7 +58,7 @@ describe('useApplySceneSettings', () => {
 	it('puts the settings into the atoms either way', () => {
 		const { store, apply } = arrange()
 
-		apply(settings, { isSavedBaseline: false })
+		apply(settings, { isSavedBaseline: false, history: 'start' })
 
 		expect(store.get(hotspotsAtom)).toEqual([hotspot])
 	})
@@ -66,7 +66,7 @@ describe('useApplySceneSettings', () => {
 	it('adopts a manifest load as the baseline', () => {
 		const { store, apply } = arrange()
 
-		apply(settings, { isSavedBaseline: true })
+		apply(settings, { isSavedBaseline: true, history: 'start' })
 
 		expect(store.get(lastSavedSettingsAtom)).not.toBeNull()
 	})
@@ -79,17 +79,29 @@ describe('useApplySceneSettings', () => {
 			present: null
 		})
 
-		apply(settings, { isSavedBaseline: true })
+		apply(settings, { isSavedBaseline: true, history: 'start' })
 
 		const history = store.get(sceneHistoryAtom)
 		expect(history.past).toEqual([])
 		expect(history.present?.settings.hotspots).toEqual([hotspot])
 	})
 
+	it('keeps the undo history for the scene a first save just made', () => {
+		const { store, apply } = arrange()
+		const step = {} as SceneHistory['past'][number]
+		store.set(sceneHistoryAtom, { past: [step], future: [], present: null })
+
+		apply(settings, { isSavedBaseline: true, history: 'keep' })
+
+		const history = store.get(sceneHistoryAtom)
+		expect(history.past).toEqual([step])
+		expect(history.present?.settings.hotspots).toEqual([hotspot])
+	})
+
 	it('leaves a restored draft with no baseline, so it still reads unsaved', () => {
 		const { store, apply } = arrange()
 
-		apply(settings, { isSavedBaseline: false })
+		apply(settings, { isSavedBaseline: false, history: 'start' })
 
 		expect(store.get(lastSavedSettingsAtom)).toBeNull()
 	})
@@ -103,7 +115,7 @@ describe('a scene saved before lighting', () => {
 			shadows: { enabled: true }
 		}
 
-		apply(legacy, { isSavedBaseline: true })
+		apply(legacy, { isSavedBaseline: true, history: 'start' })
 
 		const lighting = store.get(lightingAtom)
 		expect(lighting.environment?.map).toBe('night-city')
@@ -126,7 +138,7 @@ describe('a scene\u2019s animation settings', () => {
 		const { store, apply } = arrange()
 		store.set(animationDriftAtom, { added: ['x'], dropped: [], remapped: [] })
 
-		apply({ animation }, { isSavedBaseline: true })
+		apply({ animation }, { isSavedBaseline: true, history: 'start' })
 
 		expect(store.get(animationAtom)).toBe(animation)
 		expect(store.get(lastSavedSettingsAtom)?.animation).toBe(animation)

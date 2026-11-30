@@ -200,6 +200,33 @@ describe('recordSceneChange', () => {
 		expect(history.past).toHaveLength(0)
 	})
 
+	it('gives every step holding a thumbnail the address a save stored it at', () => {
+		const captured = 'data:image/webp;base64,AAAA'
+		const stored = 'https://stored/thumbnail.webp'
+		// The opening view set (with its capture), then a lighting edit.
+		let history = recordSceneChange(
+			start(),
+			snapshot(withIntensity(base, 2), captured),
+			context({ gesture: 1 })
+		)
+		history = recordSceneChange(
+			history,
+			snapshot(withIntensity(base, 3), captured),
+			context({ gesture: 2 })
+		)
+		history = recordSceneChange(
+			history,
+			snapshot(withIntensity(base, 3), stored),
+			context({ gesture: 2 })
+		)
+
+		expect(history.past).toHaveLength(2)
+		const undone = undoSceneStep(history)!
+		expect(undone.step.before.thumbnail.url).toBe(stored)
+		// Before the capture, the scene had no thumbnail, and still had none.
+		expect(undoSceneStep(undone.history)!.step.before.thumbnail.url).toBe('')
+	})
+
 	it('moves the present, without a step, when only the thumbnail changes', () => {
 		const history = recordSceneChange(
 			start(),

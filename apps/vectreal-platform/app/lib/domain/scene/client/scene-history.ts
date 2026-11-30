@@ -117,8 +117,11 @@ const isSameThumbnail = (a: SceneSnapshot, b: SceneSnapshot) =>
  * is still in the field it started in, or within {@link SCENE_HISTORY_JOIN_MS}
  * of the step's last change or of the press letting go.
  *
- * A thumbnail that changes alone is not an edit (a save swapping the captured
- * image for its stored address), so it only moves the present.
+ * A thumbnail that changes alone is not an edit: a save storing the captured
+ * image at its address, or an upload's own opening view. Every snapshot that
+ * held the thumbnail it replaced takes the new one, so undo cannot put back an
+ * image the scene has already stored, and an upload's first image is where
+ * every step starts.
  */
 export function recordSceneChange(
 	history: SceneHistory,
@@ -130,9 +133,21 @@ export function recordSceneChange(
 
 	const changed = changedSettingsPaths(present.settings, next.settings)
 	if (changed.length === 0) {
-		return isSameThumbnail(present, next)
-			? history
-			: { ...history, present: next }
+		if (isSameThumbnail(present, next)) return history
+		const retitle = (snapshot: SceneSnapshot): SceneSnapshot =>
+			isSameThumbnail(snapshot, present)
+				? { ...snapshot, thumbnail: next.thumbnail }
+				: snapshot
+		const retitleStep = (step: SceneHistoryStep): SceneHistoryStep => ({
+			...step,
+			before: retitle(step.before),
+			after: retitle(step.after)
+		})
+		return {
+			past: history.past.map(retitleStep),
+			future: history.future.map(retitleStep),
+			present: next
+		}
 	}
 
 	const paths = changed.join('\n')

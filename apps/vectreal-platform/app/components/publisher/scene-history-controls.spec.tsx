@@ -7,6 +7,7 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
+import { useCallback } from 'react'
 import { describe, expect, it } from 'vitest'
 
 import { sceneMetaAtom } from '../../lib/stores/publisher-config-store'
@@ -25,7 +26,10 @@ import {
 	SceneHistoryControls,
 	sceneHistoryShortcut
 } from './scene-history-controls'
-import { useSceneHistoryRecorder } from './use-scene-history-recorder'
+import {
+	usePendingSceneEdit,
+	useSceneHistoryRecorder
+} from './use-scene-history-recorder'
 
 import type { CameraProps, HotspotDefinition } from '@vctrl/core'
 
@@ -209,6 +213,73 @@ describe('scene history', () => {
 			shiftKey: true
 		})
 		expect(store.get(normalizationAtom).enabled).toBe(false)
+	})
+
+	it('leaves keys pressed in a dialog to it, but not in the tool drawer', async () => {
+		const store = arrange()
+		act(() =>
+			store.set(normalizationAtom, (previous) => ({
+				...previous,
+				enabled: false
+			}))
+		)
+		await settle()
+		render(
+			<>
+				<div role="dialog">
+					<button type="button">In a dialog</button>
+				</div>
+				<div role="dialog" data-vaul-drawer="">
+					<button type="button">In the tool drawer</button>
+				</div>
+			</>
+		)
+
+		fireEvent.keyDown(screen.getByRole('button', { name: 'In a dialog' }), {
+			key: 'z',
+			metaKey: true
+		})
+		expect(store.get(normalizationAtom).enabled).toBe(false)
+
+		fireEvent.keyDown(
+			screen.getByRole('button', { name: 'In the tool drawer' }),
+			{ key: 'z', metaKey: true }
+		)
+		expect(store.get(normalizationAtom).enabled).toBe(true)
+	})
+
+	it('takes back an edit a panel still holds back, not the step before it', async () => {
+		const store = arrange()
+		act(() =>
+			store.set(cameraAtom, { cameras: twoCameras.cameras?.slice(0, 1) })
+		)
+		await settle()
+		let held: null | boolean = false
+		function HoldingPanel() {
+			usePendingSceneEdit(
+				useCallback(() => {
+					if (held === null) return
+					store.set(normalizationAtom, (previous) => ({
+						...previous,
+						enabled: held!
+					}))
+					held = null
+				}, [])
+			)
+			return null
+		}
+		render(
+			<Provider store={store}>
+				<HoldingPanel />
+			</Provider>
+		)
+
+		fireEvent.click(undoButton())
+
+		// The held edit landed and was taken back; the camera edit stays.
+		expect(store.get(normalizationAtom).enabled).toBe(true)
+		expect(store.get(cameraAtom).cameras).toHaveLength(1)
+		expect(redoButton()).toHaveAccessibleName('Redo: Model size change')
 	})
 
 	it('ignores the shortcut and the buttons while disabled', async () => {

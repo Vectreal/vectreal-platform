@@ -22,7 +22,10 @@ import {
 	sceneMetaAtom,
 	sceneMetaInitialState
 } from '../../lib/stores/publisher-config-store'
-import { resetSceneHistoryAtom } from '../../lib/stores/scene-history-store'
+import {
+	rebaseSceneHistoryAtom,
+	resetSceneHistoryAtom
+} from '../../lib/stores/scene-history-store'
 import {
 	keptOriginalAtom,
 	keptOriginalInitialState,
@@ -81,6 +84,7 @@ export function useApplySceneSettings() {
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
 	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
+	const rebaseSceneHistory = useSetAtom(rebaseSceneHistoryAtom)
 
 	/**
 	 * Puts a scene's settings into the atoms, and starts its undo history.
@@ -96,7 +100,18 @@ export function useApplySceneSettings() {
 	return useCallback(
 		(
 			settings: SceneSettings,
-			{ isSavedBaseline }: { isSavedBaseline: boolean }
+			{
+				isSavedBaseline,
+				history
+			}: {
+				isSavedBaseline: boolean
+				/**
+				 * `start` for a scene put on screen; `keep` for the scene a first
+				 * save just created, which is the one already on screen, edits
+				 * and their undo steps included.
+				 */
+				history: 'keep' | 'start'
+			}
 		) => {
 			const {
 				bounds,
@@ -151,9 +166,11 @@ export function useApplySceneSettings() {
 						}
 					: null
 			)
-			resetSceneHistory()
+			if (history === 'start') resetSceneHistory()
+			else rebaseSceneHistory()
 		},
 		[
+			rebaseSceneHistory,
 			resetHotspotEditing,
 			resetSceneHistory,
 			setAnimation,

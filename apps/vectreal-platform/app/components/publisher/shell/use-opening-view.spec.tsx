@@ -23,6 +23,7 @@ import {
 	normalizationAtom,
 	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
+import { useSceneHistoryRecorder } from '../use-scene-history-recorder'
 import {
 	useAutomaticOpeningView,
 	useOpeningViewCapture
@@ -213,7 +214,7 @@ describe('an upload’s own opening view', () => {
 	  Captured without being asked, as the upload's scene begins: it is where
 	  undo starts, not a step undo could take back.
 	*/
-	it('starts the undo history from the scene it leaves', async () => {
+	it('is where the undo history starts, not a step', async () => {
 		model.file = {}
 		model.source = 'files'
 		const store = createStore()
@@ -226,9 +227,13 @@ describe('an upload’s own opening view', () => {
 			<Provider store={store}>{children}</Provider>
 		)
 
-		const { result } = renderHook(() => useAutomaticOpeningView(), {
-			wrapper
-		})
+		const { result } = renderHook(
+			() => {
+				useSceneHistoryRecorder()
+				return useAutomaticOpeningView()
+			},
+			{ wrapper }
+		)
 		await act(async () => {
 			result.current({
 				type: 'initial_framing_completed'
@@ -238,5 +243,9 @@ describe('an upload’s own opening view', () => {
 		const history = store.get(sceneHistoryAtom)
 		expect(history.past).toEqual([])
 		expect(history.present?.thumbnail.url).toBe(DATA_URL)
+		expect(history.present?.settings.camera).toBe(store.get(cameraAtom))
+		expect(store.get(cameraAtom).cameras?.[0]).toMatchObject({
+			position: snapshot.position
+		})
 	})
 })
