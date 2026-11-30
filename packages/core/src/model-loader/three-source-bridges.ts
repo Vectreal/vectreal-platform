@@ -89,6 +89,9 @@ export type ThreeSourceBridge = (
 	modelPath: string
 ) => Promise<Object3D>
 
+/** An STL's millimeter, in the meters glTF and USD read. */
+const STL_METERS_PER_UNIT = 0.001
+
 /**
  * An STL is a bag of triangles: no scene graph, no materials, no textures, no
  * units. `STLLoader` reads both the binary and the ASCII spelling and returns
@@ -128,6 +131,17 @@ const parseSTL: ThreeSourceBridge = async (bytes) => {
 	  the convention it follows is the one nearly every STL was written with.
 	*/
 	geometry.rotateX(-Math.PI / 2)
+
+	/*
+	  Millimeters, for the same reason as the up axis. An STL states no unit,
+	  glTF and USD read the numbers as meters, and the convention every slicer
+	  and nearly every CAD export follows is millimeters. Read as meters, a
+	  50 mm part became a 50 m one: invisible on a page, where the viewer frames
+	  whatever it is given, but standing a thousand times too big in AR Quick
+	  Look (#1517). The cost is the rare STL written in another unit, which
+	  nothing in the file would let this tell apart.
+	*/
+	geometry.scale(STL_METERS_PER_UNIT, STL_METERS_PER_UNIT, STL_METERS_PER_UNIT)
 
 	/*
 	  An explicit material rather than three's default, because this one is
