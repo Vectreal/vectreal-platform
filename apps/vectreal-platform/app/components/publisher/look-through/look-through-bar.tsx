@@ -4,6 +4,7 @@ import { useAtomValue } from 'jotai/react'
 import { useEffect } from 'react'
 
 import {
+	cameraToolPathAtom,
 	isPreviewModeAtom,
 	openComposeToolAtom
 } from '../../../lib/stores/publisher-config-store'
@@ -26,14 +27,16 @@ import { LOOK_THROUGH_DONE_ID, useLookThrough } from './use-look-through'
  * so the author sees the frame visitors get.
  *
  * Also where Look through ends without being asked: another tool, another
- * camera selected, or Preview all write the view into the camera, as Done
- * does, with a toast that can revert it (`useLookThrough`).
+ * camera selected, the camera's view closed, or Preview all write the view
+ * into the camera, as Done does, with a toast that can revert it
+ * (`useLookThrough`).
  */
 export function LookThroughBar() {
 	const lookThrough = useAtomValue(lookThroughAtom)
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	const selectedCameraId = useAtomValue(selectedCameraIdAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const openView = useAtomValue(cameraToolPathAtom).at(-1)
 	const camera = useAtomValue(cameraAtom).cameras?.find(
 		(entry) => entry.cameraId === lookThrough?.cameraId
 	)
@@ -42,6 +45,7 @@ export function LookThroughBar() {
 	const hasLeft =
 		!!lookThrough &&
 		(openComposeTool !== 'camera-controls' ||
+			openView !== 'camera' ||
 			selectedCameraId !== lookThrough.cameraId ||
 			isPreviewMode)
 	useEffect(() => {

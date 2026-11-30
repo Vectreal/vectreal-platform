@@ -570,6 +570,8 @@ describe('the selected camera’s drawings', () => {
 		const preview = cameraTool(['camera', 'limits'])
 		preview.set(cameraLimitsFocusAtom, { control: 'zoom' })
 		preview.set(enterPreviewModeAtom, null)
+		// With the tool panel open in Preview, so only Preview stops it.
+		preview.set(processAtom, (prev) => ({ ...prev, showSidebar: true }))
 		expect(preview.get(shownCameraIdAtom)).toBeNull()
 		expect(preview.get(cameraLimitsDrawingAtom)).toBeNull()
 
