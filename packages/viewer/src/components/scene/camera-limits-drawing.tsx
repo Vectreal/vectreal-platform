@@ -336,7 +336,8 @@ export function ShownCameraDrawing({
 			// rotation has no fixed point to move around.
 			hasAim:
 				(entry.target ?? (entry as { lookAt?: unknown }).lookAt) !== undefined,
-			storedPosition: entry.position
+			storedPosition: entry.position,
+			name: entry.name || 'Camera'
 		}
 		// `size` changes with the camera's aspect, which is read in place.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -348,7 +349,12 @@ export function ShownCameraDrawing({
 			(hotspots ?? []).flatMap((hotspot) =>
 				Array.isArray(hotspot.worldPosition) &&
 				hotspot.worldPosition.length === 3
-					? [new Vector3(...hotspot.worldPosition)]
+					? [
+							{
+								position: new Vector3(...hotspot.worldPosition),
+								name: hotspot.name || 'Hotspot'
+							}
+						]
 					: []
 			),
 		[hotspots]
@@ -360,7 +366,20 @@ export function ShownCameraDrawing({
 			bounds,
 			// The guard stays off for a camera saved inside the model.
 			guard: !isStoredInside(shown.storedPosition, bounds),
-			ring: orbitRingPoints(shown.pose.target, shown.pose.position)
+			ring: orbitRingPoints(shown.pose.target, shown.pose.position),
+			// The orbit sphere's extremes, which its guide may draw out to.
+			sphere: [
+				[1, 0, 0],
+				[-1, 0, 0],
+				[0, 1, 0],
+				[0, -1, 0],
+				[0, 0, 1],
+				[0, 0, -1]
+			].map((axis) =>
+				new Vector3(...axis)
+					.multiplyScalar(shown.pose.position.distanceTo(shown.pose.target))
+					.add(shown.pose.target)
+			)
 		}
 	}, [model, onOrbit, shown])
 
@@ -369,7 +388,8 @@ export function ShownCameraDrawing({
 			drawing
 				? [
 						...[...drawing.body, ...drawing.cone, ...drawing.lookAt].flat(),
-						...(handles?.ring ?? [])
+						...(handles?.ring ?? []),
+						...(handles?.sphere ?? [])
 					]
 				: [],
 		[drawing, handles]
@@ -405,6 +425,7 @@ export function ShownCameraDrawing({
 					{...handles}
 					onOrbit={onOrbit}
 					model={model}
+					name={shown.name}
 					onAim={onAim}
 					snapPoints={snapPoints}
 				/>
