@@ -200,6 +200,27 @@ describe('applyAimToCamera', () => {
 		expect(forward.dot(toTarget)).toBeCloseTo(1)
 	})
 
+	it('lets a hotspot camera aimed back at its hotspot follow it again', () => {
+		const hotspots = [
+			{ id: 'h', linkedCameraId: 'cam', worldPosition: [0, 0, 1] } as never
+		]
+		const hotspotCamera = {
+			cameraId: 'cam',
+			name: 'Cam',
+			kind: 'hotspot' as const,
+			position: [0, 0, 3] as [number, number, number]
+		}
+		const elsewhere = applyAimToCamera(hotspotCamera, [1, 0, 1], hotspots)
+		expect(elsewhere.target).toEqual([1, 0, 1])
+
+		const back = applyAimToCamera(elsewhere, [0, 0, 1], hotspots)
+		expect(back.target).toBeUndefined()
+		const [x, y, z] = back.position as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[0, 0, 3].map((axis) => axis.toFixed(6))
+		)
+	})
+
 	it('leaves a camera without an aim of its own as it is', () => {
 		const unaimed = {
 			cameraId: 'b',

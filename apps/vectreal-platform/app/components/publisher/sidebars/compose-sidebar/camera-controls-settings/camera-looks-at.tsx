@@ -62,7 +62,7 @@ function useModelCenter(): () => Point | null {
  *
  * Pick a point arms the next click on the model, as the Lighting tool's does:
  * the canvas catches it (`cameraAimPickAtom`) and this applies it. Escape
- * disarms, except in a field; leaving the view disarms. It is not offered
+ * disarms, except in a field or an open menu; leaving the view disarms. It is not offered
  * where the panel covers the canvas, which has nowhere left to click.
  */
 export function CameraLooksAt({
@@ -93,6 +93,13 @@ export function CameraLooksAt({
 		const cancel = (event: KeyboardEvent) => {
 			if (event.key !== 'Escape') return
 			if (event.target && isEditableTarget(event.target)) return
+			// A menu open on top, such as this select's, takes Esc to close.
+			if (
+				event.target instanceof Element &&
+				event.target.closest('[data-radix-popper-content-wrapper]')
+			) {
+				return
+			}
 			event.stopPropagation()
 			setArmed(false)
 		}

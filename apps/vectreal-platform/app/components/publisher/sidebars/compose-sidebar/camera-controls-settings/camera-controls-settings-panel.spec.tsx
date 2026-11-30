@@ -797,6 +797,20 @@ describe('CameraControlsSettingsPanel looks at', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Back to Camera' }))
 		await waitFor(() => expect(store.get(cameraAimArmedAtom)).toBe(false))
 	})
+
+	it('leaves Esc to a menu open on top while armed', async () => {
+		Element.prototype.scrollIntoView ??= () => {}
+		Element.prototype.hasPointerCapture ??= () => false
+		const store = await renderSide()
+		fireEvent.click(screen.getByRole('switch', { name: /Pick a point/ }))
+		fireEvent.keyDown(looksAt(), { key: 'Enter' })
+		const option = await screen.findByRole('option', {
+			name: 'Center of model'
+		})
+
+		fireEvent.keyDown(option, { key: 'Escape' })
+		expect(store.get(cameraAimArmedAtom)).toBe(true)
+	})
 })
 
 describe('CameraControlsSettingsPanel ordering the cameras', () => {
