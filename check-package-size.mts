@@ -49,8 +49,9 @@ const BUDGETS: Record<string, Budget> = {
 	// (#1512): +0.6 code for the shared image core, +2.2 files with its types,
 	// so code 65 -> 66 and files 438 -> 440; 65.2, 335.9 on 30 Nov once
 	// only the declarations a types entry reaches ship (39 of 122), so files
-	// 440 -> 340
-	viewer: { codeKB: 66, filesKB: 340 },
+	// 440 -> 340; 57.6, 293.5 on 30 Nov with whitespace removed from the
+	// ES output (`whitespaceMinified`), so code 66 -> 60 and files 340 -> 300
+	viewer: { codeKB: 60, filesKB: 300 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },
