@@ -68,9 +68,10 @@ function useFade(
 	useFrame((state, delta) => {
 		const current = fade.current
 		if (current.progress >= 1) return
-		current.progress = prefersReducedMotion()
-			? 1
-			: Math.min(1, current.progress + (delta * 1000) / durationMs)
+		current.progress =
+			prefersReducedMotion() || durationMs <= 0
+				? 1
+				: Math.min(1, current.progress + (delta * 1000) / durationMs)
 		current.value =
 			current.from + (current.to - current.from) * current.progress
 		latest.current(current.value)
@@ -158,7 +159,8 @@ export function OrbitDragGhost({
 		[center, last]
 	)
 	const [fading, setFading] = useState(0)
-	useFade(from ? 1 : 0, GHOST_FADE_MS, (value) => {
+	// At once when a drag starts, so letting go always fades from whole.
+	useFade(from ? 1 : 0, from ? 0 : GHOST_FADE_MS, (value) => {
 		setFading(value)
 		if (value === 0) setLast(null)
 	})

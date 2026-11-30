@@ -116,8 +116,10 @@ export function orbitAtRay(
 	// up rather than coming back down: past the top reads as above 90°.
 	const overThePole =
 		heightOnly && Math.cos(reached.azimuth - current.azimuth) < 0
+	// Over the pole it was heading for, the top or the bottom: the side the
+	// knob is on, so crossing the far side's horizon does not flip it.
 	const read = overThePole
-		? Math.sign(reached.elevation || 1) * 180 - reached.elevation
+		? Math.sign(current.elevation || 1) * 180 - reached.elevation
 		: reached.elevation
 	const height = snap
 		? Math.round(read / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES

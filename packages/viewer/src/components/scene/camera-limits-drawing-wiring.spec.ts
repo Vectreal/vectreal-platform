@@ -205,6 +205,21 @@ describe('the shown camera’s orbit', () => {
 		expect(handles).toMatch(/if \(snap\) return next/)
 	})
 
+	it('keeps the sphere a moment after the pointer leaves a part', () => {
+		expect(handles).toMatch(
+			/leaving\.current = setTimeout\(\s*\(\) => setHovered\(\(current\) => \(current === part \? null : current\)\),\s*HOVER_LINGER_MS\s*\)/
+		)
+		expect(handles).toMatch(
+			/clearTimeout\(leaving\.current\)\s*if \(isHovered\) return setHovered\(part\)/
+		)
+	})
+
+	it('shows a drag’s ghost at once, so letting go fades it from whole', () => {
+		expect(read('orbit-sphere-guide.tsx')).toMatch(
+			/useFade\(from \? 1 : 0, from \? 0 : GHOST_FADE_MS,/
+		)
+	})
+
 	it('takes no press on the turn arc while it is not shown', () => {
 		expect(handles).toMatch(
 			/\{lit && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Height: \$\{height\}`\}/

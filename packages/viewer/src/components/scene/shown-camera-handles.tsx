@@ -84,6 +84,8 @@ const DETENT_CATCH_PX = 8
 const DETENT_RELEASE_PX = 16
 /** The heights a camera's knob catches on: level. */
 const HEIGHT_DETENTS = [0]
+/** How long the sphere stays once the pointer leaves the knob, circle or arc. */
+const HOVER_LINGER_MS = 400
 /** The height circle and turn arc at rest, and lit (hover, drag, touch). */
 const GUIDE_REST_OPACITY = 0.35
 const GUIDE_LIT_OPACITY = 0.6
@@ -198,11 +200,19 @@ export function ShownCameraHandles({
 	const [hovered, setHovered] = useState<OrbitPart | null>(null)
 	const [dragging, setDragging] = useState<OrbitPart | null>(null)
 	const [dragStart, setDragStart] = useState<Vector3 | null>(null)
+	// Leaving a part keeps the sphere a moment, long enough to cross from
+	// the knob to the arc, which only takes presses while it shows.
+	const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+	useEffect(() => () => clearTimeout(leaving.current), [])
 	const hoverOf = useCallback(
-		(part: OrbitPart) => (isHovered: boolean) =>
-			setHovered((current) =>
-				isHovered ? part : current === part ? null : current
-			),
+		(part: OrbitPart) => (isHovered: boolean) => {
+			clearTimeout(leaving.current)
+			if (isHovered) return setHovered(part)
+			leaving.current = setTimeout(
+				() => setHovered((current) => (current === part ? null : current)),
+				HOVER_LINGER_MS
+			)
+		},
 		[]
 	)
 	const coarse = useMemo(isCoarsePointer, [])

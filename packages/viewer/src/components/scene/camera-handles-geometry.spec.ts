@@ -156,6 +156,21 @@ describe('orbitAtRay on the turn arc', () => {
 		expect(anchor.elevation).toBeCloseTo(89)
 	})
 
+	it('stays at the top when the pointer crosses the far side’s horizon', () => {
+		const high = new Vector3(0, 4 * Math.sin(1.4), 4 * Math.cos(1.4))
+		// Behind the sphere, a little below its equator.
+		const anchor = orbitAtRay(
+			rayFrom(
+				new Vector3(6, -0.5, -Math.sqrt(15.75)),
+				new Vector3(0, -0.5, -Math.sqrt(15.75))
+			),
+			origin,
+			high,
+			{ heightOnly: true }
+		)
+		expect(anchor.elevation).toBeCloseTo(89)
+	})
+
 	it('holds a dome short of straight up, where the turn would be lost', () => {
 		const anchor = orbitAtRay(
 			rayFrom(new Vector3(0.01, 10, 0), new Vector3(0.01, 0, 0)),

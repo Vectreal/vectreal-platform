@@ -217,7 +217,12 @@ export function hitHandle(
 		)
 		const radius = radiusPx * worldPerPixel(camera, ringClosest, viewportHeight)
 		if (distanceSq > radius * radius) continue
-		if (clearOf && ringClosest.distanceTo(clearOf.position) <= clearRadius) {
+		// Measured as the dot measures its own target, from the ray, so the
+		// two meet with no gap a pointer could fall through between them.
+		if (
+			clearOf &&
+			ray.distanceSqToPoint(clearOf.position) <= clearRadius * clearRadius
+		) {
 			continue
 		}
 		const along = ray.origin.distanceTo(rayClosest)

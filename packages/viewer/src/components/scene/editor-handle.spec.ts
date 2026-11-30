@@ -85,6 +85,26 @@ describe('hitHandle', () => {
 		expect(at(11)).not.toBeNull()
 	})
 
+	it('meets the dot’s target with no gap beside it', () => {
+		const body = new Vector3(-1, 0, 0)
+		const path = {
+			kind: 'path',
+			points: [new Vector3(-1, -1, 0), new Vector3(-1, 1, 0)],
+			clearOf: { position: body }
+		} as const
+		// 9 px off the path and 6 px along it: outside the dot's 10 px, so
+		// the path takes it, though its nearest path point is inside.
+		const beside = new Ray(
+			camera.position.clone(),
+			new Vector3(-1 + 9 * unitsPerPixel, 6 * unitsPerPixel, 0)
+				.sub(camera.position)
+				.normalize()
+		)
+		expect(
+			hitHandle(beside, camera, HEIGHT, new Vector3(), path, 10)
+		).not.toBeNull()
+	})
+
 	it('answers along a path, between its points', () => {
 		const path = {
 			kind: 'path',
