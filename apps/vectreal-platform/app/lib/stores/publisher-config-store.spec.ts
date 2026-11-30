@@ -17,6 +17,9 @@ import {
 	EDITOR_CONTROLS
 } from '../../constants/viewer-defaults'
 import {
+	cameraLimitsDrawingAtom,
+	cameraLimitsFocusAtom,
+	cameraToolPathAtom,
 	enterPreviewModeAtom,
 	environmentLoadFailedAtom,
 	failedEnvironmentFilesAtom,
@@ -30,6 +33,7 @@ import {
 	openHotspotInHotspotToolAtom,
 	processAtom,
 	processInitialState,
+	shownCameraIdAtom,
 	stageLightingAtom,
 	viewArrivedAtom,
 	viewMovedAtom,
@@ -44,6 +48,7 @@ import {
 	hotspotCameraModeAtom,
 	hotspotsAtom,
 	lightingAtom,
+	lookThroughAtom,
 	selectedCameraIdAtom,
 	viewCameraIdAtom
 } from './scene-settings-store'
@@ -493,5 +498,95 @@ describe('preview keeps the editor view', () => {
 		const store = createStore()
 		store.set(enterPreviewModeAtom)
 		expect(store.set(exitPreviewModeAtom)).toBeNull()
+	})
+})
+
+describe('the selected camera’s drawings', () => {
+	/** The Camera tool open on `path`, Detail selected, your view on Hero. */
+	const cameraTool = (path: string[]) => {
+		const store = storeWith({
+			mode: 'compose',
+			activeComposeTool: 'camera-controls',
+			showSidebar: true
+		})
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'hero', name: 'Hero', initial: true },
+				{ cameraId: 'detail', name: 'Detail' }
+			]
+		})
+		store.set(selectedCameraIdAtom, 'detail')
+		store.set(viewCameraIdAtom, 'hero')
+		store.set(cameraToolPathAtom, path)
+		return store
+	}
+
+	it('draws the camera while its detail is open and your view is off it', () => {
+		const store = cameraTool(['camera'])
+
+		expect(store.get(shownCameraIdAtom)).toBe('detail')
+		expect(store.get(cameraLimitsDrawingAtom)).toBeNull()
+	})
+
+	it('draws nothing once back on the camera list', () => {
+		const store = cameraTool(['camera', 'limits'])
+		store.set(cameraLimitsFocusAtom, { control: 'zoom' })
+
+		store.set(cameraToolPathAtom, [])
+
+		expect(store.get(shownCameraIdAtom)).toBeNull()
+		expect(store.get(cameraLimitsDrawingAtom)).toBeNull()
+	})
+
+	it('draws nothing from inside the camera', () => {
+		const store = cameraTool(['camera'])
+		store.set(viewCameraIdAtom, 'detail')
+
+		expect(store.get(shownCameraIdAtom)).toBeNull()
+	})
+
+	it('draws one drawing at a time: a limit in use owns the camera', () => {
+		const store = cameraTool(['camera', 'limits'])
+		expect(store.get(shownCameraIdAtom)).toBe('detail')
+
+		store.set(cameraLimitsFocusAtom, { control: 'zoom' })
+
+		expect(store.get(cameraLimitsDrawingAtom)).toEqual({
+			control: 'zoom',
+			cameraId: 'detail'
+		})
+		expect(store.get(shownCameraIdAtom)).toBeNull()
+	})
+
+	it('draws limits only from the Limits view', () => {
+		const store = cameraTool(['camera'])
+		store.set(cameraLimitsFocusAtom, { control: 'zoom' })
+
+		expect(store.get(cameraLimitsDrawingAtom)).toBeNull()
+		expect(store.get(shownCameraIdAtom)).toBe('detail')
+	})
+
+	it('draws nothing in Preview, while looking through, or with the tool closed', () => {
+		const preview = cameraTool(['camera', 'limits'])
+		preview.set(cameraLimitsFocusAtom, { control: 'zoom' })
+		preview.set(enterPreviewModeAtom, null)
+		// With the tool panel open in Preview, so only Preview stops it.
+		preview.set(processAtom, (prev) => ({ ...prev, showSidebar: true }))
+		expect(preview.get(shownCameraIdAtom)).toBeNull()
+		expect(preview.get(cameraLimitsDrawingAtom)).toBeNull()
+
+		const lookingThrough = cameraTool(['camera'])
+		lookingThrough.set(lookThroughAtom, {
+			cameraId: 'detail',
+			before: { cameraId: 'detail', name: 'Detail' },
+			returnView: null,
+			returnViewCameraId: 'hero',
+			returnViewMoved: false
+		})
+		expect(lookingThrough.get(shownCameraIdAtom)).toBeNull()
+
+		const closed = cameraTool(['camera'])
+		closed.set(processAtom, (prev) => ({ ...prev, showSidebar: false }))
+		expect(closed.get(shownCameraIdAtom)).toBeNull()
 	})
 })

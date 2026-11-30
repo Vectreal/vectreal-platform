@@ -175,10 +175,10 @@ describe('the publisher route wires the restore', () => {
 			'utf8'
 		)
 		expect(route).toMatch(/activeCameraId: viewCameraId \}/)
-		// The selected camera is drawn while the Camera tool is open, outside
-		// Preview, unless your view is on it; Show reaches the viewer.
-		expect(route).toMatch(
-			/openComposeTool === 'camera-controls' &&\s*!isPreviewMode &&\s*!isLookingThrough &&\s*\(isViewMoved \|\| viewCameraId !== selectedCameraId\)\s*\?\s*selectedCameraId\s*:\s*null/
+		// Which camera is drawn is the store's rule (`shownCameraIdAtom`, pinned
+		// in its spec); Show reaches the viewer.
+		expect(route).toContain(
+			'const shownCameraId = useAtomValue(shownCameraIdAtom)'
 		)
 		expect(route).toContain('shownCameraId={shownCameraId}')
 		expect(route).toContain('onCameraShowReady={registerCameraShow}')
@@ -229,8 +229,9 @@ describe('the publisher route wires the restore', () => {
 		expect(viewer.slice(0, viewer.indexOf('/>'))).toMatch(
 			/^\s*cameraLimitsFocus=\{cameraLimitsFocus\}$/m
 		)
-		expect(route).toMatch(
-			/const cameraLimitsFocus = useMemo\(\s*\(\) =>\s*\/\/[^\n]*\n\s*limitsFocus &&\s*!isPreviewMode &&\s*!isLookingThrough &&\s*selectedCameraId/
+		// The store's rule (`cameraLimitsDrawingAtom`, pinned in its spec).
+		expect(route).toContain(
+			'const cameraLimitsFocus = useAtomValue(cameraLimitsDrawingAtom)'
 		)
 	})
 })

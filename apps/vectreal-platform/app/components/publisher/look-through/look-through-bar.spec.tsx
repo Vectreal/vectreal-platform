@@ -10,6 +10,7 @@ import { useEffect } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+	cameraToolPathAtom,
 	processAtom,
 	sceneMetaAtom,
 	viewMovedAtom
@@ -117,6 +118,8 @@ const setup = () => {
 		]
 	})
 	store.set(selectedCameraIdAtom, 'side')
+	// Look through starts from the camera's detail.
+	store.set(cameraToolPathAtom, ['camera'])
 	store.set(viewCameraIdAtom, 'front')
 	store.set(viewMovedAtom, true)
 	store.set(sceneMetaAtom, (meta) => ({ ...meta, thumbnailUrl: 'saved.webp' }))
@@ -322,6 +325,26 @@ describe('Look through', () => {
 		expect(side(store)?.position).toEqual([5, 0, 0])
 		expect(side(store)?.fov).toBe(40)
 		expect(store.get(sceneMetaAtom).thumbnailUrl).toBe('new.webp')
+	})
+
+	it('writes the view when the camera’s view is closed', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		act(() => store.set(cameraToolPathAtom, []))
+
+		await waitFor(() => expect(side(store)?.position).toEqual([2, 3, 4]))
+		expect(toasts.shown[0]?.message).toBe('Side camera updated')
+	})
+
+	it('stays on while the camera’s Limits are open', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		act(() => store.set(cameraToolPathAtom, ['camera', 'limits']))
+
+		expect(store.get(lookThroughAtom)).not.toBeNull()
+		expect(screen.getByRole('region', { name: 'Look through' })).toBeTruthy()
 	})
 
 	it('writes the view when another camera is selected', async () => {
