@@ -37,7 +37,8 @@ import {
 import {
 	resolveCameraConstraints,
 	resolveHotspotCameraTargets,
-	type OpeningPose
+	type OpeningPose,
+	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
 // import { Perf } from 'r3f-perf'
 import {
@@ -309,6 +310,14 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	freeCamera?: boolean
 
 	/**
+	 * The host's view has moved off the active camera, as an editor's does
+	 * when its author orbits away to look at that camera. An edit to the
+	 * camera then redraws it (`shownCameraId`) and leaves the view where it
+	 * is, instead of putting the view back on it. Off by default.
+	 */
+	viewMoved?: boolean
+
+	/**
 	 * The camera limit a host is setting: the viewer draws what that control
 	 * governs around the camera, and a ghost camera at a limit being dragged.
 	 * A host's editing aid, never drawn in a capture; leave it unset for
@@ -322,6 +331,16 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * editing aid, never drawn in a capture; leave it unset for visitors.
 	 */
 	shownCameraId?: string | null
+
+	/**
+	 * Gives the shown camera handles (its body, the orbit ring, a distance
+	 * dot) and reports each drag move: where the camera now stands around the
+	 * point it looks at, in the distance it is stored at, before this
+	 * viewport's fit. Only a camera with a target of its own, or its
+	 * hotspot's, gets handles. The viewer moves nothing itself: store the
+	 * camera back, and the drawing follows.
+	 */
+	onShownCameraOrbit?: (cameraId: string, anchor: OrbitAnchor) => void
 
 	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
@@ -774,8 +793,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		controlsOptions,
 		captureControlsOptions,
 		freeCamera = false,
+		viewMoved = false,
 		cameraLimitsFocus = null,
 		shownCameraId = null,
+		onShownCameraOrbit,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1092,6 +1113,13 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	const aimedCameras = useMemo(
 		() => resolveHotspotCameraTargets(cameraOptions?.cameras, hotspots),
 		[cameraOptions?.cameras, hotspots]
+	)
+	const orbitShownCamera = useMemo(
+		() =>
+			shownCameraId && onShownCameraOrbit
+				? (anchor: OrbitAnchor) => onShownCameraOrbit(shownCameraId, anchor)
+				: undefined,
+		[onShownCameraOrbit, shownCameraId]
 	)
 	/*
 	  The limits a camera holds a visitor to: its own, or the scene-wide
@@ -1684,6 +1712,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												cameras={aimedCameras}
 												constraintsFor={constraintsFor}
 												freeCamera={freeCamera}
+												viewMoved={viewMoved}
 												transitionOverride={transitionOverride}
 												openingPose={openingPose}
 												framingReset={resetCameraFraming}
@@ -1720,8 +1749,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													<ShownCameraDrawing
 														cameraId={shownCameraId}
 														cameras={aimedCameras}
+														model={model}
 														openingPose={openingPose}
 														clipExtents={clipExtents}
+														onOrbit={orbitShownCamera}
 													/>
 												</Suspense>
 											)}

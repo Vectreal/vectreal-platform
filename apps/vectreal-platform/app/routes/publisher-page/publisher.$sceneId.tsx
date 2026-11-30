@@ -12,6 +12,7 @@ import { usePublisherViewerCapture } from '../../components/publisher/publisher-
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
 import { useAutomaticOpeningView } from '../../components/publisher/shell/use-opening-view'
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
+import { useOrbitCamera } from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
@@ -34,6 +35,7 @@ import {
 	openComposeToolAtom,
 	stageLightingAtom,
 	viewArrivedAtom,
+	viewMovedAtom,
 	viewportControlsAtom
 } from '../../lib/stores/publisher-config-store'
 import { comparedModelAtom } from '../../lib/stores/scene-optimization-store'
@@ -258,6 +260,11 @@ const PublisherPage = () => {
 	// The selected camera's drawings, one at a time and only while its view is
 	// open in the Camera tool (the store owns which).
 	const shownCameraId = useAtomValue(shownCameraIdAtom)
+	// Its handles' drags, stored as the Position controls store them.
+	const orbitCamera = useOrbitCamera()
+	// Off the camera it last went to, your view stays put while that camera
+	// is edited, so its drawing and handles stay to drag.
+	const isViewMoved = useAtomValue(viewMovedAtom)
 	const cameraLimitsFocus = useAtomValue(cameraLimitsDrawingAtom)
 
 	return (
@@ -289,6 +296,7 @@ const PublisherPage = () => {
 					controlsOptions={viewportControls}
 					// The editor moves freely; each camera's limits apply in Preview.
 					freeCamera={!isPreviewMode}
+					viewMoved={isViewMoved}
 					// And the editor draws the limit being set, which Preview enforces.
 					cameraLimitsFocus={cameraLimitsFocus}
 					// Thumbnails and opening views are what a visitor opens on.
@@ -365,6 +373,7 @@ const PublisherPage = () => {
 					onCameraShowReady={registerCameraShow}
 					// The camera the Camera tool edits, where it stands.
 					shownCameraId={shownCameraId}
+					onShownCameraOrbit={orbitCamera}
 					onCommandExecutorReady={registerCommandExecutor}
 					onRawDiagonalComputed={setRawDiagonal}
 					onInteractionEvent={handleInteractionEvent}

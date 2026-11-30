@@ -339,6 +339,40 @@ describe('a lens edit to the camera in view', () => {
 	})
 })
 
+describe('an edit to the camera in view, once the host’s view has moved off it', () => {
+	it('redraws the camera and leaves the view where the author took it', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		events.length = 0
+
+		// The author orbits away to look at the camera, then drags it.
+		const target = (three.state?.controls as { target: Vector3 }).target
+		camera.position.set(4, 4, 4)
+		target.set(1, 1, 1)
+		rerender({
+			viewMoved: true,
+			cameras: [{ ...cameras()[0], position: [0, 0, 12] }, cameras()[1]]
+		})
+		step(500)
+
+		expect(camera.position.distanceTo(new Vector3(4, 4, 4))).toBeLessThan(1e-6)
+		expect(target.distanceTo(new Vector3(1, 1, 1))).toBeLessThan(1e-6)
+		expect(events.filter((event) => event.type === 'camera_changed')).toEqual(
+			[]
+		)
+	})
+
+	it('still goes to another camera the host asks for', async () => {
+		const { rerender } = await mount()
+
+		rerender({ viewMoved: true, activeCameraId: 'side' })
+		step(500)
+		step(1500)
+
+		expect(camera.position.distanceTo(SIDE)).toBeLessThan(1e-6)
+	})
+})
+
 describe('going to a camera the view is already at', () => {
 	it('arrives at once, leaving the view free to move', async () => {
 		const events: ViewerInteractionEvent[] = []

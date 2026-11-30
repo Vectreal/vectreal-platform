@@ -99,6 +99,11 @@ interface SceneCameraProps extends CameraProps {
 	 */
 	freeCamera?: boolean
 	/**
+	 * The host's view has moved off the active camera (see `viewMoved` on the
+	 * viewer): an edit to that camera leaves the view where it is.
+	 */
+	viewMoved?: boolean
+	/**
 	 * Filled here with a reset of the viewport fit to a bounds fit, for
 	 * `SceneModel`'s refit, which moves the camera outside this layer.
 	 */
@@ -238,6 +243,7 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		constraintsFor,
 		focusRequest,
 		freeCamera = false,
+		viewMoved = false,
 		framingReset,
 		hasContent: hasModel = false,
 		model,
@@ -316,6 +322,9 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 	constraintsForRef.current = constraintsFor
 	const freeCameraRef = useRef(freeCamera)
 	freeCameraRef.current = freeCamera
+	// Read by the selection effect, which an edit runs, not a move.
+	const viewMovedRef = useRef(viewMoved)
+	viewMovedRef.current = viewMoved
 	/** Which fit is on screen (`CameraFraming`). Started afresh by each framing. */
 	const framing = useRef<CameraFraming | null>(null)
 	/**
@@ -815,6 +824,12 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			activeCamera.fov = selection.targetFov
 			activeCamera.updateProjectionMatrix()
 			invalidate()
+		} else if (inView?.cameraId === selectionKey && viewMovedRef.current) {
+			// The host's view has left this camera: an edit redraws the camera
+			// (its handles drag it) and leaves the view on what it was exploring.
+			// Not arrival either, so no `camera_changed`.
+			viewSelection.current = requestedSelection.current
+			return
 		} else if (inView?.cameraId === selectionKey) {
 			// Without the opening pose: an edit to the camera in view must not pull
 			// a camera with no pose of its own back to where the scene opened.

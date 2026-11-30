@@ -1,0 +1,178 @@
+import { orbitAnchor, type OrbitAnchor } from '@vctrl/core/scene-camera'
+import { Box3, Ray, Sphere, Vector3 } from 'three'
+
+import { guardBox } from './camera-guard'
+
+/** Short of straight up or down, where a turn could not be read back. */
+export const MAX_HANDLE_ELEVATION = 89
+/** The step a turn snaps to with Shift held, in degrees. */
+export const TURN_SNAP_DEGREES = 15
+/**
+ * Where the distance handle sits on the line from the camera to the point it
+ * looks at, as a share of the distance: in front of the camera's body
+ * (`GHOST_DEPTH`, 0.12, deep in `camera-limits-geometry.ts`), and clear of the
+ * body's own target (`BODY_HANDLE_SHARE` round the camera), so the two never
+ * cover each other unless you look straight down the line.
+ */
+export const DISTANCE_HANDLE_SHARE = 0.7
+/** The body's handle, as a share of the distance: about the drawn body. */
+export const BODY_HANDLE_SHARE = 0.06
+
+const RADIANS = Math.PI / 180
+const RING_SEGMENTS = 96
+
+const sphere = new Sphere()
+const near = new Vector3()
+const far = new Vector3()
+const closest = new Vector3()
+const guarded = new Box3()
+const outward = new Ray()
+const exit = new Vector3()
+
+/**
+ * Where a pointer's `ray` meets the sphere of `radius` around `target`: of
+ * the two crossings, the one nearer `from`, so a camera behind the target
+ * stays behind it. A ray that misses takes the sphere's point nearest it, so
+ * dragging past the sphere's edge keeps turning the camera rather than
+ * stopping.
+ */
+export function pointOnOrbitSphere(
+	ray: Ray,
+	target: Vector3,
+	radius: number,
+	from: Vector3
+): Vector3 {
+	sphere.set(target, radius)
+	if (ray.intersectSphere(sphere, near)) {
+		// The far crossing: the near one plus the chord, through the center.
+		const chord = ray.direction.dot(closest.copy(target).sub(near)) * 2
+		far.copy(near).addScaledVector(ray.direction, chord)
+		return (
+			near.distanceToSquared(from) <= far.distanceToSquared(from) ? near : far
+		).clone()
+	}
+	ray.closestPointToPoint(target, closest)
+	return closest.sub(target).setLength(radius).add(target)
+}
+
+/**
+ * The camera's place around `target` with its body dragged along `ray`:
+ * the turn and height the pointer reaches on the sphere through `position`,
+ * at the distance it already stands at. With `turnOnly`, the height stays
+ * (the orbit ring); with `snap`, the turn falls on 15° steps.
+ */
+export function orbitAtRay(
+	ray: Ray,
+	target: Vector3,
+	position: Vector3,
+	{ turnOnly = false, snap = false } = {}
+): OrbitAnchor {
+	const current = orbitAnchor(position, target)
+	const reached = orbitAnchor(
+		pointOnOrbitSphere(ray, target, current.distance, position),
+		target
+	)
+	const step = TURN_SNAP_DEGREES * RADIANS
+	return {
+		distance: current.distance,
+		azimuth: snap ? Math.round(reached.azimuth / step) * step : reached.azimuth,
+		elevation: turnOnly
+			? current.elevation
+			: Math.min(
+					MAX_HANDLE_ELEVATION,
+					Math.max(-MAX_HANDLE_ELEVATION, reached.elevation)
+				)
+	}
+}
+
+/**
+ * How far from `target` along `direction` (a unit vector) the pointer's
+ * `ray` passes closest: where a handle that slides along that line is
+ * dragged to. Never behind the target.
+ */
+export function distanceAlongLine(
+	ray: Ray,
+	target: Vector3,
+	direction: Vector3
+): number {
+	// The closest points of two lines, solved for the parameter on the line
+	// through `target`; parallel lines keep the handle where the ray starts.
+	const w = closest.copy(target).sub(ray.origin)
+	const b = direction.dot(ray.direction)
+	const denominator = 1 - b * b
+	if (denominator < 1e-9) return Math.max(0, -w.dot(direction))
+	const d = direction.dot(w)
+	const e = ray.direction.dot(w)
+	return Math.max(0, (b * e - d) / denominator)
+}
+
+/**
+ * The closest a camera along `direction` from `target` may come: outside the
+ * model's guard box (`camera-guard.ts`), as the viewer keeps your view. Zero
+ * when the line never crosses it.
+ */
+export function guardDistance(
+	target: Vector3,
+	direction: Vector3,
+	bounds: Box3
+): number {
+	guardBox(bounds, guarded)
+	if (guarded.isEmpty()) return 0
+	outward.origin.copy(target)
+	outward.direction.copy(direction)
+	// From inside, the ray meets the box where it leaves it.
+	if (!guarded.containsPoint(target)) return 0
+	return outward.intersectBox(guarded, exit) ? exit.distanceTo(target) : 0
+}
+
+/** The farthest the distance handle goes, in model sizes, as Distance does. */
+export const MAX_DISTANCE_FACTOR = 50
+/** The closest it comes, in model sizes, when no guard holds it off. */
+const MIN_DISTANCE_FACTOR = 0.01
+
+/**
+ * The distance a camera at `position` is dragged to by its distance handle
+ * (`DISTANCE_HANDLE_SHARE` of the way along its line to `target`), on
+ * screen: where the pointer's `ray` passes the line, held outside the
+ * model's guard box when `guard` is on, and within 0.01 to 50 model sizes
+ * of stored distance, as the Distance control is (`fit` is this viewport's
+ * scale on the stored distance).
+ */
+export function distanceAtRay(
+	ray: Ray,
+	target: Vector3,
+	position: Vector3,
+	{ bounds, guard, fit }: { bounds: Box3; guard: boolean; fit: number }
+): number {
+	const direction = position.clone().sub(target).normalize()
+	const modelSize = bounds.getSize(new Vector3()).length() || 1
+	const reached =
+		distanceAlongLine(ray, target, direction) / DISTANCE_HANDLE_SHARE
+	const closest = Math.max(
+		MIN_DISTANCE_FACTOR * modelSize * fit,
+		guard ? guardDistance(target, direction, bounds) : 0
+	)
+	const farthest = MAX_DISTANCE_FACTOR * modelSize * fit
+	return Math.min(farthest, Math.max(closest, reached))
+}
+
+/**
+ * The orbit ring: the circle a turn moves the camera along, at its height
+ * and distance around `target`.
+ */
+export function orbitRingPoints(target: Vector3, position: Vector3): Vector3[] {
+	const offset = position.clone().sub(target)
+	const radius = Math.hypot(offset.x, offset.z)
+	const points: Vector3[] = []
+	for (let index = 0; index <= RING_SEGMENTS; index++) {
+		const angle = (index / RING_SEGMENTS) * Math.PI * 2
+		points.push(
+			new Vector3(
+				target.x + Math.sin(angle) * radius,
+				position.y,
+				target.z + Math.cos(angle) * radius
+			)
+		)
+	}
+	return points
+}

@@ -50,8 +50,12 @@ const BUDGETS: Record<string, Budget> = {
 	// so code 65 -> 66 and files 438 -> 440; 65.2, 335.9 on 30 Nov once
 	// only the declarations a types entry reaches ship (39 of 122), so files
 	// 440 -> 340; 57.6, 293.5 on 30 Nov with whitespace removed from the
-	// ES output (`whitespaceMinified`), so code 66 -> 60 and files 340 -> 300
-	viewer: { codeKB: 60, filesKB: 300 },
+	// ES output (`whitespaceMinified`), so code 66 -> 60 and files 340 -> 300;
+	// 60.8, 302.3 on 30 Nov with the shown camera's handles (body, orbit ring,
+	// distance) on the shared `EditorHandle` and `viewMoved`: +2.3 gz in the
+	// drawing chunk only a host passing `shownCameraId` loads, +0.1 index,
+	// +1.0 types, so code 60 -> 61 and files 300 -> 303
+	viewer: { codeKB: 61, filesKB: 303 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },
