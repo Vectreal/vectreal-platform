@@ -2,6 +2,7 @@ import { useAtom } from 'jotai/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
+import { usePendingSceneEdit } from '../../../use-scene-history-recorder'
 
 import type { LightingSettings } from '@vctrl/core'
 
@@ -37,6 +38,8 @@ export function useLightingDraft() {
 
 	// Leaving the panel mid-drag keeps the last value rather than dropping it.
 	useEffect(() => flush, [flush])
+	// So does an undo, which takes back the drag rather than the step before.
+	usePendingSceneEdit(flush)
 
 	const apply = useCallback(
 		(edit: Edit, settle: 'now' | 'later') => {

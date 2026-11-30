@@ -15,7 +15,9 @@ import {
 	environmentAtom,
 	exitHotspotCameraAtom,
 	lightingAtom,
+	lookThroughAtom,
 	selectCameraAtom,
+	selectedCameraIdAtom,
 	viewCameraIdAtom
 } from './scene-settings-store'
 
@@ -43,6 +45,7 @@ import type {
 } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
 import type { CameraLimitsFocus, SceneCameraSnapshot } from '@vctrl/viewer'
+import type { Getter } from 'jotai'
 import type { Object3D } from 'three'
 
 /**
@@ -296,6 +299,52 @@ const viewportControlsAtom = atom((get) =>
 const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
 	null
 )
+
+/**
+ * Which of the Camera tool's views is open: `[]` the camera list, then
+ * `'camera'` for the selected camera's detail and `'limits'` for its Limits.
+ * The panel holds it while it is mounted, and the editor draws the selected
+ * camera only while one of those two is open (`cameraDrawingCameraId`).
+ */
+const cameraToolPathAtom = atom<string[]>([])
+
+/**
+ * The camera the editor may draw: the selected one, while its detail or
+ * Limits view is open in the Camera tool, outside Preview and Look through
+ * (from inside the camera there is nothing to see). Null otherwise, so no
+ * drawing outlives the view it belongs to.
+ */
+const cameraDrawingCameraId = (get: Getter) => {
+	const view = get(cameraToolPathAtom).at(-1)
+	if (view !== 'camera' && view !== 'limits') return null
+	if (get(openComposeToolAtom) !== 'camera-controls') return null
+	if (get(isPreviewModeAtom) || get(lookThroughAtom)) return null
+	return get(selectedCameraIdAtom) || null
+}
+
+/**
+ * What the Limits view draws (`cameraLimitsFocus` on the viewer): the limit
+ * in use, on the selected camera, while that view is open.
+ */
+const cameraLimitsDrawingAtom = atom((get) => {
+	const cameraId = cameraDrawingCameraId(get)
+	const focus = get(cameraLimitsFocusAtom)
+	return cameraId && focus && get(cameraToolPathAtom).at(-1) === 'limits'
+		? { ...focus, cameraId }
+		: null
+})
+
+/**
+ * The camera drawn as a body and cone (`shownCameraId` on the viewer): the
+ * selected one while its detail or Limits view is open and your view is off
+ * it. One drawing at a time: while a limit is being drawn, it owns the camera.
+ */
+const shownCameraIdAtom = atom((get) => {
+	const cameraId = cameraDrawingCameraId(get)
+	if (!cameraId || get(cameraLimitsDrawingAtom)) return null
+	const isViewOff = get(viewMovedAtom) || get(viewCameraIdAtom) !== cameraId
+	return isViewOff ? cameraId : null
+})
 
 /**
  * A camera the Camera tool should open on, left by a link from another tool
@@ -563,6 +612,9 @@ export {
 	viewportControlsAtom,
 	cameraToolOpenRequestAtom,
 	cameraLimitsFocusAtom,
+	cameraLimitsDrawingAtom,
+	cameraToolPathAtom,
+	shownCameraIdAtom,
 	openCameraInCameraToolAtom,
 	openHotspotInHotspotToolAtom,
 	isClickToPlaceActiveAtom,

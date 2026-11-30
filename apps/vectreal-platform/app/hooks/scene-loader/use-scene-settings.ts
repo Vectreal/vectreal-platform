@@ -23,6 +23,10 @@ import {
 	sceneMetaInitialState
 } from '../../lib/stores/publisher-config-store'
 import {
+	rebaseSceneHistoryAtom,
+	resetSceneHistoryAtom
+} from '../../lib/stores/scene-history-store'
+import {
 	keptOriginalAtom,
 	keptOriginalInitialState,
 	optimizationAtom,
@@ -81,9 +85,11 @@ export function useApplySceneSettings() {
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
+	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
+	const rebaseSceneHistory = useSetAtom(rebaseSceneHistoryAtom)
 
 	/**
-	 * Puts a scene's settings into the atoms.
+	 * Puts a scene's settings into the atoms, and starts its undo history.
 	 *
 	 * `isSavedBaseline` is explicit at both call sites rather than defaulted,
 	 * because the two callers disagree and getting it wrong is invisible. A scene
@@ -96,7 +102,18 @@ export function useApplySceneSettings() {
 	return useCallback(
 		(
 			settings: SceneSettings,
-			{ isSavedBaseline }: { isSavedBaseline: boolean }
+			{
+				isSavedBaseline,
+				history
+			}: {
+				isSavedBaseline: boolean
+				/**
+				 * `start` for a scene put on screen; `keep` for the scene a first
+				 * save just created, which is the one already on screen, edits
+				 * and their undo steps included.
+				 */
+				history: 'keep' | 'start'
+			}
 		) => {
 			const {
 				bounds,
@@ -153,9 +170,13 @@ export function useApplySceneSettings() {
 						}
 					: null
 			)
+			if (history === 'start') resetSceneHistory()
+			else rebaseSceneHistory()
 		},
 		[
+			rebaseSceneHistory,
 			resetHotspotEditing,
+			resetSceneHistory,
 			setAnimation,
 			setAnimationDrift,
 			setBounds,
@@ -213,6 +234,7 @@ export function useResetSceneState() {
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
 	const setLastSavedSceneMeta = useSetAtom(lastSavedSceneMetaAtom)
 	const setLastSavedSceneId = useSetAtom(lastSavedSceneIdAtom)
+	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
 
 	return useCallback(() => {
 		setAnimation(undefined)
@@ -244,8 +266,10 @@ export function useResetSceneState() {
 		setLastSavedSettings(null)
 		setLastSavedSceneMeta(null)
 		setLastSavedSceneId(null)
+		resetSceneHistory()
 	}, [
 		resetHotspotEditing,
+		resetSceneHistory,
 		setAnimation,
 		setAnimationDrift,
 		setBakedShadowSource,

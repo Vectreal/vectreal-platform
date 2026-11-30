@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ProgressiveImage } from './progressive-image'
@@ -344,5 +346,95 @@ describe('ProgressiveImage', () => {
 		expect((container.firstChild as HTMLElement).style.aspectRatio).toBe(
 			'1600 / 900'
 		)
+	})
+})
+
+describe('an image rendered on the server', () => {
+	const element = (
+		<ProgressiveImage
+			src="/full.webp"
+			width={2560}
+			versions={VERSIONS}
+			placeholder={PLACEHOLDER}
+			smallestFirst={false}
+			alt="A chair"
+		/>
+	)
+
+	/**
+	 * The server's HTML, hydrated with the full image in the state `stub` sets.
+	 * The placeholder, a data URL in the HTML, has long been drawn.
+	 */
+	const hydrate = (stub: { complete: boolean; naturalWidth: number }) => {
+		const drawn = (element: HTMLImageElement) =>
+			element.getAttribute('src')?.startsWith('data:') ?? false
+		vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(
+			function (this: HTMLImageElement) {
+				return drawn(this) || stub.complete
+			}
+		)
+		vi.spyOn(
+			HTMLImageElement.prototype,
+			'naturalWidth',
+			'get'
+		).mockImplementation(function (this: HTMLImageElement) {
+			return drawn(this) ? 32 : stub.naturalWidth
+		})
+		const container = document.createElement('div')
+		container.innerHTML = renderToString(element)
+		document.body.append(container)
+		act(() => {
+			hydrateRoot(container, element)
+		})
+		return container
+	}
+
+	afterEach(() => {
+		vi.restoreAllMocks()
+		document.body.innerHTML = ''
+	})
+
+	it('paints from the HTML: the picked image over its placeholder', () => {
+		const page = new DOMParser().parseFromString(
+			renderToString(element),
+			'text/html'
+		)
+		const [placeholder, full] = Array.from(page.querySelectorAll('img'))
+		expect(placeholder.style.opacity).toBe('1')
+		expect(full.style.opacity).toBe('1')
+		expect(full.getAttribute('srcset')).toContain('/full.webp 2560w')
+	})
+
+	it('hides an image that had drawn nothing when the page took over, until it loads', () => {
+		const container = hydrate({ complete: false, naturalWidth: 0 })
+		const full = image(container, '/full.webp')
+		expect(full.style.opacity).toBe('0')
+		expect(image(container, PLACEHOLDER).style.opacity).toBe('1')
+
+		fireEvent.load(full)
+		expect(full.style.opacity).toBe('1')
+	})
+
+	it('stops drawing an image that failed before the page took over', async () => {
+		HTMLImageElement.prototype.decode = vi.fn(() =>
+			Promise.reject(new Error('EncodingError'))
+		)
+		const container = hydrate({ complete: true, naturalWidth: 0 })
+		await act(async () => {
+			await Promise.resolve()
+		})
+		expect(image(container, '/full.webp').style.opacity).toBe('0')
+		Reflect.deleteProperty(HTMLImageElement.prototype, 'decode')
+	})
+
+	it('leaves an image that is partly drawn as it is', () => {
+		const container = hydrate({ complete: false, naturalWidth: 2560 })
+		expect(image(container, '/full.webp').style.opacity).toBe('1')
+	})
+
+	it('keeps an image that loaded before the page took over, and lets the placeholder go', () => {
+		const container = hydrate({ complete: true, naturalWidth: 2560 })
+		expect(image(container, '/full.webp').style.opacity).toBe('1')
+		expect(image(container, PLACEHOLDER).style.opacity).toBe('0')
 	})
 })

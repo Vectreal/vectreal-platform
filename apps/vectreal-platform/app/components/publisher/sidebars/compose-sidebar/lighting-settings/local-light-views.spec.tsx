@@ -13,6 +13,7 @@ import {
 	localLightPickAtom,
 	localLightPlacementAtom
 } from '../../../../../lib/stores/publisher-config-store'
+import { pendingSceneEditsAtom } from '../../../../../lib/stores/scene-history-store'
 import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
 import LightingSettings from './lighting-settings-panel'
 
@@ -127,6 +128,20 @@ describe('Lights in the scene', () => {
 		expect(light.position).toEqual([0, 1.15, 0])
 	})
 
+	it('hands an edit still settling to an undo that comes first', async () => {
+		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
+			target: { value: 'Dome' }
+		})
+
+		act(() => {
+			for (const flush of store.get(pendingSceneEditsAtom).drafts) flush()
+		})
+
+		expect(store.get(lightingAtom).localLights?.[0].name).toBe('Dome')
+	})
+
 	it('disarms when the author moves to another view', async () => {
 		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
 		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
@@ -158,6 +173,27 @@ describe('Lights in the scene', () => {
 			kind: 'move',
 			id: 'a'
 		})
+	})
+
+	/*
+	  An undo can take away the light whose view is open. The panel goes back
+	  to the list rather than show an empty view, and a move armed for that
+	  light ends with it.
+	*/
+	it('leaves the view of a light an undo took away', async () => {
+		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.click(
+			await screen.findByRole('switch', { name: /Move to a point/ })
+		)
+
+		act(() => store.set(lightingAtom, {}))
+
+		expect(
+			await screen.findByRole('button', { name: /Add light/ })
+		).toBeTruthy()
+		expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
+		expect(store.get(localLightPlacementAtom)).toBeNull()
 	})
 
 	it('disarms when the panel goes', () => {

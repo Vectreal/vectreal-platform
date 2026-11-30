@@ -94,9 +94,10 @@ const LAYER: CSSProperties = {
  * `src` changes, the image that was showing stays until the new one has
  * loaded, rather than the box going empty in between.
  *
- * A layer is transparent until it has loaded, so Safari never draws alt text
- * or a broken-image icon for one still on its way. That also means an image
- * rendered on the server shows once the page has hydrated, not from the HTML.
+ * An image rendered on the server paints from the HTML as it arrives. Once
+ * the page has taken over, a layer that has drawn nothing yet stays
+ * transparent until it has loaded, so Safari never draws its alt text, and
+ * a failed one is never drawn.
  *
  * A covered layer fades out only after the one above it has finished fading
  * in, so an opaque image never dips to the background on the way. Styled
@@ -225,23 +226,23 @@ export function ProgressiveImage({
 		)
 	}, [full?.key, fullStatus])
 
-	// Bottom to top. Each is drawn once loaded and until something above it is.
-	const stack: { layer: Layer; visible: boolean }[] = []
+	// Bottom to top. Each is drawn until a layer above it has loaded.
+	const stack: { layer: Layer; covered: boolean }[] = []
 	if (previous) {
 		// Until the new image shows, or turns out to have nothing to show.
 		stack.push({
 			layer: previous,
-			visible: !fullLoaded && !previewLoaded && !failed
+			covered: fullLoaded || previewLoaded || failed
 		})
 	}
 	if (blurred) {
-		stack.push({ layer: blurred, visible: !fullLoaded && !previewLoaded })
+		stack.push({ layer: blurred, covered: fullLoaded || previewLoaded })
 	}
 	if (preview) {
-		stack.push({ layer: preview, visible: previewLoaded && !fullLoaded })
+		stack.push({ layer: preview, covered: fullLoaded })
 	}
 	if (full) {
-		stack.push({ layer: full, visible: fullLoaded })
+		stack.push({ layer: full, covered: false })
 	}
 
 	return (
@@ -259,13 +260,14 @@ export function ProgressiveImage({
 			  failed is not tried again until it is replaced.
 			*/}
 			{failed && fallback}
-			{stack.map(({ layer, visible }) => (
+			{stack.map(({ layer, covered }) => (
 				<ImageLayer
 					// Keyed by source, so the image that was the full one stays
 					// the same element, already painted, as the previous one.
 					key={layer.key}
 					layer={layer}
-					visible={visible && status(layer) === 'loaded'}
+					covered={covered}
+					loaded={status(layer) === 'loaded'}
 					broken={status(layer) === 'failed'}
 					loading={layer.role === 'placeholder' ? undefined : loading}
 					fetchPriority={layer.role === 'full' ? fetchPriority : undefined}
@@ -283,8 +285,10 @@ export function ProgressiveImage({
 
 interface ImageLayerProps {
 	layer: Layer
-	visible: boolean
-	/** Failed to load: left in place, but not announced. */
+	/** A layer above it has loaded: it goes once that one has faded in. */
+	covered: boolean
+	loaded: boolean
+	/** Failed to load: left in place, but neither drawn nor announced. */
 	broken: boolean
 	loading?: 'eager' | 'lazy'
 	fetchPriority?: 'auto' | 'high' | 'low'
@@ -298,7 +302,8 @@ interface ImageLayerProps {
 
 function ImageLayer({
 	layer,
-	visible,
+	covered,
+	loaded,
 	broken,
 	loading,
 	fetchPriority,
@@ -316,10 +321,21 @@ function ImageLayer({
 	forget.current = onForget
 	useEffect(() => () => forget.current(), [])
 
+	/*
+	  Drawn from the start, so an image rendered on the server paints from the
+	  HTML as it arrives. One that has drawn nothing yet when the page takes
+	  over is hidden until it has loaded, then fades in; Safari would draw its
+	  alt text meanwhile. One partly drawn is left as it is. Before the browser
+	  paints, so a hidden layer never shows first.
+	*/
+	const [fadesIn, setFadesIn] = useState(false)
+	const visible = !broken && !covered && (loaded || !fadesIn)
+
 	// Once per element: a layer is keyed by its source.
 	useLayoutEffect(() => {
 		const image = imageRef.current
 		if (!image) return undefined
+		if (!image.complete && image.naturalWidth === 0) setFadesIn(true)
 		return settleCompleteImage(image, (loaded) =>
 			settle.current(loaded ? 'loaded' : 'failed')
 		)
@@ -345,11 +361,14 @@ function ImageLayer({
 				objectFit: fit,
 				...(layer.role === 'placeholder' ? PLACEHOLDER_BLUR : {}),
 				opacity: visible ? 1 : 0,
+				// A covered layer waits for the one above to finish fading in.
 				transition: reducedMotion
 					? 'none'
 					: visible
 						? FADE
-						: `opacity 0s linear ${FADE_MS}ms`
+						: covered
+							? `opacity 0s linear ${FADE_MS}ms`
+							: 'none'
 			}}
 		/>
 	)

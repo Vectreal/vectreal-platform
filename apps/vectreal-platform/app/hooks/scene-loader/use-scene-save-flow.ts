@@ -21,7 +21,7 @@ import {
 	saveLocationAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
-import { hotspotsAtom } from '../../lib/stores/scene-settings-store'
+import { amendSceneHistoryAtom } from '../../lib/stores/scene-history-store'
 import { isSceneCurrentLocation } from '../../types/api'
 
 import type {
@@ -77,7 +77,7 @@ export const useSceneSaveFlow = ({
 	const setCurrentLocation = useSetAtom(currentLocationAtom)
 	const setSaveLocation = useSetAtom(saveLocationAtom)
 	const dispatchSaveProgress = useSetAtom(dispatchSaveProgressAtom)
-	const setHotspots = useSetAtom(hotspotsAtom)
+	const amendSceneHistory = useSetAtom(amendSceneHistoryAtom)
 	const capturedThumbnailFrame = useAtomValue(capturedThumbnailFrameAtom)
 	const store = useStore()
 	// What the dirty check last said, for a failed save to put back.
@@ -194,12 +194,15 @@ export const useSceneSaveFlow = ({
 						recordSavedSource(result.keptOriginal)
 						// Uploaded artwork now has its address: the editor holds that
 						// rather than the picked image, so the next save relinks it.
-						setHotspots((previous) =>
-							applyHotspotArtworkRewrites(
-								previous,
+						// Every undo step too, or one would bring back an image the
+						// scene no longer stores.
+						amendSceneHistory((settings) => ({
+							...settings,
+							hotspots: applyHotspotArtworkRewrites(
+								settings.hotspots,
 								result.hotspotArtworkRewrites
 							)
-						)
+						}))
 					}
 					return result
 				} catch (error) {
@@ -247,7 +250,7 @@ export const useSceneSaveFlow = ({
 			recordSavedSource,
 			resolveSource,
 			store,
-			setHotspots,
+			amendSceneHistory,
 			userId
 		]
 	)

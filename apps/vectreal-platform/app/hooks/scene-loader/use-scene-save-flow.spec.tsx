@@ -12,13 +12,14 @@ import {
 	savedFinishSourceAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
+import { amendSceneHistoryAtom } from '../../lib/stores/scene-history-store'
 import {
 	environmentAtom,
-	hotspotsAtom,
 	lightingAtom
 } from '../../lib/stores/scene-settings-store'
 import { useSceneSaveFlow } from './use-scene-save-flow'
 
+import type { SceneEditSettings } from '../../lib/domain/scene/client/scene-history'
 import type { SceneMetaState } from '../../types/publisher-config'
 import type { SaveSceneResult } from '../../types/publisher-scene'
 import type { SceneOptimizationRuntimeState } from '../../types/scene-optimization'
@@ -277,12 +278,12 @@ describe('useSceneSaveFlow', () => {
 			name: 'Badge',
 			payloadUrl: picked
 		} as HotspotDefinition
-		const setHotspots = vi.fn()
+		const amendSceneHistory = vi.fn()
 		mockSetAtom.mockImplementation((atom: unknown) =>
 			atom === dispatchSaveProgressAtom
 				? dispatchSaveProgress
-				: atom === hotspotsAtom
-					? setHotspots
+				: atom === amendSceneHistoryAtom
+					? amendSceneHistory
 					: vi.fn()
 		)
 		mockExecuteSceneSaveOrchestrator.mockResolvedValue({
@@ -304,10 +305,14 @@ describe('useSceneSaveFlow', () => {
 			await apiRef.current?.saveSceneSettings()
 		})
 
-		const update = setHotspots.mock.calls[0][0] as (
-			previous: HotspotDefinition[]
-		) => HotspotDefinition[]
-		expect(update([marker])[0].payloadUrl).toBe(uploaded)
+		// Through the history, so an undo step cannot bring the picked image back.
+		const transform = amendSceneHistory.mock.calls[0][0] as (
+			settings: SceneEditSettings
+		) => SceneEditSettings
+		expect(
+			transform({ hotspots: [marker] } as SceneEditSettings).hotspots[0]
+				.payloadUrl
+		).toBe(uploaded)
 		await waitFor(() =>
 			expect(
 				apiRef.current?.getLastSavedSettings()?.hotspots?.[0].payloadUrl

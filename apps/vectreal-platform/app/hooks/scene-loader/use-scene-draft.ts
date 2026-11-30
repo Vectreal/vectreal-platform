@@ -205,7 +205,10 @@ function useRestorePendingDraft(): boolean {
 				// Not a saved baseline: this scene has no server row, and adopting
 				// what was just restored as the last-saved state would make the
 				// unsaved-changes check report nothing to save.
-				applySceneSettings(draft.sceneData, { isSavedBaseline: false })
+				applySceneSettings(draft.sceneData, {
+					isSavedBaseline: false,
+					history: 'start'
+				})
 				// The author's choice about the original survives the sign-in too.
 				setKeptOriginal((previous) => ({
 					...previous,

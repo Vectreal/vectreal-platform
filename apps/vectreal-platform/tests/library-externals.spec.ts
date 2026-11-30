@@ -22,9 +22,11 @@ import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import {
+	declarationEntries,
 	declarationImports,
 	installedPackageName,
 	isDeclaredDependency,
+	reachableDeclarations,
 	unpublishableImport
 } from '../../../vite.library.mts'
 
@@ -187,6 +189,112 @@ describe('unpublishableImport', () => {
 		expect(unpublishableImport(specifier, file, outDir, declared)).toContain(
 			reason
 		)
+	})
+})
+
+describe('declarationEntries', () => {
+	it('reads types and every types condition, patterns kept', () => {
+		expect(
+			declarationEntries({
+				types: './index.d.ts',
+				exports: {
+					'.': { types: './index.d.ts', default: './index.js' },
+					'./poster': { types: './poster.d.ts', default: './poster.js' },
+					'./locales/*': {
+						types: './locales/*.d.ts',
+						default: './locales/*.js'
+					},
+					'./css': './style.css'
+				}
+			})
+		).toEqual(['index.d.ts', 'poster.d.ts', 'locales/*.d.ts'])
+	})
+
+	it('reads types nested under other conditions', () => {
+		expect(
+			declarationEntries({
+				exports: {
+					'.': {
+						import: { types: './index.d.mts', default: './index.mjs' },
+						node: { require: { types: './index.d.cts' } }
+					}
+				}
+			})
+		).toEqual(['index.d.mts', 'index.d.cts'])
+	})
+
+	it('fails on a manifest that names no types', () => {
+		expect(() =>
+			declarationEntries({ exports: { '.': './index.js' } })
+		).toThrow('names no types')
+	})
+})
+
+describe('reachableDeclarations', () => {
+	const outDir = '/out'
+	const files = new Map([
+		['/out/index.d.ts', "export * from './components/scene'"],
+		[
+			'/out/components/scene/index.d.ts',
+			"export type { Marker } from './marker.js'"
+		],
+		[
+			'/out/components/scene/marker.d.ts',
+			"import type { Vec } from '../../types/vec'\nexport type Marker = Vec"
+		],
+		['/out/types/vec.d.ts', "export type Vec = import('three').Vector3"],
+		// A JSDoc example naming a file is not an import of it.
+		['/out/poster.d.ts', "/** import('./internal') */ export {}"],
+		['/out/internal.d.ts', 'export declare const internal: number'],
+		['/out/index.package.d.ts', "export * from './index'"],
+		['/out/locales/en.d.ts', 'export declare const en: {}'],
+		['/out/locales/de.d.ts', "import type { en } from './en'"],
+		[
+			'/out/hotspots.d.ts',
+			'/// <reference path="./types/globals.d.ts" />\nexport type Link = import(\'./types/link\').Link'
+		],
+		['/out/types/globals.d.ts', 'declare const VERSION: string'],
+		['/out/types/link.d.ts', "export type { Vec } from '..'"]
+	])
+
+	it('keeps the entries and what they import, transitively', () => {
+		expect(
+			[
+				...reachableDeclarations(
+					files,
+					['index.d.ts', 'poster.d.ts', 'locales/*.d.ts'],
+					outDir
+				)
+			].sort()
+		).toEqual([
+			'/out/components/scene/index.d.ts',
+			'/out/components/scene/marker.d.ts',
+			'/out/index.d.ts',
+			'/out/locales/de.d.ts',
+			'/out/locales/en.d.ts',
+			'/out/poster.d.ts',
+			'/out/types/vec.d.ts'
+		])
+	})
+
+	it('follows path references, type queries and a parent folder index', () => {
+		expect(
+			[...reachableDeclarations(files, ['hotspots.d.ts'], outDir)].sort()
+		).toEqual([
+			'/out/components/scene/index.d.ts',
+			'/out/components/scene/marker.d.ts',
+			'/out/hotspots.d.ts',
+			'/out/index.d.ts',
+			'/out/types/globals.d.ts',
+			'/out/types/link.d.ts',
+			'/out/types/vec.d.ts'
+		])
+	})
+
+	it('fails on an entry that matches no file', () => {
+		expect(() =>
+			reachableDeclarations(files, ['missing/*.d.ts'], outDir)
+		).toThrow('missing/*.d.ts matches no declaration file')
 	})
 })
 

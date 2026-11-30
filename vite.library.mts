@@ -1,4 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs'
+import {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	rmdirSync,
+	rmSync
+} from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 import postcss, { type AtRule } from 'postcss'
@@ -164,6 +170,107 @@ export function unpublishableImport(
 }
 
 /**
+ * The declaration files a published package names as its types: the
+ * manifest's `types` and every `types` condition anywhere in `exports`,
+ * nested conditions included, as paths inside the published directory. A
+ * pattern export (`./locales/*`) keeps its `*`. Throws when there are none,
+ * since pruning to nothing would ship a package without types.
+ */
+export function declarationEntries(manifest: {
+	types?: string
+	exports?: unknown
+}): string[] {
+	const entries = new Set<string>()
+	if (manifest.types) entries.add(manifest.types)
+	const visit = (target: unknown) => {
+		if (target === null || typeof target !== 'object') return
+		for (const [condition, value] of Object.entries(target)) {
+			if (condition === 'types' && typeof value === 'string') entries.add(value)
+			else visit(value)
+		}
+	}
+	visit(manifest.exports)
+	if (entries.size === 0) {
+		throw new Error(
+			'package.json names no types, so no declaration would ship.'
+		)
+	}
+	return [...entries].map((entry) => entry.replace(/^\.\//, ''))
+}
+
+// unplugin-dts keys its emitted files by forward-slash paths on every platform.
+const slashed = (path: string) => path.replaceAll('\\', '/')
+
+/**
+ * The emitted declaration files a consumer can reach: the entries, and every
+ * file their relative imports lead to, transitively. The `exports` map stops a
+ * consumer from importing any other path, so nothing else is ever read.
+ *
+ * Files are keyed by absolute path, compared with forward slashes; an import
+ * resolves the way TypeScript looks for a declaration, the file and then a
+ * folder's index. Throws when an entry matches no emitted file, so a types
+ * export can never point at nothing.
+ */
+export function reachableDeclarations(
+	files: ReadonlyMap<string, string>,
+	entries: readonly string[],
+	outDir: string
+): Set<string> {
+	const byPath = new Map(
+		[...files.keys()]
+			.filter((file) => file.endsWith('.d.ts'))
+			.map((file) => [slashed(file), file])
+	)
+	const pending: string[] = []
+	for (const entry of entries) {
+		const [prefix, suffix] = entry.split('*')
+		const matches = [...byPath.values()].filter((file) => {
+			const path = slashed(relative(outDir, file))
+			return suffix === undefined
+				? path === entry
+				: path.length > prefix.length + suffix.length &&
+						path.startsWith(prefix) &&
+						path.endsWith(suffix)
+		})
+		if (matches.length === 0) {
+			throw new Error(`The types entry ${entry} matches no declaration file.`)
+		}
+		pending.push(...matches)
+	}
+
+	const reached = new Set<string>()
+	while (pending.length > 0) {
+		const file = pending.pop() as string
+		if (reached.has(file)) continue
+		reached.add(file)
+		for (const specifier of declarationImports(files.get(file) ?? '')) {
+			if (!specifier.startsWith('.')) continue
+			const base = slashed(resolve(dirname(file), specifier)).replace(
+				/(\.d)?\.ts$|\.js$/,
+				''
+			)
+			const target =
+				byPath.get(`${base}.d.ts`) ?? byPath.get(`${base}/index.d.ts`)
+			if (target) pending.push(target)
+		}
+	}
+	return reached
+}
+
+/** Deletes a file, then each folder above it that it leaves empty, below `root`. */
+function removeFile(file: string, root: string) {
+	rmSync(file)
+	for (
+		let folder = dirname(file);
+		relative(root, folder) !== '' && !relative(root, folder).startsWith('..');
+		folder = dirname(folder)
+	) {
+		if (readdirSync(folder).length > 0) break
+		rmdirSync(folder)
+	}
+}
+
+/**
  * Declaration files for a published package, checked before anything ships.
  *
  * `pathsToAliases` defaults to true, and it rewrites every tsconfig `paths`
@@ -172,15 +279,24 @@ export function unpublishableImport(
  * `../../../../core/src/index.ts`, a file no tarball contains, and a consumer
  * got unresolved types. Off, a package keeps the specifier its source wrote.
  *
- * Every emitted file is then checked the way an installed copy would resolve
- * it, and the build fails on the first import that would not. It runs after
- * the scripts are written, since a script can be what an import lands on.
+ * tsc writes a declaration for every source file, internal modules included.
+ * Only the ones the manifest's types entries reach ship
+ * (`reachableDeclarations`); the rest were dead weight in every tarball, a
+ * quarter of the viewer's files on 29 Nov 2026.
+ *
+ * Every file that ships is then checked the way an installed copy would
+ * resolve it, and the build fails on the first import that would not. It runs
+ * after the scripts are written, since a script can be what an import lands
+ * on.
  */
 export function publishedDeclarations(
 	projectRoot: string,
 	options: Pick<PluginOptions, 'beforeWriteFile'> = {}
 ): Plugin[] {
 	const names = declaredDependencies(projectRoot)
+	const entries = declarationEntries(
+		JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8'))
+	)
 	let outDir = ''
 
 	const outDirOf: Plugin = {
@@ -198,7 +314,16 @@ export function publishedDeclarations(
 			pathsToAliases: false,
 			...options,
 			afterBuild(emittedFiles) {
-				for (const [file, source] of emittedFiles) {
+				// A declaration nothing reaches goes, with its map if one was written.
+				const shipped = reachableDeclarations(emittedFiles, entries, outDir)
+				for (const file of emittedFiles.keys()) {
+					const declaration = file.replace(/\.map$/, '')
+					if (declaration.endsWith('.d.ts') && !shipped.has(declaration))
+						removeFile(file, outDir)
+				}
+
+				for (const file of shipped) {
+					const source = emittedFiles.get(file) ?? ''
 					for (const specifier of declarationImports(source)) {
 						const problem = unpublishableImport(specifier, file, outDir, names)
 						if (problem) {

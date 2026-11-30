@@ -175,7 +175,10 @@ export function useSceneSource({
 		// written here, and a scene left without one reads as never saved, which
 		// is what an upload is, not what an opened scene is.
 		applySceneSettings(getSettingsFromManifest(manifest) ?? {}, {
-			isSavedBaseline: true
+			isSavedBaseline: true,
+			// A first save moves the route to the scene it made, which is the
+			// one on screen: its undo steps stay.
+			history: isJustSavedSceneRef.current ? 'keep' : 'start'
 		})
 
 		const meta = manifest.meta ?? sceneMetaInitialState

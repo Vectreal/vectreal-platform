@@ -13,6 +13,7 @@ import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import {
 	cameraLimitsFocusAtom,
 	cameraToolOpenRequestAtom,
+	cameraToolPathAtom,
 	enterPreviewModeAtom,
 	openCameraInCameraToolAtom,
 	viewMovedAtom
@@ -90,6 +91,24 @@ describe('CameraControlsSettingsPanel', () => {
 
 		expect(screen.getByRole('button', { name: /Knob Camera/ })).toBeTruthy()
 		expect(screen.queryByRole('heading', { name: 'Knob Camera' })).toBeNull()
+	})
+
+	it('tells the store which view is open, so the camera is drawn only there', async () => {
+		const store = sceneWithTwoCameras()
+		const { unmount } = renderPanel(store)
+
+		fireEvent.click(screen.getByRole('button', { name: /^Front/ }))
+		await screen.findByRole('heading', { name: 'Front' })
+		expect(store.get(cameraToolPathAtom)).toEqual(['camera'])
+
+		fireEvent.click(screen.getByRole('button', { name: 'Back to Camera' }))
+		expect(store.get(cameraToolPathAtom)).toEqual([])
+
+		fireEvent.click(await screen.findByRole('button', { name: /^Front/ }))
+		await screen.findByRole('heading', { name: 'Front' })
+		// Closing the tool leaves no view open either.
+		unmount()
+		expect(store.get(cameraToolPathAtom)).toEqual([])
 	})
 })
 
