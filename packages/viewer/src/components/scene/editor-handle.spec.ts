@@ -182,10 +182,34 @@ describe('a drag on a handle', () => {
 		expect(source).toMatch(/draggingPointer\.delete\(gl\.domElement\)/)
 	})
 
+	it('takes no hover while another handle is dragged across it', () => {
+		expect(source).toMatch(
+			/onPointerOver=\{\(event\) => \{\s*event\.stopPropagation\(\)[\s\S]*?if \(draggingPointer\.has\(gl\.domElement\)\) return\s*setHovered\(true\)/
+		)
+	})
+
 	it('keeps a double-click on it from focusing the view', () => {
 		expect(source).toMatch(
 			/const keep = \(event: MouseEvent\) => event\.stopImmediatePropagation\(\)\s*canvas\.addEventListener\('dblclick', keep, \{ capture: true \}\)/
 		)
+	})
+
+	it('tells a drawing when the pointer comes onto it and leaves', () => {
+		expect(source).toMatch(
+			/useEffect\(\(\) => \{\s*onHover\.current\?\.\(hovered\)\s*\}, \[hovered\]\)/
+		)
+		expect(source).toMatch(
+			/useEffect\(\(\) => \(\) => onHover\.current\?\.\(false\), \[\]\)/
+		)
+	})
+
+	it('draws its dot hidden by the model, with a faint pass through it', () => {
+		const dot = source.slice(source.indexOf('export function ScreenDot'))
+		const passes = dot.match(/<meshBasicMaterial[\s\S]*?\/>/g) ?? []
+		expect(passes).toHaveLength(2)
+		expect(passes[0]).not.toContain('depthTest={false}')
+		expect(passes[1]).toContain('depthTest={false}')
+		expect(passes[1]).toContain('opacity={opacity * HIDDEN_OPACITY}')
 	})
 
 	it('hands each move’s ray to the caller', () => {

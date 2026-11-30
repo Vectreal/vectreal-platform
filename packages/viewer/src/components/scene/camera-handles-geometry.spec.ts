@@ -104,6 +104,80 @@ describe('orbitAtRay', () => {
 	})
 })
 
+describe('orbitAtRay on the turn arc', () => {
+	// A camera in front of the target, level.
+	const position = new Vector3(0, 0, 4)
+	/** A ray from beside the arc, at a point on its plane. */
+	const toward = (point: Vector3) =>
+		rayFrom(new Vector3(6, point.y, point.z), point)
+
+	it('changes the height only, keeping the turn', () => {
+		const anchor = orbitAtRay(
+			toward(new Vector3(0, 2, Math.sqrt(12))),
+			origin,
+			position,
+			{ heightOnly: true }
+		)
+		expect(anchor.elevation).toBeCloseTo(30)
+		expect(anchor.azimuth).toBeCloseTo(0)
+		expect(anchor.distance).toBeCloseTo(4)
+	})
+
+	it('stops at the top of its range past it', () => {
+		const anchor = orbitAtRay(
+			rayFrom(new Vector3(0.01, 10, 0), new Vector3(0.01, 0, 0)),
+			origin,
+			position,
+			{ heightOnly: true }
+		)
+		expect(anchor.elevation).toBeCloseTo(89)
+		expect(anchor.azimuth).toBeCloseTo(0)
+	})
+
+	it('reads the height steadily from beside the arc’s plane', () => {
+		// Seen nearly edge-on, from in front and a little above.
+		const anchor = orbitAtRay(
+			rayFrom(new Vector3(0.05, 6, 12), new Vector3(0, 2, Math.sqrt(12))),
+			origin,
+			position,
+			{ heightOnly: true }
+		)
+		expect(anchor.elevation).toBeGreaterThan(0)
+		expect(anchor.elevation).toBeLessThan(45)
+	})
+
+	it('holds a dome’s height between level and straight up', () => {
+		const anchor = orbitAtRay(
+			toward(new Vector3(0, -2, Math.sqrt(12))),
+			origin,
+			position,
+			{ heightOnly: true, range: { lowest: 0, highest: 90 } }
+		)
+		expect(anchor.elevation).toBeCloseTo(0)
+	})
+
+	it('keeps a turn off the 15° steps with Shift', () => {
+		const turned = new Vector3(4 * Math.sin(0.3), 0, 4 * Math.cos(0.3))
+		const anchor = orbitAtRay(
+			rayFrom(new Vector3(8, 2, 0), new Vector3(turned.x, 2, turned.z)),
+			origin,
+			turned,
+			{ heightOnly: true, snap: true }
+		)
+		expect(anchor.azimuth).toBeCloseTo(0.3)
+	})
+
+	it('puts the height on 15° steps with Shift', () => {
+		const anchor = orbitAtRay(
+			toward(new Vector3(0, 4 * Math.sin(0.3), 4 * Math.cos(0.3))),
+			origin,
+			position,
+			{ heightOnly: true, snap: true }
+		)
+		expect(anchor.elevation).toBeCloseTo(15)
+	})
+})
+
 describe('distanceAlongLine', () => {
 	it('finds where the pointer passes the line', () => {
 		const ray = rayFrom(new Vector3(3, 5, 0), new Vector3(3, 0, 0))

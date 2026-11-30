@@ -10,6 +10,7 @@ import {
 } from 'react'
 import {
 	Camera,
+	Group,
 	Mesh,
 	OrthographicCamera,
 	PerspectiveCamera,
@@ -30,6 +31,60 @@ export const TOUCH_TARGET_RADIUS_PX = 22
 export const POINTER_TARGET_RADIUS_PX = 10
 /** Half the dot drawn for a handle, smaller than what it answers to. */
 const DOT_RADIUS_PX = 5
+/** The dot under the pointer or being dragged: 12 px across. */
+const ACTIVE_DOT_RADIUS_PX = 6
+/** How strongly a dot shows through the model when it is behind it. */
+const HIDDEN_OPACITY = 0.4
+
+/**
+ * A dot of a fixed size on screen (`radiusPx`), on the editor layer: a
+ * handle's knob, or the ghost a drag leaves where it started. Drawn twice,
+ * so the model hides it as it hides the scene, while a fainter pass through
+ * the model keeps a dot behind it findable.
+ */
+export function ScreenDot({
+	position,
+	radiusPx,
+	opacity = 1,
+	color = COLOR
+}: {
+	position: Vector3
+	radiusPx: number
+	opacity?: number
+	color?: string
+}) {
+	const height = useThree((state) => state.size.height)
+	const group = useRef<Group>(null)
+	useFrame((state) => {
+		const scale = radiusPx * worldPerPixel(state.camera, position, height)
+		group.current?.scale.setScalar(scale)
+	})
+	return (
+		<group ref={group} position={position}>
+			<mesh renderOrder={1}>
+				<sphereGeometry args={[1, 16, 12]} />
+				<meshBasicMaterial
+					color={color}
+					depthWrite={false}
+					toneMapped={false}
+					transparent
+					opacity={opacity}
+				/>
+			</mesh>
+			<mesh renderOrder={1}>
+				<sphereGeometry args={[1, 16, 12]} />
+				<meshBasicMaterial
+					color={color}
+					depthTest={false}
+					depthWrite={false}
+					toneMapped={false}
+					transparent
+					opacity={opacity * HIDDEN_OPACITY}
+				/>
+			</mesh>
+		</group>
+	)
+}
 
 /** What a handle answers a press on. */
 export type EditorHandleShape =
@@ -70,6 +125,8 @@ export interface EditorHandleProps {
 	onDrag: (drag: EditorHandleDrag) => void
 	onDragStart?: () => void
 	onDragEnd?: () => void
+	/** Told when the pointer comes onto the handle and leaves it. */
+	onHoverChange?: (hovered: boolean) => void
 	/** A dot at `position` (the default) or a path, such as a ring. */
 	shape?: EditorHandleShape
 	/** Whether to draw the dot; off where the drawing already shows the part. */
@@ -92,7 +149,7 @@ export function worldPerPixel(
 }
 
 /** Whether the primary pointer is a finger. */
-const isCoarsePointer = () =>
+export const isCoarsePointer = () =>
 	typeof window !== 'undefined' &&
 	typeof window.matchMedia === 'function' &&
 	window.matchMedia('(pointer: coarse)').matches
@@ -191,7 +248,8 @@ export function EditorHandle({
 	onDragStart,
 	onDragEnd,
 	shape = { kind: 'dot' },
-	showDot = true
+	showDot = true,
+	onHoverChange
 }: EditorHandleProps) {
 	const camera = useThree((state) => state.camera)
 	const raycaster = useThree((state) => state.raycaster)
@@ -202,7 +260,6 @@ export function EditorHandle({
 	const height = useThree((state) => state.size.height)
 	const [hovered, setHovered] = useState(false)
 	const [dragging, setDragging] = useState(false)
-	const dot = useRef<Mesh>(null)
 	const hitMesh = useRef<Mesh>(null)
 	const isDragging = useRef(false)
 	const radiusPx = useMemo(handleTargetRadiusPx, [])
@@ -321,11 +378,14 @@ export function EditorHandle({
 		return () => canvas.removeEventListener('dblclick', keep, { capture: true })
 	}, [active, gl])
 
-	// The dot keeps its size on screen.
-	useFrame((state) => {
-		const scale = DOT_RADIUS_PX * worldPerPixel(state.camera, position, height)
-		dot.current?.scale.setScalar(scale * (active ? 1.4 : 1))
-	})
+	// Told on a change only, so a drawing revealing its guide on hover
+	// re-renders once per change, not per move.
+	const onHover = useRef(onHoverChange)
+	onHover.current = onHoverChange
+	useEffect(() => {
+		onHover.current?.(hovered)
+	}, [hovered])
+	useEffect(() => () => onHover.current?.(false), [])
 
 	return (
 		<group>
@@ -336,21 +396,17 @@ export function EditorHandle({
 				onPointerMove={handlePointerMove}
 				onPointerOver={(event) => {
 					event.stopPropagation()
+					// Not while another handle is being dragged across it.
+					if (draggingPointer.has(gl.domElement)) return
 					setHovered(true)
 				}}
 				onPointerOut={() => setHovered(false)}
 			/>
 			{showDot && (
-				<mesh ref={dot} position={position} renderOrder={1}>
-					<sphereGeometry args={[1, 16, 12]} />
-					<meshBasicMaterial
-						color={COLOR}
-						depthTest={false}
-						depthWrite={false}
-						toneMapped={false}
-						transparent
-					/>
-				</mesh>
+				<ScreenDot
+					position={position}
+					radiusPx={active ? ACTIVE_DOT_RADIUS_PX : DOT_RADIUS_PX}
+				/>
 			)}
 			{active && (
 				<Html position={position} style={{ pointerEvents: 'none' }}>

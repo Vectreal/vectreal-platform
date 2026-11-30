@@ -132,9 +132,9 @@ describe('the shown camera’s handles', () => {
 			/shownCameraId && onShownCameraAim\s*\?\s*\(target: \[number, number, number\]\) =>\s*onShownCameraAim\(shownCameraId, target\)/
 		)
 		expect(viewer).toMatch(/onAim=\{aimShownCamera\}/)
-		expect(shown).toMatch(/model=\{model\}\s*onAim=\{onAim\}/)
+		expect(shown).toMatch(/model=\{model\}[\s\S]*?onAim=\{onAim\}/)
 		expect(read('shown-camera-handles.tsx')).toMatch(
-			/\{onAim && \(\s*<EditorHandle position=\{target\} label="Looks at" onDrag=\{dragAim\} \/>/
+			/\{onAim && \(\s*<EditorHandle\s+position=\{target\}[\s\S]*?onDrag=\{dragAim\}/
 		)
 	})
 
@@ -155,12 +155,57 @@ describe('the shown camera’s handles', () => {
 			/const farthest = aimed\?\.onSurface\s*\?\s*ray\.origin\.distanceTo\(aimed\.point\) \+ modelSize \* SURFACE_TOLERANCE\s*: Infinity/
 		)
 		expect(handles).toMatch(
-			/snapToPoint\(\s*ray,\s*snapPoints,\s*camera,\s*viewportHeight,\s*radiusPx,\s*farthest\s*\) \?\? aimed\?\.point/
+			/const snapped = snapToPoint\(\s*ray,\s*snapPoints\.map\(\(snap\) => snap\.position\),\s*camera,\s*viewportHeight,\s*radiusPx,\s*farthest\s*\)/
+		)
+		expect(handles).toMatch(/const point = snapped \?\? aimed\?\.point/)
+		// And names the hotspot it caught.
+		expect(handles).toMatch(
+			/label=\{caughtHotspot \? `Looks at · \$\{caughtHotspot\}` : 'Looks at'\}/
 		)
 	})
 
-	it('keep the ring inside the clip planes', () => {
+	it('keep the ring and the orbit sphere inside the clip planes', () => {
 		expect(shown).toMatch(/\.\.\.\(handles\?\.ring \?\? \[\]\)/)
+		expect(shown).toMatch(/\.\.\.\(handles\?\.sphere \?\? \[\]\)/)
+	})
+})
+
+describe('the shown camera’s orbit', () => {
+	const handles = read('shown-camera-handles.tsx')
+
+	it('reveals its sphere on hover over the knob, circle or arc, and at rest on touch', () => {
+		expect(handles).toMatch(
+			/const shown: OrbitSphereShown = dragging\s*\?\s*'dragging'\s*:\s*hovered \|\| coarse\s*\?\s*'revealed'\s*:\s*'off'/
+		)
+		expect(handles).toMatch(
+			/<OrbitSphereGuide\s+center=\{target\}\s+radius=\{anchor\.distance\}\s+shown=\{shown\}/
+		)
+		for (const part of ['circle', 'arc', 'knob']) {
+			expect(handles).toContain(`onHoverChange={hoverOf('${part}')}`)
+		}
+	})
+
+	it('leaves a ghost and trail from where a drag started', () => {
+		expect(handles).toMatch(/setDragStart\(position\.clone\(\)\)/)
+		expect(handles).toMatch(
+			/<OrbitDragGhost center=\{target\} from=\{dragStart\} to=\{position\} \/>/
+		)
+	})
+
+	it('moves the height only along the turn arc, catching on level', () => {
+		expect(handles).toMatch(
+			/const dragArc = [\s\S]*?withDetent\(\s*orbitAtRay\(ray, target, position, \{\s*heightOnly: true,\s*snap: shiftKey\s*\}\)/
+		)
+		expect(handles).toMatch(
+			/const dragKnob = [\s\S]*?withDetent\(\s*orbitAtRay\(ray, target, position, \{ snap: shiftKey \}\)/
+		)
+		// Shift's steps instead of the catch.
+		expect(handles).toMatch(/if \(snap\) return next/)
+	})
+
+	it('names the knob after the camera', () => {
+		expect(handles).toMatch(/label=\{`\$\{name\}: \$\{turn\}, \$\{height\}`\}/)
+		expect(drawing).toMatch(/name=\{shown\.name\}/)
 	})
 })
 

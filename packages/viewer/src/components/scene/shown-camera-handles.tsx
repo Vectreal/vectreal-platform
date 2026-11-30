@@ -7,7 +7,7 @@ import {
 	orbitAnchor,
 	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Box3, Vector3, type Camera, type Object3D, type Ray } from 'three'
 
 import {
@@ -15,14 +15,27 @@ import {
 	BODY_HANDLE_SHARE,
 	DISTANCE_HANDLE_SHARE,
 	distanceAtRay,
+	FULL_SPHERE,
 	orbitAtRay
 } from './camera-handles-geometry'
 import {
 	EditorHandle,
 	handleTargetRadiusPx,
 	hitHandle,
+	isCoarsePointer,
+	worldPerPixel,
 	type EditorHandleDrag
 } from './editor-handle'
+import {
+	caughtDetent,
+	pointOnSphere,
+	turnArcPoints
+} from './orbit-sphere-geometry'
+import {
+	OrbitDragGhost,
+	OrbitSphereGuide,
+	type OrbitSphereShown
+} from './orbit-sphere-guide'
 
 import type { nearestHit as NearestHit } from './occlusion-raycast'
 
@@ -66,11 +79,30 @@ const DOT = { kind: 'dot' } as const
  * not always exactly where the pointer's ray meets it.
  */
 const SURFACE_TOLERANCE = 0.05
+/** A detent catches within this of the knob on screen, and lets go past twice it. */
+const DETENT_CATCH_PX = 8
+const DETENT_RELEASE_PX = 16
+/** The heights a camera's knob catches on: level. */
+const HEIGHT_DETENTS = [0]
+/** The height circle and turn arc at rest, and lit (hover, drag, touch). */
+const GUIDE_REST_OPACITY = 0.35
+const GUIDE_LIT_OPACITY = 0.6
+
+/** A point the look-at point snaps to, and what the label calls it. */
+export interface SnapPoint {
+	position: Vector3
+	name: string
+}
+
+/** The parts of the camera's orbit, which reveal its sphere. */
+type OrbitPart = 'knob' | 'circle' | 'arc'
 
 interface ShownCameraHandlesProps {
+	/** What the camera is called, which its knob's label reads. */
+	name: string
 	/** Where the camera stands on this viewport, after the fit. */
 	position: Vector3
-	/** The point it looks at. */
+	/** The point it looks at, the center of its sphere. */
 	target: Vector3
 	/** This viewport's fit: the drawn distance over the stored one. */
 	scale: number
@@ -78,7 +110,7 @@ interface ShownCameraHandlesProps {
 	bounds: Box3
 	/** Whether the camera stays outside the model's guard box. */
 	guard: boolean
-	/** The orbit ring's points (`orbitRingPoints`). */
+	/** The height circle's points (`orbitRingPoints`). */
 	ring: Vector3[]
 	/** Where a drag puts the camera, in its stored distance. */
 	onOrbit: (anchor: OrbitAnchor) => void
@@ -94,27 +126,37 @@ interface ShownCameraHandlesProps {
 	 * of one: the hotspots, so a camera dragged onto its own hotspot follows
 	 * it again, as choosing it in the host's list does.
 	 */
-	snapPoints?: readonly Vector3[]
+	snapPoints?: readonly SnapPoint[]
 }
 
 /**
- * The shown camera's handles, on `EditorHandle`:
+ * The shown camera in the orbit language every knob in the scene shares:
+ * the filled dot moves it; thin lines show where it can go.
  *
- * - **Body**: drag to move the camera around the point it looks at, at the
- *   distance it stands at (turn and height).
- * - **Orbit ring**: the circle at its height; drag along it to turn only,
- *   with Shift in 15° steps. Pressable away from the body, which wins there.
+ * - **Knob**: a dot at the camera's eye, its frustum hanging off it (both
+ *   grabbable). Drag to move the camera around the point it looks at, at
+ *   its distance: turn and height. The label is the camera's name.
+ * - **Height circle**: the level circle through the knob; drag along it to
+ *   turn only. Always shown while the camera is (the one orbit cue at rest).
+ * - **Turn arc**: the vertical arc through the knob; drag along it to change
+ *   the height only. Shown with the sphere.
+ * - **Sphere**: what the knob travels on, revealed on hover over the knob,
+ *   circle or arc (and at rest on touch, which has no hover), a little
+ *   stronger while dragging, with a ghost where the drag started and its
+ *   trail (`OrbitSphereGuide`, `OrbitDragGhost`).
  * - **Distance**: the dot in front of the body; drag closer or farther,
  *   kept outside the model's guard box unless the camera was saved inside.
  * - **Looks at**: the dot at the point it looks at; drag it over the model's
- *   surface, or off the model across the level plane through it. The host
- *   moves the camera with it, keeping its angles and distance.
+ *   surface, or off the model across the level plane through it, catching
+ *   on hotspots, which its label then names.
  *
- * Every drag hands `onOrbit` an anchor in the camera's stored distance, as
- * the Publisher's Position controls write it, so the host applies both the
- * same way. The labels read as those controls do.
+ * The height catches on level (within 8 px, let go past 16), and Shift puts
+ * turn and height on 15° steps instead. Every drag hands `onOrbit` an
+ * anchor in the camera's stored distance, as the Publisher's Position
+ * controls write it, so the host applies both the same way.
  */
 export function ShownCameraHandles({
+	name,
 	position,
 	target,
 	scale,
@@ -143,24 +185,98 @@ export function ShownCameraHandles({
 				.addScaledVector(direction, anchor.distance * DISTANCE_HANDLE_SHARE),
 		[anchor.distance, direction, target]
 	)
+	const arc = useMemo(
+		() => turnArcPoints(target, anchor.distance, anchor.azimuth, FULL_SPHERE),
+		[anchor.azimuth, anchor.distance, target]
+	)
 	const bodyRadius = anchor.distance * BODY_HANDLE_SHARE
 	const modelSize = bounds.getSize(new Vector3()).length() || 1
 	const fit = scale > 0 ? scale : 1
+
+	// Which orbit part is under the pointer or being dragged, and where the
+	// drag started: what reveals the sphere and leaves the ghost.
+	const [hovered, setHovered] = useState<OrbitPart | null>(null)
+	const [dragging, setDragging] = useState<OrbitPart | null>(null)
+	const [dragStart, setDragStart] = useState<Vector3 | null>(null)
+	const hoverOf = useCallback(
+		(part: OrbitPart) => (isHovered: boolean) =>
+			setHovered((current) =>
+				isHovered ? part : current === part ? null : current
+			),
+		[]
+	)
+	const coarse = useMemo(isCoarsePointer, [])
+	const shown: OrbitSphereShown = dragging
+		? 'dragging'
+		: hovered || coarse
+			? 'revealed'
+			: 'off'
+	const lit = shown !== 'off'
+
+	// The level detent a drag is caught on, held until it pulls clear.
+	const heldHeight = useRef<number | null>(null)
+	const [caughtHotspot, setCaughtHotspot] = useState<string | null>(null)
+	const startDrag = (part: OrbitPart) => () => {
+		heldHeight.current = null
+		setDragging(part)
+		setDragStart(position.clone())
+	}
+	const endDrag = () => {
+		setDragging(null)
+		setDragStart(null)
+	}
 
 	const stored = (next: OrbitAnchor): OrbitAnchor => ({
 		...next,
 		distance: next.distance / fit
 	})
+	/** The height after the level detent: caught within 8 px, held to 16. */
+	const withDetent = (next: OrbitAnchor, snap: boolean): OrbitAnchor => {
+		if (snap) return next
+		const degreesPerPx =
+			(worldPerPixel(camera, position, viewportHeight) / anchor.distance) *
+			DEGREES
+		heldHeight.current = caughtDetent(
+			next.elevation,
+			HEIGHT_DETENTS,
+			DETENT_CATCH_PX * degreesPerPx,
+			DETENT_RELEASE_PX * degreesPerPx,
+			heldHeight.current
+		)
+		return heldHeight.current === null
+			? next
+			: { ...next, elevation: heldHeight.current }
+	}
+
 	const turn = formatTurn(anchor.azimuth * DEGREES)
 	const height = formatHeight(anchor.elevation)
 	const distance = formatDistance(anchor.distance / fit / modelSize)
 
-	const dragBody = ({ ray }: EditorHandleDrag) =>
-		onOrbit(stored(orbitAtRay(ray, target, position)))
-	const dragRing = ({ ray, shiftKey }: EditorHandleDrag) =>
+	const dragKnob = ({ ray, shiftKey }: EditorHandleDrag) =>
+		onOrbit(
+			stored(
+				withDetent(
+					orbitAtRay(ray, target, position, { snap: shiftKey }),
+					shiftKey
+				)
+			)
+		)
+	const dragCircle = ({ ray, shiftKey }: EditorHandleDrag) =>
 		onOrbit(
 			stored(
 				orbitAtRay(ray, target, position, { turnOnly: true, snap: shiftKey })
+			)
+		)
+	const dragArc = ({ ray, shiftKey }: EditorHandleDrag) =>
+		onOrbit(
+			stored(
+				withDetent(
+					orbitAtRay(ray, target, position, {
+						heightOnly: true,
+						snap: shiftKey
+					}),
+					shiftKey
+				)
 			)
 		)
 	const dragDistance = ({ ray }: EditorHandleDrag) =>
@@ -199,47 +315,106 @@ export function ShownCameraHandles({
 		const farthest = aimed?.onSurface
 			? ray.origin.distanceTo(aimed.point) + modelSize * SURFACE_TOLERANCE
 			: Infinity
-		const point =
-			snapToPoint(
-				ray,
-				snapPoints,
-				camera,
-				viewportHeight,
-				radiusPx,
-				farthest
-			) ?? aimed?.point
+		const snapped = snapToPoint(
+			ray,
+			snapPoints.map((snap) => snap.position),
+			camera,
+			viewportHeight,
+			radiusPx,
+			farthest
+		)
+		setCaughtHotspot(
+			snapPoints.find((snap) => snap.position === snapped)?.name ?? null
+		)
+		const point = snapped ?? aimed?.point
 		if (point) onAim([point.x, point.y, point.z])
 	}
 
+	// A short mark across the turn arc at level, the detent, while dragging.
+	const levelTick = useMemo(
+		() => [
+			pointOnSphere(target, anchor.distance * 0.96, anchor.azimuth, 0),
+			pointOnSphere(target, anchor.distance * 1.04, anchor.azimuth, 0)
+		],
+		[anchor.azimuth, anchor.distance, target]
+	)
+
 	return (
 		<group>
+			<OrbitSphereGuide
+				center={target}
+				radius={anchor.distance}
+				shown={shown}
+			/>
+			{dragging && (
+				<OrbitDragGhost center={target} from={dragStart} to={position} />
+			)}
 			<Line
 				points={ring}
 				color={COLOR}
 				lineWidth={1}
 				transparent
-				opacity={0.35}
+				opacity={lit ? GUIDE_LIT_OPACITY : GUIDE_REST_OPACITY}
 				depthWrite={false}
 				toneMapped={false}
 			/>
+			{lit && (
+				<Line
+					points={arc}
+					color={COLOR}
+					lineWidth={1}
+					transparent
+					opacity={hovered || dragging ? GUIDE_LIT_OPACITY : GUIDE_REST_OPACITY}
+					depthWrite={false}
+					toneMapped={false}
+				/>
+			)}
+			{dragging && dragging !== 'circle' && (
+				<Line
+					points={levelTick}
+					color={COLOR}
+					lineWidth={2}
+					depthWrite={false}
+					toneMapped={false}
+				/>
+			)}
 			<EditorHandle
 				position={position}
 				label={`Turn: ${turn}`}
 				shape={{
 					kind: 'path',
 					points: ring,
-					// The body wins where the two meet.
+					// The knob wins where the two meet.
 					clearOf: { position, minRadius: bodyRadius }
 				}}
 				showDot={false}
-				onDrag={dragRing}
+				onDrag={dragCircle}
+				onDragStart={startDrag('circle')}
+				onDragEnd={endDrag}
+				onHoverChange={hoverOf('circle')}
 			/>
 			<EditorHandle
 				position={position}
-				label={`Position: ${turn}, ${height}`}
-				shape={{ kind: 'dot', minRadius: bodyRadius }}
+				label={`Height: ${height}`}
+				shape={{
+					kind: 'path',
+					points: arc,
+					clearOf: { position, minRadius: bodyRadius }
+				}}
 				showDot={false}
-				onDrag={dragBody}
+				onDrag={dragArc}
+				onDragStart={startDrag('arc')}
+				onDragEnd={endDrag}
+				onHoverChange={hoverOf('arc')}
+			/>
+			<EditorHandle
+				position={position}
+				label={`${name}: ${turn}, ${height}`}
+				shape={{ kind: 'dot', minRadius: bodyRadius }}
+				onDrag={dragKnob}
+				onDragStart={startDrag('knob')}
+				onDragEnd={endDrag}
+				onHoverChange={hoverOf('knob')}
 			/>
 			<EditorHandle
 				position={distanceHandle}
@@ -247,7 +422,12 @@ export function ShownCameraHandles({
 				onDrag={dragDistance}
 			/>
 			{onAim && (
-				<EditorHandle position={target} label="Looks at" onDrag={dragAim} />
+				<EditorHandle
+					position={target}
+					label={caughtHotspot ? `Looks at · ${caughtHotspot}` : 'Looks at'}
+					onDrag={dragAim}
+					onDragEnd={() => setCaughtHotspot(null)}
+				/>
 			)}
 		</group>
 	)

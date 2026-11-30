@@ -8,8 +8,19 @@ import type { Camera, Object3D } from 'three'
 
 /** Short of straight up or down, where a turn could not be read back. */
 export const MAX_HANDLE_ELEVATION = 89
-/** The step a turn snaps to with Shift held, in degrees. */
+/** The step a turn or height snaps to with Shift held, in degrees. */
 export const TURN_SNAP_DEGREES = 15
+
+/** The heights a dragged knob may reach, in degrees above level. */
+export interface ElevationRange {
+	lowest: number
+	highest: number
+}
+/** A whole sphere, short of the poles: cameras and local lights. */
+export const FULL_SPHERE: ElevationRange = {
+	lowest: -MAX_HANDLE_ELEVATION,
+	highest: MAX_HANDLE_ELEVATION
+}
 /**
  * Where the distance handle sits on the line from the camera to the point it
  * looks at, as a share of the distance: in front of the camera's body
@@ -59,32 +70,57 @@ export function pointOnOrbitSphere(
 }
 
 /**
- * The camera's place around `target` with its body dragged along `ray`:
- * the turn and height the pointer reaches on the sphere through `position`,
- * at the distance it already stands at. With `turnOnly`, the height stays
- * (the orbit ring); with `snap`, the turn falls on 15° steps.
+ * The place around `target` a knob at `position` is dragged to along `ray`,
+ * at the distance it already stands at:
+ *
+ * - the knob: the turn and height the pointer reaches on the sphere through
+ *   `position` (`pointOnOrbitSphere`);
+ * - `turnOnly` (the height circle): the turn, at the height it had;
+ * - `heightOnly` (the turn arc): the height, at the turn it had.
+ *
+ * `snap` (Shift) puts what moves on 15° steps. The height stays inside
+ * `range`: a whole sphere short of the poles by default, a dome for studio
+ * lights.
  */
 export function orbitAtRay(
 	ray: Ray,
 	target: Vector3,
 	position: Vector3,
-	{ turnOnly = false, snap = false } = {}
+	{
+		turnOnly = false,
+		heightOnly = false,
+		snap = false,
+		range = FULL_SPHERE
+	}: {
+		turnOnly?: boolean
+		heightOnly?: boolean
+		snap?: boolean
+		range?: ElevationRange
+	} = {}
 ): OrbitAnchor {
 	const current = orbitAnchor(position, target)
+	// Read where the pointer meets the sphere, for every part: in the turn
+	// arc's own plane the reading swings to the far side whenever that plane
+	// is seen edge-on, which a camera drawn from beside it always is.
 	const reached = orbitAnchor(
 		pointOnOrbitSphere(ray, target, current.distance, position),
 		target
 	)
 	const step = TURN_SNAP_DEGREES * RADIANS
+	const azimuth = heightOnly
+		? current.azimuth
+		: snap
+			? Math.round(reached.azimuth / step) * step
+			: reached.azimuth
+	const height = snap
+		? Math.round(reached.elevation / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES
+		: reached.elevation
 	return {
 		distance: current.distance,
-		azimuth: snap ? Math.round(reached.azimuth / step) * step : reached.azimuth,
+		azimuth,
 		elevation: turnOnly
 			? current.elevation
-			: Math.min(
-					MAX_HANDLE_ELEVATION,
-					Math.max(-MAX_HANDLE_ELEVATION, reached.elevation)
-				)
+			: Math.min(range.highest, Math.max(range.lowest, height))
 	}
 }
 
