@@ -4,13 +4,16 @@
  * view into the camera (Done, or silently another way, with a Revert), or
  * puts it back (Cancel, Esc). Either way your view returns to where it was.
  */
+import { TooltipProvider } from '@shared/components/ui/tooltip'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
 	cameraToolPathAtom,
+	openCameraInCameraToolAtom,
 	processAtom,
 	sceneMetaAtom,
 	viewMovedAtom
@@ -25,7 +28,9 @@ import {
 	PublisherViewerCaptureProvider,
 	usePublisherViewerCapture
 } from '../publisher-viewer-capture-context'
-import { LookThroughBar } from './look-through-bar'
+import { ToolBar } from '../shell/tool-bar'
+import { ToolSidebar } from '../sidebars/tool-sidebar'
+import { LookThroughFrame } from './look-through-frame'
 import { useLookThrough } from './use-look-through'
 
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
@@ -97,6 +102,13 @@ function Entry() {
 	return null
 }
 
+/** The router and tooltip context the tool bar reads. */
+const Shell = ({ children }: { children: ReactNode }) => (
+	<MemoryRouter>
+		<TooltipProvider>{children}</TooltipProvider>
+	</MemoryRouter>
+)
+
 const setup = () => {
 	const store = createStore()
 	store.set(cameraAtom, {
@@ -142,9 +154,11 @@ const setup = () => {
 				>
 					<input aria-label="Name" />
 				</div>
-				<LookThroughBar />
+				<ToolBar />
+				<LookThroughFrame />
 			</PublisherViewerCaptureProvider>
-		</Provider>
+		</Provider>,
+		{ wrapper: Shell }
 	)
 	return store
 }
@@ -162,7 +176,7 @@ const lookThroughSide = async (store: ReturnType<typeof createStore>) => {
 		store.set(viewMovedAtom, true)
 	})
 	viewer.shown = navigated
-	return screen.findByRole('region', { name: 'Look through' })
+	return screen.findByRole('toolbar', { name: 'Publisher tools' })
 }
 
 /** Your view is back where it was before looking through. */
@@ -178,6 +192,66 @@ beforeEach(() => {
 	viewer.shown = null
 	viewer.restored = []
 	viewer.commands = []
+})
+
+describe('Look through in the tool bar', () => {
+	it('turns the tool bar into its way out: no tools, the camera, Cancel and Done', async () => {
+		const store = setup()
+		const bar = await lookThroughSide(store)
+
+		expect(bar.textContent).toContain('Looking through “Side”')
+		// The tools leave as they do for Preview.
+		await waitFor(() =>
+			expect(screen.queryByRole('button', { name: 'Camera' })).toBeNull()
+		)
+		expect(screen.queryByRole('button', { name: /Preview/ })).toBeNull()
+		expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(screen.getByRole('button', { name: 'Camera' })).toBeTruthy()
+	})
+
+	it('is the only Look through surface: no second bar', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		expect(screen.getAllByText(/Looking through/)).toHaveLength(1)
+	})
+})
+
+describe('Look through framing', () => {
+	const frame = () =>
+		document.querySelector<HTMLElement>('[data-look-through-frame]')
+
+	it('dims only outside the camera’s frame, sized to the stage either way', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		const outline = frame()?.firstElementChild as HTMLElement
+		// Side is framed square: the clear area is the largest square the
+		// stage holds, whichever side is longer.
+		expect(outline.style.width).toBe('min(100cqw, 100cqh)')
+		expect(outline.style.aspectRatio).toBe('1 / 1')
+		// A light dim outside it with a thin line at its edge, never a cover,
+		// and never in the way.
+		expect(outline.className).toContain('rgb(0_0_0/0.18)')
+		expect(outline.className).toContain('0_0_0_1px_rgb(var(--orange-rgb)/0.8)')
+		expect(frame()?.className).toContain('pointer-events-none')
+	})
+
+	it('draws no frame for a camera that stores no frame shape', async () => {
+		const store = setup()
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+		viewer.shown = yourView
+		await act(() => enter('front'))
+
+		expect(store.get(lookThroughAtom)?.cameraId).toBe('front')
+		expect(
+			screen.getByRole('toolbar', { name: 'Publisher tools' }).textContent
+		).toContain('Looking through “Front”')
+		expect(frame()).toBeNull()
+	})
 })
 
 describe('Look through', () => {
@@ -344,7 +418,9 @@ describe('Look through', () => {
 		act(() => store.set(cameraToolPathAtom, ['camera', 'limits']))
 
 		expect(store.get(lookThroughAtom)).not.toBeNull()
-		expect(screen.getByRole('region', { name: 'Look through' })).toBeTruthy()
+		expect(
+			screen.getByRole('toolbar', { name: 'Publisher tools' }).textContent
+		).toContain('Looking through')
 	})
 
 	it('writes the view when another camera is selected', async () => {
@@ -409,5 +485,64 @@ describe('Look through', () => {
 
 		act(() => toasts.shown[0]?.action?.onClick())
 		expect(store.get(sceneMetaAtom).thumbnailUrl).toBe('saved.webp')
+	})
+})
+
+/**
+ * On a phone the tool panel is a modal drawer whose backdrop sat over the
+ * tool bar: a tap on Cancel closed the drawer, which ended Look through as
+ * leaving the tool, and saved. The panel now steps aside while looking
+ * through, so Cancel is Cancel.
+ */
+describe('Look through on a phone', () => {
+	globalThis.ResizeObserver ??= class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+
+	it('cancels on Cancel, saving nothing', async () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [
+				{
+					cameraId: 'side',
+					name: 'Side',
+					initial: true,
+					position: [5, 0, 0],
+					target: [0, 0, 0],
+					fov: 40
+				}
+			]
+		})
+		store.set(viewCameraIdAtom, 'side')
+		store.set(openCameraInCameraToolAtom, 'side')
+		render(
+			<Provider store={store}>
+				<PublisherViewerCaptureProvider>
+					<FakeViewer />
+					<Entry />
+					<ToolBar />
+					<ToolSidebar isMobile />
+					<LookThroughFrame />
+				</PublisherViewerCaptureProvider>
+			</Provider>,
+			{ wrapper: Shell }
+		)
+		await screen.findByRole('heading', { name: 'Side' })
+		viewer.shown = yourView
+		await act(() => enter('side'))
+		viewer.shown = navigated
+
+		// The drawer steps aside, leaving the bar free to tap.
+		await waitFor(() =>
+			expect(screen.queryByRole('heading', { name: 'Side' })).toBeNull()
+		)
+		expect(store.get(lookThroughAtom)).not.toBeNull()
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.position).toEqual([5, 0, 0])
+		expect(toasts.shown).toEqual([])
 	})
 })

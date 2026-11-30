@@ -106,11 +106,12 @@ describe('CameraControlsSettingsPanel', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Back to Camera' }))
 		expect(store.get(cameraToolPathAtom)).toEqual([])
 
+		// It outlives the panel, which steps aside while looking through;
+		// `ToolSidebar` clears it once the tool closes.
 		fireEvent.click(await screen.findByRole('button', { name: /^Front/ }))
 		await screen.findByRole('heading', { name: 'Front' })
-		// Closing the tool leaves no view open either.
 		unmount()
-		expect(store.get(cameraToolPathAtom)).toEqual([])
+		expect(store.get(cameraToolPathAtom)).toEqual(['camera'])
 	})
 })
 

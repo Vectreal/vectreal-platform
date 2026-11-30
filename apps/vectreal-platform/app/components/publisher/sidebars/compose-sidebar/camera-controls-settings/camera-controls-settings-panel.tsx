@@ -40,8 +40,10 @@ function OpenRequestedCamera() {
 
 /**
  * The open view, in the store (`cameraToolPathAtom`) because the editor draws
- * the selected camera only while its view is open. The tool opens on the
- * list each time, so it is cleared as the panel unmounts.
+ * the selected camera only while its view is open. It outlives the panel,
+ * which steps aside while looking through a camera and comes back on the
+ * camera's view; `ToolSidebar` clears it once the Camera tool is not open,
+ * so the tool opens on the list each time.
  *
  * Stepping back out of a hotspot camera's view puts back the camera the
  * author had before. Closing the tool does too, and `ToolSidebar` owns that,
@@ -50,7 +52,6 @@ function OpenRequestedCamera() {
 function useCameraToolPath() {
 	const [path, setPath] = useAtom(cameraToolPathAtom)
 	const exitHotspotCamera = useSetAtom(exitHotspotCameraAtom)
-	useEffect(() => () => setPath([]), [setPath])
 
 	const onPathChange = useCallback(
 		(next: string[]) => {

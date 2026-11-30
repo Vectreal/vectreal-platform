@@ -13,6 +13,7 @@ import {
 	isPreviewModeAtom,
 	sceneMetaAtom
 } from '../../../lib/stores/publisher-config-store'
+import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
 import { usePublishedFileState } from '../optimization/use-publish-size-projection'
 
 import type { FC, ReactNode } from 'react'
@@ -105,7 +106,10 @@ export const PublishCard: FC<PublishCardProps> = ({
 }) => {
 	const { thumbnailUrl } = useAtomValue(sceneMetaAtom)
 	const publishedFile = usePublishedFileState()
+	// Preview and looking through a camera are about seeing the shot.
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
+	const isAside = isPreviewMode || isLookingThrough
 
 	// The live file leads while there is one that differs: visitors get it
 	// until the next publish, and it is measured, so its load time is exact.
@@ -128,12 +132,12 @@ export const PublishCard: FC<PublishCardProps> = ({
 			// Preview mode is about seeing the scene, so the card leaves rather than
 			// dimming. `animate` (not `exit`) keeps it mounted, so its own publish
 			// state survives the round trip.
-			animate={isPreviewMode ? { opacity: 0, y: 12 } : { opacity: 1, y: 0 }}
+			animate={isAside ? { opacity: 0, y: 12 } : { opacity: 1, y: 0 }}
 			transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-			aria-hidden={isPreviewMode}
+			aria-hidden={isAside}
 			className={cn(
 				'shell-panel pointer-events-auto flex w-full shrink-0 flex-col gap-2 overflow-hidden p-2',
-				isPreviewMode && 'pointer-events-none',
+				isAside && 'pointer-events-none',
 				disabled && 'pointer-events-none opacity-45 saturate-50'
 			)}
 		>

@@ -20,7 +20,8 @@ import {
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
 	sceneMetaAtom,
-	sceneMetaInitialState
+	sceneMetaInitialState,
+	cameraToolPathAtom
 } from '../../lib/stores/publisher-config-store'
 import {
 	rebaseSceneHistoryAtom,
@@ -81,6 +82,8 @@ export function useApplySceneSettings() {
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
 	const setLookThrough = useSetAtom(lookThroughAtom)
+	// The Camera tool's open view belongs to the scene it was opened in.
+	const setCameraToolPath = useSetAtom(cameraToolPathAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
@@ -152,6 +155,7 @@ export function useApplySceneSettings() {
 			setViewCameraId(openingCameraId)
 			// Looking through a camera of the scene before ends with it, unwritten.
 			setLookThrough(null)
+			setCameraToolPath([])
 			resetHotspotEditing()
 			setLastSavedSettings(
 				isSavedBaseline
@@ -190,6 +194,7 @@ export function useApplySceneSettings() {
 			setNormalization,
 			setPresentation,
 			setLookThrough,
+			setCameraToolPath,
 			setSelectedCameraId,
 			setShadows,
 			setViewCameraId
@@ -222,6 +227,8 @@ export function useResetSceneState() {
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
 	const setLookThrough = useSetAtom(lookThroughAtom)
+	// The Camera tool's open view belongs to the scene it was opened in.
+	const setCameraToolPath = useSetAtom(cameraToolPathAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
@@ -256,6 +263,7 @@ export function useResetSceneState() {
 		setSelectedCameraId(openingCameraId)
 		setViewCameraId(openingCameraId)
 		setLookThrough(null)
+		setCameraToolPath([])
 		resetHotspotEditing()
 		setBakedShadowSource(null)
 		setRawModelDiagonal(0)
@@ -291,6 +299,7 @@ export function useResetSceneState() {
 		setRawModelDiagonal,
 		setSceneMetaState,
 		setLookThrough,
+		setCameraToolPath,
 		setSelectedCameraId,
 		setViewCameraId,
 		setShadows
