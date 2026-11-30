@@ -7,7 +7,7 @@ import {
 } from '@shared/components/ui/tooltip'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { Redo2, Undo2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import {
 	nextRedoStepAtom,
@@ -118,8 +118,15 @@ interface SceneHistoryControlsProps {
 export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 	const undoStep = useAtomValue(nextUndoStepAtom)
 	const redoStep = useAtomValue(nextRedoStepAtom)
-	const undoLabel = undoStep && describeSceneStep(undoStep)
-	const redoLabel = redoStep && describeSceneStep(redoStep)
+	// Per step, not per render: a drag re-renders the header on every tick.
+	const undoLabel = useMemo(
+		() => undoStep && describeSceneStep(undoStep),
+		[undoStep]
+	)
+	const redoLabel = useMemo(
+		() => redoStep && describeSceneStep(redoStep),
+		[redoStep]
+	)
 	const undo = useSetAtom(undoSceneEditAtom)
 	const redo = useSetAtom(redoSceneEditAtom)
 	const { announce, regions } = useAnnouncer()

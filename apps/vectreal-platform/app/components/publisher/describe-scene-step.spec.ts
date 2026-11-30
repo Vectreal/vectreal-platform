@@ -60,12 +60,16 @@ const base = {
 	hotspots: [lens]
 } as unknown as SceneEditSettings
 
-const step = (after: Partial<SceneEditSettings>): SceneHistoryStep => {
-	const next = { ...base, ...after } as SceneEditSettings
+const step = (
+	after: Partial<SceneEditSettings>,
+	from: Partial<SceneEditSettings> = {}
+): SceneHistoryStep => {
+	const previous = { ...base, ...from } as SceneEditSettings
+	const next = { ...previous, ...after } as SceneEditSettings
 	return {
-		before: { settings: base, thumbnail: { url: '', frame: null } },
+		before: { settings: previous, thumbnail: { url: '', frame: null } },
 		after: { settings: next, thumbnail: { url: '', frame: null } },
-		paths: changedSettingsPaths(base, next).join('\n'),
+		paths: changedSettingsPaths(previous, next).join('\n'),
 		gesture: 0,
 		field: null,
 		lastChangeAt: 0
@@ -132,14 +136,9 @@ describe('describeSceneStep', () => {
 			environment: { ...dramatic.lighting.environment, rotation: 120 }
 		}
 		expect(
-			describeSceneStep({
-				...step({ lighting: turned }),
-				before: {
-					settings: { ...base, lighting: dramatic.lighting },
-					thumbnail: { url: '', frame: null }
-				},
-				paths: 'lighting.environment.rotation'
-			})
+			describeSceneStep(
+				step({ lighting: turned }, { lighting: dramatic.lighting })
+			)
 		).toBe('Lighting turn')
 	})
 
@@ -192,6 +191,79 @@ describe('describeSceneStep', () => {
 		expect(describeSceneStep(step({ hotspots: [] }))).toBe(
 			'Delete hotspot “Lens”'
 		)
+		// A new hotspot brings its own camera.
+		const strap = {
+			...lens,
+			id: 'strap',
+			name: 'Strap',
+			linkedCameraId: 'cam-strap'
+		}
+		expect(
+			describeSceneStep(
+				step({
+					hotspots: [lens, strap],
+					camera: {
+						cameras: [
+							front,
+							detail,
+							{ ...detail, cameraId: 'cam-strap', name: 'Strap' }
+						]
+					}
+				})
+			)
+		).toBe('Add hotspot “Strap”')
+	})
+
+	it('names an edit that lands back on a setup as the edit, not the setup', () => {
+		const studio = LIGHTING_SETUPS[0].lighting
+		const withoutLastLight = {
+			...studio,
+			lights: (studio.lights ?? []).map((light, index, all) =>
+				index === all.length - 1 ? { ...light, enabled: false } : light
+			)
+		}
+		const lastRole = (studio.lights ?? []).at(-1)!.role
+		expect(
+			describeSceneStep(
+				step({ lighting: studio }, { lighting: withoutLastLight })
+			)
+		).toBe(`Turn ${lastRole} light on`)
+	})
+
+	it('names the Studio finish depth switch as the finish', () => {
+		expect(lighting((l) => ({ ...l, occlusion: { mode: 'baked' } }))).toBe(
+			'Studio finish'
+		)
+		expect(lighting((l) => ({ ...l, occlusion: { mode: 'off' } }))).toBe(
+			'Live occlusion'
+		)
+	})
+
+	it('names deleting a camera a hotspot links to as deleting the camera', () => {
+		const linked = { ...lens, linkedCameraId: 'detail' }
+		expect(
+			describeSceneStep(
+				step(
+					{ camera: { cameras: [front] }, hotspots: [lens] },
+					{ hotspots: [linked] }
+				)
+			)
+		).toBe('Delete camera “Detail”')
+	})
+
+	it('names what has no name the way its list does', () => {
+		expect(
+			describeSceneStep(step({ hotspots: [{ ...lens, name: ' ' }] }))
+		).toBe('Rename hotspot “Unnamed hotspot”')
+		expect(
+			describeSceneStep(
+				step({
+					camera: {
+						cameras: [front, detail, { ...detail, cameraId: 'x', name: '' }]
+					}
+				})
+			)
+		).toBe('Add camera “Unnamed camera”')
 	})
 
 	it('falls back to the section when a step did more than one thing', () => {
@@ -206,16 +278,14 @@ describe('describeSceneStep', () => {
 			)
 		).toBe('Cameras')
 		const second = { ...lens, id: 'strap', name: 'Strap' }
-		const twoHotspots = { ...base, hotspots: [lens, second] }
 		const renamedBoth = [
 			{ ...lens, name: 'Lens cap' },
 			{ ...second, name: 'Neck strap' }
 		]
 		expect(
-			describeSceneStep({
-				...step({ hotspots: renamedBoth }),
-				before: { settings: twoHotspots, thumbnail: { url: '', frame: null } }
-			})
+			describeSceneStep(
+				step({ hotspots: renamedBoth }, { hotspots: [lens, second] })
+			)
 		).toBe('Hotspots')
 		expect(
 			lighting((l) => ({

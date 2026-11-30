@@ -1,3 +1,5 @@
+import { changedSettingsPaths } from '../../lib/domain/scene/client/scene-history'
+import { hotspotDisplayName } from './sidebars/compose-sidebar/hotspot-settings/use-hotspot-edits'
 import { LIGHT_LABELS } from './sidebars/compose-sidebar/lighting-settings/light-views'
 import { matchingSetup } from './sidebars/compose-sidebar/lighting-settings/lighting-edits'
 import { localLightLabel } from './sidebars/compose-sidebar/lighting-settings/local-light-views'
@@ -15,17 +17,23 @@ import type {
 } from '@vctrl/core'
 
 const quoted = (name: string) => `“${name}”`
+/** As the camera list shows it. */
+const cameraName = (camera: CameraConfig) =>
+	camera.name.trim() || 'Unnamed camera'
 const lowerFirst = (text: string) =>
 	text.charAt(0).toLowerCase() + text.slice(1)
 
-/** The fields of `before` and `after` that differ, by key. */
+/**
+ * The fields of `before` and `after` that differ, by key. Compared by
+ * reference first, as an edit replaces only what it changed, so this reads
+ * no further than the edit went: a hotspot's inline artwork is never walked.
+ */
 function changedKeys<T extends object>(before: T, after: T): string[] {
-	const keys = new Set([...Object.keys(before), ...Object.keys(after)])
-	return [...keys].filter(
-		(key) =>
-			JSON.stringify((before as Record<string, unknown>)[key]) !==
-			JSON.stringify((after as Record<string, unknown>)[key])
-	)
+	return [
+		...new Set(
+			changedSettingsPaths(before, after).map((path) => path.split('.')[0])
+		)
+	]
 }
 
 /**
@@ -54,8 +62,10 @@ function describeList<Item>(
 
 	const edited = after.filter(
 		(item) =>
-			JSON.stringify(item) !==
-			JSON.stringify(before.find((entry) => idOf(entry) === idOf(item)))
+			changedSettingsPaths(
+				before.find((entry) => idOf(entry) === idOf(item)),
+				item
+			).length > 0
 	)
 	if (edited.length === 0) {
 		return beforeIds.join() === afterIds.join() ? null : words.reordered
@@ -126,13 +136,22 @@ function describeLighting(
 ): string {
 	const fields = changedKeys(before, after)
 	const setup = matchingSetup(after)
-	// A setup picked changes the environment and the lights at once; turning
-	// or brightening it afterwards keeps the same setup, and is named itself.
-	if (setup && matchingSetup(before)?.id !== setup.id) {
+	// A setup picked changes the environment and the lights at once. One of
+	// them alone is an edit that may land back on a setup (a light switched
+	// off and on again), and is named itself.
+	if (setup && fields.includes('environment') && fields.includes('lights')) {
 		return `Lighting setup ${quoted(setup.label)}`
 	}
 	if (fields.length !== 1) return 'Lighting'
 	const [field] = fields
+
+	// Studio finish's Depth bakes the occlusion; the live switch is another.
+	if (
+		field === 'occlusion' &&
+		(before.occlusion?.mode === 'baked' || after.occlusion?.mode === 'baked')
+	) {
+		return 'Studio finish'
+	}
 
 	if (field === 'environment') {
 		const changed = changedKeys(
@@ -180,7 +199,7 @@ const CAMERA_POSE = new Set(['position', 'rotation', 'target'])
 const CAMERA_LIMITS = new Set(['constraints', 'zoom', 'pan', 'tilt'])
 
 function describeCamera(before: CameraConfig, after: CameraConfig) {
-	const name = quoted(after.name)
+	const name = quoted(cameraName(after))
 	const fields = changedKeys(before, after)
 	if (fields.length === 1 && fields[0] === 'name')
 		return `Rename camera ${name}`
@@ -217,8 +236,8 @@ function describeCameras(
 	}
 	return (
 		describeList(camerasBefore, camerasAfter, (camera) => camera.cameraId, {
-			added: (camera) => `Add camera ${quoted(camera.name)}`,
-			removed: (camera) => `Delete camera ${quoted(camera.name)}`,
+			added: (camera) => `Add camera ${quoted(cameraName(camera))}`,
+			removed: (camera) => `Delete camera ${quoted(cameraName(camera))}`,
 			reordered: 'Camera order',
 			edited: describeCamera
 		}) ?? 'Cameras'
@@ -228,7 +247,7 @@ function describeCameras(
 const HOTSPOT_POSITION = new Set(['worldPosition'])
 
 function describeHotspot(before: HotspotDefinition, after: HotspotDefinition) {
-	const name = quoted(after.name)
+	const name = quoted(hotspotDisplayName(after))
 	const fields = changedKeys(before, after)
 	if (fields.length === 1 && fields[0] === 'name')
 		return `Rename hotspot ${name}`
@@ -244,8 +263,9 @@ function describeHotspot(before: HotspotDefinition, after: HotspotDefinition) {
 function describeHotspots(before: SceneEditSettings, after: SceneEditSettings) {
 	return (
 		describeList(before.hotspots, after.hotspots, (hotspot) => hotspot.id, {
-			added: (hotspot) => `Add hotspot ${quoted(hotspot.name)}`,
-			removed: (hotspot) => `Delete hotspot ${quoted(hotspot.name)}`,
+			added: (hotspot) => `Add hotspot ${quoted(hotspotDisplayName(hotspot))}`,
+			removed: (hotspot) =>
+				`Delete hotspot ${quoted(hotspotDisplayName(hotspot))}`,
 			reordered: 'Hotspot order',
 			edited: describeHotspot
 		}) ?? 'Hotspots'
@@ -296,7 +316,23 @@ export function describeSceneStep(step: SceneHistoryStep): string {
 	const sections = new Set(
 		step.paths.split('\n').map((path) => path.split('.')[0])
 	)
+	const before = step.before.settings
+	const after = step.after.settings
+	// Deleting a camera also unlinks the hotspots and interactions that used
+	// it, and adding a hotspot adds its camera too: cameras coming or going
+	// while the hotspots stay is the camera's step.
+	const hotspotIds = (settings: SceneEditSettings) =>
+		settings.hotspots.map((hotspot) => hotspot.id).join()
+	const cameraIds = (settings: SceneEditSettings) =>
+		(settings.camera.cameras ?? []).map((camera) => camera.cameraId).join()
+	if (
+		sections.has('camera') &&
+		hotspotIds(before) === hotspotIds(after) &&
+		cameraIds(before) !== cameraIds(after)
+	) {
+		return describeCameras(before.camera, after.camera)
+	}
 	const section = SECTIONS.find(([key]) => sections.has(key))
 	if (!section) return 'Scene change'
-	return section[1](step.before.settings, step.after.settings)
+	return section[1](before, after)
 }
