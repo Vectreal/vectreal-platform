@@ -23,7 +23,7 @@ import {
 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { isRayBlocked } from './occlusion-raycast'
+import { isRayBlocked, nearestHit } from './occlusion-raycast'
 
 import type { Object3D } from 'three'
 
@@ -390,5 +390,43 @@ describe('isRayBlocked', () => {
 				}
 			}
 		})
+	})
+})
+
+describe('nearestHit', () => {
+	it('finds the point a brute-force raycast finds first, on every ray', () => {
+		const root = model()
+		const raycaster = new Raycaster()
+		const next = random(11)
+		let hit = 0
+		let missed = 0
+
+		for (let i = 0; i < 2000; i++) {
+			const origin = new Vector3(
+				next() - 0.5,
+				next() - 0.5,
+				next() - 0.5
+			).setLength(3 + next() * 3)
+			const target = new Vector3(
+				next() * 3 - 1.5,
+				next() * 3 - 1.5,
+				next() * 3 - 1.5
+			)
+			aim(raycaster, origin, target, 0.5 + next())
+
+			const expected = raycaster.intersectObject(root, true)[0]?.point ?? null
+			const found = nearestHit(root, raycaster)
+			if (expected) {
+				hit++
+				expect(found).not.toBeNull()
+				expect(found!.distanceTo(expected)).toBeLessThan(1e-4)
+			} else {
+				missed++
+				expect(found).toBeNull()
+			}
+		}
+		// Both kinds of ray were exercised.
+		expect(hit).toBeGreaterThan(100)
+		expect(missed).toBeGreaterThan(100)
 	})
 })

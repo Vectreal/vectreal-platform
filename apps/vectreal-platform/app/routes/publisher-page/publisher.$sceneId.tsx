@@ -12,7 +12,10 @@ import { usePublisherViewerCapture } from '../../components/publisher/publisher-
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
 import { useAutomaticOpeningView } from '../../components/publisher/shell/use-opening-view'
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
-import { useOrbitCamera } from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
+import {
+	useAimCamera,
+	useOrbitCamera
+} from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
@@ -264,6 +267,7 @@ const PublisherPage = () => {
 	const shownCameraId = useAtomValue(shownCameraIdAtom)
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
+	const aimCamera = useAimCamera()
 	// The local light whose view is open in the Lighting tool, and its drags,
 	// which the Lighting panel applies through its draft.
 	const shownLocalLightId = useAtomValue(shownLocalLightIdAtom)
@@ -384,6 +388,7 @@ const PublisherPage = () => {
 					// The camera the Camera tool edits, where it stands.
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
+					onShownCameraAim={aimCamera}
 					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
 					onShownLocalLightMove={moveLocalLight}
 					onCommandExecutorReady={registerCommandExecutor}

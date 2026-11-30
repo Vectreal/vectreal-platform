@@ -54,13 +54,17 @@ const BUDGETS: Record<string, Budget> = {
 	// 60.9, 302.6 on 30 Nov with the shown camera's handles (body, orbit ring,
 	// distance) on the shared `EditorHandle` and `viewMoved`: +2.3 gz in the
 	// drawing chunk only a host passing `shownCameraId` loads, +0.1 index,
-	// +1.0 types, so code 60 -> 61 and files 300 -> 303; 63.0, 309.6 on 30
-	// Nov with a local light's handles (bulb, height stem, aim point, reach
-	// ring): +2.0 gz in a chunk only a host passing `shownLocalLightId`
-	// loads (it shares the camera drawing's chunk for the handle and overlay
-	// rather than split a third), +0.1 index, so code 61 -> 64 and files
-	// 303 -> 310
-	viewer: { codeKB: 64, filesKB: 310 },
+	// +1.0 types, so code 60 -> 61 and files 300 -> 303; 61.6, 304.7 on
+	// 30 Nov with the look-at handle sliding over the model and snapping to
+	// hotspots: +0.52 drawing chunk, +0.09 the on-demand surface query
+	// (`nearestHit`), +0.03 index (`onShownCameraAim`), +0.5 types, so code
+	// 61 -> 62 and files 303 -> 305
+	// 63.8, 311.7 on 30 Nov with a local light's handles (bulb, height
+	// stem, aim point, reach ring): +2.0 gz in a chunk only a host passing
+	// `shownLocalLightId` loads (it shares the camera drawing's chunk for the
+	// handle and overlay rather than split a third), +0.1 index, so code
+	// 62 -> 65 and files 305 -> 313
+	viewer: { codeKB: 65, filesKB: 313 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

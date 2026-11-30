@@ -103,6 +103,10 @@ const isCoarsePointer = () =>
 	typeof window.matchMedia === 'function' &&
 	window.matchMedia('(pointer: coarse)').matches
 
+/** How far a handle's target reaches for this device's pointer, in px. */
+export const handleTargetRadiusPx = () =>
+	isCoarsePointer() ? TOUCH_TARGET_RADIUS_PX : POINTER_TARGET_RADIUS_PX
+
 const ringClosest = new Vector3()
 const rayClosest = new Vector3()
 
@@ -210,11 +214,7 @@ export function EditorHandle({
 	const dot = useRef<Mesh>(null)
 	const hitMesh = useRef<Mesh>(null)
 	const isDragging = useRef(false)
-	const radiusPx = useMemo(
-		() =>
-			isCoarsePointer() ? TOUCH_TARGET_RADIUS_PX : POINTER_TARGET_RADIUS_PX,
-		[]
-	)
+	const radiusPx = useMemo(handleTargetRadiusPx, [])
 
 	// Events reach the handle on the editor layer, which the raycaster leaves
 	// out by default. Counted, since several handles share the raycaster.

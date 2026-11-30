@@ -15,6 +15,7 @@ import {
 	TOUCH_TARGET_RADIUS_PX,
 	worldPerPixel
 } from './editor-handle'
+import { snapToPoint } from './shown-camera-handles'
 
 /** A camera 10 units from the origin, 100 px tall: 10 px is ~0.83 units. */
 const camera = new PerspectiveCamera(45, 1, 0.1, 100)
@@ -128,6 +129,37 @@ describe('hitHandle', () => {
 		expect(hitHandle(rayAt(0), camera, HEIGHT, new Vector3(), path, 10)).toBe(
 			null
 		)
+	})
+})
+
+describe('snapToPoint', () => {
+	it('lands exactly on a point the pointer passes within reach of', () => {
+		const hotspot = new Vector3(0.001, -0.002, 0)
+		expect(snapToPoint(rayAt(6), [hotspot], camera, HEIGHT, 10)).toBe(hotspot)
+	})
+
+	it('takes the point nearest the pointer of two in reach', () => {
+		const first = new Vector3(-8 * unitsPerPixel, 0, 0)
+		const second = new Vector3(6 * unitsPerPixel, 0, 0)
+		expect(snapToPoint(rayAt(5), [first, second], camera, HEIGHT, 22)).toBe(
+			second
+		)
+	})
+
+	it('leaves out a point farther along than the surface the pointer is on', () => {
+		const behind = new Vector3(0, 0, -2)
+		expect(snapToPoint(rayAt(0), [behind], camera, HEIGHT, 10, 10)).toBe(
+			undefined
+		)
+		expect(snapToPoint(rayAt(0), [behind], camera, HEIGHT, 10, 12.5)).toBe(
+			behind
+		)
+	})
+
+	it('leaves a point out of reach alone', () => {
+		expect(
+			snapToPoint(rayAt(14), [new Vector3()], camera, HEIGHT, 10)
+		).toBeUndefined()
 	})
 })
 

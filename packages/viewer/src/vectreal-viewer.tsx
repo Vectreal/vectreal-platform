@@ -344,6 +344,18 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	onShownCameraOrbit?: (cameraId: string, anchor: OrbitAnchor) => void
 
 	/**
+	 * With `onShownCameraOrbit`, gives the shown camera a handle at the point
+	 * it looks at, dragged over the model's surface or, off it, across the
+	 * level plane through that point. Reports each move: the new point, in
+	 * world space. Store it back with the camera moved along, keeping its
+	 * angles and distance, and the drawing follows.
+	 */
+	onShownCameraAim?: (
+		cameraId: string,
+		target: [number, number, number]
+	) => void
+
+	/**
 	 * A local light (`lighting.localLights`) a host shows handles for: its
 	 * bulb, the stem to the surface it stands off, a Spot's aim point, and
 	 * the ring where its light fades out. A host's editing aid, never drawn in
@@ -819,6 +831,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		cameraLimitsFocus = null,
 		shownCameraId = null,
 		onShownCameraOrbit,
+		onShownCameraAim,
 		shownLocalLightId = null,
 		onShownLocalLightMove,
 		lighting,
@@ -1144,6 +1157,14 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 				? (anchor: OrbitAnchor) => onShownCameraOrbit(shownCameraId, anchor)
 				: undefined,
 		[onShownCameraOrbit, shownCameraId]
+	)
+	const aimShownCamera = useMemo(
+		() =>
+			shownCameraId && onShownCameraAim
+				? (target: [number, number, number]) =>
+						onShownCameraAim(shownCameraId, target)
+				: undefined,
+		[onShownCameraAim, shownCameraId]
 	)
 	const shownLocalLight = shownLocalLightId
 		? (resolvedLighting.localLights.find(
@@ -1790,6 +1811,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														openingPose={openingPose}
 														clipExtents={clipExtents}
 														onOrbit={orbitShownCamera}
+														onAim={aimShownCamera}
+														hotspots={hotspots}
 													/>
 												</Suspense>
 											)}

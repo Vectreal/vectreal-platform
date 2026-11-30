@@ -5,7 +5,7 @@ import {
 	cameraAtom,
 	hotspotsAtom
 } from '../../../../../lib/stores/scene-settings-store'
-import { applyOrbitToCamera } from './camera-state'
+import { applyAimToCamera, applyOrbitToCamera } from './camera-state'
 
 import type { OrbitAnchor } from '@vctrl/core/scene-camera'
 
@@ -26,6 +26,30 @@ export function useOrbitCamera() {
 				cameras: camera.cameras?.map((entry) =>
 					entry.cameraId === cameraId
 						? applyOrbitToCamera(entry, anchor, hotspots)
+						: entry
+				)
+			})),
+		[hotspots, setCamera]
+	)
+}
+
+/**
+ * Aims a camera at a point, moving it with the point so its angles and
+ * distance stay: what the viewer's look-at handle reports
+ * (`onShownCameraAim`). Written as Looks at writes it (`applyAimToCamera`),
+ * so a hotspot camera dragged off its hotspot stops following it, and one
+ * dragged back onto it follows it again.
+ */
+export function useAimCamera() {
+	const setCamera = useSetAtom(cameraAtom)
+	const hotspots = useAtomValue(hotspotsAtom)
+	return useCallback(
+		(cameraId: string, target: [number, number, number]) =>
+			setCamera((camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === cameraId
+						? applyAimToCamera(entry, target, hotspots)
 						: entry
 				)
 			})),

@@ -36,7 +36,7 @@ import { worldBounds } from './model-measurement'
 import { ShownCameraHandles } from './shown-camera-handles'
 import { viewportAspectOf } from './viewport-aspect'
 
-import type { CameraProps } from '@vctrl/core'
+import type { CameraProps, HotspotDefinition } from '@vctrl/core'
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
@@ -267,6 +267,13 @@ interface ShownCameraDrawingProps {
 	 * stored at (before this viewport's fit). Without it, no handles.
 	 */
 	onOrbit?: (anchor: OrbitAnchor) => void
+	/**
+	 * Where a drag of its look-at point puts that point, in world space.
+	 * Without it, no look-at handle.
+	 */
+	onAim?: (target: [number, number, number]) => void
+	/** The scene's hotspots, which the look-at point snaps to. */
+	hotspots?: readonly HotspotDefinition[]
 }
 
 /**
@@ -283,7 +290,9 @@ export function ShownCameraDrawing({
 	model,
 	openingPose,
 	clipExtents,
-	onOrbit
+	onOrbit,
+	onAim,
+	hotspots
 }: ShownCameraDrawingProps) {
 	const camera = useThree((state) => state.camera) as PerspectiveCamera
 	const controls = useThree(
@@ -334,6 +343,16 @@ export function ShownCameraDrawing({
 	}, [camera, cameraId, cameras, controls, openingPose, size])
 	const drawing = shown?.drawing ?? null
 
+	const snapPoints = useMemo(
+		() =>
+			(hotspots ?? []).flatMap((hotspot) =>
+				Array.isArray(hotspot.worldPosition) &&
+				hotspot.worldPosition.length === 3
+					? [new Vector3(...hotspot.worldPosition)]
+					: []
+			),
+		[hotspots]
+	)
 	const handles = useMemo(() => {
 		if (!onOrbit || !shown?.hasAim || !model) return null
 		const bounds = worldBounds(model)
@@ -380,8 +399,15 @@ export function ShownCameraDrawing({
 					{...OVERLAY}
 				/>
 			))}
-			{shown && handles && onOrbit && (
-				<ShownCameraHandles {...shown.pose} {...handles} onOrbit={onOrbit} />
+			{shown && handles && onOrbit && model && (
+				<ShownCameraHandles
+					{...shown.pose}
+					{...handles}
+					onOrbit={onOrbit}
+					model={model}
+					onAim={onAim}
+					snapPoints={snapPoints}
+				/>
 			)}
 		</group>
 	)
