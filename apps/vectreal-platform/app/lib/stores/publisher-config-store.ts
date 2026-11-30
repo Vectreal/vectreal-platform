@@ -406,6 +406,13 @@ const localLightPlacementAtom = atom<LocalLightPlacementRequest | null>(null)
  * would race a slider edit still waiting to settle and one would be lost.
  */
 const localLightPickAtom = atom<LocalLightPick | null>(null)
+/**
+ * Whether the next click on the model aims the selected camera at that point
+ * (the Camera tool's Looks at › Pick a point). The canvas puts the point it
+ * caught in `cameraAimPickAtom` and disarms; the Camera panel applies it.
+ */
+const cameraAimArmedAtom = atom(false)
+const cameraAimPickAtom = atom<[number, number, number] | null>(null)
 const arePublisherActionsDisabledAtom = atom((get) => get(isPreviewModeAtom))
 const canEditCameraSettingsAtom = atom(
 	(get) => !get(arePublisherActionsDisabledAtom)
@@ -620,6 +627,8 @@ export {
 	isClickToPlaceActiveAtom,
 	localLightPickAtom,
 	localLightPlacementAtom,
+	cameraAimArmedAtom,
+	cameraAimPickAtom,
 	arePublisherActionsDisabledAtom,
 	canEditCameraSettingsAtom,
 	lastSavedSettingsAtom,

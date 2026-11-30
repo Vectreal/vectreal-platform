@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 import { cameraOrbit } from '../../../../../lib/domain/scene/camera-limits'
 import {
+	applyAimToCamera,
 	applyOrbitToCamera,
 	applySnapshotToCamera,
 	normalizeTransition
@@ -161,5 +162,44 @@ describe('applyOrbitToCamera', () => {
 		expect(
 			applyOrbitToCamera(poseless, { distance: 2, azimuth: 0, elevation: 0 })
 		).toBe(poseless)
+	})
+})
+
+describe('applyAimToCamera', () => {
+	const camera = {
+		cameraId: 'a',
+		name: 'A',
+		position: [0, 0, 4] as [number, number, number],
+		target: [0, 0, 0] as [number, number, number],
+		fov: 35
+	}
+
+	it('aims at the point and moves with it, keeping its angles and distance', () => {
+		const aimed = applyAimToCamera(camera, [1, 2, 0])
+		expect(aimed.target).toEqual([1, 2, 0])
+		const [x, y, z] = aimed.position as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[1, 2, 4].map((axis) => axis.toFixed(6))
+		)
+		expect(aimed.fov).toBe(35)
+		expect(aimed.rotation).toBeUndefined()
+	})
+
+	it('turns a stored rotation with it', () => {
+		const aimed = applyAimToCamera(
+			{ ...camera, rotation: [0, 0, 0] },
+			[1, 0, 0]
+		)
+		expect(aimed.rotation).toBeDefined()
+		expect(aimed.position).not.toEqual(camera.position)
+	})
+
+	it('leaves a camera without an aim of its own as it is', () => {
+		const unaimed = {
+			cameraId: 'b',
+			name: 'B',
+			position: [0, 0, 2] as [number, number, number]
+		}
+		expect(applyAimToCamera(unaimed, [1, 1, 1])).toBe(unaimed)
 	})
 })

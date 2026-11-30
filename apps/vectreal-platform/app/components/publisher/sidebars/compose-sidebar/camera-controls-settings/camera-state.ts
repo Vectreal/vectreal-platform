@@ -202,3 +202,30 @@ export function applyOrbitToCamera(
 			}
 		: posed
 }
+
+/**
+ * The camera aimed at `target`, moved with it so its angles and distance stay
+ * as they were (`cameraOrbit`), with its lens and framing kept. The target is
+ * written, so a hotspot camera aimed this way stops following its hotspot. A
+ * camera without a position or an aim of its own is returned as it is.
+ */
+export function applyAimToCamera(
+	cameraEntry: CameraEntry,
+	target: [number, number, number],
+	hotspots?: readonly HotspotDefinition[]
+): CameraEntry {
+	const orbit = cameraOrbit(cameraEntry, hotspots)
+	if (!orbit) return cameraEntry
+	const { position, rotation } = poseAtOrbitAnchor(
+		new Vector3(...target),
+		orbit.anchor
+	)
+	return {
+		...cameraEntry,
+		position: position.toArray(),
+		target,
+		...(cameraEntry.rotation !== undefined && {
+			rotation: [rotation.x, rotation.y, rotation.z]
+		})
+	}
+}

@@ -38,6 +38,7 @@ import { useCaptureViewIntoCamera } from '../../../shell/use-opening-view'
 import { hotspotDisplayName } from '../hotspot-settings/use-hotspot-edits'
 import { describeCameraRemoval } from './camera-removal-notice'
 import {
+	applyAimToCamera,
 	applyOrbitToCamera,
 	applySnapshotToCamera,
 	normalizeCameraState,
@@ -208,6 +209,16 @@ export function useSceneCameras() {
 					? applyOrbitToCamera(entry, { ...current.anchor, ...next }, hotspots)
 					: entry
 			}),
+		[hotspots, updateSelected]
+	)
+
+	/**
+	 * Aims the selected camera at `target`, moving it with the point so it
+	 * keeps its angles and distance (`applyAimToCamera`).
+	 */
+	const setLooksAt = useCallback(
+		(target: [number, number, number]) =>
+			updateSelected((entry) => applyAimToCamera(entry, target, hotspots)),
 		[hotspots, updateSelected]
 	)
 
@@ -454,6 +465,7 @@ export function useSceneCameras() {
 		setFov,
 		orbit,
 		setOrbit,
+		setLooksAt,
 		captureCurrentView,
 		limits,
 		setLimits,
