@@ -163,7 +163,7 @@ export const ToolBar = memo(() => {
 					</p>
 					<button
 						type="button"
-						aria-keyshortcuts="Escape"
+						aria-keyshortcuts="Escape Meta+Z Control+Z"
 						onClick={() => void finishLookThrough('cancel')}
 						className={cn(triggerClassName, restingClassName)}
 					>

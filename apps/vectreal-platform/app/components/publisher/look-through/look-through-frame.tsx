@@ -11,6 +11,7 @@ import {
 	lookThroughAtom,
 	selectedCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
+import { sceneHistoryShortcut } from '../scene-history-controls'
 import { isEditableTarget } from '../sidebars/drill-down'
 import { useLookThrough } from './use-look-through'
 
@@ -46,15 +47,19 @@ export function LookThroughFrame() {
 		if (hasLeft) void finish('implicit')
 	}, [finish, hasLeft])
 
-	// Esc is Cancel. Read before anything else can take it (the drill-down's
-	// back, the phone's tool drawer, which would end Look through by closing
-	// the tool), except in a field, where Esc reverts the edit, and in a menu
-	// or popover open on top, which it closes.
+	// Esc is Cancel, and so is Cmd/Ctrl+Z: what the author means by undo here
+	// is putting the camera back (Redo has nothing to put back yet). Read
+	// before anything else can take them (the drill-down's back, the phone's
+	// tool drawer, which would end Look through by closing the tool, the
+	// Publisher's undo), except in a field, where they edit the text, and in a
+	// menu or popover open on top, which Esc closes.
 	const isActive = !!lookThrough
 	useEffect(() => {
 		if (!isActive) return
 		const cancel = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape' || isEditableTarget(event.target!)) return
+			const history = sceneHistoryShortcut(event)
+			if (event.key !== 'Escape' && !history) return
+			if (isEditableTarget(event.target!)) return
 			if (
 				event.target instanceof Element &&
 				event.target.closest('[data-radix-popper-content-wrapper]')
@@ -63,6 +68,7 @@ export function LookThroughFrame() {
 			}
 			event.preventDefault()
 			event.stopPropagation()
+			if (history === 'redo') return
 			void finish('cancel')
 		}
 		window.addEventListener('keydown', cancel, { capture: true })

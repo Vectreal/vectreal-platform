@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /**
  * Looking through a camera: your view goes into it, and leaving writes the
- * view into the camera (Done, or silently another way, with a Revert), or
+ * view into the camera as one undo step (Done, or silently another way, with
+ * a toast that can undo it), or
  * puts it back (Cancel, Esc). Either way your view returns to where it was.
  */
 import { TooltipProvider } from '@shared/components/ui/tooltip'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { useEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, type ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -18,6 +19,10 @@ import {
 	sceneMetaAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
+import {
+	resetSceneHistoryAtom,
+	sceneHistoryAtom
+} from '../../../lib/stores/scene-history-store'
 import {
 	cameraAtom,
 	lookThroughAtom,
@@ -30,6 +35,10 @@ import {
 } from '../publisher-viewer-capture-context'
 import { ToolBar } from '../shell/tool-bar'
 import { ToolSidebar } from '../sidebars/tool-sidebar'
+import {
+	usePendingSceneEdit,
+	useSceneHistoryRecorder
+} from '../use-scene-history-recorder'
 import { LookThroughFrame } from './look-through-frame'
 import { useLookThrough } from './use-look-through'
 
@@ -99,6 +108,7 @@ function FakeViewer() {
 let enter: (cameraId: string) => Promise<void>
 function Entry() {
 	enter = useLookThrough().enter
+	useSceneHistoryRecorder()
 	return null
 }
 
@@ -141,6 +151,7 @@ const setup = () => {
 		activeComposeTool: 'camera-controls',
 		showSidebar: true
 	}))
+	store.set(resetSceneHistoryAtom)
 	render(
 		<Provider store={store}>
 			<PublisherViewerCaptureProvider>
@@ -372,7 +383,7 @@ describe('Look through', () => {
 		expect(toasts.shown).toEqual([])
 	})
 
-	it('writes the view when another tool opens, with a toast that reverts it', async () => {
+	it('writes the view when another tool opens, with a toast that undoes it', async () => {
 		const store = setup()
 		await lookThroughSide(store)
 
@@ -388,17 +399,93 @@ describe('Look through', () => {
 		expect(toasts.shown[0]?.message).toBe('Side camera updated')
 		await waitFor(() => expectViewBack(store))
 
-		// The opening thumbnail, set since, is not this camera's to put back.
-		act(() =>
-			store.set(sceneMetaAtom, (meta) => ({
-				...meta,
-				thumbnailUrl: 'new.webp'
-			}))
-		)
+		expect(toasts.shown[0]?.action?.label).toBe('Undo')
 		act(() => toasts.shown[0]?.action?.onClick())
 		expect(side(store)?.position).toEqual([5, 0, 0])
 		expect(side(store)?.fov).toBe(40)
-		expect(store.get(sceneMetaAtom).thumbnailUrl).toBe('new.webp')
+		// Taken back as the step it was: Redo puts it back again.
+		expect(store.get(sceneHistoryAtom).future).toHaveLength(1)
+	})
+
+	it('leaves the camera when edits came after it, and says to use Undo', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+		await waitFor(() => expect(toasts.shown).toHaveLength(1))
+		await act(async () =>
+			store.set(cameraAtom, (previous) => ({
+				...previous,
+				cameras: previous.cameras?.map((entry) =>
+					entry.cameraId === 'front' ? { ...entry, name: 'Hero' } : entry
+				)
+			}))
+		)
+
+		act(() => toasts.shown[0]?.action?.onClick())
+
+		expect(side(store)?.position).toEqual([2, 3, 4])
+		expect(toasts.shown.at(-1)?.message).toBe(
+			'Edits came after it. Use Undo to step back to it.'
+		)
+	})
+
+	it('counts an edit a panel still holds back as one made after it', async () => {
+		const store = setup()
+		let held = true
+		function HoldingPanel() {
+			usePendingSceneEdit(
+				useCallback(() => {
+					if (!held) return
+					held = false
+					store.set(cameraAtom, (previous) => ({
+						...previous,
+						cameras: previous.cameras?.map((entry) =>
+							entry.cameraId === 'front' ? { ...entry, name: 'Hero' } : entry
+						)
+					}))
+				}, [])
+			)
+			return null
+		}
+		render(
+			<Provider store={store}>
+				<HoldingPanel />
+			</Provider>
+		)
+		await lookThroughSide(store)
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+		await waitFor(() => expect(toasts.shown).toHaveLength(1))
+
+		act(() => toasts.shown[0]?.action?.onClick())
+
+		expect(side(store)?.position).toEqual([2, 3, 4])
+	})
+
+	it('cancels on Cmd/Ctrl+Z, which the Publisher’s undo then leaves alone', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		let reachedUndo = false
+		const listen = (event: KeyboardEvent) => {
+			reachedUndo = !event.defaultPrevented
+		}
+		window.addEventListener('keydown', listen)
+
+		fireEvent.keyDown(screen.getByTestId('panel'), { key: 'z', metaKey: true })
+
+		window.removeEventListener('keydown', listen)
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.position).toEqual([5, 0, 0])
+		expect(reachedUndo).toBe(false)
 	})
 
 	it('writes the view when the camera’s view is closed', async () => {
@@ -468,7 +555,7 @@ describe('Look through', () => {
 		await waitFor(() => expect(store.get(viewCameraIdAtom)).toBe('front'))
 	})
 
-	it('reverts the opening thumbnail with the opening camera', async () => {
+	it('undoes the opening thumbnail with the opening camera', async () => {
 		const store = setup()
 		act(() => store.set(selectedCameraIdAtom, 'front'))
 		viewer.shown = yourView
