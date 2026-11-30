@@ -1,5 +1,15 @@
 import { orbitAnchor } from '@vctrl/core/scene-camera'
-import { Box3, BoxGeometry, Mesh, MeshBasicMaterial, Ray, Vector3 } from 'three'
+import {
+	Box3,
+	BoxGeometry,
+	Group,
+	Mesh,
+	MeshBasicMaterial,
+	PerspectiveCamera,
+	Ray,
+	Sprite,
+	Vector3
+} from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -194,14 +204,15 @@ describe('aimAtRay', () => {
 	// A unit box at the origin.
 	const model = new Mesh(new BoxGeometry(2, 2, 2), new MeshBasicMaterial())
 	model.updateMatrixWorld()
+	const bounds = new Box3().setFromObject(model)
 	const target = new Vector3(0, 0.5, 1)
+	const camera = new PerspectiveCamera()
+	const aim = (ray: Ray, findHit: typeof nearestHit | null = nearestHit) =>
+		aimAtRay(ray, { model, target, bounds, camera, findHit })
 
 	it('slides over the model’s surface', () => {
-		const point = aimAtRay(
-			rayFrom(new Vector3(0.3, 5, 0.2), new Vector3(0.3, 0, 0.2)),
-			model,
-			target,
-			nearestHit
+		const point = aim(
+			rayFrom(new Vector3(0.3, 5, 0.2), new Vector3(0.3, 0, 0.2))
 		)
 		expect(point?.toArray().map((axis) => axis.toFixed(6))).toEqual(
 			[0.3, 1, 0.2].map((axis) => axis.toFixed(6))
@@ -209,34 +220,53 @@ describe('aimAtRay', () => {
 	})
 
 	it('goes across the level plane through the point off the model', () => {
-		const point = aimAtRay(
-			rayFrom(new Vector3(4, 3, 4), new Vector3(4, 0, 6)),
-			model,
-			target,
-			nearestHit
-		)
+		const point = aim(rayFrom(new Vector3(4, 3, 4), new Vector3(4, 0, 6)))
 		expect(point?.y).toBeCloseTo(0.5)
 		expect(point?.x).toBeCloseTo(4)
 	})
 
+	it('stays within a model size of the model on the plane', () => {
+		const modelSize = bounds.getSize(new Vector3()).length()
+		const point = aim(rayFrom(new Vector3(0, 3, 0), new Vector3(20, 0, 0)))
+		expect(point?.x).toBeCloseTo(1 + modelSize)
+	})
+
+	it('stays put where the ray meets the plane at a glance', () => {
+		// Two degrees down from level, past the model.
+		const glance = new Ray(
+			new Vector3(5, 0.7, 5),
+			new Vector3(1, -Math.tan(Math.PI / 90), 0).normalize()
+		)
+		expect(aim(glance)).toBeNull()
+	})
+
 	it('slides on the plane until the surface query has loaded', () => {
-		const point = aimAtRay(
+		const point = aim(
 			rayFrom(new Vector3(0.3, 5, 0.2), new Vector3(0.3, 0, 0.2)),
-			model,
-			target,
 			null
 		)
 		expect(point?.y).toBeCloseTo(0.5)
 	})
 
 	it('stays where the pointer meets neither', () => {
-		expect(
-			aimAtRay(
-				rayFrom(new Vector3(4, 3, 4), new Vector3(4, 9, 4)),
-				model,
+		expect(aim(rayFrom(new Vector3(4, 3, 4), new Vector3(4, 9, 4)))).toBeNull()
+	})
+
+	it('hits a sprite in the model, which needs the editor’s camera', () => {
+		const sprite = new Sprite()
+		sprite.position.set(5, 0.5, 5)
+		const withSprite = new Group().add(sprite)
+		withSprite.updateMatrixWorld()
+		camera.position.set(5, 0.5, 10)
+		camera.updateMatrixWorld()
+		expect(() =>
+			aimAtRay(rayFrom(new Vector3(5, 0.5, 10), new Vector3(5, 0.5, 5)), {
+				model: withSprite,
 				target,
-				nearestHit
-			)
-		).toBeNull()
+				bounds,
+				camera,
+				findHit: nearestHit
+			})
+		).not.toThrow()
 	})
 })

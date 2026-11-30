@@ -4,7 +4,7 @@ import { Box3, Plane, Ray, Raycaster, Sphere, Vector3 } from 'three'
 import { guardBox } from './camera-guard'
 
 import type { nearestHit } from './occlusion-raycast'
-import type { Object3D } from 'three'
+import type { Camera, Object3D } from 'three'
 
 /** Short of straight up or down, where a turn could not be read back. */
 export const MAX_HANDLE_ELEVATION = 89
@@ -163,28 +163,56 @@ const raycaster = new Raycaster()
 const level = new Plane()
 const onLevel = new Vector3()
 const UP = new Vector3(0, 1, 0)
+const reach = new Box3()
+/**
+ * The shallowest a ray may meet the level plane, as the sine of its angle:
+ * 5°. Flatter, a pixel of pointer travel sweeps the point across the floor.
+ */
+export const MIN_PLANE_ANGLE_SIN = Math.sin((5 * Math.PI) / 180)
 
 /**
  * Where the look-at point is dragged to by the pointer's `ray`: the first
  * point it meets on `model` (found by `findHit`, `nearestHit` from
  * `occlusion-raycast.ts`), sliding over the surface, or, off the model, on
- * the level plane through the point it looks at now (`target`). Null where
- * the ray meets neither, looking up or along the plane, so the point stays.
+ * the level plane through the point it looks at now (`target`), held within
+ * one model size of the model's `bounds`. Null where the ray meets neither,
+ * or meets the plane at under 5° (`MIN_PLANE_ANGLE_SIN`), where a small move
+ * would throw the point far off, so the point stays.
  *
  * `findHit` is handed in because its module brings three-mesh-bvh, which is
  * only ever loaded on demand; until it is, the point slides on the plane.
+ * `camera` is the editor's, which a sprite in the model needs to be hit.
  */
 export function aimAtRay(
 	ray: Ray,
-	model: Object3D,
-	target: Vector3,
-	findHit: typeof nearestHit | null
+	{
+		model,
+		target,
+		bounds,
+		camera,
+		findHit
+	}: {
+		model: Object3D
+		target: Vector3
+		bounds: Box3
+		camera: Camera
+		findHit: typeof nearestHit | null
+	}
 ): Vector3 | null {
 	raycaster.ray.copy(ray)
+	raycaster.camera = camera
 	const hit = findHit?.(model, raycaster)
 	if (hit) return hit
+	if (Math.abs(ray.direction.y) < MIN_PLANE_ANGLE_SIN) return null
 	level.setFromNormalAndCoplanarPoint(UP, target)
-	return ray.intersectPlane(level, onLevel)?.clone() ?? null
+	const point = ray.intersectPlane(level, onLevel)
+	if (!point || bounds.isEmpty()) return point?.clone() ?? null
+	reach.copy(bounds).expandByScalar(bounds.getSize(onLevel.clone()).length())
+	return new Vector3(
+		Math.min(reach.max.x, Math.max(reach.min.x, point.x)),
+		point.y,
+		Math.min(reach.max.z, Math.max(reach.min.z, point.z))
+	)
 }
 
 /**

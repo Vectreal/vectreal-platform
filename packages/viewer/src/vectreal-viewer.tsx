@@ -1775,6 +1775,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														clipExtents={clipExtents}
 														onOrbit={orbitShownCamera}
 														onAim={aimShownCamera}
+														hotspots={hotspots}
 													/>
 												</Suspense>
 											)}

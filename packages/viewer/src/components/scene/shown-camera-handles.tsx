@@ -1,4 +1,5 @@
 import { Line } from '@react-three/drei'
+import { useThree } from '@react-three/fiber'
 import {
 	formatDistance,
 	formatHeight,
@@ -7,7 +8,7 @@ import {
 	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
 import { useEffect, useMemo, useRef } from 'react'
-import { Box3, Vector3, type Object3D } from 'three'
+import { Box3, Vector3, type Camera, type Object3D, type Ray } from 'three'
 
 import {
 	aimAtRay,
@@ -16,13 +17,35 @@ import {
 	distanceAtRay,
 	orbitAtRay
 } from './camera-handles-geometry'
-import { EditorHandle, type EditorHandleDrag } from './editor-handle'
+import {
+	EditorHandle,
+	handleTargetRadiusPx,
+	hitHandle,
+	type EditorHandleDrag
+} from './editor-handle'
 
 import type { nearestHit as NearestHit } from './occlusion-raycast'
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
 const DEGREES = 180 / Math.PI
+
+/**
+ * The point among `points` the pointer's `ray` passes within a handle's
+ * reach of (`radiusPx` on screen), if any: where the look-at point snaps to,
+ * exactly, so a hotspot camera dragged onto its hotspot follows it again.
+ */
+export function snapToPoint(
+	ray: Ray,
+	points: readonly Vector3[],
+	camera: Camera,
+	viewportHeight: number,
+	radiusPx: number
+): Vector3 | undefined {
+	return points.find((point) =>
+		hitHandle(ray, camera, viewportHeight, point, { kind: 'dot' }, radiusPx)
+	)
+}
 
 interface ShownCameraHandlesProps {
 	/** Where the camera stands on this viewport, after the fit. */
@@ -46,6 +69,12 @@ interface ShownCameraHandlesProps {
 	 * no look-at handle.
 	 */
 	onAim?: (target: [number, number, number]) => void
+	/**
+	 * Points the look-at point snaps to when dragged within a handle's reach
+	 * of one: the hotspots, so a camera dragged onto its own hotspot follows
+	 * it again, as choosing it in the host's list does.
+	 */
+	snapPoints?: readonly Vector3[]
 }
 
 /**
@@ -74,8 +103,11 @@ export function ShownCameraHandles({
 	ring,
 	onOrbit,
 	model,
-	onAim
+	onAim,
+	snapPoints = []
 }: ShownCameraHandlesProps) {
+	const camera = useThree((state) => state.camera)
+	const viewportHeight = useThree((state) => state.size.height)
 	const anchor = useMemo(
 		() => orbitAnchor(position, target),
 		[position, target]
@@ -134,8 +166,18 @@ export function ShownCameraHandles({
 	}, [canAim])
 
 	const dragAim = ({ ray }: EditorHandleDrag) => {
-		const point = onAim && aimAtRay(ray, model, target, findHit.current)
-		if (point) onAim?.([point.x, point.y, point.z])
+		if (!onAim) return
+		const radiusPx = handleTargetRadiusPx()
+		const point =
+			snapToPoint(ray, snapPoints, camera, viewportHeight, radiusPx) ??
+			aimAtRay(ray, {
+				model,
+				target,
+				bounds,
+				camera,
+				findHit: findHit.current
+			})
+		if (point) onAim([point.x, point.y, point.z])
 	}
 
 	return (

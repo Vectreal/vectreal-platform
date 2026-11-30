@@ -143,7 +143,15 @@ describe('the shown camera’s handles', () => {
 		expect(handles).toMatch(
 			/import\('\.\/occlusion-raycast'\)\.then\(\s*\(\{ nearestHit \}\) => \{\s*findHit\.current = nearestHit/
 		)
-		expect(handles).toMatch(/aimAtRay\(ray, model, target, findHit\.current\)/)
+		expect(handles).toMatch(/findHit: findHit\.current/)
+	})
+
+	it('snap the look-at point to the scene’s hotspots', () => {
+		expect(viewer).toMatch(/onAim=\{aimShownCamera\}\s*hotspots=\{hotspots\}/)
+		expect(shown).toMatch(/snapPoints=\{snapPoints\}/)
+		expect(read('shown-camera-handles.tsx')).toMatch(
+			/snapToPoint\(ray, snapPoints, camera, viewportHeight, radiusPx\) \?\?\s*aimAtRay\(/
+		)
 	})
 
 	it('keep the ring inside the clip planes', () => {
