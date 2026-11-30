@@ -1,5 +1,3 @@
-import { Button } from '@shared/components/ui/button'
-import { cn } from '@shared/utils'
 import { useAtomValue } from 'jotai/react'
 import { useEffect } from 'react'
 
@@ -13,25 +11,20 @@ import {
 	lookThroughAtom,
 	selectedCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
-import {
-	PUBLISHER_BELOW_TOOL_BAR,
-	PUBLISHER_BESIDE_TOOL_PANEL,
-	PUBLISHER_LAYER
-} from '../shell/shell-layout'
 import { isEditableTarget } from '../sidebars/drill-down'
-import { LOOK_THROUGH_DONE_ID, useLookThrough } from './use-look-through'
+import { useLookThrough } from './use-look-through'
 
 /**
- * While looking through a camera: the bar that says so, with its one way out
- * (Cancel, or Esc, and Done), and the area outside the camera's frame dimmed,
- * so the author sees the frame visitors get.
+ * While looking through a camera, the area outside the camera's frame is
+ * dimmed, so the author sees the frame visitors get, and Esc is Cancel. The
+ * tool bar says which camera, with Cancel and Done (`ToolBar`).
  *
  * Also where Look through ends without being asked: another tool, another
  * camera selected, the camera's view closed, or Preview all write the view
  * into the camera, as Done does, with a toast that can revert it
  * (`useLookThrough`).
  */
-export function LookThroughBar() {
+export function LookThroughFrame() {
 	const lookThrough = useAtomValue(lookThroughAtom)
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	const selectedCameraId = useAtomValue(selectedCameraIdAtom)
@@ -79,63 +72,24 @@ export function LookThroughBar() {
 
 	if (!lookThrough || hasLeft) return null
 
-	const name = camera?.name || lookThrough.before.name || 'Unnamed camera'
 	const framingAspect = camera?.framingAspect
+	if (!framingAspect) return null
 
 	return (
-		<>
-			{framingAspect && (
-				// Sized in container units, so the frame fits the stage either way.
-				<div
-					aria-hidden
-					className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
-					style={{ containerType: 'size' }}
-				>
-					<div
-						className="shrink-0 shadow-[0_0_0_100vmax_rgb(0_0_0/0.4)]"
-						style={{
-							width: `min(100cqw, ${framingAspect * 100}cqh)`,
-							aspectRatio: framingAspect
-						}}
-					/>
-				</div>
-			)}
+		// Sized in container units, so the frame fits the stage either way.
+		<div
+			aria-hidden
+			data-look-through-frame
+			className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+			style={{ containerType: 'size' }}
+		>
 			<div
-				className={cn(
-					'pointer-events-none absolute inset-x-0 top-0 flex justify-center px-3',
-					PUBLISHER_BELOW_TOOL_BAR,
-					PUBLISHER_BESIDE_TOOL_PANEL,
-					PUBLISHER_LAYER.toolBar
-				)}
-			>
-				<div
-					role="region"
-					aria-label="Look through"
-					className="ds-overlay pointer-events-auto flex min-w-0 items-center gap-2 rounded-full py-1 pr-1 pl-4"
-				>
-					<p className="min-w-0 truncate text-sm font-medium">
-						Looking through “{name}”
-					</p>
-					<Button
-						variant="ghost"
-						size="sm"
-						className="rounded-full"
-						onClick={() => void finish('cancel')}
-						aria-keyshortcuts="Escape"
-					>
-						Cancel
-					</Button>
-					<Button
-						id={LOOK_THROUGH_DONE_ID}
-						size="sm"
-						className="rounded-full"
-						autoFocus
-						onClick={() => void finish('done')}
-					>
-						Done
-					</Button>
-				</div>
-			</div>
-		</>
+				className="shrink-0 shadow-[0_0_0_100vmax_rgb(0_0_0/0.4)]"
+				style={{
+					width: `min(100cqw, ${framingAspect * 100}cqh)`,
+					aspectRatio: framingAspect
+				}}
+			/>
+		</div>
 	)
 }

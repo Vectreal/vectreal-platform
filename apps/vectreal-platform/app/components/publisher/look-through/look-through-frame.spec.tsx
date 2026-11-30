@@ -4,9 +4,11 @@
  * view into the camera (Done, or silently another way, with a Revert), or
  * puts it back (Cancel, Esc). Either way your view returns to where it was.
  */
+import { TooltipProvider } from '@shared/components/ui/tooltip'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -25,7 +27,8 @@ import {
 	PublisherViewerCaptureProvider,
 	usePublisherViewerCapture
 } from '../publisher-viewer-capture-context'
-import { LookThroughBar } from './look-through-bar'
+import { ToolBar } from '../shell/tool-bar'
+import { LookThroughFrame } from './look-through-frame'
 import { useLookThrough } from './use-look-through'
 
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
@@ -97,6 +100,13 @@ function Entry() {
 	return null
 }
 
+/** The router and tooltip context the tool bar reads. */
+const Shell = ({ children }: { children: ReactNode }) => (
+	<MemoryRouter>
+		<TooltipProvider>{children}</TooltipProvider>
+	</MemoryRouter>
+)
+
 const setup = () => {
 	const store = createStore()
 	store.set(cameraAtom, {
@@ -142,9 +152,11 @@ const setup = () => {
 				>
 					<input aria-label="Name" />
 				</div>
-				<LookThroughBar />
+				<ToolBar />
+				<LookThroughFrame />
 			</PublisherViewerCaptureProvider>
-		</Provider>
+		</Provider>,
+		{ wrapper: Shell }
 	)
 	return store
 }
@@ -162,7 +174,7 @@ const lookThroughSide = async (store: ReturnType<typeof createStore>) => {
 		store.set(viewMovedAtom, true)
 	})
 	viewer.shown = navigated
-	return screen.findByRole('region', { name: 'Look through' })
+	return screen.findByRole('toolbar', { name: 'Publisher tools' })
 }
 
 /** Your view is back where it was before looking through. */
@@ -178,6 +190,60 @@ beforeEach(() => {
 	viewer.shown = null
 	viewer.restored = []
 	viewer.commands = []
+})
+
+describe('Look through in the tool bar', () => {
+	it('turns the tool bar into its way out: no tools, the camera, Cancel and Done', async () => {
+		const store = setup()
+		const bar = await lookThroughSide(store)
+
+		expect(bar.textContent).toContain('Looking through “Side”')
+		// The tools leave as they do for Preview.
+		await waitFor(() =>
+			expect(screen.queryByRole('button', { name: 'Camera' })).toBeNull()
+		)
+		expect(screen.queryByRole('button', { name: /Preview/ })).toBeNull()
+		expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(screen.getByRole('button', { name: 'Camera' })).toBeTruthy()
+	})
+
+	it('is the only Look through surface: no second bar', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		expect(screen.getAllByText(/Looking through/)).toHaveLength(1)
+	})
+})
+
+describe('Look through framing', () => {
+	const frame = () =>
+		document.querySelector<HTMLElement>('[data-look-through-frame]')
+
+	it('dims only outside the camera’s frame, sized to the stage either way', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		const outline = frame()?.firstElementChild as HTMLElement
+		// Side is framed square: the clear area is the largest square the
+		// stage holds, whichever side is longer.
+		expect(outline.style.width).toBe('min(100cqw, 100cqh)')
+		expect(outline.style.aspectRatio).toBe('1 / 1')
+		// A translucent dim outside it, never a cover, and never in the way.
+		expect(outline.className).toContain('rgb(0_0_0/0.4)')
+		expect(frame()?.className).toContain('pointer-events-none')
+	})
+
+	it('draws no frame for a camera that stores no frame shape', async () => {
+		const store = setup()
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+		viewer.shown = yourView
+		await act(() => enter('front'))
+
+		expect(frame()).toBeNull()
+	})
 })
 
 describe('Look through', () => {
@@ -344,7 +410,9 @@ describe('Look through', () => {
 		act(() => store.set(cameraToolPathAtom, ['camera', 'limits']))
 
 		expect(store.get(lookThroughAtom)).not.toBeNull()
-		expect(screen.getByRole('region', { name: 'Look through' })).toBeTruthy()
+		expect(
+			screen.getByRole('toolbar', { name: 'Publisher tools' }).textContent
+		).toContain('Looking through')
 	})
 
 	it('writes the view when another camera is selected', async () => {

@@ -20,6 +20,14 @@ import {
 	openComposeToolAtom,
 	processAtom
 } from '../../../lib/stores/publisher-config-store'
+import {
+	cameraAtom,
+	lookThroughAtom
+} from '../../../lib/stores/scene-settings-store'
+import {
+	LOOK_THROUGH_DONE_ID,
+	useLookThrough
+} from '../look-through/use-look-through'
 import { COMPOSE_TOOL_DEFINITIONS } from '../sidebars/compose-sidebar/compose-tools'
 import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell-layout'
 import { usePreviewToggle } from './use-preview-toggle'
@@ -48,11 +56,18 @@ export const PREVIEW_TOGGLE_ID = 'publisher-preview-toggle'
  *
  * In preview the tools leave and the Preview trigger stays where it was as the
  * way out, so there is one place to enter and leave and nothing else on the
- * canvas.
+ * canvas. Looking through a camera works the same way: the row says which
+ * camera, and Cancel and Done are its way out, in the same place and the
+ * same trigger styles, Done as the active one.
  */
 export const ToolBar = memo(() => {
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const lookThrough = useAtomValue(lookThroughAtom)
+	const lookedThrough = useAtomValue(cameraAtom).cameras?.find(
+		(entry) => entry.cameraId === lookThrough?.cameraId
+	)
+	const { finish: finishLookThrough } = useLookThrough()
 	const { enterPreview, exitPreview } = usePreviewToggle()
 	const setProcessState = useSetAtom(processAtom)
 	const prefersReducedMotion = useReducedMotion()
@@ -96,7 +111,7 @@ export const ToolBar = memo(() => {
 			)}
 		>
 			<AnimatePresence initial={false}>
-				{!isPreviewMode && (
+				{!isPreviewMode && !lookThrough && (
 					<motion.div
 						key="tools"
 						initial={{ opacity: 0, width: 0 }}
@@ -139,56 +154,85 @@ export const ToolBar = memo(() => {
 				)}
 			</AnimatePresence>
 
-			<button
-				id={PREVIEW_TOGGLE_ID}
-				type="button"
-				aria-pressed={isPreviewMode}
-				onClick={() => {
-					if (isPreviewMode) exitPreview()
-					else void enterPreview()
-				}}
-				className={cn(
-					triggerClassName,
-					isPreviewMode ? activeClassName : restingClassName
-				)}
-			>
-				{isPreviewMode ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-				{isPreviewMode ? 'Exit preview' : 'Preview'}
-			</button>
+			{lookThrough ? (
+				<>
+					<p className="min-w-0 truncate px-3 text-sm font-medium">
+						Looking through “
+						{lookedThrough?.name || lookThrough.before.name || 'Unnamed camera'}
+						”
+					</p>
+					<button
+						type="button"
+						aria-keyshortcuts="Escape"
+						onClick={() => void finishLookThrough('cancel')}
+						className={cn(triggerClassName, restingClassName)}
+					>
+						Cancel
+					</button>
+					<button
+						id={LOOK_THROUGH_DONE_ID}
+						type="button"
+						autoFocus
+						onClick={() => void finishLookThrough('done')}
+						className={cn(triggerClassName, activeClassName)}
+					>
+						Done
+					</button>
+				</>
+			) : (
+				<>
+					<button
+						id={PREVIEW_TOGGLE_ID}
+						type="button"
+						aria-pressed={isPreviewMode}
+						onClick={() => {
+							if (isPreviewMode) exitPreview()
+							else void enterPreview()
+						}}
+						className={cn(
+							triggerClassName,
+							isPreviewMode ? activeClassName : restingClassName
+						)}
+					>
+						{isPreviewMode ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+						{isPreviewMode ? 'Exit preview' : 'Preview'}
+					</button>
 
-			<Tooltip>
-				<TooltipTrigger asChild>
-					{fullPreviewHref ? (
-						<a
-							href={fullPreviewHref}
-							target="_blank"
-							rel="noreferrer"
-							aria-label="Open full preview in a new tab"
-							className={cn(triggerClassName, restingClassName, 'px-2.5')}
-						>
-							<ExternalLink aria-hidden />
-						</a>
-					) : (
-						// `aria-disabled` rather than `disabled`: a disabled button takes no
-						// pointer events or focus, so its tooltip could never explain why.
-						<button
-							type="button"
-							aria-disabled="true"
-							aria-label="Open full preview"
-							onClick={(event) => event.preventDefault()}
-							className={cn(
-								triggerClassName,
-								'text-muted-foreground/50 cursor-not-allowed px-2.5'
+					<Tooltip>
+						<TooltipTrigger asChild>
+							{fullPreviewHref ? (
+								<a
+									href={fullPreviewHref}
+									target="_blank"
+									rel="noreferrer"
+									aria-label="Open full preview in a new tab"
+									className={cn(triggerClassName, restingClassName, 'px-2.5')}
+								>
+									<ExternalLink aria-hidden />
+								</a>
+							) : (
+								// `aria-disabled` rather than `disabled`: a disabled button takes no
+								// pointer events or focus, so its tooltip could never explain why.
+								<button
+									type="button"
+									aria-disabled="true"
+									aria-label="Open full preview"
+									onClick={(event) => event.preventDefault()}
+									className={cn(
+										triggerClassName,
+										'text-muted-foreground/50 cursor-not-allowed px-2.5'
+									)}
+								>
+									<ExternalLink aria-hidden />
+								</button>
 							)}
-						>
-							<ExternalLink aria-hidden />
-						</button>
-					)}
-				</TooltipTrigger>
-				<TooltipContent side="bottom">
-					{fullPreviewHref ? 'Open full preview' : 'Save this scene first.'}
-				</TooltipContent>
-			</Tooltip>
+						</TooltipTrigger>
+						<TooltipContent side="bottom">
+							{fullPreviewHref ? 'Open full preview' : 'Save this scene first.'}
+						</TooltipContent>
+					</Tooltip>
+				</>
+			)}
 		</div>
 	)
 })

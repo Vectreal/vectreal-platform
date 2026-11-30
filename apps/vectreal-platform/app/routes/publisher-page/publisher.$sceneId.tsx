@@ -6,7 +6,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, useState } from 'react'
 
 import AnimationPlaybackBar from '../../components/publisher/animation-playback-bar'
-import { LookThroughBar } from '../../components/publisher/look-through/look-through-bar'
+import { LookThroughFrame } from '../../components/publisher/look-through/look-through-frame'
 import { PublisherEditorScene } from '../../components/publisher/publisher-editor-scene'
 import { usePublisherViewerCapture } from '../../components/publisher/publisher-viewer-capture-context'
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
@@ -379,7 +379,7 @@ const PublisherPage = () => {
 				>
 					{file?.model && <PublisherEditorScene />}
 				</ClientVectrealViewer>
-				<LookThroughBar />
+				<LookThroughFrame />
 				<AnimationPlaybackBar
 					visible={
 						!isPreviewMode &&
