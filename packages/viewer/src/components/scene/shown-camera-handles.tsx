@@ -31,21 +31,41 @@ const COLOR = '#fc6c18'
 const DEGREES = 180 / Math.PI
 
 /**
- * The point among `points` the pointer's `ray` passes within a handle's
- * reach of (`radiusPx` on screen), if any: where the look-at point snaps to,
- * exactly, so a hotspot camera dragged onto its hotspot follows it again.
+ * The point among `points` the pointer's `ray` passes nearest, within a
+ * handle's reach (`radiusPx` on screen), and no farther along it than
+ * `farthest`: where the look-at point snaps to, exactly, so a hotspot camera
+ * dragged onto its hotspot follows it again. `farthest` keeps out a point
+ * the model hides: one behind the surface the pointer is on.
  */
 export function snapToPoint(
 	ray: Ray,
 	points: readonly Vector3[],
 	camera: Camera,
 	viewportHeight: number,
-	radiusPx: number
+	radiusPx: number,
+	farthest = Infinity
 ): Vector3 | undefined {
-	return points.find((point) =>
-		hitHandle(ray, camera, viewportHeight, point, { kind: 'dot' }, radiusPx)
-	)
+	let nearest: Vector3 | undefined
+	let nearestOff = Infinity
+	for (const point of points) {
+		if (ray.origin.distanceTo(point) > farthest) continue
+		if (!hitHandle(ray, camera, viewportHeight, point, DOT, radiusPx)) continue
+		const off = ray.distanceSqToPoint(point)
+		if (off < nearestOff) {
+			nearestOff = off
+			nearest = point
+		}
+	}
+	return nearest
 }
+
+const DOT = { kind: 'dot' } as const
+/**
+ * How far behind the surface the pointer is on a hotspot may sit and still
+ * count as seen, as a share of the model's size: it sits on the surface, but
+ * not always exactly where the pointer's ray meets it.
+ */
+const SURFACE_TOLERANCE = 0.05
 
 interface ShownCameraHandlesProps {
 	/** Where the camera stands on this viewport, after the fit. */
@@ -168,15 +188,26 @@ export function ShownCameraHandles({
 	const dragAim = ({ ray }: EditorHandleDrag) => {
 		if (!onAim) return
 		const radiusPx = handleTargetRadiusPx()
+		const aimed = aimAtRay(ray, {
+			model,
+			target,
+			bounds,
+			camera,
+			findHit: findHit.current
+		})
+		// A hotspot the model hides from here is not one to snap to.
+		const farthest = aimed?.onSurface
+			? ray.origin.distanceTo(aimed.point) + modelSize * SURFACE_TOLERANCE
+			: Infinity
 		const point =
-			snapToPoint(ray, snapPoints, camera, viewportHeight, radiusPx) ??
-			aimAtRay(ray, {
-				model,
-				target,
-				bounds,
+			snapToPoint(
+				ray,
+				snapPoints,
 				camera,
-				findHit: findHit.current
-			})
+				viewportHeight,
+				radiusPx,
+				farthest
+			) ?? aimed?.point
 		if (point) onAim([point.x, point.y, point.z])
 	}
 

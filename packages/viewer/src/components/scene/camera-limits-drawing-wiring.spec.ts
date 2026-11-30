@@ -149,8 +149,13 @@ describe('the shown camera’s handles', () => {
 	it('snap the look-at point to the scene’s hotspots', () => {
 		expect(viewer).toMatch(/onAim=\{aimShownCamera\}\s*hotspots=\{hotspots\}/)
 		expect(shown).toMatch(/snapPoints=\{snapPoints\}/)
-		expect(read('shown-camera-handles.tsx')).toMatch(
-			/snapToPoint\(ray, snapPoints, camera, viewportHeight, radiusPx\) \?\?\s*aimAtRay\(/
+		const handles = read('shown-camera-handles.tsx')
+		// Not one the model hides from the pointer.
+		expect(handles).toMatch(
+			/const farthest = aimed\?\.onSurface\s*\?\s*ray\.origin\.distanceTo\(aimed\.point\) \+ modelSize \* SURFACE_TOLERANCE\s*: Infinity/
+		)
+		expect(handles).toMatch(
+			/snapToPoint\(\s*ray,\s*snapPoints,\s*camera,\s*viewportHeight,\s*radiusPx,\s*farthest\s*\) \?\? aimed\?\.point/
 		)
 	})
 

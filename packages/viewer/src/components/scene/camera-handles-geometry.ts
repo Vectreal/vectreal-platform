@@ -182,6 +182,7 @@ export const MIN_PLANE_ANGLE_SIN = Math.sin((5 * Math.PI) / 180)
  * `findHit` is handed in because its module brings three-mesh-bvh, which is
  * only ever loaded on demand; until it is, the point slides on the plane.
  * `camera` is the editor's, which a sprite in the model needs to be hit.
+ * `onSurface` says which of the two it is.
  */
 export function aimAtRay(
 	ray: Ray,
@@ -198,21 +199,25 @@ export function aimAtRay(
 		camera: Camera
 		findHit: typeof nearestHit | null
 	}
-): Vector3 | null {
+): { point: Vector3; onSurface: boolean } | null {
 	raycaster.ray.copy(ray)
 	raycaster.camera = camera
 	const hit = findHit?.(model, raycaster)
-	if (hit) return hit
+	if (hit) return { point: hit, onSurface: true }
 	if (Math.abs(ray.direction.y) < MIN_PLANE_ANGLE_SIN) return null
 	level.setFromNormalAndCoplanarPoint(UP, target)
 	const point = ray.intersectPlane(level, onLevel)
-	if (!point || bounds.isEmpty()) return point?.clone() ?? null
+	if (!point) return null
+	if (bounds.isEmpty()) return { point: point.clone(), onSurface: false }
 	reach.copy(bounds).expandByScalar(bounds.getSize(onLevel.clone()).length())
-	return new Vector3(
-		Math.min(reach.max.x, Math.max(reach.min.x, point.x)),
-		point.y,
-		Math.min(reach.max.z, Math.max(reach.min.z, point.z))
-	)
+	return {
+		point: new Vector3(
+			Math.min(reach.max.x, Math.max(reach.min.x, point.x)),
+			point.y,
+			Math.min(reach.max.z, Math.max(reach.min.z, point.z))
+		),
+		onSurface: false
+	}
 }
 
 /**

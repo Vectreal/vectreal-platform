@@ -208,7 +208,20 @@ describe('aimAtRay', () => {
 	const target = new Vector3(0, 0.5, 1)
 	const camera = new PerspectiveCamera()
 	const aim = (ray: Ray, findHit: typeof nearestHit | null = nearestHit) =>
-		aimAtRay(ray, { model, target, bounds, camera, findHit })
+		aimAtRay(ray, { model, target, bounds, camera, findHit })?.point ?? null
+
+	it('says whether the point is on the surface or the plane', () => {
+		const at = (to: Vector3) =>
+			aimAtRay(rayFrom(new Vector3(0.3, 5, 0.2), to), {
+				model,
+				target,
+				bounds,
+				camera,
+				findHit: nearestHit
+			})?.onSurface
+		expect(at(new Vector3(0.3, 0, 0.2))).toBe(true)
+		expect(at(new Vector3(4, 0, 4))).toBe(false)
+	})
 
 	it('slides over the model’s surface', () => {
 		const point = aim(

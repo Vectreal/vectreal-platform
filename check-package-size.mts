@@ -54,7 +54,7 @@ const BUDGETS: Record<string, Budget> = {
 	// 60.9, 302.6 on 30 Nov with the shown camera's handles (body, orbit ring,
 	// distance) on the shared `EditorHandle` and `viewMoved`: +2.3 gz in the
 	// drawing chunk only a host passing `shownCameraId` loads, +0.1 index,
-	// +1.0 types, so code 60 -> 61 and files 300 -> 303; 61.5, 304.5 on
+	// +1.0 types, so code 60 -> 61 and files 300 -> 303; 61.6, 304.7 on
 	// 30 Nov with the look-at handle sliding over the model and snapping to
 	// hotspots: +0.52 drawing chunk, +0.09 the on-demand surface query
 	// (`nearestHit`), +0.03 index (`onShownCameraAim`), +0.5 types, so code

@@ -111,6 +111,24 @@ describe('snapToPoint', () => {
 		expect(snapToPoint(rayAt(6), [hotspot], camera, HEIGHT, 10)).toBe(hotspot)
 	})
 
+	it('takes the point nearest the pointer of two in reach', () => {
+		const first = new Vector3(-8 * unitsPerPixel, 0, 0)
+		const second = new Vector3(6 * unitsPerPixel, 0, 0)
+		expect(snapToPoint(rayAt(5), [first, second], camera, HEIGHT, 22)).toBe(
+			second
+		)
+	})
+
+	it('leaves out a point farther along than the surface the pointer is on', () => {
+		const behind = new Vector3(0, 0, -2)
+		expect(snapToPoint(rayAt(0), [behind], camera, HEIGHT, 10, 10)).toBe(
+			undefined
+		)
+		expect(snapToPoint(rayAt(0), [behind], camera, HEIGHT, 10, 12.5)).toBe(
+			behind
+		)
+	})
+
 	it('leaves a point out of reach alone', () => {
 		expect(
 			snapToPoint(rayAt(14), [new Vector3()], camera, HEIGHT, 10)
