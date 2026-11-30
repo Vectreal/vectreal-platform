@@ -2,7 +2,10 @@ import { ContactShadows } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { GROUND_BAKE_SIGNATURE_INPUTS, resolveLighting } from '@vctrl/core'
 import {
+	type ComponentProps,
+	type ComponentType,
 	Fragment,
+	lazy,
 	memo,
 	type RefObject,
 	Suspense,
@@ -46,7 +49,6 @@ import {
 	isPersistedBakeValid,
 	PERSISTED_BAKE_RESOLUTION
 } from './shadow-bake'
-import ShadowLightGizmo from './shadow-light-gizmo'
 
 import type { BakedShadow, ShadowBakeCapture } from '../../types/viewer-types'
 import type {
@@ -56,6 +58,17 @@ import type {
 	SceneLightRole,
 	ShadowsProps
 } from '@vctrl/core'
+
+/*
+  The host's light handle, in a chunk of its own: only a host that passes
+  `lightEditable` loads it, so no visitor's page carries it (or drei's
+  `PivotControls` behind it). A chunk that fails to download draws no handle
+  and leaves the scene, until the page reloads; an error the handle itself
+  throws still surfaces as before.
+*/
+const ShadowLightGizmo = lazy<
+	ComponentType<ComponentProps<typeof import('./shadow-light-gizmo').default>>
+>(() => import('./shadow-light-gizmo').catch(() => ({ default: () => null })))
 
 /**
  * What this viewer filled in for a legacy `shadowsOptions` field left out.
@@ -836,22 +849,24 @@ const SceneShadows = memo(
 				)}
 
 				{lightEditable && onLightChange && handlePosition && (
-					<ShadowLightGizmo
-						position={handlePosition}
-						minDistance={radius * 1.3}
-						clipExtents={clipExtents}
-						onDragStart={() => setPreviewing(true)}
-						onDragEnd={() => setPreviewing(false)}
-						onChange={(worldPosition) =>
-							onLightChange(
-								worldPosition.map((axis) => axis / radius) as [
-									number,
-									number,
-									number
-								]
-							)
-						}
-					/>
+					<Suspense fallback={null}>
+						<ShadowLightGizmo
+							position={handlePosition}
+							minDistance={radius * 1.3}
+							clipExtents={clipExtents}
+							onDragStart={() => setPreviewing(true)}
+							onDragEnd={() => setPreviewing(false)}
+							onChange={(worldPosition) =>
+								onLightChange(
+									worldPosition.map((axis) => axis / radius) as [
+										number,
+										number,
+										number
+									]
+								)
+							}
+						/>
+					</Suspense>
 				)}
 			</>
 		)
