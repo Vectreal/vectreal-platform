@@ -123,6 +123,39 @@ describe('applyOrbitToCamera', () => {
 		expect(moved.constraints?.tilt?.highest).toBe(60)
 	})
 
+	it('keeps a hotspot camera following its hotspot: a position only', () => {
+		const hotspotCamera = {
+			cameraId: 'cam',
+			name: 'Cam',
+			kind: 'hotspot' as const,
+			position: [0, 0, 3] as [number, number, number]
+		}
+		const moved = applyOrbitToCamera(
+			hotspotCamera,
+			{ distance: 1, azimuth: 0, elevation: 0 },
+			[{ id: 'h', linkedCameraId: 'cam', worldPosition: [0, 0, 1] } as never]
+		)
+		const [x, y, z] = moved.position as number[]
+		expect([x, y, z].map((axis) => axis.toFixed(6))).toEqual(
+			[0, 0, 2].map((axis) => axis.toFixed(6))
+		)
+		expect(moved.target).toBeUndefined()
+		expect(moved.rotation).toBeUndefined()
+	})
+
+	it('widens nothing on a turn at the height the tilt range already ends at', () => {
+		const atThirty = applyOrbitToCamera(
+			{ ...camera, constraints: { tilt: { lowest: 0, highest: 30 } } },
+			{ distance: 2, azimuth: 0, elevation: 30 }
+		)
+		const orbit = cameraOrbit(atThirty)
+		const turned = applyOrbitToCamera(atThirty, {
+			...orbit!.anchor,
+			azimuth: 0.3
+		})
+		expect(turned.constraints?.tilt?.highest).toBe(30)
+	})
+
 	it('leaves a camera with no position of its own as it is', () => {
 		const poseless = { cameraId: 'b', name: 'B', fov: 50 }
 		expect(

@@ -17,8 +17,9 @@ const DEGREES = 180 / Math.PI
 /** How long the controls rest before the result is read out. */
 export const POSITION_ANNOUNCE_DELAY_MS = 600
 
+// Fixed, so the log scale does not shift under the pointer mid-drag.
 const DISTANCE_MIN = 0.1
-const DISTANCE_MAX = 10
+const DISTANCE_MAX = 50
 
 /** Turn around the model, from the front: "Front", "30° right", "Back". */
 export function formatTurn(degrees: number): string {
@@ -54,7 +55,10 @@ function useModelSize() {
  * The selected camera's place around the point it looks at: Turn, Height and
  * Distance, the sidebar path for everything the in-scene camera handles do.
  * Each change moves the camera at once; once the controls rest, a polite
- * announcement reads out where it now stands.
+ * announcement reads out where it now stands. Distance is the stored one: a
+ * viewport of another shape than the camera was framed in fits it, as it
+ * fits every camera. Offered only for a camera with a position and an aim of
+ * its own (`cameraOrbit`).
  */
 export function CameraPositionControls({
 	cameras,
@@ -74,22 +78,27 @@ export function CameraPositionControls({
 	const name = selectedCamera?.name || 'Unnamed camera'
 
 	// Read out once the camera stops moving, not on every step, and not for
-	// opening another camera.
-	const where = `${formatTurn(turn)}, ${formatHeight(height)}, ${formatDistance(distance)} the model's size away`
+	// opening another camera or the model changing size.
 	const cameraId = selectedCamera?.cameraId
-	const last = useRef<{ cameraId?: string; where: string } | null>(null)
+	const pose = orbit
+		? [orbit.anchor.azimuth, orbit.anchor.elevation, orbit.anchor.distance]
+				.map((value) => value.toFixed(6))
+				.join()
+		: ''
+	const where = `${formatTurn(turn)}, ${formatHeight(height)}, ${formatDistance(distance)} the model's size away`
+	const last = useRef<{ cameraId?: string; pose: string } | null>(null)
 	useEffect(() => {
 		if (last.current?.cameraId !== cameraId) {
-			last.current = { cameraId, where }
+			last.current = { cameraId, pose }
 			return
 		}
-		if (last.current.where === where) return
+		if (last.current.pose === pose) return
 		const timer = setTimeout(() => {
-			last.current = { cameraId, where }
+			last.current = { cameraId, pose }
 			announce(`${name}: ${where}`)
 		}, POSITION_ANNOUNCE_DELAY_MS)
 		return () => clearTimeout(timer)
-	}, [announce, cameraId, name, where])
+	}, [announce, cameraId, name, pose, where])
 
 	if (!orbit) return null
 
@@ -108,8 +117,8 @@ export function CameraPositionControls({
 				/>
 				<Slider
 					label="Height"
-					min={-89}
-					max={89}
+					min={-90}
+					max={90}
 					step={1}
 					formatValue={formatHeight}
 					disabled={disabled}
@@ -118,8 +127,8 @@ export function CameraPositionControls({
 				/>
 				<Slider
 					label="Distance"
-					min={Math.min(DISTANCE_MIN, distance)}
-					max={Math.max(DISTANCE_MAX, distance)}
+					min={DISTANCE_MIN}
+					max={DISTANCE_MAX}
 					step={0.1}
 					mapping={valueMappings.log}
 					formatValue={formatDistance}

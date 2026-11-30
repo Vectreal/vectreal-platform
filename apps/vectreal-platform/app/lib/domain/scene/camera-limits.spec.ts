@@ -112,6 +112,14 @@ describe('describeCameraLimits', () => {
 	})
 })
 
+describe('cameraElevation without an aim', () => {
+	it('measures from the origin when the camera stores no target', () => {
+		expect(
+			cameraElevation({ cameraId: 'a', name: 'A', position: [0, 5, 5] })
+		).toBeCloseTo(45)
+	})
+})
+
 describe('cameraOrbit', () => {
 	it('reads where a camera stands around its target', () => {
 		const orbit = cameraOrbit({
@@ -125,9 +133,19 @@ describe('cameraOrbit', () => {
 		expect(orbit?.anchor.azimuth).toBeCloseTo(Math.PI / 2)
 	})
 
-	it('aims at the origin when the camera stores no target', () => {
-		const orbit = cameraOrbit({ cameraId: 'a', name: 'A', position: [0, 0, 2] })
-		expect(orbit?.target).toEqual([0, 0, 0])
+	it('has no point to stand around when the camera stores no aim', () => {
+		// The viewer aims it from the live view instead.
+		expect(
+			cameraOrbit({ cameraId: 'a', name: 'A', position: [0, 0, 2] })
+		).toBeNull()
+	})
+
+	it('stands a hotspot camera saved without a target around its hotspot', () => {
+		const orbit = cameraOrbit(
+			{ cameraId: 'cam', name: 'Cam', kind: 'hotspot', position: [0, 0, 3] },
+			[{ id: 'h', linkedCameraId: 'cam', worldPosition: [0, 0, 1] } as never]
+		)
+		expect(orbit?.target).toEqual([0, 0, 1])
 		expect(orbit?.anchor.distance).toBeCloseTo(2)
 	})
 

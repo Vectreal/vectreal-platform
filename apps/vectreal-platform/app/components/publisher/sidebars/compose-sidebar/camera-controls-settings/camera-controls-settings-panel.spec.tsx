@@ -567,6 +567,38 @@ describe('CameraControlsSettingsPanel position', () => {
 		).toBe('')
 	})
 
+	it('reads nothing out when the model changes size, which does not move the camera', async () => {
+		const store = await renderSide()
+		act(() => store.set(rawModelDiagonalAtom, 2.5))
+
+		await act(
+			() =>
+				new Promise((resolve) =>
+					setTimeout(resolve, POSITION_ANNOUNCE_DELAY_MS + 100)
+				)
+		)
+		expect(
+			screen
+				.getAllByRole('status')
+				.map((region) => region.textContent)
+				.join('')
+		).toBe('')
+	})
+
+	it('offers no position for a camera aimed from the live view', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, target: undefined } : entry
+				)
+			}))
+		)
+
+		expect(screen.queryByRole('slider', { name: 'Turn' })).toBeNull()
+	})
+
 	it('measures distance in the model’s size on stage', async () => {
 		await renderSide(2.5)
 

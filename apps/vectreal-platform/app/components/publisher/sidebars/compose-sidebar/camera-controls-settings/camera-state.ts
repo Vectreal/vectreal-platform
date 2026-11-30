@@ -167,10 +167,12 @@ export function normalizeCameraState(camera: CameraProps): CameraProps {
 }
 
 /**
- * The camera moved to `anchor` around the point it looks at (`cameraOrbit`),
- * still looking at it, with its lens and framing kept. As with a captured
- * view, its limits widen to take the new height in. A camera with no
- * position of its own is returned as it is.
+ * The camera moved to `anchor` around the point it is aimed at
+ * (`cameraOrbit`), still aimed there, with its lens and framing kept. Only
+ * what the camera already stores is written: a hotspot camera aimed at its
+ * hotspot keeps only a position, so it goes on following the hotspot. As
+ * with a captured view, its limits widen to take the new height in. A camera
+ * without a position or an aim of its own is returned as it is.
  */
 export function applyOrbitToCamera(
 	cameraEntry: CameraEntry,
@@ -186,15 +188,17 @@ export function applyOrbitToCamera(
 	const posed: CameraEntry = {
 		...cameraEntry,
 		position: position.toArray(),
-		rotation: [rotation.x, rotation.y, rotation.z],
-		target: orbit.target
+		...(cameraEntry.rotation !== undefined && {
+			rotation: [rotation.x, rotation.y, rotation.z]
+		})
 	}
-	// The height asked for, not one read back off the new position, which
-	// carries rounding a whole-degree tilt range would widen past.
+	// Rounded, since a height read back off a position carries noise a
+	// whole-degree tilt range would widen past.
+	const elevation = Math.round(anchor.elevation * 1e6) / 1e6
 	return posed.constraints
 		? {
 				...posed,
-				constraints: withElevationInTilt(posed.constraints, anchor.elevation)
+				constraints: withElevationInTilt(posed.constraints, elevation)
 			}
 		: posed
 }
