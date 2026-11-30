@@ -59,12 +59,16 @@ const BUDGETS: Record<string, Budget> = {
 	// hotspots: +0.52 drawing chunk, +0.09 the on-demand surface query
 	// (`nearestHit`), +0.03 index (`onShownCameraAim`), +0.5 types, so code
 	// 61 -> 62 and files 303 -> 305
-	// 63.8, 311.7 on 30 Nov with a local light's handles (bulb, height
+	// 63.3, 309.8 on 30 Nov with the orbit sphere on the shown camera (knob,
+	// turn arc, the sphere revealed on hover, a drag's ghost and trail, the
+	// level detent): +1.7 gz all in the drawing chunk only a host passing
+	// `shownCameraId` loads (index -0.04), so code 62 -> 64 and files 305 -> 310
+	// 65.5, 316.8 on 30 Nov with a local light's handles (bulb, height
 	// stem, aim point, reach ring): +2.0 gz in a chunk only a host passing
 	// `shownLocalLightId` loads (it shares the camera drawing's chunk for the
 	// handle and overlay rather than split a third), +0.1 index, so code
-	// 62 -> 65 and files 305 -> 313
-	viewer: { codeKB: 65, filesKB: 313 },
+	// 64 -> 66 and files 310 -> 318
+	viewer: { codeKB: 66, filesKB: 318 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

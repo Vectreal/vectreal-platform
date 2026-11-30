@@ -112,6 +112,26 @@ describe('hitHandle', () => {
 		expect(at(45)).not.toBeNull()
 	})
 
+	it('meets the dot’s target with no gap beside it', () => {
+		const body = new Vector3(-1, 0, 0)
+		const path = {
+			kind: 'path',
+			points: [new Vector3(-1, -1, 0), new Vector3(-1, 1, 0)],
+			clearOf: { position: body }
+		} as const
+		// 9 px off the path and 6 px along it: outside the dot's 10 px, so
+		// the path takes it, though its nearest path point is inside.
+		const beside = new Ray(
+			camera.position.clone(),
+			new Vector3(-1 + 9 * unitsPerPixel, 6 * unitsPerPixel, 0)
+				.sub(camera.position)
+				.normalize()
+		)
+		expect(
+			hitHandle(beside, camera, HEIGHT, new Vector3(), path, 10)
+		).not.toBeNull()
+	})
+
 	it('answers along a path, between its points', () => {
 		const path = {
 			kind: 'path',
@@ -209,10 +229,37 @@ describe('a drag on a handle', () => {
 		expect(source).toMatch(/draggingPointer\.delete\(gl\.domElement\)/)
 	})
 
+	it('takes no hover while another handle is dragged across it', () => {
+		expect(source).toMatch(
+			/onPointerOver=\{\(event\) => \{\s*event\.stopPropagation\(\)[\s\S]*?if \(draggingPointer\.has\(gl\.domElement\)\) return\s*setHovered\(true\)/
+		)
+	})
+
 	it('keeps a double-click on it from focusing the view', () => {
 		expect(source).toMatch(
 			/const keep = \(event: MouseEvent\) => event\.stopImmediatePropagation\(\)\s*canvas\.addEventListener\('dblclick', keep, \{ capture: true \}\)/
 		)
+	})
+
+	it('tells a drawing when the pointer comes onto it and leaves', () => {
+		expect(source).toMatch(
+			/useEffect\(\(\) => \{\s*onHover\.current\?\.\(hovered\)\s*\}, \[hovered\]\)/
+		)
+		expect(source).toMatch(
+			/useEffect\(\(\) => \(\) => onHover\.current\?\.\(false\), \[\]\)/
+		)
+	})
+
+	it('draws its dot over the model, or hidden by it with a faint pass only where hidden', () => {
+		const dot = source.slice(source.indexOf('export function ScreenDot'))
+		const passes = dot.match(/<meshBasicMaterial[\s\S]*?\/>/g) ?? []
+		expect(passes).toHaveLength(2)
+		expect(passes[0]).toContain('depthTest={hideBehindModel}')
+		expect(dot).toMatch(/\{hideBehindModel && \(\s*<mesh/)
+		expect(passes[1]).toContain('depthFunc={GreaterDepth}')
+		expect(passes[1]).toContain('opacity={opacity * HIDDEN_OPACITY}')
+		// Over the model unless asked, as every dot was before the orbit knob.
+		expect(source).toMatch(/hideBehindModel = false,\s*onHoverChange/)
 	})
 
 	it('hands each move’s ray to the caller', () => {
