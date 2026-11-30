@@ -51,7 +51,7 @@ const BUDGETS: Record<string, Budget> = {
 	// only the declarations a types entry reaches ship (39 of 122), so files
 	// 440 -> 340; 57.6, 293.5 on 30 Nov with whitespace removed from the
 	// ES output (`whitespaceMinified`), so code 66 -> 60 and files 340 -> 300;
-	// 60.8, 302.3 on 30 Nov with the shown camera's handles (body, orbit ring,
+	// 60.9, 302.6 on 30 Nov with the shown camera's handles (body, orbit ring,
 	// distance) on the shared `EditorHandle` and `viewMoved`: +2.3 gz in the
 	// drawing chunk only a host passing `shownCameraId` loads, +0.1 index,
 	// +1.0 types, so code 60 -> 61 and files 300 -> 303

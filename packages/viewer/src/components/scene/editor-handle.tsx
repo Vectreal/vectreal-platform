@@ -154,6 +154,12 @@ export function hitHandle(
 	return best
 }
 
+/**
+ * The pointer dragging a handle on each canvas: one drag at a time, so a
+ * second finger neither starts another nor ends this one.
+ */
+const draggingPointer = new WeakMap<HTMLCanvasElement, number>()
+
 /** How many handles each raycaster is reaching the editor layer for. */
 const raycasterUsers = new WeakMap<Raycaster, number>()
 
@@ -241,17 +247,22 @@ export function EditorHandle({
 	// so a handle never turns on controls something else had off.
 	const controlsWereEnabled = useRef<boolean | undefined>(undefined)
 	const stopListening = useRef<(() => void) | null>(null)
+	const pointerId = useRef<number | null>(null)
 	const end = useCallback(() => {
 		if (!isDragging.current) return
 		stopListening.current?.()
 		stopListening.current = null
+		if (draggingPointer.get(gl.domElement) === pointerId.current) {
+			draggingPointer.delete(gl.domElement)
+		}
+		pointerId.current = null
 		isDragging.current = false
 		setDragging(false)
 		if (controls && controlsWereEnabled.current !== undefined) {
 			controls.enabled = controlsWereEnabled.current
 		}
 		onDragEnd?.()
-	}, [controls, onDragEnd])
+	}, [controls, gl, onDragEnd])
 	// The latest `end`, for the page's listeners and for a drag the
 	// drawing's removal cuts short, which still ends and gives the controls
 	// back.
@@ -261,13 +272,19 @@ export function EditorHandle({
 
 	const handlePointerDown = (event: ThreeEvent<PointerEvent>) => {
 		if (event.button !== 0) return
+		// One drag at a time on the canvas, whichever handle has it.
+		if (draggingPointer.has(gl.domElement)) return
 		event.stopPropagation()
 		;(event.target as unknown as Element).setPointerCapture(event.pointerId)
 		isDragging.current = true
+		pointerId.current = event.pointerId
+		draggingPointer.set(gl.domElement, event.pointerId)
 		setDragging(true)
 		// Ended by the page's own pointerup or pointercancel, listened for from
 		// the press itself: R3F hands no object a lost capture.
-		const finish = () => endOnUnmount.current()
+		const finish = (up: PointerEvent) => {
+			if (up.pointerId === pointerId.current) endOnUnmount.current()
+		}
 		window.addEventListener('pointerup', finish)
 		window.addEventListener('pointercancel', finish)
 		stopListening.current = () => {
@@ -279,7 +296,7 @@ export function EditorHandle({
 		onDragStart?.()
 	}
 	const handlePointerMove = (event: ThreeEvent<PointerEvent>) => {
-		if (!isDragging.current) return
+		if (!isDragging.current || event.pointerId !== pointerId.current) return
 		event.stopPropagation()
 		onDrag({ ray: event.ray, shiftKey: event.shiftKey, altKey: event.altKey })
 	}

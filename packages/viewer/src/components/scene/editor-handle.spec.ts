@@ -136,6 +136,20 @@ describe('a drag on a handle', () => {
 		)
 	})
 
+	it('is one drag at a time, owned by the pointer that pressed it', () => {
+		expect(source).toMatch(
+			/if \(draggingPointer\.has\(gl\.domElement\)\) return\s*event\.stopPropagation\(\)/
+		)
+		// Only that pointer's moves and its release count.
+		expect(source).toMatch(
+			/if \(up\.pointerId === pointerId\.current\) endOnUnmount\.current\(\)/
+		)
+		expect(source).toMatch(
+			/if \(!isDragging\.current \|\| event\.pointerId !== pointerId\.current\) return/
+		)
+		expect(source).toMatch(/draggingPointer\.delete\(gl\.domElement\)/)
+	})
+
 	it('keeps a double-click on it from focusing the view', () => {
 		expect(source).toMatch(
 			/const keep = \(event: MouseEvent\) => event\.stopImmediatePropagation\(\)\s*canvas\.addEventListener\('dblclick', keep, \{ capture: true \}\)/
