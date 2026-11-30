@@ -14,8 +14,7 @@ vi.mock('../consent/consent-context', () => ({
 	useConsent: () => ({ consent: consent.current })
 }))
 
-function render() {
-	const store = createStore()
+function render(store = createStore()) {
 	const wrapper = ({ children }: { children: ReactNode }) =>
 		createElement(Provider, { store }, children)
 	return renderHook(() => useOrbitHint(), { wrapper })
@@ -48,9 +47,12 @@ describe('useOrbitHint', () => {
 
 	it('remembers it for the page view only without functional consent', () => {
 		consent.current = { functional: false }
-		const { result } = render()
-		act(() => result.current.done())
-		expect(result.current.show).toBe(false)
+		const store = createStore()
+		const first = render(store)
+		act(() => first.result.current.done())
+		first.unmount()
+		// The Publisher remounts on a client navigation within the page view.
+		expect(render(store).result.current.show).toBe(false)
 		expect(localStorage.getItem(ORBIT_HINT_STORAGE_KEY)).toBeNull()
 	})
 })

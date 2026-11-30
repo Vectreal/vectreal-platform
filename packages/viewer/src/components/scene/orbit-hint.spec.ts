@@ -64,8 +64,17 @@ describe('the orbit hint', () => {
 		expect(ORBIT_HINT_MS).toBe(6000)
 		expect(hint).toMatch(/if \(moved\) \{\s*setDone\(true\)/)
 		expect(hint).toMatch(/setTimeout\(\(\) => setDone\(true\), ORBIT_HINT_MS\)/)
+		// The drag reaches the effect, so it ends the hint at once.
+		expect(hint).toMatch(/return \(\) => \{[^}]*\}\s*\}, \[done, moved\]\)/)
 		expect(hint).toMatch(/if \(done\) latestDone\.current\(\)/)
 		expect(hint).toMatch(/if \(done\) return null/)
+	})
+
+	it('counts its six seconds only while the page is in view', () => {
+		expect(hint).toMatch(
+			/timer = document\.hidden\s*\? undefined\s*: setTimeout\(\(\) => setDone\(true\), ORBIT_HINT_MS\)/
+		)
+		expect(hint).toMatch(/addEventListener\('visibilitychange', count\)/)
 	})
 
 	it('draws the arrow whole under reduced motion', () => {

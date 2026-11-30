@@ -89,8 +89,21 @@ export function OrbitHint({
 			setDone(true)
 			return
 		}
-		const timer = setTimeout(() => setDone(true), ORBIT_HINT_MS)
-		return () => clearTimeout(timer)
+		// Six seconds in view: a hidden page restarts the count when it is
+		// back, so a hint nobody saw is never remembered as seen.
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const count = () => {
+			clearTimeout(timer)
+			timer = document.hidden
+				? undefined
+				: setTimeout(() => setDone(true), ORBIT_HINT_MS)
+		}
+		count()
+		document.addEventListener('visibilitychange', count)
+		return () => {
+			clearTimeout(timer)
+			document.removeEventListener('visibilitychange', count)
+		}
 	}, [done, moved])
 	useEffect(() => {
 		if (done) latestDone.current()
