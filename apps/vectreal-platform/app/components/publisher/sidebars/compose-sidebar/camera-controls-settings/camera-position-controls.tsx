@@ -2,7 +2,7 @@ import { Slider } from '@shared/components/ui/slider'
 import { valueMappings } from '@shared/utils'
 import { resolveNormalizedScale } from '@vctrl/core'
 import { useAtomValue } from 'jotai/react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 import {
 	normalizationAtom,
@@ -17,7 +17,6 @@ const DEGREES = 180 / Math.PI
 /** How long the controls rest before the result is read out. */
 export const POSITION_ANNOUNCE_DELAY_MS = 600
 
-// Fixed, so the log scale does not shift under the pointer mid-drag.
 const DISTANCE_MIN = 0.1
 const DISTANCE_MAX = 50
 
@@ -76,6 +75,19 @@ export function CameraPositionControls({
 	const height = orbit?.anchor.elevation ?? 0
 	const distance = orbit ? orbit.anchor.distance / modelSize : 1
 	const name = selectedCamera?.name || 'Unnamed camera'
+	// Wide enough for where the camera stood when it was opened, and fixed
+	// after that, so the log scale does not shift under the pointer mid-drag.
+	const distanceRange = useMemo(
+		() =>
+			[
+				// Above zero, which a log scale cannot reach.
+				Math.max(0.01, Math.min(DISTANCE_MIN, distance)),
+				Math.max(DISTANCE_MAX, distance)
+			] as const,
+		// Only per camera: see above.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[selectedCamera?.cameraId]
+	)
 
 	// Read out once the camera stops moving, not on every step, and not for
 	// opening another camera or the model changing size.
@@ -117,8 +129,10 @@ export function CameraPositionControls({
 				/>
 				<Slider
 					label="Height"
-					min={-90}
-					max={90}
+					// Short of straight up or down, where the turn could not be read
+					// back and the controls cannot look.
+					min={-89}
+					max={89}
 					step={1}
 					formatValue={formatHeight}
 					disabled={disabled}
@@ -127,8 +141,8 @@ export function CameraPositionControls({
 				/>
 				<Slider
 					label="Distance"
-					min={DISTANCE_MIN}
-					max={DISTANCE_MAX}
+					min={distanceRange[0]}
+					max={distanceRange[1]}
 					step={0.1}
 					mapping={valueMappings.log}
 					formatValue={formatDistance}

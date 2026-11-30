@@ -599,6 +599,28 @@ describe('CameraControlsSettingsPanel position', () => {
 		expect(screen.queryByRole('slider', { name: 'Turn' })).toBeNull()
 	})
 
+	it('keeps a camera standing past the usual range where it is on a nudge', async () => {
+		const store = await renderSide()
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, position: [0, 0, 80] } : entry
+				)
+			}))
+		)
+		// Opened again, so the range is read for where it now stands.
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+		act(() => store.set(selectedCameraIdAtom, 'side'))
+
+		fireEvent.keyDown(await screen.findByRole('slider', { name: 'Distance' }), {
+			key: 'ArrowLeft'
+		})
+
+		const [, , z = 0] = sidePosition(store)
+		expect(z).toBeGreaterThan(70)
+	})
+
 	it('measures distance in the model’s size on stage', async () => {
 		await renderSide(2.5)
 
