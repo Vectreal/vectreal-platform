@@ -5,12 +5,13 @@
  * can be read from it.
  */
 import { formatFileSize } from '@shared/utils'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
 
 import { processAtom } from '../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
+import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
 import { PublishCard } from './publish-card'
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
@@ -135,5 +136,37 @@ describe('PublishCard status', () => {
 		renderPublished(store)
 
 		expect(screen.getByText('Published')).toBeTruthy()
+	})
+})
+
+describe('PublishCard while looking through a camera', () => {
+	it('steps aside as it does in Preview, so nothing covers the shot', () => {
+		const store = createStore()
+		const { container } = render(
+			<Provider store={store}>
+				<PublishCard
+					sceneBytes={881_392}
+					isPublished={false}
+					onOpenPublishPanel={vi.fn()}
+					onOpenOptimization={vi.fn()}
+					disabled={false}
+				/>
+			</Provider>
+		)
+		const card = container.firstElementChild as HTMLElement
+		expect(card.getAttribute('aria-hidden')).not.toBe('true')
+
+		act(() =>
+			store.set(lookThroughAtom, {
+				cameraId: 'front',
+				before: { cameraId: 'front', name: 'Front' },
+				returnView: null,
+				returnViewCameraId: 'front',
+				returnViewMoved: false
+			})
+		)
+
+		expect(card.getAttribute('aria-hidden')).toBe('true')
+		expect(card.className).toContain('pointer-events-none')
 	})
 })
