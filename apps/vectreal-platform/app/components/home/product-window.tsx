@@ -1,3 +1,4 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import {
 	Tabs,
 	TabsContent,
@@ -64,21 +65,21 @@ function ThemedShot({ view }: { view: keyof typeof SHOT_URLS }) {
 	const alt = `The ${COPY.views[view].label} view in the Vectreal app`
 	return (
 		<>
-			<img
+			<ProgressiveImage
 				src={SHOT_URLS[view].light}
 				alt={alt}
 				width={1200}
 				height={750}
 				loading="lazy"
-				className="block h-auto w-full dark:hidden"
+				className="block w-full dark:hidden"
 			/>
-			<img
+			<ProgressiveImage
 				src={SHOT_URLS[view].dark}
 				alt={alt}
 				width={1200}
 				height={750}
 				loading="lazy"
-				className="hidden h-auto w-full dark:block"
+				className="hidden w-full dark:block"
 			/>
 		</>
 	)

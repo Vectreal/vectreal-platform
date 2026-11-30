@@ -1,3 +1,4 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { cn } from '@shared/utils'
 import { useRef } from 'react'
 
@@ -49,11 +50,11 @@ export function IntakeLoop({
 					className="absolute inset-0 h-full w-full object-cover"
 				/>
 			) : (
-				<img
+				<ProgressiveImage
 					src={poster}
 					alt={label}
 					loading="lazy"
-					className="absolute inset-0 h-full w-full object-cover"
+					className="size-full"
 				/>
 			)}
 		</div>

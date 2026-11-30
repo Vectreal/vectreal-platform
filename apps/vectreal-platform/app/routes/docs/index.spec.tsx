@@ -24,7 +24,11 @@ const path = (label: string) =>
 
 /* The page's bands reveal on scroll. Under reduced motion they render at once and never reach for IntersectionObserver, which jsdom lacks. */
 beforeEach(() => {
-	vi.stubGlobal('matchMedia', () => ({ matches: true }))
+	vi.stubGlobal('matchMedia', () => ({
+		matches: true,
+		addEventListener: () => undefined,
+		removeEventListener: () => undefined
+	}))
 })
 
 describe('the docs index', () => {
