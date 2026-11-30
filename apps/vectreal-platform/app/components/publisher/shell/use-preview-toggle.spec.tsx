@@ -13,6 +13,7 @@ import {
 } from '../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
+	lookThroughAtom,
 	viewCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
 import {
@@ -77,6 +78,31 @@ describe('usePreviewToggle', () => {
 			type: 'activate_camera',
 			cameraId: 'opening'
 		})
+	})
+
+	it('ends looking through a camera first, and hands back your view from before it', async () => {
+		// The viewer still shows the camera looked through; your view from
+		// before is only put back on a later frame.
+		const { store, restore, toggle } = setup(view)
+		const yourView: SceneCameraSnapshot = { ...view, position: [9, 9, 9] }
+		store.set(lookThroughAtom, {
+			cameraId: 'detail',
+			before: { cameraId: 'detail', name: 'Detail' },
+			returnView: yourView,
+			returnViewCameraId: 'opening',
+			returnViewMoved: true
+		})
+
+		await act(() => toggle().enterPreview())
+		expect(store.get(lookThroughAtom)).toBeNull()
+		expect(store.get(isPreviewModeAtom)).toBe(true)
+		// Nothing queued to land on top of the flight to the opening camera.
+		expect(restore).not.toHaveBeenCalled()
+
+		act(() => toggle().exitPreview())
+		expect(restore.mock.calls[0]?.[0]).toBe(yourView)
+		expect(store.get(viewCameraIdAtom)).toBe('opening')
+		expect(store.get(viewMovedAtom)).toBe(true)
 	})
 
 	it('lets handing the view the opening camera fly there', async () => {
@@ -152,7 +178,7 @@ describe('the publisher route wires the restore', () => {
 		// The selected camera is drawn while the Camera tool is open, outside
 		// Preview, unless your view is on it; Show reaches the viewer.
 		expect(route).toMatch(
-			/openComposeTool === 'camera-controls' &&\s*!isPreviewMode &&\s*\(isViewMoved \|\| viewCameraId !== selectedCameraId\)\s*\?\s*selectedCameraId\s*:\s*null/
+			/openComposeTool === 'camera-controls' &&\s*!isPreviewMode &&\s*!isLookingThrough &&\s*\(isViewMoved \|\| viewCameraId !== selectedCameraId\)\s*\?\s*selectedCameraId\s*:\s*null/
 		)
 		expect(route).toContain('shownCameraId={shownCameraId}')
 		expect(route).toContain('onCameraShowReady={registerCameraShow}')
@@ -204,7 +230,7 @@ describe('the publisher route wires the restore', () => {
 			/^\s*cameraLimitsFocus=\{cameraLimitsFocus\}$/m
 		)
 		expect(route).toMatch(
-			/const cameraLimitsFocus = useMemo\(\s*\(\) =>\s*limitsFocus && !isPreviewMode && selectedCameraId/
+			/const cameraLimitsFocus = useMemo\(\s*\(\) =>\s*\/\/[^\n]*\n\s*limitsFocus &&\s*!isPreviewMode &&\s*!isLookingThrough &&\s*selectedCameraId/
 		)
 	})
 })

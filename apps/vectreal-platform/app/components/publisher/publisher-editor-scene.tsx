@@ -23,7 +23,8 @@ import {
 } from '../../lib/stores/publisher-config-store'
 import {
 	activeHotspotIdAtom,
-	hotspotsAtom
+	hotspotsAtom,
+	lookThroughAtom
 } from '../../lib/stores/scene-settings-store'
 import { PublisherViewCube } from './publisher-view-cube'
 import { usePublisherViewerCapture } from './publisher-viewer-capture-context'
@@ -488,8 +489,15 @@ export function EditorViewTracker() {
 	// the viewer writes in between, a camera's new Field of view among them,
 	// never reaches the screen while the view is off that camera.
 	useFrame((_state, deltaS) => {
-		// Preview shows each camera's lens, as visitors see it.
-		if (!store.get(viewMovedAtom) || store.get(isPreviewModeAtom)) return
+		// Preview shows each camera's lens, as visitors see it, and looking
+		// through a camera the view is that camera, lens and all.
+		if (
+			!store.get(viewMovedAtom) ||
+			store.get(isPreviewModeAtom) ||
+			store.get(lookThroughAtom)
+		) {
+			return
+		}
 		if (!(camera instanceof THREE.PerspectiveCamera)) return
 		const from = viewLens.current ?? camera.fov
 		const lens = prefersReducedMotion()

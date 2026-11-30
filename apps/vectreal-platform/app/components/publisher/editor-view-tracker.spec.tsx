@@ -15,6 +15,7 @@ import {
 	viewArrivedAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
+import { lookThroughAtom } from '../../lib/stores/scene-settings-store'
 import { EditorViewTracker, easeViewLens } from './publisher-editor-scene'
 
 const three = vi.hoisted(() => ({
@@ -197,6 +198,23 @@ describe('EditorViewTracker', () => {
 		act(() => store.set(viewMovedAtom, true))
 		frames(1)
 		expect(camera.fov).toBe(EDITOR_VIEW_FOV)
+	})
+
+	it('leaves the camera its lens while looking through it', () => {
+		const store = mount()
+		act(() => {
+			store.set(lookThroughAtom, {
+				cameraId: 'side',
+				before: { cameraId: 'side', name: 'Side' },
+				returnView: null,
+				returnViewCameraId: 'default',
+				returnViewMoved: false
+			})
+			store.set(viewMovedAtom, true)
+		})
+		frames(60)
+		change()
+		expect(camera.fov).toBe(50)
 	})
 
 	it('leaves each camera its lens in Preview', () => {

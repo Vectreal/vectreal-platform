@@ -1,14 +1,29 @@
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Slider, type SliderPreset } from '@shared/components/ui/slider'
+import { cn } from '@shared/utils'
 import { Reorder, useReducedMotion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
-import { ArrowUpToLine, Camera, Frame, Link, Plus, Trash2 } from 'lucide-react'
+import {
+	ArrowUpToLine,
+	Camera,
+	Focus,
+	Frame,
+	Link,
+	Plus,
+	ScanEye,
+	Trash2
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import { describeCameraLimits } from '../../../../../lib/domain/scene/camera-limits'
 import { canEditCameraSettingsAtom } from '../../../../../lib/stores/publisher-config-store'
+import { lookThroughAtom } from '../../../../../lib/stores/scene-settings-store'
+import {
+	LOOK_THROUGH_BUTTON_ID,
+	useLookThrough
+} from '../../../look-through/use-look-through'
 import { DrillDownTrigger } from '../../drill-down'
 import { SettingGroup, SettingRow } from '../../sidebar-section'
 import {
@@ -178,36 +193,30 @@ function CameraRows({
 	)
 }
 
-/** A quiet text action under the camera's buttons. */
-const TEXT_ACTION =
-	'shell-focus text-muted-foreground hover:text-foreground rounded-md px-1 py-0.5 text-xs font-medium underline-offset-4 transition-colors hover:underline'
-
 /**
  * The drill-down's root: every camera, in the order visitors step through.
  * How visitors move between them is set in the Interaction tool.
  */
 export function CameraList({ cameras, announce }: CamerasProps) {
 	const isLocked = useIsCameraEditingLocked()
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 
 	return (
 		<>
+			{/* The fastest way to make a camera: from what your view sees. */}
+			<Button
+				className="w-full"
+				disabled={isLocked || isLookingThrough}
+				onClick={() => {
+					void cameras.add()
+				}}
+			>
+				<Plus className="size-4" />
+				Save view as camera
+			</Button>
 			<SettingGroup
 				label="Cameras"
 				description="Drag to set the order visitors step through. The scene opens on the first camera."
-				action={
-					<Button
-						variant="ghost"
-						size="icon"
-						className="size-7"
-						disabled={isLocked}
-						onClick={() => {
-							void cameras.add()
-						}}
-						aria-label="Add camera"
-					>
-						<Plus className="size-4" />
-					</Button>
-				}
 			>
 				<CameraRows cameras={cameras} announce={announce} isLocked={isLocked} />
 			</SettingGroup>
@@ -222,6 +231,8 @@ export function CameraDetail({
 	onDeleted
 }: CamerasProps & { onDeleted: () => void }) {
 	const isLocked = useIsCameraEditingLocked()
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
+	const lookThrough = useLookThrough()
 	const { selectedCamera } = cameras
 	// A hotspot's camera is not in the switcher's order, so it has no top to move to.
 	const isOrderedCamera =
@@ -232,9 +243,9 @@ export function CameraDetail({
 		setNameDraft(savedName)
 	}, [selectedCamera?.cameraId, savedName])
 
-	// The moved actions leave once used, with focus in them; it goes to the
-	// camera's heading rather than dropping to the page. The heading is found
-	// before the action runs, since the action unmounts the button.
+	// "Move camera to this view" leaves once used, with focus in it; focus goes
+	// to the camera's heading rather than dropping to the page. The heading is
+	// found before the action runs, since the action unmounts the button.
 	const headingFocuser = (from: HTMLElement) => {
 		const heading = from
 			.closest('section')
@@ -269,63 +280,44 @@ export function CameraDetail({
 				)}
 			</SettingRow>
 
-			{cameras.isViewOffCamera && (
+			{!isLookingThrough && selectedCamera && (
 				<div className="space-y-2">
-					{!isLocked && (
-						<>
-							<Button
-								className="w-full"
-								onClick={async (event) => {
-									const focusHeading = headingFocuser(event.currentTarget)
-									await cameras.add()
-									focusHeading()
-								}}
-							>
-								<Plus className="size-4" />
-								Save as new camera
-							</Button>
-							<Button
-								variant="secondary"
-								className="w-full min-w-0"
-								onClick={async (event) => {
-									const focusHeading = headingFocuser(event.currentTarget)
-									if (await cameras.captureCurrentView()) focusHeading()
-								}}
-							>
-								<Camera className="size-4 shrink-0" />
-								<span className="truncate">
-									Update “{cameraName(selectedCamera ?? {})}” to this view
-								</span>
-							</Button>
-						</>
-					)}
-					<div className="flex justify-center gap-3">
-						{/*
-						  Show keeps your view and frames it on the camera, so the
-						  action stays where it was pressed; Back to camera puts the
-						  view on it, which ends these actions.
-						*/}
-						<button
-							type="button"
-							className={TEXT_ACTION}
-							onClick={cameras.show}
+					<div
+						className={cn(
+							'grid gap-2',
+							cameras.isViewOffCamera ? 'grid-cols-2' : 'grid-cols-1'
+						)}
+					>
+						<Button
+							id={LOOK_THROUGH_BUTTON_ID}
+							variant="secondary"
+							disabled={isLocked}
+							onClick={() => void lookThrough.enter(selectedCamera.cameraId)}
 						>
-							Show
-						</button>
-						{!isLocked && (
-							<button
-								type="button"
-								className={TEXT_ACTION}
-								onClick={(event) => {
-									const focusHeading = headingFocuser(event.currentTarget)
-									cameras.backToCamera()
-									focusHeading()
-								}}
-							>
-								Back to camera
-							</button>
+							<ScanEye className="size-4" />
+							Look through
+						</Button>
+						{/* From inside the camera there is nothing to show. */}
+						{cameras.isViewOffCamera && (
+							<Button variant="ghost" onClick={cameras.show}>
+								<Focus className="size-4" />
+								Show
+							</Button>
 						)}
 					</div>
+					{cameras.isViewOffCamera && !isLocked && (
+						<Button
+							variant="secondary"
+							className="w-full"
+							onClick={async (event) => {
+								const focusHeading = headingFocuser(event.currentTarget)
+								if (await cameras.captureCurrentView()) focusHeading()
+							}}
+						>
+							<Camera className="size-4" />
+							Move camera to this view
+						</Button>
+					)}
 				</div>
 			)}
 

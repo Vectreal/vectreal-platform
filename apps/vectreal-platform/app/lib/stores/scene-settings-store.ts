@@ -20,6 +20,7 @@ import type {
 	AnimationReconciliation,
 	AnimationSettings,
 	BoundsProps,
+	CameraConfig,
 	CameraProps,
 	ControlsProps,
 	EnvironmentProps,
@@ -30,7 +31,7 @@ import type {
 	SceneSettings,
 	ShadowsProps
 } from '@vctrl/core'
-import type { BakedShadow } from '@vctrl/viewer'
+import type { BakedShadow, SceneCameraSnapshot } from '@vctrl/viewer'
 
 /**
  * Absent until the author turns animation on, and absent means off: a model
@@ -66,6 +67,24 @@ const viewCameraIdAtom = atom<string>(
 		defaultCameraOptions.cameras?.[0]?.cameraId ??
 		'default'
 )
+/**
+ * Looking through a camera: your view is on it, and moving the view moves the
+ * camera until Done (or leaving another way) writes it, or Cancel puts it
+ * back. Holds what both need: the camera as it was, and where your view was,
+ * which it returns to either way. In memory only; null outside the mode.
+ */
+interface LookThrough {
+	cameraId: string
+	/** The camera as it was, for Cancel and for Revert after an implicit exit. */
+	before: CameraConfig
+	/** Your view before, put back on leaving. */
+	returnView: null | SceneCameraSnapshot
+	returnViewCameraId: string
+	returnViewMoved: boolean
+}
+
+const lookThroughAtom = atom<LookThrough | null>(null)
+
 const controlsAtom = atom<ControlsProps>(defaultControlsOptions)
 const environmentAtom = atom<EnvironmentProps>(defaultEnvOptions)
 /**
@@ -136,6 +155,8 @@ const exitHotspotCameraAtom = atom(null, (get, set) => {
  * back to a scene camera.
  */
 const leaveHotspotCameraViewAtom = atom(null, (get, set) => {
+	// Looking through it, the view belongs to the mode, which puts it back.
+	if (get(lookThroughAtom)) return
 	const inView = get(cameraAtom).cameras?.find(
 		(entry) => entry.cameraId === get(viewCameraIdAtom)
 	)
@@ -218,6 +239,7 @@ export {
 	exitHotspotCameraAtom,
 	hotspotCameraModeAtom,
 	leaveHotspotCameraViewAtom,
+	lookThroughAtom,
 	resetHotspotEditingAtom,
 	selectCameraAtom,
 	animationAtom,
@@ -238,3 +260,5 @@ export {
 	shadowsAtom,
 	viewCameraIdAtom
 }
+
+export type { LookThrough }

@@ -6,6 +6,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, useState } from 'react'
 
 import AnimationPlaybackBar from '../../components/publisher/animation-playback-bar'
+import { LookThroughBar } from '../../components/publisher/look-through/look-through-bar'
 import { PublisherEditorScene } from '../../components/publisher/publisher-editor-scene'
 import { usePublisherViewerCapture } from '../../components/publisher/publisher-viewer-capture-context'
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
@@ -41,6 +42,7 @@ import {
 	heldHotspotCardIdAtom,
 	presentationAtom,
 	rawModelDiagonalAtom,
+	lookThroughAtom,
 	sceneViewerSettingsAtom,
 	selectedCameraIdAtom,
 	viewCameraIdAtom
@@ -113,6 +115,7 @@ const PublisherPage = () => {
 	const selectedCameraId = useAtomValue(selectedCameraIdAtom)
 	const viewCameraId = useAtomValue(viewCameraIdAtom)
 	const isViewMoved = useAtomValue(viewMovedAtom)
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 	const [activeHotspotId, setActiveHotspotId] = useAtom(activeHotspotIdAtom)
 	const heldHotspotCardId = useAtomValue(heldHotspotCardIdAtom)
 	const sceneMeta = useAtomValue(sceneMetaAtom)
@@ -259,16 +262,18 @@ const PublisherPage = () => {
 	const shownCameraId =
 		openComposeTool === 'camera-controls' &&
 		!isPreviewMode &&
+		!isLookingThrough &&
 		(isViewMoved || viewCameraId !== selectedCameraId)
 			? selectedCameraId
 			: null
 	const limitsFocus = useAtomValue(cameraLimitsFocusAtom)
 	const cameraLimitsFocus = useMemo(
 		() =>
-			limitsFocus && !isPreviewMode && selectedCameraId
+			// Looking through the camera, the view is inside its limits.
+			limitsFocus && !isPreviewMode && !isLookingThrough && selectedCameraId
 				? { ...limitsFocus, cameraId: selectedCameraId }
 				: null,
-		[isPreviewMode, limitsFocus, selectedCameraId]
+		[isLookingThrough, isPreviewMode, limitsFocus, selectedCameraId]
 	)
 
 	return (
@@ -390,6 +395,7 @@ const PublisherPage = () => {
 				>
 					{file?.model && <PublisherEditorScene />}
 				</ClientVectrealViewer>
+				<LookThroughBar />
 				<AnimationPlaybackBar
 					visible={
 						!isPreviewMode &&

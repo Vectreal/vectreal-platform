@@ -1,0 +1,390 @@
+// @vitest-environment jsdom
+/**
+ * Looking through a camera: your view goes into it, and leaving writes the
+ * view into the camera (Done, or silently another way, with a Revert), or
+ * puts it back (Cancel, Esc). Either way your view returns to where it was.
+ */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createStore, Provider } from 'jotai'
+import { useEffect } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+	processAtom,
+	sceneMetaAtom,
+	viewMovedAtom
+} from '../../../lib/stores/publisher-config-store'
+import {
+	cameraAtom,
+	lookThroughAtom,
+	selectedCameraIdAtom,
+	viewCameraIdAtom
+} from '../../../lib/stores/scene-settings-store'
+import {
+	PublisherViewerCaptureProvider,
+	usePublisherViewerCapture
+} from '../publisher-viewer-capture-context'
+import { LookThroughBar } from './look-through-bar'
+import { useLookThrough } from './use-look-through'
+
+import type { SceneCameraSnapshot } from '@vctrl/viewer'
+
+const toasts = vi.hoisted(() => ({
+	shown: [] as Array<{
+		message: string
+		kind?: 'success' | 'error'
+		action?: { label: string; onClick: () => void }
+	}>
+}))
+vi.mock('sonner', () => {
+	const toast = Object.assign(
+		(message: string, options?: { action?: never }) =>
+			toasts.shown.push({ message, action: options?.action }),
+		{
+			success: (message: string) =>
+				toasts.shown.push({ message, kind: 'success' }),
+			error: (message: string) => toasts.shown.push({ message, kind: 'error' })
+		}
+	)
+	return { toast }
+})
+
+/** Where your view was before looking through. */
+const yourView: SceneCameraSnapshot = {
+	position: [9, 9, 9],
+	rotation: [0, 0, 0],
+	target: [0, 0, 0],
+	fov: 60,
+	framingAspect: 16 / 9,
+	viewportAspect: 16 / 9
+}
+/** Where the author navigated the camera to while looking through. */
+const navigated: SceneCameraSnapshot = {
+	...yourView,
+	position: [2, 3, 4],
+	fov: 40
+}
+
+const viewer = vi.hoisted(() => ({
+	shown: null as null | SceneCameraSnapshot,
+	restored: [] as SceneCameraSnapshot[],
+	commands: [] as unknown[]
+}))
+
+function FakeViewer() {
+	const capture = usePublisherViewerCapture()
+	useEffect(() => {
+		capture.registerSceneCameraSnapshotCapture(async () => viewer.shown)
+		capture.registerSceneScreenshotCapture(
+			async () => 'data:image/webp;base64,eA=='
+		)
+		capture.registerSceneCameraSnapshotRestore((view, onApplied) => {
+			viewer.shown = view
+			viewer.restored.push(view)
+			onApplied?.()
+		})
+		capture.registerCommandExecutor({
+			execute: (command) => viewer.commands.push(command)
+		})
+	}, [capture])
+	return null
+}
+
+let enter: (cameraId: string) => Promise<void>
+function Entry() {
+	enter = useLookThrough().enter
+	return null
+}
+
+const setup = () => {
+	const store = createStore()
+	store.set(cameraAtom, {
+		cameras: [
+			{
+				cameraId: 'front',
+				name: 'Front',
+				initial: true,
+				position: [0, 0, 5],
+				fov: 50
+			},
+			{
+				cameraId: 'side',
+				name: 'Side',
+				position: [5, 0, 0],
+				fov: 40,
+				framingAspect: 1
+			}
+		]
+	})
+	store.set(selectedCameraIdAtom, 'side')
+	store.set(viewCameraIdAtom, 'front')
+	store.set(viewMovedAtom, true)
+	store.set(sceneMetaAtom, (meta) => ({ ...meta, thumbnailUrl: 'saved.webp' }))
+	store.set(processAtom, (prev) => ({
+		...prev,
+		mode: 'compose',
+		activeComposeTool: 'camera-controls',
+		showSidebar: true
+	}))
+	render(
+		<Provider store={store}>
+			<PublisherViewerCaptureProvider>
+				<FakeViewer />
+				<Entry />
+				{/* Takes Esc for itself, as the drill-down's back does. */}
+				<div
+					data-testid="panel"
+					tabIndex={0}
+					onKeyDown={(event) => event.stopPropagation()}
+				>
+					<input aria-label="Name" />
+				</div>
+				<LookThroughBar />
+			</PublisherViewerCaptureProvider>
+		</Provider>
+	)
+	return store
+}
+
+const side = (store: ReturnType<typeof createStore>) =>
+	store.get(cameraAtom).cameras?.find((entry) => entry.cameraId === 'side')
+
+/** Enters Side, then navigates it, as the author would. */
+const lookThroughSide = async (store: ReturnType<typeof createStore>) => {
+	viewer.shown = yourView
+	await act(() => enter('side'))
+	// The viewer arrives, then the author moves the view.
+	act(() => {
+		store.set(viewCameraIdAtom, 'side')
+		store.set(viewMovedAtom, true)
+	})
+	viewer.shown = navigated
+	return screen.findByRole('region', { name: 'Look through' })
+}
+
+/** Your view is back where it was before looking through. */
+const expectViewBack = (store: ReturnType<typeof createStore>) => {
+	expect(store.get(lookThroughAtom)).toBeNull()
+	expect(store.get(viewCameraIdAtom)).toBe('front')
+	expect(store.get(viewMovedAtom)).toBe(true)
+	expect(viewer.restored.at(-1)).toEqual(yourView)
+}
+
+beforeEach(() => {
+	toasts.shown = []
+	viewer.shown = null
+	viewer.restored = []
+	viewer.commands = []
+})
+
+describe('Look through', () => {
+	it('flies your view into the camera, says so, and takes focus to Done', async () => {
+		const store = setup()
+		const bar = await lookThroughSide(store)
+
+		expect(viewer.commands).toContainEqual({
+			type: 'activate_camera',
+			cameraId: 'side'
+		})
+		expect(bar.textContent).toContain('Looking through “Side”')
+		expect(document.activeElement).toBe(
+			screen.getByRole('button', { name: 'Done' })
+		)
+	})
+
+	it('writes the view into the camera on Done, without a toast', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+
+		await waitFor(() => expect(side(store)?.position).toEqual([2, 3, 4]))
+		// The camera's lens is the one on screen while looking through.
+		expect(side(store)?.fov).toBe(40)
+		expect(toasts.shown).toEqual([])
+		await waitFor(() => expectViewBack(store))
+	})
+
+	it('puts the camera back on Cancel, lens edits included', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		// Field of view, changed while looking through.
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, fov: 70 } : entry
+				)
+			}))
+		)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+		await waitFor(() => expect(side(store)?.fov).toBe(40))
+		expect(side(store)?.position).toEqual([5, 0, 0])
+		await waitFor(() => expectViewBack(store))
+	})
+
+	it('cancels on Esc, before anything in the panel takes it', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		fireEvent.keyDown(screen.getByTestId('panel'), { key: 'Escape' })
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.position).toEqual([5, 0, 0])
+	})
+
+	it('leaves Esc in a field to the field', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		fireEvent.keyDown(screen.getByRole('textbox', { name: 'Name' }), {
+			key: 'Escape'
+		})
+
+		expect(store.get(lookThroughAtom)).not.toBeNull()
+	})
+
+	it('keeps edits other than the view on Cancel', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		act(() =>
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: camera.cameras?.map((entry) =>
+					entry.cameraId === 'side' ? { ...entry, name: 'Profile' } : entry
+				)
+			}))
+		)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.name).toBe('Profile')
+	})
+
+	it('says so when the view cannot be captured, and leaves the camera', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		viewer.shown = null
+
+		fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+
+		await waitFor(() =>
+			expect(toasts.shown).toEqual([
+				{ message: 'Could not capture the viewport.', kind: 'error' }
+			])
+		)
+		expect(side(store)?.position).toEqual([5, 0, 0])
+	})
+
+	it('writes the opening camera on Done with no toast', async () => {
+		const store = setup()
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+		viewer.shown = yourView
+		await act(() => enter('front'))
+		viewer.shown = navigated
+
+		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		await waitFor(() =>
+			expect(store.get(cameraAtom).cameras?.[0]?.position).toEqual([2, 3, 4])
+		)
+		expect(toasts.shown).toEqual([])
+	})
+
+	it('writes the view when another tool opens, with a toast that reverts it', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+
+		await waitFor(() => expect(toasts.shown).toHaveLength(1))
+		expect(side(store)?.position).toEqual([2, 3, 4])
+		expect(toasts.shown[0]?.message).toBe('Side camera updated')
+		await waitFor(() => expectViewBack(store))
+
+		// The opening thumbnail, set since, is not this camera's to put back.
+		act(() =>
+			store.set(sceneMetaAtom, (meta) => ({
+				...meta,
+				thumbnailUrl: 'new.webp'
+			}))
+		)
+		act(() => toasts.shown[0]?.action?.onClick())
+		expect(side(store)?.position).toEqual([5, 0, 0])
+		expect(side(store)?.fov).toBe(40)
+		expect(store.get(sceneMetaAtom).thumbnailUrl).toBe('new.webp')
+	})
+
+	it('writes the view when another camera is selected', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+
+		await waitFor(() => expect(side(store)?.position).toEqual([2, 3, 4]))
+		expect(toasts.shown[0]?.message).toBe('Side camera updated')
+	})
+
+	it('leaves a hotspot’s camera for another tool, wherever your view was', async () => {
+		const store = setup()
+		act(() => {
+			store.set(cameraAtom, (camera) => ({
+				...camera,
+				cameras: [
+					...(camera.cameras ?? []),
+					{
+						cameraId: 'knob',
+						name: 'Knob',
+						kind: 'hotspot',
+						position: [1, 1, 1]
+					}
+				]
+			}))
+			// Your view was already on the hotspot's camera.
+			store.set(viewCameraIdAtom, 'knob')
+			store.set(selectedCameraIdAtom, 'knob')
+		})
+		viewer.shown = yourView
+		await act(() => enter('knob'))
+
+		// Another tool, which also puts the selection back.
+		act(() => {
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+			store.set(selectedCameraIdAtom, 'front')
+		})
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		await waitFor(() => expect(store.get(viewCameraIdAtom)).toBe('front'))
+	})
+
+	it('reverts the opening thumbnail with the opening camera', async () => {
+		const store = setup()
+		act(() => store.set(selectedCameraIdAtom, 'front'))
+		viewer.shown = yourView
+		await act(() => enter('front'))
+		act(() => store.set(viewCameraIdAtom, 'front'))
+		viewer.shown = navigated
+
+		act(() =>
+			store.set(processAtom, (prev) => ({ ...prev, showSidebar: false }))
+		)
+
+		await waitFor(() => expect(toasts.shown).toHaveLength(1))
+		expect(store.get(sceneMetaAtom).thumbnailUrl).not.toBe('saved.webp')
+
+		act(() => toasts.shown[0]?.action?.onClick())
+		expect(store.get(sceneMetaAtom).thumbnailUrl).toBe('saved.webp')
+	})
+})

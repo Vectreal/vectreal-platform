@@ -45,6 +45,7 @@ import {
 	presentationAtom,
 	rawModelDiagonalAtom,
 	resetHotspotEditingAtom,
+	lookThroughAtom,
 	selectedCameraIdAtom,
 	viewCameraIdAtom,
 	shadowsAtom
@@ -75,6 +76,7 @@ export function useApplySceneSettings() {
 	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
+	const setLookThrough = useSetAtom(lookThroughAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
@@ -131,6 +133,8 @@ export function useApplySceneSettings() {
 				'default'
 			setSelectedCameraId(openingCameraId)
 			setViewCameraId(openingCameraId)
+			// Looking through a camera of the scene before ends with it, unwritten.
+			setLookThrough(null)
 			resetHotspotEditing()
 			setLastSavedSettings(
 				isSavedBaseline
@@ -164,6 +168,7 @@ export function useApplySceneSettings() {
 			setLighting,
 			setNormalization,
 			setPresentation,
+			setLookThrough,
 			setSelectedCameraId,
 			setShadows,
 			setViewCameraId
@@ -195,6 +200,7 @@ export function useResetSceneState() {
 	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
+	const setLookThrough = useSetAtom(lookThroughAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
@@ -227,6 +233,7 @@ export function useResetSceneState() {
 			'default'
 		setSelectedCameraId(openingCameraId)
 		setViewCameraId(openingCameraId)
+		setLookThrough(null)
 		resetHotspotEditing()
 		setBakedShadowSource(null)
 		setRawModelDiagonal(0)
@@ -259,6 +266,7 @@ export function useResetSceneState() {
 		setPresentation,
 		setRawModelDiagonal,
 		setSceneMetaState,
+		setLookThrough,
 		setSelectedCameraId,
 		setViewCameraId,
 		setShadows
