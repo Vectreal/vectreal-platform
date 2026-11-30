@@ -64,7 +64,7 @@ function writeSceneSettings(
 	set: Setter,
 	settings: SceneEditSettings
 ) {
-	const put = <Value>(target: PrimitiveAtom<Value>, value: Value) => {
+	function put<Value>(target: PrimitiveAtom<Value>, value: Value) {
 		if (!Object.is(get(target), value)) set(target, value)
 	}
 	put(animationAtom, settings.animation)
