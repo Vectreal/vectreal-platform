@@ -1,0 +1,94 @@
+---
+title: "Sketchfab vs Vectary vs Spline for embedding 3D on a website"
+slug: "sketchfab-vs-vectary-vs-spline"
+excerpt: "Sketchfab hosts a finished 3D model and gives you its viewer to embed, with a large public community around it. Vectary and Spline are design tools in the browser: you build or assemble a scene there, then publish it. Choose by what you start with and what the embed has to do: run without their logo, take orders from your page's code, or open in AR."
+publishedAt: "2026-12-01T18:00"
+updatedAt: "2026-12-01"
+category: "concepts"
+tags:
+  - "embed"
+  - "viewer"
+author:
+    name: "Moritz Becker"
+    role: "Founder at Vectreal"
+    bio: "Building open infrastructure for practical 3D on the web."
+    avatar: "/media/images/author-image.jpeg"
+    linkedinUrl: "https://www.linkedin.com/in/moritz-becker-5751851a1"
+draft: false
+
+voice: A
+author_persona: moritz
+type: "Comparison / Positioning"
+premise: capability
+pillar: Open Source
+seo_cluster: "3D on the web / embed 3D model comparison"
+cta: https://vectreal.com/publisher
+sceneImage: "/media/images/newsroom/scene-sketchfab-vs-vectary-vs-spline.webp"
+coverImage: "/media/images/newsroom/og-sketchfab-vs-vectary-vs-spline.webp"
+---
+
+All three end in an embed code, which is why they get compared. But Sketchfab hosts a model you've already made, while Vectary and Spline are editors where you build the scene, and that split decides most of the choice.
+
+## What is each one built for?
+
+| | Sketchfab | Vectary | Spline |
+| --- | --- | --- | --- |
+| Built for | Publishing, sharing and discovering finished models, with a public community | Designing interactive 3D and AR in the browser: presentations, configurators, manuals | Designing interactive 3D and 2D scenes for the web and apps |
+| You start with | A model you already have | A model you import, or one you build there | A scene you build there, or a model you import |
+| On your page | An iframe | An iframe | An iframe, a `<spline-viewer>` web component, or exported code |
+| Driven by your page's code | Viewer API | A JavaScript API, on the Business plan | Code API in exported code |
+| Without their logo | Premium and Enterprise | An "unbranded viewer" in a Distribution package, arranged with Vectary's team | From the Hobby plan, for 3D scenes |
+| AR on phones | App-free AR in the embed, on Premium and Enterprise | App-free AR from an AR icon in the project, on Business | USDZ export for iOS AR, from Pro |
+
+Every row is from the vendors' own pages; the sections below link each one.
+
+## Sketchfab: a home for finished models
+
+Sketchfab calls itself the largest platform to publish, share and discover 3D content ([Sketchfab](https://sketchfab.com/)), and models there can be made downloadable ([upload credits](https://help.sketchfab.com/en/articles/16152582-sketchfab-upload-limits-credit-system-explained)). That audience is its strength, and so is the viewer: annotations, custom backgrounds and environments, and camera limits that keep visitors on the views you chose ([Sketchfab plans](https://sketchfab.com/plans)). It accepts GLB and glTF, FBX, OBJ and Blender files as recommended formats, and USDZ, STL, Collada, 3DS and others besides ([supported formats](https://help.sketchfab.com/en/articles/16152567-supported-3d-file-formats)).
+
+**On your page:** the Embed button on a model gives you an iframe, which URL parameters adjust ([embedding](https://help.sketchfab.com/en/articles/16152735-embedding-your-3d-models), [customizing the embed](https://help.sketchfab.com/en/articles/16152734-customizing-your-embedded-3d-model)). A JavaScript Viewer API starts and stops the viewer, moves the camera and takes screenshots ([Viewer API](https://sketchfab.com/developers/viewer)).
+
+**The plans:** Basic is free, with 10 uploads a month and up to 100 MB per model. Pro is $15 a month billed yearly, with 200 MB per model and private, unlisted models. Premium and Enterprise are by quote, with 500 MB ([plans](https://sketchfab.com/plans)). Removing the Sketchfab logo and every link back to Sketchfab is a Premium and Enterprise option ([choosing a plan](https://help.sketchfab.com/en/articles/16152193-choosing-the-right-membership-plan)). So is app-free AR from the browser; on Pro you can download your own model as USDZ for an iPhone ([AR on Sketchfab](https://help.sketchfab.com/en/articles/16152686-ar-on-sketchfab)).
+
+**Who runs it:** in August 2026 Epic Games announced that Sketchfab and ArtStation were joining KitBash, the company behind KitBash3D and Greyscalegorilla ([Epic Games](https://www.epicgames.com/site/news/kitbash-acquires-artstation-and-sketchfab)).
+
+If the model is finished, you want it seen beyond your own page, and the Sketchfab logo in the embed doesn't bother you, start here.
+
+## Vectary: design and configurators without code
+
+Vectary calls itself an online design platform for interactive 3D presentations and AR, with no code and all in the browser ([Vectary](https://www.vectary.com/)). You can import a model, GLB, glTF, FBX, OBJ, STL or USDZ among others ([import formats](https://help.vectary.com/documentation/importing/import-formats)), or build one, and then add behaviour without code: triggers and actions that play animations, move cameras, swap materials and variants, plus hotspots anchored to the model ([hotspots](https://help.vectary.com/documentation/3d-configurator/hotspots)).
+
+**On your page:** switch on Share to Web and copy the iframe code ([sharing](https://help.vectary.com/documentation/sharing-exporting-embedding/sharing)). Its JavaScript API, which sets camera views, materials and animations and passes events both ways between your page and the scene, needs the Business plan ([API quick start](https://help.vectary.com/api/model-api/quick-start)). Its Shopify guide has you edit the theme's product media snippet ([Shopify](https://help.vectary.com/api/model-api/ecommerce/shopify)).
+
+**The plans:** Free, Starter and Team are priced per month and include neither the JavaScript API nor app-free AR. Both sit on Business, priced on request, along with WebXR ([pricing](https://www.vectary.com/pricing), [AR](https://help.vectary.com/documentation/project-settings/augmented-reality-webar)). An unbranded viewer and your own domain come as a separate Distribution package, arranged with Vectary's team.
+
+Look at it first if you want to build the interactions or a simple configurator yourself, without writing code.
+
+## Spline: scenes you design, shipped as embeds or code
+
+Spline is a 3D and 2D editor that ships to the web, iOS and Android ([pricing](https://spline.design/pricing)). Its strength is the design side: you build a scene with states, events and animation, and Spline pitches the same states and variables for product configurators ([configurators](https://spline.design/solutions/3d-product-configurators)). It imports OBJ, FBX, STL, glTF and GLB, though not USDZ ([importing](https://docs.spline.design/importing-content/how-to-import-content)).
+
+**On your page:** a public URL in an iframe, the `<spline-viewer>` web component, or exported code for React, Next.js, Vanilla JS, three.js and react-three-fiber ([Spline Viewer](https://docs.spline.design/exporting-your-scene/web/exporting-as-spline-viewer), [code export](https://docs.spline.design/exporting-your-scene/web/exporting-as-code)). With the code export, your page can read and change the scene's variables, trigger transitions and listen to its events ([Code API](https://docs.spline.design/exporting-your-scene/web/code-api-for-web)); animations and events run only in the Vanilla JS and React exports. Public URLs are hosted on Spline's servers ([FAQ](https://docs.spline.design/basics/faq)). The pricing table lists code export downloads from Pro and self-hosted export for Enterprise.
+
+**The plans:** on Free, web exports carry a watermark. Hobby removes it, at $12 per seat a month billed yearly, with the first year at half price when this was checked. Pro, at $25, adds USDZ export for iOS AR and Apple and Android exports ([pricing](https://spline.design/pricing)). Spline's own advice for the web is to watch the export size its performance panel estimates, turn on compression, and keep to fewer than three lights per scene and no more than three embeds per page ([optimizing](https://docs.spline.design/exporting-your-scene/how-to-optimize-your-scene)).
+
+It suits a designer building a scene from scratch, a hero animation or an interactive section, that the page then drives.
+
+## Where does Vectreal fit?
+
+I work on Vectreal, an open-source project under AGPL-3.0, so here is what it's for rather than where it ranks. It's for putting a 3D model you already have onto your own site or shop. You drop a GLB, FBX or STL file, or the folder of a glTF or OBJ model, into the [Publisher](https://vectreal.com/publisher?utm_source=newsroom&utm_medium=article&utm_campaign=sketchfab-vs-vectary-vs-spline), set its lighting, cameras and [hotspots](https://vectreal.com/news-room/add-hotspots-to-a-3d-model?utm_source=newsroom&utm_medium=article&utm_campaign=sketchfab-vs-vectary-vs-spline) in the browser, and publish an embed that only the domains you allow can show. It isn't a design tool and has no public gallery: you bring the model, and it ends up on your page, not on a platform.
+
+On the page, your code can move between its cameras with the [Embed SDK](https://vectreal.com/news-room/control-an-embedded-3d-scene-from-your-page?utm_source=newsroom&utm_medium=article&utm_campaign=sketchfab-vs-vectary-vs-spline), and the embed loads no analytics there. Published scenes have a name and description that screen readers announce, turn with the keyboard and respect reduced motion. The viewer is also a React package on npm, `@vctrl/viewer`, under the same AGPL-3.0 license, for a scene in your own app. On Shopify there's a section that tours the scene as the visitor scrolls, and a slide for the product gallery ([3D on a Shopify product page](https://vectreal.com/news-room/3d-on-a-shopify-product-page?utm_source=newsroom&utm_medium=article&utm_campaign=sketchfab-vs-vectary-vs-spline)).
+
+## How do I choose?
+
+1. **Do you have the model, or do you need to make the scene?** Making it, or building a configurator, points to Spline or Vectary. Having it points to Sketchfab, or to Vectreal for your own site.
+2. **May the viewer carry someone else's logo?** If not: Sketchfab Premium, Vectary's Distribution package, Spline from Hobby, or a viewer you run in your own code, such as `<model-viewer>` or three.js ([how to embed a 3D model in a website](https://vectreal.com/news-room/how-to-add-3d-model-to-website?utm_source=newsroom&utm_medium=article&utm_campaign=sketchfab-vs-vectary-vs-spline)).
+3. **Must your page's code control the scene?** Sketchfab's Viewer API, Vectary's on Business, Spline's Code API.
+4. **Should phones open it in AR?** Sketchfab Premium and Enterprise embed app-free AR, and Vectary adds an AR icon to the project on Business. Spline exports a USDZ for iOS AR from Pro. Vectreal's embed has no AR button; on a Shopify product page, Shopify's own 3D media opens the model in AR, from the View in your space button where the theme includes it ([Shopify's media guidelines](https://shopify.dev/docs/storefronts/themes/product-merchandising/media/media-ux)).
+
+## Try it with your model
+
+If you already have the model, drop it into the [Publisher](https://vectreal.com/publisher?utm_source=newsroom&utm_medium=article&utm_campaign=sketchfab-vs-vectary-vs-spline) and preview it the way it will be embedded before you decide. You need an account when you save it, and the embed code comes after that first save.
+
+All sources were checked on 23 November 2026.
