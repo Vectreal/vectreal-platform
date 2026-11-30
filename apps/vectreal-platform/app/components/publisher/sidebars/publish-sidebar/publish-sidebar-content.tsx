@@ -46,7 +46,8 @@ const PublishSidebarContent: FC = () => {
 		viewModel,
 		saveAvailability,
 		onRequireAuth,
-		saveSceneSettings
+		saveSceneSettings,
+		publish
 	} = usePublishSidebarContext()
 	const isSaving = useAtomValue(isSavingAtom)
 	const reduceMotion = useReducedMotion()
@@ -197,9 +198,8 @@ const PublishSidebarContent: FC = () => {
 					</>
 				) : (
 					<PublishAction
-						sceneId={sceneId}
 						publishState={publishState}
-						saveSceneSettings={saveSceneSettings}
+						publish={publish}
 						statusAction={
 							// The way into the Publish view; there, the back link is the
 							// way out, so this goes.

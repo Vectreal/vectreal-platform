@@ -35,15 +35,22 @@ const uploading: SavePanelState = {
 	]
 }
 
-const renderPanel = (state: SavePanelState | null, onRetry = vi.fn()) => {
+const renderPanel = (
+	state: SavePanelState | null,
+	onRetry = vi.fn(),
+	onRetryPublish: (() => void) | null = vi.fn()
+) => {
 	const store = createStore()
 	store.set(savePanelAtom, state)
 	const view = render(
 		<Provider store={store}>
-			<SaveProgressPanel onRetry={onRetry} />
+			<SaveProgressPanel
+				onRetry={onRetry}
+				onRetryPublish={onRetryPublish ?? undefined}
+			/>
 		</Provider>
 	)
-	return { store, onRetry, view }
+	return { store, onRetry, onRetryPublish, view }
 }
 
 /**
@@ -171,7 +178,7 @@ describe('SaveProgressPanel', () => {
 
 		render(
 			<Provider store={store}>
-				<SaveProgressPanel onRetry={vi.fn()} />
+				<SaveProgressPanel onRetry={vi.fn()} onRetryPublish={vi.fn()} />
 			</Provider>
 		)
 
@@ -303,14 +310,26 @@ describe('SaveProgressPanel', () => {
 			).toBeTruthy()
 		})
 
-		it('leaves retrying a failed publish to the publish card', () => {
-			renderPanel({
+		it('offers no retry for a publish of another scene', () => {
+			renderPanel(
+				{ ...uploadingGlb, status: 'failed', message: 'Network' },
+				vi.fn(),
+				null
+			)
+
+			expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
+		})
+
+		it('retries a failed publish as a publish, not a save', () => {
+			const { onRetry, onRetryPublish } = renderPanel({
 				...uploadingGlb,
 				status: 'failed',
 				message: 'Network'
 			})
 
-			expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
+			fireEvent.click(screen.getByRole('button', { name: /Retry/ }))
+			expect(onRetryPublish).toHaveBeenCalledOnce()
+			expect(onRetry).not.toHaveBeenCalled()
 		})
 	})
 })

@@ -48,6 +48,7 @@ import { DynamicSidebar } from './sidebars/dynamic-sidebar'
 import PublishSidebarContent from './sidebars/publish-sidebar/publish-sidebar-content'
 import { PublishSidebarProvider } from './sidebars/publish-sidebar/publish-sidebar-context'
 import { buildPublishSidebarViewModel } from './sidebars/publish-sidebar/publish-sidebar-view-model'
+import { usePublishScene } from './sidebars/publish-sidebar/sections/use-publish-scene'
 import { ToolSidebar } from './sidebars/tool-sidebar'
 import { useSceneSizeInitializer } from './sidebars/use-scene-size-initializer'
 
@@ -280,6 +281,13 @@ const OverlayControls = ({
 		]
 	)
 
+	// Here rather than in the Publish sidebar, which can close while a publish
+	// runs; the save panel retries a failed one.
+	const publish = usePublishScene({
+		sceneId: publishSidebarViewModel.publishState.sceneId || undefined,
+		saveSceneSettings
+	})
+
 	const publishSidebarValue = useMemo(
 		() => ({
 			// Prefer the session-resolved id so the publish/embed actions (and the
@@ -291,6 +299,7 @@ const OverlayControls = ({
 			userId: user?.id,
 			onRequireAuth: handleRequireAuthForSave,
 			saveSceneSettings,
+			publish,
 			saveAvailability: effectiveSaveAvailability,
 			viewModel: publishSidebarViewModel,
 			onOpenOptimizationDrawer: openReoptimizeDrawer
@@ -300,6 +309,7 @@ const OverlayControls = ({
 			user?.id,
 			handleRequireAuthForSave,
 			saveSceneSettings,
+			publish,
 			effectiveSaveAvailability,
 			publishSidebarViewModel,
 			openReoptimizeDrawer
@@ -426,7 +436,13 @@ const OverlayControls = ({
 									'right-[calc(var(--container-detail-panel)+1rem)]'
 							)}
 						>
-							<SaveProgressPanel onRetry={() => void handleSaveScene()} />
+							<SaveProgressPanel
+								onRetry={() => void handleSaveScene()}
+								// Only the open scene's own failure: retrying publishes what is open.
+								onRetryPublish={
+									publish.error ? () => void publish.publish() : undefined
+								}
+							/>
 							<PublishCard
 								sceneBytes={sceneDownloadBytes(
 									nextPublishModelBytes(

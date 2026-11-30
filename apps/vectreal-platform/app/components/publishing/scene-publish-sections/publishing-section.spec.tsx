@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within
+} from '@testing-library/react'
+import { useEffect, useState } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -65,6 +73,12 @@ const publish = (
 	...extra
 })
 
+/** The dialog's own Publish, not the one that opened it. */
+const confirmButton = async () =>
+	within(
+		await screen.findByRole('alertdialog', { name: 'Publish this scene?' })
+	).getByRole('button', { name: 'Publish' })
+
 describe('the status line', () => {
 	it('says a published scene is live, when it went out and what it weighs', () => {
 		const { container } = renderSection(PUBLISHED, publish())
@@ -103,10 +117,60 @@ describe('the Publisher action', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
 		expect(onPublish).not.toHaveBeenCalled()
 
-		fireEvent.click(
-			await screen.findByRole('button', { name: 'Confirm publish' })
-		)
+		fireEvent.click(await confirmButton())
 		await waitFor(() => expect(onPublish).toHaveBeenCalledTimes(1))
+	})
+
+	it('closes the dialog as the publish starts, not when it ends', async () => {
+		const onPublish = vi.fn(() => new Promise<void>(() => {}))
+		renderSection(DRAFT, publish(onPublish))
+
+		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(await confirmButton())
+
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+		expect(onPublish).toHaveBeenCalledTimes(1)
+	})
+
+	// The host's reason is a separate prop; running alone turns both off.
+	it('turns off Publish and Revoke while a publish runs', () => {
+		renderSection(PUBLISHED, publish(vi.fn(), { isPending: true }))
+
+		expect(
+			screen.getByRole('button', { name: 'Republish' }).hasAttribute('disabled')
+		).toBe(true)
+		expect(
+			screen
+				.getByRole('button', { name: 'More publishing actions' })
+				.hasAttribute('disabled')
+		).toBe(true)
+	})
+
+	it('shows nothing a publish returns once another scene is shown', async () => {
+		let finish: (state: ScenePublishStateResponse) => void = () => {}
+		const action = publish(
+			() =>
+				new Promise<ScenePublishStateResponse>((resolve) => {
+					finish = resolve
+				})
+		)
+		let show: (state: ScenePublishStateResponse) => void = () => {}
+		function Host() {
+			const [state, setState] = useState(DRAFT)
+			useEffect(() => {
+				show = setState
+			}, [])
+			return <PublishingSection publishState={state} action={action} />
+		}
+		const router = createMemoryRouter([{ path: '/', element: <Host /> }])
+		render(<RouterProvider router={router} />)
+		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(await confirmButton())
+
+		act(() => show({ ...DRAFT, sceneId: 'scene-2' }))
+		await act(async () => finish(PUBLISHED))
+
+		expect(screen.getByText('Not live')).not.toBeNull()
 	})
 
 	it('republishes at once, without asking', async () => {
@@ -126,9 +190,7 @@ describe('the Publisher action', () => {
 		)
 
 		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
-		fireEvent.click(
-			await screen.findByRole('button', { name: 'Confirm publish' })
-		)
+		fireEvent.click(await confirmButton())
 
 		expect(await screen.findByText('Live')).not.toBeNull()
 	})
@@ -270,9 +332,7 @@ describe('revoking', () => {
 
 		await revoke()
 		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
-		fireEvent.click(
-			await screen.findByRole('button', { name: 'Confirm publish' })
-		)
+		fireEvent.click(await confirmButton())
 		expect(await screen.findByText('Live')).not.toBeNull()
 		await revoke()
 
