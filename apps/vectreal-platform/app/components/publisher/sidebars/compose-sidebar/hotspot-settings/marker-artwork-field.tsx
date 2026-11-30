@@ -1,4 +1,5 @@
 import { Button } from '@shared/components/ui/button'
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { ImageUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 
@@ -87,10 +88,10 @@ export function MarkerArtworkField({
 		>
 			{payloadUrl && (
 				<div className="flex min-w-0 items-center gap-3">
-					<img
+					<ProgressiveImage
 						src={payloadUrl}
 						alt=""
-						className="ds-raised size-10 shrink-0 rounded-full object-cover"
+						className="ds-raised size-10 shrink-0 rounded-full"
 					/>
 					<p className="text-muted-foreground min-w-0 truncate text-xs">
 						{describeArtwork(payloadUrl)}

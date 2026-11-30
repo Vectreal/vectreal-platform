@@ -1,4 +1,5 @@
 import { Badge } from '@shared/components/ui/badge'
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { cn, formatFileSize } from '@shared/utils'
 
 import type { TextureThumbnailUrls } from '../../lib/domain/dashboard/scene-texture-thumbnails'
@@ -52,13 +53,12 @@ export function SceneAssetListItem({
 	return (
 		<div className={cn('flex items-center gap-3 rounded-xl p-3', className)}>
 			{textureUrl && (
-				<img
+				<ProgressiveImage
 					src={textureUrl}
 					// Decorative: the name is the text beside it.
 					alt=""
 					loading="lazy"
-					decoding="async"
-					className="h-10 w-10 shrink-0 rounded-lg object-cover"
+					className="h-10 w-10 shrink-0 rounded-lg"
 				/>
 			)}
 			<div className="min-w-0 flex-1">
