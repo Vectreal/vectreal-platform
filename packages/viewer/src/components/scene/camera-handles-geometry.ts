@@ -21,6 +21,11 @@ export const FULL_SPHERE: ElevationRange = {
 	lowest: -MAX_HANDLE_ELEVATION,
 	highest: MAX_HANDLE_ELEVATION
 }
+/** The upper half, from level up, short of the pole: studio lights. */
+export const DOME: ElevationRange = {
+	lowest: 0,
+	highest: MAX_HANDLE_ELEVATION
+}
 /**
  * Where the distance handle sits on the line from the camera to the point it
  * looks at, as a share of the distance: in front of the camera's body

@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { FULL_SPHERE } from './camera-handles-geometry'
 import {
 	caughtDetent,
+	caughtPlace,
+	placeAngle,
 	orbitSphereLines,
 	orbitTrailPoints,
 	pointOnSphere,
@@ -85,5 +87,53 @@ describe('caughtDetent', () => {
 	it('catches on the nearest place', () => {
 		// Both in reach; the nearer wins, whichever comes first.
 		expect(caughtDetent(4, [0, 6], 5, 10, null)).toBe(6)
+	})
+})
+
+describe('placeAngle', () => {
+	const deg = Math.PI / 180
+	it('measures along the sphere, so turn counts for less near the pole', () => {
+		expect(
+			placeAngle(
+				{ azimuth: 0, elevation: 0 },
+				{ azimuth: 10 * deg, elevation: 0 }
+			)
+		).toBeCloseTo(10, 6)
+		expect(
+			placeAngle(
+				{ azimuth: 0, elevation: 80 },
+				{ azimuth: 10 * deg, elevation: 80 }
+			)
+		).toBeLessThan(2)
+		expect(
+			placeAngle({ azimuth: 0, elevation: 10 }, { azimuth: 0, elevation: 25 })
+		).toBeCloseTo(15, 6)
+	})
+})
+
+describe('caughtPlace', () => {
+	const deg = Math.PI / 180
+	const places = [
+		{ azimuth: 0, elevation: 20 },
+		{ azimuth: 90 * deg, elevation: 20 }
+	]
+	it('catches the nearest place within reach, and none beyond it', () => {
+		expect(
+			caughtPlace({ azimuth: 2 * deg, elevation: 21 }, places, 5, 10, null)
+		).toBe(0)
+		expect(
+			caughtPlace({ azimuth: 88 * deg, elevation: 20 }, places, 5, 10, null)
+		).toBe(1)
+		expect(
+			caughtPlace({ azimuth: 45 * deg, elevation: 20 }, places, 5, 10, null)
+		).toBeNull()
+	})
+	it('holds a caught place until the knob is past the release', () => {
+		const at = { azimuth: 0, elevation: 27 }
+		expect(caughtPlace(at, places, 5, 10, null)).toBeNull()
+		expect(caughtPlace(at, places, 5, 10, 0)).toBe(0)
+		expect(
+			caughtPlace({ azimuth: 0, elevation: 31 }, places, 5, 10, 0)
+		).toBeNull()
 	})
 })

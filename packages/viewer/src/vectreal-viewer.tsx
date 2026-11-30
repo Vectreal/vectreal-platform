@@ -130,6 +130,10 @@ import { useViewerColorScheme } from './hooks/use-viewer-color-scheme'
 import { useViewerLoading } from './hooks/use-viewer-loading'
 
 import type { HotspotPositionSetter } from './components/scene'
+import type {
+	StudioDome,
+	StudioLightTurn
+} from './components/scene/studio-dome-drawing'
 import type { ViewerTheme } from './hooks/use-viewer-color-scheme'
 import type { SrcLoadOptions, SrcModel } from './load-src'
 import type { ViewerMessages } from './locales/en'
@@ -353,6 +357,25 @@ export interface VectrealViewerProps extends PropsWithChildren {
 		cameraId: string,
 		target: [number, number, number]
 	) => void
+
+	/**
+	 * The studio lights a host draws on a dome over the model, each a knob
+	 * to drag around it, with the environment's bright spots it catches on.
+	 * A host's editing aid, never drawn in a capture; leave it unset for
+	 * visitors. Pass the lights as the host's panel shows them, ahead of
+	 * `lighting` while a drag runs, so the knob keeps up with the pointer.
+	 */
+	studioDome?: StudioDome | null
+
+	/**
+	 * Each move of a studio light's knob on the dome: its new angles, before
+	 * the environment's turn, as `lighting.lights` stores them. The viewer
+	 * moves nothing itself: store them back, and the knob follows.
+	 */
+	onStudioLightTurn?: (role: SceneLightRole, turn: StudioLightTurn) => void
+
+	/** A press on a studio light's knob whose light is not open: open it. */
+	onStudioLightOpen?: (role: SceneLightRole) => void
 
 	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
@@ -772,6 +795,12 @@ const CameraLimitsDrawing = lazy(() =>
 		default: module.CameraLimitsDrawing
 	}))
 )
+// A chunk of its own: only a host that passes `studioDome` loads it.
+const StudioDomeDrawing = lazy(() =>
+	import('./components/scene/studio-dome-drawing').then((module) => ({
+		default: module.StudioDomeDrawing
+	}))
+)
 // The same chunk: `shownCameraId` is the same host's aid.
 const ShownCameraDrawing = lazy(() =>
 	import('./components/scene/camera-limits-drawing').then((module) => ({
@@ -810,6 +839,9 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		shownCameraId = null,
 		onShownCameraOrbit,
 		onShownCameraAim,
+		studioDome = null,
+		onStudioLightTurn,
+		onStudioLightOpen,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1779,6 +1811,20 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													/>
 												</Suspense>
 											)}
+											{studioDome &&
+												model &&
+												onStudioLightTurn &&
+												onStudioLightOpen && (
+													<Suspense fallback={null}>
+														<StudioDomeDrawing
+															dome={studioDome}
+															model={model}
+															clipExtents={clipExtents}
+															onTurn={onStudioLightTurn}
+															onOpen={onStudioLightOpen}
+														/>
+													</Suspense>
+												)}
 											{model && animations && animation.shouldMount && (
 												<SceneAnimation
 													model={model}

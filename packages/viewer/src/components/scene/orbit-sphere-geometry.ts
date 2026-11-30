@@ -145,3 +145,50 @@ export function caughtDetent(
 	}
 	return caught
 }
+
+/** A place a knob catches on: a turn (radians) and height (degrees). */
+export interface OrbitPlace {
+	azimuth: number
+	elevation: number
+}
+
+/** The angle between two places on a sphere, in degrees. */
+export function placeAngle(a: OrbitPlace, b: OrbitPlace): number {
+	const origin = new Vector3()
+	return (
+		pointOnSphere(origin, 1, a.azimuth, a.elevation).angleTo(
+			pointOnSphere(origin, 1, b.azimuth, b.elevation)
+		) / RADIANS
+	)
+}
+
+/**
+ * `caughtDetent` for places on a sphere: the index of the nearest of
+ * `places` within `catches` degrees of `place`, held on `held` until it is
+ * `releases` away. Null when none catches.
+ */
+export function caughtPlace(
+	place: OrbitPlace,
+	places: readonly OrbitPlace[],
+	catches: number,
+	releases: number,
+	held: number | null
+): number | null {
+	if (
+		held !== null &&
+		places[held] &&
+		placeAngle(place, places[held]) <= releases
+	) {
+		return held
+	}
+	let caught: number | null = null
+	let nearest = catches
+	places.forEach((candidate, index) => {
+		const off = placeAngle(place, candidate)
+		if (off <= nearest) {
+			nearest = off
+			caught = index
+		}
+	})
+	return caught
+}

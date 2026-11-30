@@ -347,6 +347,26 @@ const shownCameraIdAtom = atom((get) => {
 })
 
 /**
+ * Which of the Lighting tool's views is open, as `cameraToolPathAtom` is the
+ * Camera tool's: `[]` the root, then a light's view (`light-key`) and the
+ * views under it. In the store because the editor draws the studio lights
+ * while the tool is open and opens a light from the scene; `ToolSidebar`
+ * clears it once the tool is not open, so the tool opens on its root.
+ */
+const lightingToolPathAtom = atom<string[]>([])
+
+/**
+ * Whether the editor draws the studio dome (`studioDome` on the viewer):
+ * while the Lighting tool is open, outside Preview and Look through.
+ */
+const isStudioDomeShownAtom = atom(
+	(get) =>
+		get(openComposeToolAtom) === 'lighting' &&
+		!get(isPreviewModeAtom) &&
+		!get(lookThroughAtom)
+)
+
+/**
  * A camera the Camera tool should open on, left by a link from another tool
  * and taken by the Camera tool's panel as it mounts.
  */
@@ -621,7 +641,9 @@ export {
 	cameraLimitsFocusAtom,
 	cameraLimitsDrawingAtom,
 	cameraToolPathAtom,
+	lightingToolPathAtom,
 	shownCameraIdAtom,
+	isStudioDomeShownAtom,
 	openCameraInCameraToolAtom,
 	openHotspotInHotspotToolAtom,
 	isClickToPlaceActiveAtom,

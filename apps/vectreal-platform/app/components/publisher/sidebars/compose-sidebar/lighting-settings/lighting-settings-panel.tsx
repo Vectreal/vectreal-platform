@@ -14,7 +14,7 @@ import {
 	type EnvironmentResolution,
 	type LightingSetupId
 } from '@vctrl/core'
-import { useAtomValue } from 'jotai/react'
+import { useAtom, useAtomValue } from 'jotai/react'
 import { Globe, Lightbulb } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { preload } from 'react-dom'
@@ -29,6 +29,7 @@ import {
 } from '../../../../../lib/lighting/lighting-thumbnails'
 import {
 	environmentLoadFailedAtom,
+	lightingToolPathAtom,
 	viewDirectionAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { environmentAtom } from '../../../../../lib/stores/scene-settings-store'
@@ -130,7 +131,9 @@ const LightingSettings = () => {
 	const environmentLoadFailed = useAtomValue(environmentLoadFailedAtom)
 	const hasOwnEnvironmentFiles = useAtomValue(environmentAtom).files != null
 	const view = useAtomValue(viewDirectionAtom)
-	const [path, setPath] = useState<string[]>([])
+	// In the store: the editor draws the open light, and opens one from the
+	// scene (`lightingToolPathAtom`).
+	const [path, setPath] = useAtom(lightingToolPathAtom)
 	const [localLightId, setLocalLightId] = useState<string | null>(null)
 	const disarmLocalLight = useLocalLightPlacementState({
 		commit,
@@ -138,7 +141,7 @@ const LightingSettings = () => {
 		onPlaced: useCallback((id: string) => {
 			setLocalLightId(id)
 			setPath([LOCAL_LIGHT_VIEW])
-		}, [])
+		}, [setPath])
 	})
 	// Any move between views disarms a placement: the view that armed it,
 	// and its Cancel, are no longer on screen.
@@ -147,7 +150,7 @@ const LightingSettings = () => {
 			disarmLocalLight()
 			setPath(next)
 		},
-		[disarmLocalLight]
+		[disarmLocalLight, setPath]
 	)
 
 	const resolved = resolveLighting({ lighting })

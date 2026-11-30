@@ -19,7 +19,7 @@ const knob = readFileSync(
 describe('the orbit knob', () => {
 	it('reveals its sphere on hover over the knob, circle or arc, and at rest on touch', () => {
 		expect(knob).toMatch(
-			/const shown: OrbitSphereShown = dragging\s*\?\s*'dragging'\s*:\s*hovered \|\| coarse\s*\?\s*'revealed'\s*:\s*'off'/
+			/const shown: OrbitSphereShown = !guides\s*\?\s*'off'\s*:\s*dragging\s*\?\s*'dragging'\s*:\s*hovered \|\| coarse\s*\?\s*'revealed'\s*:\s*'off'/
 		)
 		expect(knob).toMatch(
 			/<OrbitSphereGuide\s+center=\{center\}\s+radius=\{anchor\.distance\}\s+shown=\{shown\}\s+dome=\{range\.lowest >= 0\}/
@@ -82,10 +82,34 @@ describe('the orbit knob', () => {
 			/\{lit && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Height: \$\{height\}`\}\s+shape=\{\{ kind: 'path', points: arc, clearOf \}\}/
 		)
 		expect(knob).toMatch(
-			/<EditorHandle\s+position=\{position\}\s+label=\{`Turn: \$\{turn\}`\}\s+shape=\{\{ kind: 'path', points: ring, clearOf \}\}/
+			/\{guides && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Turn: \$\{turn\}`\}\s+shape=\{\{ kind: 'path', points: ring, clearOf \}\}/
 		)
 		expect(knob).toMatch(
-			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}[\s\S]*?hideBehindModel/
+			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}\$\{caught\}`\}[\s\S]*?hideBehindModel/
+		)
+	})
+
+	it('shows the knob alone while its item is not open', () => {
+		// No circle, arc or sphere: `lit` follows `shown`, which is off.
+		expect(knob).toMatch(/\{guides && \(\s*<Line\s+points=\{ring\}/)
+		expect(knob).toMatch(/\{guides &&\s*dragging &&\s*dragging !== 'circle' &&/)
+	})
+
+	it('tells its host when a press starts a drag', () => {
+		expect(knob).toMatch(
+			/setDragStart\(position\.clone\(\)\)\s*onDragStart\?\.\(\)/
+		)
+	})
+
+	it('catches a knob drag on its places before any height, and names the place', () => {
+		expect(knob).toMatch(
+			/orbitAtRay\(ray, center, position, \{ snap: shiftKey, range \}\),\s*shiftKey,\s*\{ onPlaces: true \}/
+		)
+		expect(knob).toMatch(
+			/if \(place !== null\) \{\s*heldHeight\.current = null\s*const \{ azimuth, elevation \} = places\[place\]\s*return \{ \.\.\.next, azimuth, elevation \}/
+		)
+		expect(knob).toMatch(
+			/const caught = caughtName \? ` · \$\{caughtName\}` : ''/
 		)
 	})
 })

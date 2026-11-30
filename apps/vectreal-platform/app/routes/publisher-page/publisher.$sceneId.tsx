@@ -17,6 +17,7 @@ import {
 	useOrbitCamera
 } from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
+import { useStudioDome } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-dome'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
@@ -266,6 +267,8 @@ const PublisherPage = () => {
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
 	const aimCamera = useAimCamera()
+	// The studio lights on a dome, while the Lighting tool is open.
+	const { studioDome, onStudioLightTurn, onStudioLightOpen } = useStudioDome()
 	// Off the camera it last went to, your view stays put while that camera
 	// is edited, so its drawing and handles stay to drag.
 	const isViewMoved = useAtomValue(viewMovedAtom)
@@ -379,6 +382,9 @@ const PublisherPage = () => {
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
 					onShownCameraAim={aimCamera}
+					studioDome={studioDome}
+					onStudioLightTurn={onStudioLightTurn}
+					onStudioLightOpen={onStudioLightOpen}
 					onCommandExecutorReady={registerCommandExecutor}
 					onRawDiagonalComputed={setRawDiagonal}
 					onInteractionEvent={handleInteractionEvent}

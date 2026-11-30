@@ -5,6 +5,7 @@ import {
 	arePublisherActionsDisabledAtom,
 	cameraToolOpenRequestAtom,
 	cameraToolPathAtom,
+	lightingToolPathAtom,
 	openComposeToolAtom,
 	processAtom,
 	toolSidebarStateAtom
@@ -68,6 +69,13 @@ export const ToolSidebar = memo(({ isMobile = false }: ToolSidebarProps) => {
 		setCameraToolOpenRequest,
 		setCameraToolPath
 	])
+
+	// The Lighting tool's open view ends with it too, so it opens on its root.
+	const setLightingToolPath = useSetAtom(lightingToolPathAtom)
+	const isLightingToolOpen = useAtomValue(openComposeToolAtom) === 'lighting'
+	useEffect(() => {
+		if (!isLightingToolOpen) setLightingToolPath([])
+	}, [isLightingToolOpen, setLightingToolPath])
 
 	const handleOpenChange = useCallback(
 		(open: boolean) => {

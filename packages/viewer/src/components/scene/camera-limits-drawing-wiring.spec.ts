@@ -15,6 +15,8 @@ const read = (path: string) =>
 
 const viewer = read('../../vectreal-viewer.tsx')
 const drawing = read('camera-limits-drawing.tsx')
+// The layer and clip planes every editor drawing shares.
+const overlay = read('editor-overlay.ts')
 
 describe('the camera limits drawing', () => {
 	it('is drawn only while the host sets a limit, for the aimed cameras', () => {
@@ -48,12 +50,15 @@ describe('the camera limits drawing', () => {
 	})
 
 	it('sits on its own layer, which the editor’s camera sees', () => {
-		expect(drawing).toMatch(/object\.layers\.set\(CAMERA_LIMITS_LAYER\)/)
-		expect(drawing).toMatch(/camera\.layers\.enable\(CAMERA_LIMITS_LAYER\)/)
+		expect(drawing).toMatch(
+			/useEditorOverlay\(group, camera, points, clipExtents\)/
+		)
+		expect(overlay).toMatch(/object\.layers\.set\(CAMERA_LIMITS_LAYER\)/)
+		expect(overlay).toMatch(/camera\.layers\.enable\(CAMERA_LIMITS_LAYER\)/)
 	})
 
 	it('registers what it draws with the clip planes', () => {
-		expect(drawing).toMatch(/useClipExtents\(clipExtents, extents\)/)
+		expect(overlay).toMatch(/useClipExtents\(clipExtents, extents\)/)
 	})
 })
 
@@ -71,7 +76,7 @@ describe('a camera a host shows', () => {
 	})
 
 	it('keeps the shared layer on while either drawing is up', () => {
-		expect(drawing).toMatch(
+		expect(overlay).toMatch(
 			/if \(users === 0\) camera\.layers\.disable\(CAMERA_LIMITS_LAYER\)/
 		)
 	})

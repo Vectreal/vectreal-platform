@@ -22,8 +22,10 @@ import {
 } from './editor-handle'
 import {
 	caughtDetent,
+	caughtPlace,
 	pointOnSphere,
-	turnArcPoints
+	turnArcPoints,
+	type OrbitPlace
 } from './orbit-sphere-geometry'
 import {
 	OrbitDragGhost,
@@ -47,6 +49,7 @@ const GUIDE_REST_OPACITY = 0.35
 const GUIDE_LIT_OPACITY = 0.6
 /** Level: what a knob's height catches on unless told otherwise. */
 const LEVEL = [0] as const
+const NO_PLACES: readonly (OrbitPlace & { name: string })[] = []
 
 /** The parts of an orbit, which reveal its sphere. */
 type OrbitPart = 'knob' | 'circle' | 'arc'
@@ -65,6 +68,18 @@ export interface OrbitKnobHandlesProps {
 	range?: ElevationRange
 	/** The heights it catches on, in degrees: level, by default. */
 	heightDetents?: readonly number[]
+	/**
+	 * Places the knob catches on, turn and height together, before any
+	 * height: each with the name its label adds ("Key light · Bright spot").
+	 */
+	places?: readonly (OrbitPlace & { name: string })[]
+	/**
+	 * Whether to draw the circle, arc and sphere: off for a knob whose item
+	 * is not open, which shows the knob alone.
+	 */
+	guides?: boolean
+	/** Told when a press on any part starts a drag, before it moves. */
+	onDragStart?: () => void
 	/**
 	 * Every drag's place around `center`, at the knob's drawn distance: the
 	 * caller stores it back, and the knob follows.
@@ -97,6 +112,9 @@ export function OrbitKnobHandles({
 	knobMinRadius,
 	range = FULL_SPHERE,
 	heightDetents = LEVEL,
+	places = NO_PLACES,
+	guides = true,
+	onDragStart,
 	onAnchor
 }: OrbitKnobHandlesProps) {
 	const camera = useThree((state) => state.camera)
@@ -135,29 +153,58 @@ export function OrbitKnobHandles({
 		[]
 	)
 	const coarse = useMemo(isCoarsePointer, [])
-	const shown: OrbitSphereShown = dragging
-		? 'dragging'
-		: hovered || coarse
-			? 'revealed'
-			: 'off'
+	const shown: OrbitSphereShown = !guides
+		? 'off'
+		: dragging
+			? 'dragging'
+			: hovered || coarse
+				? 'revealed'
+				: 'off'
 	const lit = shown !== 'off'
 
-	// The detent a drag is caught on, held until it pulls clear.
+	// The detents a drag is caught on, held until it pulls clear.
 	const heldHeight = useRef<number | null>(null)
+	const heldPlace = useRef<number | null>(null)
+	// The caught place's name, for the label.
+	const [caughtName, setCaughtName] = useState<string | null>(null)
 	const startDrag = (part: OrbitPart) => () => {
 		heldHeight.current = null
+		heldPlace.current = null
+		setCaughtName(null)
 		setDragging(part)
 		setDragStart(position.clone())
+		onDragStart?.()
 	}
 	const endDrag = () => {
 		setDragging(null)
 		setDragStart(null)
+		setCaughtName(null)
 	}
-	const withDetent = (next: OrbitAnchor, snap: boolean): OrbitAnchor => {
+	const withDetent = (
+		next: OrbitAnchor,
+		snap: boolean,
+		{ onPlaces = false } = {}
+	): OrbitAnchor => {
 		if (snap) return next
 		const degreesPerPx =
 			(worldPerPixel(camera, position, viewportHeight) / anchor.distance) *
 			DEGREES
+		if (onPlaces) {
+			const place = caughtPlace(
+				next,
+				places,
+				DETENT_CATCH_PX * degreesPerPx,
+				DETENT_RELEASE_PX * degreesPerPx,
+				heldPlace.current
+			)
+			heldPlace.current = place
+			setCaughtName(place === null ? null : places[place].name)
+			if (place !== null) {
+				heldHeight.current = null
+				const { azimuth, elevation } = places[place]
+				return { ...next, azimuth, elevation }
+			}
+		}
 		heldHeight.current = caughtDetent(
 			next.elevation,
 			heightDetents,
@@ -174,7 +221,8 @@ export function OrbitKnobHandles({
 		onAnchor(
 			withDetent(
 				orbitAtRay(ray, center, position, { snap: shiftKey, range }),
-				shiftKey
+				shiftKey,
+				{ onPlaces: true }
 			)
 		)
 	const dragCircle = ({ ray, shiftKey }: EditorHandleDrag) =>
@@ -208,6 +256,7 @@ export function OrbitKnobHandles({
 	)
 
 	const turn = formatTurn(anchor.azimuth * DEGREES)
+	const caught = caughtName ? ` · ${caughtName}` : ''
 	const height = formatHeight(anchor.elevation)
 	// The knob wins where a line meets it.
 	const clearOf = { position, minRadius: knobMinRadius }
@@ -222,14 +271,16 @@ export function OrbitKnobHandles({
 			/>
 			{/* Mounted throughout, so it can fade once a drag lets go. */}
 			<OrbitDragGhost center={center} from={dragStart} to={position} />
-			<Line
-				points={ring}
-				color={COLOR}
-				lineWidth={1}
-				transparent
-				opacity={lit ? GUIDE_LIT_OPACITY : GUIDE_REST_OPACITY}
-				{...OVERLAY}
-			/>
+			{guides && (
+				<Line
+					points={ring}
+					color={COLOR}
+					lineWidth={1}
+					transparent
+					opacity={lit ? GUIDE_LIT_OPACITY : GUIDE_REST_OPACITY}
+					{...OVERLAY}
+				/>
+			)}
 			{lit && (
 				<Line
 					points={arc}
@@ -240,7 +291,8 @@ export function OrbitKnobHandles({
 					{...OVERLAY}
 				/>
 			)}
-			{dragging &&
+			{guides &&
+				dragging &&
 				dragging !== 'circle' &&
 				ticks.map((tick, index) => (
 					<Line
@@ -251,16 +303,18 @@ export function OrbitKnobHandles({
 						{...OVERLAY}
 					/>
 				))}
-			<EditorHandle
-				position={position}
-				label={`Turn: ${turn}`}
-				shape={{ kind: 'path', points: ring, clearOf }}
-				showDot={false}
-				onDrag={dragCircle}
-				onDragStart={startDrag('circle')}
-				onDragEnd={endDrag}
-				onHoverChange={hoverOf('circle')}
-			/>
+			{guides && (
+				<EditorHandle
+					position={position}
+					label={`Turn: ${turn}`}
+					shape={{ kind: 'path', points: ring, clearOf }}
+					showDot={false}
+					onDrag={dragCircle}
+					onDragStart={startDrag('circle')}
+					onDragEnd={endDrag}
+					onHoverChange={hoverOf('circle')}
+				/>
+			)}
 			{/*
 			  Pressable only while it shows: unseen, it would be a grab target
 			  across the model, taking presses meant to orbit your view.
@@ -279,7 +333,7 @@ export function OrbitKnobHandles({
 			)}
 			<EditorHandle
 				position={position}
-				label={`${label}: ${turn}, ${height}${labelSuffix}`}
+				label={`${label}: ${turn}, ${height}${labelSuffix}${caught}`}
 				shape={{ kind: 'dot', minRadius: knobMinRadius }}
 				hideBehindModel
 				onDrag={dragKnob}
