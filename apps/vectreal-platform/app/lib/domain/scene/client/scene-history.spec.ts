@@ -10,7 +10,6 @@ import {
 	SCENE_HISTORY_JOIN_MS,
 	amendSceneHistory,
 	changedSettingsPaths,
-	describeSceneStep,
 	emptySceneHistory,
 	recordSceneChange,
 	redoSceneStep,
@@ -353,26 +352,5 @@ describe('amendSceneHistory', () => {
 		})
 		expect(undone.step.after.settings.normalization).toEqual({ enabled: false })
 		expect(history.present?.settings.normalization).toEqual({ enabled: false })
-	})
-})
-
-describe('describeSceneStep', () => {
-	it('names the section an edit belongs to, preferring what caused the rest', () => {
-		const history = recordSceneChange(
-			start(),
-			snapshot({
-				...base,
-				normalization: { enabled: false },
-				hotspots: [{ id: 'a' }]
-			} as unknown as SceneEditSettings),
-			context()
-		)
-		expect(describeSceneStep(history.past[0])).toBe('Model size change')
-		const lighting = recordSceneChange(
-			start(),
-			snapshot(withIntensity(base, 2)),
-			context()
-		)
-		expect(describeSceneStep(lighting.past[0])).toBe('Lighting change')
 	})
 })

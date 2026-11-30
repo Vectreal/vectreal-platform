@@ -83,7 +83,7 @@ describe('scene history', () => {
 		})
 		await settle()
 
-		expect(undoButton()).toHaveAccessibleName('Undo: Model size change')
+		expect(undoButton()).toHaveAccessibleName('Undo: Model size')
 		expect(redoButton()).toBeDisabled()
 
 		fireEvent.click(undoButton())
@@ -91,7 +91,7 @@ describe('scene history', () => {
 		expect(store.get(hotspotsAtom)).toEqual([])
 		expect(
 			screen.getAllByRole('status').map((region) => region.textContent)
-		).toContain('Undone: Model size change')
+		).toContain('Undone: Model size')
 		expect(undoButton()).toBeDisabled()
 
 		fireEvent.click(redoButton())
@@ -100,7 +100,7 @@ describe('scene history', () => {
 
 		// Putting a step back is not a new edit.
 		await settle()
-		expect(undoButton()).toHaveAccessibleName('Undo: Model size change')
+		expect(undoButton()).toHaveAccessibleName('Undo: Model size')
 		expect(redoButton()).toBeDisabled()
 	})
 
@@ -279,7 +279,7 @@ describe('scene history', () => {
 		// The held edit landed and was taken back; the camera edit stays.
 		expect(store.get(normalizationAtom).enabled).toBe(true)
 		expect(store.get(cameraAtom).cameras).toHaveLength(1)
-		expect(redoButton()).toHaveAccessibleName('Redo: Model size change')
+		expect(redoButton()).toHaveAccessibleName('Redo: Model size')
 	})
 
 	it('takes back all of a drag whose last value a panel held until Undo was clicked', async () => {

@@ -263,29 +263,3 @@ export function amendSceneHistory(
 		present: history.present && amend(history.present)
 	}
 }
-
-const SECTION_LABELS: ReadonlyArray<[keyof SceneEditSettings, string]> = [
-	// First match wins: a step that rescales the model also moves hotspots and
-	// cameras, and a hotspot edit also writes its camera and interactions.
-	['normalization', 'Model size change'],
-	['hotspots', 'Hotspot change'],
-	['interactions', 'Hotspot change'],
-	['animation', 'Animation change'],
-	['lighting', 'Lighting change'],
-	['camera', 'Camera change'],
-	['controls', 'Controls change'],
-	['presentation', 'Viewer options change'],
-	['environment', 'Environment change'],
-	['shadows', 'Shadow change'],
-	['bounds', 'Model bounds change']
-]
-
-/** What a step changed, in the words the undo and redo controls use. */
-export function describeSceneStep(step: SceneHistoryStep): string {
-	const sections = new Set(
-		step.paths.split('\n').map((path) => path.split('.')[0])
-	)
-	return (
-		SECTION_LABELS.find(([key]) => sections.has(key))?.[1] ?? 'Scene change'
-	)
-}
