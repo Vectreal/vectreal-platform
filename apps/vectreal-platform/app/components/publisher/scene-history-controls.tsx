@@ -30,7 +30,7 @@ import type { ReactNode } from 'react'
  * A dialog or menu owns the keys pressed inside it. Not the phone's tool
  * drawer, a dialog too, which holds the tools the edits come from.
  */
-const KEYBOARD_OWNERS =
+export const KEYBOARD_OWNERS =
 	'[role="alertdialog"], [role="menu"], [role="dialog"]:not([data-vaul-drawer])'
 
 /** Undo or redo for a key press, or null when it is neither. */

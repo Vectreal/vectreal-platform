@@ -20,6 +20,7 @@ import {
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
 import {
+	amendSceneHistoryAtom,
 	resetSceneHistoryAtom,
 	sceneHistoryAtom
 } from '../../../lib/stores/scene-history-store'
@@ -469,6 +470,66 @@ describe('Look through', () => {
 		act(() => toasts.shown[0]?.action?.onClick())
 
 		expect(side(store)?.position).toEqual([2, 3, 4])
+	})
+
+	it('still undoes the camera after a write that is not an edit rewrote history', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+		await waitFor(() => expect(toasts.shown).toHaveLength(1))
+		// As a save's artwork rewrite does: every step is rebuilt.
+		act(() => store.set(amendSceneHistoryAtom, (settings) => ({ ...settings })))
+
+		act(() => toasts.shown[0]?.action?.onClick())
+
+		expect(side(store)?.position).toEqual([5, 0, 0])
+	})
+
+	it('offers no Undo when leaving changed nothing, and leaves the step before it', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+		await waitFor(() => expect(side(store)?.position).toEqual([2, 3, 4]))
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+
+		// In again, and out through another tool without moving.
+		await lookThroughSide(store)
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+
+		await waitFor(() => expect(toasts.shown).toHaveLength(1))
+		expect(toasts.shown[0]?.message).toBe('Side camera updated')
+		expect(toasts.shown[0]?.action).toBeUndefined()
+		expect(side(store)?.position).toEqual([2, 3, 4])
+	})
+
+	it('leaves Cmd/Ctrl+Z and Esc in a dialog open on top to the dialog', async () => {
+		const store = setup()
+		await lookThroughSide(store)
+		render(
+			<div role="dialog">
+				<button>Inside</button>
+			</div>
+		)
+
+		fireEvent.keyDown(screen.getByRole('button', { name: 'Inside' }), {
+			key: 'z',
+			metaKey: true
+		})
+		fireEvent.keyDown(screen.getByRole('button', { name: 'Inside' }), {
+			key: 'Escape'
+		})
+
+		expect(store.get(lookThroughAtom)).not.toBeNull()
 	})
 
 	it('cancels on Cmd/Ctrl+Z, which the Publisher’s undo then leaves alone', async () => {

@@ -116,28 +116,32 @@ export function useLookThrough() {
 			if (how === 'cancel') {
 				putBack(cameraId, before)
 			} else {
+				const latest = () => store.get(sceneHistoryAtom).past.at(-1)?.id
+				const previous = latest()
 				const written = await captureViewInto(cameraId, { announce: false })
 				if (!written) {
 					toast.error('Could not capture the viewport.')
 				} else if (how === 'implicit') {
 					// The write, with the widened tilt and an opening camera's
-					// thumbnail, is the latest undo step (recorded in the microtask
-					// that ran before this await resumed): the toast's Undo is that.
-					const step = store.get(sceneHistoryAtom).past.at(-1)
-					toast(`${cameraName(before)} camera updated`, {
-						action: {
-							label: 'Undo',
-							onClick: () => {
-								// A slider still settling is an edit made after it.
-								settlePendingSceneEdits()
-								if (step && store.get(sceneHistoryAtom).past.at(-1) === step) {
-									store.set(undoSceneEditAtom)
-								} else {
-									toast('Edits came after it. Use Undo to step back to it.')
+					// thumbnail, is recorded in the microtask that ran before this
+					// await resumed. A capture that changed nothing made no step,
+					// and then there is nothing for the toast to undo.
+					const step = latest()
+					const message = `${cameraName(before)} camera updated`
+					if (step === previous) toast(message)
+					else
+						toast(message, {
+							action: {
+								label: 'Undo',
+								onClick: () => {
+									// A slider still settling is an edit made after it.
+									settlePendingSceneEdits()
+									if (latest() === step) store.set(undoSceneEditAtom)
+									else
+										toast('Edits came after it. Use Undo to step back to it.')
 								}
 							}
-						}
-					})
+						})
 				}
 			}
 

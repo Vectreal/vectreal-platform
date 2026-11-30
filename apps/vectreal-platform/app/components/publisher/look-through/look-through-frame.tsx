@@ -11,7 +11,10 @@ import {
 	lookThroughAtom,
 	selectedCameraIdAtom
 } from '../../../lib/stores/scene-settings-store'
-import { sceneHistoryShortcut } from '../scene-history-controls'
+import {
+	KEYBOARD_OWNERS,
+	sceneHistoryShortcut
+} from '../scene-history-controls'
 import { isEditableTarget } from '../sidebars/drill-down'
 import { useLookThrough } from './use-look-through'
 
@@ -52,7 +55,7 @@ export function LookThroughFrame() {
 	// before anything else can take them (the drill-down's back, the phone's
 	// tool drawer, which would end Look through by closing the tool, the
 	// Publisher's undo), except in a field, where they edit the text, and in a
-	// menu or popover open on top, which Esc closes.
+	// dialog, menu or popover open on top, which owns its keys.
 	const isActive = !!lookThrough
 	useEffect(() => {
 		if (!isActive) return
@@ -62,7 +65,9 @@ export function LookThroughFrame() {
 			if (isEditableTarget(event.target!)) return
 			if (
 				event.target instanceof Element &&
-				event.target.closest('[data-radix-popper-content-wrapper]')
+				event.target.closest(
+					`${KEYBOARD_OWNERS}, [data-radix-popper-content-wrapper]`
+				)
 			) {
 				return
 			}

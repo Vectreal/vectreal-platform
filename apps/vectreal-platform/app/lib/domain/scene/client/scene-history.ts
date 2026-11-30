@@ -28,6 +28,12 @@ export interface SceneSnapshot {
 }
 
 export interface SceneHistoryStep {
+	/**
+	 * Which step this is, kept through the amends and retitles that rebuild
+	 * steps as new objects, so a caller can tell whether a step it holds is
+	 * still the latest.
+	 */
+	id: symbol
 	before: SceneSnapshot
 	after: SceneSnapshot
 	/** What the step changed, as settings paths, for joining the next change. */
@@ -192,6 +198,7 @@ export function recordSceneChange(
 	}
 
 	const step: SceneHistoryStep = {
+		id: Symbol('scene history step'),
 		before: present,
 		after: next,
 		paths,
