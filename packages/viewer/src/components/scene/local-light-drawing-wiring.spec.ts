@@ -71,30 +71,43 @@ describe('the local light handles', () => {
 			handles
 				.find((handle) => handle.includes(label))
 				?.match(/onDrag=\{(\w+)\}/)?.[1]
-		expect(handles).toHaveLength(4)
-		expect(dragOf('`Height:')).toBe('dragStem')
+		expect(handles).toHaveLength(3)
 		expect(dragOf('`Reach:')).toBe('dragReach')
-		expect(dragOf('"Aim:')).toBe('dragAim')
-		expect(dragOf('"Move:')).toBe('dragBulb')
-		for (const handle of handles) {
-			expect(handle).toContain('onDragStart={start}')
-			expect(handle).toContain('onDragEnd={end}')
-		}
+		expect(dragOf('`Distance:')).toBe('dragDistance')
+		expect(dragOf('"Aims at"')).toBe('dragAim')
 	})
 
-	it('keep the stem and the ring off the bulb, and off a Spot’s aim point', () => {
-		// A click places a Spot aiming at the stem's foot.
+	it('move the light on the orbit sphere around the model’s center', () => {
 		expect(drawing).toMatch(
-			/const dots = isSpot \? \[\{ position \}, \{ position: target \}\] : \{ position \}/
+			/<OrbitKnobHandles\s+center=\{center\}\s+position=\{position\}[\s\S]*?onAnchor=\{placeAt\}/
 		)
-		const paths = drawing.match(/kind: 'path'[^}]*?clearOf: dots/g) ?? []
-		expect(paths).toHaveLength(2)
+		expect(drawing).toMatch(
+			/pointOnSphere\(center, anchor\.distance, anchor\.azimuth, anchor\.elevation\)/
+		)
+		expect(drawing).toMatch(
+			/const center = useMemo\(\(\) => bounds\.getCenter\(new Vector3\(\)\), \[bounds\]\)/
+		)
 	})
 
-	it('measures the stem again once any drag ends', () => {
+	it('bring the light in along its line, never onto the center', () => {
 		expect(drawing).toMatch(
-			/const end = \(\) => \{\s*dragging\.current = false\s*setProbe\(\(count\) => count \+ 1\)/
+			/Math\.min\(\s*MAX_DISTANCE_SHARE \* radius,\s*Math\.max\(MIN_LIGHT_SHARE \* radius, reached\)\s*\)/
 		)
-		expect(drawing).toMatch(/\}, \[model, position, probe\]\)/)
+	})
+
+	it('aim a Spot as a camera looks at, with the surface query on demand', () => {
+		expect(drawing).toMatch(/const aimed = aimAtRay\(ray, \{/)
+		expect(drawing).toMatch(
+			/import\('\.\/occlusion-raycast'\)\.then\(\s*\(\{ nearestHit \}\) => \{\s*findHit\.current = nearestHit/
+		)
+	})
+
+	it('keep the reach ring off the knob, the Distance dot and the aim point, and pressless edge-on', () => {
+		expect(drawing).toMatch(
+			/const dots = \[\s*\{ position \},\s*\{ position: distanceHandle \},\s*\.\.\.\(isSpot \? \[\{ position: target \}\] : \[\]\)\s*\]/
+		)
+		expect(drawing).toMatch(
+			/shape=\{\{ kind: 'path', points: ring, clearOf: dots, planeNormal: UP \}\}/
+		)
 	})
 })

@@ -63,12 +63,14 @@ const BUDGETS: Record<string, Budget> = {
 	// turn arc, the sphere revealed on hover, a drag's ghost and trail, the
 	// level detent): +1.7 gz all in the drawing chunk only a host passing
 	// `shownCameraId` loads (index -0.04), so code 62 -> 64 and files 305 -> 310
-	// 65.5, 316.8 on 30 Nov with a local light's handles (bulb, height
-	// stem, aim point, reach ring): +2.0 gz in a chunk only a host passing
-	// `shownLocalLightId` loads (it shares the camera drawing's chunk for the
-	// handle and overlay rather than split a third), +0.1 index, so code
-	// 64 -> 66 and files 310 -> 318
-	viewer: { codeKB: 66, filesKB: 318 },
+	// 66.0, 318.2 on 30 Nov with a local light's handles on the orbit
+	// sphere (knob, height circle, turn arc, Distance dot, aim point, reach
+	// ring): +2.5 gz in a chunk only a host passing `shownLocalLightId`
+	// loads, +0.1 index, so code 64 -> 67 and files 310 -> 320. The orbit
+	// knob it draws (`orbit-knob-handles.tsx`) is the camera's too once the
+	// camera's handles move onto it, which takes its copy out of the camera
+	// drawing's chunk
+	viewer: { codeKB: 67, filesKB: 320 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },

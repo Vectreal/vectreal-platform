@@ -1,24 +1,28 @@
 import { Line } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Group, PerspectiveCamera, Vector3 } from 'three'
+import { formatDistance, type OrbitAnchor } from '@vctrl/core/scene-camera'
+import { useEffect, useMemo, useRef } from 'react'
+import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 
-import { distanceAlongLine, orbitRingPoints } from './camera-handles-geometry'
+import {
+	aimAtRay,
+	DISTANCE_HANDLE_SHARE,
+	distanceAlongLine,
+	orbitRingPoints
+} from './camera-handles-geometry'
 import { useEditorOverlay } from './camera-limits-drawing'
 import { EditorHandle, type EditorHandleDrag } from './editor-handle'
 import {
-	freeMove,
-	hitModel,
 	MIN_LIGHT_SHARE,
 	reachAtRay,
-	spotConeLines,
-	standoffOf,
-	stemOf,
-	type LightStem
+	spotConeLines
 } from './local-light-handles-geometry'
 import { worldBounds } from './model-measurement'
+import { OrbitKnobHandles } from './orbit-knob-handles'
+import { pointOnSphere } from './orbit-sphere-geometry'
 
 import type { ClipExtentRegistry } from './clip-extents'
+import type { nearestHit as NearestHit } from './occlusion-raycast'
 import type { ResolvedLocalLight, SceneLocalLight } from '@vctrl/core'
 import type { Object3D } from 'three'
 
@@ -26,14 +30,12 @@ import type { Object3D } from 'three'
 const COLOR = '#fc6c18'
 /** An overlay, not part of the scene, as the camera drawings are. */
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
-/*
-  How far off the surface a light stands when it is dragged onto one with no
-  surface to keep its distance from, in model radii: where a click places
-  it (`scene-local-light-placement.ts` in the app).
-*/
-const DEFAULT_STANDOFF = { glow: 0.15, spot: 0.5 } as const
 /** The reach the ring sets, in model radii: the panel's Reach slider's range. */
 const REACH_SHARE = { min: 0.05, max: 4 } as const
+/** The level rings' plane, by its normal. */
+const UP = new Vector3(0, 1, 0)
+/** The farthest the Distance dot takes a light from the center, in model radii. */
+const MAX_DISTANCE_SHARE = 4
 
 /** Where a drag moves a local light, in the terms the scene stores. */
 export type LocalLightMove = Partial<
@@ -54,17 +56,17 @@ const tuple = (point: Vector3): [number, number, number] => [
 ]
 
 /**
- * A local light's handles, on `EditorHandle`, with what they move drawn
- * faintly:
+ * A local light's handles, in the orbit language every knob in the scene
+ * shares (`OrbitKnobHandles`), around the model's bounds center:
  *
- * - **Bulb**: drag to slide the light over the model, at the distance it
- *   stands off the surface; with Alt, or off the model, it moves freely on a
- *   plane facing the view.
- * - **Height**: the stem from the nearest surface to the bulb; drag along it
- *   to move the light off the surface or toward it.
- * - **Aim point** (Spot): drag over the model to aim the light there.
- * - **Reach ring**: the circle where the light fades out, at its height;
- *   drag to change how far it reaches.
+ * - **Knob**, height circle, turn arc and sphere: turn and height around
+ *   the center, at the light's distance from it.
+ * - **Distance**: the dot on the line from the center to the knob; drag it
+ *   in to bring the light closer, through the model's shell to inside it.
+ * - **Aims at** (Spot): the dot where it points, dragged over the model or,
+ *   off it, across the level plane through it, as a camera's Looks at.
+ * - **Reach ring**: the level circle where the light fades out; drag to
+ *   change how far it reaches.
  *
  * Every drag hands `onMove` stored values: a light's points are in the space
  * the viewer draws it in, so nothing is converted. The viewer moves nothing
@@ -82,70 +84,48 @@ export function LocalLightDrawing({
 	const [tx, ty, tz] = light.target
 	const position = useMemo(() => new Vector3(px, py, pz), [px, py, pz])
 	const target = useMemo(() => new Vector3(tx, ty, tz), [tx, ty, tz])
-	const radius = useMemo(
-		() =>
-			model ? worldBounds(model).getSize(new Vector3()).length() / 2 || 1 : 1,
+	const bounds = useMemo(
+		() => (model ? worldBounds(model) : new Box3()),
 		[model]
 	)
-	const minimum = MIN_LIGHT_SHARE * radius
-
-	/*
-	  The surface the light stands off, probed with six rays wherever the light
-	  is, and again as each drag ends. While a drag runs it is held, so the
-	  stem's line stays put, or carried by the bulb's drag, which knows the
-	  surface it slides over without six more rays a move.
-	*/
-	const [stem, setStem] = useState<LightStem | null>(null)
-	const dragging = useRef(false)
-	const [probe, setProbe] = useState(0)
-	useEffect(() => {
-		if (!dragging.current) setStem(model ? stemOf(position, model) : null)
-	}, [model, position, probe])
-	const standoff = useRef(0)
+	const center = useMemo(() => bounds.getCenter(new Vector3()), [bounds])
+	const radius = useMemo(
+		() => bounds.getSize(new Vector3()).length() / 2 || 1,
+		[bounds]
+	)
+	const isSpot = light.type === 'spot'
 
 	const share = (value: number) => `${(value / radius).toFixed(2)}× model`
-	const height = stem ? stem.foot.distanceTo(position) : null
+	const distance = position.distanceTo(center)
+	const direction = useMemo(() => {
+		const away = position.clone().sub(center)
+		// A light at the center itself has no way out; up is as good as any.
+		return away.lengthSq() > 0 ? away.normalize() : new Vector3(0, 1, 0)
+	}, [center, position])
+	const distanceHandle = useMemo(
+		() =>
+			center
+				.clone()
+				.addScaledVector(direction, distance * DISTANCE_HANDLE_SHARE),
+		[center, direction, distance]
+	)
 
-	const start = () => {
-		dragging.current = true
-		standoff.current = stem
-			? Math.max(minimum, standoffOf(position, stem))
-			: DEFAULT_STANDOFF[light.type] * radius
-	}
-	const end = () => {
-		dragging.current = false
-		setProbe((count) => count + 1)
-	}
-
-	const dragBulb = ({ ray, altKey }: EditorHandleDrag) => {
-		const hit = !altKey && model ? hitModel(ray, model) : null
-		if (!hit) {
-			setStem(null)
-			onMove({ position: tuple(freeMove(ray, position)) })
-			return
-		}
-		setStem({ foot: hit.point, direction: hit.normal, normal: hit.normal })
+	const placeAt = (anchor: OrbitAnchor) =>
 		onMove({
 			position: tuple(
-				hit.point.clone().addScaledVector(hit.normal, standoff.current)
+				pointOnSphere(center, anchor.distance, anchor.azimuth, anchor.elevation)
 			)
 		})
-	}
-	const dragStem = ({ ray }: EditorHandleDrag) => {
-		if (!stem) return
-		const distance = Math.max(
-			minimum,
-			distanceAlongLine(ray, stem.foot, stem.direction)
+	const dragDistance = ({ ray }: EditorHandleDrag) => {
+		const reached =
+			distanceAlongLine(ray, center, direction) / DISTANCE_HANDLE_SHARE
+		const next = Math.min(
+			MAX_DISTANCE_SHARE * radius,
+			Math.max(MIN_LIGHT_SHARE * radius, reached)
 		)
 		onMove({
-			position: tuple(
-				stem.foot.clone().addScaledVector(stem.direction, distance)
-			)
+			position: tuple(center.clone().addScaledVector(direction, next))
 		})
-	}
-	const dragAim = ({ ray }: EditorHandleDrag) => {
-		const hit = model ? hitModel(ray, model) : null
-		onMove({ target: tuple(hit ? hit.point : freeMove(ray, target)) })
 	}
 	const dragReach = ({ ray }: EditorHandleDrag) =>
 		onMove({
@@ -155,6 +135,32 @@ export function LocalLightDrawing({
 			)
 		})
 
+	// The surface query brings three-mesh-bvh, so it loads on demand, as the
+	// camera's look-at point's does: only for a Spot, which has one to drag.
+	const findHit = useRef<typeof NearestHit | null>(null)
+	useEffect(() => {
+		if (!isSpot || findHit.current) return
+		import('./occlusion-raycast').then(
+			({ nearestHit }) => {
+				findHit.current = nearestHit
+			},
+			() => {}
+		)
+	}, [isSpot])
+	const dragAim = ({ ray }: EditorHandleDrag) => {
+		if (!model) return
+		const aimed = aimAtRay(ray, {
+			model,
+			target,
+			bounds,
+			camera,
+			findHit: findHit.current
+		})
+		if (aimed) onMove({ target: tuple(aimed.point) })
+	}
+
+	// The level circle at the light's reach: a cut through the sphere it
+	// lights, which reads the same from any side.
 	const ring = useMemo(
 		() =>
 			orbitRingPoints(
@@ -165,7 +171,7 @@ export function LocalLightDrawing({
 	)
 	const cone = useMemo(
 		() =>
-			light.type === 'spot'
+			isSpot
 				? spotConeLines(
 						position,
 						target,
@@ -173,27 +179,51 @@ export function LocalLightDrawing({
 						Math.min(light.reach, position.distanceTo(target))
 					)
 				: [],
-		[light.beam, light.reach, light.type, position, target]
+		[isSpot, light.beam, light.reach, position, target]
 	)
-	const isSpot = light.type === 'spot'
-	// The bulb wins over a path where the two meet, and so does a Spot's aim
-	// point, which a click places at the stem's foot.
-	const dots = isSpot ? [{ position }, { position: target }] : { position }
 
 	const points = useMemo(
 		() => [
+			// The orbit sphere's extremes, so its far side is never clipped.
+			...[-1, 1].flatMap((side) => [
+				center.clone().setX(center.x + side * distance),
+				center.clone().setY(center.y + side * distance),
+				center.clone().setZ(center.z + side * distance)
+			]),
 			position,
 			...ring,
 			...cone.flat(),
-			...(isSpot ? [target] : []),
-			...(stem ? [stem.foot] : [])
+			...(isSpot ? [target] : [])
 		],
-		[cone, isSpot, position, ring, stem, target]
+		[center, cone, distance, isSpot, position, ring, target]
 	)
 	useEditorOverlay(group, camera, points, clipExtents)
 
+	// Lines leave the dots on them free: the knob, the Distance dot and a
+	// Spot's aim point win where they meet the ring.
+	const dots = [
+		{ position },
+		{ position: distanceHandle },
+		...(isSpot ? [{ position: target }] : [])
+	]
+
 	return (
 		<group ref={group}>
+			<OrbitKnobHandles
+				center={center}
+				position={position}
+				label={light.name ?? (isSpot ? 'Spot' : 'Glow')}
+				labelSuffix={`, ${formatDistance(distance / radius)}`}
+				onAnchor={placeAt}
+			/>
+			<Line
+				points={[center, position]}
+				color={COLOR}
+				lineWidth={1}
+				transparent
+				opacity={0.25}
+				{...OVERLAY}
+			/>
 			<Line
 				points={ring}
 				color={COLOR}
@@ -224,54 +254,21 @@ export function LocalLightDrawing({
 					{...OVERLAY}
 				/>
 			)}
-			{stem && (
-				<>
-					<Line
-						points={[stem.foot, position]}
-						color={COLOR}
-						lineWidth={2}
-						{...OVERLAY}
-					/>
-					<EditorHandle
-						position={position}
-						label={`Height: ${share(height ?? 0)}`}
-						shape={{
-							kind: 'path',
-							points: [stem.foot, position],
-							clearOf: dots
-						}}
-						showDot={false}
-						onDragStart={start}
-						onDragEnd={end}
-						onDrag={dragStem}
-					/>
-				</>
-			)}
 			<EditorHandle
 				position={ring[0]}
 				label={`Reach: ${share(light.reach)}`}
-				shape={{ kind: 'path', points: ring, clearOf: dots }}
+				shape={{ kind: 'path', points: ring, clearOf: dots, planeNormal: UP }}
 				showDot={false}
-				onDragStart={start}
-				onDragEnd={end}
 				onDrag={dragReach}
 			/>
-			{isSpot && (
-				<EditorHandle
-					position={target}
-					label="Aim: drag over the model"
-					onDragStart={start}
-					onDragEnd={end}
-					onDrag={dragAim}
-				/>
-			)}
 			<EditorHandle
-				position={position}
-				label="Move: Alt moves it freely"
-				onDragStart={start}
-				onDragEnd={end}
-				onDrag={dragBulb}
+				position={distanceHandle}
+				label={`Distance: ${formatDistance(distance / radius)}`}
+				onDrag={dragDistance}
 			/>
+			{isSpot && (
+				<EditorHandle position={target} label="Aims at" onDrag={dragAim} />
+			)}
 		</group>
 	)
 }

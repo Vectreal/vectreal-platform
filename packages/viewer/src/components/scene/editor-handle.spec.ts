@@ -85,6 +85,44 @@ describe('hitHandle', () => {
 		expect(at(11)).not.toBeNull()
 	})
 
+	it('takes no press on a flat path seen edge-on, and takes one from above', () => {
+		// A level ring around the origin, 2 across.
+		const ring = Array.from({ length: 49 }, (_, index) => {
+			const angle = (index / 48) * Math.PI * 2
+			return new Vector3(Math.sin(angle), 0, Math.cos(angle))
+		})
+		const path = {
+			kind: 'path',
+			points: ring,
+			planeNormal: new Vector3(0, 1, 0)
+		} as const
+		// From the camera at eye level onto the ring's near side.
+		const level = new Ray(
+			camera.position.clone(),
+			new Vector3(0, 0, 1).sub(camera.position).normalize()
+		)
+		expect(hitHandle(level, camera, HEIGHT, new Vector3(), path, 10)).toBeNull()
+		// Without the plane, the same press lands on it.
+		expect(
+			hitHandle(
+				level,
+				camera,
+				HEIGHT,
+				new Vector3(),
+				{ ...path, planeNormal: undefined },
+				10
+			)
+		).not.toBeNull()
+		// From above at a slant, it does.
+		const above = new Ray(
+			new Vector3(0, 6, 8),
+			new Vector3(0, 0, 1).sub(new Vector3(0, 6, 8)).normalize()
+		)
+		expect(
+			hitHandle(above, camera, HEIGHT, new Vector3(), path, 10)
+		).not.toBeNull()
+	})
+
 	it('leaves every dot on the path to its dot', () => {
 		const dots = [0, 30].map((y) => ({
 			position: new Vector3(-1, y * unitsPerPixel, 0)

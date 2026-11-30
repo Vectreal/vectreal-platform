@@ -21,6 +21,7 @@ import {
 	type Raycaster
 } from 'three'
 
+import { MIN_PLANE_ANGLE_SIN } from './camera-handles-geometry'
 import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
@@ -122,6 +123,13 @@ export type EditorHandleShape =
 			 * body, which moves it more freely).
 			 */
 			clearOf?: ClearOf | readonly ClearOf[]
+			/**
+			 * The plane a flat path lies in, by its normal (a level ring's is
+			 * up). Seen nearly edge-on, under 5° (`MIN_PLANE_ANGLE_SIN`), the
+			 * path is a line across the view that a drag along could not
+			 * read, so it takes no presses and they orbit your view instead.
+			 */
+			planeNormal?: Vector3
 	  }
 
 export interface EditorHandleDrag {
@@ -203,7 +211,13 @@ export function hitHandle(
 			? ray.closestPointToPoint(position, new Vector3())
 			: null
 	}
-	const { points } = shape
+	const { points, planeNormal } = shape
+	if (
+		planeNormal &&
+		Math.abs(ray.direction.dot(planeNormal)) < MIN_PLANE_ANGLE_SIN
+	) {
+		return null
+	}
 	const clear = [shape.clearOf ?? []].flat().map((dot) => ({
 		position: dot.position,
 		radius: Math.max(
