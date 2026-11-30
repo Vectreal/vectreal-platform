@@ -27,7 +27,8 @@ import {
 	installedPackageName,
 	isDeclaredDependency,
 	reachableDeclarations,
-	unpublishableImport
+	unpublishableImport,
+	whitespaceMinified
 } from '../../../vite.library.mts'
 
 const PACKAGES = join(import.meta.dirname, '..', '..', '..', 'packages')
@@ -342,4 +343,54 @@ describe('package builds', () => {
 			expect(names).toContain('vctrl-published-declarations')
 		}
 	)
+
+	it.each(libraryConfigs)(
+		'%s removes whitespace from its ES output',
+		async (file) => {
+			const { names } = await pluginNames(file)
+
+			expect(names).toContain('vctrl-whitespace-minified')
+		}
+	)
+})
+
+describe('whitespaceMinified', () => {
+	const outputOptions = (options: Record<string, unknown>) =>
+		(
+			whitespaceMinified().outputOptions as (
+				options: Record<string, unknown>
+			) => Record<string, unknown> | undefined
+		)(options)
+
+	// What Vite passes for an ES library it minifies.
+	const esLibrary = {
+		format: 'es',
+		minify: { compress: true, mangle: true, codegen: false }
+	}
+
+	it('removes whitespace from an ES library Vite minifies, keeping the rest', () => {
+		expect(outputOptions(esLibrary)).toEqual({
+			format: 'es',
+			minify: {
+				compress: true,
+				mangle: true,
+				codegen: { removeWhitespace: true }
+			}
+		})
+	})
+
+	it.each([
+		// A classic-script output Vite already minifies in full.
+		{ format: 'iife', minify: true },
+		// A build with minification off.
+		{ format: 'es', minify: 'dce-only' },
+		{ format: 'es', minify: false },
+		// A config's own printing options are its to keep.
+		{
+			format: 'es',
+			minify: { compress: true, codegen: { legalComments: 'eof' } }
+		}
+	])('leaves %o as it is', (options) => {
+		expect(outputOptions(options)).toBeUndefined()
+	})
 })

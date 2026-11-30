@@ -2,7 +2,8 @@ import { defineConfig } from 'vite'
 
 import {
 	manifestExternals,
-	publishedDeclarations
+	publishedDeclarations,
+	whitespaceMinified
 } from '../../vite.library.mts'
 
 export default defineConfig({
@@ -11,7 +12,8 @@ export default defineConfig({
 	resolve: { tsconfigPaths: true },
 	plugins: [
 		publishedDeclarations(import.meta.dirname),
-		manifestExternals(import.meta.dirname)
+		manifestExternals(import.meta.dirname),
+		whitespaceMinified()
 	],
 	build: {
 		emptyOutDir: true,

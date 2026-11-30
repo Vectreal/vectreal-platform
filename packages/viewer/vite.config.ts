@@ -8,7 +8,8 @@ import { defineConfig } from 'vite'
 import {
 	manifestExternals,
 	publishedDeclarations,
-	scopedStylesheet
+	scopedStylesheet,
+	whitespaceMinified
 } from '../../vite.library.mts'
 
 export default defineConfig({
@@ -20,6 +21,7 @@ export default defineConfig({
 		react(),
 		publishedDeclarations(import.meta.dirname),
 		manifestExternals(import.meta.dirname),
+		whitespaceMinified(),
 		// The published stylesheet matches only inside a viewer, so an app's own
 		// Tailwind classes keep winning everywhere else on its page.
 		scopedStylesheet('style.css', '.vctrl-viewer')

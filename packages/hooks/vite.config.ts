@@ -5,7 +5,8 @@ import { defineConfig } from 'vite'
 
 import {
 	manifestExternals,
-	publishedDeclarations
+	publishedDeclarations,
+	whitespaceMinified
 } from '../../vite.library.mts'
 
 export default defineConfig({
@@ -16,7 +17,8 @@ export default defineConfig({
 	plugins: [
 		react(),
 		publishedDeclarations(import.meta.dirname),
-		manifestExternals(import.meta.dirname)
+		manifestExternals(import.meta.dirname),
+		whitespaceMinified()
 	],
 
 	// Configuration for building your library.

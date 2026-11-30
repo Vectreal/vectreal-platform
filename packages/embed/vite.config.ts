@@ -6,7 +6,8 @@ import { defineConfig, type Plugin } from 'vite'
 import {
 	declarationImports,
 	manifestExternals,
-	publishedDeclarations
+	publishedDeclarations,
+	whitespaceMinified
 } from '../../vite.library.mts'
 
 /*
@@ -57,7 +58,8 @@ export default defineConfig({
 				)
 			})
 		}),
-		manifestExternals(import.meta.dirname)
+		manifestExternals(import.meta.dirname),
+		whitespaceMinified()
 	],
 
 	build: {
