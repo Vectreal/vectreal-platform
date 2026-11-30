@@ -63,7 +63,10 @@ const BUDGETS: Record<string, Budget> = {
 	// turn arc, the sphere revealed on hover, a drag's ghost and trail, the
 	// level detent): +1.7 gz all in the drawing chunk only a host passing
 	// `shownCameraId` loads (index -0.04), so code 62 -> 64 and files 305 -> 310
-	viewer: { codeKB: 64, filesKB: 310 },
+	// 63.4, 310.1 on 30 Nov with the orbit knob shared by every drawing
+	// (`OrbitKnobHandles`, moved out of the camera's handles): +0.1 gz,
+	// +0.3 files for the module and its types, so files 310 -> 311
+	viewer: { codeKB: 64, filesKB: 311 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },
