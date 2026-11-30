@@ -5,8 +5,12 @@ import { MIN_PLANE_ANGLE_SIN } from './camera-handles-geometry'
 const RADIANS = Math.PI / 180
 const CONE_SEGMENTS = 48
 
-/** The closest a light comes to the model's center, in model radii. */
-export const MIN_LIGHT_SHARE = 0.005
+/**
+ * The closest a light comes to the model's center, in model radii: near
+ * enough for a lamp inside, far enough that the Distance dot, 70% of the
+ * way out, stays a target apart from the knob.
+ */
+export const MIN_LIGHT_SHARE = 0.15
 
 /**
  * The reach a ring dragged along `ray` sets: the ring is level at the light's

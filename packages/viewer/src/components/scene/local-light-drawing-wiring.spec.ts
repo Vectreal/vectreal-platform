@@ -36,7 +36,8 @@ describe('the local light handles', () => {
 			.filter((file) =>
 				/^\s*(?:(?:import|export)\s+(?!type\b)(?:[\w*\s,]+|[\w\s,]*\{(?![^}]*^\s*type\b)[^}]*\})\s*from\s+|import\s+)['"][^'"]*local-light-drawing['"]/m.test(
 					readFileSync(file, 'utf8').replace(
-						/import \{ type [^}]*\} from '[^']*local-light-drawing'/g,
+						// Only an import whose every name is a type.
+						/import \{(?:\s*type \w+\s*,?)+\s*\} from '[^']*local-light-drawing'/g,
 						''
 					)
 				)
@@ -89,7 +90,23 @@ describe('the local light handles', () => {
 		)
 	})
 
+	it('leave the Distance dot and aim point free of the circle and arc', () => {
+		expect(drawing).toMatch(
+			/alsoClear=\{\s*isSpot\s*\?\s*\[distanceHandle, reachHandle, target\]\s*:\s*\[distanceHandle, reachHandle\]\s*\}/
+		)
+	})
+
+	it('keep the whole orbit sphere inside the clip planes', () => {
+		expect(drawing).toMatch(
+			/new Vector3\(x, y, z\)\.multiplyScalar\(distance \* 1\.04\)/
+		)
+	})
+
 	it('bring the light in along its line, never onto the center', () => {
+		// The dot sits 70% along, so the pointer's place is scaled back up.
+		expect(drawing).toMatch(
+			/distanceAlongLine\(ray, center, direction\) \/ DISTANCE_HANDLE_SHARE/
+		)
 		expect(drawing).toMatch(
 			/Math\.min\(\s*MAX_DISTANCE_SHARE \* radius,\s*Math\.max\(MIN_LIGHT_SHARE \* radius, reached\)\s*\)/
 		)
@@ -102,12 +119,14 @@ describe('the local light handles', () => {
 		)
 	})
 
-	it('keep the reach ring off the knob, the Distance dot and the aim point, and pressless edge-on', () => {
+	it('set the reach by a dot on the ring, away from the model, which the circle and arc leave free', () => {
 		expect(drawing).toMatch(
-			/const dots = \[\s*\{ position \},\s*\{ position: distanceHandle \},\s*\.\.\.\(isSpot \? \[\{ position: target \}\] : \[\]\)\s*\]/
+			/const outward = position\.clone\(\)\.sub\(center\)\.setY\(0\)/
 		)
 		expect(drawing).toMatch(
-			/shape=\{\{ kind: 'path', points: ring, clearOf: dots, planeNormal: UP \}\}/
+			/<EditorHandle\s+position=\{reachHandle\}\s+label=\{`Reach: \$\{share\(light\.reach\)\}`\}\s+onDrag=\{dragReach\}/
 		)
+		// The ring is only a guide: no path takes presses here.
+		expect(drawing).not.toMatch(/kind: 'path'/)
 	})
 })

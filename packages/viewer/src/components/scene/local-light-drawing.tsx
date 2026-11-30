@@ -32,8 +32,6 @@ const COLOR = '#fc6c18'
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
 /** The reach the ring sets, in model radii: the panel's Reach slider's range. */
 const REACH_SHARE = { min: 0.05, max: 4 } as const
-/** The level rings' plane, by its normal. */
-const UP = new Vector3(0, 1, 0)
 /** The farthest the Distance dot takes a light from the center, in model radii. */
 const MAX_DISTANCE_SHARE = 4
 
@@ -65,8 +63,9 @@ const tuple = (point: Vector3): [number, number, number] => [
  *   in to bring the light closer, through the model's shell to inside it.
  * - **Aims at** (Spot): the dot where it points, dragged over the model or,
  *   off it, across the level plane through it, as a camera's Looks at.
- * - **Reach ring**: the level circle where the light fades out; drag to
- *   change how far it reaches.
+ * - **Reach**: a dot on the level ring where the light fades out, on the
+ *   side away from the model; drag it out or in to change how far the
+ *   light reaches. The ring itself only shows where.
  *
  * Every drag hands `onMove` stored values: a light's points are in the space
  * the viewer draws it in, so nothing is converted. The viewer moves nothing
@@ -184,12 +183,17 @@ export function LocalLightDrawing({
 
 	const points = useMemo(
 		() => [
-			// The orbit sphere's extremes, so its far side is never clipped.
-			...[-1, 1].flatMap((side) => [
-				center.clone().setX(center.x + side * distance),
-				center.clone().setY(center.y + side * distance),
-				center.clone().setZ(center.z + side * distance)
-			]),
+			// The corners of the cube round the orbit sphere and its detent
+			// ticks, so no side of it is ever clipped.
+			...[-1, 1].flatMap((x) =>
+				[-1, 1].flatMap((y) =>
+					[-1, 1].map((z) =>
+						center
+							.clone()
+							.add(new Vector3(x, y, z).multiplyScalar(distance * 1.04))
+					)
+				)
+			),
 			position,
 			...ring,
 			...cone.flat(),
@@ -199,13 +203,16 @@ export function LocalLightDrawing({
 	)
 	useEditorOverlay(group, camera, points, clipExtents)
 
-	// Lines leave the dots on them free: the knob, the Distance dot and a
-	// Spot's aim point win where they meet the ring.
-	const dots = [
-		{ position },
-		{ position: distanceHandle },
-		...(isSpot ? [{ position: target }] : [])
-	]
+	/*
+	  The Reach dot: on the ring, on the side away from the model's center
+	  (a light straight above it takes +x), so it stays clear of the model
+	  and its label is where you hold it.
+	*/
+	const reachHandle = useMemo(() => {
+		const outward = position.clone().sub(center).setY(0)
+		if (outward.lengthSq() === 0) outward.set(1, 0, 0)
+		return position.clone().addScaledVector(outward.normalize(), light.reach)
+	}, [center, light.reach, position])
 
 	return (
 		<group ref={group}>
@@ -214,6 +221,11 @@ export function LocalLightDrawing({
 				position={position}
 				label={light.name ?? (isSpot ? 'Spot' : 'Glow')}
 				labelSuffix={`, ${formatDistance(distance / radius)}`}
+				alsoClear={
+					isSpot
+						? [distanceHandle, reachHandle, target]
+						: [distanceHandle, reachHandle]
+				}
 				onAnchor={placeAt}
 			/>
 			<Line
@@ -255,10 +267,8 @@ export function LocalLightDrawing({
 				/>
 			)}
 			<EditorHandle
-				position={ring[0]}
+				position={reachHandle}
 				label={`Reach: ${share(light.reach)}`}
-				shape={{ kind: 'path', points: ring, clearOf: dots, planeNormal: UP }}
-				showDot={false}
 				onDrag={dragReach}
 			/>
 			<EditorHandle

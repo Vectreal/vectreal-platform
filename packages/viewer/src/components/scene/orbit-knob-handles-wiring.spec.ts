@@ -31,8 +31,9 @@ describe('the orbit knob', () => {
 
 	it('leaves a ghost from where a drag started, mounted to fade after', () => {
 		expect(knob).toMatch(/setDragStart\(position\.clone\(\)\)/)
+		// After the comment saying so, never behind a condition.
 		expect(knob).toMatch(
-			/<OrbitDragGhost center=\{center\} from=\{dragStart\} to=\{position\} \/>/
+			/\*\/\}\s*<OrbitDragGhost center=\{center\} from=\{dragStart\} to=\{position\} \/>/
 		)
 	})
 
@@ -48,12 +49,6 @@ describe('the orbit knob', () => {
 		)
 	})
 
-	it('takes no press on the height circle seen edge-on', () => {
-		expect(knob).toMatch(
-			/shape=\{\{ kind: 'path', points: ring, clearOf, planeNormal: UP \}\}/
-		)
-	})
-
 	it('catches the height on its detents unless Shift steps it', () => {
 		expect(knob).toMatch(/if \(snap\) return next/)
 		expect(knob).toMatch(
@@ -61,8 +56,34 @@ describe('the orbit knob', () => {
 		)
 	})
 
+	it('keeps the sphere a moment after the pointer leaves a part', () => {
+		expect(knob).toMatch(
+			/leaving\.current = setTimeout\(\s*\(\) => setHovered\(\(current\) => \(current === part \? null : current\)\),\s*HOVER_LINGER_MS\s*\)/
+		)
+		expect(knob).toMatch(
+			/clearTimeout\(leaving\.current\)\s*if \(isHovered\) return setHovered\(part\)/
+		)
+	})
+
+	it('hides only the knob behind the model, grabbed across its least target', () => {
+		expect(knob.match(/hideBehindModel/g)).toHaveLength(1)
+		expect(knob).toMatch(
+			/shape=\{\{ kind: 'dot', minRadius: knobMinRadius \}\}\s*hideBehindModel/
+		)
+		// The lines leave that whole target to the knob.
+		expect(knob).toMatch(
+			/const clearOf = \[\s*\{ position, minRadius: knobMinRadius \},\s*\.\.\.alsoClear\.map\(\(dot\) => \(\{ position: dot \}\)\)\s*\]/
+		)
+		expect(knob).not.toMatch(/dragging && \(\s*<OrbitDragGhost/)
+	})
+
 	it('takes arc presses only while the arc shows, and hides the knob behind the model', () => {
-		expect(knob).toMatch(/\{lit && \(\s*<EditorHandle[\s\S]*?points: arc/)
+		expect(knob).toMatch(
+			/\{lit && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Height: \$\{height\}`\}\s+shape=\{\{ kind: 'path', points: arc, clearOf \}\}/
+		)
+		expect(knob).toMatch(
+			/<EditorHandle\s+position=\{position\}\s+label=\{`Turn: \$\{turn\}`\}\s+shape=\{\{ kind: 'path', points: ring, clearOf, planeNormal: UP \}\}/
+		)
 		expect(knob).toMatch(
 			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}[\s\S]*?hideBehindModel/
 		)
