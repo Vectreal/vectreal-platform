@@ -15,6 +15,7 @@ import {
 	redoSceneEditAtom,
 	undoSceneEditAtom
 } from '../../lib/stores/scene-history-store'
+import { lookThroughAtom } from '../../lib/stores/scene-settings-store'
 import { describeSceneStep } from './describe-scene-step'
 import { useAnnouncer } from './sidebars/compose-sidebar/reorder-list/use-announcer'
 import {
@@ -29,7 +30,7 @@ import type { ReactNode } from 'react'
  * A dialog or menu owns the keys pressed inside it. Not the phone's tool
  * drawer, a dialog too, which holds the tools the edits come from.
  */
-const KEYBOARD_OWNERS =
+export const KEYBOARD_OWNERS =
 	'[role="alertdialog"], [role="menu"], [role="dialog"]:not([data-vaul-drawer])'
 
 /** Undo or redo for a key press, or null when it is neither. */
@@ -131,6 +132,10 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 	const redo = useSetAtom(redoSceneEditAtom)
 	const { announce, regions } = useAnnouncer()
 	const isApple = useIsApplePlatform()
+	// Looking through a camera, Cmd/Ctrl+Z is its Cancel (`LookThroughFrame`),
+	// and the buttons wait until it ends.
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
+	const isDisabled = disabled || isLookingThrough
 	const settlePendingSceneEdits = useSettlePendingSceneEdits()
 
 	// An edit a panel still holds back (a slider's last value, landing shortly
@@ -148,7 +153,7 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 	}
 
 	useEffect(() => {
-		if (disabled) return
+		if (isDisabled) return
 		const onKeyDown = (event: KeyboardEvent) => {
 			const action = sceneHistoryShortcut(event)
 			if (!action || event.defaultPrevented) return
@@ -175,7 +180,7 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 				shortcut={isApple ? '⌘Z' : 'Ctrl+Z'}
 				keyShortcuts="Meta+Z Control+Z"
 				icon={<Undo2 />}
-				disabled={disabled}
+				disabled={isDisabled}
 				onClick={runUndo}
 			/>
 			<HistoryButton
@@ -184,7 +189,7 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 				shortcut={isApple ? '⇧⌘Z' : 'Ctrl+Y'}
 				keyShortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
 				icon={<Redo2 />}
-				disabled={disabled}
+				disabled={isDisabled}
 				onClick={runRedo}
 			/>
 			{regions}

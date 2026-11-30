@@ -67,6 +67,7 @@ const step = (
 	const previous = { ...base, ...from } as SceneEditSettings
 	const next = { ...previous, ...after } as SceneEditSettings
 	return {
+		id: Symbol('step'),
 		before: { settings: previous, thumbnail: { url: '', frame: null } },
 		after: { settings: next, thumbnail: { url: '', frame: null } },
 		paths: changedSettingsPaths(previous, next).join('\n'),

@@ -2,13 +2,14 @@ import { useStore } from 'jotai/react'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 
-import { resolveDefaultSceneCameraId } from '../../../lib/domain/scene/scene-camera'
 import {
-	capturedThumbnailFrameAtom,
 	openComposeToolAtom,
-	sceneMetaAtom,
 	viewMovedAtom
 } from '../../../lib/stores/publisher-config-store'
+import {
+	sceneHistoryAtom,
+	undoSceneEditAtom
+} from '../../../lib/stores/scene-history-store'
 import {
 	cameraAtom,
 	leaveHotspotCameraViewAtom,
@@ -17,15 +18,16 @@ import {
 } from '../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 import { useCaptureViewIntoCamera } from '../shell/use-opening-view'
+import { useSettlePendingSceneEdits } from '../use-scene-history-recorder'
 
 import type { LookThrough } from '../../../lib/stores/scene-settings-store'
 import type { CameraConfig } from '@vctrl/core'
 
 /**
  * How Look through ends. Done and an implicit end (another tool, another
- * camera, Preview) both write the view into the camera; only the implicit one
- * says so, with a toast that can revert it, since the author did not choose
- * it. Cancel puts the camera back.
+ * camera, Preview) both write the view into the camera, one undo step either
+ * way; only the implicit one says so, with a toast that can undo it, since the
+ * author did not choose it. Cancel puts the camera back.
  */
 export type LookThroughEnd = 'done' | 'cancel' | 'implicit'
 
@@ -49,14 +51,14 @@ export function useLookThrough() {
 		commandExecutor
 	} = usePublisherViewerCapture()
 	const captureViewInto = useCaptureViewIntoCamera()
+	const settlePendingSceneEdits = useSettlePendingSceneEdits()
 
 	/**
-	 * Puts the camera's view back as it was: the pose and lens a capture
-	 * writes, and with `constraints` the tilt it widened. Anything else edited
-	 * meanwhile (its name, its limits) stays.
+	 * Puts the camera's view back as it was on Cancel: the pose and lens.
+	 * Anything else edited meanwhile (its name, its limits) stays.
 	 */
 	const putBack = useCallback(
-		(cameraId: string, before: CameraConfig, withConstraints = false) =>
+		(cameraId: string, before: CameraConfig) =>
 			store.set(cameraAtom, (previous) => ({
 				...previous,
 				cameras: previous.cameras?.map((entry) =>
@@ -67,8 +69,7 @@ export function useLookThrough() {
 								rotation: before.rotation,
 								target: before.target,
 								fov: before.fov,
-								framingAspect: before.framingAspect,
-								...(withConstraints && { constraints: before.constraints })
+								framingAspect: before.framingAspect
 							}
 						: entry
 				)
@@ -115,31 +116,38 @@ export function useLookThrough() {
 			if (how === 'cancel') {
 				putBack(cameraId, before)
 			} else {
-				// The opening camera's thumbnail is written with it, so Revert puts
-				// that back too.
-				const isOpening =
-					resolveDefaultSceneCameraId(store.get(cameraAtom).cameras) ===
-					cameraId
-				const thumbnailUrl = store.get(sceneMetaAtom).thumbnailUrl
-				const capturedFrame = store.get(capturedThumbnailFrameAtom)
+				const latest = () => store.get(sceneHistoryAtom).past.at(-1)?.id
+				const previous = latest()
 				const written = await captureViewInto(cameraId, { announce: false })
 				if (!written) {
 					toast.error('Could not capture the viewport.')
 				} else if (how === 'implicit') {
-					toast(`${cameraName(before)} camera updated`, {
-						action: {
-							label: 'Revert',
-							onClick: () => {
-								putBack(cameraId, before, true)
-								if (!isOpening) return
-								store.set(sceneMetaAtom, (previous) => ({
-									...previous,
-									thumbnailUrl
-								}))
-								store.set(capturedThumbnailFrameAtom, capturedFrame)
+					// The write, with the widened tilt and an opening camera's
+					// thumbnail, is recorded in the microtask that ran before this
+					// await resumed. A capture that changed nothing made no step,
+					// and then there is nothing for the toast to undo.
+					const step = latest()
+					const message = `${cameraName(before)} camera updated`
+					if (step === previous) toast(message)
+					else
+						toast(message, {
+							action: {
+								label: 'Undo',
+								onClick: () => {
+									// Undo waits while a camera is looked through, as the
+									// header's does: Cancel there would put this edit back.
+									if (store.get(lookThroughAtom)) {
+										toast('Leave Look through to undo it.')
+										return
+									}
+									// A slider still settling is an edit made after it.
+									settlePendingSceneEdits()
+									if (latest() === step) store.set(undoSceneEditAtom)
+									else
+										toast('Edits came after it. Use Undo to step back to it.')
+								}
 							}
-						}
-					})
+						})
 				}
 			}
 
@@ -163,7 +171,13 @@ export function useLookThrough() {
 			}
 			return state
 		},
-		[captureViewInto, putBack, restoreSceneCameraSnapshot, store]
+		[
+			captureViewInto,
+			putBack,
+			restoreSceneCameraSnapshot,
+			settlePendingSceneEdits,
+			store
+		]
 	)
 
 	return { enter, finish }

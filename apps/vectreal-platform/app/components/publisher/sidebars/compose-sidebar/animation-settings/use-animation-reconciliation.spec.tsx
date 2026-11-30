@@ -124,6 +124,7 @@ describe('useAnimationReconciliation', () => {
 			...history,
 			past: [
 				{
+					id: Symbol('step'),
 					before: history.present!,
 					after: history.present!,
 					paths: 'animation.enabled',

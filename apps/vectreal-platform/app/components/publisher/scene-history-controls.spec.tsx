@@ -19,6 +19,7 @@ import {
 	cameraAtom,
 	hotspotsAtom,
 	lightingAtom,
+	lookThroughAtom,
 	normalizationAtom,
 	selectedCameraIdAtom
 } from '../../lib/stores/scene-settings-store'
@@ -317,6 +318,30 @@ describe('scene history', () => {
 
 		expect(store.get(lightingAtom)).toBe(original)
 		expect(undoButton()).toBeDisabled()
+	})
+
+	it('waits while a camera is looked through, whose Cancel is the undo there', async () => {
+		const store = arrange()
+		act(() =>
+			store.set(normalizationAtom, (previous) => ({
+				...previous,
+				enabled: false
+			}))
+		)
+		await settle()
+		act(() =>
+			store.set(lookThroughAtom, {
+				cameraId: 'front',
+				before: twoCameras.cameras![0],
+				returnView: null,
+				returnViewCameraId: 'front',
+				returnViewMoved: false
+			})
+		)
+
+		expect(undoButton()).toBeDisabled()
+		fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+		expect(store.get(normalizationAtom).enabled).toBe(false)
 	})
 
 	it('ignores the shortcut and the buttons while disabled', async () => {
