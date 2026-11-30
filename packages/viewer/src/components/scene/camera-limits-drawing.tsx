@@ -267,6 +267,11 @@ interface ShownCameraDrawingProps {
 	 * stored at (before this viewport's fit). Without it, no handles.
 	 */
 	onOrbit?: (anchor: OrbitAnchor) => void
+	/**
+	 * Where a drag of its look-at point puts that point, in world space.
+	 * Without it, no look-at handle.
+	 */
+	onAim?: (target: [number, number, number]) => void
 }
 
 /**
@@ -283,7 +288,8 @@ export function ShownCameraDrawing({
 	model,
 	openingPose,
 	clipExtents,
-	onOrbit
+	onOrbit,
+	onAim
 }: ShownCameraDrawingProps) {
 	const camera = useThree((state) => state.camera) as PerspectiveCamera
 	const controls = useThree(
@@ -380,8 +386,14 @@ export function ShownCameraDrawing({
 					{...OVERLAY}
 				/>
 			))}
-			{shown && handles && onOrbit && (
-				<ShownCameraHandles {...shown.pose} {...handles} onOrbit={onOrbit} />
+			{shown && handles && onOrbit && model && (
+				<ShownCameraHandles
+					{...shown.pose}
+					{...handles}
+					onOrbit={onOrbit}
+					model={model}
+					onAim={onAim}
+				/>
 			)}
 		</group>
 	)

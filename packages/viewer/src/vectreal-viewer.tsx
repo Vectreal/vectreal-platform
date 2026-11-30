@@ -343,6 +343,18 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	onShownCameraOrbit?: (cameraId: string, anchor: OrbitAnchor) => void
 
 	/**
+	 * With `onShownCameraOrbit`, gives the shown camera a handle at the point
+	 * it looks at, dragged over the model's surface or, off it, across the
+	 * level plane through that point. Reports each move: the new point, in
+	 * world space. Store it back with the camera moved along, keeping its
+	 * angles and distance, and the drawing follows.
+	 */
+	onShownCameraAim?: (
+		cameraId: string,
+		target: [number, number, number]
+	) => void
+
+	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
 	 * from which every shadow follows. Wins over `envOptions` and
 	 * `shadowsOptions`; see `LightingSettings` in `@vctrl/core`.
@@ -797,6 +809,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		cameraLimitsFocus = null,
 		shownCameraId = null,
 		onShownCameraOrbit,
+		onShownCameraAim,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1120,6 +1133,14 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 				? (anchor: OrbitAnchor) => onShownCameraOrbit(shownCameraId, anchor)
 				: undefined,
 		[onShownCameraOrbit, shownCameraId]
+	)
+	const aimShownCamera = useMemo(
+		() =>
+			shownCameraId && onShownCameraAim
+				? (target: [number, number, number]) =>
+						onShownCameraAim(shownCameraId, target)
+				: undefined,
+		[onShownCameraAim, shownCameraId]
 	)
 	/*
 	  The limits a camera holds a visitor to: its own, or the scene-wide
@@ -1753,6 +1774,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														openingPose={openingPose}
 														clipExtents={clipExtents}
 														onOrbit={orbitShownCamera}
+														onAim={aimShownCamera}
 													/>
 												</Suspense>
 											)}

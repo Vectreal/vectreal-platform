@@ -1,8 +1,9 @@
 import { orbitAnchor } from '@vctrl/core/scene-camera'
-import { Box3, Ray, Vector3 } from 'three'
+import { Box3, BoxGeometry, Mesh, MeshBasicMaterial, Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
+	aimAtRay,
 	BODY_HANDLE_SHARE,
 	DISTANCE_HANDLE_SHARE,
 	distanceAlongLine,
@@ -12,6 +13,7 @@ import {
 	orbitRingPoints,
 	pointOnOrbitSphere
 } from './camera-handles-geometry'
+import { nearestHit } from './occlusion-raycast'
 
 const origin = new Vector3()
 /** A ray from `from` toward `to`. */
@@ -185,5 +187,56 @@ describe('orbitRingPoints', () => {
 			expect(point.y).toBeCloseTo(2)
 			expect(Math.hypot(point.x - 1, point.z)).toBeCloseTo(3)
 		}
+	})
+})
+
+describe('aimAtRay', () => {
+	// A unit box at the origin.
+	const model = new Mesh(new BoxGeometry(2, 2, 2), new MeshBasicMaterial())
+	model.updateMatrixWorld()
+	const target = new Vector3(0, 0.5, 1)
+
+	it('slides over the model’s surface', () => {
+		const point = aimAtRay(
+			rayFrom(new Vector3(0.3, 5, 0.2), new Vector3(0.3, 0, 0.2)),
+			model,
+			target,
+			nearestHit
+		)
+		expect(point?.toArray().map((axis) => axis.toFixed(6))).toEqual(
+			[0.3, 1, 0.2].map((axis) => axis.toFixed(6))
+		)
+	})
+
+	it('goes across the level plane through the point off the model', () => {
+		const point = aimAtRay(
+			rayFrom(new Vector3(4, 3, 4), new Vector3(4, 0, 6)),
+			model,
+			target,
+			nearestHit
+		)
+		expect(point?.y).toBeCloseTo(0.5)
+		expect(point?.x).toBeCloseTo(4)
+	})
+
+	it('slides on the plane until the surface query has loaded', () => {
+		const point = aimAtRay(
+			rayFrom(new Vector3(0.3, 5, 0.2), new Vector3(0.3, 0, 0.2)),
+			model,
+			target,
+			null
+		)
+		expect(point?.y).toBeCloseTo(0.5)
+	})
+
+	it('stays where the pointer meets neither', () => {
+		expect(
+			aimAtRay(
+				rayFrom(new Vector3(4, 3, 4), new Vector3(4, 9, 4)),
+				model,
+				target,
+				nearestHit
+			)
+		).toBeNull()
 	})
 })

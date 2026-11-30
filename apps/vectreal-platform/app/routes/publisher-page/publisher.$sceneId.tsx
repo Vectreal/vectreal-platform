@@ -12,7 +12,10 @@ import { usePublisherViewerCapture } from '../../components/publisher/publisher-
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
 import { useAutomaticOpeningView } from '../../components/publisher/shell/use-opening-view'
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
-import { useOrbitCamera } from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
+import {
+	useAimCamera,
+	useOrbitCamera
+} from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
@@ -262,6 +265,7 @@ const PublisherPage = () => {
 	const shownCameraId = useAtomValue(shownCameraIdAtom)
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
+	const aimCamera = useAimCamera()
 	// Off the camera it last went to, your view stays put while that camera
 	// is edited, so its drawing and handles stay to drag.
 	const isViewMoved = useAtomValue(viewMovedAtom)
@@ -374,6 +378,7 @@ const PublisherPage = () => {
 					// The camera the Camera tool edits, where it stands.
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
+					onShownCameraAim={aimCamera}
 					onCommandExecutorReady={registerCommandExecutor}
 					onRawDiagonalComputed={setRawDiagonal}
 					onInteractionEvent={handleInteractionEvent}

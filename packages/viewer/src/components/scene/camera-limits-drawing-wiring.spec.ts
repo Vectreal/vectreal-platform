@@ -127,6 +127,25 @@ describe('the shown camera’s handles', () => {
 		expect(viewer).toMatch(/viewMoved=\{viewMoved\}/)
 	})
 
+	it('give a look-at handle only with a host to report its drag to', () => {
+		expect(viewer).toMatch(
+			/shownCameraId && onShownCameraAim\s*\?\s*\(target: \[number, number, number\]\) =>\s*onShownCameraAim\(shownCameraId, target\)/
+		)
+		expect(viewer).toMatch(/onAim=\{aimShownCamera\}/)
+		expect(shown).toMatch(/model=\{model\}\s*onAim=\{onAim\}/)
+		expect(read('shown-camera-handles.tsx')).toMatch(
+			/\{onAim && \(\s*<EditorHandle position=\{target\} label="Looks at" onDrag=\{dragAim\} \/>/
+		)
+	})
+
+	it('slide the look-at point over the model with the query loaded on demand', () => {
+		const handles = read('shown-camera-handles.tsx')
+		expect(handles).toMatch(
+			/import\('\.\/occlusion-raycast'\)\.then\(\s*\(\{ nearestHit \}\) => \{\s*findHit\.current = nearestHit/
+		)
+		expect(handles).toMatch(/aimAtRay\(ray, model, target, findHit\.current\)/)
+	})
+
 	it('keep the ring inside the clip planes', () => {
 		expect(shown).toMatch(/\.\.\.\(handles\?\.ring \?\? \[\]\)/)
 	})

@@ -6,16 +6,19 @@ import {
 	orbitAnchor,
 	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
-import { useMemo } from 'react'
-import { Box3, Vector3 } from 'three'
+import { useEffect, useMemo, useRef } from 'react'
+import { Box3, Vector3, type Object3D } from 'three'
 
 import {
+	aimAtRay,
 	BODY_HANDLE_SHARE,
 	DISTANCE_HANDLE_SHARE,
 	distanceAtRay,
 	orbitAtRay
 } from './camera-handles-geometry'
 import { EditorHandle, type EditorHandleDrag } from './editor-handle'
+
+import type { nearestHit as NearestHit } from './occlusion-raycast'
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
@@ -36,6 +39,13 @@ interface ShownCameraHandlesProps {
 	ring: Vector3[]
 	/** Where a drag puts the camera, in its stored distance. */
 	onOrbit: (anchor: OrbitAnchor) => void
+	/** The model, which the look-at point slides over. */
+	model: Object3D
+	/**
+	 * Where a drag of the look-at point puts it, in world space. Without it,
+	 * no look-at handle.
+	 */
+	onAim?: (target: [number, number, number]) => void
 }
 
 /**
@@ -47,6 +57,9 @@ interface ShownCameraHandlesProps {
  *   with Shift in 15° steps. Pressable away from the body, which wins there.
  * - **Distance**: the dot in front of the body; drag closer or farther,
  *   kept outside the model's guard box unless the camera was saved inside.
+ * - **Looks at**: the dot at the point it looks at; drag it over the model's
+ *   surface, or off the model across the level plane through it. The host
+ *   moves the camera with it, keeping its angles and distance.
  *
  * Every drag hands `onOrbit` an anchor in the camera's stored distance, as
  * the Publisher's Position controls write it, so the host applies both the
@@ -59,7 +72,9 @@ export function ShownCameraHandles({
 	bounds,
 	guard,
 	ring,
-	onOrbit
+	onOrbit,
+	model,
+	onAim
 }: ShownCameraHandlesProps) {
 	const anchor = useMemo(
 		() => orbitAnchor(position, target),
@@ -104,6 +119,25 @@ export function ShownCameraHandles({
 			})
 		)
 
+	// The surface query brings three-mesh-bvh, so it loads on demand, as the
+	// hotspots' occlusion pass does: only once there is a point to drag.
+	const findHit = useRef<typeof NearestHit | null>(null)
+	const canAim = onAim !== undefined
+	useEffect(() => {
+		if (!canAim || findHit.current) return
+		import('./occlusion-raycast').then(
+			({ nearestHit }) => {
+				findHit.current = nearestHit
+			},
+			() => {}
+		)
+	}, [canAim])
+
+	const dragAim = ({ ray }: EditorHandleDrag) => {
+		const point = onAim && aimAtRay(ray, model, target, findHit.current)
+		if (point) onAim?.([point.x, point.y, point.z])
+	}
+
 	return (
 		<group>
 			<Line
@@ -139,6 +173,9 @@ export function ShownCameraHandles({
 				label={`Distance: ${distance}`}
 				onDrag={dragDistance}
 			/>
+			{onAim && (
+				<EditorHandle position={target} label="Looks at" onDrag={dragAim} />
+			)}
 		</group>
 	)
 }

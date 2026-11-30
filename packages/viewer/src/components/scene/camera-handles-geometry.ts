@@ -1,7 +1,10 @@
 import { orbitAnchor, type OrbitAnchor } from '@vctrl/core/scene-camera'
-import { Box3, Ray, Sphere, Vector3 } from 'three'
+import { Box3, Plane, Ray, Raycaster, Sphere, Vector3 } from 'three'
 
 import { guardBox } from './camera-guard'
+
+import type { nearestHit } from './occlusion-raycast'
+import type { Object3D } from 'three'
 
 /** Short of straight up or down, where a turn could not be read back. */
 export const MAX_HANDLE_ELEVATION = 89
@@ -154,6 +157,34 @@ export function distanceAtRay(
 	)
 	const farthest = MAX_DISTANCE_FACTOR * modelSize * fit
 	return Math.min(farthest, Math.max(closest, reached))
+}
+
+const raycaster = new Raycaster()
+const level = new Plane()
+const onLevel = new Vector3()
+const UP = new Vector3(0, 1, 0)
+
+/**
+ * Where the look-at point is dragged to by the pointer's `ray`: the first
+ * point it meets on `model` (found by `findHit`, `nearestHit` from
+ * `occlusion-raycast.ts`), sliding over the surface, or, off the model, on
+ * the level plane through the point it looks at now (`target`). Null where
+ * the ray meets neither, looking up or along the plane, so the point stays.
+ *
+ * `findHit` is handed in because its module brings three-mesh-bvh, which is
+ * only ever loaded on demand; until it is, the point slides on the plane.
+ */
+export function aimAtRay(
+	ray: Ray,
+	model: Object3D,
+	target: Vector3,
+	findHit: typeof nearestHit | null
+): Vector3 | null {
+	raycaster.ray.copy(ray)
+	const hit = findHit?.(model, raycaster)
+	if (hit) return hit
+	level.setFromNormalAndCoplanarPoint(UP, target)
+	return ray.intersectPlane(level, onLevel)?.clone() ?? null
 }
 
 /**
