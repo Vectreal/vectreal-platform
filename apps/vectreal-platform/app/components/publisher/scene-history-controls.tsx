@@ -7,14 +7,15 @@ import {
 } from '@shared/components/ui/tooltip'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { Redo2, Undo2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import {
-	nextRedoLabelAtom,
-	nextUndoLabelAtom,
+	nextRedoStepAtom,
+	nextUndoStepAtom,
 	redoSceneEditAtom,
 	undoSceneEditAtom
 } from '../../lib/stores/scene-history-store'
+import { describeSceneStep } from './describe-scene-step'
 import { useAnnouncer } from './sidebars/compose-sidebar/reorder-list/use-announcer'
 import {
 	isEditableTarget,
@@ -115,8 +116,17 @@ interface SceneHistoryControlsProps {
  * What was taken back is announced, never toasted, so the stage stays clear.
  */
 export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
-	const undoLabel = useAtomValue(nextUndoLabelAtom)
-	const redoLabel = useAtomValue(nextRedoLabelAtom)
+	const undoStep = useAtomValue(nextUndoStepAtom)
+	const redoStep = useAtomValue(nextRedoStepAtom)
+	// Per step, not per render: a drag re-renders the header on every tick.
+	const undoLabel = useMemo(
+		() => undoStep && describeSceneStep(undoStep),
+		[undoStep]
+	)
+	const redoLabel = useMemo(
+		() => redoStep && describeSceneStep(redoStep),
+		[redoStep]
+	)
 	const undo = useSetAtom(undoSceneEditAtom)
 	const redo = useSetAtom(redoSceneEditAtom)
 	const { announce, regions } = useAnnouncer()
@@ -128,13 +138,13 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 	// than the step before it, and it cannot land afterwards as a new step.
 	const runUndo = () => {
 		settlePendingSceneEdits()
-		const label = undo()
-		if (label) announce(`Undone: ${label}`)
+		const step = undo()
+		if (step) announce(`Undone: ${describeSceneStep(step)}`)
 	}
 	const runRedo = () => {
 		settlePendingSceneEdits()
-		const label = redo()
-		if (label) announce(`Redone: ${label}`)
+		const step = redo()
+		if (step) announce(`Redone: ${describeSceneStep(step)}`)
 	}
 
 	useEffect(() => {

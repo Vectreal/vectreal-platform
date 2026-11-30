@@ -3,7 +3,6 @@ import { atomWithLazy } from 'jotai/utils'
 
 import {
 	amendSceneHistory,
-	describeSceneStep,
 	emptySceneHistory,
 	recordSceneChange,
 	redoSceneStep,
@@ -38,6 +37,7 @@ import type {
 	SceneEditContext,
 	SceneEditSettings,
 	SceneHistory,
+	SceneHistoryStep,
 	SceneSnapshot
 } from '../domain/scene/client/scene-history'
 import type { Getter, PrimitiveAtom, Setter } from 'jotai'
@@ -180,40 +180,36 @@ const amendSceneHistoryAtom = atom(
 	}
 )
 
-/** Takes back the last step. Returns what it took back, or null. */
-const undoSceneEditAtom = atom(null, (get, set): null | string => {
+/** Takes back the last step. Returns the step it took back, or null. */
+const undoSceneEditAtom = atom(null, (get, set): null | SceneHistoryStep => {
 	const result = undoSceneStep(get(sceneHistoryAtom))
 	if (!result) return null
 	set(sceneHistoryAtom, result.history)
 	restoreSceneSnapshot(get, set, result.step.before)
-	return describeSceneStep(result.step)
+	return result.step
 })
 
-/** Puts back the last step taken back. Returns what it put back, or null. */
-const redoSceneEditAtom = atom(null, (get, set): null | string => {
+/** Puts back the last step taken back. Returns the step, or null. */
+const redoSceneEditAtom = atom(null, (get, set): null | SceneHistoryStep => {
 	const result = redoSceneStep(get(sceneHistoryAtom))
 	if (!result) return null
 	set(sceneHistoryAtom, result.history)
 	restoreSceneSnapshot(get, set, result.step.after)
-	return describeSceneStep(result.step)
+	return result.step
 })
 
-/** What Undo would take back, or null when there is nothing. */
-const nextUndoLabelAtom = atom((get) => {
-	const step = get(sceneHistoryAtom).past.at(-1)
-	return step ? describeSceneStep(step) : null
-})
+/** The step Undo would take back, or null when there is nothing. */
+const nextUndoStepAtom = atom(
+	(get) => get(sceneHistoryAtom).past.at(-1) ?? null
+)
 
-/** What Redo would put back, or null when there is nothing. */
-const nextRedoLabelAtom = atom((get) => {
-	const step = get(sceneHistoryAtom).future[0]
-	return step ? describeSceneStep(step) : null
-})
+/** The step Redo would put back, or null when there is nothing. */
+const nextRedoStepAtom = atom((get) => get(sceneHistoryAtom).future[0] ?? null)
 
 export {
 	amendSceneHistoryAtom,
-	nextRedoLabelAtom,
-	nextUndoLabelAtom,
+	nextRedoStepAtom,
+	nextUndoStepAtom,
 	pendingSceneEditsAtom,
 	rebaseSceneHistoryAtom,
 	recordSceneChangeAtom,
