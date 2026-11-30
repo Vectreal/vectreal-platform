@@ -151,6 +151,13 @@ vi.mock('../../hooks/use-location-change-state', () => ({
 vi.mock('../../hooks/scene-loader/use-first-open-fill', () => ({
 	useFirstOpenFill: vi.fn()
 }))
+vi.mock('./sidebars/publish-sidebar/sections/use-publish-scene', () => ({
+	usePublishScene: () => ({
+		publish: vi.fn(),
+		isPublishing: false,
+		error: null
+	})
+}))
 
 const loaderData: PublisherLoaderData = {
 	isMobileRequest: false,

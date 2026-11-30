@@ -351,6 +351,8 @@ const headline = (
 interface SaveProgressPanelProps {
 	/** Runs the same save again. Files already stored come back as saved. */
 	onRetry: () => void
+	/** Publishes again, with the scene and options as they are now. */
+	onRetryPublish: () => void
 }
 
 /**
@@ -362,7 +364,10 @@ interface SaveProgressPanelProps {
  * files with the same thumbnails the dashboard shows for them. The canvas stays
  * the focus; this is there to watch, not to manage.
  */
-export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({ onRetry }) => {
+export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
+	onRetry,
+	onRetryPublish
+}) => {
 	const state = useAtomValue(savePanelAtom)
 	const dismiss = useSetAtom(dismissSavePanelAtom)
 	const { name: sceneName } = useAtomValue(sceneMetaAtom)
@@ -434,7 +439,8 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({ onRetry }) => {
 	// toggle first.
 	const retry = () => {
 		if (hasFocus) toggleRef.current?.focus()
-		onRetry()
+		if (state?.publish) onRetryPublish()
+		else onRetry()
 	}
 
 	return (
@@ -605,8 +611,8 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({ onRetry }) => {
 							</ul>
 						</Reveal>
 
-						{/* A publish is retried from its own card, which owns its options. */}
-						<Reveal show={status === 'failed' && !state.publish}>
+						{/* A publish is the one place a publish shows, so it retries here too. */}
+						<Reveal show={status === 'failed'}>
 							<Button
 								type="button"
 								size="sm"

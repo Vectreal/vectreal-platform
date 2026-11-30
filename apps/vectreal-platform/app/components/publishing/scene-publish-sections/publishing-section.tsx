@@ -128,6 +128,7 @@ export type PublishingAction =
 				| Promise<ScenePublishStateResponse | void>
 				| ScenePublishStateResponse
 				| void
+			/** A publish is running; progress shows elsewhere, not here. */
 			isPending?: boolean
 			/** Set while publishing cannot start; says why, under the button. */
 			disabledReason?: string
@@ -153,6 +154,10 @@ interface PublishingSectionProps extends PublishStatusLineProps {
  * Only a first publish asks for confirmation. Republish replaces a file the
  * author already chose to publish, and is the action taken most often here;
  * Revoke, which takes the scene off every page it is on, still asks.
+ *
+ * A publish holds nothing open: the dialog closes as it starts, and the host
+ * shows its progress. While it runs the host passes `isPending`, which turns
+ * off Publish and Revoke here, and says why in `disabledReason`.
  */
 export function PublishingSection({
 	publishState,
@@ -170,7 +175,11 @@ export function PublishingSection({
 		useState<ScenePublishStateResponse | null>(null)
 	const [publishDialogOpen, setPublishDialogOpen] = useState(false)
 	const [revokeDialogOpen, setRevokeDialogOpen] = useState(false)
-	const [isRunningPublishAction, setIsRunningPublishAction] = useState(false)
+	// The scene shown now, for a publish that answers after another opened.
+	const sceneIdRef = useRef(sceneId)
+	useEffect(() => {
+		sceneIdRef.current = sceneId
+	}, [sceneId])
 	const moreActionsRef = useRef<HTMLButtonElement>(null)
 	const actionRowRef = useRef<HTMLDivElement>(null)
 	const { submit: submitRevoke, state: revokeFetcherState } = revokeFetcher
@@ -209,8 +218,7 @@ export function PublishingSection({
 
 	const effectivePublishState = optimisticState ?? publishState
 	const isPublished = effectivePublishState.status === 'published'
-	const isPublishBusy =
-		isRunningPublishAction || (action.kind === 'publish' && action.isPending)
+	const isPublishBusy = action.kind === 'publish' && Boolean(action.isPending)
 	const isRevoking = revokeFetcherState !== 'idle'
 	const isMutationBusy = isRevoking || isPublishBusy
 	const disabledReason =
@@ -225,16 +233,10 @@ export function PublishingSection({
 			return
 		}
 
-		setIsRunningPublishAction(true)
-		try {
-			const result = await onPublish()
-			if (result) {
-				setOptimisticState(result)
-				onStateChange?.(result)
-			}
-			setPublishDialogOpen(false)
-		} finally {
-			setIsRunningPublishAction(false)
+		const result = await onPublish()
+		if (result && result.sceneId === sceneIdRef.current) {
+			setOptimisticState(result)
+			onStateChange?.(result)
 		}
 	}, [canPublish, onPublish, onStateChange])
 
@@ -288,7 +290,6 @@ export function PublishingSection({
 							disabled={isMutationBusy || Boolean(disabledReason)}
 							className="flex-1"
 						>
-							{isPublishBusy && <Loader2 className="animate-spin" />}
 							{isPublished ? 'Republish' : 'Publish'}
 						</Button>
 					)}
@@ -337,30 +338,20 @@ export function PublishingSection({
 				>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>Publish scene?</AlertDialogTitle>
+							<AlertDialogTitle>Publish this scene?</AlertDialogTitle>
 							<AlertDialogDescription>
-								This creates the published GLB for this scene, the file its
-								embeds and preview links load.
+								Your embeds and preview links will show this version. You can
+								keep editing while it publishes.
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>
 							<AlertDialogCancel>Cancel</AlertDialogCancel>
 							<AlertDialogAction
-								onClick={(event) => {
-									// Open until the publish finishes, so it shows the work.
-									event.preventDefault()
-									void runPublish()
-								}}
+								// Closes as the publish starts; the editor stays usable.
+								onClick={() => void runPublish()}
 								disabled={!canPublish}
 							>
-								{isPublishBusy ? (
-									<>
-										<Loader2 className="animate-spin" />
-										Publishing...
-									</>
-								) : (
-									'Confirm publish'
-								)}
+								Publish
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>

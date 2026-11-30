@@ -41,8 +41,13 @@ import {
 	lightingAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
-import { PublishAction, UP_TO_DATE_NOTE } from './publish-action'
+import {
+	PUBLISHING_REASON,
+	PublishAction,
+	UP_TO_DATE_NOTE
+} from './publish-action'
 import { PublishOptions } from './publish-options'
+import { usePublishScene } from './use-publish-scene'
 
 import type { BakePassOutcome } from '../../../../../workers/publish-export.worker.types'
 import type { Optimizations } from '@vctrl/core'
@@ -153,22 +158,30 @@ const PUBLISHED = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0])
 
 const saveSceneSettings = vi.fn()
 
+/** The action with the run the publisher shell owns, as the sidebar gets it. */
+function PublishActionWithRun({ status }: { status: 'draft' | 'published' }) {
+	const publish = usePublishScene({ sceneId: 'scene-1', saveSceneSettings })
+	return (
+		<PublishAction
+			publishState={{ sceneId: 'scene-1', status } as never}
+			publish={publish}
+		/>
+	)
+}
+
 function renderPanel(
 	derivedFrom: Optimizations,
 	prepare?: (store: ReturnType<typeof createStore>) => void
 ) {
 	const store = createStore()
+	store.set(currentSceneIdAtom, 'scene-1')
 	store.set(optimizationAtom, (state) => ({ ...state, derivedFrom }))
 	prepare?.(store)
 	const { container } = render(
 		<Provider store={store}>
 			{/* The view and its action, as the sidebar shows them together. */}
 			<PublishOptions sceneId="scene-1" isPublished={false} />
-			<PublishAction
-				sceneId="scene-1"
-				publishState={{ sceneId: 'scene-1', status: 'draft' } as never}
-				saveSceneSettings={saveSceneSettings}
-			/>
+			<PublishActionWithRun status="draft" />
 		</Provider>
 	)
 	// Opened, as an author does, to reach the controls inside.
@@ -599,6 +612,98 @@ describe('the publish panel', () => {
 			publishedEncoding: null,
 			latestSceneStats: { currentSceneBytes: 8 }
 		})
+	})
+
+	it('leaves the stats to a scene opened while it published', async () => {
+		const store = renderPanel(balancedPreset)
+		mocks.publishSceneFromGlb.mockImplementation(async () => {
+			store.set(currentSceneIdAtom, 'scene-2')
+			return {
+				response: { stats: { sceneId: 'scene-1', currentSceneBytes: 8 } },
+				publishState: { sceneId: 'scene-1', status: 'published' }
+			}
+		})
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+
+		await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled())
+		expect(store.get(optimizationRuntimeAtom).latestSceneStats).toBeNull()
+	})
+
+	/*
+	  The server fingerprints the saved scene when the publish lands, so the
+	  save has to be the scene as it was when Publish was pressed. Saving after
+	  the export saved edits made meanwhile, and they read as published.
+	*/
+	it('saves the scene before it exports anything', async () => {
+		const order: string[] = []
+		saveSceneSettings.mockImplementation(async () => {
+			order.push('save')
+		})
+		mocks.runPublishExportInWorker.mockImplementation(async () => {
+			order.push('encode')
+			return {
+				buffer: PUBLISHED.slice().buffer,
+				geometryCodec: 'none'
+			}
+		})
+		renderPanel(balancedPreset, (store) =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(order).toEqual(['save', 'encode'])
+	})
+
+	it('is off while it runs, and says why', async () => {
+		let finish = () => {}
+		mocks.publishSceneFromGlb.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () =>
+					resolve({
+						response: {},
+						publishState: { sceneId: 'scene-1', status: 'published' }
+					})
+			})
+		)
+		renderPanel(balancedPreset)
+		const button = screen.getByRole('button', { name: 'Publish Scene' })
+		fireEvent.click(button)
+
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(button).toBeDisabled()
+		expect(screen.getByText(PUBLISHING_REASON)).not.toBeNull()
+
+		await act(async () => finish())
+		expect(mocks.publishSceneFromGlb).toHaveBeenCalledOnce()
+		expect(button).not.toBeDisabled()
+	})
+
+	it('asks before the tab closes while it runs, and not after', async () => {
+		let finish = () => {}
+		mocks.publishSceneFromGlb.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () =>
+					resolve({
+						response: {},
+						publishState: { sceneId: 'scene-1', status: 'published' }
+					})
+			})
+		)
+		renderPanel(balancedPreset)
+		const leave = () => {
+			const event = new Event('beforeunload', { cancelable: true })
+			window.dispatchEvent(event)
+			return event.defaultPrevented
+		}
+		expect(leave()).toBe(false)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(leave()).toBe(true)
+
+		await act(async () => finish())
+		expect(leave()).toBe(false)
 	})
 
 	it('leaves the figures to a scene or upload that replaced the document during the upload', async () => {
@@ -1212,11 +1317,7 @@ describe('Up to date', () => {
 		prepare?.(store)
 		render(
 			<Provider store={store}>
-				<PublishAction
-					sceneId="scene-1"
-					publishState={{ sceneId: 'scene-1', status } as never}
-					saveSceneSettings={saveSceneSettings}
-				/>
+				<PublishActionWithRun status={status} />
 			</Provider>
 		)
 	}

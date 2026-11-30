@@ -66,6 +66,7 @@ function renderSignedOut(saveAvailability: SaveAvailabilityState) {
 		<PublishSidebarProvider
 			value={{
 				saveSceneSettings: vi.fn(),
+				publish: { publish: vi.fn(), isPublishing: false, error: null },
 				saveAvailability,
 				viewModel: buildPublishSidebarViewModel({})
 			}}
@@ -93,6 +94,7 @@ function renderSignedIn(sceneId?: string) {
 		<PublishSidebarProvider
 			value={{
 				saveSceneSettings: vi.fn(),
+				publish: { publish: vi.fn(), isPublishing: false, error: null },
 				saveAvailability: { canSave: true, reason: 'ready' },
 				viewModel: buildPublishSidebarViewModel({ userId: 'user-1', sceneId })
 			}}
@@ -157,6 +159,7 @@ describe('the delivery figures', () => {
 			<PublishSidebarProvider
 				value={{
 					saveSceneSettings: vi.fn(),
+					publish: { publish: vi.fn(), isPublishing: false, error: null },
 					saveAvailability: { canSave: true, reason: 'ready' },
 					viewModel: buildPublishSidebarViewModel({
 						resolvedMetrics: {
