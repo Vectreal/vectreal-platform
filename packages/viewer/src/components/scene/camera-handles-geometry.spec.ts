@@ -142,8 +142,28 @@ describe('orbitAtRay on the turn arc', () => {
 			position,
 			{ heightOnly: true }
 		)
-		expect(anchor.elevation).toBeGreaterThan(0)
-		expect(anchor.elevation).toBeLessThan(45)
+		expect(anchor.elevation).toBeCloseTo(30, 1)
+	})
+
+	it('keeps going up past the pole, holding short of it', () => {
+		// Over the top onto the far side, well past straight up.
+		const anchor = orbitAtRay(
+			rayFrom(new Vector3(6, 3, -2), new Vector3(0, 3, -Math.sqrt(7))),
+			origin,
+			position,
+			{ heightOnly: true }
+		)
+		expect(anchor.elevation).toBeCloseTo(89)
+	})
+
+	it('holds a dome short of straight up, where the turn would be lost', () => {
+		const anchor = orbitAtRay(
+			rayFrom(new Vector3(0.01, 10, 0), new Vector3(0.01, 0, 0)),
+			origin,
+			position,
+			{ range: { lowest: 0, highest: 90 }, snap: true }
+		)
+		expect(anchor.elevation).toBeCloseTo(89)
 	})
 
 	it('holds a dome’s height between level and straight up', () => {

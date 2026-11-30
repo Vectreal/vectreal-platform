@@ -112,15 +112,26 @@ export function orbitAtRay(
 		: snap
 			? Math.round(reached.azimuth / step) * step
 			: reached.azimuth
-	const height = snap
-		? Math.round(reached.elevation / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES
+	// On the arc, a pointer gone over the pole onto the far side keeps going
+	// up rather than coming back down: past the top reads as above 90°.
+	const overThePole =
+		heightOnly && Math.cos(reached.azimuth - current.azimuth) < 0
+	const read = overThePole
+		? Math.sign(reached.elevation || 1) * 180 - reached.elevation
 		: reached.elevation
+	const height = snap
+		? Math.round(read / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES
+		: read
+	// Never the pole itself, whatever the range, where the turn could not be
+	// read back on the next drag.
+	const highest = Math.min(range.highest, MAX_HANDLE_ELEVATION)
+	const lowest = Math.max(range.lowest, -MAX_HANDLE_ELEVATION)
 	return {
 		distance: current.distance,
 		azimuth,
 		elevation: turnOnly
 			? current.elevation
-			: Math.min(range.highest, Math.max(range.lowest, height))
+			: Math.min(highest, Math.max(lowest, height))
 	}
 }
 

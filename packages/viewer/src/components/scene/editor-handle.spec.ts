@@ -203,13 +203,16 @@ describe('a drag on a handle', () => {
 		)
 	})
 
-	it('draws its dot hidden by the model, with a faint pass through it', () => {
+	it('draws its dot over the model, or hidden by it with a faint pass only where hidden', () => {
 		const dot = source.slice(source.indexOf('export function ScreenDot'))
 		const passes = dot.match(/<meshBasicMaterial[\s\S]*?\/>/g) ?? []
 		expect(passes).toHaveLength(2)
-		expect(passes[0]).not.toContain('depthTest={false}')
-		expect(passes[1]).toContain('depthTest={false}')
+		expect(passes[0]).toContain('depthTest={hideBehindModel}')
+		expect(dot).toMatch(/\{hideBehindModel && \(\s*<mesh/)
+		expect(passes[1]).toContain('depthFunc={GreaterDepth}')
 		expect(passes[1]).toContain('opacity={opacity * HIDDEN_OPACITY}')
+		// Over the model unless asked, as every dot was before the orbit knob.
+		expect(source).toMatch(/hideBehindModel = false,\s*onHoverChange/)
 	})
 
 	it('hands each move’s ray to the caller', () => {

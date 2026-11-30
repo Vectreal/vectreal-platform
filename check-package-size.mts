@@ -59,7 +59,7 @@ const BUDGETS: Record<string, Budget> = {
 	// hotspots: +0.52 drawing chunk, +0.09 the on-demand surface query
 	// (`nearestHit`), +0.03 index (`onShownCameraAim`), +0.5 types, so code
 	// 61 -> 62 and files 303 -> 305
-	// 63.2, 309.4 on 30 Nov with the orbit sphere on the shown camera (knob,
+	// 63.3, 309.6 on 30 Nov with the orbit sphere on the shown camera (knob,
 	// turn arc, the sphere revealed on hover, a drag's ghost and trail, the
 	// level detent): +1.7 gz all in the drawing chunk only a host passing
 	// `shownCameraId` loads (index -0.04), so code 62 -> 64 and files 305 -> 310

@@ -346,9 +346,8 @@ export function ShownCameraHandles({
 				radius={anchor.distance}
 				shown={shown}
 			/>
-			{dragging && (
-				<OrbitDragGhost center={target} from={dragStart} to={position} />
-			)}
+			{/* Mounted throughout, so it can fade once a drag lets go. */}
+			<OrbitDragGhost center={target} from={dragStart} to={position} />
 			<Line
 				points={ring}
 				color={COLOR}
@@ -393,24 +392,31 @@ export function ShownCameraHandles({
 				onDragEnd={endDrag}
 				onHoverChange={hoverOf('circle')}
 			/>
-			<EditorHandle
-				position={position}
-				label={`Height: ${height}`}
-				shape={{
-					kind: 'path',
-					points: arc,
-					clearOf: { position, minRadius: bodyRadius }
-				}}
-				showDot={false}
-				onDrag={dragArc}
-				onDragStart={startDrag('arc')}
-				onDragEnd={endDrag}
-				onHoverChange={hoverOf('arc')}
-			/>
+			{/*
+			  Pressable only while it shows: unseen, it would be a grab target
+			  across the model, taking presses meant to orbit your view.
+			*/}
+			{lit && (
+				<EditorHandle
+					position={position}
+					label={`Height: ${height}`}
+					shape={{
+						kind: 'path',
+						points: arc,
+						clearOf: { position, minRadius: bodyRadius }
+					}}
+					showDot={false}
+					onDrag={dragArc}
+					onDragStart={startDrag('arc')}
+					onDragEnd={endDrag}
+					onHoverChange={hoverOf('arc')}
+				/>
+			)}
 			<EditorHandle
 				position={position}
 				label={`${name}: ${turn}, ${height}`}
 				shape={{ kind: 'dot', minRadius: bodyRadius }}
+				hideBehindModel
 				onDrag={dragKnob}
 				onDragStart={startDrag('knob')}
 				onDragEnd={endDrag}

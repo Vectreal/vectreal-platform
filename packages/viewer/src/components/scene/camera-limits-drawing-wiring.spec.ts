@@ -187,9 +187,11 @@ describe('the shown camera’s orbit', () => {
 
 	it('leaves a ghost and trail from where a drag started', () => {
 		expect(handles).toMatch(/setDragStart\(position\.clone\(\)\)/)
+		// Mounted throughout, so it can fade once the drag lets go.
 		expect(handles).toMatch(
-			/<OrbitDragGhost center=\{target\} from=\{dragStart\} to=\{position\} \/>/
+			/\*\/\}\s*<OrbitDragGhost center=\{target\} from=\{dragStart\} to=\{position\} \/>/
 		)
+		expect(handles).not.toMatch(/dragging && \(\s*<OrbitDragGhost/)
 	})
 
 	it('moves the height only along the turn arc, catching on level', () => {
@@ -201,6 +203,19 @@ describe('the shown camera’s orbit', () => {
 		)
 		// Shift's steps instead of the catch.
 		expect(handles).toMatch(/if \(snap\) return next/)
+	})
+
+	it('takes no press on the turn arc while it is not shown', () => {
+		expect(handles).toMatch(
+			/\{lit && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Height: \$\{height\}`\}/
+		)
+	})
+
+	it('hides the knob behind the model, and no other dot', () => {
+		expect(handles.match(/hideBehindModel/g)).toHaveLength(1)
+		expect(handles).toMatch(
+			/shape=\{\{ kind: 'dot', minRadius: bodyRadius \}\}\s*hideBehindModel/
+		)
 	})
 
 	it('names the knob after the camera', () => {

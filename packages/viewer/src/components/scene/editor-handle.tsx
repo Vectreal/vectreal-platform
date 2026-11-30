@@ -10,6 +10,7 @@ import {
 } from 'react'
 import {
 	Camera,
+	GreaterDepth,
 	Group,
 	Mesh,
 	OrthographicCamera,
@@ -38,20 +39,24 @@ const HIDDEN_OPACITY = 0.4
 
 /**
  * A dot of a fixed size on screen (`radiusPx`), on the editor layer: a
- * handle's knob, or the ghost a drag leaves where it started. Drawn twice,
- * so the model hides it as it hides the scene, while a fainter pass through
- * the model keeps a dot behind it findable.
+ * handle's dot, or the ghost a drag leaves where it started. Drawn over the
+ * model by default, as a point the model sits around (a look-at point) must
+ * be. With `hideBehindModel`, the model hides it as it hides the scene, and
+ * a fainter pass shows it only where it is hidden, so a knob behind the
+ * model stays findable without doubling where it is not.
  */
 export function ScreenDot({
 	position,
 	radiusPx,
 	opacity = 1,
-	color = COLOR
+	color = COLOR,
+	hideBehindModel = false
 }: {
 	position: Vector3
 	radiusPx: number
 	opacity?: number
 	color?: string
+	hideBehindModel?: boolean
 }) {
 	const height = useThree((state) => state.size.height)
 	const group = useRef<Group>(null)
@@ -65,23 +70,27 @@ export function ScreenDot({
 				<sphereGeometry args={[1, 16, 12]} />
 				<meshBasicMaterial
 					color={color}
+					depthTest={hideBehindModel}
 					depthWrite={false}
 					toneMapped={false}
 					transparent
 					opacity={opacity}
 				/>
 			</mesh>
-			<mesh renderOrder={1}>
-				<sphereGeometry args={[1, 16, 12]} />
-				<meshBasicMaterial
-					color={color}
-					depthTest={false}
-					depthWrite={false}
-					toneMapped={false}
-					transparent
-					opacity={opacity * HIDDEN_OPACITY}
-				/>
-			</mesh>
+			{hideBehindModel && (
+				<mesh renderOrder={1}>
+					<sphereGeometry args={[1, 16, 12]} />
+					<meshBasicMaterial
+						color={color}
+						// Only where something nearer hides it.
+						depthFunc={GreaterDepth}
+						depthWrite={false}
+						toneMapped={false}
+						transparent
+						opacity={opacity * HIDDEN_OPACITY}
+					/>
+				</mesh>
+			)}
 		</group>
 	)
 }
@@ -131,6 +140,11 @@ export interface EditorHandleProps {
 	shape?: EditorHandleShape
 	/** Whether to draw the dot; off where the drawing already shows the part. */
 	showDot?: boolean
+	/**
+	 * Whether the model hides the dot where it is behind it, with a faint
+	 * pass there (`ScreenDot`): for a knob that travels around the model.
+	 */
+	hideBehindModel?: boolean
 }
 
 /** World units per CSS pixel at `point`, as `camera` sees it. */
@@ -249,6 +263,7 @@ export function EditorHandle({
 	onDragEnd,
 	shape = { kind: 'dot' },
 	showDot = true,
+	hideBehindModel = false,
 	onHoverChange
 }: EditorHandleProps) {
 	const camera = useThree((state) => state.camera)
@@ -406,6 +421,7 @@ export function EditorHandle({
 				<ScreenDot
 					position={position}
 					radiusPx={active ? ACTIVE_DOT_RADIUS_PX : DOT_RADIUS_PX}
+					hideBehindModel={hideBehindModel}
 				/>
 			)}
 			{active && (
