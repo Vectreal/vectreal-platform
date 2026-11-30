@@ -231,8 +231,10 @@ describe('Look through framing', () => {
 		// stage holds, whichever side is longer.
 		expect(outline.style.width).toBe('min(100cqw, 100cqh)')
 		expect(outline.style.aspectRatio).toBe('1 / 1')
-		// A translucent dim outside it, never a cover, and never in the way.
-		expect(outline.className).toContain('rgb(0_0_0/0.4)')
+		// A light dim outside it with a thin line at its edge, never a cover,
+		// and never in the way.
+		expect(outline.className).toContain('rgb(0_0_0/0.18)')
+		expect(outline.className).toContain('0_0_0_1px_rgb(var(--orange-rgb)/0.8)')
 		expect(frame()?.className).toContain('pointer-events-none')
 	})
 
@@ -242,6 +244,10 @@ describe('Look through framing', () => {
 		viewer.shown = yourView
 		await act(() => enter('front'))
 
+		expect(store.get(lookThroughAtom)?.cameraId).toBe('front')
+		expect(
+			screen.getByRole('toolbar', { name: 'Publisher tools' }).textContent
+		).toContain('Looking through “Front”')
 		expect(frame()).toBeNull()
 	})
 })

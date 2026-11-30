@@ -83,8 +83,13 @@ export function LookThroughFrame() {
 			className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
 			style={{ containerType: 'size' }}
 		>
+			{/*
+			  A light dim, so the area outside the shot reads as outside it rather
+			  than as an empty scene, and a thin line at the frame's edge in the
+			  colour the editor draws cameras in.
+			*/}
 			<div
-				className="shrink-0 shadow-[0_0_0_100vmax_rgb(0_0_0/0.4)]"
+				className="shrink-0 shadow-[0_0_0_1px_rgb(var(--orange-rgb)/0.8),0_0_0_100vmax_rgb(0_0_0/0.18)]"
 				style={{
 					width: `min(100cqw, ${framingAspect * 100}cqh)`,
 					aspectRatio: framingAspect
