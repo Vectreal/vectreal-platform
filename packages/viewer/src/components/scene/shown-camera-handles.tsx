@@ -7,6 +7,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box3, Vector3, type Camera, type Object3D, type Ray } from 'three'
 
+import AimIcon from '../assets/aim-icon'
+import DistanceIcon from '../assets/distance-icon'
 import {
 	aimAtRay,
 	BODY_HANDLE_SHARE,
@@ -209,17 +211,22 @@ export function ShownCameraHandles({
 				position={position}
 				label={name}
 				knobMinRadius={bodyRadius}
+				occluder={model}
 				onAnchor={(next) => onOrbit(stored(next))}
 			/>
 			<EditorHandle
 				position={distanceHandle}
 				label={`Distance: ${distance}`}
+				icon={DistanceIcon}
+				secondary
 				onDrag={dragDistance}
 			/>
 			{onAim && (
 				<EditorHandle
 					position={target}
 					label={caughtHotspot ? `Looks at · ${caughtHotspot}` : 'Looks at'}
+					icon={AimIcon}
+					secondary
 					onDrag={dragAim}
 					onDragEnd={() => setCaughtHotspot(null)}
 				/>

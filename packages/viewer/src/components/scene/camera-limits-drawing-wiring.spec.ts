@@ -213,3 +213,23 @@ describe('a capture with no pose to resolve', () => {
 		)
 	})
 })
+
+describe('the camera being edited, in three roles', () => {
+	it('draws its body thin orange and its look-at mark neutral', () => {
+		expect(drawing).toMatch(
+			/drawing\.body\.map\(\(points, index\) => \(\s*<Line\s+key=\{`body-\$\{index\}`\}\s+points=\{points\}\s+color=\{COLOR\}\s+lineWidth=\{1\}/
+		)
+		expect(drawing).toMatch(
+			/drawing\.lookAt\.map\(\(points, index\) => \(\s*<Line\s+key=\{`look-at-\$\{index\}`\}\s+points=\{points\}\s+color=\{NEUTRAL\}/
+		)
+	})
+
+	it('gives Distance and Looks at small discs with their icons, the knob the model', () => {
+		const handles = read('shown-camera-handles.tsx')
+		expect(handles).toMatch(
+			/label=\{`Distance: \$\{distance\}`\}\s+icon=\{DistanceIcon\}\s+secondary/
+		)
+		expect(handles).toMatch(/icon=\{AimIcon\}\s+secondary/)
+		expect(handles).toMatch(/knobMinRadius=\{bodyRadius\}\s+occluder=\{model\}/)
+	})
+})

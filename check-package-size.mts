@@ -73,8 +73,12 @@ const BUDGETS: Record<string, Budget> = {
 	// (knob, height circle, turn arc, Distance dot, aim point, Reach dot):
 	// +1.7 gz in a chunk only a host passing `shownLocalLightId` loads, the
 	// rest in the editor chunks it shares with the camera's handles and in
-	// index (the props), so code 65 -> 67 and files 313 -> 320
-	viewer: { codeKB: 67, filesKB: 320 },
+	// index (the props), so code 65 -> 67 and files 313 -> 320;
+	// 66.5, 321.8 on 1 Dec with handles drawn as controls (a disc with an
+	// icon over the canvas, faint behind the model) and lines no longer
+	// pressable: +0.5 gz, mostly the editor chunk and the disc's styles, so
+	// files 320 -> 323
+	viewer: { codeKB: 67, filesKB: 323 },
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },
