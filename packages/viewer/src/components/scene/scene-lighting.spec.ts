@@ -1,4 +1,8 @@
-import { ENVIRONMENT_IRRADIANCE, resolveLighting } from '@vctrl/core'
+import {
+	ENVIRONMENT_IRRADIANCE,
+	MAX_LOCAL_LIGHTS,
+	resolveLighting
+} from '@vctrl/core'
 import { DataTexture, FloatType, Texture } from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -10,6 +14,7 @@ import {
 	litLights,
 	drawnLocalLights,
 	localLightCandela,
+	localLightSlots,
 	sceneIrradiance,
 	shadowFilterRadius,
 	spotHalfAngle
@@ -220,5 +225,61 @@ describe('local lights', () => {
 
 	it("turns a spot's full beam into three's half-angle", () => {
 		expect(spotHalfAngle(90)).toBeCloseTo(Math.PI / 4, 10)
+	})
+})
+
+describe('localLightSlots', () => {
+	const light = (id: string, type: 'glow' | 'spot', enabled = true) => ({
+		id,
+		type,
+		position: [0, 1, 0] as [number, number, number],
+		enabled
+	})
+	const drawn = (lights: ReturnType<typeof light>[]) =>
+		drawnLocalLights(resolveLighting({ lighting: { localLights: lights } }))
+	/** What three compiles into every lit material: the count of each kind. */
+	const counts = (lights: ReturnType<typeof light>[], reserve: boolean) => {
+		const { glows, spots } = localLightSlots(drawn(lights), reserve)
+		return [glows.length, spots.length]
+	}
+
+	it('keeps every kind’s count while a host edits, whatever changes', () => {
+		// Nothing, a light added, another, one switched off, one made a Spot.
+		const edits = [
+			[],
+			[light('a', 'glow')],
+			[light('a', 'glow'), light('b', 'spot')],
+			[light('a', 'glow', false), light('b', 'spot')],
+			[light('a', 'spot'), light('b', 'spot')],
+			// One taken out from the middle, a Spot made a Glow.
+			[light('a', 'spot'), light('c', 'glow')],
+			[light('c', 'glow')]
+		]
+		for (const lights of edits) {
+			expect(counts(lights, true)).toEqual([MAX_LOCAL_LIGHTS, MAX_LOCAL_LIGHTS])
+		}
+	})
+
+	it('fills slots in order, the rest dark', () => {
+		const { glows, spots } = localLightSlots(
+			drawn([light('a', 'glow'), light('b', 'spot'), light('c', 'glow')]),
+			true
+		)
+		expect(glows.map((slot) => slot?.id ?? null)).toEqual([
+			'a',
+			'c',
+			...Array(MAX_LOCAL_LIGHTS - 2).fill(null)
+		])
+		expect(spots.map((slot) => slot?.id ?? null)).toEqual([
+			'b',
+			...Array(MAX_LOCAL_LIGHTS - 1).fill(null)
+		])
+	})
+
+	it('draws only the lights there are for a visitor, who never edits them', () => {
+		expect(counts([light('a', 'glow'), light('b', 'spot')], false)).toEqual([
+			1, 1
+		])
+		expect(counts([], false)).toEqual([0, 0])
 	})
 })
