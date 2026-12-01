@@ -35,7 +35,7 @@
 		"react-router": "8.5.3",
 		"remix-utils": "^10.0.1",
 		"sonner": "^2.0.8",
-		"stripe": "^23.1.0",
+		"stripe": "^23.2.0",
 		"@tanstack/react-table": "^9.3.1",
 		"three": "catalog:",
 		"posthog-js": "^1.447.15",
