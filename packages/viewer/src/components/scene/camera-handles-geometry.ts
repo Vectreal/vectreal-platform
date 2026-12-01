@@ -71,14 +71,10 @@ export function pointOnOrbitSphere(
 
 /**
  * The place around `target` a knob at `position` is dragged to along `ray`,
- * at the distance it already stands at:
+ * at the distance it already stands at: the turn and height the pointer
+ * reaches on the sphere through `position` (`pointOnOrbitSphere`).
  *
- * - the knob: the turn and height the pointer reaches on the sphere through
- *   `position` (`pointOnOrbitSphere`);
- * - `turnOnly` (the height circle): the turn, at the height it had;
- * - `heightOnly` (the turn arc): the height, at the turn it had.
- *
- * `snap` (Shift) puts what moves on 15° steps. The height stays inside
+ * `snap` (Shift) puts both on 15° steps. The height stays inside
  * `range`: a whole sphere short of the poles by default, a dome for studio
  * lights.
  */
@@ -87,43 +83,25 @@ export function orbitAtRay(
 	target: Vector3,
 	position: Vector3,
 	{
-		turnOnly = false,
-		heightOnly = false,
 		snap = false,
 		range = FULL_SPHERE
 	}: {
-		turnOnly?: boolean
-		heightOnly?: boolean
 		snap?: boolean
 		range?: ElevationRange
 	} = {}
 ): OrbitAnchor {
 	const current = orbitAnchor(position, target)
-	// Read where the pointer meets the sphere, for every part: in the turn
-	// arc's own plane the reading swings to the far side whenever that plane
-	// is seen edge-on, which a camera drawn from beside it always is.
 	const reached = orbitAnchor(
 		pointOnOrbitSphere(ray, target, current.distance, position),
 		target
 	)
 	const step = TURN_SNAP_DEGREES * RADIANS
-	const azimuth = heightOnly
-		? current.azimuth
-		: snap
-			? Math.round(reached.azimuth / step) * step
-			: reached.azimuth
-	// On the arc, a pointer gone over the pole onto the far side keeps going
-	// up rather than coming back down: past the top reads as above 90°.
-	const overThePole =
-		heightOnly && Math.cos(reached.azimuth - current.azimuth) < 0
-	// Over the pole it was heading for, the top or the bottom: the side the
-	// knob is on, so crossing the far side's horizon does not flip it.
-	const read = overThePole
-		? Math.sign(current.elevation || 1) * 180 - reached.elevation
-		: reached.elevation
+	const azimuth = snap
+		? Math.round(reached.azimuth / step) * step
+		: reached.azimuth
 	const height = snap
-		? Math.round(read / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES
-		: read
+		? Math.round(reached.elevation / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES
+		: reached.elevation
 	// Never the pole itself, whatever the range, where the turn could not be
 	// read back on the next drag.
 	const highest = Math.min(range.highest, MAX_HANDLE_ELEVATION)
@@ -131,9 +109,7 @@ export function orbitAtRay(
 	return {
 		distance: current.distance,
 		azimuth,
-		elevation: turnOnly
-			? current.elevation
-			: Math.min(highest, Math.max(lowest, height))
+		elevation: Math.min(highest, Math.max(lowest, height))
 	}
 }
 

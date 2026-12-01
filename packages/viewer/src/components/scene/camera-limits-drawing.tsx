@@ -48,6 +48,11 @@ import type { CameraProps, HotspotDefinition } from '@vctrl/core'
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
 /**
+ * A drawing's lines (what a thing is, not where it can go): a neutral grey
+ * that reads on either theme's stage, as `--muted-foreground` does.
+ */
+const NEUTRAL = '#8c8c8c'
+/**
  * An overlay, not part of the scene: it leaves the depth that ambient
  * occlusion reads alone and keeps its color through tone mapping.
  */
@@ -434,12 +439,22 @@ export function ShownCameraDrawing({
 					{...OVERLAY}
 				/>
 			))}
-			{[...drawing.body, ...drawing.lookAt].map((points, index) => (
+			{/* The camera being edited: its body thin orange. */}
+			{drawing.body.map((points, index) => (
 				<Line
 					key={`body-${index}`}
 					points={points}
 					color={COLOR}
-					lineWidth={2}
+					lineWidth={1}
+					{...OVERLAY}
+				/>
+			))}
+			{drawing.lookAt.map((points, index) => (
+				<Line
+					key={`look-at-${index}`}
+					points={points}
+					color={NEUTRAL}
+					lineWidth={1}
 					{...OVERLAY}
 				/>
 			))}

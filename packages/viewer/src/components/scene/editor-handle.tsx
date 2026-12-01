@@ -9,55 +9,60 @@ import {
 	useState
 } from 'react'
 import {
+	Box3,
 	Camera,
-	GreaterDepth,
 	Group,
+	Matrix4,
 	Mesh,
 	OrthographicCamera,
 	PerspectiveCamera,
+	Raycaster,
+	Vector2,
 	Vector3,
 	type Intersection,
-	type Ray,
-	type Raycaster
+	type Object3D,
+	type Ray
 } from 'three'
 
-import { MIN_PLANE_ANGLE_SIN } from './camera-handles-geometry'
+import { cn } from '../class-names'
 import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
+import { occlusionRayFar } from './hotspot-occlusion'
+import { worldBounds } from './model-measurement'
+
+import type { isRayBlocked as IsRayBlocked } from './occlusion-raycast'
+import type { ComponentType } from 'react'
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
 
 /** Half the target a finger gets: 44 px across. */
 export const TOUCH_TARGET_RADIUS_PX = 22
-/** Half the target a mouse or pen gets: 20 px across. */
-export const POINTER_TARGET_RADIUS_PX = 10
-/** Half the dot drawn for a handle, smaller than what it answers to. */
-const DOT_RADIUS_PX = 5
-/** The dot under the pointer or being dragged: 12 px across. */
-const ACTIVE_DOT_RADIUS_PX = 6
-/** How strongly a dot shows through the model when it is behind it. */
-const HIDDEN_OPACITY = 0.4
+/** Half the target a mouse or pen gets: the 22 px disc a handle draws. */
+export const POINTER_TARGET_RADIUS_PX = 11
+/** The same for a secondary handle's 16 px disc. */
+export const SECONDARY_POINTER_TARGET_RADIUS_PX = 8
+/** How often the occlusion test runs while frames are drawn, in seconds. */
+const OCCLUSION_RETEST_SECONDS = 1 / 15
+/**
+ * The band drei writes handles' and labels' z-index in: the hotspot
+ * markers' band, under an open hotspot's card and the viewer's chrome.
+ */
+const HANDLE_Z_INDEX_RANGE = [40, 0]
 
 /**
- * A dot of a fixed size on screen (`radiusPx`), on the editor layer: a
- * handle's dot, or the ghost a drag leaves where it started. Drawn over the
- * model by default, as a point the model sits around (a look-at point) must
- * be. With `hideBehindModel`, the model hides it as it hides the scene, and
- * a fainter pass shows it only where it is hidden, so a knob behind the
- * model stays findable without doubling where it is not.
+ * A dot of a fixed size on screen (`radiusPx`), on the editor layer, drawn
+ * over the model: the ghost a drag leaves where it started.
  */
 export function ScreenDot({
 	position,
 	radiusPx,
 	opacity = 1,
-	color = COLOR,
-	hideBehindModel = false
+	color = COLOR
 }: {
 	position: Vector3
 	radiusPx: number
 	opacity?: number
 	color?: string
-	hideBehindModel?: boolean
 }) {
 	const height = useThree((state) => state.size.height)
 	const group = useRef<Group>(null)
@@ -71,66 +76,27 @@ export function ScreenDot({
 				<sphereGeometry args={[1, 16, 12]} />
 				<meshBasicMaterial
 					color={color}
-					depthTest={hideBehindModel}
+					depthTest={false}
 					depthWrite={false}
 					toneMapped={false}
 					transparent
 					opacity={opacity}
 				/>
 			</mesh>
-			{hideBehindModel && (
-				<mesh renderOrder={1}>
-					<sphereGeometry args={[1, 16, 12]} />
-					<meshBasicMaterial
-						color={color}
-						// Only where something nearer hides it.
-						depthFunc={GreaterDepth}
-						depthWrite={false}
-						toneMapped={false}
-						transparent
-						opacity={opacity * HIDDEN_OPACITY}
-					/>
-				</mesh>
-			)}
 		</group>
 	)
 }
 
-/** A dot handle a path leaves free: where it is, and its least target. */
-interface ClearOf {
-	position: Vector3
+/** What a handle answers a press on: a dot around its position. */
+export interface EditorHandleShape {
+	kind: 'dot'
+	/**
+	 * At least this big in world units, for a handle on a part the drawing
+	 * already shows (a camera's body), which can be larger on screen than
+	 * the target.
+	 */
 	minRadius?: number
 }
-
-/** What a handle answers a press on. */
-export type EditorHandleShape =
-	| {
-			kind: 'dot'
-			/**
-			 * At least this big in world units, for a handle on a part the
-			 * drawing already shows (a camera's body), which can be larger on
-			 * screen than the target.
-			 */
-			minRadius?: number
-	  }
-	| {
-			kind: 'path'
-			/** Points in order, pressed anywhere along the lines between them. */
-			points: readonly Vector3[]
-			/**
-			 * Dot handles on the path that win where both answer: the path
-			 * leaves each dot's whole target free (a ring through a camera's
-			 * body, which moves it more freely).
-			 */
-			clearOf?: ClearOf | readonly ClearOf[]
-			/**
-			 * The plane a flat path lies in, by its normal (a level ring's is
-			 * up). Seen nearly edge-on, under 5° (`MIN_PLANE_ANGLE_SIN`), the
-			 * path is a line across the view that a drag along could not
-			 * read, so it takes no presses and they orbit your view instead.
-			 */
-			planeNormal?: Vector3
-	  }
 
 export interface EditorHandleDrag {
 	/** The pointer's ray, in world space. */
@@ -150,15 +116,17 @@ export interface EditorHandleProps {
 	onDragEnd?: () => void
 	/** Told when the pointer comes onto the handle and leaves it. */
 	onHoverChange?: (hovered: boolean) => void
-	/** A dot at `position` (the default) or a path, such as a ring. */
+	/** What it answers a press on: its disc's target, or a larger part. */
 	shape?: EditorHandleShape
-	/** Whether to draw the dot; off where the drawing already shows the part. */
-	showDot?: boolean
+	/** The icon on its disc: what dragging it does (move, distance, aim). */
+	icon?: ComponentType<{ className?: string }>
+	/** A smaller disc, 16 px, for a handle beside a main one. */
+	secondary?: boolean
 	/**
-	 * Whether the model hides the dot where it is behind it, with a faint
-	 * pass there (`ScreenDot`): for a knob that travels around the model.
+	 * The model, for a knob that travels around it: where the model is in
+	 * front of it, its disc goes faint and dashed, still there to grab.
 	 */
-	hideBehindModel?: boolean
+	occluder?: Object3D | null
 }
 
 /** World units per CSS pixel at `point`, as `camera` sees it. */
@@ -182,17 +150,21 @@ export const isCoarsePointer = () =>
 	typeof window.matchMedia === 'function' &&
 	window.matchMedia('(pointer: coarse)').matches
 
-/** How far a handle's target reaches for this device's pointer, in px. */
-export const handleTargetRadiusPx = () =>
-	isCoarsePointer() ? TOUCH_TARGET_RADIUS_PX : POINTER_TARGET_RADIUS_PX
-
-const ringClosest = new Vector3()
-const rayClosest = new Vector3()
+/**
+ * How far a handle's target reaches for this device's pointer, in px: its
+ * disc for a mouse or pen, 44 px across for a finger.
+ */
+export const handleTargetRadiusPx = (secondary = false) =>
+	isCoarsePointer()
+		? TOUCH_TARGET_RADIUS_PX
+		: secondary
+			? SECONDARY_POINTER_TARGET_RADIUS_PX
+			: POINTER_TARGET_RADIUS_PX
 
 /**
- * Where `ray` passes `shape` within `radiusPx` on screen, or null: the hit a
- * press on the handle needs, measured in pixels so the target keeps its size
- * at any zoom.
+ * Where `ray` passes the handle within `radiusPx` on screen, or null: the hit
+ * a press on the handle needs, measured in pixels so the target keeps its
+ * size at any zoom.
  */
 export function hitHandle(
 	ray: Ray,
@@ -202,58 +174,105 @@ export function hitHandle(
 	shape: EditorHandleShape,
 	radiusPx: number
 ): Vector3 | null {
-	if (shape.kind === 'dot') {
-		const radius = Math.max(
-			radiusPx * worldPerPixel(camera, position, viewportHeight),
-			shape.minRadius ?? 0
-		)
-		return ray.distanceSqToPoint(position) <= radius * radius
-			? ray.closestPointToPoint(position, new Vector3())
-			: null
-	}
-	const { points, planeNormal } = shape
-	if (
-		planeNormal &&
-		Math.abs(ray.direction.dot(planeNormal)) < MIN_PLANE_ANGLE_SIN
-	) {
-		return null
-	}
-	const clear = [shape.clearOf ?? []].flat().map((dot) => ({
-		position: dot.position,
-		radius: Math.max(
-			radiusPx * worldPerPixel(camera, dot.position, viewportHeight),
-			dot.minRadius ?? 0
-		)
-	}))
-	let best: Vector3 | null = null
-	let bestDistance = Infinity
-	for (let index = 0; index + 1 < points.length; index++) {
-		const start = points[index]
-		const end = points[index + 1]
-		const distanceSq = ray.distanceSqToSegment(
-			start,
-			end,
-			rayClosest,
-			ringClosest
-		)
-		const radius = radiusPx * worldPerPixel(camera, ringClosest, viewportHeight)
-		if (distanceSq > radius * radius) continue
-		// Measured as each dot measures its own target, from the ray, so the
-		// two meet with no gap a pointer could fall through between them.
-		if (
-			clear.some(
-				(dot) => ray.distanceSqToPoint(dot.position) <= dot.radius * dot.radius
-			)
-		) {
-			continue
+	const radius = Math.max(
+		radiusPx * worldPerPixel(camera, position, viewportHeight),
+		shape.minRadius ?? 0
+	)
+	return ray.distanceSqToPoint(position) <= radius * radius
+		? ray.closestPointToPoint(position, new Vector3())
+		: null
+}
+
+/** The model's bounds, read from its cached measurement once per test. */
+const occluderBox = new Box3()
+const occluderSize = new Vector3()
+const handleOnScreen = new Vector3()
+const ndc = new Vector2()
+
+/** What the last occlusion test saw: the view, the handle, and when. */
+export interface OcclusionTest {
+	view: Matrix4
+	at: Vector3
+	elapsed: number
+}
+
+/**
+ * Whether a handle's occlusion test is due on this frame: at once when the
+ * view or the handle moved (or nothing was tested yet), and otherwise every
+ * `OCCLUSION_RETEST_SECONDS` while frames are drawn, which catches what moves
+ * the model itself (an animation, a new size, a new model). Never at rest,
+ * where nothing is drawn.
+ */
+export function isOcclusionTestDue(
+	last: OcclusionTest | null,
+	view: Matrix4,
+	at: Vector3
+): boolean {
+	return (
+		!last ||
+		!last.view.equals(view) ||
+		!last.at.equals(at) ||
+		last.elapsed >= OCCLUSION_RETEST_SECONDS
+	)
+}
+
+/**
+ * Whether `occluder` stands in front of `position` as the camera sees it,
+ * with the bounds tree the hotspot markers use (loaded on demand, as it is
+ * for them), tested when `isOcclusionTestDue` says so.
+ */
+function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
+	const invalidate = useThree((state) => state.invalidate)
+	const [behind, setBehind] = useState(false)
+	const isRayBlocked = useRef<typeof IsRayBlocked | null>(null)
+	const tested = useRef<OcclusionTest | null>(null)
+	const raycaster = useMemo(() => new Raycaster(), [])
+	useEffect(() => {
+		if (!occluder) return
+		let live = true
+		import('./occlusion-raycast').then((module) => {
+			if (!live) return
+			isRayBlocked.current = module.isRayBlocked
+			tested.current = null
+			invalidate()
+		})
+		return () => {
+			live = false
 		}
-		const along = ray.origin.distanceTo(rayClosest)
-		if (along < bestDistance) {
-			bestDistance = along
-			best = rayClosest.clone()
+	}, [invalidate, occluder])
+	useFrame(({ camera }, delta) => {
+		const blocked = isRayBlocked.current
+		if (!occluder || !blocked) return
+		const last = tested.current
+		if (last) last.elapsed += delta
+		if (!isOcclusionTestDue(last, camera.matrixWorld, position)) return
+		// r3f updates world matrices after every frame subscriber, so a model
+		// moved, resized or replaced since the last frame would be tested
+		// where it was: read where it stands now. A single frame may be all
+		// that change draws.
+		occluder.updateWorldMatrix(true, true)
+		tested.current = {
+			view: camera.matrixWorld.clone(),
+			at: position.clone(),
+			elapsed: 0
 		}
-	}
-	return best
+		// Along the line of sight through the handle on screen, for an
+		// orthographic view as much as a perspective one.
+		handleOnScreen.copy(position).project(camera)
+		raycaster.setFromCamera(ndc.set(handleOnScreen.x, handleOnScreen.y), camera)
+		const diagonal = worldBounds(occluder, occluderBox)
+			.getSize(occluderSize)
+			.length()
+		const far = occlusionRayFar(
+			raycaster.ray.origin.distanceTo(position),
+			diagonal
+		)
+		if (far === 0) return setBehind(false)
+		raycaster.near = 0
+		raycaster.far = far
+		setBehind(blocked(occluder, raycaster))
+	})
+	return Boolean(occluder) && behind
 }
 
 /**
@@ -274,8 +293,12 @@ const raycasterUsers = new WeakMap<Raycaster, number>()
  *   pause until it lets go (or the press is cancelled), and the pointer stays
  *   captured, so the drag goes on past the handle's edge. A press anywhere
  *   else orbits as before, and a double-click on it focuses nothing.
- * - It answers within 22 px of a finger and 10 px of a mouse or pen, and is
- *   drawn smaller, at a size that does not change with zoom.
+ * - It looks like a control, not like the drawing: a disc in the surface a
+ *   button uses, with an icon for what it does, an orange ring and a little
+ *   growth under the pointer or a drag. Lines in the scene are never
+ *   handles. The disc ignores the pointer; the press is the canvas's, found
+ *   by `hitHandle`, so the target is the disc for a mouse or pen and 44 px
+ *   across for a finger, at any zoom.
  * - Hover and a drag show its `label` beside it.
  *
  * It does not move itself. Each drag move hands the caller the pointer's ray,
@@ -289,8 +312,9 @@ export function EditorHandle({
 	onDragStart,
 	onDragEnd,
 	shape = { kind: 'dot' },
-	showDot = true,
-	hideBehindModel = false,
+	icon: Icon,
+	secondary = false,
+	occluder,
 	onHoverChange
 }: EditorHandleProps) {
 	const camera = useThree((state) => state.camera)
@@ -304,7 +328,7 @@ export function EditorHandle({
 	const [dragging, setDragging] = useState(false)
 	const hitMesh = useRef<Mesh>(null)
 	const isDragging = useRef(false)
-	const radiusPx = useMemo(handleTargetRadiusPx, [])
+	const radiusPx = useMemo(() => handleTargetRadiusPx(secondary), [secondary])
 
 	// Events reach the handle on the editor layer, which the raycaster leaves
 	// out by default. Counted, since several handles share the raycaster.
@@ -401,6 +425,7 @@ export function EditorHandle({
 	}
 
 	const active = hovered || dragging
+	const behind = useBehind(position, occluder)
 	useEffect(() => {
 		if (!active) return
 		const canvas = gl.domElement
@@ -444,16 +469,34 @@ export function EditorHandle({
 				}}
 				onPointerOut={() => setHovered(false)}
 			/>
-			{showDot && (
-				<ScreenDot
-					position={position}
-					radiusPx={active ? ACTIVE_DOT_RADIUS_PX : DOT_RADIUS_PX}
-					hideBehindModel={hideBehindModel}
-				/>
-			)}
+			<Html
+				position={position}
+				center
+				zIndexRange={HANDLE_Z_INDEX_RANGE}
+				style={{ pointerEvents: 'none' }}
+			>
+				<div
+					aria-hidden="true"
+					className={cn(
+						'vv:bg-primary vv:text-primary-foreground vv:border-background/60 vv:grid vv:place-items-center vv:rounded-full vv:border vv:shadow-md',
+						'vv:transition-[scale,box-shadow,opacity] vv:duration-150 vv:ease-out vv:motion-reduce:transition-none',
+						secondary ? 'vv:size-4' : 'vv:size-[22px]',
+						active && 'vv:ring-orange vv:scale-[1.12] vv:ring-2',
+						behind && 'vv:border-dashed vv:opacity-45 vv:shadow-none'
+					)}
+				>
+					{Icon && (
+						<Icon className={secondary ? 'vv:size-2.5' : 'vv:size-3.5'} />
+					)}
+				</div>
+			</Html>
 			{active && (
-				<Html position={position} style={{ pointerEvents: 'none' }}>
-					<div className="vv:bg-shell-surface vv:text-foreground vv:ml-3 vv:-translate-y-1/2 vv:rounded-full vv:px-2 vv:py-0.5 vv:text-xs vv:whitespace-nowrap vv:tabular-nums">
+				<Html
+					position={position}
+					zIndexRange={HANDLE_Z_INDEX_RANGE}
+					style={{ pointerEvents: 'none' }}
+				>
+					<div className="vv:bg-shell-surface vv:text-foreground vv:ml-4 vv:-translate-y-1/2 vv:rounded-full vv:px-2 vv:py-0.5 vv:text-xs vv:whitespace-nowrap vv:tabular-nums">
 						{label}
 					</div>
 				</Html>
