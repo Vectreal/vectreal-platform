@@ -111,7 +111,7 @@ const layerUsers = new WeakMap<PerspectiveCamera, number>()
  * editor's camera sees and captures leave out; and never an occluder for the
  * shadow bake.
  */
-function useEditorOverlay(
+export function useEditorOverlay(
 	group: RefObject<Group | null>,
 	camera: PerspectiveCamera,
 	points: Vector3[],

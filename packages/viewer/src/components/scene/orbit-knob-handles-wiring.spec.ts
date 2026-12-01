@@ -72,7 +72,7 @@ describe('the orbit knob', () => {
 		)
 		// The lines leave that whole target to the knob.
 		expect(knob).toMatch(
-			/const clearOf = \{ position, minRadius: knobMinRadius \}/
+			/const clearOf = \[\s*\{ position, minRadius: knobMinRadius \},\s*\.\.\.alsoClear\.map\(\(dot\) => \(\{ position: dot \}\)\)\s*\]/
 		)
 		expect(knob).not.toMatch(/dragging && \(\s*<OrbitDragGhost/)
 	})
@@ -82,7 +82,7 @@ describe('the orbit knob', () => {
 			/\{lit && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Height: \$\{height\}`\}\s+shape=\{\{ kind: 'path', points: arc, clearOf \}\}/
 		)
 		expect(knob).toMatch(
-			/<EditorHandle\s+position=\{position\}\s+label=\{`Turn: \$\{turn\}`\}\s+shape=\{\{ kind: 'path', points: ring, clearOf \}\}/
+			/<EditorHandle\s+position=\{position\}\s+label=\{`Turn: \$\{turn\}`\}\s+shape=\{\{ kind: 'path', points: ring, clearOf, planeNormal: UP \}\}/
 		)
 		expect(knob).toMatch(
 			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}[\s\S]*?hideBehindModel/

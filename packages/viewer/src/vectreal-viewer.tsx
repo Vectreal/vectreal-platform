@@ -95,6 +95,7 @@ import {
 	type LiveBakeSkipReason,
 	type LiveShadowBake
 } from './components/scene/live-bake-budget'
+import { type LocalLightMove } from './components/scene/local-light-drawing'
 import { useModelFrame, type ModelKey } from './components/scene/model-frame'
 import { prefersReducedMotion } from './components/scene/reduced-motion'
 import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
@@ -364,6 +365,21 @@ export interface VectrealViewerProps extends PropsWithChildren {
 
 	/** Told once the orbit hint has gone; see `showOrbitHint`. */
 	onOrbitHintDone?: () => void
+
+	/**
+	 * A local light (`lighting.localLights`) a host shows handles for, on
+	 * the orbit sphere around the model: its knob, a Distance dot, a Spot's
+	 * aim point, and a Reach dot on the ring where its light fades out. A host's editing aid, never drawn in
+	 * a capture; leave it unset for visitors. Needs `onShownLocalLightMove`.
+	 */
+	shownLocalLightId?: string | null
+
+	/**
+	 * Reports each drag move of the shown local light's handles, in the
+	 * values the scene stores. The viewer moves nothing itself: store the
+	 * light back, and the drawing follows.
+	 */
+	onShownLocalLightMove?: (lightId: string, move: LocalLightMove) => void
 
 	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
@@ -789,6 +805,12 @@ const ShownCameraDrawing = lazy(() =>
 		default: module.ShownCameraDrawing
 	}))
 )
+// The same host's aid again, for `shownLocalLightId`.
+const LocalLightDrawing = lazy(() =>
+	import('./components/scene/local-light-drawing').then((module) => ({
+		default: module.LocalLightDrawing
+	}))
+)
 
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
@@ -823,6 +845,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onShownCameraAim,
 		showOrbitHint = false,
 		onOrbitHintDone,
+		shownLocalLightId = null,
+		onShownLocalLightMove,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1154,6 +1178,19 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 						onShownCameraAim(shownCameraId, target)
 				: undefined,
 		[onShownCameraAim, shownCameraId]
+	)
+	const shownLocalLight = shownLocalLightId
+		? (resolvedLighting.localLights.find(
+				(light) => light.id === shownLocalLightId
+			) ?? null)
+		: null
+	const moveShownLocalLight = useMemo(
+		() =>
+			shownLocalLightId && onShownLocalLightMove
+				? (move: LocalLightMove) =>
+						onShownLocalLightMove(shownLocalLightId, move)
+				: undefined,
+		[onShownLocalLightMove, shownLocalLightId]
 	)
 	/*
 	  The limits a camera holds a visitor to: its own, or the scene-wide
@@ -1791,6 +1828,16 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														hotspots={hotspots}
 														showHint={showOrbitHint}
 														onHintDone={onOrbitHintDone}
+													/>
+												</Suspense>
+											)}
+											{shownLocalLight && moveShownLocalLight && (
+												<Suspense fallback={null}>
+													<LocalLightDrawing
+														light={shownLocalLight}
+														model={model}
+														clipExtents={clipExtents}
+														onMove={moveShownLocalLight}
 													/>
 												</Suspense>
 											)}

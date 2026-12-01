@@ -7,6 +7,7 @@ import {
 	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Vector3 } from 'three'
 
 import {
 	FULL_SPHERE,
@@ -31,8 +32,6 @@ import {
 	type OrbitSphereShown
 } from './orbit-sphere-guide'
 
-import type { Vector3 } from 'three'
-
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
@@ -45,6 +44,9 @@ const HOVER_LINGER_MS = 400
 /** The height circle and turn arc at rest, and lit (hover, drag, touch). */
 const GUIDE_REST_OPACITY = 0.35
 const GUIDE_LIT_OPACITY = 0.6
+/** The height circle's plane, by its normal. */
+const UP = new Vector3(0, 1, 0)
+const NONE: readonly Vector3[] = []
 /** Level: what a knob's height catches on unless told otherwise. */
 const LEVEL = [0] as const
 
@@ -61,6 +63,12 @@ export interface OrbitKnobHandlesProps {
 	labelSuffix?: string
 	/** The knob's least target, for a knob drawn larger than a dot. */
 	knobMinRadius?: number
+	/**
+	 * The drawing's other dots, which the height circle and turn arc leave
+	 * free where a press could mean either (a light's Distance dot, a Spot's
+	 * aim point).
+	 */
+	alsoClear?: readonly Vector3[]
 	/** The heights the knob may reach. */
 	range?: ElevationRange
 	/** The heights it catches on, in degrees: level, by default. */
@@ -95,6 +103,7 @@ export function OrbitKnobHandles({
 	label,
 	labelSuffix = '',
 	knobMinRadius,
+	alsoClear = NONE,
 	range = FULL_SPHERE,
 	heightDetents = LEVEL,
 	onAnchor
@@ -210,7 +219,10 @@ export function OrbitKnobHandles({
 	const turn = formatTurn(anchor.azimuth * DEGREES)
 	const height = formatHeight(anchor.elevation)
 	// The knob wins where a line meets it.
-	const clearOf = { position, minRadius: knobMinRadius }
+	const clearOf = [
+		{ position, minRadius: knobMinRadius },
+		...alsoClear.map((dot) => ({ position: dot }))
+	]
 
 	return (
 		<group>
@@ -254,7 +266,7 @@ export function OrbitKnobHandles({
 			<EditorHandle
 				position={position}
 				label={`Turn: ${turn}`}
-				shape={{ kind: 'path', points: ring, clearOf }}
+				shape={{ kind: 'path', points: ring, clearOf, planeNormal: UP }}
 				showDot={false}
 				onDrag={dragCircle}
 				onDragStart={startDrag('circle')}

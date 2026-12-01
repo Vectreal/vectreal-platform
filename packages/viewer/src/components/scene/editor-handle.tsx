@@ -21,6 +21,7 @@ import {
 	type Raycaster
 } from 'three'
 
+import { MIN_PLANE_ANGLE_SIN } from './camera-handles-geometry'
 import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
@@ -95,6 +96,12 @@ export function ScreenDot({
 	)
 }
 
+/** A dot handle a path leaves free: where it is, and its least target. */
+interface ClearOf {
+	position: Vector3
+	minRadius?: number
+}
+
 /** What a handle answers a press on. */
 export type EditorHandleShape =
 	| {
@@ -111,11 +118,18 @@ export type EditorHandleShape =
 			/** Points in order, pressed anywhere along the lines between them. */
 			points: readonly Vector3[]
 			/**
-			 * A dot handle on the path that wins where both answer: the path
-			 * leaves that dot's whole target free (a ring through a camera's
+			 * Dot handles on the path that win where both answer: the path
+			 * leaves each dot's whole target free (a ring through a camera's
 			 * body, which moves it more freely).
 			 */
-			clearOf?: { position: Vector3; minRadius?: number }
+			clearOf?: ClearOf | readonly ClearOf[]
+			/**
+			 * The plane a flat path lies in, by its normal (a level ring's is
+			 * up). Seen nearly edge-on, under 5° (`MIN_PLANE_ANGLE_SIN`), the
+			 * path is a line across the view that a drag along could not
+			 * read, so it takes no presses and they orbit your view instead.
+			 */
+			planeNormal?: Vector3
 	  }
 
 export interface EditorHandleDrag {
@@ -197,13 +211,20 @@ export function hitHandle(
 			? ray.closestPointToPoint(position, new Vector3())
 			: null
 	}
-	const { points, clearOf } = shape
-	const clearRadius = clearOf
-		? Math.max(
-				radiusPx * worldPerPixel(camera, clearOf.position, viewportHeight),
-				clearOf.minRadius ?? 0
-			)
-		: 0
+	const { points, planeNormal } = shape
+	if (
+		planeNormal &&
+		Math.abs(ray.direction.dot(planeNormal)) < MIN_PLANE_ANGLE_SIN
+	) {
+		return null
+	}
+	const clear = [shape.clearOf ?? []].flat().map((dot) => ({
+		position: dot.position,
+		radius: Math.max(
+			radiusPx * worldPerPixel(camera, dot.position, viewportHeight),
+			dot.minRadius ?? 0
+		)
+	}))
 	let best: Vector3 | null = null
 	let bestDistance = Infinity
 	for (let index = 0; index + 1 < points.length; index++) {
@@ -217,11 +238,12 @@ export function hitHandle(
 		)
 		const radius = radiusPx * worldPerPixel(camera, ringClosest, viewportHeight)
 		if (distanceSq > radius * radius) continue
-		// Measured as the dot measures its own target, from the ray, so the
+		// Measured as each dot measures its own target, from the ray, so the
 		// two meet with no gap a pointer could fall through between them.
 		if (
-			clearOf &&
-			ray.distanceSqToPoint(clearOf.position) <= clearRadius * clearRadius
+			clear.some(
+				(dot) => ray.distanceSqToPoint(dot.position) <= dot.radius * dot.radius
+			)
 		) {
 			continue
 		}

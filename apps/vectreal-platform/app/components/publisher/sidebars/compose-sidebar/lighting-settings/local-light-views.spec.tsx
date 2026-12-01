@@ -10,8 +10,11 @@ import { createStore, Provider } from 'jotai'
 import { describe, expect, it } from 'vitest'
 
 import {
+	localLightMoveAtom,
 	localLightPickAtom,
-	localLightPlacementAtom
+	localLightPlacementAtom,
+	processAtom,
+	shownLocalLightIdAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { pendingSceneEditsAtom } from '../../../../../lib/stores/scene-history-store'
 import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
@@ -237,5 +240,63 @@ describe('Lights in the scene', () => {
 		expect(
 			store.get(lightingAtom).localLights?.map((light) => light.id)
 		).toEqual(['b'])
+	})
+
+	it('shows the open light’s handles in the scene, and only while it is open', async () => {
+		const { store, view } = renderPanel({
+			localLights: [glow('a', 'Cabin'), glow('b', 'Trunk')]
+		})
+		const openTool = (tool: 'lighting' | 'hotspots') =>
+			store.set(processAtom, (state) => ({
+				...state,
+				mode: 'compose',
+				showSidebar: true,
+				activeComposeTool: tool
+			}))
+		openTool('lighting')
+		expect(store.get(shownLocalLightIdAtom)).toBeNull()
+
+		fireEvent.click(screen.getByRole('button', { name: /Trunk/ }))
+		await screen.findByRole('textbox', { name: 'Name' })
+		expect(store.get(shownLocalLightIdAtom)).toBe('b')
+
+		// Another tool takes the handles away, while the panel may still be
+		// leaving.
+		openTool('hotspots')
+		expect(store.get(shownLocalLightIdAtom)).toBeNull()
+		openTool('lighting')
+		expect(store.get(shownLocalLightIdAtom)).toBe('b')
+
+		fireEvent.click(screen.getByRole('button', { name: 'Back to Lighting' }))
+		await screen.findByRole('button', { name: /Cabin/ })
+		expect(store.get(shownLocalLightIdAtom)).toBeNull()
+
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		await screen.findByRole('textbox', { name: 'Name' })
+		view.unmount()
+		expect(store.get(shownLocalLightIdAtom)).toBeNull()
+	})
+
+	it('applies a drag in the scene through the draft, keeping an edit still settling', async () => {
+		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), {
+			target: { value: 'Dome' }
+		})
+
+		act(() =>
+			store.set(localLightMoveAtom, {
+				id: 'a',
+				move: { position: [1, 2, 3], reach: 4 }
+			})
+		)
+
+		const [light] = store.get(lightingAtom).localLights ?? []
+		expect(light).toMatchObject({
+			name: 'Dome',
+			position: [1, 2, 3],
+			reach: 4
+		})
+		expect(store.get(localLightMoveAtom)).toBeNull()
 	})
 })
