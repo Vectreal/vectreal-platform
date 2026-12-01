@@ -29,7 +29,23 @@ import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-type Budget = { codeKB: number; filesKB: number }
+import { codePaths, entryScripts } from './package-code-paths.mts'
+
+/*
+  A package with editing features splits its code budget in two: what a
+  visitor's page can load (`embedKB`) and the lazy chunks only an editing
+  host loads (`editorKB`), so editor growth never buys room on the embed
+  path. `editorChunks` names the chunks the editing props load;
+  `codePaths` derives the rest from the build.
+*/
+type Budget =
+	| { codeKB: number; filesKB: number }
+	| {
+			embedKB: number
+			editorKB: number
+			editorChunks: readonly string[]
+			filesKB: number
+	  }
 
 /** Measured 27 Nov 2026: code KB gz, then files KB raw. */
 const BUDGETS: Record<string, Budget> = {
@@ -74,7 +90,23 @@ const BUDGETS: Record<string, Budget> = {
 	// +1.7 gz in a chunk only a host passing `shownLocalLightId` loads, the
 	// rest in the editor chunks it shares with the camera's handles and in
 	// index (the props), so code 65 -> 67 and files 313 -> 320
-	viewer: { codeKB: 67, filesKB: 320 },
+	// From 1 Dec the code budget is two: 55.2 embed path (every entry, the
+	// stylesheet and the chunks they load) and 10.8 editor chunks, so 57 and
+	// 11.5. On 30 Nov after the trim (fc95931) they were 54.8 and 3.6: the
+	// editor handles since then (#1538-#1552) added 7.2 to the editor chunks
+	// and 0.4 to the embed path.
+	viewer: {
+		embedKB: 57,
+		editorKB: 11.5,
+		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `shownLocalLightId`
+		// and `shadowLightEditable`.
+		editorChunks: [
+			'camera-limits-drawing',
+			'local-light-drawing',
+			'shadow-light-gizmo'
+		],
+		filesKB: 320
+	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
 	embed: { codeKB: 5.4, filesKB: 44 },
@@ -112,22 +144,53 @@ function main() {
 		filesBytes += bytes.length
 		if (/\.(js|css)$/.test(file))
 			code.push({
-				file: path.relative(root, file),
+				// Forward-slashed, as the build's specifiers and `exports` are.
+				file: path.relative(root, file).replaceAll(path.sep, '/'),
 				gz: gzipSync(bytes).length
 			})
 	}
-	const codeBytes = code.reduce((sum, { gz }) => sum + gz, 0)
+	const gzOf = (files: readonly string[]) =>
+		code
+			.filter(({ file }) => files.includes(file))
+			.reduce((sum, { gz }) => sum + gz, 0)
+
+	const rows: [what: string, bytes: number, limitKB: number][] = []
+	if ('editorChunks' in budget) {
+		const scripts = code
+			.map(({ file }) => file)
+			.filter((file) => file.endsWith('.js'))
+		const { exports } = JSON.parse(
+			readFileSync(path.join(root, 'package.json'), 'utf8')
+		) as { exports: Record<string, unknown> }
+		const { embed, editor } = codePaths(
+			new Map(
+				scripts.map((file) => [
+					file,
+					readFileSync(path.join(root, ...file.split('/')), 'utf8')
+				])
+			),
+			entryScripts(exports, scripts),
+			budget.editorChunks
+		)
+		const styles = code
+			.map(({ file }) => file)
+			.filter((file) => file.endsWith('.css'))
+		rows.push(
+			['embed', gzOf([...embed, ...styles]), budget.embedKB],
+			['editor', gzOf(editor), budget.editorKB]
+		)
+	} else {
+		rows.push(['code', gzOf(code.map(({ file }) => file)), budget.codeKB])
+	}
+	rows.push(['files', filesBytes, budget.filesKB])
 
 	const failures: string[] = []
 	const nearBudget: string[] = []
-	for (const [what, bytes, limitKB] of [
-		['code', codeBytes, budget.codeKB],
-		['files', filesBytes, budget.filesKB]
-	] as const) {
+	for (const [what, bytes, limitKB] of rows) {
 		const kb = (bytes / 1024).toFixed(1)
-		const unit = what === 'code' ? 'KB gz' : 'KB'
+		const unit = what === 'files' ? 'KB' : 'KB gz'
 		console.log(
-			`@vctrl/${name} ${what.padEnd(5)} ${kb.padStart(6)} ${unit} of ${limitKB}`
+			`@vctrl/${name} ${what.padEnd(6)} ${kb.padStart(6)} ${unit} of ${limitKB}`
 		)
 		// Compared in bytes, so half a KB over does not round down to on it.
 		if (bytes > limitKB * 1024)

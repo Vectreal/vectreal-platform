@@ -64,7 +64,11 @@
 		"check-size": {
 			"dependsOn": ["build-ci"],
 			"executor": "nx:run-commands",
-			"inputs": ["default", "{workspaceRoot}/check-package-size.mts"],
+			"inputs": [
+				"default",
+				"{workspaceRoot}/check-package-size.mts",
+				"{workspaceRoot}/package-code-paths.mts"
+			],
 			"options": {
 				"command": "pnpm exec tsx check-package-size.mts hooks"
 			}
