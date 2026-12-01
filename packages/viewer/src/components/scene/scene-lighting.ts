@@ -2,6 +2,7 @@ import {
 	ENVIRONMENT_IRRADIANCE,
 	environmentIrradiance,
 	lightDirection,
+	MAX_LOCAL_LIGHTS,
 	type EnvironmentKey
 } from '@vctrl/core'
 
@@ -132,6 +133,36 @@ export function groundBakeSources(
 export const drawnLocalLights = (
 	lighting: Pick<ResolvedLighting, 'localLights'>
 ) => lighting.localLights.filter((light) => light.enabled)
+
+/** The local lights by kind, a slot each; an empty slot holds null. */
+export interface LocalLightSlots {
+	glows: (ResolvedLocalLight | null)[]
+	spots: (ResolvedLocalLight | null)[]
+}
+
+/**
+ * The local lights `lights` (those drawn) in slots by kind: a point light
+ * for each Glow, a spot light for each Spot.
+ *
+ * With `reserve`, every kind keeps `MAX_LOCAL_LIGHTS` slots, the empty ones
+ * dark. three compiles each kind's count into every lit material, so a count
+ * that changed (a light added, removed, switched on or off, or made a Spot)
+ * relinked every material's program before the next frame: about a second
+ * of frozen editor on a laptop. A host that edits the lights reserves the
+ * slots, so the counts never change while it does; a visitor's scene, which
+ * never changes them, pays for no dark lights.
+ */
+export function localLightSlots(
+	lights: readonly ResolvedLocalLight[],
+	reserve: boolean
+): LocalLightSlots {
+	const glows = lights.filter((light) => light.type === 'glow')
+	const spots = lights.filter((light) => light.type === 'spot')
+	if (!reserve) return { glows, spots }
+	const fill = (kind: readonly ResolvedLocalLight[]) =>
+		Array.from({ length: MAX_LOCAL_LIGHTS }, (_, slot) => kind[slot] ?? null)
+	return { glows: fill(glows), spots: fill(spots) }
+}
 
 /*
   three fades a light with a reach as `(1 - (d / reach)^4)^2 / d^2`. Half its
