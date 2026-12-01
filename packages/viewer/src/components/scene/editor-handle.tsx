@@ -246,11 +246,11 @@ function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
 		const last = tested.current
 		if (last) last.elapsed += delta
 		if (!isOcclusionTestDue(last, camera.matrixWorld, position)) return
-		// r3f updates world matrices after every frame subscriber, and a new
-		// model is placed in a layout effect: on the first test, as the
-		// hotspots do, read where it stands now. Later tests read the last
-		// frame's, at most a frame behind.
-		if (!last) occluder.updateWorldMatrix(true, true)
+		// r3f updates world matrices after every frame subscriber, so a model
+		// moved, resized or replaced since the last frame would be tested
+		// where it was: read where it stands now. A single frame may be all
+		// that change draws.
+		occluder.updateWorldMatrix(true, true)
 		tested.current = {
 			view: camera.matrixWorld.clone(),
 			at: position.clone(),

@@ -196,8 +196,9 @@ describe('a drag on a handle', () => {
 		expect(source).toMatch(
 			/raycaster\.setFromCamera\(ndc\.set\(handleOnScreen\.x, handleOnScreen\.y\), camera\)/
 		)
+		// Where the model stands this frame, on every test.
 		expect(source).toMatch(
-			/if \(!last\) occluder\.updateWorldMatrix\(true, true\)/
+			/position\)\) return\s*\/\/[^\n]*\n(\s*\/\/[^\n]*\n)*\s*occluder\.updateWorldMatrix\(true, true\)/
 		)
 		expect(source).toMatch(/setBehind\(blocked\(occluder, raycaster\)\)/)
 		// What it found reaches the disc, for a handle given a model only.
