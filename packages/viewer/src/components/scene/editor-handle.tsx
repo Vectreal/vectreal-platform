@@ -17,6 +17,7 @@ import {
 	OrthographicCamera,
 	PerspectiveCamera,
 	Raycaster,
+	Vector2,
 	Vector3,
 	type Intersection,
 	type Object3D,
@@ -38,6 +39,10 @@ const COLOR = '#fc6c18'
 export const TOUCH_TARGET_RADIUS_PX = 22
 /** Half the target a mouse or pen gets: the 22 px disc a handle draws. */
 export const POINTER_TARGET_RADIUS_PX = 11
+/** The same for a secondary handle's 16 px disc. */
+export const SECONDARY_POINTER_TARGET_RADIUS_PX = 8
+/** How often the occlusion test runs while frames are drawn, in seconds. */
+const OCCLUSION_RETEST_SECONDS = 1 / 15
 /**
  * The band drei writes handles' and labels' z-index in: the hotspot
  * markers' band, under an open hotspot's card and the viewer's chrome.
@@ -145,9 +150,16 @@ export const isCoarsePointer = () =>
 	typeof window.matchMedia === 'function' &&
 	window.matchMedia('(pointer: coarse)').matches
 
-/** How far a handle's target reaches for this device's pointer, in px. */
-export const handleTargetRadiusPx = () =>
-	isCoarsePointer() ? TOUCH_TARGET_RADIUS_PX : POINTER_TARGET_RADIUS_PX
+/**
+ * How far a handle's target reaches for this device's pointer, in px: its
+ * disc for a mouse or pen, 44 px across for a finger.
+ */
+export const handleTargetRadiusPx = (secondary = false) =>
+	isCoarsePointer()
+		? TOUCH_TARGET_RADIUS_PX
+		: secondary
+			? SECONDARY_POINTER_TARGET_RADIUS_PX
+			: POINTER_TARGET_RADIUS_PX
 
 /**
  * Where `ray` passes the handle within `radiusPx` on screen, or null: the hit
@@ -174,17 +186,46 @@ export function hitHandle(
 /** The model's bounds, read from its cached measurement once per test. */
 const occluderBox = new Box3()
 const occluderSize = new Vector3()
+const handleOnScreen = new Vector3()
+const ndc = new Vector2()
+
+/** What the last occlusion test saw: the view, the handle, and when. */
+export interface OcclusionTest {
+	view: Matrix4
+	at: Vector3
+	elapsed: number
+}
 
 /**
- * Whether `occluder` stands between the camera and `position`: tested on the
- * frames the camera or the handle moved, never at rest, with the bounds tree
- * the hotspot markers use (loaded on demand, as it is for them).
+ * Whether a handle's occlusion test is due on this frame: at once when the
+ * view or the handle moved (or nothing was tested yet), and otherwise every
+ * `OCCLUSION_RETEST_SECONDS` while frames are drawn, which catches what moves
+ * the model itself (an animation, a new size, a new model). Never at rest,
+ * where nothing is drawn.
+ */
+export function isOcclusionTestDue(
+	last: OcclusionTest | null,
+	view: Matrix4,
+	at: Vector3
+): boolean {
+	return (
+		!last ||
+		!last.view.equals(view) ||
+		!last.at.equals(at) ||
+		last.elapsed >= OCCLUSION_RETEST_SECONDS
+	)
+}
+
+/**
+ * Whether `occluder` stands in front of `position` as the camera sees it,
+ * with the bounds tree the hotspot markers use (loaded on demand, as it is
+ * for them), tested when `isOcclusionTestDue` says so.
  */
 function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
 	const invalidate = useThree((state) => state.invalidate)
 	const [behind, setBehind] = useState(false)
 	const isRayBlocked = useRef<typeof IsRayBlocked | null>(null)
-	const tested = useRef<{ view: Matrix4; at: Vector3 } | null>(null)
+	const tested = useRef<OcclusionTest | null>(null)
 	const raycaster = useMemo(() => new Raycaster(), [])
 	useEffect(() => {
 		if (!occluder) return
@@ -199,31 +240,36 @@ function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
 			live = false
 		}
 	}, [invalidate, occluder])
-	useFrame(({ camera }) => {
+	useFrame(({ camera }, delta) => {
 		const blocked = isRayBlocked.current
 		if (!occluder || !blocked) return
 		const last = tested.current
-		if (
-			last &&
-			last.view.equals(camera.matrixWorld) &&
-			last.at.equals(position)
-		) {
-			return
-		}
+		if (last) last.elapsed += delta
+		if (!isOcclusionTestDue(last, camera.matrixWorld, position)) return
+		// r3f updates world matrices after every frame subscriber, and a new
+		// model is placed in a layout effect: on the first test, as the
+		// hotspots do, read where it stands now. Later tests read the last
+		// frame's, at most a frame behind.
+		if (!last) occluder.updateWorldMatrix(true, true)
 		tested.current = {
 			view: camera.matrixWorld.clone(),
-			at: position.clone()
+			at: position.clone(),
+			elapsed: 0
 		}
-		const direction = position.clone().sub(camera.position)
+		// Along the line of sight through the handle on screen, for an
+		// orthographic view as much as a perspective one.
+		handleOnScreen.copy(position).project(camera)
+		raycaster.setFromCamera(ndc.set(handleOnScreen.x, handleOnScreen.y), camera)
 		const diagonal = worldBounds(occluder, occluderBox)
 			.getSize(occluderSize)
 			.length()
-		const far = occlusionRayFar(direction.length(), diagonal)
+		const far = occlusionRayFar(
+			raycaster.ray.origin.distanceTo(position),
+			diagonal
+		)
 		if (far === 0) return setBehind(false)
-		raycaster.set(camera.position, direction.normalize())
 		raycaster.near = 0
 		raycaster.far = far
-		raycaster.camera = camera
 		setBehind(blocked(occluder, raycaster))
 	})
 	return Boolean(occluder) && behind
@@ -282,7 +328,7 @@ export function EditorHandle({
 	const [dragging, setDragging] = useState(false)
 	const hitMesh = useRef<Mesh>(null)
 	const isDragging = useRef(false)
-	const radiusPx = useMemo(handleTargetRadiusPx, [])
+	const radiusPx = useMemo(() => handleTargetRadiusPx(secondary), [secondary])
 
 	// Events reach the handle on the editor layer, which the raycaster leaves
 	// out by default. Counted, since several handles share the raycaster.

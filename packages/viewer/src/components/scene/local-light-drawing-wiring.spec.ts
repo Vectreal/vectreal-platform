@@ -91,7 +91,11 @@ describe('the local light handles', () => {
 	})
 
 	it('show the knob faintly through the model', () => {
-		expect(drawing).toMatch(/<OrbitKnobHandles[\s\S]*?occluder=\{model\}/)
+		const knob = drawing.slice(
+			drawing.indexOf('<OrbitKnobHandles'),
+			drawing.indexOf('/>', drawing.indexOf('<OrbitKnobHandles'))
+		)
+		expect(knob).toContain('occluder={model}')
 	})
 
 	it('keep the whole orbit sphere inside the clip planes', () => {

@@ -6,12 +6,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { PerspectiveCamera, Ray, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
 	hitHandle,
 	POINTER_TARGET_RADIUS_PX,
+	SECONDARY_POINTER_TARGET_RADIUS_PX,
+	isOcclusionTestDue,
 	TOUCH_TARGET_RADIUS_PX,
 	worldPerPixel
 } from './editor-handle'
@@ -181,13 +183,21 @@ describe('a drag on a handle', () => {
 		)
 	})
 
-	it('goes faint and dashed behind the model it is given, tested only when the view or it moved', () => {
+	it('goes faint and dashed behind the model it is given', () => {
 		expect(source).toMatch(/const behind = useBehind\(position, occluder\)/)
 		expect(source).toMatch(
 			/behind && 'vv:border-dashed vv:opacity-45 vv:shadow-none'/
 		)
 		expect(source).toMatch(
-			/last\.view\.equals\(camera\.matrixWorld\) &&\s*last\.at\.equals\(position\)\s*\) \{\s*return/
+			/if \(!isOcclusionTestDue\(last, camera\.matrixWorld, position\)\) return/
+		)
+		expect(source).toMatch(/if \(last\) last\.elapsed \+= delta/)
+		// Along the line of sight through the handle on screen.
+		expect(source).toMatch(
+			/raycaster\.setFromCamera\(ndc\.set\(handleOnScreen\.x, handleOnScreen\.y\), camera\)/
+		)
+		expect(source).toMatch(
+			/if \(!last\) occluder\.updateWorldMatrix\(true, true\)/
 		)
 		expect(source).toMatch(/setBehind\(blocked\(occluder, raycaster\)\)/)
 		// What it found reaches the disc, for a handle given a model only.
@@ -202,6 +212,42 @@ describe('a drag on a handle', () => {
 	it('hands each move’s ray to the caller', () => {
 		expect(source).toMatch(
 			/onDrag\(\{ ray: event\.ray, shiftKey: event\.shiftKey, altKey: event\.altKey \}\)/
+		)
+	})
+})
+
+describe('isOcclusionTestDue', () => {
+	const view = new Matrix4()
+	const at = new Vector3(1, 2, 3)
+	const last = (elapsed = 0) => ({
+		view: view.clone(),
+		at: at.clone(),
+		elapsed
+	})
+
+	it('tests the first frame, and again once the view or the handle moved', () => {
+		expect(isOcclusionTestDue(null, view, at)).toBe(true)
+		expect(isOcclusionTestDue(last(), view, at)).toBe(false)
+		expect(
+			isOcclusionTestDue(last(), new Matrix4().makeTranslation(0, 0, 1), at)
+		).toBe(true)
+		expect(isOcclusionTestDue(last(), view, new Vector3(1, 2, 4))).toBe(true)
+	})
+
+	it('tests again 15 times a second while frames are drawn, for a model that moves', () => {
+		expect(isOcclusionTestDue(last(1 / 30), view, at)).toBe(false)
+		expect(isOcclusionTestDue(last(1 / 15), view, at)).toBe(true)
+	})
+})
+
+describe('a secondary handle', () => {
+	it('answers a mouse on its 16 px disc, a finger at 44 px', () => {
+		expect(SECONDARY_POINTER_TARGET_RADIUS_PX * 2).toBe(16)
+		expect(source).toMatch(
+			/const radiusPx = useMemo\(\(\) => handleTargetRadiusPx\(secondary\), \[secondary\]\)/
+		)
+		expect(source).toMatch(
+			/isCoarsePointer\(\)\s*\? TOUCH_TARGET_RADIUS_PX\s*: secondary\s*\? SECONDARY_POINTER_TARGET_RADIUS_PX\s*: POINTER_TARGET_RADIUS_PX/
 		)
 	})
 })
