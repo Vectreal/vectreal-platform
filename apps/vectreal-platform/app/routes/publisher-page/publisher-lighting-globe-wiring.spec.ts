@@ -1,11 +1,17 @@
 /**
- * The Lighting tool turns lights only with the globe, which turns the
- * environment and every light together. A light dragged on its own in the
- * scene would leave the environment's bright region it was set against, so
- * the publisher draws no in-scene light handle.
+ * The Lighting tool moves studio lights two ways: the globe, and the Turn
+ * grips on the light balloon in the scene, turn the environment and every
+ * light together; a light's knob on the balloon moves that light alone, as
+ * its Direction and Height sliders do, and catches on the environment's
+ * bright spots so it is easy to keep on them. The deprecated single-light
+ * gizmo, which aimed the key light by a position, stays unused.
+ *
+ * This replaces the guard that the publisher drew no in-scene light handle
+ * at all: a knob moves one light exactly as its sliders always could.
  *
  * A source guard: neither the route module nor the panel can be imported by a
- * test without the whole publisher.
+ * test without the whole publisher. `light-balloon-state.spec.tsx` proves
+ * what the knobs and grips write.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,13 +21,15 @@ import { describe, expect, it } from 'vitest'
 const read = (...path: string[]) =>
 	readFileSync(join(import.meta.dirname, ...path), 'utf8')
 
+const LIGHTING =
+	'../../components/publisher/sidebars/compose-sidebar/lighting-settings'
 const publisher = read('publisher.$sceneId.tsx')
-const panel = read(
-	'../../components/publisher/sidebars/compose-sidebar/lighting-settings/lighting-settings-panel.tsx'
-)
+const panel = read(LIGHTING, 'lighting-settings-panel.tsx')
+const balloon = read(LIGHTING, 'light-balloon-state.ts')
+const store = read('../../lib/stores/publisher-config-store.ts')
 
-describe('the Lighting tool turn', () => {
-	it('draws no in-scene light handle', () => {
+describe('the Lighting tool', () => {
+	it('never uses the deprecated single-light gizmo', () => {
 		for (const prop of [
 			'shadowLightEditable',
 			'editableLightRole',
@@ -35,5 +43,36 @@ describe('the Lighting tool turn', () => {
 		expect(panel).toMatch(
 			/<LightingGlobe[\s\S]*?rotation=\{wrapDegrees\(environment\.rotation\)\}[\s\S]*?environment: \{ \.\.\.prev\.environment, rotation \}/
 		)
+	})
+
+	it('draws the light balloon, and hears its knobs and grips', () => {
+		expect(publisher).toMatch(
+			/lightBalloon=\{lightBalloon\}\s+onBalloonLightTurn=\{onBalloonLightTurn\}\s+onBalloonLightOpen=\{onBalloonLightOpen\}\s+onBalloonTurn=\{onBalloonTurn\}/
+		)
+	})
+
+	it('moves one light from its knob, and turns everything from a grip, through the draft', () => {
+		expect(balloon).toMatch(
+			/preview\(\(prev\) => withLight\(prev, lightTurn\.role, lightTurn\.turn\)\)/
+		)
+		expect(balloon).toMatch(
+			/environment: \{ \.\.\.prev\.environment, rotation: turn \}/
+		)
+		// Never straight to the scene, which would rebake on every move.
+		expect(balloon).not.toMatch(/commit\(/)
+	})
+
+	it('opens a pressed knob’s light through the panel’s own navigation', () => {
+		expect(panel).toMatch(
+			/\(role: SceneLightRole\) => navigate\(\[lightViewId\(role\)\]\)/
+		)
+		expect(panel).toMatch(/open: openStudioLight/)
+	})
+
+	it('draws the balloon only while the Lighting tool is open, outside Preview and Look through', () => {
+		expect(store).toMatch(
+			/const isLightBalloonShownAtom = atom\(\s*\(get\) =>\s*get\(openComposeToolAtom\) === 'lighting' &&\s*!get\(isPreviewModeAtom\) &&\s*!get\(lookThroughAtom\)/
+		)
+		expect(balloon).toMatch(/get\(isLightBalloonShownAtom\) && panel\s*\?/)
 	})
 })
