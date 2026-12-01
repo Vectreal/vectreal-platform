@@ -52,6 +52,12 @@ interface SceneLightsProps {
 	displayedModel?: Object3D
 	/** Re-measures the model when normalization rescales it. */
 	normalizationOptions?: NormalizationOptions
+	/**
+	 * Keep a dark slot for every local light the scene could hold, for a
+	 * host that edits them (`localLightSlots`): mounted from the start, so
+	 * not even the first light added recompiles the materials.
+	 */
+	reserveLocalLights?: boolean
 }
 
 interface LightRigProps extends Omit<SceneLightsProps, 'environmentFiles'> {
@@ -79,7 +85,7 @@ const SceneLights = memo(({ environmentFiles, ...props }: SceneLightsProps) => {
 		if (!isLit && drawn) applyBakedLights(drawn, '', 0)
 	}, [isLit, drawn])
 
-	if (!isLit && !hasLocalLights) return null
+	if (!isLit && !hasLocalLights && !props.reserveLocalLights) return null
 	return (
 		<LoadFailureBoundary
 			key={String(environmentFiles)}
@@ -119,7 +125,12 @@ const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
  * measured against the same figure as the studio lights, so they keep their
  * balance when the environment changes.
  */
-const LightRig = ({ lighting, irradiance, ...props }: LightRigProps) => (
+const LightRig = ({
+	lighting,
+	irradiance,
+	reserveLocalLights,
+	...props
+}: LightRigProps) => (
 	<>
 		{litLights(lighting).length > 0 && (
 			<StudioLightRig {...props} lighting={lighting} irradiance={irradiance} />
@@ -127,6 +138,7 @@ const LightRig = ({ lighting, irradiance, ...props }: LightRigProps) => (
 		<SceneLocalLights
 			lights={drawnLocalLights(lighting)}
 			environmentLight={irradiance * lighting.environment.intensity}
+			reserve={reserveLocalLights}
 		/>
 	</>
 )

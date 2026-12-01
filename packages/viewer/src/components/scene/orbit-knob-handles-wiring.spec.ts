@@ -17,16 +17,14 @@ const knob = readFileSync(
 )
 
 describe('the orbit knob', () => {
-	it('reveals its sphere on hover over the knob, circle or arc, and at rest on touch', () => {
+	it('reveals its sphere on hover over the knob, and at rest on touch', () => {
 		expect(knob).toMatch(
 			/const shown: OrbitSphereShown = dragging\s*\?\s*'dragging'\s*:\s*hovered \|\| coarse\s*\?\s*'revealed'\s*:\s*'off'/
 		)
 		expect(knob).toMatch(
 			/<OrbitSphereGuide\s+center=\{center\}\s+radius=\{anchor\.distance\}\s+shown=\{shown\}\s+dome=\{range\.lowest >= 0\}/
 		)
-		for (const part of ['circle', 'arc', 'knob']) {
-			expect(knob).toContain(`onHoverChange={hoverOf('${part}')}`)
-		}
+		expect(knob).toContain('onHoverChange={setHovered}')
 	})
 
 	it('leaves a ghost from where a drag started, mounted to fade after', () => {
@@ -37,16 +35,15 @@ describe('the orbit knob', () => {
 		)
 	})
 
-	it('moves turn and height on the knob, turn on the circle, height on the arc, in range', () => {
+	it('moves turn and height on the knob, in range', () => {
 		expect(knob).toMatch(
 			/const dragKnob = [\s\S]*?withDetent\(\s*orbitAtRay\(ray, center, position, \{ snap: shiftKey, range \}\)/
 		)
-		expect(knob).toMatch(
-			/const dragCircle = [\s\S]*?orbitAtRay\(ray, center, position, \{\s*turnOnly: true,\s*snap: shiftKey,\s*range\s*\}\)/
-		)
-		expect(knob).toMatch(
-			/const dragArc = [\s\S]*?withDetent\(\s*orbitAtRay\(ray, center, position, \{\s*heightOnly: true,\s*snap: shiftKey,\s*range\s*\}\)/
-		)
+	})
+
+	it('takes presses on the knob only: its circle and arc are guides', () => {
+		expect(knob.match(/<EditorHandle/g)).toHaveLength(1)
+		expect(knob).not.toMatch(/turnOnly|heightOnly/)
 	})
 
 	it('catches the height on its detents unless Shift steps it', () => {
@@ -56,36 +53,10 @@ describe('the orbit knob', () => {
 		)
 	})
 
-	it('keeps the sphere a moment after the pointer leaves a part', () => {
+	it('shows the knob as a move control, faint through the model, grabbed across its least target', () => {
 		expect(knob).toMatch(
-			/leaving\.current = setTimeout\(\s*\(\) => setHovered\(\(current\) => \(current === part \? null : current\)\),\s*HOVER_LINGER_MS\s*\)/
-		)
-		expect(knob).toMatch(
-			/clearTimeout\(leaving\.current\)\s*if \(isHovered\) return setHovered\(part\)/
-		)
-	})
-
-	it('hides only the knob behind the model, grabbed across its least target', () => {
-		expect(knob.match(/hideBehindModel/g)).toHaveLength(1)
-		expect(knob).toMatch(
-			/shape=\{\{ kind: 'dot', minRadius: knobMinRadius \}\}\s*hideBehindModel/
-		)
-		// The lines leave that whole target to the knob.
-		expect(knob).toMatch(
-			/const clearOf = \[\s*\{ position, minRadius: knobMinRadius \},\s*\.\.\.alsoClear\.map\(\(dot\) => \(\{ position: dot \}\)\)\s*\]/
+			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}\s*shape=\{\{ kind: 'dot', minRadius: knobMinRadius \}\}\s*icon=\{MoveIcon\}\s*occluder=\{occluder\}/
 		)
 		expect(knob).not.toMatch(/dragging && \(\s*<OrbitDragGhost/)
-	})
-
-	it('takes arc presses only while the arc shows, and hides the knob behind the model', () => {
-		expect(knob).toMatch(
-			/\{lit && \(\s*<EditorHandle\s+position=\{position\}\s+label=\{`Height: \$\{height\}`\}\s+shape=\{\{ kind: 'path', points: arc, clearOf \}\}/
-		)
-		expect(knob).toMatch(
-			/<EditorHandle\s+position=\{position\}\s+label=\{`Turn: \$\{turn\}`\}\s+shape=\{\{ kind: 'path', points: ring, clearOf, planeNormal: UP \}\}/
-		)
-		expect(knob).toMatch(
-			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}[\s\S]*?hideBehindModel/
-		)
 	})
 })

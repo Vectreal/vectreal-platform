@@ -89,15 +89,19 @@ const BUDGETS: Record<string, Budget> = {
 	// (knob, height circle, turn arc, Distance dot, aim point, Reach dot):
 	// +1.7 gz in a chunk only a host passing `shownLocalLightId` loads, the
 	// rest in the editor chunks it shares with the camera's handles and in
-	// index (the props), so code 65 -> 67 and files 313 -> 320
-	// From 1 Dec the code budget is two: 55.2 embed path (every entry, the
-	// stylesheet and the chunks they load) and 10.8 editor chunks, so 57 and
-	// 11.5. On 30 Nov after the trim (fc95931) they were 54.8 and 3.6: the
-	// editor handles since then (#1538-#1552) added 7.2 to the editor chunks
-	// and 0.4 to the embed path.
+	// index (the props), so code 65 -> 67 and files 313 -> 320;
+	// 66.6, 322.0 on 1 Dec with handles drawn as controls (a disc with an
+	// icon over the canvas, faint behind the model) and lines no longer
+	// pressable: +0.5 gz, mostly the editor chunk and the disc's styles, so
+	// files 320 -> 323
+	// From 1 Dec the code budget is two: 55.7 embed path (every entry, the
+	// stylesheet and the chunks they load) and 11.2 editor chunks, so 57.5 and
+	// 12. On 30 Nov after the trim (fc95931) they were 54.8 and 3.6: the
+	// editor handles since then (#1538-#1554) added 7.6 to the editor
+	// chunks and 0.9 to the embed path.
 	viewer: {
-		embedKB: 57,
-		editorKB: 11.5,
+		embedKB: 57.5,
+		editorKB: 12,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `shownLocalLightId`
 		// and `shadowLightEditable`.
 		editorChunks: [
@@ -105,7 +109,7 @@ const BUDGETS: Record<string, Budget> = {
 			'local-light-drawing',
 			'shadow-light-gizmo'
 		],
-		filesKB: 320
+		filesKB: 323
 	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click

@@ -4,6 +4,8 @@ import { formatDistance, type OrbitAnchor } from '@vctrl/core/scene-camera'
 import { useEffect, useMemo, useRef } from 'react'
 import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 
+import AimIcon from '../assets/aim-icon'
+import DistanceIcon from '../assets/distance-icon'
 import {
 	aimAtRay,
 	DISTANCE_HANDLE_SHARE,
@@ -28,6 +30,11 @@ import type { Object3D } from 'three'
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
+/**
+ * A drawing's lines (what a thing is, not where it can go): a neutral grey
+ * that reads on either theme's stage, as `--muted-foreground` does.
+ */
+const NEUTRAL = '#8c8c8c'
 /** An overlay, not part of the scene, as the camera drawings are. */
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
 /** The reach the ring sets, in model radii: the panel's Reach slider's range. */
@@ -221,19 +228,18 @@ export function LocalLightDrawing({
 				position={position}
 				label={light.name ?? (isSpot ? 'Spot' : 'Glow')}
 				labelSuffix={`, ${formatDistance(distance / radius)}`}
-				alsoClear={
-					isSpot
-						? [distanceHandle, reachHandle, target]
-						: [distanceHandle, reachHandle]
-				}
+				occluder={model}
 				onAnchor={placeAt}
 			/>
 			<Line
 				points={[center, position]}
-				color={COLOR}
+				color={NEUTRAL}
 				lineWidth={1}
+				dashed
+				dashSize={radius * 0.03}
+				gapSize={radius * 0.02}
 				transparent
-				opacity={0.25}
+				opacity={0.6}
 				{...OVERLAY}
 			/>
 			<Line
@@ -258,7 +264,7 @@ export function LocalLightDrawing({
 			{isSpot && (
 				<Line
 					points={[position, target]}
-					color={COLOR}
+					color={NEUTRAL}
 					lineWidth={1}
 					dashed
 					dashSize={radius * 0.03}
@@ -269,15 +275,24 @@ export function LocalLightDrawing({
 			<EditorHandle
 				position={reachHandle}
 				label={`Reach: ${share(light.reach)}`}
+				secondary
 				onDrag={dragReach}
 			/>
 			<EditorHandle
 				position={distanceHandle}
 				label={`Distance: ${formatDistance(distance / radius)}`}
+				icon={DistanceIcon}
+				secondary
 				onDrag={dragDistance}
 			/>
 			{isSpot && (
-				<EditorHandle position={target} label="Aims at" onDrag={dragAim} />
+				<EditorHandle
+					position={target}
+					label="Aims at"
+					icon={AimIcon}
+					secondary
+					onDrag={dragAim}
+				/>
 			)}
 		</group>
 	)

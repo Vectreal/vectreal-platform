@@ -1,7 +1,11 @@
 import { useState } from 'react'
 import { Object3D } from 'three'
 
-import { localLightCandela, spotHalfAngle } from './scene-lighting'
+import {
+	localLightCandela,
+	localLightSlots,
+	spotHalfAngle
+} from './scene-lighting'
 
 import type { ResolvedLocalLight } from '@vctrl/core'
 
@@ -10,6 +14,12 @@ interface SceneLocalLightsProps {
 	lights: ResolvedLocalLight[]
 	/** The environment's light on an up-facing surface, at its brightness. */
 	environmentLight: number
+	/**
+	 * Keep a dark slot for every light the scene could hold, so adding,
+	 * removing, switching or retyping one never recompiles the materials
+	 * (`localLightSlots`). For a host that edits the lights.
+	 */
+	reserve?: boolean
 }
 
 /**
@@ -24,54 +34,68 @@ interface SceneLocalLightsProps {
  * shadow and keeps a point light's six shadow renders off phones. The baked
  * light map does not replace their light: it stands in only for the studio
  * lights.
+ *
+ * Keyed by slot, so a light keeps its three light object while it stays the
+ * same kind, and a reserved slot's object outlives the light in it.
  */
 const SceneLocalLights = ({
 	lights,
-	environmentLight
-}: SceneLocalLightsProps) => (
-	<>
-		{lights.map((light) => (
-			<SceneLocalLight
-				key={light.id}
-				light={light}
-				intensity={localLightCandela(light, environmentLight)}
-			/>
-		))}
-	</>
-)
-
-const SceneLocalLight = ({
-	light,
-	intensity
-}: {
-	light: ResolvedLocalLight
-	intensity: number
-}) => {
-	const [target] = useState(() => new Object3D())
-
-	if (light.type === 'glow') {
-		return (
-			<pointLight
-				position={light.position}
-				color={light.color}
-				intensity={intensity}
-				distance={light.reach}
-				decay={2}
-			/>
-		)
-	}
+	environmentLight,
+	reserve = false
+}: SceneLocalLightsProps) => {
+	const { glows, spots } = localLightSlots(lights, reserve)
+	const intensity = (light: ResolvedLocalLight | null) =>
+		light ? localLightCandela(light, environmentLight) : 0
 	return (
 		<>
-			<primitive object={target} position={light.target} />
+			{glows.map((light, slot) => (
+				<GlowLight
+					key={`glow-${slot}`}
+					light={light}
+					intensity={intensity(light)}
+				/>
+			))}
+			{spots.map((light, slot) => (
+				<SpotLight
+					key={`spot-${slot}`}
+					light={light}
+					intensity={intensity(light)}
+				/>
+			))}
+		</>
+	)
+}
+
+interface SlotProps {
+	/** The light in the slot, or null for a dark reserved one. */
+	light: ResolvedLocalLight | null
+	intensity: number
+}
+
+const GlowLight = ({ light, intensity }: SlotProps) => (
+	<pointLight
+		position={light?.position}
+		color={light?.color}
+		intensity={intensity}
+		distance={light?.reach}
+		decay={2}
+	/>
+)
+
+const SpotLight = ({ light, intensity }: SlotProps) => {
+	const [target] = useState(() => new Object3D())
+	return (
+		<>
+			<primitive object={target} position={light?.target} />
 			<spotLight
-				position={light.position}
+				position={light?.position}
 				target={target}
-				color={light.color}
+				color={light?.color}
 				intensity={intensity}
-				distance={light.reach}
+				distance={light?.reach}
 				decay={2}
-				angle={spotHalfAngle(light.beam)}
-				penumbra={light.softness}
+				angle={light ? spotHalfAngle(light.beam) : undefined}
+				penumbra={light?.softness}
 			/>
 		</>
 	)

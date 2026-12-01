@@ -90,10 +90,12 @@ describe('the local light handles', () => {
 		)
 	})
 
-	it('leave the Distance dot and aim point free of the circle and arc', () => {
-		expect(drawing).toMatch(
-			/alsoClear=\{\s*isSpot\s*\?\s*\[distanceHandle, reachHandle, target\]\s*:\s*\[distanceHandle, reachHandle\]\s*\}/
+	it('show the knob faintly through the model', () => {
+		const knob = drawing.slice(
+			drawing.indexOf('<OrbitKnobHandles'),
+			drawing.indexOf('/>', drawing.indexOf('<OrbitKnobHandles'))
 		)
+		expect(knob).toContain('occluder={model}')
 	})
 
 	it('keep the whole orbit sphere inside the clip planes', () => {
@@ -119,12 +121,12 @@ describe('the local light handles', () => {
 		)
 	})
 
-	it('set the reach by a dot on the ring, away from the model, which the circle and arc leave free', () => {
+	it('set the reach by a dot on the ring, away from the model', () => {
 		expect(drawing).toMatch(
 			/const outward = position\.clone\(\)\.sub\(center\)\.setY\(0\)/
 		)
 		expect(drawing).toMatch(
-			/<EditorHandle\s+position=\{reachHandle\}\s+label=\{`Reach: \$\{share\(light\.reach\)\}`\}\s+onDrag=\{dragReach\}/
+			/<EditorHandle\s+position=\{reachHandle\}\s+label=\{`Reach: \$\{share\(light\.reach\)\}`\}\s+secondary\s+onDrag=\{dragReach\}/
 		)
 		// The ring is only a guide: no path takes presses here.
 		expect(drawing).not.toMatch(/kind: 'path'/)

@@ -1884,6 +1884,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												model={model}
 												displayedModel={displayedModel}
 												normalizationOptions={normalizationOptions}
+												// A host that moves local lights edits them.
+												reserveLocalLights={onShownLocalLightMove !== undefined}
 											/>
 											<SceneShadows
 												lighting={resolvedLighting}

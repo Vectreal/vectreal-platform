@@ -6,12 +6,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { PerspectiveCamera, Ray, Vector3 } from 'three'
+import { Matrix4, PerspectiveCamera, Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
 	hitHandle,
 	POINTER_TARGET_RADIUS_PX,
+	SECONDARY_POINTER_TARGET_RADIUS_PX,
+	isOcclusionTestDue,
 	TOUCH_TARGET_RADIUS_PX,
 	worldPerPixel
 } from './editor-handle'
@@ -39,16 +41,23 @@ describe('worldPerPixel', () => {
 describe('hitHandle', () => {
 	const dot = { kind: 'dot' } as const
 
-	it('answers a mouse within 10 px of the dot, not past it', () => {
+	it('answers a mouse on its 22 px disc, not past it', () => {
 		const at = (px: number) =>
-			hitHandle(rayAt(px), camera, HEIGHT, new Vector3(), dot, 10)
-		expect(at(9)).not.toBeNull()
+			hitHandle(
+				rayAt(px),
+				camera,
+				HEIGHT,
+				new Vector3(),
+				dot,
+				POINTER_TARGET_RADIUS_PX
+			)
+		expect(at(10)).not.toBeNull()
 		expect(at(12)).toBeNull()
 	})
 
 	it('answers a finger within 22 px', () => {
 		expect(TOUCH_TARGET_RADIUS_PX * 2).toBe(44)
-		expect(POINTER_TARGET_RADIUS_PX * 2).toBe(20)
+		expect(POINTER_TARGET_RADIUS_PX * 2).toBe(22)
 		expect(
 			hitHandle(rayAt(20), camera, HEIGHT, new Vector3(), dot, 22)
 		).not.toBeNull()
@@ -59,134 +68,6 @@ describe('hitHandle', () => {
 		expect(
 			hitHandle(rayAt(18), camera, HEIGHT, new Vector3(), body, 10)
 		).not.toBeNull()
-	})
-
-	it('leaves a dot on the path to the dot', () => {
-		const body = new Vector3(-1, 0, 0)
-		const path = {
-			kind: 'path',
-			points: [new Vector3(-1, -1, 0), new Vector3(-1, 1, 0)],
-			clearOf: { position: body }
-		} as const
-		const at = (y: number) =>
-			hitHandle(
-				new Ray(
-					camera.position.clone(),
-					new Vector3(-1, y * unitsPerPixel, 0).sub(camera.position).normalize()
-				),
-				camera,
-				HEIGHT,
-				new Vector3(),
-				path,
-				10
-			)
-		expect(at(4)).toBeNull()
-		expect(at(-4)).toBeNull()
-		expect(at(11)).not.toBeNull()
-	})
-
-	it('takes no press on a flat path seen edge-on, and takes one from above', () => {
-		// A level ring around the origin, 2 across.
-		const ring = Array.from({ length: 49 }, (_, index) => {
-			const angle = (index / 48) * Math.PI * 2
-			return new Vector3(Math.sin(angle), 0, Math.cos(angle))
-		})
-		const path = {
-			kind: 'path',
-			points: ring,
-			planeNormal: new Vector3(0, 1, 0)
-		} as const
-		// From the camera at eye level onto the ring's near side.
-		const level = new Ray(
-			camera.position.clone(),
-			new Vector3(0, 0, 1).sub(camera.position).normalize()
-		)
-		expect(hitHandle(level, camera, HEIGHT, new Vector3(), path, 10)).toBeNull()
-		// Without the plane, the same press lands on it.
-		expect(
-			hitHandle(
-				level,
-				camera,
-				HEIGHT,
-				new Vector3(),
-				{ ...path, planeNormal: undefined },
-				10
-			)
-		).not.toBeNull()
-		// From above at a slant, it does.
-		const above = new Ray(
-			new Vector3(0, 6, 8),
-			new Vector3(0, 0, 1).sub(new Vector3(0, 6, 8)).normalize()
-		)
-		expect(
-			hitHandle(above, camera, HEIGHT, new Vector3(), path, 10)
-		).not.toBeNull()
-	})
-
-	it('leaves every dot on the path to its dot', () => {
-		const dots = [0, 30].map((y) => ({
-			position: new Vector3(-1, y * unitsPerPixel, 0)
-		}))
-		const path = {
-			kind: 'path',
-			points: [new Vector3(-1, -5, 0), new Vector3(-1, 5, 0)],
-			clearOf: dots
-		} as const
-		const at = (y: number) =>
-			hitHandle(
-				new Ray(
-					camera.position.clone(),
-					new Vector3(-1, y * unitsPerPixel, 0).sub(camera.position).normalize()
-				),
-				camera,
-				HEIGHT,
-				new Vector3(),
-				path,
-				10
-			)
-		expect(at(4)).toBeNull()
-		expect(at(26)).toBeNull()
-		expect(at(15)).not.toBeNull()
-		expect(at(45)).not.toBeNull()
-	})
-
-	it('meets the dot’s target with no gap beside it', () => {
-		const body = new Vector3(-1, 0, 0)
-		const path = {
-			kind: 'path',
-			points: [new Vector3(-1, -1, 0), new Vector3(-1, 1, 0)],
-			clearOf: { position: body }
-		} as const
-		// 9 px off the path and 6 px along it: outside the dot's 10 px, so
-		// the path takes it, though its nearest path point is inside.
-		const beside = new Ray(
-			camera.position.clone(),
-			new Vector3(-1 + 9 * unitsPerPixel, 6 * unitsPerPixel, 0)
-				.sub(camera.position)
-				.normalize()
-		)
-		expect(
-			hitHandle(beside, camera, HEIGHT, new Vector3(), path, 10)
-		).not.toBeNull()
-	})
-
-	it('answers along a path, between its points', () => {
-		const path = {
-			kind: 'path',
-			points: [new Vector3(-1, -1, 0), new Vector3(-1, 1, 0)]
-		} as const
-		const near = new Ray(
-			camera.position.clone(),
-			new Vector3(-1 + 5 * unitsPerPixel, 0.3, 0)
-				.sub(camera.position)
-				.normalize()
-		)
-		expect(
-			hitHandle(near, camera, HEIGHT, new Vector3(), path, 10)
-		).not.toBeNull()
-		expect(hitHandle(rayAt(0), camera, HEIGHT, new Vector3(), path, 10)).toBe(
-			null
-		)
 	})
 })
 
@@ -288,21 +169,86 @@ describe('a drag on a handle', () => {
 		)
 	})
 
-	it('draws its dot over the model, or hidden by it with a faint pass only where hidden', () => {
-		const dot = source.slice(source.indexOf('export function ScreenDot'))
-		const passes = dot.match(/<meshBasicMaterial[\s\S]*?\/>/g) ?? []
-		expect(passes).toHaveLength(2)
-		expect(passes[0]).toContain('depthTest={hideBehindModel}')
-		expect(dot).toMatch(/\{hideBehindModel && \(\s*<mesh/)
-		expect(passes[1]).toContain('depthFunc={GreaterDepth}')
-		expect(passes[1]).toContain('opacity={opacity * HIDDEN_OPACITY}')
-		// Over the model unless asked, as every dot was before the orbit knob.
-		expect(source).toMatch(/hideBehindModel = false,\s*onHoverChange/)
+	it('looks like a control: a disc in the button surface, ringed orange under the pointer', () => {
+		expect(source).toMatch(
+			/'vv:bg-primary vv:text-primary-foreground vv:border-background\/60/
+		)
+		expect(source).toMatch(
+			/active && 'vv:ring-orange vv:scale-\[1\.12\] vv:ring-2'/
+		)
+		expect(source).toContain("secondary ? 'vv:size-4' : 'vv:size-[22px]'")
+		// The disc never takes the pointer: the press is the canvas's.
+		expect(source).toMatch(
+			/<Html\s+position=\{position\}\s+center\s+zIndexRange=\{HANDLE_Z_INDEX_RANGE\}\s+style=\{\{ pointerEvents: 'none' \}\}/
+		)
+	})
+
+	it('goes faint and dashed behind the model it is given', () => {
+		expect(source).toMatch(/const behind = useBehind\(position, occluder\)/)
+		expect(source).toMatch(
+			/behind && 'vv:border-dashed vv:opacity-45 vv:shadow-none'/
+		)
+		expect(source).toMatch(
+			/if \(!isOcclusionTestDue\(last, camera\.matrixWorld, position\)\) return/
+		)
+		expect(source).toMatch(/if \(last\) last\.elapsed \+= delta/)
+		// Along the line of sight through the handle on screen.
+		expect(source).toMatch(
+			/raycaster\.setFromCamera\(ndc\.set\(handleOnScreen\.x, handleOnScreen\.y\), camera\)/
+		)
+		// Where the model stands this frame, on every test.
+		expect(source).toMatch(
+			/position\)\) return\s*\/\/[^\n]*\n(\s*\/\/[^\n]*\n)*\s*occluder\.updateWorldMatrix\(true, true\)/
+		)
+		expect(source).toMatch(/setBehind\(blocked\(occluder, raycaster\)\)/)
+		// What it found reaches the disc, for a handle given a model only.
+		expect(source).toMatch(/return Boolean\(occluder\) && behind\n\}/)
+		// The bounds tree loads on demand, as it does for hotspots.
+		expect(source).toMatch(/import\('\.\/occlusion-raycast'\)/)
+		expect(source).not.toMatch(
+			/^import \{[^}]*\} from '\.\/occlusion-raycast'/m
+		)
 	})
 
 	it('hands each move’s ray to the caller', () => {
 		expect(source).toMatch(
 			/onDrag\(\{ ray: event\.ray, shiftKey: event\.shiftKey, altKey: event\.altKey \}\)/
+		)
+	})
+})
+
+describe('isOcclusionTestDue', () => {
+	const view = new Matrix4()
+	const at = new Vector3(1, 2, 3)
+	const last = (elapsed = 0) => ({
+		view: view.clone(),
+		at: at.clone(),
+		elapsed
+	})
+
+	it('tests the first frame, and again once the view or the handle moved', () => {
+		expect(isOcclusionTestDue(null, view, at)).toBe(true)
+		expect(isOcclusionTestDue(last(), view, at)).toBe(false)
+		expect(
+			isOcclusionTestDue(last(), new Matrix4().makeTranslation(0, 0, 1), at)
+		).toBe(true)
+		expect(isOcclusionTestDue(last(), view, new Vector3(1, 2, 4))).toBe(true)
+	})
+
+	it('tests again 15 times a second while frames are drawn, for a model that moves', () => {
+		expect(isOcclusionTestDue(last(1 / 30), view, at)).toBe(false)
+		expect(isOcclusionTestDue(last(1 / 15), view, at)).toBe(true)
+	})
+})
+
+describe('a secondary handle', () => {
+	it('answers a mouse on its 16 px disc, a finger at 44 px', () => {
+		expect(SECONDARY_POINTER_TARGET_RADIUS_PX * 2).toBe(16)
+		expect(source).toMatch(
+			/const radiusPx = useMemo\(\(\) => handleTargetRadiusPx\(secondary\), \[secondary\]\)/
+		)
+		expect(source).toMatch(
+			/isCoarsePointer\(\)\s*\? TOUCH_TARGET_RADIUS_PX\s*: secondary\s*\? SECONDARY_POINTER_TARGET_RADIUS_PX\s*: POINTER_TARGET_RADIUS_PX/
 		)
 	})
 })
