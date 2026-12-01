@@ -55,8 +55,6 @@ export interface OrbitKnobHandlesProps {
 	/** The knob's label: "{label}: 30° left, 20° up{labelSuffix}". */
 	label: string
 	labelSuffix?: string
-	/** The knob's least target, for a knob drawn larger than its disc. */
-	knobMinRadius?: number
 	/** The model, which the knob's disc shows faintly through. */
 	occluder?: Object3D | null
 	/** The heights the knob may reach. */
@@ -93,7 +91,6 @@ export function OrbitKnobHandles({
 	position,
 	label,
 	labelSuffix = '',
-	knobMinRadius,
 	occluder,
 	range = FULL_SPHERE,
 	heightDetents = LEVEL,
@@ -211,7 +208,6 @@ export function OrbitKnobHandles({
 			<EditorHandle
 				position={position}
 				label={`${label}: ${turn}, ${height}${labelSuffix}`}
-				shape={{ kind: 'dot', minRadius: knobMinRadius }}
 				icon={MoveIcon}
 				occluder={occluder}
 				onDrag={dragKnob}

@@ -268,6 +268,31 @@ export function CameraLimitsDrawing({
 	)
 }
 
+/**
+ * Where the viewer would put a saved camera on this viewport, or null for a
+ * camera with no pose of its own, which would stand at your eye.
+ */
+export function posedOnViewport(
+	cameras: CameraProps['cameras'],
+	cameraId: string,
+	camera: PerspectiveCamera,
+	controls: { target?: Vector3 } | null,
+	openingPose: OpeningPose | null
+) {
+	const pose = resolveCameraPose(
+		cameras,
+		cameraId,
+		{
+			position: camera.position,
+			target: controls?.target ?? new Vector3(),
+			fov: camera.fov,
+			viewportAspect: viewportAspectOf(camera) ?? camera.aspect
+		},
+		openingPose
+	)
+	return pose.framing ? pose : null
+}
+
 interface ShownCameraDrawingProps {
 	cameraId: string
 	cameras: CameraProps['cameras']
@@ -335,19 +360,14 @@ export function ShownCameraDrawing({
 		const entry = cameras?.find((item) => item.cameraId === cameraId)
 		if (!entry) return null
 		const aspect = viewportAspectOf(camera) ?? camera.aspect
-		const pose = resolveCameraPose(
+		const pose = posedOnViewport(
 			cameras,
 			cameraId,
-			{
-				position: camera.position,
-				target: controls?.target ?? new Vector3(),
-				fov: camera.fov,
-				viewportAspect: aspect
-			},
+			camera,
+			controls,
 			openingPose.current
 		)
-		// Without a pose of its own it would stand at your eye.
-		if (!pose.framing) return null
+		if (!pose?.framing) return null
 		return {
 			drawing: cameraDrawing({
 				position: pose.position,
@@ -416,39 +436,41 @@ export function ShownCameraDrawing({
 		() =>
 			drawing
 				? [
-						...[...drawing.body, ...drawing.cone, ...drawing.lookAt].flat(),
+						...(shown ? [shown.pose.position, shown.pose.target] : []),
+						...drawing.lookAt.flat(),
 						...(handles?.ring ?? []),
 						...(handles?.sphere ?? [])
 					]
 				: [],
-		[drawing, handles]
+		[drawing, handles, shown]
 	)
 	useEditorOverlay(group, camera, points, clipExtents)
+	// Dashes a share of the line, so it reads as dashed at any distance.
+	const lookLineDash = shown
+		? shown.pose.position.distanceTo(shown.pose.target) / 40
+		: 0
 
 	if (!drawing) return null
 	return (
 		<group ref={group}>
-			{drawing.cone.map((points, index) => (
+			{/*
+			  Its body is its small drawing among every camera's (`CameraGizmos`),
+			  at a size the screen keeps: a body and cone at the camera's real
+			  size filled the view for a camera far from the model.
+			*/}
+			{shown && (
 				<Line
-					key={`cone-${index}`}
-					points={points}
-					color={COLOR}
+					points={[shown.pose.position, shown.pose.target]}
+					color={NEUTRAL}
 					lineWidth={1}
+					dashed
+					dashSize={lookLineDash}
+					gapSize={lookLineDash * 0.6}
 					transparent
-					opacity={0.35}
+					opacity={0.6}
 					{...OVERLAY}
 				/>
-			))}
-			{/* The camera being edited: its body thin orange. */}
-			{drawing.body.map((points, index) => (
-				<Line
-					key={`body-${index}`}
-					points={points}
-					color={COLOR}
-					lineWidth={1}
-					{...OVERLAY}
-				/>
-			))}
+			)}
 			{drawing.lookAt.map((points, index) => (
 				<Line
 					key={`look-at-${index}`}

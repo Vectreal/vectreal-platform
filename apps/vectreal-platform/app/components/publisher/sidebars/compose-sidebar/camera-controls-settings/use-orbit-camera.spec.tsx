@@ -111,5 +111,12 @@ describe('the Publisher’s viewer', () => {
 		expect(route).toMatch(/viewMoved=\{isViewMoved\}/)
 		expect(route).toMatch(/const aimCamera = useAimCamera\(\)/)
 		expect(route).toMatch(/onShownCameraAim=\{aimCamera\}/)
+		// Every camera drawn small, and a click on one selects it.
+		expect(route).toMatch(
+			/const cameraGizmos = useAtomValue\(cameraGizmosAtom\)\s*const selectCameraInScene = useSetAtom\(selectCameraInSceneAtom\)/
+		)
+		expect(route).toMatch(
+			/cameraGizmos=\{cameraGizmos\}\s+onCameraSelect=\{selectCameraInScene\}/
+		)
 	})
 })

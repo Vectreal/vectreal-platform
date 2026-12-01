@@ -7,7 +7,10 @@ import { atom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 
 import { EDITOR_CONTROLS } from '../../constants/viewer-defaults'
-import { resolveDefaultSceneCameraId } from '../domain/scene/scene-camera'
+import {
+	isPairedHotspotCamera,
+	resolveDefaultSceneCameraId
+} from '../domain/scene/scene-camera'
 import {
 	activeHotspotIdAtom,
 	cameraAtom,
@@ -348,6 +351,38 @@ const shownCameraIdAtom = atom((get) => {
 })
 
 /**
+ * Every camera the editor draws small while the Camera tool is open
+ * (`cameraGizmos` on the viewer), outside Preview and Look through, with the
+ * selected one. Not the camera your view is on, which you look through
+ * until you move off it. A hotspot's camera only while it is the selected
+ * one, so a scene with many hotspots does not fill with cameras.
+ */
+const cameraGizmosAtom = atom((get) => {
+	if (get(openComposeToolAtom) !== 'camera-controls') return null
+	if (get(isPreviewModeAtom) || get(lookThroughAtom)) return null
+	const selectedId = get(selectedCameraIdAtom) || null
+	const viewId = get(viewMovedAtom) ? null : get(viewCameraIdAtom)
+	const cameraIds = (get(cameraAtom).cameras ?? [])
+		.filter(
+			(entry) =>
+				entry.cameraId !== viewId &&
+				(!isPairedHotspotCamera(entry) || entry.cameraId === selectedId)
+		)
+		.map((entry) => entry.cameraId)
+	return { cameraIds, selectedId }
+})
+
+/**
+ * A click on a camera's small drawing: selects it as the Camera tool's list
+ * does, and opens its detail, leaving your view where it is so the camera
+ * stays drawn to move.
+ */
+const selectCameraInSceneAtom = atom(null, (_get, set, cameraId: string) => {
+	set(selectCameraAtom, cameraId)
+	set(cameraToolPathAtom, ['camera'])
+})
+
+/**
  * A camera the Camera tool should open on, left by a link from another tool
  * and taken by the Camera tool's panel as it mounts.
  */
@@ -643,7 +678,9 @@ export {
 	cameraToolOpenRequestAtom,
 	cameraLimitsFocusAtom,
 	cameraLimitsDrawingAtom,
+	cameraGizmosAtom,
 	cameraToolPathAtom,
+	selectCameraInSceneAtom,
 	shownCameraIdAtom,
 	openCameraInCameraToolAtom,
 	openHotspotInHotspotToolAtom,

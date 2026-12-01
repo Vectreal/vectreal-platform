@@ -28,6 +28,8 @@ import {
 import {
 	comparedEnvironmentQualityAtom,
 	cameraLimitsDrawingAtom,
+	cameraGizmosAtom,
+	selectCameraInSceneAtom,
 	shownCameraIdAtom,
 	shownLocalLightIdAtom,
 	localLightMoveAtom,
@@ -266,6 +268,10 @@ const PublisherPage = () => {
 	// The selected camera's drawings, one at a time and only while its view is
 	// open in the Camera tool (the store owns which).
 	const shownCameraId = useAtomValue(shownCameraIdAtom)
+	// Every camera drawn small while the Camera tool is open; a click on one
+	// selects it.
+	const cameraGizmos = useAtomValue(cameraGizmosAtom)
+	const selectCameraInScene = useSetAtom(selectCameraInSceneAtom)
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
 	const aimCamera = useAimCamera()
@@ -389,6 +395,8 @@ const PublisherPage = () => {
 					onCameraSnapshotRestoreReady={registerSceneCameraSnapshotRestore}
 					onCameraShowReady={registerCameraShow}
 					// The camera the Camera tool edits, where it stands.
+					cameraGizmos={cameraGizmos}
+					onCameraSelect={selectCameraInScene}
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
 					onShownCameraAim={aimCamera}

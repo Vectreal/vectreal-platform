@@ -14,7 +14,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	aimAtRay,
-	BODY_HANDLE_SHARE,
 	DISTANCE_HANDLE_SHARE,
 	distanceAlongLine,
 	distanceAtRay,
@@ -155,15 +154,6 @@ describe('guardDistance', () => {
 		expect(
 			guardDistance(new Vector3(0, 0, 5), new Vector3(0, 0, 1), bounds)
 		).toBe(0)
-	})
-})
-
-describe('the distance handle', () => {
-	it('sits in front of the body, clear of the body’s own target', () => {
-		const fromCamera = 1 - DISTANCE_HANDLE_SHARE
-		// The drawn body is 0.12 of the distance deep.
-		expect(fromCamera).toBeGreaterThan(0.12)
-		expect(fromCamera).toBeGreaterThan(BODY_HANDLE_SHARE * 3)
 	})
 })
 

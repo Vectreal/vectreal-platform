@@ -17,6 +17,7 @@ import {
 	EDITOR_CONTROLS
 } from '../../constants/viewer-defaults'
 import {
+	cameraGizmosAtom,
 	cameraLimitsDrawingAtom,
 	cameraLimitsFocusAtom,
 	cameraToolPathAtom,
@@ -33,6 +34,7 @@ import {
 	openHotspotInHotspotToolAtom,
 	processAtom,
 	processInitialState,
+	selectCameraInSceneAtom,
 	shownCameraIdAtom,
 	stageLightingAtom,
 	viewArrivedAtom,
@@ -590,3 +592,79 @@ describe('the selected camera’s drawings', () => {
 		expect(closed.get(shownCameraIdAtom)).toBeNull()
 	})
 })
+
+describe('every camera drawn small', () => {
+	/** The Camera tool open, Detail selected, your view on Hero. */
+	const cameraTool = () => {
+		const store = storeWith({
+			mode: 'compose',
+			activeComposeTool: 'camera-controls',
+			showSidebar: true
+		})
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'hero', name: 'Hero', initial: true },
+				{ cameraId: 'detail', name: 'Detail' },
+				{ cameraId: 'side', name: 'Side' },
+				{ cameraId: 'knob-cam', name: 'Knob', kind: 'hotspot' }
+			]
+		})
+		store.set(selectedCameraIdAtom, 'detail')
+		store.set(viewCameraIdAtom, 'hero')
+		return store
+	}
+
+	it('draws every scene camera but the one your view is on, with the selected one', () => {
+		expect(cameraTool().get(cameraGizmosAtom)).toEqual({
+			cameraIds: ['detail', 'side'],
+			selectedId: 'detail'
+		})
+	})
+
+	it('draws the camera your view is on once you move off it', () => {
+		const store = cameraTool()
+		store.set(viewMovedAtom, true)
+
+		expect(store.get(cameraGizmosAtom)?.cameraIds).toEqual([
+			'hero',
+			'detail',
+			'side'
+		])
+	})
+
+	it('draws a hotspot’s camera only while it is the selected one', () => {
+		const store = cameraTool()
+		store.set(selectedCameraIdAtom, 'knob-cam')
+
+		expect(store.get(cameraGizmosAtom)?.cameraIds).toEqual([
+			'detail',
+			'side',
+			'knob-cam'
+		])
+	})
+
+	it('draws none outside the Camera tool, in Preview or looking through', () => {
+		const closed = storeWith({ mode: 'compose', showSidebar: false })
+		expect(closed.get(cameraGizmosAtom)).toBeNull()
+
+		const looking = cameraTool()
+		looking.set(lookThroughAtom, { cameraId: 'detail' } as never)
+		expect(looking.get(cameraGizmosAtom)).toBeNull()
+
+		const preview = cameraTool()
+		preview.set(enterPreviewModeAtom)
+		expect(preview.get(cameraGizmosAtom)).toBeNull()
+	})
+
+	it('selects a clicked camera and opens its detail, leaving your view', () => {
+		const store = cameraTool()
+
+		store.set(selectCameraInSceneAtom, 'side')
+
+		expect(store.get(selectedCameraIdAtom)).toBe('side')
+		expect(store.get(cameraToolPathAtom)).toEqual(['camera'])
+		expect(store.get(viewCameraIdAtom)).toBe('hero')
+		expect(store.get(shownCameraIdAtom)).toBe('side')
+	})
+})
+
