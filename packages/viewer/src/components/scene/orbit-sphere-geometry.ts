@@ -25,59 +25,57 @@ export function pointOnSphere(
 	)
 }
 
-/** An arc at one turn, from one height to another, in degrees. */
-function arc(
+const ARC_STEPS = 24
+
+/**
+ * The orbit arcs through a knob at `azimuth` (radians) and `elevation`
+ * (degrees) on the sphere of `radius` around `center`: four paths that
+ * start at the knob, two along its turn and two along its height, each
+ * `span` degrees of the sphere long. The height ones stop at `range`, and
+ * one already there is left out. Drawn fading from the knob, they say
+ * where it can go without the whole circle.
+ */
+export function orbitArcPaths(
 	center: Vector3,
 	radius: number,
 	azimuth: number,
-	from: number,
-	to: number
-): Vector3[] {
-	const points: Vector3[] = []
-	for (let index = 0; index <= SEGMENTS; index++) {
-		const elevation = from + ((to - from) * index) / SEGMENTS
-		points.push(pointOnSphere(center, radius, azimuth, elevation))
-	}
-	return points
-}
-
-/**
- * The wire sphere around `center`: the equator at the center's height and
- * two meridians, front to back and left to right. With `dome`, only the
- * upper half, its base the equator.
- */
-export function orbitSphereLines(
-	center: Vector3,
-	radius: number,
-	{ dome = false } = {}
-): Vector3[][] {
-	const lowest = dome ? 0 : -90
-	const equator: Vector3[] = []
-	for (let index = 0; index <= SEGMENTS; index++) {
-		equator.push(
-			pointOnSphere(center, radius, (index / SEGMENTS) * Math.PI * 2, 0)
-		)
-	}
-	// Each meridian runs over the top from one side to the other: up the
-	// front half, then down the back.
-	const meridian = (azimuth: number) => [
-		...arc(center, radius, azimuth, lowest, 90),
-		...arc(center, radius, azimuth + Math.PI, 90, lowest).slice(1)
-	]
-	return [equator, meridian(0), meridian(Math.PI / 2)]
-}
-
-/**
- * The turn arc: the vertical arc through the knob at `azimuth`, across the
- * heights it may reach (`range`). Dragging along it changes the height only.
- */
-export function turnArcPoints(
-	center: Vector3,
-	radius: number,
-	azimuth: number,
+	elevation: number,
+	span: number,
 	range: ElevationRange
-): Vector3[] {
-	return arc(center, radius, azimuth, range.lowest, range.highest)
+): Vector3[][] {
+	const path = (at: (share: number) => Vector3) =>
+		Array.from({ length: ARC_STEPS + 1 }, (_, step) => at(step / ARC_STEPS))
+	// Along the level circle, a turn covers less of the sphere the higher
+	// it is; held to a fifth of it near the poles.
+	const turnPerDegree = RADIANS / Math.max(0.2, Math.cos(elevation * RADIANS))
+	const turn = (sign: number) =>
+		path((share) =>
+			pointOnSphere(
+				center,
+				radius,
+				azimuth + sign * share * span * turnPerDegree,
+				elevation
+			)
+		)
+	const height = (sign: number) => {
+		const to = Math.min(
+			range.highest,
+			Math.max(range.lowest, elevation + sign * span)
+		)
+		return to === elevation
+			? []
+			: path((share) =>
+					pointOnSphere(
+						center,
+						radius,
+						azimuth,
+						elevation + (to - elevation) * share
+					)
+				)
+	}
+	return [turn(1), turn(-1), height(1), height(-1)].filter(
+		(line) => line.length > 1
+	)
 }
 
 /**

@@ -38,6 +38,7 @@ import {
 	type ClipExtentRegistry,
 	useClipExtents
 } from './clip-extents'
+import { FADE_LIT, FADE_REST, FadingLine } from './fading-line'
 import { worldBounds } from './model-measurement'
 import { OrbitHint } from './orbit-hint'
 import { ShownCameraHandles } from './shown-camera-handles'
@@ -318,9 +319,12 @@ interface ShownCameraDrawingProps {
 }
 
 /**
- * Draws a camera a host shows in the scene (`cameraDrawing`): its body where
- * it stands, its view cone, and the point it looks at, as the viewer would
- * pose it on this viewport. An editing aid, on the limits drawing's layer.
+ * Draws a camera a host shows in the scene (`cameraDrawing`), as the viewer
+ * would pose it on this viewport: the edges of its view and the line to the
+ * point it looks at, each starting at the camera and fading out within a
+ * quarter of its length (a hint of where it looks, not a cone across the
+ * scene), and the point it looks at. An editing aid, on the limits
+ * drawing's layer.
  *
  * With `onOrbit`, a camera with an aim of its own also gets handles
  * (`ShownCameraHandles`).
@@ -339,6 +343,8 @@ export function ShownCameraDrawing({
 }: ShownCameraDrawingProps) {
 	// A drag ends the hint: the camera moved, so it was understood.
 	const [moved, setMoved] = useState(false)
+	// Whether one of its handles is active, which lengthens its guides.
+	const [lit, setLit] = useState(false)
 	const orbit = useMemo(
 		() =>
 			onOrbit &&
@@ -445,10 +451,7 @@ export function ShownCameraDrawing({
 		[drawing, handles, shown]
 	)
 	useEditorOverlay(group, camera, points, clipExtents)
-	// Dashes a share of the line, so it reads as dashed at any distance.
-	const lookLineDash = shown
-		? shown.pose.position.distanceTo(shown.pose.target) / 40
-		: 0
+	const reach = lit ? FADE_LIT : FADE_REST
 
 	if (!drawing) return null
 	return (
@@ -459,27 +462,33 @@ export function ShownCameraDrawing({
 			  size filled the view for a camera far from the model.
 			*/}
 			{shown && (
-				<Line
-					points={[shown.pose.position, shown.pose.target]}
+				<FadingLine
+					path={[shown.pose.position, shown.pose.target]}
+					reach={reach}
 					color={NEUTRAL}
-					lineWidth={1}
-					dashed
-					dashSize={lookLineDash}
-					gapSize={lookLineDash * 0.6}
-					transparent
-					opacity={0.6}
-					{...OVERLAY}
 				/>
 			)}
-			{drawing.lookAt.map((points, index) => (
-				<Line
-					key={`look-at-${index}`}
-					points={points}
+			{/* The cone's four edges, from the camera to its view's corners. */}
+			{drawing.cone.slice(0, 4).map((edge, index) => (
+				<FadingLine
+					key={`edge-${index}`}
+					path={edge}
+					reach={reach}
 					color={NEUTRAL}
-					lineWidth={1}
-					{...OVERLAY}
+					opacity={0.7}
 				/>
 			))}
+			{/* With handles, the look-at point is its own dot. */}
+			{!(handles && onAim) &&
+				drawing.lookAt.map((points, index) => (
+					<Line
+						key={`look-at-${index}`}
+						points={points}
+						color={NEUTRAL}
+						lineWidth={1}
+						{...OVERLAY}
+					/>
+				))}
 			{shown && handles && orbit && model && showHint && onHintDone && (
 				<OrbitHint
 					center={shown.pose.target}
@@ -497,6 +506,7 @@ export function ShownCameraDrawing({
 					name={shown.name}
 					onAim={onAim}
 					snapPoints={snapPoints}
+					onActiveChange={setLit}
 				/>
 			)}
 		</group>

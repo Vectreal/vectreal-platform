@@ -72,10 +72,12 @@ describe('the local light handles', () => {
 			handles
 				.find((handle) => handle.includes(label))
 				?.match(/onDrag=\{(\w+)\}/)?.[1]
-		expect(handles).toHaveLength(3)
+		expect(handles).toHaveLength(2)
 		expect(dragOf('`Reach:')).toBe('dragReach')
-		expect(dragOf('`Distance:')).toBe('dragDistance')
 		expect(dragOf('"Aims at"')).toBe('dragAim')
+		expect(drawing).toMatch(
+			/<DistanceGrip\s+knob=\{position\}\s+distance=\{distance\}\s+limits=\{limits\}[\s\S]*?onDistance=\{moveTo\}/
+		)
 	})
 
 	it('move the light on the orbit sphere around the model’s center', () => {
@@ -105,13 +107,29 @@ describe('the local light handles', () => {
 	})
 
 	it('bring the light in along its line, never onto the center', () => {
-		// The dot sits 70% along, so the pointer's place is scaled back up.
 		expect(drawing).toMatch(
-			/distanceAlongLine\(ray, center, direction\) \/ DISTANCE_HANDLE_SHARE/
+			/closest: MIN_LIGHT_SHARE \* radius,\s*farthest: MAX_DISTANCE_SHARE \* radius/
 		)
 		expect(drawing).toMatch(
-			/Math\.min\(\s*MAX_DISTANCE_SHARE \* radius,\s*Math\.max\(MIN_LIGHT_SHARE \* radius, reached\)\s*\)/
+			/center\.clone\(\)\.addScaledVector\(direction, next\)/
 		)
+	})
+
+	it('draw their lines from the light, fading, a Spot\u2019s cone without its rim', () => {
+		expect(drawing).toMatch(
+			/<FadingLine path=\{\[position, center\]\} reach=\{reach\} color=\{NEUTRAL\} \/>/
+		)
+		expect(drawing).toMatch(
+			/<FadingLine path=\{\[position, target\]\} reach=\{reach\} color=\{NEUTRAL\} \/>/
+		)
+		expect(drawing).toMatch(
+			/cone\.slice\(1\)\.map\(\(edge, index\) => \(\s*<FadingLine/
+		)
+		expect(drawing).not.toMatch(/dashed/)
+		expect(drawing).toMatch(/const reach = lit \? FADE_LIT : FADE_REST/)
+		for (const key of ['knob', 'reach', 'distance', 'aim']) {
+			expect(drawing).toContain(`onActiveChange={report('${key}')}`)
+		}
 	})
 
 	it('aim a Spot as a camera looks at, with the surface query on demand', () => {

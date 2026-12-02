@@ -1,6 +1,6 @@
 /**
- * The orbit knob every handle drawing shares: what reveals its sphere, what
- * each part moves, and the range it keeps to.
+ * The orbit knob every handle drawing shares: its fading arcs, what each
+ * part moves, and the range it keeps to.
  *
  * A source guard, because the handles need a WebGL context this package's
  * runner does not have; `camera-handles-geometry.spec.ts` and
@@ -17,14 +17,22 @@ const knob = readFileSync(
 )
 
 describe('the orbit knob', () => {
-	it('reveals its sphere on hover over the knob, and at rest on touch', () => {
+	it('draws short arcs from the knob, fading, longer while lit', () => {
+		expect(knob).not.toMatch(/OrbitSphereGuide|orbitRingPoints|turnArcPoints/)
 		expect(knob).toMatch(
-			/const shown: OrbitSphereShown = dragging\s*\?\s*'dragging'\s*:\s*hovered \|\| coarse\s*\?\s*'revealed'\s*:\s*'off'/
+			/orbitArcPaths\(\s*center,\s*anchor\.distance,\s*anchor\.azimuth,\s*anchor\.elevation,\s*Math\.min\(180, \(\(ARC_PX \* scale\) \/ anchor\.distance\) \* DEGREES\),\s*range\s*\)/
 		)
 		expect(knob).toMatch(
-			/<OrbitSphereGuide\s+center=\{center\}\s+radius=\{anchor\.distance\}\s+shown=\{shown\}\s+dome=\{range\.lowest >= 0\}/
+			/<FadingLine\s+key=\{index\}\s+path=\{path\}\s+reach=\{lit \? FADE_LIT : FADE_REST\}/
 		)
-		expect(knob).toContain('onHoverChange={setHovered}')
+		expect(knob).toMatch(/const lit = active \|\| otherLit/)
+		expect(knob).toMatch(
+			/onActiveChange=\{\(next\) => \{\s*setActive\(next\)\s*onActiveChange\?\.\(next\)/
+		)
+		// Rebuilt as the view's scale moves, so they keep their size on screen.
+		expect(knob).toMatch(
+			/if \(Math\.abs\(now - scale\) > scale \* ARC_RESCALE\) setScale\(now\)/
+		)
 	})
 
 	it('leaves a ghost from where a drag started, mounted to fade after', () => {

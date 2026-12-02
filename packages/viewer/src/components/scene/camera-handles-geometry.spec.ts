@@ -14,9 +14,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	aimAtRay,
-	DISTANCE_HANDLE_SHARE,
-	distanceAlongLine,
-	distanceAtRay,
+	distanceAtDrag,
+	distanceLimits,
 	guardDistance,
 	orbitAtRay,
 	orbitRingPoints,
@@ -128,18 +127,6 @@ describe('orbitAtRay heights', () => {
 	})
 })
 
-describe('distanceAlongLine', () => {
-	it('finds where the pointer passes the line', () => {
-		const ray = rayFrom(new Vector3(3, 5, 0), new Vector3(3, 0, 0))
-		expect(distanceAlongLine(ray, origin, new Vector3(1, 0, 0))).toBeCloseTo(3)
-	})
-
-	it('never goes behind the target', () => {
-		const ray = rayFrom(new Vector3(-3, 5, 0), new Vector3(-3, 0, 0))
-		expect(distanceAlongLine(ray, origin, new Vector3(1, 0, 0))).toBe(0)
-	})
-})
-
 describe('guardDistance', () => {
 	const bounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
 
@@ -157,49 +144,45 @@ describe('guardDistance', () => {
 	})
 })
 
-describe('distanceAtRay', () => {
+describe('distanceLimits', () => {
 	const bounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
 	const position = new Vector3(0, 0, 4)
-	const pointerAt = (z: number) =>
-		rayFrom(new Vector3(0, 5, z), new Vector3(0, 0, z))
+	const modelSize = bounds.getSize(new Vector3()).length()
 
-	it('puts the camera where its handle is dragged', () => {
-		const distance = distanceAtRay(pointerAt(4), origin, position, {
-			bounds,
-			guard: true,
-			fit: 1
-		})
-		expect(distance).toBeCloseTo(4 / DISTANCE_HANDLE_SHARE)
-	})
-
-	it('holds it outside the model', () => {
-		const distance = distanceAtRay(pointerAt(0.1), origin, position, {
-			bounds,
-			guard: true,
-			fit: 1
-		})
-		expect(distance).toBeCloseTo(
-			guardDistance(origin, position.clone().normalize(), bounds)
-		)
+	it('holds the camera outside the model', () => {
+		expect(
+			distanceLimits(origin, position, { bounds, guard: true, fit: 1 }).closest
+		).toBeCloseTo(guardDistance(origin, new Vector3(0, 0, 1), bounds))
 	})
 
 	it('lets a camera saved inside the model come close', () => {
-		const distance = distanceAtRay(pointerAt(0.1), origin, position, {
-			bounds,
-			guard: false,
-			fit: 1
-		})
-		expect(distance).toBeCloseTo(0.1 / DISTANCE_HANDLE_SHARE)
+		expect(
+			distanceLimits(origin, position, { bounds, guard: false, fit: 1 }).closest
+		).toBeCloseTo(0.01 * modelSize)
 	})
 
 	it('goes no farther than 50 model sizes of stored distance', () => {
-		const modelSize = bounds.getSize(new Vector3()).length()
-		const distance = distanceAtRay(pointerAt(1e6), origin, position, {
-			bounds,
-			guard: true,
-			fit: 2
-		})
-		expect(distance).toBeCloseTo(50 * modelSize * 2)
+		expect(
+			distanceLimits(origin, position, { bounds, guard: true, fit: 2 }).farthest
+		).toBeCloseTo(50 * modelSize * 2)
+	})
+})
+
+describe('distanceAtDrag', () => {
+	const limits = { closest: 1, farthest: 100 }
+
+	it('goes farther for a drag up and closer for a drag down, the same both ways', () => {
+		const up = distanceAtDrag(10, 50, limits)
+		const down = distanceAtDrag(10, -50, limits)
+		expect(up).toBeGreaterThan(10)
+		expect(down).toBeLessThan(10)
+		expect(up * down).toBeCloseTo(100)
+		expect(distanceAtDrag(10, 0, limits)).toBe(10)
+	})
+
+	it('holds within its limits', () => {
+		expect(distanceAtDrag(10, 1e4, limits)).toBe(100)
+		expect(distanceAtDrag(10, -1e4, limits)).toBe(1)
 	})
 })
 

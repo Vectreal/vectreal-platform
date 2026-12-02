@@ -103,8 +103,16 @@ export interface EditorHandleProps {
 	onDrag: (drag: EditorHandleDrag) => void
 	onDragStart?: () => void
 	onDragEnd?: () => void
-	/** Told when the pointer comes onto the handle and leaves it. */
-	onHoverChange?: (hovered: boolean) => void
+	/**
+	 * Told when the handle becomes active (under the pointer, or dragged)
+	 * and when it stops: what lengthens its drawing's guides.
+	 */
+	onActiveChange?: (active: boolean) => void
+	/**
+	 * How far below `position` on screen the handle sits, in px: a grip that
+	 * rides under a knob at any zoom (the Distance grip).
+	 */
+	offsetPx?: number
 	/** The icon on its disc: what dragging it does (move, distance, aim). */
 	icon?: ComponentType<{ className?: string }>
 	/** A smaller disc, 16 px, for a handle beside a main one. */
@@ -129,6 +137,41 @@ export function worldPerPixel(
 	const fov = camera instanceof PerspectiveCamera ? camera.fov : 50
 	const distance = camera.getWorldPosition(new Vector3()).distanceTo(point)
 	return (2 * distance * Math.tan((fov * Math.PI) / 360)) / viewportHeight
+}
+
+const screenUp = new Vector3()
+/**
+ * `position` moved `offsetPx` down on the screen as `camera` sees it, into
+ * `out`: where a handle that rides under another one is.
+ */
+export function offsetOnScreen(
+	position: Vector3,
+	camera: Camera,
+	viewportHeight: number,
+	offsetPx: number,
+	out = new Vector3()
+): Vector3 {
+	out.copy(position)
+	if (offsetPx === 0) return out
+	screenUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize()
+	return out.addScaledVector(
+		screenUp,
+		-offsetPx * worldPerPixel(camera, position, viewportHeight)
+	)
+}
+
+const pointerAt = new Vector3()
+/**
+ * Where the pointer's `ray` is on screen, in px down from the viewport's
+ * middle: what a drag up or down reads.
+ */
+export function pointerScreenY(
+	ray: Ray,
+	camera: Camera,
+	viewportHeight: number
+): number {
+	pointerAt.copy(ray.origin).add(ray.direction).project(camera)
+	return (-pointerAt.y * viewportHeight) / 2
 }
 
 /** Whether the primary pointer is a finger. */
@@ -323,7 +366,8 @@ export function EditorHandle({
 	icon: Icon,
 	secondary = false,
 	occluder,
-	onHoverChange
+	onActiveChange,
+	offsetPx = 0
 }: EditorHandleProps) {
 	const camera = useThree((state) => state.camera)
 	const gl = useThree((state) => state.gl)
@@ -340,16 +384,17 @@ export function EditorHandle({
 	useEditorLayerEvents()
 
 	// Read by the raycast through a ref, so it answers what is on screen now.
-	const live = useRef({ position, height, radiusPx })
-	live.current = { position, height, radiusPx }
+	const live = useRef({ position, height, radiusPx, offsetPx })
+	live.current = { position, height, radiusPx, offsetPx }
 	const raycast = useCallback(
 		(caster: Raycaster, intersects: Intersection[]) => {
-			const { position, height, radiusPx } = live.current
+			const { position, height, radiusPx, offsetPx } = live.current
+			const seenBy = caster.camera ?? camera
 			const point = hitHandle(
 				caster.ray,
-				caster.camera ?? camera,
+				seenBy,
 				height,
-				position,
+				offsetOnScreen(position, seenBy, height, offsetPx),
 				radiusPx
 			)
 			if (!point || !hitMesh.current) return
@@ -421,6 +466,9 @@ export function EditorHandle({
 	}
 
 	const active = hovered || dragging
+	const offsetStyle = offsetPx
+		? { transform: `translateY(${offsetPx}px)` }
+		: undefined
 	const behind = useBehind(position, occluder)
 	useEffect(() => {
 		if (!active) return
@@ -441,14 +489,14 @@ export function EditorHandle({
 		return () => canvas.removeEventListener('dblclick', keep, { capture: true })
 	}, [active, gl])
 
-	// Told on a change only, so a drawing revealing its guide on hover
-	// re-renders once per change, not per move.
-	const onHover = useRef(onHoverChange)
-	onHover.current = onHoverChange
+	// Told on a change only, so a drawing lengthening its guides re-renders
+	// once per change, not per move.
+	const onActive = useRef(onActiveChange)
+	onActive.current = onActiveChange
 	useEffect(() => {
-		onHover.current?.(hovered)
-	}, [hovered])
-	useEffect(() => () => onHover.current?.(false), [])
+		onActive.current?.(active)
+	}, [active])
+	useEffect(() => () => onActive.current?.(false), [])
 
 	return (
 		<group>
@@ -471,19 +519,21 @@ export function EditorHandle({
 				zIndexRange={HANDLE_Z_INDEX_RANGE}
 				style={{ pointerEvents: 'none' }}
 			>
-				<div
-					aria-hidden="true"
-					className={cn(
-						'vv:bg-primary vv:text-primary-foreground vv:border-background/60 vv:grid vv:place-items-center vv:rounded-full vv:border vv:shadow-md',
-						'vv:transition-[scale,box-shadow,opacity] vv:duration-150 vv:ease-out vv:motion-reduce:transition-none',
-						secondary ? 'vv:size-4' : 'vv:size-[22px]',
-						active && 'vv:ring-orange vv:scale-[1.12] vv:ring-2',
-						behind && 'vv:border-dashed vv:opacity-45 vv:shadow-none'
-					)}
-				>
-					{Icon && (
-						<Icon className={secondary ? 'vv:size-2.5' : 'vv:size-3.5'} />
-					)}
+				<div style={offsetStyle}>
+					<div
+						aria-hidden="true"
+						className={cn(
+							'vv:bg-primary vv:text-primary-foreground vv:border-background/60 vv:grid vv:place-items-center vv:rounded-full vv:border vv:shadow-md',
+							'vv:transition-[scale,box-shadow,opacity] vv:duration-150 vv:ease-out vv:motion-reduce:transition-none',
+							secondary ? 'vv:size-4' : 'vv:size-[22px]',
+							active && 'vv:ring-orange vv:scale-[1.12] vv:ring-2',
+							behind && 'vv:border-dashed vv:opacity-45 vv:shadow-none'
+						)}
+					>
+						{Icon && (
+							<Icon className={secondary ? 'vv:size-2.5' : 'vv:size-3.5'} />
+						)}
+					</div>
 				</div>
 			</Html>
 			{active && (
@@ -492,8 +542,10 @@ export function EditorHandle({
 					zIndexRange={HANDLE_Z_INDEX_RANGE}
 					style={{ pointerEvents: 'none' }}
 				>
-					<div className="vv:bg-shell-surface vv:text-foreground vv:ml-4 vv:-translate-y-1/2 vv:rounded-full vv:px-2 vv:py-0.5 vv:text-xs vv:whitespace-nowrap vv:tabular-nums">
-						{label}
+					<div style={offsetStyle}>
+						<div className="vv:bg-shell-surface vv:text-foreground vv:ml-4 vv:-translate-y-1/2 vv:rounded-full vv:px-2 vv:py-0.5 vv:text-xs vv:whitespace-nowrap vv:tabular-nums">
+							{label}
+						</div>
 					</div>
 				</Html>
 			)}

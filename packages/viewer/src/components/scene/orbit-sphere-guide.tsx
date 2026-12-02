@@ -3,37 +3,20 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { ScreenDot } from './editor-handle'
-import { orbitSphereLines, orbitTrailPoints } from './orbit-sphere-geometry'
+import { orbitTrailPoints } from './orbit-sphere-geometry'
 import { prefersReducedMotion } from './reduced-motion'
 
 import type { Vector3 } from 'three'
-
-/** The part of drei's `Line` this fades. */
-type FadedLine = { material: { opacity: number } }
 
 /** The brand orange, which the canvas cannot read from the page's tokens. */
 const COLOR = '#fc6c18'
 /**
  * An overlay, not part of the scene: it leaves the depth that ambient
  * occlusion reads alone and keeps its color through tone mapping. Depth is
- * still tested, so the model hides the sphere's far side.
+ * still tested, so the model hides a trail behind it.
  */
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
 
-/**
- * How the orbit sphere shows: not at all, revealed (a knob is under the
- * pointer, or on touch, where there is no hover, while its item is open), or
- * under a drag, a little stronger.
- */
-export type OrbitSphereShown = 'off' | 'revealed' | 'dragging'
-
-const SPHERE_OPACITY: Record<OrbitSphereShown, number> = {
-	off: 0,
-	revealed: 0.15,
-	dragging: 0.25
-}
-/** How long the sphere takes to fade in or out. */
-const SPHERE_FADE_MS = 120
 /** How long a drag's ghost and trail take to fade once it lets go. */
 const GHOST_FADE_MS = 200
 const GHOST_OPACITY = 0.4
@@ -78,60 +61,6 @@ function useFade(
 		if (current.progress < 1) state.invalidate()
 	})
 	return fade
-}
-
-/**
- * The sphere a knob travels on, around `center` at `radius`: the equator
- * and two meridians, faint, on the editor layer of the drawing it sits in.
- * With `dome`, the upper half only, for lights that never go below level.
- * Shared by every orbit drawing: cameras, studio lights, local lights.
- */
-export function OrbitSphereGuide({
-	center,
-	radius,
-	shown,
-	dome = false
-}: {
-	center: Vector3
-	radius: number
-	shown: OrbitSphereShown
-	dome?: boolean
-}) {
-	const lines = useMemo(
-		() => orbitSphereLines(center, radius, { dome }),
-		[center, dome, radius]
-	)
-	const refs = useRef<(FadedLine | null)[]>([])
-	const [visible, setVisible] = useState(shown !== 'off')
-	const fade = useFade(SPHERE_OPACITY[shown], SPHERE_FADE_MS, (opacity) => {
-		for (const line of refs.current) {
-			if (line) line.material.opacity = opacity
-		}
-		if (opacity === 0) setVisible(false)
-	})
-	useEffect(() => {
-		if (shown !== 'off') setVisible(true)
-	}, [shown])
-
-	if (!visible) return null
-	return (
-		<group>
-			{lines.map((points, index) => (
-				<Line
-					key={index}
-					ref={(line) => {
-						refs.current[index] = line
-					}}
-					points={points}
-					color={COLOR}
-					lineWidth={1}
-					transparent
-					opacity={fade.current.value}
-					{...OVERLAY}
-				/>
-			))}
-		</group>
-	)
 }
 
 /**

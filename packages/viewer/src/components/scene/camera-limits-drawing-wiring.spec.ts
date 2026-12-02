@@ -216,25 +216,39 @@ describe('a capture with no pose to resolve', () => {
 })
 
 describe('the camera being edited, in three roles', () => {
-	it('draws a dashed neutral line to where it looks, and no body or cone at its real size', () => {
+	it('draws its look line and view edges fading from the camera, no body or cone at its real size', () => {
 		const shown = drawing.slice(
 			drawing.indexOf('export function ShownCameraDrawing')
 		)
 		expect(shown).toMatch(
-			/<Line\s+points=\{\[shown\.pose\.position, shown\.pose\.target\]\}\s+color=\{NEUTRAL\}\s+lineWidth=\{1\}\s+dashed/
+			/<FadingLine\s+path=\{\[shown\.pose\.position, shown\.pose\.target\]\}\s+reach=\{reach\}\s+color=\{NEUTRAL\}/
+		)
+		expect(shown).toMatch(
+			/drawing\.cone\.slice\(0, 4\)\.map\(\(edge, index\) => \(\s*<FadingLine\s+key=\{`edge-\$\{index\}`\}\s+path=\{edge\}\s+reach=\{reach\}/
 		)
 		expect(shown).not.toMatch(/drawing\.(body|cone)\.map/)
-		expect(shown).toMatch(
-			/drawing\.lookAt\.map\(\(points, index\) => \(\s*<Line\s+key=\{`look-at-\$\{index\}`\}\s+points=\{points\}\s+color=\{NEUTRAL\}/
-		)
+		expect(shown).not.toMatch(/dashed/)
+		// Calm at rest, longer while a handle is active.
+		expect(shown).toMatch(/const reach = lit \? FADE_LIT : FADE_REST/)
+		expect(shown).toMatch(/onActiveChange=\{setLit\}/)
+		// The cross marks the look-at point only where no dot does.
+		expect(shown).toMatch(/\{!\(handles && onAim\) &&\s*drawing\.lookAt\.map/)
 	})
 
 	it('gives Distance and Looks at small discs with their icons, the knob the model', () => {
 		const handles = read('shown-camera-handles.tsx')
 		expect(handles).toMatch(
-			/label=\{`Distance: \$\{distance\}`\}\s+icon=\{DistanceIcon\}\s+secondary/
+			/<DistanceGrip\s+knob=\{position\}\s+distance=\{anchor\.distance\}\s+limits=\{limits\}\s+value=\{distance\}\s+onDistance=\{\(next\) => onOrbit\(stored\(\{ \.\.\.anchor, distance: next \}\)\)\}/
+		)
+		expect(handles).toMatch(
+			/distanceLimits\(target, position, \{ bounds, guard, fit \}\)/
 		)
 		expect(handles).toMatch(/icon=\{AimIcon\}\s+secondary/)
+		// Each handle lights the camera's guides.
+		for (const key of ['knob', 'distance', 'aim']) {
+			expect(handles).toContain(`onActiveChange={report('${key}')}`)
+		}
+		expect(handles).toMatch(/onActive\.current\?\.\(lit\)/)
 		expect(handles).toMatch(/label=\{name\}\s+occluder=\{model\}/)
 	})
 })
