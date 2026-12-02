@@ -667,4 +667,3 @@ describe('every camera drawn small', () => {
 		expect(store.get(shownCameraIdAtom)).toBe('side')
 	})
 })
-

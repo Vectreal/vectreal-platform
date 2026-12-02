@@ -52,7 +52,9 @@ describe('the cameras drawn small', () => {
 			/if \(event\.delta > CLICK_SLOP_PX\) return\s*event\.stopPropagation\(\)\s*onSelect\(cameraId\)/
 		)
 		// The selected one is moved by its knob, so it takes no pick.
-		expect(gizmos).toMatch(/\{!selected && \(\s*<mesh\s+ref=\{pick\}\s+raycast=\{raycast\}/)
+		expect(gizmos).toMatch(
+			/\{!selected && \(\s*<mesh\s+ref=\{pick\}\s+raycast=\{raycast\}/
+		)
 	})
 
 	it('answer within 15 px of the camera, on the editor layer', () => {
@@ -64,7 +66,9 @@ describe('the cameras drawn small', () => {
 	})
 
 	it('sit on the editor layer, inside the clip planes', () => {
-		expect(gizmos).toMatch(/useEditorOverlay\(group, camera, points, clipExtents\)/)
+		expect(gizmos).toMatch(
+			/useEditorOverlay\(group, camera, points, clipExtents\)/
+		)
 	})
 
 	it('name the camera under the pointer', () => {
