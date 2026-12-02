@@ -128,6 +128,13 @@ updates:
         update-types: ['version-update:semver-minor']
       - dependency-name: '@types/react'
         update-types: ['version-update:semver-minor']
+      # Supabase CLI 3 rejects `[inbucket]` in supabase/config.toml (renamed
+      # `[local_smtp]`) and deprecates `db push --linked`, so the staging and
+      # production migrate jobs fail on it. It came in through the supabase
+      # group (#1543) and broke every staging deploy from 1 Dec. Held at 2.x
+      # until config.toml and the migrate workflows move to CLI 3.
+      - dependency-name: 'supabase'
+        update-types: ['version-update:semver-major']
       - dependency-name: '@types/react-dom'
         update-types: ['version-update:semver-minor']
       # verdaccio 7 requires Node 24 (engines >=24), and the viewer e2e runs
