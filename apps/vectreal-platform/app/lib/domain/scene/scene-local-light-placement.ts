@@ -1,6 +1,7 @@
 /**
- * Where a local light lands when the author clicks the model, and what a new
- * one starts as.
+ * Where a local light stands: a new one on the light balloon around the
+ * model, one moved by a click on the model, and its place read as the
+ * balloon's knob reads it (turn, height and distance from the model's center).
  *
  * Its points are in the space hotspots use (world space after the viewer's
  * centering and normalization), so the hit a hotspot placement reads is the
@@ -28,15 +29,25 @@ export interface SurfaceHit {
 }
 
 /*
-  How far off the surface each type stands, and how far it reaches, in shares
+  How far off the surface each type stands when moved to a point, in shares
   of the model's bounding radius. A Glow sits close, like a bulb in a lamp or
   a cabin light; a Spot stands back and aims at the point clicked, so its cone
   covers the area around it.
 */
-const PLACEMENT = {
-	glow: { offset: 0.15, reach: 1 },
-	spot: { offset: 0.5, reach: 1.5 }
-} as const
+const POINT_OFFSET: Record<SceneLocalLightType, number> = {
+	glow: 0.15,
+	spot: 0.5
+}
+
+/*
+  How far a new light reaches, in shares of the model's bounding radius: from
+  the balloon, past the model's center to its far side, so it lights the near
+  half of the model and fades out across it.
+*/
+const START_REACH: Record<SceneLocalLightType, number> = {
+	glow: 1.5,
+	spot: 2
+}
 
 /*
   Strength a new light starts with. Brightness 1 lights a surface half the
@@ -85,6 +96,105 @@ export function modelRadiusOf(model: Object3D): number {
 	return new Box3().setFromObject(model).getSize(new Vector3()).length() / 2
 }
 
+/** The model's bounds center and radius: the light balloon's, in the scene. */
+export interface ModelBounds {
+	center: Point
+	radius: number
+}
+
+export function modelBoundsOf(model: Object3D): ModelBounds {
+	const box = new Box3().setFromObject(model)
+	const center = box.getCenter(new Vector3())
+	return {
+		center: [center.x, center.y, center.z],
+		radius: box.getSize(new Vector3()).length() / 2 || 1
+	}
+}
+
+/**
+ * A local light's place as the balloon's knob reads it: its turn (0 in front,
+ * +Z, and 90 to the right, +X, as studio lights count it) and height in
+ * degrees, and its distance from the model's center in model radii.
+ */
+export interface LocalLightPlace {
+	azimuth: number
+	elevation: number
+	distance: number
+}
+
+/** The distances a local light keeps to, in model radii, as its Distance grip does. */
+export const LOCAL_LIGHT_DISTANCE = { min: 0.15, max: 4 } as const
+
+/** On the balloon, where a new light and Where's "Around the model" put it. */
+export const AROUND_DISTANCE = 1
+
+/** Where Where's "Inside the model" puts a light. */
+export const INSIDE_DISTANCE = 0.3
+
+/*
+  How far under the balloon a light must be to count as inside it: a light
+  put on the balloon reads back a hair short of it, as 0.9999999999999999.
+*/
+const ON_BALLOON_TOLERANCE = 1e-6
+
+/** Whether a light at `place` is inside the balloon, so inside the model. */
+export const isInside = (place: LocalLightPlace) =>
+	place.distance < AROUND_DISTANCE - ON_BALLOON_TOLERANCE
+
+const DEGREES = 180 / Math.PI
+
+export function placeOf(position: Point, bounds: ModelBounds): LocalLightPlace {
+	const [cx, cy, cz] = bounds.center
+	const x = position[0] - cx
+	const y = position[1] - cy
+	const z = position[2] - cz
+	const length = Math.hypot(x, y, z)
+	if (length === 0) return { azimuth: 0, elevation: 90, distance: 0 }
+	return {
+		azimuth: Math.atan2(x, z) * DEGREES,
+		elevation: Math.asin(y / length) * DEGREES,
+		distance: length / bounds.radius
+	}
+}
+
+export function positionAt(place: LocalLightPlace, bounds: ModelBounds): Point {
+	const azimuth = place.azimuth / DEGREES
+	const elevation = place.elevation / DEGREES
+	const length = place.distance * bounds.radius
+	const level = Math.cos(elevation) * length
+	return [
+		bounds.center[0] + Math.sin(azimuth) * level,
+		bounds.center[1] + Math.sin(elevation) * length,
+		bounds.center[2] + Math.cos(azimuth) * level
+	]
+}
+
+/*
+  Where new lights go on the balloon: in front and to the right, then round
+  the model a quarter turn at a time, at the first of these turns no light
+  of the scene stands at.
+*/
+const START_TURNS = [45, -45, 135, -135] as const
+const START_HEIGHT = 35
+
+/** How close in turn two lights count as at one place. */
+const SAME_TURN_DEGREES = 10
+
+const turnApart = (a: number, b: number) =>
+	Math.abs(((((a - b) % 360) + 540) % 360) - 180)
+
+function startTurn(
+	lights: ReadonlyArray<Pick<SceneLocalLight, 'position'>>,
+	bounds: ModelBounds
+): number {
+	const taken = lights.map((light) => placeOf(light.position, bounds).azimuth)
+	return (
+		START_TURNS.find((turn) =>
+			taken.every((other) => turnApart(turn, other) >= SAME_TURN_DEGREES)
+		) ?? START_TURNS[lights.length % START_TURNS.length]
+	)
+}
+
 const offsetAlong = (point: Point, normal: Point, distance: number): Point => [
 	point[0] + normal[0] * distance,
 	point[1] + normal[1] * distance,
@@ -96,11 +206,9 @@ export function placementFor(
 	type: SceneLocalLightType,
 	hit: SurfaceHit,
 	radius: number
-): Pick<SceneLocalLight, 'position' | 'target' | 'reach'> {
-	const { offset, reach } = PLACEMENT[type]
+): Pick<SceneLocalLight, 'position' | 'target'> {
 	return {
-		position: offsetAlong(hit.point, hit.normal, offset * radius),
-		reach: reach * radius,
+		position: offsetAlong(hit.point, hit.normal, POINT_OFFSET[type] * radius),
 		...(type === 'spot' ? { target: hit.point } : {})
 	}
 }
@@ -121,27 +229,42 @@ export function nextLocalLightName(
 	return `${TYPE_LABELS[type]} ${n}`
 }
 
-/** A new light of `type` placed for a click on `hit`. */
-export function newLocalLight(
+/**
+ * The lighting with a new light of `type` on the balloon around the model,
+ * a Spot aimed at its center, or as it was at {@link MAX_LOCAL_LIGHTS}.
+ */
+export function withLocalLightAdded(
+	lighting: LightingSettings,
 	type: SceneLocalLightType,
-	hit: SurfaceHit,
-	radius: number,
-	existing: ReadonlyArray<Pick<SceneLocalLight, 'name'>>,
+	bounds: ModelBounds,
 	id: string
-): SceneLocalLight {
-	return {
+): LightingSettings {
+	const lights = lighting.localLights ?? []
+	if (lights.length >= MAX_LOCAL_LIGHTS) return lighting
+	const light: SceneLocalLight = {
 		id,
-		name: nextLocalLightName(type, existing),
+		name: nextLocalLightName(type, lights),
 		type,
-		...placementFor(type, hit, radius),
+		position: positionAt(
+			{
+				azimuth: startTurn(lights, bounds),
+				elevation: START_HEIGHT,
+				distance: AROUND_DISTANCE
+			},
+			bounds
+		),
+		...(type === 'spot' ? { target: bounds.center } : {}),
+		reach: START_REACH[type] * bounds.radius,
 		intensity: START_INTENSITY[type]
 	}
+	return { ...lighting, localLights: [...lights, light] }
 }
 
-/** What a click on the model does for the local lights. */
-export type LocalLightPlacementRequest =
-	| { kind: 'add'; type: SceneLocalLightType; id: string }
-	| { kind: 'move' | 'aim'; id: string }
+/** What a click on the model does for a local light: move or aim it. */
+export interface LocalLightPlacementRequest {
+	kind: 'move' | 'aim'
+	id: string
+}
 
 /** A click on the model caught for `request`, to be applied by the panel. */
 export interface LocalLightPick {
@@ -152,10 +275,9 @@ export interface LocalLightPick {
 }
 
 /**
- * The lighting after a click on `hit` carried out `request`: a new light
- * placed there, a light moved there (a Spot aims at the point it was moved
- * to, as a new one does), or a Spot aimed at it. A light that is gone, or an
- * add past {@link MAX_LOCAL_LIGHTS}, leaves the lighting as it was.
+ * The lighting after a click on `hit` carried out `request`: a light moved
+ * there (a Spot aims at the point it was moved to), or a Spot aimed at it. A
+ * light that is gone leaves the lighting as it was.
  */
 export function withLocalLightPlaced(
 	lighting: LightingSettings,
@@ -164,16 +286,6 @@ export function withLocalLightPlaced(
 	radius: number
 ): LightingSettings {
 	const lights = lighting.localLights ?? []
-	if (request.kind === 'add') {
-		if (lights.length >= MAX_LOCAL_LIGHTS) return lighting
-		return {
-			...lighting,
-			localLights: [
-				...lights,
-				newLocalLight(request.type, hit, radius, lights, request.id)
-			]
-		}
-	}
 	if (!lights.some((light) => light.id === request.id)) return lighting
 	return {
 		...lighting,

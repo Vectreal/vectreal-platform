@@ -1,38 +1,53 @@
 import { Button } from '@shared/components/ui/button'
-import { ChoiceList } from '@shared/components/ui/choice-list'
 import { Input } from '@shared/components/ui/input'
 import { Slider, type SliderPreset } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
+import {
+	ToggleGroup,
+	ToggleGroupItem
+} from '@shared/components/ui/toggle-group'
 import { valueMappings } from '@shared/utils'
 import {
 	LOCAL_LIGHT_BEAM_RANGE,
-	MAX_LOCAL_LIGHTS,
 	resolveLighting,
 	type ResolvedLocalLight,
 	type SceneLocalLightType
 } from '@vctrl/core'
+import {
+	formatDistance,
+	formatHeight,
+	formatTurn
+} from '@vctrl/core/scene-camera'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtom } from 'jotai/react'
-import { Lamp, Plus, Target, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo } from 'react'
 
 import {
+	AROUND_DISTANCE,
+	INSIDE_DISTANCE,
+	isInside,
+	LOCAL_LIGHT_DISTANCE,
+	modelBoundsOf,
 	modelRadiusOf,
-	withLocalLightPlaced
+	placeOf,
+	positionAt,
+	withLocalLightPlaced,
+	type LocalLightPlace,
+	type ModelBounds
 } from '../../../../../lib/domain/scene/scene-local-light-placement'
 import {
 	localLightMoveAtom,
 	localLightPickAtom,
 	localLightPlacementAtom
 } from '../../../../../lib/stores/publisher-config-store'
-import { InlineNotice } from '../../../../layout-components'
 import {
 	DrillDownTrigger,
 	isEditableTarget,
 	useDrillDownNavigation
 } from '../../drill-down'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
-import { PanelCaption, SettingGroup } from '../../sidebar-section'
+import { SettingGroup } from '../../sidebar-section'
 import { AXES, AxisField } from '../hotspot-settings/axis-field'
 import {
 	hexToKelvin,
@@ -51,18 +66,17 @@ type LightingDraft = ReturnType<typeof useLightingDraft>
 export const LOCAL_LIGHT_VIEW = 'local-light'
 export const LOCAL_LIGHT_ADVANCED_VIEW = 'local-light-advanced'
 
-export const LOCAL_LIGHTS_CAPTION = "These lights don't cast shadows."
-
-const TYPE_OPTIONS = [
+/** The Glow and Spot a scene can add, for the Lights list's Add. */
+export const LOCAL_LIGHT_TYPE_OPTIONS = [
 	{
 		value: 'glow',
 		label: 'Glow',
-		detail: 'Lights everything around it, like a bulb.'
+		meta: 'Lights everything around it, like a bulb.'
 	},
 	{
 		value: 'spot',
 		label: 'Spot',
-		detail: 'Lights in one direction, in a cone.'
+		meta: 'Lights in one direction, in a cone.'
 	}
 ] as const
 
@@ -99,8 +113,9 @@ const typedNumber = (raw: string) => {
  * for as long as the canvas can be armed (the editor arms it only while the
  * Lighting tool is open). Its views come and go, so none of them owns it.
  *
- * - A click the canvas caught is applied here, through the draft, so a
- *   slider edit still waiting to settle is kept.
+ * - A click the canvas caught (Move to a point, Pick a point) is applied
+ *   here, through the draft, so a slider edit still waiting to settle is
+ *   kept.
  * - Escape disarms, except in a field, where it reverts the edit. It is
  *   caught before the drill-down, which would go back a view instead.
  * - Leaving the panel disarms.
@@ -109,12 +124,8 @@ const typedNumber = (raw: string) => {
  * navigation, through the returned `disarm`.
  */
 export function useLocalLightPlacementState({
-	commit,
-	onPlaced
-}: Pick<LightingDraft, 'commit'> & {
-	/** Called with a new light's id once its click has placed it. */
-	onPlaced: (id: string) => void
-}) {
+	commit
+}: Pick<LightingDraft, 'commit'>) {
 	const [placement, setPlacement] = useAtom(localLightPlacementAtom)
 	const [pick, setPick] = useAtom(localLightPickAtom)
 	const [move, setMove] = useAtom(localLightMoveAtom)
@@ -135,8 +146,7 @@ export function useLocalLightPlacementState({
 		commit((prev) =>
 			withLocalLightPlaced(prev, pick.request, pick.hit, pick.radius)
 		)
-		if (pick.request.kind === 'add') onPlaced(pick.request.id)
-	}, [pick, setPick, commit, onPlaced])
+	}, [pick, setPick, commit])
 
 	useEffect(() => {
 		if (!placement) return
@@ -162,100 +172,107 @@ export function useLocalLightPlacementState({
 	return useCallback(() => setPlacement(null), [setPlacement])
 }
 
+/** Short of straight up or down, where a light's turn could not be read back. */
+const MAX_HEIGHT = 89
+
 /**
- * The Lights in the scene list: one row per local light, and Add light, which
- * asks for the type and then for a click on the model.
+ * The model's bounds, or none before a model has loaded: measured once per
+ * model, as the light's drawing in the scene measures them, so the panel and
+ * the knob agree.
  */
-export function LocalLightList({
-	lighting,
-	onSelect
-}: Pick<LightingDraft, 'lighting'> & { onSelect: (id: string) => void }) {
-	const lights = resolveLighting({ lighting }).localLights
-	const [placement, setPlacement] = useAtom(localLightPlacementAtom)
-	const [choosing, setChoosing] = useState(false)
-	const coversCanvas = useSidebarCoversCanvas()
-	const atCap = lights.length >= MAX_LOCAL_LIGHTS
-	const adding = placement?.kind === 'add' ? placement : null
+export function useModelBounds(): ModelBounds | null {
+	const { file } = useModelContext()
+	const model = file?.model
+	return useMemo(() => (model ? modelBoundsOf(model) : null), [model])
+}
+
+/**
+ * A light's place around the model, as its knob in the scene moves it: Where
+ * (around the model, on the light balloon, or inside it), then Turn, Height
+ * and Distance from the model's center.
+ */
+function LocalLightPlaceSettings({
+	position,
+	bounds,
+	disabled,
+	onPlaceChange
+}: {
+	position: [number, number, number]
+	bounds: ModelBounds
+	disabled: boolean
+	onPlaceChange: (position: [number, number, number]) => void
+}) {
+	const place = placeOf(position, bounds)
+	// Short of straight up or down, where a turn could not move it: a light
+	// moved to the top of a model stands there exactly. Only a turn tips it
+	// off; a Distance or Where change leaves it on top.
+	const height = Math.min(MAX_HEIGHT, Math.max(-MAX_HEIGHT, place.elevation))
+	const moveTo = (change: Partial<LocalLightPlace>) =>
+		onPlaceChange(
+			positionAt(
+				{
+					...place,
+					...('azimuth' in change ? { elevation: height } : {}),
+					...change
+				},
+				bounds
+			)
+		)
 
 	return (
-		<SettingGroup
-			label="Lights in the scene"
-			description={LOCAL_LIGHTS_CAPTION}
-		>
-			{lights.length > 0 && (
-				<div className="space-y-2">
-					{lights.map((light) => (
-						<DrillDownTrigger
-							key={light.id}
-							to={LOCAL_LIGHT_VIEW}
-							focusKey={light.id}
-							onSelect={() => onSelect(light.id)}
-							icon={light.type === 'spot' ? <Target /> : <Lamp />}
-							label={localLightLabel(light)}
-							summary={light.enabled ? `${light.intensity.toFixed(1)}×` : 'Off'}
-						/>
-					))}
-				</div>
-			)}
-
-			{coversCanvas ? (
-				<PanelCaption>Adding a light needs a wider screen.</PanelCaption>
-			) : adding ? (
-				<>
-					<InlineNotice tone="warning" role="status">
-						Click on the model where the light should go.
-					</InlineNotice>
-					<Button
-						variant="ghost"
-						size="sm"
-						className="self-start"
-						onClick={() => setPlacement(null)}
-					>
-						Cancel
-					</Button>
-				</>
-			) : choosing ? (
-				<>
-					<ChoiceList
-						aria-label="Light type"
-						options={TYPE_OPTIONS.map((option) => ({
-							value: option.value,
-							label: option.label,
-							meta: option.detail
-						}))}
-						value={undefined}
-						onValueChange={(type) => {
-							setChoosing(false)
-							setPlacement({ kind: 'add', type, id: crypto.randomUUID() })
-						}}
-					/>
-					<Button
-						variant="ghost"
-						size="sm"
-						className="self-start"
-						onClick={() => setChoosing(false)}
-					>
-						Cancel
-					</Button>
-				</>
-			) : (
-				<Button
-					variant="ghost"
-					size="sm"
-					className="self-start"
-					disabled={atCap}
-					onClick={() => setChoosing(true)}
+		<>
+			<SettingGroup label="Where">
+				<ToggleGroup
+					type="single"
+					aria-label="Where"
+					disabled={disabled}
+					value={isInside(place) ? 'inside' : 'around'}
+					onValueChange={(where) => {
+						if (where)
+							moveTo({
+								distance: where === 'inside' ? INSIDE_DISTANCE : AROUND_DISTANCE
+							})
+					}}
 				>
-					<Plus aria-hidden />
-					Add light
-				</Button>
-			)}
-			{atCap && !coversCanvas && (
-				<PanelCaption>
-					A scene can have {MAX_LOCAL_LIGHTS} lights of its own.
-				</PanelCaption>
-			)}
-		</SettingGroup>
+					<ToggleGroupItem value="around">Around the model</ToggleGroupItem>
+					<ToggleGroupItem value="inside">Inside the model</ToggleGroupItem>
+				</ToggleGroup>
+			</SettingGroup>
+			<Slider
+				label="Turn"
+				min={-180}
+				max={180}
+				step={1}
+				formatValue={formatTurn}
+				disabled={disabled}
+				value={place.azimuth}
+				onValueChange={(azimuth) => moveTo({ azimuth })}
+			/>
+			<Slider
+				label="Height"
+				min={-MAX_HEIGHT}
+				max={MAX_HEIGHT}
+				step={1}
+				formatValue={formatHeight}
+				disabled={disabled}
+				value={height}
+				onValueChange={(elevation) => moveTo({ elevation })}
+			/>
+			<Slider
+				label="Distance"
+				min={LOCAL_LIGHT_DISTANCE.min}
+				max={LOCAL_LIGHT_DISTANCE.max}
+				step={0.01}
+				mapping={valueMappings.log}
+				formatValue={formatDistance}
+				disabled={disabled}
+				value={Math.min(
+					LOCAL_LIGHT_DISTANCE.max,
+					Math.max(LOCAL_LIGHT_DISTANCE.min, place.distance)
+				)}
+				onValueChange={(distance) => moveTo({ distance })}
+			/>
+		</>
 	)
 }
 
@@ -269,26 +286,13 @@ export function LocalLightSettings({
 	const { pop } = useDrillDownNavigation()
 	const [placement, setPlacement] = useAtom(localLightPlacementAtom)
 	const coversCanvas = useSidebarCoversCanvas()
+	const bounds = useModelBounds()
 	const light = resolveLighting({ lighting }).localLights.find(
 		(entry) => entry.id === id
 	)
 	if (!light) return null
 
-	const moving = placement?.kind === 'move' && placement.id === light.id
 	const aiming = placement?.kind === 'aim' && placement.id === light.id
-	const arm = (kind: 'move' | 'aim', on: boolean) =>
-		setPlacement(on ? { kind, id: light.id } : null)
-	const setPoint = (
-		field: 'position' | 'target',
-		index: number,
-		raw: string
-	) => {
-		const value = typedNumber(raw)
-		if (value === null) return
-		const point = [...light[field]] as [number, number, number]
-		point[index] = value
-		preview((prev) => withLocalLight(prev, light.id, { [field]: point }))
-	}
 
 	return (
 		<>
@@ -309,6 +313,16 @@ export function LocalLightSettings({
 					commit((prev) => withLocalLight(prev, light.id, { enabled }))
 				}
 			/>
+			{bounds && (
+				<LocalLightPlaceSettings
+					position={light.position}
+					bounds={bounds}
+					disabled={!light.enabled}
+					onPlaceChange={(position) =>
+						preview((prev) => withLocalLight(prev, light.id, { position }))
+					}
+				/>
+			)}
 			<Slider
 				label="Brightness"
 				min={0}
@@ -339,33 +353,22 @@ export function LocalLightSettings({
 				}
 			/>
 
-			<SettingGroup label="Position">
-				{!coversCanvas && (
-					<Toggle
-						label="Move to a point"
-						description={
-							moving
-								? 'Click on the model where the light should go.'
-								: 'Then click on the model.'
-						}
-						checked={moving}
-						onCheckedChange={(on) => arm('move', on)}
-					/>
-				)}
-				<div className="grid grid-cols-3 gap-2">
-					{AXES.map((axis, index) => (
-						<AxisField
-							key={axis}
-							axis={axis}
-							value={light.position[index]}
-							onChange={(raw) => setPoint('position', index, raw)}
-						/>
-					))}
-				</div>
-			</SettingGroup>
-
 			{light.type === 'spot' && (
 				<SettingGroup label="Aims at">
+					{bounds && (
+						<Button
+							variant="ghost"
+							size="sm"
+							className="self-start"
+							onClick={() =>
+								commit((prev) =>
+									withLocalLight(prev, light.id, { target: bounds.center })
+								)
+							}
+						>
+							The center
+						</Button>
+					)}
 					{!coversCanvas && (
 						<Toggle
 							label="Pick a point"
@@ -375,20 +378,18 @@ export function LocalLightSettings({
 									: 'Then click on the model.'
 							}
 							checked={aiming}
-							onCheckedChange={(on) => arm('aim', on)}
+							onCheckedChange={(on) =>
+								setPlacement(on ? { kind: 'aim', id: light.id } : null)
+							}
 						/>
 					)}
-					<div className="grid grid-cols-3 gap-2">
-						{AXES.map((axis, index) => (
-							<AxisField
-								key={axis}
-								axis={axis}
-								name="aim"
-								value={light.target[index]}
-								onChange={(raw) => setPoint('target', index, raw)}
-							/>
-						))}
-					</div>
+					<PointFields
+						name="aim"
+						point={light.target}
+						onChange={(target) =>
+							preview((prev) => withLocalLight(prev, light.id, { target }))
+						}
+					/>
 				</SettingGroup>
 			)}
 
@@ -410,17 +411,51 @@ export function LocalLightSettings({
 	)
 }
 
-/** Reach, and a Spot's beam and edge. */
+/** A point as three typed coordinates, each applied once it is a number. */
+function PointFields({
+	name,
+	point,
+	onChange
+}: {
+	name?: string
+	point: [number, number, number]
+	onChange: (point: [number, number, number]) => void
+}) {
+	return (
+		<div className="grid grid-cols-3 gap-2">
+			{AXES.map((axis, index) => (
+				<AxisField
+					key={axis}
+					axis={axis}
+					name={name}
+					value={point[index]}
+					onChange={(raw) => {
+						const value = typedNumber(raw)
+						if (value === null) return
+						const next = [...point] as [number, number, number]
+						next[index] = value
+						onChange(next)
+					}}
+				/>
+			))}
+		</div>
+	)
+}
+
+/** Its exact position, reach, and a Spot's beam and edge. */
 export function LocalLightAdvancedSettings({
 	id,
 	lighting,
 	preview
 }: LightingDraft & { id: string | null }) {
 	const { file } = useModelContext()
+	const [placement, setPlacement] = useAtom(localLightPlacementAtom)
+	const coversCanvas = useSidebarCoversCanvas()
 	const light = resolveLighting({ lighting }).localLights.find(
 		(entry) => entry.id === id
 	)
 	if (!light) return null
+	const moving = placement?.kind === 'move' && placement.id === light.id
 	// Shown and set as a share of the model's size, which a creative user can
 	// picture; stored in scene units. Measured as drawn now, so it follows a
 	// normalization change, which rescales the model and every reach with it.
@@ -429,6 +464,28 @@ export function LocalLightAdvancedSettings({
 
 	return (
 		<>
+			<SettingGroup label="Position">
+				{!coversCanvas && (
+					<Toggle
+						label="Move to a point"
+						description={
+							moving
+								? 'Click on the model where the light should go.'
+								: 'Then click on the model.'
+						}
+						checked={moving}
+						onCheckedChange={(on) =>
+							setPlacement(on ? { kind: 'move', id: light.id } : null)
+						}
+					/>
+				)}
+				<PointFields
+					point={light.position}
+					onChange={(position) =>
+						preview((prev) => withLocalLight(prev, light.id, { position }))
+					}
+				/>
+			</SettingGroup>
 			<Slider
 				label="Reach"
 				min={0.05}

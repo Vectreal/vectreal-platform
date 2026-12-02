@@ -95,6 +95,30 @@ describe('LightingGlobe', () => {
 		}
 	}).lights
 
+	it('rings the light whose settings are open, as its knob in the scene is', () => {
+		const ringed = () =>
+			[...document.querySelectorAll('circle[data-selected-light]')].map(
+				(ring) => ring.getAttribute('data-selected-light')
+			)
+		const globe = (selectedRole: 'fill' | 'rim' | null) => (
+			<LightingGlobe
+				rotation={0}
+				onRotationChange={() => {}}
+				map="studio-key"
+				lights={studio}
+				selectedRole={selectedRole}
+			/>
+		)
+		const { rerender } = render(globe(null))
+		expect(ringed()).toEqual([])
+		rerender(globe('fill'))
+		expect(ringed()).toEqual(['fill'])
+		// Behind the globe too.
+		rerender(globe('rim'))
+		expect(ringed()).toEqual(['rim'])
+		cleanup()
+	})
+
 	const markAt = (id: string) =>
 		document.querySelector(`circle[data-mark="${id}"]`) as Element
 

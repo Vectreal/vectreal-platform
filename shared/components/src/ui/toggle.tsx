@@ -28,7 +28,13 @@ interface ToggleRowProps extends SwitchRootProps {
 	info?: React.ReactNode
 }
 
-type ToggleProps = ToggleTileProps | ToggleRowProps
+interface ToggleSwitchProps extends SwitchRootProps {
+	layout: 'switch'
+	/** Its accessible name: the row it sits in shows what it turns on. */
+	label: string
+}
+
+type ToggleProps = ToggleTileProps | ToggleRowProps | ToggleSwitchProps
 
 /*
   Surface and content change on one transition. `ds-field-interactive` eases
@@ -49,6 +55,8 @@ const TRANSITION =
  *   it, sized for a bento grid of settings.
  * - `row` is for form-like lists where each option needs a sentence, such as
  *   the consent dialog: text on the left, a compact fill toggle on the right.
+ * - `switch` is the row's switch alone, for a list row that names what it
+ *   turns on and leads somewhere else besides.
  *
  * The resting surface is `ds-field-interactive`, a tint over whatever the
  * toggle sits on, because toggles sit on pages, dialogs and shell panels alike.
@@ -77,7 +85,35 @@ function Toggle(props: ToggleProps) {
 		)
 	}
 
+	if (props.layout === 'switch') {
+		const { label, layout: _layout, ...rootProps } = props
+		return <ToggleSwitch data-slot="toggle" aria-label={label} {...rootProps} />
+	}
+
 	return <ToggleRow {...props} />
+}
+
+function ToggleSwitch({ className, ...rootProps }: SwitchRootProps) {
+	return (
+		<SwitchPrimitive.Root
+			className={cn(
+				'ds-field-interactive peer inline-flex h-6 w-10 shrink-0 items-center rounded-full p-0.5',
+				'data-[state=checked]:bg-foreground',
+				TRANSITION,
+				'focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2',
+				'disabled:cursor-not-allowed disabled:opacity-50',
+				className
+			)}
+			{...rootProps}
+		>
+			<SwitchPrimitive.Thumb
+				className={cn(
+					'bg-foreground/45 data-[state=checked]:bg-background pointer-events-none block size-5 rounded-full',
+					'transition-[translate,background-color] duration-150 data-[state=checked]:translate-x-4 motion-reduce:transition-none'
+				)}
+			/>
+		</SwitchPrimitive.Root>
+	)
 }
 
 function ToggleRow({
@@ -128,25 +164,11 @@ function ToggleRow({
 					</p>
 				)}
 			</div>
-			<SwitchPrimitive.Root
+			<ToggleSwitch
 				id={switchId}
 				aria-describedby={description ? descriptionId : undefined}
-				className={cn(
-					'ds-field-interactive peer inline-flex h-6 w-10 shrink-0 items-center rounded-full p-0.5',
-					'data-[state=checked]:bg-foreground',
-					TRANSITION,
-					'focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2',
-					'disabled:cursor-not-allowed disabled:opacity-50'
-				)}
 				{...rootProps}
-			>
-				<SwitchPrimitive.Thumb
-					className={cn(
-						'bg-foreground/45 data-[state=checked]:bg-background pointer-events-none block size-5 rounded-full',
-						'transition-[translate,background-color] duration-150 data-[state=checked]:translate-x-4 motion-reduce:transition-none'
-					)}
-				/>
-			</SwitchPrimitive.Root>
+			/>
 		</div>
 	)
 }
