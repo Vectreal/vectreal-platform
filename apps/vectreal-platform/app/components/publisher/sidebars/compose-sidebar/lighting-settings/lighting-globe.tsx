@@ -444,13 +444,22 @@ export function LightingGlobe({
 					}}
 				>
 					<TooltipTrigger asChild>
+						{/*
+						  The mark's hit area, not its center: the tooltip opens
+						  beside it, so it never lands under the pointer resting
+						  on the mark, which would leave the mark and close it
+						  again, over and over.
+						*/}
 						<span
 							aria-hidden
-							className="pointer-events-none absolute size-0"
+							data-tip-anchor
+							className="pointer-events-none absolute"
 							style={
 								tipMark && {
-									left: `${((CENTER + tipMark.point.x * RADIUS) / SIZE) * 100}%`,
-									top: `${((CENTER + tipMark.point.y * RADIUS) / SIZE) * 100}%`
+									left: `${((CENTER + tipMark.point.x * RADIUS - HIT_RADIUS) / SIZE) * 100}%`,
+									top: `${((CENTER + tipMark.point.y * RADIUS - HIT_RADIUS) / SIZE) * 100}%`,
+									width: `${((2 * HIT_RADIUS) / SIZE) * 100}%`,
+									height: `${((2 * HIT_RADIUS) / SIZE) * 100}%`
 								}
 							}
 						/>
