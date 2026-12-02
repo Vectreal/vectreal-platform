@@ -299,6 +299,51 @@ export function withLocalLightPlaced(
 }
 
 /**
+ * The lighting turned to `rotation`: the environment, which turns every
+ * studio light with it, and each Glow or Spot around the model with them,
+ * about the vertical axis through the model's center, its aim too. A light
+ * inside the model stays where it is: it belongs to the product, not to the
+ * studio. Without `bounds` (no model yet) only the environment turns.
+ */
+export function withTurn(
+	lighting: LightingSettings,
+	rotation: number,
+	bounds: ModelBounds | null
+): LightingSettings {
+	const turned = {
+		...lighting,
+		environment: { ...lighting.environment, rotation }
+	}
+	const lights = lighting.localLights
+	if (!bounds || !lights?.length) return turned
+	const by =
+		(rotation - resolveLighting({ lighting }).environment.rotation) / DEGREES
+	if (by === 0) return turned
+	const cos = Math.cos(by)
+	const sin = Math.sin(by)
+	const [cx, , cz] = bounds.center
+	// Turn 0 is +Z and 90 is +X, so turning by `by` takes (x, z) to
+	// (x cos + z sin, z cos - x sin) about the center.
+	const turn = ([x, y, z]: Point): Point => {
+		const dx = x - cx
+		const dz = z - cz
+		return [cx + dx * cos + dz * sin, y, cz + dz * cos - dx * sin]
+	}
+	return {
+		...turned,
+		localLights: lights.map((light) =>
+			isInside(placeOf(light.position, bounds))
+				? light
+				: {
+						...light,
+						position: turn(light.position),
+						...(light.target ? { target: turn(light.target) } : {})
+					}
+		)
+	}
+}
+
+/**
  * The local lights moved to follow a change in the model's normalization
  * scale, as `reanchorSceneForScale` moves hotspots and cameras: their points
  * live in the same space, so the same multiply holds (see there for why the

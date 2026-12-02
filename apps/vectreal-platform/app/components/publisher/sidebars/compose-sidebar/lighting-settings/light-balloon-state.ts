@@ -31,24 +31,26 @@ type LightingDraft = ReturnType<typeof useLightingDraft>
  * to draw (its draft and the open studio light, `lightingPanelStateAtom`)
  * and applies what the balloon asks.
  *
- * A knob's or a Turn grip's drag goes through the draft's `preview`, as the
- * Direction and Height sliders and the globe do: a studio light change
- * restarts the ground bake, so the scene catches up once the drag pauses,
- * while the balloon, drawn from the draft, follows the pointer. A knob
- * writes only its own light's angles; a grip writes the environment's turn,
- * which turns every light. A pressed knob opens its light through `open`,
- * the panel's own navigation.
+ * A knob's drag goes through the draft's `preview`, as the Turn and Height
+ * sliders do: a studio light change restarts the ground bake, so the scene
+ * catches up once the drag pauses, while the balloon, drawn from the draft,
+ * follows the pointer. A knob writes only its own light's angles; a grip
+ * turns everything through `turn`, as the globe does. A pressed knob opens
+ * its light through `open`, the panel's own navigation.
  */
 export function useLightBalloonState({
 	lighting,
 	preview,
 	openRole,
-	open
+	open,
+	turn: turnEverything
 }: Pick<LightingDraft, 'lighting' | 'preview'> & {
 	/** The studio light whose view is open, if any. */
 	openRole: SceneLightRole | null
 	/** Opens a studio light's view. */
 	open: (role: SceneLightRole) => void
+	/** Turns everything around the model to a rotation, as the globe does. */
+	turn: (rotation: number) => void
 }) {
 	const setPanelState = useSetAtom(lightingPanelStateAtom)
 	useEffect(() => {
@@ -67,11 +69,8 @@ export function useLightBalloonState({
 	useEffect(() => {
 		if (turn === null) return
 		setTurn(null)
-		preview((prev) => ({
-			...prev,
-			environment: { ...prev.environment, rotation: turn }
-		}))
-	}, [preview, setTurn, turn])
+		turnEverything(turn)
+	}, [setTurn, turn, turnEverything])
 
 	const [opening, setOpening] = useAtom(balloonLightOpenAtom)
 	useEffect(() => {
