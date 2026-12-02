@@ -44,6 +44,19 @@ describe('a handle riding under another on screen', () => {
 		)
 	})
 
+	it('sits exactly `offsetPx` below it on screen off the view’s middle too', () => {
+		const corner = new Vector3(3, 3, -2)
+		const toPx = (point: Vector3) => {
+			const ndc = point.clone().project(camera)
+			return { x: (ndc.x * HEIGHT) / 2, y: (-ndc.y * HEIGHT) / 2, z: ndc.z }
+		}
+		const from = toPx(corner)
+		const to = toPx(offsetOnScreen(corner, camera, HEIGHT, 26))
+		expect(to.y - from.y).toBeCloseTo(26)
+		expect(to.x).toBeCloseTo(from.x)
+		expect(to.z).toBeCloseTo(from.z)
+	})
+
 	it('reads the pointer’s height on screen, in px down from the middle', () => {
 		const toward = (y: number) =>
 			new Ray(

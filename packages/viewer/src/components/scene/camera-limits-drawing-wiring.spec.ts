@@ -249,6 +249,9 @@ describe('the camera being edited, in three roles', () => {
 			expect(handles).toContain(`onActiveChange={report('${key}')}`)
 		}
 		expect(handles).toMatch(/onActive\.current\?\.\(lit\)/)
+		expect(handles).toMatch(
+			/useEffect\(\(\) => \(\) => onActive\.current\?\.\(false\), \[\]\)/
+		)
 		expect(handles).toMatch(/label=\{name\}\s+occluder=\{model\}/)
 	})
 })

@@ -16,8 +16,13 @@ const grip = readFileSync(
 describe('the Distance grip', () => {
 	it('rides 26 px under the knob', () => {
 		expect(grip).toContain('export const DISTANCE_GRIP_OFFSET_PX = 26')
+		expect(grip).toMatch(/position=\{knob\}\s+offsetPx=\{offsetPx\}/)
+		// Farther for a finger, so the knob's and the grip's targets never overlap.
 		expect(grip).toMatch(
-			/position=\{knob\}\s+offsetPx=\{DISTANCE_GRIP_OFFSET_PX\}/
+			/Math\.max\(\s*DISTANCE_GRIP_OFFSET_PX,\s*handleTargetRadiusPx\(\) \+ handleTargetRadiusPx\(true\)\s*\)/
+		)
+		expect(grip).toMatch(
+			/const offsetPx = useMemo\(distanceGripOffsetPx, \[\]\)/
 		)
 		expect(grip).toContain('label={`Distance: ${value} · drag up or down`}')
 	})

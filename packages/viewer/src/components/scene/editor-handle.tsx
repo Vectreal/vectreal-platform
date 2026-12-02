@@ -139,10 +139,11 @@ export function worldPerPixel(
 	return (2 * distance * Math.tan((fov * Math.PI) / 360)) / viewportHeight
 }
 
-const screenUp = new Vector3()
 /**
  * `position` moved `offsetPx` down on the screen as `camera` sees it, into
- * `out`: where a handle that rides under another one is.
+ * `out`: where a handle that rides under another one is. Moved on the
+ * screen itself, at the same depth, so it lands where the disc is drawn
+ * anywhere in the view, not only at its middle.
  */
 export function offsetOnScreen(
 	position: Vector3,
@@ -152,12 +153,10 @@ export function offsetOnScreen(
 	out = new Vector3()
 ): Vector3 {
 	out.copy(position)
-	if (offsetPx === 0) return out
-	screenUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize()
-	return out.addScaledVector(
-		screenUp,
-		-offsetPx * worldPerPixel(camera, position, viewportHeight)
-	)
+	if (offsetPx === 0 || viewportHeight <= 0) return out
+	out.project(camera)
+	out.y -= (2 * offsetPx) / viewportHeight
+	return out.unproject(camera)
 }
 
 const pointerAt = new Vector3()

@@ -153,6 +153,8 @@ export function ShownCameraHandles({
 	useEffect(() => {
 		onActive.current?.(lit)
 	}, [lit])
+	// Gone while a handle was active, it tells the drawing none is.
+	useEffect(() => () => onActive.current?.(false), [])
 
 	// The surface query brings three-mesh-bvh, so it loads on demand, as the
 	// hotspots' occlusion pass does: only once there is a point to drag.
