@@ -12,7 +12,8 @@ import {
 	resolveLighting,
 	type EnvironmentKey,
 	type EnvironmentResolution,
-	type LightingSetupId
+	type LightingSetupId,
+	type SceneLightRole
 } from '@vctrl/core'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { Globe, Lightbulb } from 'lucide-react'
@@ -37,6 +38,7 @@ import { DrillDown, DrillDownTrigger, DrillDownView } from '../../drill-down'
 import { PanelCaption, SettingGroup } from '../../sidebar-section'
 import { BakeSection } from './bake-section'
 import { EnvironmentQualitySettings } from './environment-quality-settings'
+import { useLightBalloonState } from './light-balloon-state'
 import {
 	LIGHT_CAPTIONS,
 	LIGHT_LABELS,
@@ -173,6 +175,20 @@ const LightingSettings = () => {
 	useEffect(() => {
 		if (goneAt >= 0) navigate(path.slice(0, goneAt))
 	}, [goneAt, navigate, path])
+
+	// The studio lights on the balloon in the scene: the open one lights up,
+	// and pressing a knob opens its light here.
+	const openStudioLight = useCallback(
+		(role: SceneLightRole) => navigate([lightViewId(role)]),
+		[navigate]
+	)
+	useLightBalloonState({
+		lighting,
+		preview,
+		openRole:
+			LIGHT_ROLES.find((role) => path.includes(lightViewId(role))) ?? null,
+		open: openStudioLight
+	})
 
 	// The light whose view is open gets its handles in the scene.
 	const setOpenLocalLightId = useSetAtom(openLocalLightIdAtom)

@@ -37,4 +37,10 @@ export { default as SceneShadows, defaultShadowsOptions } from './scene-shadows'
 export type { ModelKey } from './model-frame'
 export type { CameraLimitsFocus } from './camera-limits-geometry'
 export type { CameraGizmos } from './camera-gizmos'
+export type {
+	LightBalloon,
+	LightBalloonLight,
+	LightBalloonPlace,
+	LightBalloonTurn
+} from './light-balloon-drawing'
 export type { LocalLightMove } from './local-light-drawing'

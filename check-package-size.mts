@@ -99,22 +99,27 @@ const BUDGETS: Record<string, Budget> = {
 	// and 11.5, about 3% each, so each editor PR still to come names its own
 	// increase. On 30 Nov after the trim (fc95931) they were 54.8 and 3.6:
 	// the editor handles since then (#1538-#1554) added 7.6 to the editor
-	// chunks and 0.9 to the embed path. 55.7, 12.7, 328.0 on 2 Dec with every
-	// camera drawn small in the Camera tool (`cameraGizmos`, its own chunk;
-	// the selected camera's real-size body and cone gone), so editor
-	// 11.5 -> 13.1 and files 323 -> 338; the embed path is unchanged.
+	// chunks and 0.9 to the embed path.
+	// 1 Dec, the light balloon (`lightBalloon`): editor 11.2 -> 13.9 (its
+	// chunk is 2.65), embed path unchanged at 55.7, files 333.6; so, at
+	// about 3% each, editor 11.5 -> 14.3 and files 323 -> 343.
+	// 2 Dec, every camera drawn small in the Camera tool (`cameraGizmos`,
+	// its own chunk; the selected camera's real-size body and cone gone):
+	// editor 15.4, embed path 55.8, files 338.8; so editor 14.3 -> 15.9 and
+	// files 343 -> 349.
 	viewer: {
 		embedKB: 57.5,
-		editorKB: 13.1,
+		editorKB: 15.9,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
-		// `shownLocalLightId` and `shadowLightEditable`.
+		// `shownLocalLightId`, `lightBalloon` and `shadowLightEditable`.
 		editorChunks: [
 			'camera-gizmos',
 			'camera-limits-drawing',
+			'light-balloon-drawing',
 			'local-light-drawing',
 			'shadow-light-gizmo'
 		],
-		filesKB: 338
+		filesKB: 349
 	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click

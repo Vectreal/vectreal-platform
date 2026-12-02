@@ -73,9 +73,11 @@ const BUDGETS_KB: Record<string, number> = {
  * three.js, and splitting it out is what brings the figure down. Raised from
  * 855 to 856 on 29 Nov 2026 at 855.1 KB, for the poster and loading thumbnail
  * drawing the thumbnail's sizes over its blurred placeholder (#1512).
+ * Raised from 856 to 857 on 2 Dec 2026 at 856.1 KB, for the react-router
+ * group bump (#1542).
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 856
+const EMBED_BUDGET_KB = 857
 
 /**
  * The share of its budget at which a route starts to warn: 3% is about 12 KB on

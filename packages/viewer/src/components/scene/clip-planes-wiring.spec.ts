@@ -32,8 +32,8 @@ describe('the clip planes contain what the viewer draws', () => {
 		expect(sceneModel).toContain('perspectiveCamera.far = far')
 	})
 
-	it('hands one registry to the model, the shadows, the camera drawings and the light handles', () => {
-		expect(viewer.match(/clipExtents=\{clipExtents\}/g)).toHaveLength(6)
+	it('hands one registry to the model, the shadows, the camera drawings, the light handles and the light balloon', () => {
+		expect(viewer.match(/clipExtents=\{clipExtents\}/g)).toHaveLength(7)
 	})
 
 	it('registers the shadow ground and the light handle', () => {

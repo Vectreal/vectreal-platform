@@ -92,6 +92,10 @@ import { type ClipExtentRegistry } from './components/scene/clip-planes'
 import { controlsSwitches } from './components/scene/controls-switches'
 import EnvironmentPrewarm from './components/scene/environment-prewarm'
 import {
+	type LightBalloon,
+	type LightBalloonTurn
+} from './components/scene/light-balloon-drawing'
+import {
 	type LiveBakeSkipReason,
 	type LiveShadowBake
 } from './components/scene/live-bake-budget'
@@ -391,6 +395,30 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * light back, and the drawing follows.
 	 */
 	onShownLocalLightMove?: (lightId: string, move: LocalLightMove) => void
+
+	/**
+	 * The light balloon a host draws over the model while it edits the
+	 * lighting: a half sphere the studio lights sit on, with a knob each and
+	 * two Turn grips. A host's editing aid, never drawn in a capture; leave
+	 * it unset for visitors. Needs `onBalloonLightTurn`, `onBalloonLightOpen`
+	 * and `onBalloonTurn`.
+	 */
+	lightBalloon?: LightBalloon | null
+
+	/**
+	 * Reports each drag move of a studio light's knob: its new angles,
+	 * before the environment's turn, as `lighting.lights` stores them.
+	 */
+	onBalloonLightTurn?: (role: SceneLightRole, turn: LightBalloonTurn) => void
+
+	/** Told when a studio light's knob is pressed, to open that light. */
+	onBalloonLightOpen?: (role: SceneLightRole) => void
+
+	/**
+	 * Reports each drag move of a Turn grip: the environment's new turn in
+	 * degrees (`lighting.environment.rotation`), which turns every light.
+	 */
+	onBalloonTurn?: (rotation: number) => void
 
 	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
@@ -822,6 +850,12 @@ const ShownCameraDrawing = lazy(() =>
 		default: module.ShownCameraDrawing
 	}))
 )
+// The same host's aid again, for `lightBalloon`.
+const LightBalloonDrawing = lazy(() =>
+	import('./components/scene/light-balloon-drawing').then((module) => ({
+		default: module.LightBalloonDrawing
+	}))
+)
 // The same host's aid again, for `shownLocalLightId`.
 const LocalLightDrawing = lazy(() =>
 	import('./components/scene/local-light-drawing').then((module) => ({
@@ -866,6 +900,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onOrbitHintDone,
 		shownLocalLightId = null,
 		onShownLocalLightMove,
+		lightBalloon = null,
+		onBalloonLightTurn,
+		onBalloonLightOpen,
+		onBalloonTurn,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -1862,6 +1900,22 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													/>
 												</Suspense>
 											)}
+											{lightBalloon &&
+												model &&
+												onBalloonLightTurn &&
+												onBalloonLightOpen &&
+												onBalloonTurn && (
+													<Suspense fallback={null}>
+														<LightBalloonDrawing
+															balloon={lightBalloon}
+															model={model}
+															clipExtents={clipExtents}
+															onLightTurn={onBalloonLightTurn}
+															onLightOpen={onBalloonLightOpen}
+															onTurn={onBalloonTurn}
+														/>
+													</Suspense>
+												)}
 											{shownLocalLight && moveShownLocalLight && (
 												<Suspense fallback={null}>
 													<LocalLightDrawing
