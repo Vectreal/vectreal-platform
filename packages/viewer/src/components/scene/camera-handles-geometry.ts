@@ -23,14 +23,10 @@ export const FULL_SPHERE: ElevationRange = {
 }
 /**
  * Where the distance handle sits on the line from the camera to the point it
- * looks at, as a share of the distance: in front of the camera's body
- * (`GHOST_DEPTH`, 0.12, deep in `camera-limits-geometry.ts`), and clear of the
- * body's own target (`BODY_HANDLE_SHARE` round the camera), so the two never
- * cover each other unless you look straight down the line.
+ * looks at, as a share of the distance, so it and the knob never cover each
+ * other unless you look straight down the line.
  */
 export const DISTANCE_HANDLE_SHARE = 0.7
-/** The body's handle, as a share of the distance: about the drawn body. */
-export const BODY_HANDLE_SHARE = 0.06
 
 const RADIANS = Math.PI / 180
 const RING_SEGMENTS = 96

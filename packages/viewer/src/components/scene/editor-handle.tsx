@@ -87,17 +87,6 @@ export function ScreenDot({
 	)
 }
 
-/** What a handle answers a press on: a dot around its position. */
-export interface EditorHandleShape {
-	kind: 'dot'
-	/**
-	 * At least this big in world units, for a handle on a part the drawing
-	 * already shows (a camera's body), which can be larger on screen than
-	 * the target.
-	 */
-	minRadius?: number
-}
-
 export interface EditorHandleDrag {
 	/** The pointer's ray, in world space. */
 	ray: Ray
@@ -116,8 +105,6 @@ export interface EditorHandleProps {
 	onDragEnd?: () => void
 	/** Told when the pointer comes onto the handle and leaves it. */
 	onHoverChange?: (hovered: boolean) => void
-	/** What it answers a press on: its disc's target, or a larger part. */
-	shape?: EditorHandleShape
 	/** The icon on its disc: what dragging it does (move, distance, aim). */
 	icon?: ComponentType<{ className?: string }>
 	/** A smaller disc, 16 px, for a handle beside a main one. */
@@ -171,13 +158,9 @@ export function hitHandle(
 	camera: Camera,
 	viewportHeight: number,
 	position: Vector3,
-	shape: EditorHandleShape,
 	radiusPx: number
 ): Vector3 | null {
-	const radius = Math.max(
-		radiusPx * worldPerPixel(camera, position, viewportHeight),
-		shape.minRadius ?? 0
-	)
+	const radius = radiusPx * worldPerPixel(camera, position, viewportHeight)
 	return ray.distanceSqToPoint(position) <= radius * radius
 		? ray.closestPointToPoint(position, new Vector3())
 		: null
@@ -221,7 +204,10 @@ export function isOcclusionTestDue(
  * with the bounds tree the hotspot markers use (loaded on demand, as it is
  * for them), tested when `isOcclusionTestDue` says so.
  */
-function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
+export function useBehind(
+	position: Vector3,
+	occluder: Object3D | null | undefined
+) {
 	const invalidate = useThree((state) => state.invalidate)
 	const [behind, setBehind] = useState(false)
 	const isRayBlocked = useRef<typeof IsRayBlocked | null>(null)
@@ -281,8 +267,31 @@ function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
  */
 const draggingPointer = new WeakMap<HTMLCanvasElement, number>()
 
+/** Whether a handle is being dragged on `canvas`, which nothing else takes. */
+export function isHandleDragging(canvas: HTMLCanvasElement) {
+	return draggingPointer.has(canvas)
+}
+
 /** How many handles each raycaster is reaching the editor layer for. */
 const raycasterUsers = new WeakMap<Raycaster, number>()
+
+/**
+ * Lets pointer events reach something on the editor layer, which the scene's
+ * raycaster leaves out by default: a handle, or a camera's click target.
+ * Counted, since several share the raycaster.
+ */
+export function useEditorLayerEvents() {
+	const raycaster = useThree((state) => state.raycaster)
+	useLayoutEffect(() => {
+		raycasterUsers.set(raycaster, (raycasterUsers.get(raycaster) ?? 0) + 1)
+		raycaster.layers.enable(CAMERA_LIMITS_LAYER)
+		return () => {
+			const users = (raycasterUsers.get(raycaster) ?? 1) - 1
+			raycasterUsers.set(raycaster, users)
+			if (users === 0) raycaster.layers.disable(CAMERA_LIMITS_LAYER)
+		}
+	}, [raycaster])
+}
 
 /**
  * A handle on an editor drawing: something a host drags in the scene, such
@@ -311,14 +320,12 @@ export function EditorHandle({
 	onDrag,
 	onDragStart,
 	onDragEnd,
-	shape = { kind: 'dot' },
 	icon: Icon,
 	secondary = false,
 	occluder,
 	onHoverChange
 }: EditorHandleProps) {
 	const camera = useThree((state) => state.camera)
-	const raycaster = useThree((state) => state.raycaster)
 	const gl = useThree((state) => state.gl)
 	const controls = useThree(
 		(state) => state.controls as { enabled?: boolean } | null
@@ -330,30 +337,19 @@ export function EditorHandle({
 	const isDragging = useRef(false)
 	const radiusPx = useMemo(() => handleTargetRadiusPx(secondary), [secondary])
 
-	// Events reach the handle on the editor layer, which the raycaster leaves
-	// out by default. Counted, since several handles share the raycaster.
-	useLayoutEffect(() => {
-		raycasterUsers.set(raycaster, (raycasterUsers.get(raycaster) ?? 0) + 1)
-		raycaster.layers.enable(CAMERA_LIMITS_LAYER)
-		return () => {
-			const users = (raycasterUsers.get(raycaster) ?? 1) - 1
-			raycasterUsers.set(raycaster, users)
-			if (users === 0) raycaster.layers.disable(CAMERA_LIMITS_LAYER)
-		}
-	}, [raycaster])
+	useEditorLayerEvents()
 
 	// Read by the raycast through a ref, so it answers what is on screen now.
-	const live = useRef({ position, shape, height, radiusPx })
-	live.current = { position, shape, height, radiusPx }
+	const live = useRef({ position, height, radiusPx })
+	live.current = { position, height, radiusPx }
 	const raycast = useCallback(
 		(caster: Raycaster, intersects: Intersection[]) => {
-			const { position, shape, height, radiusPx } = live.current
+			const { position, height, radiusPx } = live.current
 			const point = hitHandle(
 				caster.ray,
 				caster.camera ?? camera,
 				height,
 				position,
-				shape,
 				radiusPx
 			)
 			if (!point || !hitMesh.current) return

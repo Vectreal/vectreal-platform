@@ -53,9 +53,9 @@ describe('the orbit knob', () => {
 		)
 	})
 
-	it('shows the knob as a move control, faint through the model, grabbed across its least target', () => {
+	it('shows the knob as a move control, faint through the model', () => {
 		expect(knob).toMatch(
-			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}\s*shape=\{\{ kind: 'dot', minRadius: knobMinRadius \}\}\s*icon=\{MoveIcon\}\s*occluder=\{occluder\}/
+			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}\s*icon=\{MoveIcon\}\s*occluder=\{occluder\}/
 		)
 		expect(knob).not.toMatch(/dragging && \(\s*<OrbitDragGhost/)
 	})

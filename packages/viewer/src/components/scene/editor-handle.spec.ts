@@ -39,8 +39,6 @@ describe('worldPerPixel', () => {
 })
 
 describe('hitHandle', () => {
-	const dot = { kind: 'dot' } as const
-
 	it('answers a mouse on its 22 px disc, not past it', () => {
 		const at = (px: number) =>
 			hitHandle(
@@ -48,7 +46,6 @@ describe('hitHandle', () => {
 				camera,
 				HEIGHT,
 				new Vector3(),
-				dot,
 				POINTER_TARGET_RADIUS_PX
 			)
 		expect(at(10)).not.toBeNull()
@@ -59,14 +56,7 @@ describe('hitHandle', () => {
 		expect(TOUCH_TARGET_RADIUS_PX * 2).toBe(44)
 		expect(POINTER_TARGET_RADIUS_PX * 2).toBe(22)
 		expect(
-			hitHandle(rayAt(20), camera, HEIGHT, new Vector3(), dot, 22)
-		).not.toBeNull()
-	})
-
-	it('answers across a part bigger on screen than its target', () => {
-		const body = { kind: 'dot', minRadius: 5 * unitsPerPixel * 4 } as const
-		expect(
-			hitHandle(rayAt(18), camera, HEIGHT, new Vector3(), body, 10)
+			hitHandle(rayAt(20), camera, HEIGHT, new Vector3(), 22)
 		).not.toBeNull()
 	})
 })

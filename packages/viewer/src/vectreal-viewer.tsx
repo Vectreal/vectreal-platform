@@ -135,6 +135,7 @@ import { useViewerColorScheme } from './hooks/use-viewer-color-scheme'
 import { useViewerLoading } from './hooks/use-viewer-loading'
 
 import type { HotspotPositionSetter } from './components/scene'
+import type { CameraGizmos } from './components/scene/camera-gizmos'
 import type { ViewerTheme } from './hooks/use-viewer-color-scheme'
 import type { SrcLoadOptions, SrcModel } from './load-src'
 import type { ViewerMessages } from './locales/en'
@@ -336,6 +337,16 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * editing aid, never drawn in a capture; leave it unset for visitors.
 	 */
 	shownCameraId?: string | null
+
+	/**
+	 * The cameras a host draws small in the scene, each where the viewer
+	 * would put it on this viewport, and the selected one larger. A host's
+	 * editing aid, never drawn in a capture; leave it unset for visitors.
+	 */
+	cameraGizmos?: CameraGizmos | null
+
+	/** A click on a camera's small drawing that is not the selected one. */
+	onCameraSelect?: (cameraId: string) => void
 
 	/**
 	 * Gives the shown camera handles (its body, the orbit ring, a distance
@@ -827,6 +838,12 @@ const CameraLimitsDrawing = lazy(() =>
 		default: module.CameraLimitsDrawing
 	}))
 )
+// A chunk of its own: only a host that passes `cameraGizmos` loads it.
+const CameraGizmoDrawing = lazy(() =>
+	import('./components/scene/camera-gizmos').then((module) => ({
+		default: module.CameraGizmoDrawing
+	}))
+)
 // The same chunk: `shownCameraId` is the same host's aid.
 const ShownCameraDrawing = lazy(() =>
 	import('./components/scene/camera-limits-drawing').then((module) => ({
@@ -877,6 +894,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		shownCameraId = null,
 		onShownCameraOrbit,
 		onShownCameraAim,
+		cameraGizmos = null,
+		onCameraSelect,
 		showOrbitHint = false,
 		onOrbitHintDone,
 		shownLocalLightId = null,
@@ -1850,6 +1869,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														model={model}
 														openingPose={openingPose}
 														clipExtents={clipExtents}
+													/>
+												</Suspense>
+											)}
+											{cameraGizmos && onCameraSelect && (
+												<Suspense fallback={null}>
+													<CameraGizmoDrawing
+														gizmos={cameraGizmos}
+														cameras={aimedCameras}
+														model={model}
+														openingPose={openingPose}
+														clipExtents={clipExtents}
+														onSelect={onCameraSelect}
 													/>
 												</Suspense>
 											)}

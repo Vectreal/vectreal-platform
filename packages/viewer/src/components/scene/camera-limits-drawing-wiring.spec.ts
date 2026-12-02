@@ -80,7 +80,8 @@ describe('a camera a host shows', () => {
 		const shown = drawing.slice(
 			drawing.indexOf('export function ShownCameraDrawing')
 		)
-		expect(shown).toMatch(/if \(!pose\.framing\) return null/)
+		expect(shown).toMatch(/if \(!pose\?\.framing\) return null/)
+		expect(drawing).toMatch(/return pose\.framing \? pose : null/)
 	})
 
 	it('shares the limits drawing’s layer and clip planes', () => {
@@ -182,8 +183,8 @@ describe('the shown camera’s orbit', () => {
 		expect(drawing).toMatch(/name=\{shown\.name\}/)
 	})
 
-	it('grabs the knob across the camera’s whole body, on a full sphere', () => {
-		expect(handles).toMatch(/knobMinRadius=\{bodyRadius\}/)
+	it('takes the knob on its disc alone, on a full sphere', () => {
+		expect(handles).not.toMatch(/knobMinRadius|bodyRadius/)
 		expect(handles).not.toMatch(/range=/)
 		// Its own dots, Distance and Looks at, stay over the model.
 		expect(handles).not.toMatch(/hideBehindModel/)
@@ -215,11 +216,15 @@ describe('a capture with no pose to resolve', () => {
 })
 
 describe('the camera being edited, in three roles', () => {
-	it('draws its body thin orange and its look-at mark neutral', () => {
-		expect(drawing).toMatch(
-			/drawing\.body\.map\(\(points, index\) => \(\s*<Line\s+key=\{`body-\$\{index\}`\}\s+points=\{points\}\s+color=\{COLOR\}\s+lineWidth=\{1\}/
+	it('draws a dashed neutral line to where it looks, and no body or cone at its real size', () => {
+		const shown = drawing.slice(
+			drawing.indexOf('export function ShownCameraDrawing')
 		)
-		expect(drawing).toMatch(
+		expect(shown).toMatch(
+			/<Line\s+points=\{\[shown\.pose\.position, shown\.pose\.target\]\}\s+color=\{NEUTRAL\}\s+lineWidth=\{1\}\s+dashed/
+		)
+		expect(shown).not.toMatch(/drawing\.(body|cone)\.map/)
+		expect(shown).toMatch(
 			/drawing\.lookAt\.map\(\(points, index\) => \(\s*<Line\s+key=\{`look-at-\$\{index\}`\}\s+points=\{points\}\s+color=\{NEUTRAL\}/
 		)
 	})
@@ -230,6 +235,6 @@ describe('the camera being edited, in three roles', () => {
 			/label=\{`Distance: \$\{distance\}`\}\s+icon=\{DistanceIcon\}\s+secondary/
 		)
 		expect(handles).toMatch(/icon=\{AimIcon\}\s+secondary/)
-		expect(handles).toMatch(/knobMinRadius=\{bodyRadius\}\s+occluder=\{model\}/)
+		expect(handles).toMatch(/label=\{name\}\s+occluder=\{model\}/)
 	})
 })

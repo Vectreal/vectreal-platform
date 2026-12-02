@@ -11,7 +11,6 @@ import AimIcon from '../assets/aim-icon'
 import DistanceIcon from '../assets/distance-icon'
 import {
 	aimAtRay,
-	BODY_HANDLE_SHARE,
 	DISTANCE_HANDLE_SHARE,
 	distanceAtRay
 } from './camera-handles-geometry'
@@ -44,7 +43,7 @@ export function snapToPoint(
 	let nearestOff = Infinity
 	for (const point of points) {
 		if (ray.origin.distanceTo(point) > farthest) continue
-		if (!hitHandle(ray, camera, viewportHeight, point, DOT, radiusPx)) continue
+		if (!hitHandle(ray, camera, viewportHeight, point, radiusPx)) continue
 		const off = ray.distanceSqToPoint(point)
 		if (off < nearestOff) {
 			nearestOff = off
@@ -54,7 +53,6 @@ export function snapToPoint(
 	return nearest
 }
 
-const DOT = { kind: 'dot' } as const
 /**
  * How far behind the surface the pointer is on a hotspot may sit and still
  * count as seen, as a share of the model's size: it sits on the surface, but
@@ -142,7 +140,6 @@ export function ShownCameraHandles({
 				.addScaledVector(direction, anchor.distance * DISTANCE_HANDLE_SHARE),
 		[anchor.distance, direction, target]
 	)
-	const bodyRadius = anchor.distance * BODY_HANDLE_SHARE
 	const modelSize = bounds.getSize(new Vector3()).length() || 1
 	const fit = scale > 0 ? scale : 1
 
@@ -210,7 +207,6 @@ export function ShownCameraHandles({
 				center={target}
 				position={position}
 				label={name}
-				knobMinRadius={bodyRadius}
 				occluder={model}
 				onAnchor={(next) => onOrbit(stored(next))}
 			/>
