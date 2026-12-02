@@ -41,10 +41,11 @@ import type {
 import type {
 	EnvironmentQuality,
 	LightingSettings,
+	SceneLightRole,
 	SceneSettings
 } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
-import type { LocalLightMove } from '@vctrl/viewer'
+import type { LightBalloonTurn, LocalLightMove } from '@vctrl/viewer'
 import type { CameraLimitsFocus, SceneCameraSnapshot } from '@vctrl/viewer'
 import type { Getter } from 'jotai'
 import type { Object3D } from 'three'
@@ -430,6 +431,39 @@ const localLightMoveAtom = atom<{ id: string; move: LocalLightMove } | null>(
 	null
 )
 /**
+ * What the Lighting panel shows, for the light balloon to draw: its draft of
+ * the lighting (`useLightingDraft`), which runs ahead of the scene while a
+ * drag waits to settle, so the knobs follow the pointer, and the studio
+ * light whose view is open. Set by the panel, null while it is closed.
+ */
+const lightingPanelStateAtom = atom<{
+	lighting: LightingSettings
+	openRole: SceneLightRole | null
+} | null>(null)
+/**
+ * Whether the editor draws the light balloon (`lightBalloon` on the viewer):
+ * while the Lighting tool is open, outside Preview and Look through.
+ */
+const isLightBalloonShownAtom = atom(
+	(get) =>
+		get(openComposeToolAtom) === 'lighting' &&
+		!get(isPreviewModeAtom) &&
+		!get(lookThroughAtom)
+)
+/**
+ * A drag of a studio light's knob on the balloon, or of a Turn grip, waiting
+ * for the Lighting panel to apply it through its draft, as a local light's
+ * drag is (`localLightMoveAtom`). Each holds where the light or the turn now
+ * is, so one that replaces another not yet applied loses nothing.
+ */
+const balloonLightTurnAtom = atom<{
+	role: SceneLightRole
+	turn: LightBalloonTurn
+} | null>(null)
+const balloonTurnAtom = atom<number | null>(null)
+/** A studio light whose knob was pressed, for the panel to open its view. */
+const balloonLightOpenAtom = atom<SceneLightRole | null>(null)
+/**
  * Whether the next click on the model aims the selected camera at that point
  * (the Camera tool's Looks at › Pick a point). The canvas puts the point it
  * caught in `cameraAimPickAtom` and disarms; the Camera panel applies it.
@@ -608,6 +642,11 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	lightingPanelStateAtom,
+	balloonLightOpenAtom,
+	isLightBalloonShownAtom,
+	balloonLightTurnAtom,
+	balloonTurnAtom,
 	// atoms
 	processAtom,
 	failedEnvironmentFilesAtom,

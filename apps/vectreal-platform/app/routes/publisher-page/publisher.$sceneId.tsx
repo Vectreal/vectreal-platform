@@ -16,6 +16,7 @@ import {
 	useAimCamera,
 	useOrbitCamera
 } from '../../components/publisher/sidebars/compose-sidebar/camera-controls-settings/use-orbit-camera'
+import { useLightBalloon } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/light-balloon-state'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useOrbitHint } from '../../components/publisher/use-orbit-hint'
@@ -271,6 +272,13 @@ const PublisherPage = () => {
 	const aimCamera = useAimCamera()
 	// The first knob a browser sees says how to drag it, once.
 	const orbitHint = useOrbitHint()
+	// The studio lights on a balloon, while the Lighting tool is open.
+	const {
+		lightBalloon,
+		onBalloonLightTurn,
+		onBalloonLightOpen,
+		onBalloonTurn
+	} = useLightBalloon()
 	// The local light whose view is open in the Lighting tool, and its drags,
 	// which the Lighting panel applies through its draft.
 	const shownLocalLightId = useAtomValue(shownLocalLightIdAtom)
@@ -396,6 +404,10 @@ const PublisherPage = () => {
 					onOrbitHintDone={orbitHint.done}
 					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
 					onShownLocalLightMove={moveLocalLight}
+					lightBalloon={lightBalloon}
+					onBalloonLightTurn={onBalloonLightTurn}
+					onBalloonLightOpen={onBalloonLightOpen}
+					onBalloonTurn={onBalloonTurn}
 					onCommandExecutorReady={registerCommandExecutor}
 					onRawDiagonalComputed={setRawDiagonal}
 					onInteractionEvent={handleInteractionEvent}
