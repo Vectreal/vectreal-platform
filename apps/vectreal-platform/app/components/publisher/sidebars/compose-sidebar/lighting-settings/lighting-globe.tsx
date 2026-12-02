@@ -8,7 +8,8 @@ import {
 	ENVIRONMENT_LIGHTS,
 	litLights,
 	type EnvironmentKey,
-	type ResolvedSceneLight
+	type ResolvedSceneLight,
+	type SceneLightRole
 } from '@vctrl/core'
 import { useId, useRef, useState } from 'react'
 
@@ -80,6 +81,8 @@ export interface LightingGlobeProps {
 	onRotationChange: (rotation: number) => void
 	map: EnvironmentKey
 	lights: ResolvedSceneLight[]
+	/** The light whose settings are open, ringed as its knob in the scene is. */
+	selectedRole?: SceneLightRole | null
 	/** Where the orbit camera looks from, so the globe matches the scene on screen. */
 	view?: GlobeView
 	className?: string
@@ -103,6 +106,7 @@ export function LightingGlobe({
 	onRotationChange,
 	map,
 	lights,
+	selectedRole = null,
 	view = DEFAULT_GLOBE_VIEW,
 	className
 }: LightingGlobeProps) {
@@ -368,6 +372,22 @@ export function LightingGlobe({
 								cy={CENTER + point.y * RADIUS}
 								r={6 + 14 * Math.sqrt(region.share)}
 								fill={`url(#${glowId})`}
+							/>
+						) : null
+					)}
+
+					{/* The open light, ringed in the brand color, behind or not. */}
+					{shown.map(({ light, point }) =>
+						light.role === selectedRole ? (
+							<circle
+								key={`${light.role}-selected`}
+								data-selected-light={light.role}
+								cx={CENTER + point.x * RADIUS}
+								cy={CENTER + point.y * RADIUS}
+								r={7.5}
+								fill="none"
+								stroke="var(--orange)"
+								strokeWidth={1.5}
 							/>
 						) : null
 					)}

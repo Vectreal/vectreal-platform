@@ -194,7 +194,7 @@ function describeLighting(
 					reordered: 'Light order',
 					edited: describeLocalLight
 				}
-			) ?? 'Lights in the scene'
+			) ?? 'Lights'
 		)
 	}
 	return LIGHTING_FIELDS[field] ?? 'Lighting'

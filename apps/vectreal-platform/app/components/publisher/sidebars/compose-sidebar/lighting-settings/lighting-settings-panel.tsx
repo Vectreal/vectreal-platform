@@ -16,7 +16,7 @@ import {
 	type SceneLightRole
 } from '@vctrl/core'
 import { useAtomValue, useSetAtom } from 'jotai/react'
-import { Globe, Lightbulb } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { preload } from 'react-dom'
 
@@ -42,8 +42,6 @@ import { useLightBalloonState } from './light-balloon-state'
 import {
 	LIGHT_CAPTIONS,
 	LIGHT_LABELS,
-	LIGHTS_CAPTION,
-	LightList,
 	LightSettings,
 	lightViewId
 } from './light-views'
@@ -55,11 +53,11 @@ import {
 	wrapDegrees
 } from './lighting-edits'
 import { formatDegrees, LightingGlobe } from './lighting-globe'
+import { LightsList } from './lights-list'
 import {
 	LOCAL_LIGHT_ADVANCED_VIEW,
 	LOCAL_LIGHT_VIEW,
 	LocalLightAdvancedSettings,
-	LocalLightList,
 	LocalLightSettings,
 	localLightLabel,
 	useLocalLightPlacementState
@@ -135,14 +133,7 @@ const LightingSettings = () => {
 	const view = useAtomValue(viewDirectionAtom)
 	const [path, setPath] = useState<string[]>([])
 	const [localLightId, setLocalLightId] = useState<string | null>(null)
-	const disarmLocalLight = useLocalLightPlacementState({
-		commit,
-		// The light just placed opens, as a new studio light does.
-		onPlaced: useCallback((id: string) => {
-			setLocalLightId(id)
-			setPath([LOCAL_LIGHT_VIEW])
-		}, [])
-	})
+	const disarmLocalLight = useLocalLightPlacementState({ commit })
 	// Any move between views disarms a placement: the view that armed it,
 	// and its Cancel, are no longer on screen.
 	const navigate = useCallback(
@@ -158,6 +149,8 @@ const LightingSettings = () => {
 	const bakePreview = useBakePreview()
 	const setup = matchingSetup(lighting)
 	const enabledLights = resolved.lights.filter((light) => light.enabled)
+	const openRole =
+		LIGHT_ROLES.find((role) => path.includes(lightViewId(role))) ?? null
 	const localSelected = resolved.localLights.find(
 		(light) => light.id === localLightId
 	)
@@ -185,8 +178,7 @@ const LightingSettings = () => {
 	useLightBalloonState({
 		lighting,
 		preview,
-		openRole:
-			LIGHT_ROLES.find((role) => path.includes(lightViewId(role))) ?? null,
+		openRole,
 		open: openStudioLight
 	})
 
@@ -306,28 +298,18 @@ const LightingSettings = () => {
 					/>
 				</SettingGroup>
 
-				<div className="space-y-2">
-					<DrillDownTrigger
-						to="environment"
-						icon={<Globe />}
-						label="Environment"
-						summary={environmentLabel(environment.map)}
-					/>
-					<DrillDownTrigger
-						to="lights"
-						icon={<Lightbulb />}
-						label="Lights"
-						summary={
-							enabledLights.length === 0
-								? 'None'
-								: enabledLights
-										.map((light) => LIGHT_LABELS[light.role].split(' ')[0])
-										.join(', ')
-						}
-					/>
-				</div>
+				<DrillDownTrigger
+					to="environment"
+					icon={<Globe />}
+					label="Environment"
+					summary={environmentLabel(environment.map)}
+				/>
 
-				<LocalLightList lighting={lighting} onSelect={setLocalLightId} />
+				<LightsList
+					lighting={lighting}
+					commit={commit}
+					onOpenLocalLight={setLocalLightId}
+				/>
 
 				<StudioFinishCard
 					status={status}
@@ -440,9 +422,6 @@ const LightingSettings = () => {
 				/>
 			</DrillDownView>
 
-			<DrillDownView id="lights" title="Lights" caption={LIGHTS_CAPTION}>
-				<LightList {...draft} />
-			</DrillDownView>
 			{LIGHT_ROLES.map((role) => (
 				<DrillDownView
 					key={role}

@@ -12,12 +12,19 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import {
+	AROUND_DISTANCE,
+	isInside,
+	modelBoundsOf,
 	modelRadiusOf,
 	nextLocalLightName,
+	placeOf,
 	placementFor,
+	positionAt,
 	reanchorLocalLightsForScale,
 	surfaceHitOf,
+	withLocalLightAdded,
 	withLocalLightPlaced,
+	type ModelBounds,
 	type SurfaceHit
 } from './scene-local-light-placement'
 
@@ -95,17 +102,112 @@ describe('modelRadiusOf', () => {
 
 describe('placementFor', () => {
 	it('stands a Glow just off the surface', () => {
-		const { position, reach, target } = placementFor('glow', up, 2)
+		const { position, target } = placementFor('glow', up, 2)
 		expect(position).toEqual([0, 1.3, 0])
-		expect(reach).toBe(2)
 		expect(target).toBeUndefined()
 	})
 
 	it('stands a Spot back and aims it at the point clicked', () => {
-		const { position, reach, target } = placementFor('spot', up, 2)
+		const { position, target } = placementFor('spot', up, 2)
 		expect(position).toEqual([0, 2, 0])
-		expect(reach).toBe(3)
 		expect(target).toEqual([0, 1, 0])
+	})
+})
+
+describe('a light’s place around the model', () => {
+	const bounds: ModelBounds = { center: [1, 2, 3], radius: 2 }
+	const close = (a: number[], b: number[]) =>
+		a.forEach((value, index) => expect(value).toBeCloseTo(b[index]))
+
+	it('turns as studio lights and the balloon’s knob do: 0 in front (+Z), 90 to the right (+X)', () => {
+		close(
+			positionAt({ azimuth: 0, elevation: 0, distance: 1 }, bounds),
+			[1, 2, 5]
+		)
+		close(
+			positionAt({ azimuth: 90, elevation: 0, distance: 1 }, bounds),
+			[3, 2, 3]
+		)
+		close(
+			positionAt({ azimuth: 0, elevation: 90, distance: 0.5 }, bounds),
+			[1, 3, 3]
+		)
+	})
+
+	it('reads back the place it was put at', () => {
+		const place = { azimuth: -120, elevation: 35, distance: 1.7 }
+		const read = placeOf(positionAt(place, bounds), bounds)
+		expect(read.azimuth).toBeCloseTo(place.azimuth)
+		expect(read.elevation).toBeCloseTo(place.elevation)
+		expect(read.distance).toBeCloseTo(place.distance)
+	})
+
+	it('reads a light put on the balloon as on it, not a hair inside', () => {
+		const centered: ModelBounds = { center: [0, 0, 0], radius: 1 }
+		for (const azimuth of [45, -45, 135, -135, 10, 77]) {
+			const place = { azimuth, elevation: 35, distance: AROUND_DISTANCE }
+			expect(isInside(placeOf(positionAt(place, centered), centered))).toBe(
+				false
+			)
+		}
+	})
+
+	it('is inside the model within the balloon', () => {
+		expect(isInside({ azimuth: 0, elevation: 0, distance: 0.99 })).toBe(true)
+		expect(
+			isInside({ azimuth: 0, elevation: 0, distance: AROUND_DISTANCE })
+		).toBe(false)
+	})
+
+	it('measures the model as the balloon does: its box’s center and half diagonal', () => {
+		const { box } = hitBox(new Vector3(0, 5, 0), new Vector3(0, -1, 0))
+		box.position.set(1, 0, 0)
+		box.updateMatrixWorld()
+		const measured = modelBoundsOf(box)
+		close(measured.center, [1, 0, 0])
+		expect(measured.radius).toBeCloseTo(Math.sqrt(3))
+	})
+})
+
+describe('withLocalLightAdded', () => {
+	const bounds: ModelBounds = { center: [0, 1, 0], radius: 2 }
+
+	it('puts a new light on the balloon in front and to the right, a Spot aimed at the center', () => {
+		const next = withLocalLightAdded({}, 'spot', bounds, 'new')
+		const [light] = next.localLights ?? []
+		expect(light).toMatchObject({
+			id: 'new',
+			name: 'Spot 1',
+			type: 'spot',
+			target: [0, 1, 0]
+		})
+		const place = placeOf(light.position, bounds)
+		expect(place.distance).toBeCloseTo(AROUND_DISTANCE)
+		expect(place.azimuth).toBeCloseTo(45)
+		expect(place.elevation).toBeCloseTo(35)
+	})
+
+	it('puts a new light where none stands, after one was removed', () => {
+		const two = withLocalLightAdded(
+			withLocalLightAdded({}, 'glow', bounds, 'a'),
+			'glow',
+			bounds,
+			'b'
+		)
+		// The light at 45° goes; the one at -45° stays.
+		const one = { localLights: two.localLights?.slice(1) }
+		const [, added] =
+			withLocalLightAdded(one, 'spot', bounds, 'c').localLights ?? []
+		expect(placeOf(added.position, bounds).azimuth).toBeCloseTo(45)
+	})
+
+	it('puts the next light a quarter turn round, not on the first', () => {
+		const once = withLocalLightAdded({}, 'glow', bounds, 'a')
+		const twice = withLocalLightAdded(once, 'glow', bounds, 'b')
+		const [, second] = twice.localLights ?? []
+		expect(second.name).toBe('Glow 2')
+		expect(second.target).toBeUndefined()
+		expect(placeOf(second.position, bounds).azimuth).toBeCloseTo(-45)
 	})
 })
 
@@ -127,28 +229,12 @@ describe('withLocalLightPlaced', () => {
 		position: [0, 0, 0]
 	})
 
-	it('adds a light of the type asked for, with the id it was armed with', () => {
-		const next = withLocalLightPlaced(
-			{ localLights: [glow('a')] },
-			{ kind: 'add', type: 'spot', id: 'new' },
-			up,
-			2
-		)
-		expect(next.localLights?.[1]).toMatchObject({
-			id: 'new',
-			name: 'Spot 1',
-			type: 'spot',
-			position: [0, 2, 0],
-			target: [0, 1, 0]
-		})
-	})
-
 	it(`adds nothing past ${MAX_LOCAL_LIGHTS}`, () => {
 		const full: LightingSettings = {
 			localLights: ['a', 'b', 'c', 'd'].map(glow)
 		}
 		expect(
-			withLocalLightPlaced(full, { kind: 'add', type: 'glow', id: 'e' }, up, 2)
+			withLocalLightAdded(full, 'glow', { center: [0, 0, 0], radius: 1 }, 'e')
 		).toBe(full)
 	})
 
