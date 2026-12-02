@@ -77,7 +77,24 @@ The **Lighting** tool sets the environment, up to three studio lights, up to fou
 
 ### Initial view
 
-There are no x/y/z inputs. Select a camera to jump into its view, then orbit to the framing you want. Once the view has moved off the camera, click **Update "Camera name" to this view** to store it on that camera, or **Save as new camera** to keep both; **Back to camera** drops the change. The stored position, rotation, target, and FoV of the first camera are what the scene opens on.
+The **Camera** tool lists the scene's cameras, and the scene opens on the one at the top. **Save view as camera** adds a camera where your view is now. Selecting a camera opens it and leaves your view where it is, so going through the list never changes a camera.
+
+- **Look through** flies your view into the camera, with its lens. Orbit to the framing you want, then **Done** keeps it, or **Cancel** puts the camera back.
+- **Show** turns your view to the camera, so you can see where it stands.
+- **Move camera to this view** puts the camera where your view is now.
+- **Position** (**Turn**, **Height**, **Distance**), **Looks at** and **Field of view** set the same things by value. **Pick a point** under Looks at takes your next click on the model as the point the camera looks at.
+
+### In the scene
+
+While the **Camera** tool is open, every camera is drawn small where it stands, in grey. A camera keeps its size on screen however far you zoom. The camera your view is on is not drawn until you orbit away from it. A hotspot's camera is drawn only while it is the one selected. Point at a camera to see its name, and click it to open it, as the list does. Pressing and dragging still orbits your view. A camera the model hides cannot be clicked through the model, and while **Pick a point** waits for its click the cameras step aside.
+
+The camera you opened is drawn larger and in orange once your view is off it. It has handles you can drag:
+
+- **The camera itself** moves it around the point it looks at, keeping its distance. Its height catches at level, and Shift moves it in 15° steps.
+- **Distance**, the small grip just under it, moves it farther when you drag up and closer when you drag down. It stops outside the model, unless you saved the camera inside it.
+- **Looks at**, the dot where it looks, slides over the model's surface, or off it across the level floor through that point. It catches on hotspots and names the one it caught.
+
+Short orange arcs from the camera show the orbit it moves on, and short grey lines show where it looks. Each starts at the camera and fades out after a quarter of its length, and they grow a little while you point at or drag a handle.
 
 ### Field of view (FoV)
 
@@ -92,7 +109,7 @@ Each camera sets how far visitors can move away from its view. Open a camera in 
 - **Lowest angle** and **Highest angle**, the angles visitors can look from: 0° is level, 90° looks straight down. The range always takes in the camera's own view, so the view you saved is one visitors can reach.
 - **All the way round**, or, with it off, how far visitors can turn to the camera's **Left** and **Right**, in degrees. A camera limited this way does not auto rotate.
 
-**Apply to all cameras** gives every camera these limits, each widened where needed to take in that camera's own view. **Save as new camera** copies the limits of the camera it was saved from. The Interaction tool's caption says where they are set: "Zoom, pan and angle limits are set on each camera."
+**Apply to all cameras** gives every camera these limits, each widened where needed to take in that camera's own view. **Save view as camera** copies the limits of the camera that was open. The Interaction tool's caption says where they are set: "Zoom, pan and angle limits are set on each camera."
 
 A new scene's first camera starts at 2× closer and farther, with angles from level to 85°. A scene saved before cameras had limits keeps what its scene-wide controls gave it, until you change a camera's limits.
 
@@ -103,6 +120,15 @@ The editor itself always moves freely, so you can frame a view from anywhere. Vi
 Turn on **Auto rotate** in the Interaction tool to continuously orbit the model, and set **Rotation Speed** under **Fine-tune** to control how fast it turns. The speed is disabled while Auto rotate is off, and a camera whose limits stop it partway round does not turn by itself.
 
 {/* claims
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx Save view as camera
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx Move camera to this view
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-looks-at.tsx label="Pick a point"
+present apps/vectreal-platform/app/lib/stores/publisher-config-store.ts if (get(cameraAimArmedAtom)) return null
+present apps/vectreal-platform/app/lib/stores/publisher-config-store.ts (!isPairedHotspotCamera(entry) || entry.cameraId === listedId)
+present packages/viewer/src/components/scene/camera-gizmos.tsx const GIZMO_PX = 22
+present packages/viewer/src/components/scene/distance-grip.tsx · drag up or down
+present packages/viewer/src/components/scene/fading-line.tsx export const FADE_REST = 0.25
+present packages/viewer/src/components/scene/camera-handles-geometry.ts export const TURN_SNAP_DEGREES = 15
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Auto rotate"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx title="Fine-tune"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/constants.ts label: 'Rotation Speed',
