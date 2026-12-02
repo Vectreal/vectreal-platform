@@ -8,18 +8,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Box3, Vector3, type Camera, type Object3D, type Ray } from 'three'
 
 import AimIcon from '../assets/aim-icon'
-import DistanceIcon from '../assets/distance-icon'
-import {
-	aimAtRay,
-	DISTANCE_HANDLE_SHARE,
-	distanceAtRay
-} from './camera-handles-geometry'
+import { aimAtRay, distanceLimits } from './camera-handles-geometry'
+import { DistanceGrip } from './distance-grip'
 import {
 	EditorHandle,
 	handleTargetRadiusPx,
 	hitHandle,
 	type EditorHandleDrag
 } from './editor-handle'
+import { useLitHandles } from './fading-line'
 import { OrbitKnobHandles } from './orbit-knob-handles'
 
 import type { nearestHit as NearestHit } from './occlusion-raycast'
@@ -93,16 +90,21 @@ interface ShownCameraHandlesProps {
 	 * it again, as choosing it in the host's list does.
 	 */
 	snapPoints?: readonly SnapPoint[]
+	/**
+	 * Told when any of its handles becomes active (hovered or dragged) and
+	 * when none is: what lengthens the camera's guides.
+	 */
+	onActiveChange?: (active: boolean) => void
 }
 
 /**
  * The shown camera in the orbit language every knob in the scene shares:
  *
- * - **Knob**, height circle, turn arc and sphere: `OrbitKnobHandles`, around
- *   the point the camera looks at, with the knob grabbed across the
- *   camera's whole body.
- * - **Distance**: the dot in front of the body; drag closer or farther,
- *   kept outside the model's guard box unless the camera was saved inside.
+ * - **Knob** and its orbit arcs: `OrbitKnobHandles`, around the point the
+ *   camera looks at.
+ * - **Distance**: the grip under the knob (`DistanceGrip`); drag up for
+ *   farther, down for closer, kept outside the model's guard box unless the
+ *   camera was saved inside.
  * - **Looks at**: the dot at the point it looks at; drag it over the model's
  *   surface, or off the model across the level plane through it, catching
  *   on hotspots, which its label then names.
@@ -121,24 +123,14 @@ export function ShownCameraHandles({
 	onOrbit,
 	model,
 	onAim,
-	snapPoints = []
+	snapPoints = [],
+	onActiveChange
 }: ShownCameraHandlesProps) {
 	const camera = useThree((state) => state.camera)
 	const viewportHeight = useThree((state) => state.size.height)
 	const anchor = useMemo(
 		() => orbitAnchor(position, target),
 		[position, target]
-	)
-	const direction = useMemo(
-		() => position.clone().sub(target).normalize(),
-		[position, target]
-	)
-	const distanceHandle = useMemo(
-		() =>
-			target
-				.clone()
-				.addScaledVector(direction, anchor.distance * DISTANCE_HANDLE_SHARE),
-		[anchor.distance, direction, target]
 	)
 	const modelSize = bounds.getSize(new Vector3()).length() || 1
 	const fit = scale > 0 ? scale : 1
@@ -150,13 +142,19 @@ export function ShownCameraHandles({
 	})
 	const distance = formatDistance(anchor.distance / fit / modelSize)
 
-	const dragDistance = ({ ray }: EditorHandleDrag) =>
-		onOrbit(
-			stored({
-				...anchor,
-				distance: distanceAtRay(ray, target, position, { bounds, guard, fit })
-			})
-		)
+	const limits = useMemo(
+		() => distanceLimits(target, position, { bounds, guard, fit }),
+		[bounds, fit, guard, position, target]
+	)
+
+	const { lit, report } = useLitHandles()
+	const onActive = useRef(onActiveChange)
+	onActive.current = onActiveChange
+	useEffect(() => {
+		onActive.current?.(lit)
+	}, [lit])
+	// Gone while a handle was active, it tells the drawing none is.
+	useEffect(() => () => onActive.current?.(false), [])
 
 	// The surface query brings three-mesh-bvh, so it loads on demand, as the
 	// hotspots' occlusion pass does: only once there is a point to drag.
@@ -209,13 +207,16 @@ export function ShownCameraHandles({
 				label={name}
 				occluder={model}
 				onAnchor={(next) => onOrbit(stored(next))}
+				lit={lit}
+				onActiveChange={report('knob')}
 			/>
-			<EditorHandle
-				position={distanceHandle}
-				label={`Distance: ${distance}`}
-				icon={DistanceIcon}
-				secondary
-				onDrag={dragDistance}
+			<DistanceGrip
+				knob={position}
+				distance={anchor.distance}
+				limits={limits}
+				value={distance}
+				onDistance={(next) => onOrbit(stored({ ...anchor, distance: next }))}
+				onActiveChange={report('distance')}
 			/>
 			{onAim && (
 				<EditorHandle
@@ -225,6 +226,7 @@ export function ShownCameraHandles({
 					secondary
 					onDrag={dragAim}
 					onDragEnd={() => setCaughtHotspot(null)}
+					onActiveChange={report('aim')}
 				/>
 			)}
 		</group>

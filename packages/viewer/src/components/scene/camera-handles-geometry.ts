@@ -21,13 +21,6 @@ export const FULL_SPHERE: ElevationRange = {
 	lowest: -MAX_HANDLE_ELEVATION,
 	highest: MAX_HANDLE_ELEVATION
 }
-/**
- * Where the distance handle sits on the line from the camera to the point it
- * looks at, as a share of the distance, so it and the knob never cover each
- * other unless you look straight down the line.
- */
-export const DISTANCE_HANDLE_SHARE = 0.7
-
 const RADIANS = Math.PI / 180
 const RING_SEGMENTS = 96
 
@@ -110,27 +103,6 @@ export function orbitAtRay(
 }
 
 /**
- * How far from `target` along `direction` (a unit vector) the pointer's
- * `ray` passes closest: where a handle that slides along that line is
- * dragged to. Never behind the target.
- */
-export function distanceAlongLine(
-	ray: Ray,
-	target: Vector3,
-	direction: Vector3
-): number {
-	// The closest points of two lines, solved for the parameter on the line
-	// through `target`; parallel lines keep the handle where the ray starts.
-	const w = closest.copy(target).sub(ray.origin)
-	const b = direction.dot(ray.direction)
-	const denominator = 1 - b * b
-	if (denominator < 1e-9) return Math.max(0, -w.dot(direction))
-	const d = direction.dot(w)
-	const e = ray.direction.dot(w)
-	return Math.max(0, (b * e - d) / denominator)
-}
-
-/**
  * The closest a camera along `direction` from `target` may come: outside the
  * model's guard box (`camera-guard.ts`), as the viewer keeps your view. Zero
  * when the line never crosses it.
@@ -154,30 +126,46 @@ export const MAX_DISTANCE_FACTOR = 50
 /** The closest it comes, in model sizes, when no guard holds it off. */
 const MIN_DISTANCE_FACTOR = 0.01
 
+/** How much a px of a Distance drag changes the distance: 0.8% per px. */
+const DISTANCE_PER_PX = 0.008
+
 /**
- * The distance a camera at `position` is dragged to by its distance handle
- * (`DISTANCE_HANDLE_SHARE` of the way along its line to `target`), on
- * screen: where the pointer's `ray` passes the line, held outside the
+ * The distances a camera at `position` may be dragged to: outside the
  * model's guard box when `guard` is on, and within 0.01 to 50 model sizes
  * of stored distance, as the Distance control is (`fit` is this viewport's
  * scale on the stored distance).
  */
-export function distanceAtRay(
-	ray: Ray,
+export function distanceLimits(
 	target: Vector3,
 	position: Vector3,
 	{ bounds, guard, fit }: { bounds: Box3; guard: boolean; fit: number }
-): number {
+): { closest: number; farthest: number } {
 	const direction = position.clone().sub(target).normalize()
 	const modelSize = bounds.getSize(new Vector3()).length() || 1
-	const reached =
-		distanceAlongLine(ray, target, direction) / DISTANCE_HANDLE_SHARE
-	const closest = Math.max(
-		MIN_DISTANCE_FACTOR * modelSize * fit,
-		guard ? guardDistance(target, direction, bounds) : 0
+	return {
+		closest: Math.max(
+			MIN_DISTANCE_FACTOR * modelSize * fit,
+			guard ? guardDistance(target, direction, bounds) : 0
+		),
+		farthest: MAX_DISTANCE_FACTOR * modelSize * fit
+	}
+}
+
+/**
+ * The distance a Distance drag has reached: `from` (where it started)
+ * scaled by how far the pointer moved up the screen (`upPx`, negative for
+ * down), 0.8% per px compounded, so it feels the same near and far. Held
+ * within `limits`.
+ */
+export function distanceAtDrag(
+	from: number,
+	upPx: number,
+	limits: { closest: number; farthest: number }
+): number {
+	return Math.min(
+		limits.farthest,
+		Math.max(limits.closest, from * Math.exp(upPx * DISTANCE_PER_PX))
 	)
-	const farthest = MAX_DISTANCE_FACTOR * modelSize * fit
-	return Math.min(farthest, Math.max(closest, reached))
 }
 
 const raycaster = new Raycaster()

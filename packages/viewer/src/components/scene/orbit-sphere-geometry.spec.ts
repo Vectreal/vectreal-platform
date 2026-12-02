@@ -5,10 +5,9 @@ import { describe, expect, it } from 'vitest'
 import { FULL_SPHERE } from './camera-handles-geometry'
 import {
 	caughtDetent,
-	orbitSphereLines,
+	orbitArcPaths,
 	orbitTrailPoints,
-	pointOnSphere,
-	turnArcPoints
+	pointOnSphere
 } from './orbit-sphere-geometry'
 
 const center = new Vector3(1, 2, 3)
@@ -23,38 +22,45 @@ describe('pointOnSphere', () => {
 	})
 })
 
-describe('orbitSphereLines', () => {
-	it('draws the equator and two meridians at the radius', () => {
-		const lines = orbitSphereLines(center, 2)
-		expect(lines).toHaveLength(3)
-		for (const point of lines.flat()) {
-			expect(point.distanceTo(center)).toBeCloseTo(2)
+describe('orbitArcPaths', () => {
+	const azimuth = 0.5
+	const at = (point: Vector3) => orbitAnchor(point, center)
+
+	it('starts four arcs at the knob, along its turn and its height', () => {
+		const knob = pointOnSphere(center, 2, azimuth, 20)
+		const arcs = orbitArcPaths(center, 2, azimuth, 20, 30, FULL_SPHERE)
+		expect(arcs).toHaveLength(4)
+		for (const arc of arcs) {
+			expect(arc[0].distanceTo(knob)).toBeCloseTo(0)
+			for (const point of arc) expect(point.distanceTo(center)).toBeCloseTo(2)
 		}
-		expect(Math.min(...lines[1].map((point) => point.y))).toBeCloseTo(0)
+		// Along the turn: the height stays.
+		expect(at(arcs[0].at(-1)!).elevation).toBeCloseTo(20)
+		expect(at(arcs[0].at(-1)!).azimuth).toBeGreaterThan(azimuth)
+		expect(at(arcs[1].at(-1)!).azimuth).toBeLessThan(azimuth)
+		// Along the height: the turn stays, `span` degrees each way.
+		expect(at(arcs[2].at(-1)!).azimuth).toBeCloseTo(azimuth)
+		expect(at(arcs[2].at(-1)!).elevation).toBeCloseTo(50)
+		expect(at(arcs[3].at(-1)!).elevation).toBeCloseTo(-10)
 	})
 
-	it('keeps a dome above the center’s level', () => {
-		const lines = orbitSphereLines(center, 2, { dome: true })
-		for (const point of lines.flat()) {
-			expect(point.y).toBeGreaterThanOrEqual(center.y - 1e-9)
-		}
-		expect(Math.max(...lines[1].map((point) => point.y))).toBeCloseTo(4)
-	})
-})
-
-describe('turnArcPoints', () => {
-	it('runs over the heights the range allows, at one turn', () => {
-		const arc = turnArcPoints(center, 2, 0.5, { lowest: 0, highest: 90 })
-		const heights = arc.map((point) => orbitAnchor(point, center).elevation)
-		expect(Math.min(...heights)).toBeCloseTo(0)
-		expect(Math.max(...heights)).toBeCloseTo(90)
-		expect(orbitAnchor(arc[10], center).azimuth).toBeCloseTo(0.5)
+	it('covers `span` of the sphere along the turn at any height', () => {
+		const level = orbitArcPaths(center, 2, azimuth, 0, 30, FULL_SPHERE)[0]
+		const raised = orbitArcPaths(center, 2, azimuth, 60, 30, FULL_SPHERE)[0]
+		const angle = (arc: Vector3[]) =>
+			arc[0].clone().sub(center).angleTo(arc.at(-1)!.clone().sub(center))
+		expect(angle(raised)).toBeCloseTo(angle(level), 1)
 	})
 
-	it('stops short of the poles on a whole sphere', () => {
-		const arc = turnArcPoints(center, 2, 0, FULL_SPHERE)
-		expect(orbitAnchor(arc[0], center).elevation).toBeCloseTo(-89)
-		expect(orbitAnchor(arc.at(-1)!, center).elevation).toBeCloseTo(89)
+	it('stops the height arcs at the range, and leaves out one already there', () => {
+		const arcs = orbitArcPaths(center, 2, azimuth, 0, 30, {
+			lowest: 0,
+			highest: 90
+		})
+		expect(arcs).toHaveLength(3)
+		expect(
+			Math.min(...arcs.flat().map((point) => at(point).elevation))
+		).toBeCloseTo(0)
 	})
 })
 

@@ -5,15 +5,11 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 
 import AimIcon from '../assets/aim-icon'
-import DistanceIcon from '../assets/distance-icon'
-import {
-	aimAtRay,
-	DISTANCE_HANDLE_SHARE,
-	distanceAlongLine,
-	orbitRingPoints
-} from './camera-handles-geometry'
+import { aimAtRay, orbitRingPoints } from './camera-handles-geometry'
 import { useEditorOverlay } from './camera-limits-drawing'
+import { DistanceGrip } from './distance-grip'
 import { EditorHandle, type EditorHandleDrag } from './editor-handle'
+import { FADE_LIT, FADE_REST, FadingLine, useLitHandles } from './fading-line'
 import {
 	MIN_LIGHT_SHARE,
 	reachAtRay,
@@ -39,7 +35,7 @@ const NEUTRAL = '#8c8c8c'
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
 /** The reach the ring sets, in model radii: the panel's Reach slider's range. */
 const REACH_SHARE = { min: 0.05, max: 4 } as const
-/** The farthest the Distance dot takes a light from the center, in model radii. */
+/** The farthest the Distance grip takes a light from the center, in model radii. */
 const MAX_DISTANCE_SHARE = 4
 
 /** Where a drag moves a local light, in the terms the scene stores. */
@@ -64,15 +60,19 @@ const tuple = (point: Vector3): [number, number, number] => [
  * A local light's handles, in the orbit language every knob in the scene
  * shares (`OrbitKnobHandles`), around the model's bounds center:
  *
- * - **Knob**, height circle, turn arc and sphere: turn and height around
- *   the center, at the light's distance from it.
- * - **Distance**: the dot on the line from the center to the knob; drag it
- *   in to bring the light closer, through the model's shell to inside it.
+ * - **Knob** and its orbit arcs: turn and height around the center, at the
+ *   light's distance from it.
+ * - **Distance**: the grip under the knob (`DistanceGrip`); drag down to
+ *   bring the light closer, through the model's shell to inside it.
  * - **Aims at** (Spot): the dot where it points, dragged over the model or,
  *   off it, across the level plane through it, as a camera's Looks at.
  * - **Reach**: a dot on the level ring where the light fades out, on the
  *   side away from the model; drag it out or in to change how far the
  *   light reaches. The ring itself only shows where.
+ *
+ * Its lines (toward the center, a Spot's cone and aim) start at the light
+ * and fade out within a quarter of their length, more while a handle is
+ * active (`FadingLine`).
  *
  * Every drag hands `onMove` stored values: a light's points are in the space
  * the viewer draws it in, so nothing is converted. The viewer moves nothing
@@ -108,13 +108,15 @@ export function LocalLightDrawing({
 		// A light at the center itself has no way out; up is as good as any.
 		return away.lengthSq() > 0 ? away.normalize() : new Vector3(0, 1, 0)
 	}, [center, position])
-	const distanceHandle = useMemo(
-		() =>
-			center
-				.clone()
-				.addScaledVector(direction, distance * DISTANCE_HANDLE_SHARE),
-		[center, direction, distance]
+	const limits = useMemo(
+		() => ({
+			closest: MIN_LIGHT_SHARE * radius,
+			farthest: MAX_DISTANCE_SHARE * radius
+		}),
+		[radius]
 	)
+	const { lit, report } = useLitHandles()
+	const reach = lit ? FADE_LIT : FADE_REST
 
 	const placeAt = (anchor: OrbitAnchor) =>
 		onMove({
@@ -122,17 +124,10 @@ export function LocalLightDrawing({
 				pointOnSphere(center, anchor.distance, anchor.azimuth, anchor.elevation)
 			)
 		})
-	const dragDistance = ({ ray }: EditorHandleDrag) => {
-		const reached =
-			distanceAlongLine(ray, center, direction) / DISTANCE_HANDLE_SHARE
-		const next = Math.min(
-			MAX_DISTANCE_SHARE * radius,
-			Math.max(MIN_LIGHT_SHARE * radius, reached)
-		)
+	const moveTo = (next: number) =>
 		onMove({
 			position: tuple(center.clone().addScaledVector(direction, next))
 		})
-	}
 	const dragReach = ({ ray }: EditorHandleDrag) =>
 		onMove({
 			reach: Math.min(
@@ -230,18 +225,10 @@ export function LocalLightDrawing({
 				labelSuffix={`, ${formatDistance(distance / radius)}`}
 				occluder={model}
 				onAnchor={placeAt}
+				lit={lit}
+				onActiveChange={report('knob')}
 			/>
-			<Line
-				points={[center, position]}
-				color={NEUTRAL}
-				lineWidth={1}
-				dashed
-				dashSize={radius * 0.03}
-				gapSize={radius * 0.02}
-				transparent
-				opacity={0.6}
-				{...OVERLAY}
-			/>
+			<FadingLine path={[position, center]} reach={reach} color={NEUTRAL} />
 			<Line
 				points={ring}
 				color={COLOR}
@@ -250,40 +237,33 @@ export function LocalLightDrawing({
 				opacity={0.35}
 				{...OVERLAY}
 			/>
-			{cone.map((line, index) => (
-				<Line
+			{/* The cone's edges from the light, without its far rim. */}
+			{cone.slice(1).map((edge, index) => (
+				<FadingLine
 					key={`cone-${index}`}
-					points={line}
+					path={edge}
+					reach={reach}
 					color={COLOR}
-					lineWidth={1}
-					transparent
-					opacity={0.25}
-					{...OVERLAY}
+					opacity={0.6}
 				/>
 			))}
 			{isSpot && (
-				<Line
-					points={[position, target]}
-					color={NEUTRAL}
-					lineWidth={1}
-					dashed
-					dashSize={radius * 0.03}
-					gapSize={radius * 0.02}
-					{...OVERLAY}
-				/>
+				<FadingLine path={[position, target]} reach={reach} color={NEUTRAL} />
 			)}
 			<EditorHandle
 				position={reachHandle}
 				label={`Reach: ${share(light.reach)}`}
 				secondary
 				onDrag={dragReach}
+				onActiveChange={report('reach')}
 			/>
-			<EditorHandle
-				position={distanceHandle}
-				label={`Distance: ${formatDistance(distance / radius)}`}
-				icon={DistanceIcon}
-				secondary
-				onDrag={dragDistance}
+			<DistanceGrip
+				knob={position}
+				distance={distance}
+				limits={limits}
+				value={formatDistance(distance / radius)}
+				onDistance={moveTo}
+				onActiveChange={report('distance')}
 			/>
 			{isSpot && (
 				<EditorHandle
@@ -292,6 +272,7 @@ export function LocalLightDrawing({
 					icon={AimIcon}
 					secondary
 					onDrag={dragAim}
+					onActiveChange={report('aim')}
 				/>
 			)}
 		</group>

@@ -14,6 +14,8 @@ import {
 	POINTER_TARGET_RADIUS_PX,
 	SECONDARY_POINTER_TARGET_RADIUS_PX,
 	isOcclusionTestDue,
+	offsetOnScreen,
+	pointerScreenY,
 	TOUCH_TARGET_RADIUS_PX,
 	worldPerPixel
 } from './editor-handle'
@@ -31,6 +33,40 @@ const rayAt = (px: number) =>
 		camera.position.clone(),
 		new Vector3(px * unitsPerPixel, 0, 0).sub(camera.position).normalize()
 	)
+
+describe('a handle riding under another on screen', () => {
+	it('sits `offsetPx` below it, as the camera sees it', () => {
+		const at = offsetOnScreen(new Vector3(), camera, HEIGHT, 26)
+		expect(at.y).toBeCloseTo(-26 * unitsPerPixel)
+		expect(at.x).toBeCloseTo(0)
+		expect(offsetOnScreen(new Vector3(1, 2, 3), camera, HEIGHT, 0)).toEqual(
+			new Vector3(1, 2, 3)
+		)
+	})
+
+	it('sits exactly `offsetPx` below it on screen off the view’s middle too', () => {
+		const corner = new Vector3(3, 3, -2)
+		const toPx = (point: Vector3) => {
+			const ndc = point.clone().project(camera)
+			return { x: (ndc.x * HEIGHT) / 2, y: (-ndc.y * HEIGHT) / 2, z: ndc.z }
+		}
+		const from = toPx(corner)
+		const to = toPx(offsetOnScreen(corner, camera, HEIGHT, 26))
+		expect(to.y - from.y).toBeCloseTo(26)
+		expect(to.x).toBeCloseTo(from.x)
+		expect(to.z).toBeCloseTo(from.z)
+	})
+
+	it('reads the pointer’s height on screen, in px down from the middle', () => {
+		const toward = (y: number) =>
+			new Ray(
+				camera.position.clone(),
+				new Vector3(0, y * unitsPerPixel, 0).sub(camera.position).normalize()
+			)
+		expect(pointerScreenY(toward(-20), camera, HEIGHT)).toBeCloseTo(20)
+		expect(pointerScreenY(toward(30), camera, HEIGHT)).toBeCloseTo(-30)
+	})
+})
 
 describe('worldPerPixel', () => {
 	it('is the view’s height at that distance over the viewport’s', () => {
@@ -150,13 +186,22 @@ describe('a drag on a handle', () => {
 		)
 	})
 
-	it('tells a drawing when the pointer comes onto it and leaves', () => {
+	it('tells a drawing when it becomes active (hovered or dragged) and stops', () => {
+		expect(source).toMatch(/const active = hovered \|\| dragging/)
 		expect(source).toMatch(
-			/useEffect\(\(\) => \{\s*onHover\.current\?\.\(hovered\)\s*\}, \[hovered\]\)/
+			/useEffect\(\(\) => \{\s*onActive\.current\?\.\(active\)\s*\}, \[active\]\)/
 		)
 		expect(source).toMatch(
-			/useEffect\(\(\) => \(\) => onHover\.current\?\.\(false\), \[\]\)/
+			/useEffect\(\(\) => \(\) => onActive\.current\?\.\(false\), \[\]\)/
 		)
+	})
+
+	it('rides `offsetPx` under its position, answering and drawn there', () => {
+		expect(source).toMatch(
+			/offsetOnScreen\(position, seenBy, height, offsetPx\)/
+		)
+		expect(source).toMatch(/transform: `translateY\(\$\{offsetPx\}px\)`/)
+		expect(source.match(/<div style=\{offsetStyle\}>/g)).toHaveLength(2)
 	})
 
 	it('looks like a control: a disc in the button surface, ringed orange under the pointer', () => {

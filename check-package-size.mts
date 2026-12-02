@@ -107,9 +107,12 @@ const BUDGETS: Record<string, Budget> = {
 	// its own chunk; the selected camera's real-size body and cone gone):
 	// editor 15.4, embed path 55.8, files 338.8; so editor 14.3 -> 15.9 and
 	// files 343 -> 349.
+	// 2 Dec, guides that fade from the camera or light and the Distance
+	// grip under the knob (the wire sphere gone): editor 16.0, so 15.9 ->
+	// 16.5; embed path and files within theirs.
 	viewer: {
 		embedKB: 57.5,
-		editorKB: 15.9,
+		editorKB: 16.5,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId`, `lightBalloon` and `shadowLightEditable`.
 		editorChunks: [

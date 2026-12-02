@@ -1,5 +1,5 @@
 import { Line } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import {
 	formatHeight,
 	formatTurn,
@@ -12,25 +12,20 @@ import MoveIcon from '../assets/move-icon'
 import {
 	FULL_SPHERE,
 	orbitAtRay,
-	orbitRingPoints,
 	type ElevationRange
 } from './camera-handles-geometry'
 import {
 	EditorHandle,
-	isCoarsePointer,
 	worldPerPixel,
 	type EditorHandleDrag
 } from './editor-handle'
+import { FADE_LIT, FADE_REST, FadingLine } from './fading-line'
 import {
 	caughtDetent,
-	pointOnSphere,
-	turnArcPoints
+	orbitArcPaths,
+	pointOnSphere
 } from './orbit-sphere-geometry'
-import {
-	OrbitDragGhost,
-	OrbitSphereGuide,
-	type OrbitSphereShown
-} from './orbit-sphere-guide'
+import { OrbitDragGhost } from './orbit-sphere-guide'
 
 import type { Object3D, Vector3 } from 'three'
 
@@ -41,9 +36,13 @@ const DEGREES = 180 / Math.PI
 /** A detent catches within this of the knob on screen, and lets go past twice it. */
 const DETENT_CATCH_PX = 8
 const DETENT_RELEASE_PX = 16
-/** The height circle and turn arc at rest, and lit (hover, drag, touch). */
-const GUIDE_REST_OPACITY = 0.35
-const GUIDE_LIT_OPACITY = 0.6
+/**
+ * How long each orbit arc is on screen, in px, before its fade: drawn to a
+ * quarter of it at rest (about 70 px each way), more while lit.
+ */
+const ARC_PX = 280
+/** The arc's length is measured again once the view's scale moves this much. */
+const ARC_RESCALE = 0.1
 /** Level: what a knob's height catches on unless told otherwise. */
 const LEVEL = [0] as const
 
@@ -66,6 +65,10 @@ export interface OrbitKnobHandlesProps {
 	 * caller stores it back, and the knob follows.
 	 */
 	onAnchor: (anchor: OrbitAnchor) => void
+	/** Whether another of the item's handles is active, which lights the arcs too. */
+	lit?: boolean
+	/** Told when the knob becomes active (hovered or dragged) and stops. */
+	onActiveChange?: (active: boolean) => void
 }
 
 /**
@@ -75,12 +78,11 @@ export interface OrbitKnobHandlesProps {
  *
  * - **Knob**: drag to move it around `center` at its distance: turn and
  *   height. Behind the model, its disc shows faintly through it.
- * - **Height circle**: the level circle through the knob. Always shown (the
- *   one orbit cue at rest).
- * - **Turn arc**: the vertical arc through the knob, shown with the sphere.
- * - **Sphere**: revealed on hover over the knob (and at rest on touch, which
- *   has no hover), a little stronger while dragging, with a ghost where the
- *   drag started and its trail.
+ * - **Orbit arcs**: short arcs from the knob along its turn and its height,
+ *   fading out (`FadingLine`): a quarter of `ARC_PX` on screen at rest, more
+ *   while the knob or another of the item's handles is active (`lit`).
+ * - **Drag**: a ghost where it started and its trail, and ticks where the
+ *   height catches.
  *
  * The height catches on `heightDetents` (within 8 px, let go past 16), and
  * Shift puts turn and height on 15° steps instead: the ways to move along
@@ -94,7 +96,9 @@ export function OrbitKnobHandles({
 	occluder,
 	range = FULL_SPHERE,
 	heightDetents = LEVEL,
-	onAnchor
+	onAnchor,
+	lit: otherLit = false,
+	onActiveChange
 }: OrbitKnobHandlesProps) {
 	const camera = useThree((state) => state.camera)
 	const viewportHeight = useThree((state) => state.size.height)
@@ -102,27 +106,37 @@ export function OrbitKnobHandles({
 		() => orbitAnchor(position, center),
 		[center, position]
 	)
-	const ring = useMemo(
-		() => orbitRingPoints(center, position),
-		[center, position]
+	// The view's scale at the knob, kept while it holds within
+	// `ARC_RESCALE`, so the arcs keep their size on screen without being
+	// rebuilt on every frame of an orbit.
+	const [scale, setScale] = useState(() =>
+		worldPerPixel(camera, position, viewportHeight)
 	)
-	const arc = useMemo(
-		() => turnArcPoints(center, anchor.distance, anchor.azimuth, range),
-		[anchor.azimuth, anchor.distance, center, range]
+	useFrame((state) => {
+		const now = worldPerPixel(state.camera, position, viewportHeight)
+		if (Math.abs(now - scale) > scale * ARC_RESCALE) setScale(now)
+	})
+	const arcs = useMemo(
+		() =>
+			anchor.distance > 0
+				? orbitArcPaths(
+						center,
+						anchor.distance,
+						anchor.azimuth,
+						anchor.elevation,
+						Math.min(180, ((ARC_PX * scale) / anchor.distance) * DEGREES),
+						range
+					)
+				: [],
+		[anchor, center, range, scale]
 	)
 
-	// Whether the knob is under the pointer or being dragged, and where the
-	// drag started: what reveals the sphere and leaves the ghost.
-	const [hovered, setHovered] = useState(false)
+	// Whether the knob is active, and where its drag started: what
+	// lengthens the arcs and leaves the ghost.
+	const [active, setActive] = useState(false)
 	const [dragStart, setDragStart] = useState<Vector3 | null>(null)
 	const dragging = dragStart !== null
-	const coarse = useMemo(isCoarsePointer, [])
-	const shown: OrbitSphereShown = dragging
-		? 'dragging'
-		: hovered || coarse
-			? 'revealed'
-			: 'off'
-	const lit = shown !== 'off'
+	const lit = active || otherLit
 
 	// The detent a drag is caught on, held until it pulls clear.
 	const heldHeight = useRef<number | null>(null)
@@ -169,32 +183,16 @@ export function OrbitKnobHandles({
 
 	return (
 		<group>
-			<OrbitSphereGuide
-				center={center}
-				radius={anchor.distance}
-				shown={shown}
-				dome={range.lowest >= 0}
-			/>
 			{/* Mounted throughout, so it can fade once a drag lets go. */}
 			<OrbitDragGhost center={center} from={dragStart} to={position} />
-			<Line
-				points={ring}
-				color={COLOR}
-				lineWidth={1}
-				transparent
-				opacity={lit ? GUIDE_LIT_OPACITY : GUIDE_REST_OPACITY}
-				{...OVERLAY}
-			/>
-			{lit && (
-				<Line
-					points={arc}
+			{arcs.map((path, index) => (
+				<FadingLine
+					key={index}
+					path={path}
+					reach={lit ? FADE_LIT : FADE_REST}
 					color={COLOR}
-					lineWidth={1}
-					transparent
-					opacity={GUIDE_LIT_OPACITY}
-					{...OVERLAY}
 				/>
-			)}
+			))}
 			{dragging &&
 				ticks.map((tick, index) => (
 					<Line
@@ -213,7 +211,10 @@ export function OrbitKnobHandles({
 				onDrag={dragKnob}
 				onDragStart={startDrag}
 				onDragEnd={() => setDragStart(null)}
-				onHoverChange={setHovered}
+				onActiveChange={(next) => {
+					setActive(next)
+					onActiveChange?.(next)
+				}}
 			/>
 		</group>
 	)
