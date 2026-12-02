@@ -27,7 +27,11 @@ describe('the cameras drawn small', () => {
 		expect(viewer).toMatch(
 			/const CameraGizmoDrawing = lazy\(\(\) =>\s*import\('\.\/components\/scene\/camera-gizmos'\)/
 		)
-		expect(viewer).not.toMatch(/^import [^t].*camera-gizmos'/m)
+		// The lazy import and a type import, nothing that pulls the chunk in.
+		expect(viewer.match(/scene\/camera-gizmos'/g)).toHaveLength(2)
+		expect(viewer).toMatch(
+			/^import type \{[^}]*\} from '\.\/components\/scene\/camera-gizmos'/m
+		)
 	})
 
 	it('stand where the viewer would put each camera, and draw none without a pose', () => {
@@ -49,7 +53,7 @@ describe('the cameras drawn small', () => {
 
 	it('select a camera on a click, not on a press that orbited the view', () => {
 		expect(gizmos).toMatch(
-			/if \(event\.delta > CLICK_SLOP_PX\) return\s*event\.stopPropagation\(\)\s*onSelect\(cameraId\)/
+			/if \(event\.delta > CLICK_SLOP_PX\) return[\s\S]{0,160}?if \(event\.intersections\[0\]\?\.object !== pick\.current\) return\s*if \(behind\) return\s*event\.stopPropagation\(\)\s*onSelect\(cameraId\)/
 		)
 		// The selected one is moved by its knob, so it takes no pick.
 		expect(gizmos).toMatch(
@@ -65,6 +69,41 @@ describe('the cameras drawn small', () => {
 		expect(gizmos).toMatch(/useEditorLayerEvents\(\)/)
 	})
 
+	it('take no click through the model, and are hidden by it', () => {
+		expect(gizmos).toMatch(/const behind = useBehind\(position, model\)/)
+		expect(viewer).toMatch(
+			/<CameraGizmoDrawing[^>]*cameras=\{aimedCameras\}\s+model=\{model\}/
+		)
+	})
+
+	it('take no hover while a handle is dragged, and forget it once selected', () => {
+		expect(gizmos).toMatch(
+			/if \(isHandleDragging\(gl\.domElement\)\) return\s*setHovered\(true\)/
+		)
+		expect(gizmos).toMatch(/if \(selected\) setHovered\(false\)/)
+		// Hovered by the first move once a drag ends on it.
+		expect(gizmos).toMatch(
+			/onPointerMove=\{\(\) => \{\s*if \(!hovered && !isHandleDragging\(gl\.domElement\)\) \{\s*setHovered\(true\)/
+		)
+	})
+
+	it('keep a double-click on a camera from focusing the view', () => {
+		// Kept by the drawing: the pick removes the camera's click target
+		// before the browser sends the double-click.
+		expect(gizmos).toMatch(
+			/pickedAt\.current = performance\.now\(\)\s*onSelect\(cameraId\)/
+		)
+		expect(gizmos).toMatch(
+			/if \(performance\.now\(\) - pickedAt\.current < DOUBLE_CLICK_MS\) \{\s*event\.stopImmediatePropagation\(\)/
+		)
+		expect(gizmos).toMatch(/onSelect=\{select\}/)
+	})
+
+	it('move with the opening pose and the orbit point', () => {
+		expect(gizmos).toMatch(/setPoseInputs\(\(count\) => count \+ 1\)/)
+		expect(gizmos).toMatch(/size,\s*poseInputs\s*\]/)
+	})
+
 	it('sit on the editor layer, inside the clip planes', () => {
 		expect(gizmos).toMatch(
 			/useEditorOverlay\(group, camera, points, clipExtents\)/
@@ -72,7 +111,7 @@ describe('the cameras drawn small', () => {
 	})
 
 	it('name the camera under the pointer', () => {
-		expect(gizmos).toMatch(/const pickable = !selected && hovered/)
+		expect(gizmos).toMatch(/const pickable = !selected && !behind && hovered/)
 		expect(gizmos).toMatch(/\{pickable && \(\s*<Html position=\{position\}/)
 	})
 })

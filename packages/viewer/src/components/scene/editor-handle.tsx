@@ -204,7 +204,10 @@ export function isOcclusionTestDue(
  * with the bounds tree the hotspot markers use (loaded on demand, as it is
  * for them), tested when `isOcclusionTestDue` says so.
  */
-function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
+export function useBehind(
+	position: Vector3,
+	occluder: Object3D | null | undefined
+) {
 	const invalidate = useThree((state) => state.invalidate)
 	const [behind, setBehind] = useState(false)
 	const isRayBlocked = useRef<typeof IsRayBlocked | null>(null)
@@ -263,6 +266,11 @@ function useBehind(position: Vector3, occluder: Object3D | null | undefined) {
  * second finger neither starts another nor ends this one.
  */
 const draggingPointer = new WeakMap<HTMLCanvasElement, number>()
+
+/** Whether a handle is being dragged on `canvas`, which nothing else takes. */
+export function isHandleDragging(canvas: HTMLCanvasElement) {
+	return draggingPointer.has(canvas)
+}
 
 /** How many handles each raycaster is reaching the editor layer for. */
 const raycasterUsers = new WeakMap<Raycaster, number>()

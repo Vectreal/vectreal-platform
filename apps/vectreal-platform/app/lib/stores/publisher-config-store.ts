@@ -355,21 +355,30 @@ const shownCameraIdAtom = atom((get) => {
  * (`cameraGizmos` on the viewer), outside Preview and Look through, with the
  * selected one. Not the camera your view is on, which you look through
  * until you move off it. A hotspot's camera only while it is the selected
- * one, so a scene with many hotspots does not fill with cameras.
+ * one, so a scene with many hotspots does not fill with cameras. The
+ * highlighted one is the camera drawn with its handles. None while Pick a
+ * point is armed.
  */
 const cameraGizmosAtom = atom((get) => {
 	if (get(openComposeToolAtom) !== 'camera-controls') return null
 	if (get(isPreviewModeAtom) || get(lookThroughAtom)) return null
-	const selectedId = get(selectedCameraIdAtom) || null
+	// Pick a point takes the next click in the scene.
+	if (get(cameraAimArmedAtom)) return null
+	const listedId = get(selectedCameraIdAtom) || null
 	const viewId = get(viewMovedAtom) ? null : get(viewCameraIdAtom)
+	// The Limits view draws its camera itself; a click there would leave it.
+	const limitsId = get(cameraLimitsDrawingAtom)?.cameraId
 	const cameraIds = (get(cameraAtom).cameras ?? [])
 		.filter(
 			(entry) =>
 				entry.cameraId !== viewId &&
-				(!isPairedHotspotCamera(entry) || entry.cameraId === selectedId)
+				entry.cameraId !== limitsId &&
+				(!isPairedHotspotCamera(entry) || entry.cameraId === listedId)
 		)
 		.map((entry) => entry.cameraId)
-	return { cameraIds, selectedId }
+	// Orange only while its handles are drawn: a camera merely selected in
+	// the list is grey and takes a click like the others.
+	return { cameraIds, selectedId: get(shownCameraIdAtom) }
 })
 
 /**

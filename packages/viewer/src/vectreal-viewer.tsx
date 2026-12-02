@@ -1839,6 +1839,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													<CameraGizmoDrawing
 														gizmos={cameraGizmos}
 														cameras={aimedCameras}
+														model={model}
 														openingPose={openingPose}
 														clipExtents={clipExtents}
 														onSelect={onCameraSelect}

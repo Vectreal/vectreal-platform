@@ -8,10 +8,22 @@ import {
 	useState,
 	type RefObject
 } from 'react'
-import { Group, Mesh, Vector3, type PerspectiveCamera } from 'three'
+import {
+	Group,
+	Mesh,
+	Vector3,
+	type Object3D,
+	type PerspectiveCamera
+} from 'three'
 
 import { posedOnViewport, useEditorOverlay } from './camera-limits-drawing'
-import { hitHandle, useEditorLayerEvents, worldPerPixel } from './editor-handle'
+import {
+	hitHandle,
+	isHandleDragging,
+	useBehind,
+	useEditorLayerEvents,
+	worldPerPixel
+} from './editor-handle'
 
 import type { ClipExtentRegistry } from './clip-extents'
 import type { CameraProps } from '@vctrl/core'
@@ -30,6 +42,8 @@ const SELECTED_GIZMO_PX = 34
 const PICK_RADIUS_PX = 15
 /** A press that moved past this, in px, orbited the view: not a click. */
 const CLICK_SLOP_PX = 2
+/** How soon after a pick a double-click is the pick's own second click. */
+const DOUBLE_CLICK_MS = 500
 
 /**
  * A camera drawn as a small frustum one unit deep, its eye at the origin and
@@ -70,17 +84,20 @@ export interface CameraGizmos {
  * and in orange). A click on one that is not selected selects it, and the
  * pointer over one names it. A drawing, not a handle: it never moves the
  * camera, so it carries no disc. On the editor layer and inside the clip
- * planes, as the other camera drawings are.
+ * planes, as the other camera drawings are. A camera the model hides takes
+ * no click, as its drawing is hidden too.
  */
 export function CameraGizmoDrawing({
 	gizmos,
 	cameras,
+	model,
 	openingPose,
 	clipExtents,
 	onSelect
 }: {
 	gizmos: CameraGizmos
 	cameras: CameraProps['cameras']
+	model: Object3D | null | undefined
 	openingPose: RefObject<OpeningPose | null>
 	clipExtents: ClipExtentRegistry
 	onSelect: (cameraId: string) => void
@@ -92,6 +109,24 @@ export function CameraGizmoDrawing({
 	// Read for the fit: a pose follows the viewport's shape.
 	const size = useThree((state) => state.size)
 	const group = useRef<Group>(null)
+
+	// What a pose falls back on and is filled from, which change without a
+	// render: the opening pose once it is recorded, and the orbit point.
+	const [poseInputs, setPoseInputs] = useState(0)
+	const seen = useRef({ opening: openingPose.current, target: new Vector3() })
+	useFrame(() => {
+		const opening = openingPose.current
+		const target = controls?.target
+		if (
+			opening === seen.current.opening &&
+			(!target || seen.current.target.equals(target))
+		) {
+			return
+		}
+		seen.current.opening = opening
+		if (target) seen.current.target.copy(target)
+		setPoseInputs((count) => count + 1)
+	})
 
 	const posed = useMemo(
 		() =>
@@ -115,12 +150,36 @@ export function CameraGizmoDrawing({
 						]
 					: []
 			}),
-		// `size` changes with the camera's aspect, which is read in place.
+		// `size` changes with the camera's aspect, and `poseInputs` with the
+		// opening pose and the orbit point, all read in place.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[camera, cameras, controls, gizmos.cameraIds, openingPose, size]
+		[camera, cameras, controls, gizmos.cameraIds, openingPose, size, poseInputs]
 	)
 	const points = useMemo(() => posed.map((entry) => entry.position), [posed])
 	useEditorOverlay(group, camera, points, clipExtents)
+
+	// A double-click on a camera is two clicks on it, not a request to focus
+	// the view on what lies behind it. The first click already selected it,
+	// which takes its click target away, so the drawing keeps the guard.
+	const gl = useThree((state) => state.gl)
+	const pickedAt = useRef(Number.NEGATIVE_INFINITY)
+	const select = useCallback(
+		(cameraId: string) => {
+			pickedAt.current = performance.now()
+			onSelect(cameraId)
+		},
+		[onSelect]
+	)
+	useEffect(() => {
+		const canvas = gl.domElement
+		const keep = (event: MouseEvent) => {
+			if (performance.now() - pickedAt.current < DOUBLE_CLICK_MS) {
+				event.stopImmediatePropagation()
+			}
+		}
+		canvas.addEventListener('dblclick', keep, { capture: true })
+		return () => canvas.removeEventListener('dblclick', keep, { capture: true })
+	}, [gl])
 
 	return (
 		<group ref={group}>
@@ -129,7 +188,8 @@ export function CameraGizmoDrawing({
 					key={entry.cameraId}
 					{...entry}
 					selected={entry.cameraId === gizmos.selectedId}
-					onSelect={onSelect}
+					model={model}
+					onSelect={select}
 				/>
 			))}
 		</group>
@@ -142,6 +202,7 @@ function CameraGizmo({
 	position,
 	target,
 	selected,
+	model,
 	onSelect
 }: {
 	cameraId: string
@@ -149,6 +210,7 @@ function CameraGizmo({
 	position: Vector3
 	target: Vector3
 	selected: boolean
+	model: Object3D | null | undefined
 	onSelect: (cameraId: string) => void
 }) {
 	const viewportHeight = useThree((state) => state.size.height)
@@ -157,6 +219,11 @@ function CameraGizmo({
 	const pick = useRef<Mesh>(null)
 	const [hovered, setHovered] = useState(false)
 	useEditorLayerEvents()
+	const behind = useBehind(position, model)
+	// Selected, its click target goes, and no pointer-out will follow.
+	useEffect(() => {
+		if (selected) setHovered(false)
+	}, [selected])
 
 	// Facing what it looks at, at the size the screen keeps.
 	useFrame((state) => {
@@ -193,7 +260,7 @@ function CameraGizmo({
 		[]
 	)
 
-	const pickable = !selected && hovered
+	const pickable = !selected && !behind && hovered
 	useEffect(() => {
 		if (!pickable) return
 		const canvas = gl.domElement
@@ -223,12 +290,25 @@ function CameraGizmo({
 					raycast={raycast}
 					onPointerOver={(event) => {
 						event.stopPropagation()
+						// Not while a handle is being dragged across it.
+						if (isHandleDragging(gl.domElement)) return
 						setHovered(true)
+					}}
+					// A pointer resting on it when a drag ends gets no new
+					// pointer-over: the first move after it hovers it.
+					onPointerMove={() => {
+						if (!hovered && !isHandleDragging(gl.domElement)) {
+							setHovered(true)
+						}
 					}}
 					onPointerOut={() => setHovered(false)}
 					onClick={(event: ThreeEvent<MouseEvent>) => {
 						// A press that orbited the view is not a pick.
 						if (event.delta > CLICK_SLOP_PX) return
+						// r3f hands the click to everything under the pointer: only
+						// the nearest takes it, and not through the model.
+						if (event.intersections[0]?.object !== pick.current) return
+						if (behind) return
 						event.stopPropagation()
 						onSelect(cameraId)
 					}}
