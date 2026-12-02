@@ -95,16 +95,17 @@ const BUDGETS: Record<string, Budget> = {
 	// pressable: +0.5 gz, mostly the editor chunk and the disc's styles, so
 	// files 320 -> 323
 	// From 1 Dec the code budget is two: 55.7 embed path (every entry, the
-	// stylesheet and the chunks they load) and 11.2 editor chunks, so 57.5 and
-	// 12. On 30 Nov after the trim (fc95931) they were 54.8 and 3.6: the
-	// editor handles since then (#1538-#1554) added 7.6 to the editor
-	// chunks and 0.9 to the embed path. 55.7, 12.4, 327.1 on 1 Dec with every
+	// stylesheet and the chunks they load) and 11.2 editor chunks, so 57.5
+	// and 11.5, about 3% each, so each editor PR still to come names its own
+	// increase. On 30 Nov after the trim (fc95931) they were 54.8 and 3.6:
+	// the editor handles since then (#1538-#1554) added 7.6 to the editor
+	// chunks and 0.9 to the embed path. 55.7, 12.4, 327.1 on 2 Dec with every
 	// camera drawn small in the Camera tool (`cameraGizmos`, its own 1.3 KB gz
 	// chunk; the selected camera's real-size body and cone gone), so editor
-	// 12 -> 13 and files 323 -> 328; the embed path is unchanged.
+	// 11.5 -> 12.8 and files 323 -> 328; the embed path is unchanged.
 	viewer: {
 		embedKB: 57.5,
-		editorKB: 13,
+		editorKB: 12.8,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId` and `shadowLightEditable`.
 		editorChunks: [
