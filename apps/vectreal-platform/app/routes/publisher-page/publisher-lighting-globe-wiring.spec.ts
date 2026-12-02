@@ -1,7 +1,7 @@
 /**
  * The Lighting tool moves studio lights two ways: the globe, and the Turn
  * grips on the light balloon in the scene, turn the environment and every
- * light together; a light's knob on the balloon moves that light alone, as
+ * light together, the Glow and Spot lights around the model with them; a light's knob on the balloon moves that light alone, as
  * its Direction and Height sliders do, and catches on the environment's
  * bright spots so it is easy to keep on them. The deprecated single-light
  * gizmo, which aimed the key light by a position, stays unused.
@@ -39,10 +39,15 @@ describe('the Lighting tool', () => {
 		}
 	})
 
-	it('turns the environment, and with it every light, from the globe', () => {
+	it('turns everything from the globe and from a grip, in one draft write', () => {
 		expect(panel).toMatch(
-			/<LightingGlobe[\s\S]*?rotation=\{wrapDegrees\(environment\.rotation\)\}[\s\S]*?environment: \{ \.\.\.prev\.environment, rotation \}/
+			/const turnEverything = useCallback\(\s*\(rotation: number\) =>\s*preview\(\(prev\) => withTurn\(prev, rotation, bounds\)\)/
 		)
+		expect(panel).toMatch(
+			/<LightingGlobe[\s\S]*?rotation=\{wrapDegrees\(environment\.rotation\)\}[\s\S]*?onRotationChange=\{turnEverything\}/
+		)
+		expect(panel).toMatch(/turn: turnEverything/)
+		expect(balloon).toMatch(/turnEverything\(turn\)/)
 	})
 
 	it('draws the light balloon, and hears its knobs and grips', () => {
@@ -51,12 +56,9 @@ describe('the Lighting tool', () => {
 		)
 	})
 
-	it('moves one light from its knob, and turns everything from a grip, through the draft', () => {
+	it('moves one light from its knob through the draft', () => {
 		expect(balloon).toMatch(
 			/preview\(\(prev\) => withLight\(prev, lightTurn\.role, lightTurn\.turn\)\)/
-		)
-		expect(balloon).toMatch(
-			/environment: \{ \.\.\.prev\.environment, rotation: turn \}/
 		)
 		// Never straight to the scene, which would rebake on every move.
 		expect(balloon).not.toMatch(/commit\(/)

@@ -23,6 +23,7 @@ import {
 	reanchorLocalLightsForScale,
 	surfaceHitOf,
 	withLocalLightAdded,
+	withTurn,
 	withLocalLightPlaced,
 	type ModelBounds,
 	type SurfaceHit
@@ -166,6 +167,48 @@ describe('a light’s place around the model', () => {
 		const measured = modelBoundsOf(box)
 		close(measured.center, [1, 0, 0])
 		expect(measured.radius).toBeCloseTo(Math.sqrt(3))
+	})
+})
+
+describe('withTurn', () => {
+	const bounds: ModelBounds = { center: [1, 0, 2], radius: 1 }
+	const at = (azimuth: number, distance: number) =>
+		positionAt({ azimuth, elevation: 20, distance }, bounds)
+	const lighting: LightingSettings = {
+		environment: { rotation: 30 },
+		localLights: [
+			{
+				id: 'around',
+				name: 'Around',
+				type: 'spot',
+				position: at(10, 1.5),
+				target: at(100, 0.5)
+			},
+			{ id: 'inside', name: 'Inside', type: 'glow', position: at(10, 0.4) }
+		]
+	}
+
+	it('turns the environment, and a light around the model with it, its aim too', () => {
+		const next = withTurn(lighting, 50, bounds)
+		expect(next.environment?.rotation).toBe(50)
+		const [around] = next.localLights ?? []
+		// Turned by 50 - 30, the way the environment's turn moves a studio light.
+		const place = placeOf(around.position, bounds)
+		expect(place.azimuth).toBeCloseTo(30)
+		expect(place.elevation).toBeCloseTo(20)
+		expect(place.distance).toBeCloseTo(1.5)
+		expect(placeOf(around.target ?? [0, 0, 0], bounds).azimuth).toBeCloseTo(120)
+	})
+
+	it('leaves a light inside the model where it is', () => {
+		const [, inside] = withTurn(lighting, 50, bounds).localLights ?? []
+		expect(inside).toBe(lighting.localLights?.[1])
+	})
+
+	it('turns only the environment before a model has loaded', () => {
+		const next = withTurn(lighting, 50, null)
+		expect(next.environment?.rotation).toBe(50)
+		expect(next.localLights).toBe(lighting.localLights)
 	})
 })
 

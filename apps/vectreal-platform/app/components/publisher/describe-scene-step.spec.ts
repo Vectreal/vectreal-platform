@@ -126,6 +126,16 @@ describe('describeSceneStep', () => {
 		)
 	})
 
+	it('calls a turn that moves the lights around the model a turn', () => {
+		expect(
+			lighting((l) => ({
+				...l,
+				environment: { ...l.environment, rotation: 45 },
+				localLights: [{ ...l.localLights![0], position: [1, 1, 0] }]
+			}))
+		).toBe('Lighting turn')
+	})
+
 	it('names a lighting setup picked whole', () => {
 		const dramatic = LIGHTING_SETUPS.find(
 			(setup) => setup.label === 'Dramatic'
