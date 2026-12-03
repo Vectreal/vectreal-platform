@@ -36,7 +36,8 @@ import {
 	usePublishExport,
 	useShowPublishedFinish,
 	useShownBake,
-	useSizeExcludesStudioFinish
+	useSizeExcludesStudioFinish,
+	useSizeLeavesOut
 } from './use-bake-preview'
 
 import type { ReactNode } from 'react'
@@ -902,7 +903,8 @@ describe('the finish the next publish ships, for the size shown', () => {
 		const { result } = renderHook(
 			() => ({
 				finish: useNextPublishFinish(),
-				excludes: useSizeExcludesStudioFinish()
+				excludes: useSizeExcludesStudioFinish(),
+				leavesOut: useSizeLeavesOut()
 			}),
 			{ wrapper }
 		)
@@ -950,6 +952,7 @@ describe('the finish the next publish ships, for the size shown', () => {
 			bytes: null
 		})
 		expect(result.current.excludes).toBe(true)
+		expect(result.current.leavesOut).toEqual(['studio finish'])
 	})
 
 	it('leaves the size of a published file unmarked', () => {

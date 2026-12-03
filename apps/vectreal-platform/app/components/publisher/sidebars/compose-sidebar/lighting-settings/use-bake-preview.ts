@@ -44,7 +44,9 @@ import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
 import { disposeModel } from '../../../optimization/use-hold-to-compare'
 import {
 	useCompressesTexturesForGpu,
-	type NextPublishFinish
+	useSizeExcludesTextureEncoding,
+	type NextPublishFinish,
+	type SizePartLeftOut
 } from '../../../optimization/use-publish-size-projection'
 import { useStudioFinishPlan } from './use-studio-finish-plan'
 
@@ -151,6 +153,19 @@ export function useSizeExcludesStudioFinish(): boolean {
 		finish.bytes === null &&
 		typeof optimizedSceneBytes === 'number' &&
 		!publishedEncoding
+	)
+}
+
+/** What the size shown leaves out, for the surfaces that show it. */
+export function useSizeLeavesOut(): SizePartLeftOut[] {
+	const textures = useSizeExcludesTextureEncoding()
+	const finish = useSizeExcludesStudioFinish()
+	return useMemo(
+		() => [
+			...(textures ? (['GPU textures'] as const) : []),
+			...(finish ? (['studio finish'] as const) : [])
+		],
+		[textures, finish]
 	)
 }
 

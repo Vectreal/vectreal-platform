@@ -25,7 +25,7 @@ const { model, probe, drawerFlow, sizeLabel, viewport } = vi.hoisted(() => ({
 	model: { status: 'empty' },
 	viewport: { isMobile: false },
 	sizeLabel: {
-		excludesTextureEncoding: false,
+		leavesOut: [] as string[],
 		environmentBytes: null as null | number,
 		liveBytes: null as null | number
 	},
@@ -90,14 +90,14 @@ vi.mock('./shell/publish-card', () => ({
 		sceneBytes,
 		liveBytes,
 		isSceneSizeLoading,
-		sizeExcludesTextureEncoding,
+		sizeLeavesOut = [],
 		placement = 'stage',
 		morphs
 	}: {
 		sceneBytes: null | number
 		liveBytes?: null | number
 		isSceneSizeLoading: boolean
-		sizeExcludesTextureEncoding: boolean
+		sizeLeavesOut?: string[]
 		placement?: string
 		morphs?: boolean
 	}) => (
@@ -108,7 +108,7 @@ vi.mock('./shell/publish-card', () => ({
 			data-bytes={String(sceneBytes)}
 			data-live-bytes={String(liveBytes ?? null)}
 			data-loading={String(isSceneSizeLoading)}
-			data-excludes-textures={String(sizeExcludesTextureEncoding)}
+			data-leaves-out={sizeLeavesOut.join(',')}
 		/>
 	)
 }))
@@ -132,7 +132,6 @@ vi.mock(
 			>()
 		).nextPublishModelBytes,
 		usePublishSizeProjection: () => undefined,
-		useSizeExcludesTextureEncoding: () => sizeLabel.excludesTextureEncoding,
 		useLiveDownloadBytes: () => sizeLabel.liveBytes,
 		useDownloadExtras: () => ({
 			environmentBytes: sizeLabel.environmentBytes,
@@ -143,7 +142,8 @@ vi.mock(
 vi.mock(
 	'./sidebars/compose-sidebar/lighting-settings/use-bake-preview',
 	() => ({
-		useNextPublishFinish: () => null
+		useNextPublishFinish: () => null,
+		useSizeLeavesOut: () => sizeLabel.leavesOut
 	})
 )
 vi.mock('../../hooks/use-publisher-scene', () => ({
@@ -351,15 +351,15 @@ describe('the publisher shell', () => {
 		})
 	})
 
-	it('tells the card when its size leaves out GPU textures', async () => {
+	it('tells the card what its size leaves out', async () => {
 		model.status = 'ready'
-		sizeLabel.excludesTextureEncoding = true
+		sizeLabel.leavesOut = ['GPU textures', 'studio finish']
 
 		renderShell()
 
 		const card = await screen.findByTestId('publish-card')
-		expect(card.dataset.excludesTextures).toBe('true')
-		sizeLabel.excludesTextureEncoding = false
+		expect(card.dataset.leavesOut).toBe('GPU textures,studio finish')
+		sizeLabel.leavesOut = []
 	})
 
 	// Before the projection lands the card shows the stored package, which is

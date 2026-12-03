@@ -11,8 +11,10 @@ import { describe, expect, it } from 'vitest'
 
 import { DeliverySummary } from './delivery-summary'
 
+import type { SizePartLeftOut } from '../../../optimization/use-publish-size-projection'
+
 const renderSummary = (
-	sizeExcludesTextureEncoding: boolean,
+	sizeLeavesOut: SizePartLeftOut[],
 	environmentBytes: null | number = null,
 	sideAssetBytes = 0
 ) =>
@@ -23,34 +25,53 @@ const renderSummary = (
 				downloadExtras={{ environmentBytes, sideAssetBytes }}
 				sizeReductionPercent={43}
 				originalBytes={1_523_000}
-				sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
+				sizeLeavesOut={sizeLeavesOut}
 			/>
 		</TooltipProvider>
 	)
 
 describe('DeliverySummary', () => {
 	it('gives the load time for a size that is the whole file', () => {
-		renderSummary(false)
+		renderSummary([])
 
 		expect(screen.getByText(/on 4G/)).toBeTruthy()
 		expect(screen.queryByText(/GPU textures/)).toBeNull()
 	})
 
 	it('names GPU textures instead when the size leaves them out', () => {
-		renderSummary(true)
+		renderSummary(['GPU textures'])
 
 		expect(screen.getByText(/\+ GPU textures/)).toBeTruthy()
 		expect(screen.queryByText(/on 4G/)).toBeNull()
 	})
 
+	it('names a studio finish not drawn yet after the next publish size', () => {
+		render(
+			<TooltipProvider>
+				<DeliverySummary
+					modelBytes={881_392}
+					liveBytes={1_753_644}
+					sizeReductionPercent={43}
+					sizeLeavesOut={['studio finish']}
+				/>
+			</TooltipProvider>
+		)
+
+		expect(
+			screen.getByText(
+				`Next publish: ${formatFileSize(881_392)} + studio finish`
+			)
+		).toBeTruthy()
+	})
+
 	it('counts the environment map into what a visitor downloads', () => {
-		renderSummary(false, 73_838)
+		renderSummary([], 73_838)
 
 		expect(screen.getByText(formatFileSize(881_392 + 73_838))).toBeTruthy()
 	})
 
 	it('counts the files an embed fetches beside the model', () => {
-		renderSummary(false, 73_838, 31_494)
+		renderSummary([], 73_838, 31_494)
 
 		expect(
 			screen.getByText(formatFileSize(881_392 + 73_838 + 31_494))
@@ -75,7 +96,7 @@ describe('DeliverySummary', () => {
 	})
 
 	it('compares the model with the original upload, not the download', () => {
-		renderSummary(false, 73_838)
+		renderSummary([], 73_838)
 
 		expect(
 			screen.getByText(`/ from ${formatFileSize(1_523_000)} original`)

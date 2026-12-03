@@ -11,11 +11,13 @@ import {
 	type DownloadExtras
 } from '../../../../../lib/domain/scene/scene-environment-bytes'
 import { InfoTooltip } from '../../../../info-tooltip'
+import {
+	leftOutExplanation,
+	leftOutSuffix,
+	type SizePartLeftOut
+} from '../../../optimization/use-publish-size-projection'
 
 import type { FC } from 'react'
-
-const TEXTURE_ENCODING_EXPLANATION =
-	'Faster loading on phones encodes textures when you publish, so their size is only known then. The rest is exact.'
 
 interface DeliverySummaryProps {
 	/** The published model, or what publishing would ship. */
@@ -31,8 +33,8 @@ interface DeliverySummaryProps {
 	sizeReductionPercent: null | number
 	/** The original upload, which the model is compared against once optimized. */
 	originalBytes?: null | number
-	/** The size leaves out GPU texture encoding, which only publishing measures. */
-	sizeExcludesTextureEncoding?: boolean
+	/** What the size leaves out, which only publishing or a bake measures. */
+	sizeLeavesOut?: readonly SizePartLeftOut[]
 }
 
 /**
@@ -49,14 +51,13 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 	liveBytes = null,
 	sizeReductionPercent,
 	originalBytes = null,
-	sizeExcludesTextureEncoding = false
+	sizeLeavesOut = []
 }) => {
 	const nextBytes = sceneDownloadBytes(modelBytes, downloadExtras)
 	// The live file leads while there is one that differs: visitors get it
 	// until the next publish, and it is measured, so its load time is exact.
 	const sceneBytes = liveBytes ?? nextBytes
-	const headlineExcludesTextures =
-		liveBytes === null && sizeExcludesTextureEncoding
+	const headlineLeavesOut = liveBytes === null && sizeLeavesOut.length > 0
 	const environmentBytes = downloadExtras.environmentBytes
 	const estimate = estimateDeliveryTime(sceneBytes)
 	const hasOptimized = sizeReductionPercent !== null
@@ -69,10 +70,12 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 		<div className="space-y-3">
 			<div className="flex items-center justify-between gap-2">
 				<p className="text-muted-foreground text-eyebrow">Download size</p>
-				{headlineExcludesTextures ? (
+				{headlineLeavesOut ? (
 					<span className="text-muted-foreground text-label-xs flex items-center gap-1">
-						+ GPU textures
-						<InfoTooltip content={TEXTURE_ENCODING_EXPLANATION + includesMap} />
+						{leftOutSuffix(sizeLeavesOut).trim()}
+						<InfoTooltip
+							content={leftOutExplanation(sizeLeavesOut) + includesMap}
+						/>
 					</span>
 				) : estimate ? (
 					<span className="text-muted-foreground text-label-xs flex items-center gap-1">
@@ -103,7 +106,7 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 			{liveBytes !== null && typeof nextBytes === 'number' ? (
 				<p className="text-muted-foreground text-xs tabular-nums">
 					Next publish: {formatFileSize(nextBytes)}
-					{sizeExcludesTextureEncoding && ' + GPU textures'}
+					{leftOutSuffix(sizeLeavesOut)}
 				</p>
 			) : null}
 		</div>

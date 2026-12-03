@@ -182,6 +182,28 @@ export function nextPublishModelBytes(
 }
 
 /**
+ * What a projected size can leave out, as a surface names it after the size
+ * ("1.2 MB + GPU textures") and explains it: each is measured only by
+ * publishing, or by a bake that takes seconds.
+ */
+export const SIZE_LEFT_OUT = {
+	'GPU textures':
+		'Faster loading on phones encodes textures when you publish, so their size is only known then.',
+	'studio finish':
+		'The studio finish is drawn when you publish, so its size is only known once it is drawn. Lighting › Studio finish draws it now.'
+} as const
+
+export type SizePartLeftOut = keyof typeof SIZE_LEFT_OUT
+
+/** What follows a size that leaves `parts` out: " + GPU textures", or nothing. */
+export const leftOutSuffix = (parts: readonly SizePartLeftOut[]) =>
+	parts.map((part) => ` + ${part}`).join('')
+
+/** Why a size leaves `parts` out, and that the rest is exact. */
+export const leftOutExplanation = (parts: readonly SizePartLeftOut[]) =>
+	`${parts.map((part) => SIZE_LEFT_OUT[part]).join(' ')} The rest is exact.`
+
+/**
  * Whether the size shown leaves out GPU texture encoding: a projection, for a
  * scene whose publish will encode its textures by an amount only the encode
  * can tell.
