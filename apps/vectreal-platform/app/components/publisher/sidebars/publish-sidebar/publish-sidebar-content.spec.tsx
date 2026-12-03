@@ -48,9 +48,6 @@ vi.mock('./sections/delivery-summary', () => ({
 		/>
 	)
 }))
-vi.mock('./sections/optimization-options', () => ({
-	OptimizationOptions: probe('optimization')
-}))
 vi.mock('./keep-original-toggle', () => ({
 	KeepOriginalToggle: probe('keep-original')
 }))
@@ -67,7 +64,9 @@ vi.mock('../dynamic-sidebar', () => ({
 	useSidebarCoversCanvas: () => sheet.coversCanvas
 }))
 vi.mock('./sections/save-options', () => ({ SaveOptions: probe('download') }))
-vi.mock('./sections/scene-preview', () => ({ ScenePreview: probe('preview') }))
+vi.mock('./sections/opening-view-setting', () => ({
+	OpeningViewSetting: probe('opening-view')
+}))
 
 function renderSignedOut(saveAvailability: SaveAvailabilityState) {
 	render(
@@ -107,7 +106,7 @@ function renderSignedIn(sceneId?: string) {
 				viewModel: buildPublishSidebarViewModel({ userId: 'user-1', sceneId })
 			}}
 		>
-			<PublishSidebarContent />
+			<PublishSidebarContent header={<div data-testid="card-header" />} />
 		</PublishSidebarProvider>
 	)
 }
@@ -288,5 +287,24 @@ describe('the Publish view', () => {
 		expect(
 			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
 		).not.toBeNull()
+	})
+})
+
+/*
+  The stage's publish card is the root's top section while the panel is
+  open: the one thumbnail and the one way into Optimize, so the root keeps
+  no copy of either.
+*/
+describe('the header', () => {
+	it('leads the root, above the delivery summary', () => {
+		renderSignedIn('scene-1')
+
+		const header = screen.getByTestId('card-header')
+		const delivery = screen.getByTestId('delivery')
+		expect(
+			header.compareDocumentPosition(delivery) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+		expect(header.parentElement).toBe(delivery.parentElement)
 	})
 })

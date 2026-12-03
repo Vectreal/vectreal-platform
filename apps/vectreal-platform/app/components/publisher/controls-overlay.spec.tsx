@@ -14,13 +14,16 @@ import { getDefaultStore } from 'jotai'
 import { createRoutesStub } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { processAtom } from '../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../lib/stores/scene-optimization-store'
 import OverlayControls from './controls-overlay'
 
 import type { PublisherLoaderData } from '../../types/api'
+import type { ReactNode } from 'react'
 
-const { model, probe, drawerFlow, sizeLabel } = vi.hoisted(() => ({
+const { model, probe, drawerFlow, sizeLabel, viewport } = vi.hoisted(() => ({
 	model: { status: 'empty' },
+	viewport: { isMobile: false },
 	sizeLabel: {
 		excludesTextureEncoding: false,
 		environmentBytes: null as null | number,
@@ -40,7 +43,7 @@ vi.mock('@vctrl/hooks/use-load-model', () => ({
 	})
 }))
 vi.mock('@shared/components/hooks/use-mobile', () => ({
-	useIsMobile: () => false
+	useIsMobile: () => viewport.isMobile
 }))
 vi.mock('remix-utils/csrf/react', () => ({
 	useAuthenticityToken: () => 'csrf-token'
@@ -50,7 +53,18 @@ vi.mock('./sidebars/tool-sidebar', () => ({
 	ToolSidebar: probe('tool-sidebar')
 }))
 vi.mock('./sidebars/dynamic-sidebar', () => ({
-	DynamicSidebar: probe('publish-sidebar')
+	DynamicSidebar: ({
+		open,
+		children
+	}: {
+		open: boolean
+		children: ReactNode
+	}) => <div data-testid="publish-sidebar">{open && children}</div>
+}))
+vi.mock('./sidebars/publish-sidebar/publish-sidebar-content', () => ({
+	default: ({ header }: { header?: ReactNode }) => (
+		<div data-testid="publish-sidebar-content">{header}</div>
+	)
 }))
 vi.mock('./optimization/optimization-drawer', () => ({
 	default: probe('optimization-drawer')
@@ -76,15 +90,21 @@ vi.mock('./shell/publish-card', () => ({
 		sceneBytes,
 		liveBytes,
 		isSceneSizeLoading,
-		sizeExcludesTextureEncoding
+		sizeExcludesTextureEncoding,
+		placement = 'stage',
+		morphs
 	}: {
 		sceneBytes: null | number
 		liveBytes?: null | number
 		isSceneSizeLoading: boolean
 		sizeExcludesTextureEncoding: boolean
+		placement?: string
+		morphs?: boolean
 	}) => (
 		<div
 			data-testid="publish-card"
+			data-placement={placement}
+			data-morphs={String(morphs)}
 			data-bytes={String(sceneBytes)}
 			data-live-bytes={String(liveBytes ?? null)}
 			data-loading={String(isSceneSizeLoading)}
@@ -140,8 +160,7 @@ vi.mock('../../hooks/use-optimization-drawer-flow', () => ({
 			effectiveSaveAvailability: { canSave: false, reason: 'no-model' },
 			isOptimizationDrawerOpen: false,
 			handleOptimizationDrawerChange: vi.fn(),
-			handleOpenOptimizationDrawer: vi.fn(),
-			openReoptimizeDrawer: vi.fn()
+			handleOpenOptimizationDrawer: vi.fn()
 		}
 	}
 }))
@@ -423,5 +442,53 @@ describe('the publisher shell', () => {
 				latestSceneStats: null
 			}))
 		})
+	})
+})
+
+/*
+  Moritz, 3 Dec: the card stayed on the stage beside the open panel, so the
+  thumbnail showed twice. It moves into the panel's header instead.
+*/
+describe('the publish card and the publish panel', () => {
+	beforeEach(() => {
+		model.status = 'ready'
+		getDefaultStore().set(processAtom, (prev) => ({
+			...prev,
+			showPublishPanel: true
+		}))
+	})
+	afterEach(() => {
+		viewport.isMobile = false
+		act(() => {
+			getDefaultStore().set(processAtom, (prev) => ({
+				...prev,
+				showPublishPanel: false
+			}))
+		})
+	})
+
+	it("is the open panel's header on desktop, and leaves the stage", async () => {
+		renderShell()
+
+		const header = await screen.findByTestId('publish-sidebar-content')
+		const cards = screen.getAllByTestId('publish-card')
+		expect(cards).toHaveLength(1)
+		expect(header.contains(cards[0])).toBe(true)
+		expect(cards[0].dataset.placement).toBe('sidebar')
+		expect(cards[0].dataset.morphs).toBe('true')
+	})
+
+	it("stays on the stage under the phone's sheet, and moves nowhere", async () => {
+		viewport.isMobile = true
+		renderShell()
+
+		await screen.findByTestId('publish-sidebar-content')
+		const placements = screen
+			.getAllByTestId('publish-card')
+			.map((card) => [card.dataset.placement, card.dataset.morphs])
+		expect(placements).toEqual([
+			['stage', 'false'],
+			['sidebar', 'false']
+		])
 	})
 })

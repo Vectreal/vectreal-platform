@@ -201,3 +201,66 @@ describe('PublishCard in the Publish view', () => {
 		expect(card.getAttribute('aria-hidden')).toBe('true')
 	})
 })
+
+/*
+  In the open panel the card is its header. Publish there is only the
+  scene's state: the footer's Publish settings is the one way on.
+*/
+describe('PublishCard as the publish panel header', () => {
+	const renderHeader = () =>
+		render(
+			<PublishCard
+				placement="sidebar"
+				sceneBytes={881_392}
+				isPublished={false}
+				onOpenPublishPanel={vi.fn()}
+				onOpenOptimization={vi.fn()}
+				disabled={false}
+			/>
+		)
+
+	it('shows the state without a Publish button, and keeps Optimize', () => {
+		const onOpenOptimization = vi.fn()
+		render(
+			<PublishCard
+				placement="sidebar"
+				sceneBytes={881_392}
+				isPublished={false}
+				onOpenPublishPanel={vi.fn()}
+				onOpenOptimization={onOpenOptimization}
+				disabled={false}
+			/>
+		)
+
+		expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull()
+		expect(screen.getByText('Draft')).toBeTruthy()
+		screen.getByRole('button', { name: /Optimize/ }).click()
+		expect(onOpenOptimization).toHaveBeenCalledOnce()
+	})
+
+	// The size and load time lead the section under it.
+	it('names what the scene is optimized with, not its size', () => {
+		renderHeader()
+
+		expect(screen.queryByText(/on 4G/)).toBeNull()
+		expect(
+			screen.getByRole('button', { name: /Optimize/ }).textContent
+		).toMatch(/Optimize(Off|.+ · \d+ steps?)$/)
+	})
+
+	// The panel's one prompt to optimize is this trigger, so it keeps the cue.
+	it('still says a slow scene is slow', () => {
+		render(
+			<PublishCard
+				placement="sidebar"
+				sceneBytes={80_000_000}
+				isPublished={false}
+				onOpenPublishPanel={vi.fn()}
+				onOpenOptimization={vi.fn()}
+				disabled={false}
+			/>
+		)
+
+		expect(screen.getByText(', slow to load')).toBeTruthy()
+	})
+})

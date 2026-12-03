@@ -1,6 +1,7 @@
 import { useIsMobile } from '@shared/components/hooks/use-mobile'
 import { cn } from '@shared/utils'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useNavigate, useNavigation, useSubmit } from 'react-router'
@@ -39,7 +40,7 @@ import {
 } from './optimization/use-publish-size-projection'
 import { SaveProgressPanel } from './save-progress/save-progress-panel'
 import { EmptyStage } from './shell/empty-stage'
-import { PublishCard } from './shell/publish-card'
+import { PublishCard, type PublishCardProps } from './shell/publish-card'
 import { PublisherHeader } from './shell/publisher-header'
 import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
 import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell/shell-layout'
@@ -81,6 +82,7 @@ const OverlayControls = ({
 	  breakpoint, not on a device class. A narrow desktop window wants drawers too.
 	*/
 	const isMobile = useIsMobile(isMobileRequest)
+	const reduceMotion = useReducedMotion()
 	const { status, optimizer } = useModelContext(true)
 	const showPublishPanel = useAtomValue(showPublishPanelAtom)
 	const arePublisherActionsDisabled = useAtomValue(
@@ -214,11 +216,7 @@ const OverlayControls = ({
 		effectiveSaveAvailability,
 		isOptimizationDrawerOpen,
 		handleOptimizationDrawerChange,
-		// Two ways in, by design. The card's size line is the direct route from
-		// the signal itself; the sidebar's Delivery section is the one you meet
-		// on the way to publishing.
-		handleOpenOptimizationDrawer,
-		openReoptimizeDrawer
+		handleOpenOptimizationDrawer
 	} = useOptimizationDrawerFlow({
 		saveAvailability,
 		hasUnsavedLocationChange,
@@ -301,8 +299,7 @@ const OverlayControls = ({
 			saveSceneSettings,
 			publish,
 			saveAvailability: effectiveSaveAvailability,
-			viewModel: publishSidebarViewModel,
-			onOpenOptimizationDrawer: openReoptimizeDrawer
+			viewModel: publishSidebarViewModel
 		}),
 		[
 			projectId,
@@ -311,8 +308,7 @@ const OverlayControls = ({
 			saveSceneSettings,
 			publish,
 			effectiveSaveAvailability,
-			publishSidebarViewModel,
-			openReoptimizeDrawer
+			publishSidebarViewModel
 		]
 	)
 
@@ -355,6 +351,25 @@ const OverlayControls = ({
 		},
 		[setProcessState]
 	)
+
+	const publishCardProps: PublishCardProps = {
+		sceneBytes: sceneDownloadBytes(
+			nextPublishModelBytes(
+				liveDownloadBytes,
+				currentSceneBytes,
+				optimizedSceneBytes
+			),
+			downloadExtras
+		),
+		liveBytes: liveDownloadBytes,
+		isSceneSizeLoading: isSceneSizeComputing,
+		sizeExcludesTextureEncoding,
+		statusText: optimizerStatusText,
+		isPublished: Boolean(publishedAt),
+		onOpenPublishPanel: handleOpenPublishPanel,
+		onOpenOptimization: handleOpenOptimizationDrawer,
+		disabled: arePublisherActionsDisabled
+	}
 
 	return (
 		<>
@@ -419,7 +434,18 @@ const OverlayControls = ({
 
 						<ToolSidebar isMobile={isMobile} />
 
-						<div
+						<motion.div
+							/*
+							  Moved by framer rather than a CSS transition, so the card
+							  moving back out of the panel's header lands where the column
+							  is going, not where it was when the card mounted.
+							*/
+							layout
+							transition={
+								reduceMotion
+									? { duration: 0 }
+									: { duration: 0.3, ease: 'easeInOut' }
+							}
 							className={cn(
 								// Only the surfaces in the column take the pointer: the card
 								// keeps its space while preview hides it, and the canvas
@@ -428,40 +454,44 @@ const OverlayControls = ({
 								PUBLISHER_EDGE_INSET,
 								PUBLISHER_LAYER.card,
 								// Beside the publish panel while it is open, so a publish
-								// started there shows its progress. It slides as the panel
-								// does (`DynamicSidebar`: 0.3 s, ease in and out).
-								'transition-[right] duration-300 ease-in-out motion-reduce:transition-none',
+								// started there shows its progress.
 								showPublishPanel &&
 									!isMobile &&
 									'right-[calc(var(--container-detail-panel)+1rem)]'
 							)}
 						>
-							<SaveProgressPanel
-								onRetry={() => void handleSaveScene()}
-								// Only the open scene's own failure: retrying publishes what is open.
-								onRetryPublish={
-									publish.error ? () => void publish.publish() : undefined
+							{/* Moves, rather than jumps, as the card leaves or returns below it. */}
+							<motion.div
+								layout="position"
+								transition={
+									reduceMotion
+										? { duration: 0 }
+										: { duration: 0.3, ease: 'easeInOut' }
 								}
-							/>
-							<PublishCard
-								sceneBytes={sceneDownloadBytes(
-									nextPublishModelBytes(
-										liveDownloadBytes,
-										currentSceneBytes,
-										optimizedSceneBytes
-									),
-									downloadExtras
+							>
+								<SaveProgressPanel
+									onRetry={() => void handleSaveScene()}
+									// Only the open scene's own failure: retrying publishes what is open.
+									onRetryPublish={
+										publish.error ? () => void publish.publish() : undefined
+									}
+								/>
+							</motion.div>
+							{/*
+							  The panel's header is this card on desktop, moved into it as
+							  the panel opens; one card at a time, so the scene never shows
+							  two thumbnails. The phone's sheet covers the stage instead.
+							*/}
+							{/*
+							  Held through its exit, so it fades out as the header fades in
+							  with the panel, rather than vanishing at the first frame.
+							*/}
+							<AnimatePresence initial={false}>
+								{(!showPublishPanel || isMobile) && (
+									<PublishCard {...publishCardProps} morphs={!isMobile} />
 								)}
-								liveBytes={liveDownloadBytes}
-								isSceneSizeLoading={isSceneSizeComputing}
-								sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
-								statusText={optimizerStatusText}
-								isPublished={Boolean(publishedAt)}
-								onOpenPublishPanel={handleOpenPublishPanel}
-								onOpenOptimization={handleOpenOptimizationDrawer}
-								disabled={arePublisherActionsDisabled}
-							/>
-						</div>
+							</AnimatePresence>
+						</motion.div>
 
 						<DynamicSidebar
 							open={showPublishPanel}
@@ -469,12 +499,21 @@ const OverlayControls = ({
 							zIndexClassName={PUBLISHER_LAYER.sidebar}
 							isMobile={isMobile}
 							direction="right"
+							entrance="fade"
 							title="Scene Info & Publish"
 							description="Save, publish, and embed your latest scene."
 							showDesktopHeader
 						>
 							<PublishSidebarProvider value={publishSidebarValue}>
-								<PublishSidebarContent />
+								<PublishSidebarContent
+									header={
+										<PublishCard
+											{...publishCardProps}
+											placement="sidebar"
+											morphs={!isMobile}
+										/>
+									}
+								/>
 							</PublishSidebarProvider>
 						</DynamicSidebar>
 

@@ -74,10 +74,6 @@ export function useOptimizationDrawerFlow({
 		[setOptimizationDrawer]
 	)
 
-	const openReoptimizeDrawer = useCallback(() => {
-		setOptimizationDrawer({ isOpen: true, source: 'reoptimize' })
-	}, [setOptimizationDrawer])
-
 	const handleOpenOptimizationDrawer = useCallback(() => {
 		setOptimizationDrawer((prev) => ({
 			isOpen: true,
@@ -89,7 +85,6 @@ export function useOptimizationDrawerFlow({
 		effectiveSaveAvailability,
 		isOptimizationDrawerOpen: optimizationDrawer.isOpen,
 		handleOptimizationDrawerChange,
-		handleOpenOptimizationDrawer,
-		openReoptimizeDrawer
+		handleOpenOptimizationDrawer
 	}
 }
