@@ -300,7 +300,8 @@ describe('the publish panel', () => {
 			'About Show thumbnail while loading',
 			'About Alt text',
 			'About Viewer language',
-			'About Unload when off-screen'
+			'About Unload when off-screen',
+			'About Studio finish'
 		])
 		for (const trigger of triggers) {
 			await act(async () => trigger.focus())

@@ -1,6 +1,7 @@
 import {
 	freeBrightSpot,
 	LIGHTING_SETUPS,
+	litLights,
 	resolveLighting,
 	type LightingSettings,
 	type LightingSetup,
@@ -10,6 +11,8 @@ import {
 	type SceneLocalLight,
 	type SceneLocalLightType
 } from '@vctrl/core'
+
+import type { StudioFinishPlan } from '../../../../../workers/publish-export.worker.types'
 
 /** The order lights are listed and stored in. */
 export const LIGHT_ROLES: readonly SceneLightRole[] = ['key', 'fill', 'rim']
@@ -219,6 +222,38 @@ export function backgroundOfType(
 		case 'none':
 			return { type }
 	}
+}
+
+/**
+ * The parts adding the studio finish turns on: depth when a material can take
+ * it, and the studio lights when one can and a light is on to draw. Without a
+ * plan, while it is still being made, every part is asked for. Depth that
+ * cannot bake is left as it is (undefined), not switched to live.
+ */
+export function finishAddition(
+	lighting: LightingSettings,
+	plan: StudioFinishPlan | null
+): { depth: true | undefined; lights: boolean } {
+	const takes = (report: StudioFinishPlan['occlusion']) =>
+		!plan || report.baked.length > 0
+	return {
+		depth: !plan || takes(plan.occlusion) ? true : undefined,
+		lights:
+			(!plan || takes(plan.lights)) &&
+			litLights(resolveLighting({ lighting })).length > 0
+	}
+}
+
+/**
+ * `prev` without the studio finish: no studio lights baked, and baked depth
+ * handed back to live occlusion, as the Lighting tool's Depth switch does.
+ * Occlusion that was not baked stays as it was.
+ */
+export function withoutFinish(prev: LightingSettings): LightingSettings {
+	return withFinish(prev, {
+		depth: prev.occlusion?.mode === 'baked' ? false : undefined,
+		lights: false
+	})
 }
 
 /**

@@ -8,7 +8,9 @@ import { describe, expect, it } from 'vitest'
 import { hexToKelvin, kelvinToHex, NEUTRAL_KELVIN } from './color-temperature'
 import {
 	backgroundOfType,
+	finishAddition,
 	withFinish,
+	withoutFinish,
 	matchingSetup,
 	withLight,
 	withLightAdded,
@@ -255,5 +257,48 @@ describe('withFinish', () => {
 		const next = withFinish(lighting, { lights: true })
 		expect(next.bake?.lights).toBe(true)
 		expect(next.occlusion).toBe(lighting.occlusion)
+	})
+})
+
+describe('finishAddition', () => {
+	const lit: LightingSettings = {
+		lights: [{ role: 'key', azimuth: 30 }]
+	}
+	const report = (baked: string[]) => ({ baked, skipped: [] })
+
+	it('asks for every part while the plan is still being made', () => {
+		expect(finishAddition(lit, null)).toEqual({ depth: true, lights: true })
+	})
+
+	it('leaves out a part no material can take, and depth as it was', () => {
+		expect(
+			finishAddition(lit, { occlusion: report([]), lights: report(['body']) })
+		).toEqual({ depth: undefined, lights: true })
+	})
+
+	it('turns the studio lights on only while one is on to draw', () => {
+		expect(
+			finishAddition(
+				{ lights: [{ role: 'key', azimuth: 30, enabled: false }] },
+				null
+			).lights
+		).toBe(false)
+	})
+})
+
+describe('withoutFinish', () => {
+	it('hands baked depth back to live and stops baking the lights', () => {
+		const next = withoutFinish({
+			occlusion: { mode: 'baked' },
+			bake: { lights: true }
+		})
+		expect(next.occlusion?.mode).toBe('live')
+		expect(next.bake?.lights).toBe(false)
+	})
+
+	it('leaves occlusion that was not baked as it was', () => {
+		expect(withoutFinish({ occlusion: { mode: 'off' } }).occlusion?.mode).toBe(
+			'off'
+		)
 	})
 })

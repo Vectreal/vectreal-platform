@@ -27,6 +27,7 @@ import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-s
 import { itemVariants } from '../../animation'
 import { PanelCaption } from '../../sidebar-section'
 import { GPU_TEXTURES_LABEL, GpuTexturesToggle } from '../gpu-textures-toggle'
+import { StudioFinishToggle } from '../studio-finish-toggle'
 import { LoadSceneSetting } from './load-scene-setting'
 import { ViewerLanguageSetting } from './viewer-language-setting'
 import { WhatVisitorsSee } from './what-visitors-see'
@@ -171,6 +172,7 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 							/>
 						}
 					/>
+					<StudioFinishToggle />
 				</DetailPanelSection>
 
 				{isPublished && sceneId && projectId && (

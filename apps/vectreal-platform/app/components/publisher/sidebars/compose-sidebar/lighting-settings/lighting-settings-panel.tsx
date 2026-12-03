@@ -48,6 +48,7 @@ import {
 } from './light-views'
 import {
 	LIGHT_ROLES,
+	finishAddition,
 	matchingSetup,
 	withFinish,
 	withSetup,
@@ -215,17 +216,13 @@ const LightingSettings = () => {
 	const depth = depthSaved && !depthCaption
 	// A light that is on and gives light, as publishing decides it.
 	const drawsLight = litLights(resolved).length > 0
-	// What adding the finish turns on: each bake that can take a material,
-	// the lights only while one is on to draw.
-	const addable = {
-		depth: !depthCaption,
-		lights: !lightsCaption && drawsLight
-	}
+	// What adding the finish turns on, as Publish's switch turns it on too.
+	const addable = finishAddition(lighting, plan)
 	// Asked for and nothing it asks for can run, or not asked for and adding
 	// it would turn nothing on: there is nothing to finish either way.
 	const takesAnything = bakePreview.asksAnything
 		? bakePreview.bakesAnything
-		: addable.depth || addable.lights
+		: Boolean(addable.depth) || addable.lights
 	// Why, from the bakes in question: those asked for, else those the plan
 	// rules out. Lights waiting for a light have their own caption.
 	const nothingReports = plan && {
@@ -264,13 +261,7 @@ const LightingSettings = () => {
 	}, [previewQueued, bakesAnything, canBake, drawPreview])
 
 	const addFinish = () => {
-		// Depth that cannot bake is left as it is, not switched to live.
-		commit((prev) =>
-			withFinish(prev, {
-				depth: addable.depth || undefined,
-				lights: addable.lights
-			})
-		)
+		commit((prev) => withFinish(prev, finishAddition(prev, plan)))
 		setPreviewQueued(true)
 	}
 
