@@ -208,6 +208,7 @@ describe('the Publish view', () => {
 	it('opens from the island, with focus on its way back', async () => {
 		renderSignedIn('scene-1')
 
+		expect(settingsLink()!.classList.contains('invisible')).toBe(false)
 		fireEvent.click(settingsLink()!)
 
 		expect(await screen.findByTestId('publish')).not.toBeNull()
@@ -215,12 +216,13 @@ describe('the Publish view', () => {
 		expect(
 			screen.getByRole('heading', { name: 'Publish settings' })
 		).not.toBeNull()
-		// The back link is the way out, and visibly holds focus; the island's
-		// link goes while the view is open.
+		// The back link is the way out, and visibly holds focus. The island's
+		// link hides while the view is open, but keeps its place, so the
+		// footer's height and layout do not change under the author.
 		expect(document.activeElement).toBe(
 			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
 		)
-		expect(settingsLink()).toBeNull()
+		expect(settingsLink()!.classList.contains('invisible')).toBe(true)
 	})
 
 	it('tells the canvas while it is open, and leaves nothing lit once the panel goes', async () => {

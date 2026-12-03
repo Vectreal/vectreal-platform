@@ -141,7 +141,7 @@ describe('the Publisher action', () => {
 		).toBe(true)
 		expect(
 			screen
-				.getByRole('button', { name: 'More publishing actions' })
+				.getByRole('button', { name: 'Revoke publication' })
 				.hasAttribute('disabled')
 		).toBe(true)
 	})
@@ -248,49 +248,43 @@ describe('scene detail', () => {
 })
 
 describe('revoking', () => {
-	it('sits in the menu beside the action, behind a confirmation', async () => {
+	const revokeButton = () =>
+		screen.getByRole('button', { name: 'Revoke publication' })
+	const confirmRevoke = async () =>
+		within(
+			await screen.findByRole('alertdialog', { name: 'Revoke publication?' })
+		).getByRole('button', { name: 'Revoke publication' })
+
+	it('is an icon button beside the action, named in its tooltip, behind a confirmation', async () => {
 		renderSection(PUBLISHED, publish())
 
-		expect(
-			screen.queryByRole('button', { name: 'Revoke publication' })
-		).toBeNull()
-
-		const more = screen.getByRole('button', { name: 'More publishing actions' })
-		fireEvent.pointerDown(more, { button: 0, ctrlKey: false })
-		fireEvent.click(
-			await screen.findByRole('menuitem', { name: 'Revoke publication' })
+		const revoke = revokeButton()
+		fireEvent.focus(revoke)
+		expect((await screen.findByRole('tooltip')).textContent).toBe(
+			'Revoke publication'
 		)
 
-		expect(
-			await screen.findByRole('alertdialog', { name: 'Revoke publication?' })
-		).not.toBeNull()
+		fireEvent.click(revoke)
+		expect(await confirmRevoke()).not.toBeNull()
 	})
 
-	it('hands focus back to the menu button when the dialog is cancelled', async () => {
+	it('hands focus back to the Revoke button when the dialog is cancelled', async () => {
 		renderSection(PUBLISHED, publish())
 
-		const more = screen.getByRole('button', { name: 'More publishing actions' })
-		fireEvent.pointerDown(more, { button: 0, ctrlKey: false })
-		fireEvent.click(
-			await screen.findByRole('menuitem', { name: 'Revoke publication' })
-		)
+		const revoke = revokeButton()
+		act(() => revoke.focus())
+		fireEvent.click(revoke)
 		fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
-		await waitFor(() => expect(document.activeElement).toBe(more))
+		await waitFor(() => expect(document.activeElement).toBe(revoke))
 	})
 
 	it('takes the scene off the web once confirmed, and keeps focus on the action', async () => {
 		const onStateChange = vi.fn()
 		renderSection(PUBLISHED, publish(), onStateChange)
 
-		const more = screen.getByRole('button', { name: 'More publishing actions' })
-		fireEvent.pointerDown(more, { button: 0, ctrlKey: false })
-		fireEvent.click(
-			await screen.findByRole('menuitem', { name: 'Revoke publication' })
-		)
-		fireEvent.click(
-			await screen.findByRole('button', { name: 'Revoke publication' })
-		)
+		fireEvent.click(revokeButton())
+		fireEvent.click(await confirmRevoke())
 
 		expect(await screen.findByText('Not live')).not.toBeNull()
 		expect(onStateChange).toHaveBeenCalledWith(
@@ -316,16 +310,8 @@ describe('revoking', () => {
 			onStateChange
 		)
 		const revoke = async () => {
-			fireEvent.pointerDown(
-				screen.getByRole('button', { name: 'More publishing actions' }),
-				{ button: 0, ctrlKey: false }
-			)
-			fireEvent.click(
-				await screen.findByRole('menuitem', { name: 'Revoke publication' })
-			)
-			fireEvent.click(
-				await screen.findByRole('button', { name: 'Revoke publication' })
-			)
+			fireEvent.click(revokeButton())
+			fireEvent.click(await confirmRevoke())
 			expect(await screen.findByText('Not live')).not.toBeNull()
 			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
 		}
@@ -346,7 +332,7 @@ describe('revoking', () => {
 		renderSection(DRAFT, publish())
 
 		expect(
-			screen.queryByRole('button', { name: 'More publishing actions' })
+			screen.queryByRole('button', { name: 'Revoke publication' })
 		).toBeNull()
 	})
 })

@@ -1,5 +1,6 @@
 import { Button } from '@shared/components/ui/button'
 import { LoadingSpinner } from '@shared/components/ui/loading-spinner'
+import { cn } from '@shared/utils'
 import { motion, useReducedMotion } from 'framer-motion'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { ChevronRight, Save } from 'lucide-react'
@@ -221,23 +222,28 @@ const PublishSidebarContent: FC = () => {
 						publishState={publishState}
 						publish={publish}
 						statusAction={
-							// The way into the Publish view; there, the back link is the
-							// way out, so this goes.
-							!publishViewOpen && (
-								<Button
-									type="button"
-									data-drill-down-opener="publish-settings"
-									variant="ghost"
-									size="sm"
-									className="text-muted-foreground hover:text-foreground -mr-2 h-auto shrink-0 gap-0.5 px-2 py-1 text-xs"
-									onClick={() =>
-										drillDownRef.current?.open('publish', 'publish-settings')
-									}
-								>
-									Publish settings
-									<ChevronRight className="size-3.5" />
-								</Button>
-							)
+							/*
+							  The way into the Publish view. There the back link is the
+							  way out, so this hides, but stays in place: unmounting it
+							  dropped the status row to a line of text, and the footer
+							  jumped every time the view opened or closed.
+							*/
+							<Button
+								type="button"
+								data-drill-down-opener="publish-settings"
+								variant="ghost"
+								size="sm"
+								className={cn(
+									'text-muted-foreground hover:text-foreground -mr-2 h-auto shrink-0 gap-0.5 px-2 py-1 text-xs',
+									publishViewOpen && 'invisible'
+								)}
+								onClick={() =>
+									drillDownRef.current?.open('publish', 'publish-settings')
+								}
+							>
+								Publish settings
+								<ChevronRight className="size-3.5" />
+							</Button>
 						}
 					/>
 				)}
