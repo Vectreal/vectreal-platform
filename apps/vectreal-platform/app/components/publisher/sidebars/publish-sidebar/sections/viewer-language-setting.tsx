@@ -23,7 +23,7 @@ interface ViewerLanguageSettingProps {
 
 /**
  * The language of the viewer's own words: the tap button, the first-time hint
- * and "How to move".
+ * and what screen readers hear.
  */
 export const ViewerLanguageSetting = ({
 	presentation,
