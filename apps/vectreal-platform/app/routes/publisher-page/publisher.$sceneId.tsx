@@ -6,6 +6,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, useState } from 'react'
 
 import AnimationPlaybackBar from '../../components/publisher/animation-playback-bar'
+import { EnvironmentLoadingLabel } from '../../components/publisher/environment-loading-label'
 import { LookThroughFrame } from '../../components/publisher/look-through/look-through-frame'
 import { PublisherEditorScene } from '../../components/publisher/publisher-editor-scene'
 import { usePublisherViewerCapture } from '../../components/publisher/publisher-viewer-capture-context'
@@ -33,14 +34,17 @@ import {
 } from '../../lib/domain/scene/scene-presentation'
 import {
 	comparedEnvironmentQualityAtom,
+	environmentLoadingAtom,
 	cameraLimitsDrawingAtom,
 	cameraGizmosAtom,
 	selectCameraInSceneAtom,
 	shownCameraIdAtom,
 	shownLocalLightIdAtom,
+	isLightBalloonShownAtom,
+	sceneLightOpenAtom,
 	localLightMoveAtom,
 	currentSceneIdAtom,
-	failedEnvironmentFilesAtom,
+	settledEnvironmentAtom,
 	viewDirectionAtom,
 	isPreviewModeAtom,
 	litVisitorControlAtom,
@@ -120,6 +124,8 @@ const PublisherPage = () => {
 	const comparedEnvironmentQuality = useAtomValue(
 		comparedEnvironmentQualityAtom
 	)
+	// The stage still shows an earlier map while the one asked for loads.
+	const environmentLoading = useAtomValue(environmentLoadingAtom)
 	const setRawDiagonal = useSetAtom(rawModelDiagonalAtom)
 	const {
 		animation,
@@ -210,7 +216,7 @@ const PublisherPage = () => {
 	})
 	usePlanStudioFinish()
 
-	const setFailedEnvironmentFiles = useSetAtom(failedEnvironmentFilesAtom)
+	const setSettledEnvironment = useSetAtom(settledEnvironmentAtom)
 	const setViewDirection = useSetAtom(viewDirectionAtom)
 	const currentSceneId = useAtomValue(currentSceneIdAtom)
 	const setOpeningFramed = useSetAtom(openingFramedAtom)
@@ -227,11 +233,11 @@ const PublisherPage = () => {
 					posed: event.posed
 				})
 			}
-			// The viewer's own account of its map, failed or recovered.
+			// The map the viewer lights the scene with now, loaded or failed.
 			if (event.type === 'environment_load_failed') {
-				setFailedEnvironmentFiles(String(event.files))
+				setSettledEnvironment({ files: String(event.files), failed: true })
 			} else if (event.type === 'environment_loaded') {
-				setFailedEnvironmentFiles(null)
+				setSettledEnvironment({ files: String(event.files), failed: false })
 			}
 			if (event.type === 'initial_framing_completed') {
 				setOpeningFramed({ sceneId: currentSceneId, file })
@@ -242,7 +248,7 @@ const PublisherPage = () => {
 			captureOpeningView,
 			currentSceneId,
 			file,
-			setFailedEnvironmentFiles,
+			setSettledEnvironment,
 			setOpeningFramed,
 			viewArrived
 		]
@@ -301,6 +307,10 @@ const PublisherPage = () => {
 	// The local light whose view is open in the Lighting tool, and its drags,
 	// which the Lighting panel applies through its draft.
 	const shownLocalLightId = useAtomValue(shownLocalLightIdAtom)
+	// Every scene light's chip while the Lighting tool is open, as the
+	// balloon is; a pressed chip opens its light in the panel.
+	const sceneLightsShown = useAtomValue(isLightBalloonShownAtom)
+	const openSceneLight = useSetAtom(sceneLightOpenAtom)
 	const setLocalLightMove = useSetAtom(localLightMoveAtom)
 	const moveLocalLight = useCallback(
 		(id: string, move: LocalLightMove) => setLocalLightMove({ id, move }),
@@ -311,6 +321,13 @@ const PublisherPage = () => {
 	const isViewMoved = useAtomValue(viewMovedAtom)
 	const cameraLimitsFocus = useAtomValue(cameraLimitsDrawingAtom)
 
+	const isAnimationBarShown =
+		!showsVisitorChrome &&
+		!comparedModel &&
+		Boolean(animation?.enabled) &&
+		(file?.animations?.length ?? 0) > 0
+	const isPlaybackNoteShown =
+		!showsVisitorChrome && !comparedModel && shownBake.heldByPose
 	return (
 		<div className="z-0 grow overflow-clip">
 			{/*
@@ -461,7 +478,9 @@ const PublisherPage = () => {
 					showOrbitHint={orbitHint.show}
 					onOrbitHintDone={orbitHint.done}
 					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
+					sceneLightsShown={sceneLightsShown}
 					onShownLocalLightMove={moveLocalLight}
+					onSceneLightOpen={openSceneLight}
 					lightBalloon={lightBalloon}
 					onBalloonLightTurn={onBalloonLightTurn}
 					onBalloonLightOpen={onBalloonLightOpen}
@@ -482,12 +501,7 @@ const PublisherPage = () => {
 				</ClientVectrealViewer>
 				<LookThroughFrame />
 				<AnimationPlaybackBar
-					visible={
-						!showsVisitorChrome &&
-						!comparedModel &&
-						Boolean(animation?.enabled) &&
-						(file?.animations?.length ?? 0) > 0
-					}
+					visible={isAnimationBarShown}
 					playing={animationStatus.playing}
 					complete={animationStatus.complete}
 					onToggle={() =>
@@ -500,32 +514,59 @@ const PublisherPage = () => {
 						commandExecutor.current?.execute({ type: 'restart_animation' })
 					}
 					note={
-						!showsVisitorChrome && !comparedModel && shownBake.heldByPose
+						isPlaybackNoteShown
 							? 'The studio finish shows while the model is in its rest pose.'
 							: undefined
 					}
 				/>
+				{/* Holds the spot below while the stage waits for a map to load. */}
+				{environmentLoading && !comparedModel && (
+					<div
+						className={cn(
+							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+							// Centered on the canvas the Publish view narrows, not under its panel.
+							isPublishViewShowing &&
+								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
+							// Above the playback bar and its note, which share the bottom
+							// center except on a phone, where they move to the top.
+							isPlaybackNoteShown
+								? 'sm:bottom-24'
+								: isAnimationBarShown && 'sm:bottom-16',
+							PUBLISHER_LAYER.compareLabel
+						)}
+					>
+						<EnvironmentLoadingLabel />
+					</div>
+				)}
 				{/*
 				  Says which map is on screen while the Lighting tool compares. The
 				  tool's own status announces the change, so this stays silent.
 				*/}
-				{comparedEnvironmentQuality && !comparedModel && (
-					<div
-						aria-hidden
-						className={cn(
-							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
-							PUBLISHER_LAYER.compareLabel
-						)}
-					>
-						<p className="ds-overlay rounded-full px-3 py-1 text-xs font-medium">
-							Showing {comparedEnvironmentQuality}
-						</p>
-					</div>
-				)}
+				{comparedEnvironmentQuality &&
+					!comparedModel &&
+					!environmentLoading && (
+						<div
+							aria-hidden
+							className={cn(
+								'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+								// Centered on the canvas the Publish view narrows, not under its panel.
+								isPublishViewShowing &&
+									'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
+								PUBLISHER_LAYER.compareLabel
+							)}
+						>
+							<p className="ds-overlay rounded-full px-3 py-1 text-xs font-medium">
+								Showing {comparedEnvironmentQuality}
+							</p>
+						</div>
+					)}
 				{comparedModel && (
 					<div
 						className={cn(
 							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+							// Centered on the canvas the Publish view narrows, not under its panel.
+							isPublishViewShowing &&
+								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
 							PUBLISHER_LAYER.compareLabel
 						)}
 					>

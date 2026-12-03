@@ -15,7 +15,7 @@ import {
 	type LightingSetupId,
 	type SceneLightRole
 } from '@vctrl/core'
-import { useAtomValue, useSetAtom } from 'jotai/react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { Globe } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { preload } from 'react-dom'
@@ -24,7 +24,6 @@ import {
 	ineligibleCaption,
 	nothingCaption
 } from '../../../../../lib/domain/scene/client/studio-finish-reasons'
-import { withTurn } from '../../../../../lib/domain/scene/scene-local-light-placement'
 import {
 	environmentThumbnail,
 	lightingSetupThumbnail
@@ -32,6 +31,7 @@ import {
 import {
 	environmentLoadFailedAtom,
 	openLocalLightIdAtom,
+	sceneLightOpenAtom,
 	viewDirectionAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { environmentAtom } from '../../../../../lib/stores/scene-settings-store'
@@ -60,7 +60,6 @@ import {
 	LOCAL_LIGHT_VIEW,
 	LocalLightAdvancedSettings,
 	LocalLightSettings,
-	useModelBounds,
 	localLightLabel,
 	useLocalLightPlacementState
 } from './local-light-views'
@@ -177,20 +176,22 @@ const LightingSettings = () => {
 		(role: SceneLightRole) => navigate([lightViewId(role)]),
 		[navigate]
 	)
-	// The globe and the balloon's Turn grips: the environment, every studio
-	// light and every Glow or Spot around the model, in one draft write.
-	const bounds = useModelBounds()
-	const turnEverything = useCallback(
-		(rotation: number) => preview((prev) => withTurn(prev, rotation, bounds)),
-		[bounds, preview]
-	)
 	useLightBalloonState({
 		lighting,
 		preview,
 		openRole,
-		open: openStudioLight,
-		turn: turnEverything
+		open: openStudioLight
 	})
+
+	// A scene light whose chip was pressed in the scene opens, as a row does.
+	const [chipOpened, setChipOpened] = useAtom(sceneLightOpenAtom)
+	useEffect(() => {
+		if (!chipOpened) return
+		setChipOpened(null)
+		setLocalLightId(chipOpened)
+		navigate([LOCAL_LIGHT_VIEW])
+	}, [chipOpened, navigate, setChipOpened])
+	useEffect(() => () => setChipOpened(null), [setChipOpened])
 
 	// The light whose view is open gets its handles in the scene.
 	const setOpenLocalLightId = useSetAtom(openLocalLightIdAtom)
@@ -307,7 +308,12 @@ const LightingSettings = () => {
 							map={environment.map}
 							lights={resolved.lights}
 							view={view ?? undefined}
-							onRotationChange={turnEverything}
+							onRotationChange={(rotation) =>
+								preview((prev) => ({
+									...prev,
+									environment: { ...prev.environment, rotation }
+								}))
+							}
 						/>
 					</SettingGroup>
 				</EnvironmentLights>
