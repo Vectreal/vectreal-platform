@@ -21,11 +21,11 @@ const route = () =>
 	)
 
 describe('the publisher preview', () => {
-	it("offers the visitor's way back (if the author kept it) and camera switcher only while previewing", () => {
+	it("offers the visitor's way back (if the author kept it) and camera switcher only where the author looks as a visitor", () => {
 		expect(route()).toContain(
-			'isPreviewMode && shouldShowSceneViewReturn(presentation)'
+			'showsVisitorChrome && shouldShowSceneViewReturn(presentation)'
 		)
-		expect(route()).toContain('showCameraControls={isPreviewMode}')
+		expect(route()).toContain('showCameraControls={showsVisitorChrome}')
 	})
 
 	it('leaves cards to clicks in preview, and holds the content card in the editor', () => {

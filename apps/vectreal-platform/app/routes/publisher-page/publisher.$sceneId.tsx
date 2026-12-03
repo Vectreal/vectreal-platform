@@ -22,9 +22,14 @@ import { useShownBake } from '../../components/publisher/sidebars/compose-sideba
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useOrbitHint } from '../../components/publisher/use-orbit-hint'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
+import { VISITOR_CONTROLS } from '../../components/publisher/visitor-controls'
+import SceneEmbedInfoPopover from '../../components/scene-embed/scene-embed-info-popover'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
 import {
 	resolveSceneAltText,
+	shouldShowFullscreenButton,
+	shouldShowInfoPopover,
+	shouldShowInteractionHint,
 	shouldShowSceneViewReturn
 } from '../../lib/domain/scene/scene-presentation'
 import {
@@ -42,6 +47,9 @@ import {
 	settledEnvironmentAtom,
 	viewDirectionAtom,
 	isPreviewModeAtom,
+	litVisitorControlAtom,
+	publishViewShowingAtom,
+	showsVisitorChromeAtom,
 	openHotspotInHotspotToolAtom,
 	openingFramedAtom,
 	sceneMetaAtom,
@@ -139,6 +147,11 @@ const PublisherPage = () => {
 	// affordance below scopes to it, so no tool's handles outlive its drawer.
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	// Preview, or the Publish view: where the author looks as a visitor, the
+	// canvas draws every control the published viewer would.
+	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
+	const litVisitorControl = useAtomValue(litVisitorControlAtom)
+	const isPublishViewShowing = useAtomValue(publishViewShowingAtom)
 	const viewportControls = useAtomValue(viewportControlsAtom)
 	const viewArrived = useSetAtom(viewArrivedAtom)
 	const openHotspotInHotspotTool = useSetAtom(openHotspotInHotspotToolAtom)
@@ -309,12 +322,12 @@ const PublisherPage = () => {
 	const cameraLimitsFocus = useAtomValue(cameraLimitsDrawingAtom)
 
 	const isAnimationBarShown =
-		!isPreviewMode &&
+		!showsVisitorChrome &&
 		!comparedModel &&
 		Boolean(animation?.enabled) &&
 		(file?.animations?.length ?? 0) > 0
 	const isPlaybackNoteShown =
-		!isPreviewMode && !comparedModel && shownBake.heldByPose
+		!showsVisitorChrome && !comparedModel && shownBake.heldByPose
 	return (
 		<div className="z-0 grow overflow-clip">
 			{/*
@@ -322,8 +335,27 @@ const PublisherPage = () => {
 			  the empty state. A fade here ran again when the loading surface handed
 			  over to this one, dipping the spinner out and back mid-load.
 			*/}
-			<div className="bg-muted/50 relative flex h-full w-full">
+			<div
+				className={cn(
+					'bg-muted/50 relative flex h-full w-full',
+					/*
+					  The canvas beside the publish panel rather than under it, so
+					  every visitor control is in view. One step each way, no
+					  transition: each size is one canvas resize, and the framing
+					  keeps its lens, so the model only re-centers.
+					*/
+					isPublishViewShowing &&
+						'md:pr-[calc(var(--container-detail-panel)+1rem)]',
+					// The control a row in What visitors see points at.
+					showsVisitorChrome &&
+						litVisitorControl &&
+						VISITOR_CONTROLS[litVisitorControl].outline
+				)}
+			>
 				<ClientVectrealViewer
+					// Its own box anchors its controls, so they follow the canvas
+					// when the Publish view narrows it.
+					className="relative"
 					model={file?.model}
 					modelKey={modelKey}
 					/*
@@ -339,7 +371,7 @@ const PublisherPage = () => {
 					  author's "Visitor controls" choice, so they show in preview. The
 					  editor draws its own bar below, clear of the publish card.
 					*/
-					showAnimationControls={isPreviewMode}
+					showAnimationControls={showsVisitorChrome}
 					cameraOptions={cameraOptions}
 					controlsOptions={viewportControls}
 					// The editor moves freely; each camera's limits apply in Preview.
@@ -395,14 +427,32 @@ const PublisherPage = () => {
 					  leaving a hotspot camera's view in the Camera tool.
 					*/
 					showSceneViewReturn={
-						isPreviewMode && shouldShowSceneViewReturn(presentation)
+						showsVisitorChrome && shouldShowSceneViewReturn(presentation)
 					}
 					/*
 					  The visitor's camera switcher, so preview shows what ships. The
 					  editor switches cameras in the Camera tool, and the selection
 					  follows the viewer either way through `camera_changed` above.
 					*/
-					showCameraControls={isPreviewMode}
+					showCameraControls={showsVisitorChrome}
+					/*
+					  The rest of what a visitor gets, so the canvas shows what ships
+					  wherever the author looks as a visitor.
+					*/
+					popover={
+						showsVisitorChrome && shouldShowInfoPopover(presentation) ? (
+							<SceneEmbedInfoPopover
+								title={sceneMeta.name}
+								description={sceneMeta.description}
+							/>
+						) : undefined
+					}
+					showFullscreenButton={
+						showsVisitorChrome && shouldShowFullscreenButton(presentation)
+					}
+					showInteractionHint={
+						showsVisitorChrome && shouldShowInteractionHint(presentation)
+					}
 					label={resolveSceneAltText(presentation, sceneMeta)}
 					onHotspotPositionSetterReady={registerHotspotPositionSetter}
 					normalizationOptions={normalization}
@@ -474,6 +524,9 @@ const PublisherPage = () => {
 					<div
 						className={cn(
 							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+							// Centered on the canvas the Publish view narrows, not under its panel.
+							isPublishViewShowing &&
+								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
 							// Above the playback bar and its note, which share the bottom
 							// center except on a phone, where they move to the top.
 							isPlaybackNoteShown
@@ -496,6 +549,9 @@ const PublisherPage = () => {
 							aria-hidden
 							className={cn(
 								'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+								// Centered on the canvas the Publish view narrows, not under its panel.
+								isPublishViewShowing &&
+									'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
 								PUBLISHER_LAYER.compareLabel
 							)}
 						>
@@ -508,6 +564,9 @@ const PublisherPage = () => {
 					<div
 						className={cn(
 							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+							// Centered on the canvas the Publish view narrows, not under its panel.
+							isPublishViewShowing &&
+								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
 							PUBLISHER_LAYER.compareLabel
 						)}
 					>

@@ -26,9 +26,9 @@ describe('the publisher bake preview', () => {
 		expect(call).toMatch(/isPosed: animationStatus\.posed/)
 	})
 
-	it('explains a finish the pose holds back, in the editor only', () => {
+	it('explains a finish the pose holds back, with the editor bar only', () => {
 		expect(publisher).toMatch(
-			/const isPlaybackNoteShown =\s*!isPreviewMode && !comparedModel && shownBake\.heldByPose/
+			/const isPlaybackNoteShown =\s*!showsVisitorChrome && !comparedModel && shownBake\.heldByPose/
 		)
 		expect(publisher).toMatch(/note=\{\s*isPlaybackNoteShown/)
 	})
