@@ -172,7 +172,7 @@ describe('the Lights list', () => {
 })
 
 describe('Turn', () => {
-	it('turns the environment and leaves a Glow or Spot where it was placed', () => {
+	it('turns the environment in one write and leaves a Glow or Spot where it was placed', () => {
 		const placed = positionAt(
 			{ azimuth: 10, elevation: 20, distance: 1.5 },
 			BOUNDS
@@ -181,13 +181,18 @@ describe('Turn', () => {
 			localLights: [{ ...glow('a', 'Lamp'), position: placed }]
 		})
 
-		// A Turn grip's drag, as the balloon reports it, then a pause.
+		let writes = 0
+		store.sub(lightingAtom, () => writes++)
+
+		// A Turn grip's drag, as the balloon reports it: two moves, then a pause.
+		act(() => store.set(balloonTurnAtom, 20))
 		act(() => store.set(balloonTurnAtom, 40))
 		act(() => {
 			for (const flush of store.get(pendingSceneEditsAtom).drafts) flush()
 		})
 
 		const lighting = store.get(lightingAtom)
+		expect(writes).toBe(1)
 		expect(lighting.environment?.rotation).toBe(40)
 		expect(lighting.localLights?.[0].position).toEqual(placed)
 	})
