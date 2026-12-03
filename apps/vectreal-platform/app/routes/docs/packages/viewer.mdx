@@ -187,7 +187,7 @@ A still viewer stops drawing. Once the camera stops it renders a few dozen extra
 
 The editor affordances exist for editing surfaces such as the Publisher: `staticShadowBake`, `onShadowBakeReady`, and the hotspot props above - `selectedHotspotId`, `showInternalHotspots`, `showHiddenHotspots`, `onHotspotSelect`, `revealedHotspotId` and `onHotspotPositionSetterReady`. Public and embedded viewers omit them. Embedded viewers do pass the scene's saved bake as `bakedShadow`, so the shadow renders on load without re-baking.
 
-`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated and go in the next major version: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which moves every light with the environment.
+`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated, and still supported with no removal scheduled: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which moves every light with the environment.
 
 ---
 
@@ -434,7 +434,7 @@ embed manifest carries the legacy `environment` and `shadows` derived from
 which shadows only the ground, and no rotation, so it shows the environment
 unturned, the key as the shadow's direction and size, and every lit light in
 the shadow's darkness. Fill and rim lights, and light on the model, need this
-release. The derived keys go away with the deprecated props in the next major.
+release. The derived keys stay for as long as the deprecated props do.
 
 {/* claims
 present packages/viewer/src/vectreal-viewer.tsx lighting?: LightingSettings

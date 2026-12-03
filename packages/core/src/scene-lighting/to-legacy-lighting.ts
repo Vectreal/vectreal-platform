@@ -32,7 +32,7 @@ const LEGACY_MAX_SIZE = 170
  * and size, every lit light together its darkness, as the viewer's ground
  * bake does, and the environment shows unturned with the light where the map
  * holds it. Fill, rim and the light on the model are what an old viewer
- * misses. Removed with the deprecated viewer props in the next major.
+ * misses. It stays for as long as the deprecated viewer props do.
  */
 export function toLegacyLighting(settings: SceneSettings): SceneSettings {
 	if (!settings.lighting) return settings
