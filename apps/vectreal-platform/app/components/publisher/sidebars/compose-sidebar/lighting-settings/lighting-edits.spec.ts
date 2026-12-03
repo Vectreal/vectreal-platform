@@ -9,6 +9,7 @@ import {
 	withLight,
 	withLightAdded,
 	withLightRemoved,
+	withLocalLightShining,
 	withSetup,
 	wrapDegrees
 } from './lighting-edits'
@@ -113,6 +114,45 @@ describe('lights', () => {
 		expect(wrapDegrees(270)).toBe(-90)
 		expect(wrapDegrees(-190)).toBe(170)
 		expect(wrapDegrees(45)).toBe(45)
+	})
+})
+
+describe('withLocalLightShining', () => {
+	const center: [number, number, number] = [0, 0.5, 0]
+	const lampAimedAt = (
+		target?: [number, number, number]
+	): LightingSettings => ({
+		localLights: [
+			{ id: 'a', type: 'glow', position: [0, 2, 0], ...(target && { target }) }
+		]
+	})
+
+	it('aims a lamp turned to shine one way at the center', () => {
+		const spot = withLocalLightShining(lampAimedAt(), 'a', 'spot', center)
+		expect(spot.localLights?.[0]).toMatchObject({
+			type: 'spot',
+			target: center
+		})
+	})
+
+	it('keeps an aim of its own, and keeps it when shining all around again', () => {
+		const spot = withLocalLightShining(
+			lampAimedAt([1, 0, 0]),
+			'a',
+			'spot',
+			center
+		)
+		expect(spot.localLights?.[0].target).toEqual([1, 0, 0])
+		const glow = withLocalLightShining(spot, 'a', 'glow', center)
+		expect(glow.localLights?.[0]).toMatchObject({
+			type: 'glow',
+			target: [1, 0, 0]
+		})
+	})
+
+	it('leaves the aim to the default before the model is measured', () => {
+		const spot = withLocalLightShining(lampAimedAt(), 'a', 'spot', undefined)
+		expect(spot.localLights?.[0].target).toBeUndefined()
 	})
 })
 

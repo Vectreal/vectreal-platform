@@ -112,6 +112,13 @@ function describeLocalLight(before: SceneLocalLight, after: SceneLocalLight) {
 	if (fields.length === 1 && fields[0] === 'enabled') {
 		return `Turn ${name} ${after.enabled === false ? 'off' : 'on'}`
 	}
+	// Shines, which aims a light turned to shine one way in the same step.
+	if (
+		fields.includes('type') &&
+		fields.every((f) => f === 'type' || f === 'target')
+	) {
+		return `${name} shines ${after.type === 'spot' ? 'one way' : 'all around'}`
+	}
 	const words = fields.length === 1 && LOCAL_LIGHT_FIELDS[fields[0]]
 	return words ? words(name) : `Light ${name}`
 }

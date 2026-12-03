@@ -165,6 +165,26 @@ describe('describeSceneStep', () => {
 		)
 	})
 
+	it('names how a light in the scene shines, aimed in the same step', () => {
+		const cabin = base.lighting!.localLights![0]
+		expect(
+			lighting((l) => ({
+				...l,
+				localLights: [{ ...cabin, type: 'spot', target: [0, 0, 0] }]
+			}))
+		).toBe('“Cabin” shines one way')
+		expect(
+			describeSceneStep(
+				step({ lighting: base.lighting }, {
+					lighting: {
+						...base.lighting,
+						localLights: [{ ...cabin, type: 'spot' }]
+					}
+				} as Partial<SceneEditSettings>)
+			)
+		).toBe('“Cabin” shines all around')
+	})
+
 	it('names cameras by name, and what happened to them', () => {
 		const cameras = (list: CameraConfig[]) =>
 			describeSceneStep(step({ camera: { cameras: list } }))

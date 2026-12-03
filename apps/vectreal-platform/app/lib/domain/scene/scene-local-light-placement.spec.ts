@@ -220,7 +220,7 @@ describe('withLocalLightAdded', () => {
 		const [light] = next.localLights ?? []
 		expect(light).toMatchObject({
 			id: 'new',
-			name: 'Spot 1',
+			name: 'Lamp 1',
 			type: 'spot',
 			target: [0, 1, 0]
 		})
@@ -248,7 +248,7 @@ describe('withLocalLightAdded', () => {
 		const once = withLocalLightAdded({}, 'glow', bounds, 'a')
 		const twice = withLocalLightAdded(once, 'glow', bounds, 'b')
 		const [, second] = twice.localLights ?? []
-		expect(second.name).toBe('Glow 2')
+		expect(second.name).toBe('Lamp 2')
 		expect(second.target).toBeUndefined()
 		expect(placeOf(second.position, bounds).azimuth).toBeCloseTo(-45)
 	})
@@ -256,11 +256,12 @@ describe('withLocalLightAdded', () => {
 
 describe('nextLocalLightName', () => {
 	it('takes the lowest number no light uses', () => {
-		expect(nextLocalLightName('glow', [])).toBe('Glow 1')
-		expect(
-			nextLocalLightName('glow', [{ name: 'Glow 1' }, { name: 'Glow 3' }])
-		).toBe('Glow 2')
-		expect(nextLocalLightName('spot', [{ name: 'Glow 1' }])).toBe('Spot 1')
+		expect(nextLocalLightName([])).toBe('Lamp 1')
+		expect(nextLocalLightName([{ name: 'Lamp 1' }, { name: 'Lamp 3' }])).toBe(
+			'Lamp 2'
+		)
+		// A light named before lamps, "Glow 1", takes no lamp's number.
+		expect(nextLocalLightName([{ name: 'Glow 1' }])).toBe('Lamp 1')
 	})
 })
 

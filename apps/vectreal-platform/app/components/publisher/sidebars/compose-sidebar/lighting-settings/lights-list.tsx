@@ -1,5 +1,4 @@
 import { Button } from '@shared/components/ui/button'
-import { ChoiceList } from '@shared/components/ui/choice-list'
 import { Toggle } from '@shared/components/ui/toggle'
 import { cn } from '@shared/utils'
 import {
@@ -10,7 +9,6 @@ import {
 } from '@vctrl/core'
 import { formatHeight, formatTurn } from '@vctrl/core/scene-camera'
 import { ChevronRight, Cone, Lightbulb, Plus, Sun } from 'lucide-react'
-import { useState } from 'react'
 
 import {
 	isInside,
@@ -27,7 +25,6 @@ import {
 	withLocalLight
 } from './lighting-edits'
 import {
-	LOCAL_LIGHT_TYPE_OPTIONS,
 	LOCAL_LIGHT_VIEW,
 	localLightLabel,
 	useModelBounds
@@ -206,9 +203,10 @@ export function EnvironmentLights({
 }
 
 /**
- * The scene lights: Glow and Spot lamps placed in the scene, around or
- * inside the model, with no shadow. Add puts a new one on the light balloon
- * around the model, where its knob in the scene moves it, and opens it.
+ * The scene lights: lamps placed in the scene, around or inside the model,
+ * with no shadow. Add puts a new one, shining all around, on the light
+ * balloon around the model, where its knob in the scene moves it, and opens
+ * it.
  */
 export function SceneLights({
 	lighting,
@@ -220,7 +218,6 @@ export function SceneLights({
 }) {
 	const { push } = useDrillDownNavigation()
 	const bounds = useModelBounds()
-	const [choosing, setChoosing] = useState(false)
 	const lights = resolveLighting({ lighting }).localLights
 	const atCap = lights.length >= MAX_LOCAL_LIGHTS
 
@@ -229,11 +226,10 @@ export function SceneLights({
 		push(LOCAL_LIGHT_VIEW, id)
 	}
 
-	const add = (type: SceneLocalLightType) => {
-		setChoosing(false)
+	const add = () => {
 		if (!bounds || atCap) return
 		const id = crypto.randomUUID()
-		commit((prev) => withLocalLightAdded(prev, type, bounds, id))
+		commit((prev) => withLocalLightAdded(prev, 'glow', bounds, id))
 		open(id)
 	}
 
@@ -243,8 +239,8 @@ export function SceneLights({
 			action={
 				<AddButton
 					label="Add scene light"
-					disabled={atCap || !bounds || choosing}
-					onClick={() => setChoosing(true)}
+					disabled={atCap || !bounds}
+					onClick={add}
 				/>
 			}
 		>
@@ -269,26 +265,7 @@ export function SceneLights({
 					))}
 				</div>
 			) : (
-				!choosing && <PanelCaption>None yet.</PanelCaption>
-			)}
-
-			{choosing && (
-				<>
-					<ChoiceList
-						aria-label="Scene light to add"
-						options={LOCAL_LIGHT_TYPE_OPTIONS}
-						value={undefined}
-						onValueChange={add}
-					/>
-					<Button
-						variant="ghost"
-						size="sm"
-						className="self-start"
-						onClick={() => setChoosing(false)}
-					>
-						Cancel
-					</Button>
-				</>
+				<PanelCaption>None yet.</PanelCaption>
 			)}
 			{atCap && (
 				<PanelCaption>
