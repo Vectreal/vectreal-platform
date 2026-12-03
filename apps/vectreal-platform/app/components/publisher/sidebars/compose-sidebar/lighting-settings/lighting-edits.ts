@@ -7,7 +7,8 @@ import {
 	type SceneLight,
 	type SceneLightingBackground,
 	type SceneLightRole,
-	type SceneLocalLight
+	type SceneLocalLight,
+	type SceneLocalLightType
 } from '@vctrl/core'
 
 /** The order lights are listed and stored in. */
@@ -150,6 +151,22 @@ export function withLocalLight(
 			light.id === id ? { ...light, ...change } : light
 		)
 	}
+}
+
+/**
+ * The lighting with the local light `id` shining as `type`: all around (a
+ * glow) or one way (a spot). A light turned to shine one way with no aim of
+ * its own aims at `center`, the model's, rather than straight down.
+ */
+export function withLocalLightShining(
+	lighting: LightingSettings,
+	id: string,
+	type: SceneLocalLightType,
+	center: [number, number, number] | undefined
+): LightingSettings {
+	const light = lighting.localLights?.find((entry) => entry.id === id)
+	const aim = type === 'spot' && !light?.target && center
+	return withLocalLight(lighting, id, { type, ...(aim && { target: center }) })
 }
 
 /** The lighting with `light` added after the local lights it has. */

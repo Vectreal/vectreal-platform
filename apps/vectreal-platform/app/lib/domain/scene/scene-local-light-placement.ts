@@ -213,20 +213,17 @@ export function placementFor(
 	}
 }
 
-const TYPE_LABELS: Record<SceneLocalLightType, string> = {
-	glow: 'Glow',
-	spot: 'Spot'
-}
+/** What a scene light is called before it has a name of its own. */
+export const LAMP_LABEL = 'Lamp'
 
-/** "Glow 2": the type and the lowest number no light of the scene uses yet. */
+/** "Lamp 2": the lowest number no light of the scene uses yet. */
 export function nextLocalLightName(
-	type: SceneLocalLightType,
 	existing: ReadonlyArray<Pick<SceneLocalLight, 'name'>>
 ): string {
 	const taken = new Set(existing.map((light) => light.name))
 	let n = 1
-	while (taken.has(`${TYPE_LABELS[type]} ${n}`)) n++
-	return `${TYPE_LABELS[type]} ${n}`
+	while (taken.has(`${LAMP_LABEL} ${n}`)) n++
+	return `${LAMP_LABEL} ${n}`
 }
 
 /**
@@ -243,7 +240,7 @@ export function withLocalLightAdded(
 	if (lights.length >= MAX_LOCAL_LIGHTS) return lighting
 	const light: SceneLocalLight = {
 		id,
-		name: nextLocalLightName(type, lights),
+		name: nextLocalLightName(lights),
 		type,
 		position: positionAt(
 			{
