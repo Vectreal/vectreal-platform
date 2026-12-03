@@ -1,10 +1,11 @@
 # Lighting
 
 The **Lighting** tool in the Publisher sets how a scene is lit: the environment
-it reflects, up to three studio lights, up to four Glow and Spot lights of the
-scene's own, and the ground the studio lights' shadows land on. There are no
-shadow settings of their own. Every shadow follows from the studio lights, so
-moving a light moves its shadow, and a softer light casts a softer one.
+it reflects, up to three **environment lights** that turn with it, up to four
+**scene lights** placed in the scene itself, and the ground the environment
+lights' shadows land on. There are no shadow settings of their own. Every
+shadow follows from the environment lights, so moving one moves its shadow, and
+a softer light casts a softer one.
 
 ---
 
@@ -26,15 +27,16 @@ thumbnail shows a chrome ball and a grey ball lit by it.
 | **Night** | A dim city with a cool key and a warm rim |
 
 Picking a setup keeps the background, the environment's resolution and quality,
-and the studio finish you chose. Change any light, the environment or the ground
-afterwards and the label above the grid reads **Custom**. Pick the setup again
-to go back to it.
+the studio finish you chose and your scene lights. Change an environment light,
+the environment or the ground afterwards and the label above the grid reads
+**Custom**; scene lights do not count. Pick the setup again to go back to it.
 
-**Turn** is the globe under the setups: the sky around the model, seen from
-where the camera is, so it follows as you orbit the scene. It shows the horizon, the environment's bright regions and a dot for each
-studio light in its color. Drag it sideways to rotate the environment and every
-light together, so the reflections, the shading and the shadow stay in
-agreement. The Glow and Spot lights stay where you placed them, since they
+**Turn** is the globe at the top of **Environment lights**: the sky around the
+model, seen from where the camera is, so it follows as you orbit the scene. It
+shows the horizon, the environment's bright regions and a dot for each
+environment light in its color. Drag it sideways to rotate the environment and
+every environment light together, so the reflections, the shading and the
+shadow stay in agreement. Scene lights stay where you placed them, since they
 belong to the scene rather than the environment. Arrow keys turn it a degree at a time and Page Up and Page Down ten (Shift
 multiplies either by ten), and a double-click turns it back to the front. It turns about the vertical axis
 only: tilting would lift the environment's horizon off the ground. A whole
@@ -68,22 +70,16 @@ panel says so.
 
 ## Lights
 
-The **Lights** list on the tool's front page holds every light: the studio
-lights first (**Key**, **Fill**, **Rim**), then the scene's **Glow** and
-**Spot** lights. Each row shows the light's icon, its color and where it is,
-such as "45° right · 35° up", or "Inside · 0.30×" for a light inside the
-model, with a switch that turns it off without losing where it was. Open a row
-to change the light.
+The tool's front page lists the lights in two sections, **Environment lights**
+and **Scene lights**, each with its own **Add** on its heading. Each row shows
+the light's icon, its color and where it is, such as "45° right · 35° up", or
+"Inside · 0.30×" for a scene light inside the model, with a switch that turns
+it off without losing where it was. Open a row to change the light.
 
-**Add** offers a **Glow** or a **Spot**, and any of Key, Fill and Rim the setup
-has none of. A new Glow or Spot goes on the light balloon around the model (see
-[In the scene](#in-the-scene)), 45° to the right and 35° up, or a quarter turn
-round from a light already there; a Spot aims at the model's center. Its
-settings open.
+### Environment lights
 
-### Studio lights
-
-A scene has up to three studio lights, one per role:
+The environment lights belong to the environment: they turn with it, and a
+setup places them on its bright spots. A scene has up to three, one per role:
 
 - **Key light**, the main light, which shapes the model and casts the shadow it
   stands on.
@@ -91,7 +87,15 @@ A scene has up to three studio lights, one per role:
 - **Rim light**, which lights the model from behind to lift its edge off the
   background.
 
-They are far away, like the sun: only their direction counts.
+They are far away, like the sun: only their direction counts, and they cast
+every shadow.
+
+**Add environment light** brings back the first of Key, Fill and Rim the scene
+has none of, and opens it. It lands on the environment's brightest bright spot
+that no light stands on, so its highlight and its shadow agree with the image.
+A light stands on a spot when it is turned within 12° of it, and a light higher
+than 75° stands on none. When every spot is taken, the new light goes where its
+role belongs relative to the key.
 
 | Setting | What it does |
 |---|---|
@@ -107,40 +111,62 @@ reach keeps `1 / (1 + strength × sin(height))` of the light it would get, so an
 overhead light at strength 1 leaves its shadow at half the brightness around
 it.
 
-### Glow and Spot
+### Scene lights
 
-A **Glow** lights everything around it, like a bulb; a **Spot** lights in one
-direction, in a cone. They light a part of the model the studio lights do not
-reach, such as a car's cabin or a lamp's shade. They cast no shadows and the
-studio finish does not draw them in. A scene can have four.
+A scene light is a lamp placed in the scene, around the model or inside it, to
+light a part the environment lights do not reach, such as a car's cabin or a
+lamp's shade. It casts no shadow, and the studio finish does not draw it in. A
+scene can have four; with none, the section reads "None yet."
+
+**Add scene light** puts a new lamp on the light balloon around the model (see
+[In the scene](#in-the-scene)), 45° to the right and 35° up, or a quarter turn
+round from a light already there, shining all around, and opens it. It is
+named **Lamp 1**, or the lowest number no lamp of the scene uses yet.
 
 | Setting | What it does |
 |---|---|
-| **Name** | What its row and the scene call it. A new one is numbered, such as Glow 1; cleared, it reads Glow or Spot |
+| **Name** | What its row and the scene call it. A new one is numbered, such as Lamp 1; cleared, it reads Lamp |
 | **On** | Turns the light off without losing where it was |
+| **Shines** | **All around**, like a bulb, or **One way**, in a cone. A lamp switched to One way that has no aim yet aims at the model's center |
 | **Where** | **Around the model**, on the light balloon, or **Inside the model**, at 0.30× the model's radius from its center. Either keeps the light's turn and height |
-| **Turn**, **Height** | Where it is around the model's center, as for a studio light; Height runs from just short of straight under the model to just short of straight over it (±89°) |
+| **Turn**, **Height** | Where it is around the model's center, as for an environment light; Height runs from just short of straight under the model to just short of straight over it (±89°) |
 | **Distance** | How far it is from the model's center, as a multiple of the model's radius: 1× is on the balloon, under 1× is inside the model, up to 4× |
-| **Brightness** | Its strength, against the environment as a studio light's is |
-| **Color** | A color temperature, as for a studio light |
-| **Aims at** (Spot) | **The center** aims it at the model's center; **Pick a point**, then a click on the model, aims it there; or type the point. On a screen too narrow to show the panel beside the scene, only typing is offered |
+| **Brightness** | Its strength, against the environment as an environment light's is |
+| **Color** | A color temperature, as for an environment light |
+| **Visible beam** | Shows its light in the air (see [Visible beam](#visible-beam)) |
+| **Haze** | While the beam shows, how much the air shows it, from **Faint** to **Dense** |
+| **Aims at** (One way) | **The center** aims it at the model's center; **Pick a point**, then a click on the model, aims it there; or type the point. On a screen too narrow to show the panel beside the scene, only typing is offered |
 
 Its **Advanced** settings hold the rest:
 
 | Setting | What it does |
 |---|---|
-| **Position** | **Move to a point**, then a click on the model, stands it just off the surface you clicked (a Spot further back, aimed at that point); or type the point. On a narrow screen, only typing |
+| **Position** | **Move to a point**, then a click on the model, stands it just off the surface you clicked (a lamp that shines one way further back, aimed at that point); or type the point. On a narrow screen, only typing |
 | **Reach** | How far its light carries, as a multiple of the model's radius; it fades out by then |
-| **Beam width** (Spot) | The cone's width, in degrees |
-| **Edge softness** (Spot) | How gradually the cone's edge fades |
+| **Beam width** (One way) | The cone's width, in degrees |
+| **Edge softness** (One way) | How gradually the cone's edge fades |
+
+### Visible beam
+
+A lamp's **Visible beam** shows its light in the air, as a little haze in a
+room would: a soft cone from a lamp that shines one way, from the lamp out to
+its **Reach** at its **Beam width**, its edge as soft as its **Edge softness**,
+and a soft halo round a lamp that shines all around. **Haze** sets how much
+shows. The lamp's **Brightness** does not: it only fades the beam out as the
+lamp goes dark, so a lamp turned off or down to nothing shows none.
+
+A beam lights nothing, casts no shadow and hides nothing behind it. It shows
+best against a darker scene: over a white stage there is little left to
+brighten. Environment lights have no beam. The viewer loads the beam's code
+only for a scene that shows one.
 
 ### In the scene
 
 While the Lighting tool is open, outside Preview and Look through, the scene
-shows the **light balloon**: a faint half sphere around the model,
-with the environment's bright regions glowing on it.
+shows the **light balloon**, a faint half sphere around the model with the
+environment's bright regions glowing on it, and every scene light.
 
-- **Each studio light that gives light** (on, with a Strength above 0) has a knob with a sun on it, where its
+- **Each environment light that gives light** (on, with a Strength above 0) has a knob with a sun on it, where its
   light comes from. Drag it to move the light over the balloon. It catches on
   the environment's bright spots and on the light's place in each setup that
   uses the scene's environment, and its label names the place it caught on;
@@ -148,15 +174,20 @@ with the environment's bright regions glowing on it.
   light. The open light shows its circle and arc, and a dashed line to the
   center it lights.
 - **Two Turn grips** sit on the balloon's base, at its left and right as you
-  see it. Dragging either turns the environment and the studio lights, as
+  see it. Dragging either turns the environment and the environment lights, as
   the globe does.
-- **An open Glow or Spot** shows its own handles: a knob to move it around the
-  model, a **Distance** dot on the line to the center to bring it closer or
-  inside, a Spot's aim point, and a **Reach** dot on the ring where its light
+- **Each scene light** is a square chip with a lamp on it, where it stands,
+  with a dashed line down to the ground and a small ring where it lands, so
+  where it stands reads from any side. Drag the chip to slide the lamp across
+  the floor at its own height, as a lamp is slid around a room. Where the
+  model hides it, the chip goes faint. Pressing a chip opens that light.
+- **The open scene light** also shows a **Height** grip under its chip, to
+  drag it up or down; for a lamp that shines one way, its **Aims at** point,
+  dragged over the model; and a **Reach** dot on the ring where its light
   fades out.
 
-Only the knobs, dots and grips take a press: a line never does, so a drag on
-the model still turns the view.
+Only the knobs, chips, dots and grips take a press: a line never does, so a
+drag on the model still turns the view.
 
 ---
 
@@ -196,7 +227,7 @@ opens its settings.
 | Setting | What it draws in |
 |---|---|
 | **Depth** | Ambient occlusion: the darkening in creases and tight gaps, raytraced into the model's own textures. Any glTF viewer shows it. |
-| **Environment lights** | The light and soft shadows the lights cast on the model, written into a light map. The Vectreal viewer draws the map in place of the lights' live light and shadows. Their highlights stay live. |
+| **Environment lights** | The light and soft shadows the environment lights cast on the model, written into a light map. The Vectreal viewer draws the map in place of the lights' live light and shadows. Their highlights stay live. |
 
 The finish looks best on matte products, where the soft shadows a model casts
 on itself are what you see. On shiny surfaces most of what you see is
@@ -204,7 +235,7 @@ reflection, which stays live either way. A few limits:
 
 - The light map is stored in a Vectreal extension, `VECTREAL_lightmap`. Other
   glTF viewers ignore it and show the model with the environment and depth
-  but without the studio lights. So does an older `@vctrl/viewer`.
+  but without the environment lights. So does an older `@vctrl/viewer`.
 - The map holds the lights as they were when you published. If you change a
   light or **Turn** afterwards, the viewer draws the lights live until you
   publish again. The environment's brightness, and the map itself, scale the
@@ -274,12 +305,15 @@ whole. Once a scene has a `lighting` section it supersedes `environment` and
 `shadows`, which describe only a scene saved before it, so change `lighting`. The [`@vctrl/core`](/docs/packages/core) package exports the setups as
 `LIGHTING_SETUPS`.
 
-Studio lights are `lighting.lights`, placed by `azimuth` (0 in front along +Z,
-90 to the right along +X) and `elevation`. Glow and Spot lights are
-`lighting.localLights`, stored as points: `position`, and a Spot's `target`,
-in scene space. `lighting.environment.rotation` turns the studio lights but not
-these, in the Publisher's **Turn** as in code.
-A Spot's `target` defaults to straight down from it, so send one. `reach` is a
+Environment lights are `lighting.lights`, one per `role` (`key`, `fill`,
+`rim`), placed by `azimuth` (0 in front along +Z, 90 to the right along +X) and
+`elevation`. Scene lights are `lighting.localLights`, stored as points:
+`position`, and for a lamp that shines one way its `target`, in scene space.
+`type` is what **Shines** sets: `glow` for All around, `spot` for One way.
+`beamVisible` and `haze` (0 to 1, 0.4 when left out) are its **Visible beam**
+and **Haze**. `lighting.environment.rotation` turns the environment lights but
+not the scene lights, in the Publisher's **Turn** as in code. A `spot`'s
+`target` defaults to straight down from it, so send one. `reach` is a
 distance in scene space, not the multiple of the model's radius the panel
 shows.
 
@@ -295,7 +329,21 @@ present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/bake-section.tsx 'Preview it on the model'
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/bake-section.tsx label="Show studio finish"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lighting-settings-panel.tsx label="Environment lights"
-present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lights-list.tsx <SettingGroup label="Lights">
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lights-list.tsx title="Environment lights"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lights-list.tsx label="Add environment light"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lights-list.tsx title="Scene lights"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lights-list.tsx label="Add scene light"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lights-list.tsx <PanelCaption>None yet.</PanelCaption>
+present packages/core/src/scene-lighting/free-bright-spot.ts const TAKEN_WITHIN = 12
+present packages/core/src/scene-lighting/free-bright-spot.ts const OVERHEAD_ABOVE = 75
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/local-light-views.tsx { value: 'glow', label: 'All around' },
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/local-light-views.tsx { value: 'spot', label: 'One way' }
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/local-light-views.tsx label="Visible beam"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/local-light-views.tsx label="Haze"
+present apps/vectreal-platform/app/lib/domain/scene/scene-local-light-placement.ts export const LAMP_LABEL = 'Lamp'
+present apps/vectreal-platform/app/lib/domain/scene/scene-local-light-placement.ts const START_HEIGHT = 35
+present packages/viewer/src/components/scene/local-light-drawing.tsx drag across the floor
+present packages/viewer/src/components/scene/scene-lights.tsx const SceneLightBeams = lazy(() => import('./scene-light-beams'))
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/light-views.tsx label="Turn"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/local-light-views.tsx Around the model
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/local-light-views.tsx The center

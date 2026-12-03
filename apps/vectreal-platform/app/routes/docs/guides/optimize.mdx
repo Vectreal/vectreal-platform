@@ -69,7 +69,7 @@ Textures are re-encoded in the browser using `OffscreenCanvas` (hardware-acceler
 
 ## Lighting & environment
 
-The **Lighting** tool sets the environment, up to three studio lights, up to four Glow and Spot lights and the ground shadow, starting from a set of lighting setups, and the **Background** tool sets what sits behind the model. [Lighting](/docs/guides/lighting) covers every setting.
+The **Lighting** tool sets the environment, up to three environment lights, up to four scene lights and the ground shadow, starting from a set of lighting setups, and the **Background** tool sets what sits behind the model. [Lighting](/docs/guides/lighting) covers every setting.
 
 ---
 
@@ -109,7 +109,7 @@ Each camera sets how far visitors can move away from its view. Open a camera in 
 - **Lowest angle** and **Highest angle**, the angles visitors can look from: 0° is level, 90° looks straight down. The range always takes in the camera's own view, so the view you saved is one visitors can reach.
 - **All the way round**, or, with it off, how far visitors can turn to the camera's **Left** and **Right**, in degrees. A camera limited this way does not auto rotate.
 
-**Apply to all cameras** gives every camera these limits, each widened where needed to take in that camera's own view. **Save view as camera** copies the limits of the camera that was open. The Interaction tool's caption says where they are set: "Zoom, pan and angle limits are set on each camera."
+**Apply to all cameras** gives every camera these limits, each widened where needed to take in that camera's own view. **Save view as camera** copies the limits of the camera that was open. The Interaction tool's caption points here: "Feel, transitions and each camera's limits are in the Camera tool."
 
 A new scene's first camera starts at 2× closer and farther, with angles from level to 85°. A scene saved before cameras had limits keeps what its scene-wide controls gave it, until you change a camera's limits.
 
@@ -117,7 +117,7 @@ The editor itself always moves freely, so you can frame a view from anywhere. Vi
 
 ### Auto Rotate
 
-Turn on **Auto rotate** in the Interaction tool to continuously orbit the model, and set **Rotation Speed** under **Fine-tune** to control how fast it turns. The speed is disabled while Auto rotate is off, and a camera whose limits stop it partway round does not turn by itself.
+Turn on **Auto rotate** in the Interaction tool to continuously orbit the model, and set **Rotation Speed** under **Fine-tune** in the Camera tool to control how fast it turns. The speed is disabled while Auto rotate is off, and a camera whose limits stop it partway round does not turn by itself.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx Save view as camera
@@ -133,13 +133,13 @@ present packages/viewer/src/components/scene/camera-limits-drawing.tsx const loo
 present packages/viewer/src/components/scene/editor-handle.tsx data-drag-ghost
 present packages/viewer/src/components/scene/camera-handles-geometry.ts export const TURN_SNAP_DEGREES = 15
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Auto rotate"
-present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx title="Fine-tune"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-controls-settings-panel.tsx title="Fine-tune"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/constants.ts label: 'Rotation Speed',
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-limits-view.tsx label="All the way round"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-limits-view.tsx Apply to all cameras
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-limits-view.tsx value >= ZOOM_FACTOR_MAX ? 'No limit'
 present apps/vectreal-platform/app/lib/domain/scene/camera-limits.ts export const ZOOM_FACTOR_MAX = 10
-present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx Zoom, pan and angle limits are set on each camera.
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx Feel, transitions and each camera's limits are in the Camera tool.
 present packages/core/src/scene-camera/camera-constraints.ts export const DEFAULT_ZOOM_FACTOR = 2
 present packages/core/src/scene-camera/camera-constraints.ts export const DEFAULT_HIGHEST_TILT = 85
 present apps/vectreal-platform/app/constants/viewer-defaults.ts constraints: defaultCameraConstraints(0)
