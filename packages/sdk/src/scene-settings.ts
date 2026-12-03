@@ -200,7 +200,11 @@ const sceneLocalLightSchema = z.object({
 	/** A spot's cone, the full angle across it in degrees. */
 	beam: finite.min(1).max(160).optional(),
 	/** How gradually a spot's cone fades at its edge, 0 to 1. */
-	softness: finite.min(0).max(1).optional()
+	softness: finite.min(0).max(1).optional(),
+	/** Whether its light shows in the air: a cone for a spot, a halo for a glow. */
+	beamVisible: z.boolean().optional(),
+	/** How much the air shows that light, 0 to 1, apart from its strength. */
+	haze: finite.min(0).max(1).optional()
 })
 
 /**

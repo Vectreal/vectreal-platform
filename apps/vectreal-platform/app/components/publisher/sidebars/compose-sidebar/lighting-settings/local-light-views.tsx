@@ -87,6 +87,12 @@ const BEAM_PRESETS: SliderPreset[] = [
 	{ value: 90, label: 'Wide' }
 ]
 
+const HAZE_PRESETS: SliderPreset[] = [
+	{ value: 0.15, label: 'Faint' },
+	{ value: 0.4, label: 'Soft' },
+	{ value: 0.8, label: 'Dense' }
+]
+
 const SOFTNESS_PRESETS: SliderPreset[] = [
 	{ value: 0, label: 'Sharp' },
 	{ value: 0.5, label: 'Soft' },
@@ -374,6 +380,34 @@ export function LocalLightSettings({
 					)
 				}
 			/>
+			<Toggle
+				label="Visible beam"
+				description={
+					light.type === 'spot'
+						? 'Shows its light in the air, as a soft cone.'
+						: 'Shows its light in the air, as a soft halo.'
+				}
+				checked={light.beamVisible}
+				disabled={!light.enabled}
+				onCheckedChange={(beamVisible) =>
+					commit((prev) => withLocalLight(prev, light.id, { beamVisible }))
+				}
+			/>
+			{light.beamVisible && (
+				<Slider
+					label="Haze"
+					min={0}
+					max={1}
+					step={0.05}
+					presets={HAZE_PRESETS}
+					formatValue={(value) => `${Math.round(value * 100)}%`}
+					disabled={!light.enabled}
+					value={light.haze}
+					onValueChange={(haze) =>
+						preview((prev) => withLocalLight(prev, light.id, { haze }))
+					}
+				/>
+			)}
 
 			{light.type === 'spot' && (
 				<SettingGroup label="Aims at">

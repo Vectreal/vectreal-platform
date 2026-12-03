@@ -284,7 +284,7 @@ describe('SaveProgressPanel', () => {
 
 			fireEvent.click(screen.getByRole('button', { name: 'Show save details' }))
 			expect(
-				screen.getAllByText('Drawing the studio lights').length
+				screen.getAllByText('Drawing the environment lights').length
 			).toBeGreaterThan(0)
 			expect(screen.getAllByText('40%').length).toBeGreaterThan(0)
 			expect(

@@ -4,7 +4,7 @@ import {
 	drawnLightsSignature,
 	ENVIRONMENT_MAP_ROOT
 } from '@vctrl/core'
-import { memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { Object3D } from 'three'
 
 import LoadFailureBoundary from '../load-failure-boundary'
@@ -141,6 +141,12 @@ const MeasuredLightRig = ({
 	return <LightRig {...props} irradiance={irradiance} />
 }
 
+/*
+  A light's beam in the air loads on demand: only a scene that shows a beam
+  fetches it, so an embed of a scene without one pays nothing for it.
+*/
+const SceneLightBeams = lazy(() => import('./scene-light-beams'))
+
 /**
  * Every light that is on, at the environment's light. The local lights are
  * measured against the same figure as the studio lights, so they keep their
@@ -151,23 +157,35 @@ const LightRig = ({
 	irradiance,
 	reserveLights = false,
 	...props
-}: LightRigProps) => (
-	<>
-		{(reserveLights || litLights(lighting).length > 0) && (
-			<StudioLightRig
-				{...props}
-				lighting={lighting}
-				irradiance={irradiance}
-				reserveLights={reserveLights}
+}: LightRigProps) => {
+	const localLights = drawnLocalLights(lighting)
+	const beams = localLights.filter((light) => light.beamVisible)
+	return (
+		<>
+			{(reserveLights || litLights(lighting).length > 0) && (
+				<StudioLightRig
+					{...props}
+					lighting={lighting}
+					irradiance={irradiance}
+					reserveLights={reserveLights}
+				/>
+			)}
+			<SceneLocalLights
+				lights={localLights}
+				environmentLight={irradiance * lighting.environment.intensity}
+				reserve={reserveLights}
 			/>
-		)}
-		<SceneLocalLights
-			lights={drawnLocalLights(lighting)}
-			environmentLight={irradiance * lighting.environment.intensity}
-			reserve={reserveLights}
-		/>
-	</>
-)
+			{/* A beam that cannot load leaves the lights as they are. */}
+			{beams.length > 0 && (
+				<LoadFailureBoundary onError={() => undefined}>
+					<Suspense fallback={null}>
+						<SceneLightBeams lights={beams} />
+					</Suspense>
+				</LoadFailureBoundary>
+			)}
+		</>
+	)
+}
 
 const StudioLightRig = ({
 	lighting,

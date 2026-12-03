@@ -477,8 +477,8 @@ const LightingSettings = () => {
 				/>
 				{depthCaption && <PanelCaption>{depthCaption}</PanelCaption>}
 				<Toggle
-					label="Studio lights"
-					description="Their light and soft shadows, written into a light map. Other glTF viewers show the model without them."
+					label="Environment lights"
+					description="Their light and soft shadows, written into a light map. Scene lights stay live. Other glTF viewers show the model without them."
 					checked={bake.lights && !lightsCaption}
 					disabled={Boolean(lightsCaption)}
 					onCheckedChange={(lights) =>
