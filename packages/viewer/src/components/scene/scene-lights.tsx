@@ -4,7 +4,7 @@ import {
 	drawnLightsSignature,
 	ENVIRONMENT_MAP_ROOT
 } from '@vctrl/core'
-import { memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { Object3D } from 'three'
 
 import LoadFailureBoundary from '../load-failure-boundary'
@@ -120,6 +120,12 @@ const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
 	return <LightRig {...props} irradiance={irradiance} />
 }
 
+/*
+  A light's beam in the air loads on demand: only a scene with a visible beam
+  fetches it, so an embed of a scene without one pays nothing for it.
+*/
+const SceneLightBeams = lazy(() => import('./scene-light-beams'))
+
 /**
  * Every light that is on, at the environment's light. The local lights are
  * measured against the same figure as the studio lights, so they keep their
@@ -130,18 +136,31 @@ const LightRig = ({
 	irradiance,
 	reserveLocalLights,
 	...props
-}: LightRigProps) => (
-	<>
-		{litLights(lighting).length > 0 && (
-			<StudioLightRig {...props} lighting={lighting} irradiance={irradiance} />
-		)}
-		<SceneLocalLights
-			lights={drawnLocalLights(lighting)}
-			environmentLight={irradiance * lighting.environment.intensity}
-			reserve={reserveLocalLights}
-		/>
-	</>
-)
+}: LightRigProps) => {
+	const localLights = drawnLocalLights(lighting)
+	const beams = localLights.filter((light) => light.beamVisible)
+	return (
+		<>
+			{litLights(lighting).length > 0 && (
+				<StudioLightRig
+					{...props}
+					lighting={lighting}
+					irradiance={irradiance}
+				/>
+			)}
+			<SceneLocalLights
+				lights={localLights}
+				environmentLight={irradiance * lighting.environment.intensity}
+				reserve={reserveLocalLights}
+			/>
+			{beams.length > 0 && (
+				<Suspense fallback={null}>
+					<SceneLightBeams lights={beams} />
+				</Suspense>
+			)}
+		</>
+	)
+}
 
 const StudioLightRig = ({
 	lighting,

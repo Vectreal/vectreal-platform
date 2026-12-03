@@ -165,6 +165,19 @@ describe('describeSceneStep', () => {
 		)
 	})
 
+	it('names a light’s beam and haze', () => {
+		const cabin = base.lighting!.localLights![0]
+		expect(
+			lighting((l) => ({
+				...l,
+				localLights: [{ ...cabin, beamVisible: true }]
+			}))
+		).toBe('“Cabin” beam on')
+		expect(
+			lighting((l) => ({ ...l, localLights: [{ ...cabin, haze: 0.7 }] }))
+		).toBe('“Cabin” haze')
+	})
+
 	it('names how a light in the scene shines, aimed in the same step', () => {
 		const cabin = base.lighting!.localLights![0]
 		expect(

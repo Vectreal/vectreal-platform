@@ -103,7 +103,8 @@ const LOCAL_LIGHT_FIELDS: Record<string, (name: string) => string> = {
 	color: (name) => `${name} color`,
 	reach: (name) => `${name} reach`,
 	beam: (name) => `${name} beam width`,
-	softness: (name) => `${name} edge softness`
+	softness: (name) => `${name} edge softness`,
+	haze: (name) => `${name} haze`
 }
 
 function describeLocalLight(before: SceneLocalLight, after: SceneLocalLight) {
@@ -111,6 +112,9 @@ function describeLocalLight(before: SceneLocalLight, after: SceneLocalLight) {
 	const fields = changedKeys(before, after)
 	if (fields.length === 1 && fields[0] === 'enabled') {
 		return `Turn ${name} ${after.enabled === false ? 'off' : 'on'}`
+	}
+	if (fields.length === 1 && fields[0] === 'beamVisible') {
+		return `${name} beam ${after.beamVisible ? 'on' : 'off'}`
 	}
 	// Shines, which aims a light turned to shine one way in the same step.
 	if (
