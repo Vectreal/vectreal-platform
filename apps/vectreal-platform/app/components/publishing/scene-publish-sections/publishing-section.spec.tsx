@@ -277,6 +277,8 @@ describe('revoking', () => {
 		fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
 		await waitFor(() => expect(document.activeElement).toBe(revoke))
+		// Focus handed back by the dialog is not a request for the tip.
+		expect(screen.queryByRole('tooltip')).toBeNull()
 	})
 
 	it('takes the scene off the web once confirmed, and keeps focus on the action', async () => {

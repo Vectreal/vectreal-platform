@@ -180,6 +180,12 @@ export function PublishingSection({
 		sceneIdRef.current = sceneId
 	}, [sceneId])
 	const revokeButtonRef = useRef<HTMLButtonElement>(null)
+	/*
+	  The Revoke tip opens on focus, so focus handed back to the button when
+	  the dialog closes would open it unasked. Set while that hand-back runs.
+	*/
+	const [revokeTipOpen, setRevokeTipOpen] = useState(false)
+	const isReturningFocusRef = useRef(false)
 	const actionRowRef = useRef<HTMLDivElement>(null)
 	const { submit: submitRevoke, state: revokeFetcherState } = revokeFetcher
 
@@ -294,7 +300,13 @@ export function PublishingSection({
 					)}
 
 					{isPublished && (
-						<Tooltip>
+						<Tooltip
+							open={revokeTipOpen}
+							onOpenChange={(open) => {
+								if (open && isReturningFocusRef.current) return
+								setRevokeTipOpen(open)
+							}}
+						>
 							<TooltipTrigger asChild>
 								<Button
 									type="button"
@@ -360,7 +372,9 @@ export function PublishingSection({
 									)
 						if (!target) return
 						event.preventDefault()
+						isReturningFocusRef.current = true
 						target.focus()
+						isReturningFocusRef.current = false
 					}}
 				>
 					<AlertDialogHeader>
