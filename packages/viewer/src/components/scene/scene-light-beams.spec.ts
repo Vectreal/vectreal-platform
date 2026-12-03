@@ -8,7 +8,14 @@ import { join, relative } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { beamEdge, beamStrength } from './scene-light-beams'
+import { Vector3 } from 'three'
+
+import {
+	beamEdge,
+	beamOrientation,
+	beamStrength,
+	coneBeamGeometry
+} from './scene-light-beams'
 
 const SRC = join(import.meta.dirname, '..', '..')
 const sources = (dir: string): string[] =>
@@ -39,6 +46,28 @@ describe('a scene light’s beam', () => {
 		expect(beamEdge(1)).toBeGreaterThan(beamEdge(0))
 	})
 
+	it('is a cone with its tip at the lamp, as wide as the beam at its reach', () => {
+		const cone = coneBeamGeometry(90, 2)
+		cone.computeBoundingBox()
+		const box = cone.boundingBox!
+		expect(box.max.y).toBeCloseTo(0)
+		expect(box.min.y).toBeCloseTo(-2)
+		// 90° across: as wide as it is long, either side.
+		expect(box.max.x).toBeCloseTo(2)
+	})
+
+	it('points the cone from the lamp to its aim', () => {
+		const turn = beamOrientation([0, 2, 0], [2, 2, 0])
+		const axis = new Vector3(0, -1, 0).applyQuaternion(turn!)
+		expect(axis.x).toBeCloseTo(1)
+		expect(axis.y).toBeCloseTo(0)
+		expect(axis.z).toBeCloseTo(0)
+	})
+
+	it('draws no cone for a lamp aimed at itself', () => {
+		expect(beamOrientation([1, 1, 1], [1, 1, 1])).toBeNull()
+	})
+
 	it('loads apart from the viewer, only for a light whose beam shows', () => {
 		const lights = readFileSync(
 			join(import.meta.dirname, 'scene-lights.tsx'),
@@ -50,11 +79,14 @@ describe('a scene light’s beam', () => {
 		expect(lights).toMatch(
 			/const beams = localLights\.filter\(\(light\) => light\.beamVisible\)/
 		)
-		expect(lights).toMatch(/\{beams\.length > 0 && \(\s*<Suspense/)
+		// Behind its own boundary: a chunk that fails leaves the lights alone.
+		expect(lights).toMatch(
+			/\{beams\.length > 0 && \(\s*<LoadFailureBoundary>\s*<Suspense/
+		)
 		// No module bundles it eagerly.
 		const eager = sources(SRC)
 			.filter((file) =>
-				/^\s*import\s+(?!type\b)[^;]*['"][^'"]*scene-light-beams['"]/m.test(
+				/^\s*(?:import|export)\s+(?!type\b)[^;]*['"][^'"]*scene-light-beams['"]/m.test(
 					readFileSync(file, 'utf8')
 				)
 			)

@@ -153,10 +153,13 @@ const LightRig = ({
 				environmentLight={irradiance * lighting.environment.intensity}
 				reserve={reserveLocalLights}
 			/>
+			{/* A beam that cannot load leaves the lights as they are. */}
 			{beams.length > 0 && (
-				<Suspense fallback={null}>
-					<SceneLightBeams lights={beams} />
-				</Suspense>
+				<LoadFailureBoundary>
+					<Suspense fallback={null}>
+						<SceneLightBeams lights={beams} />
+					</Suspense>
+				</LoadFailureBoundary>
 			)}
 		</>
 	)

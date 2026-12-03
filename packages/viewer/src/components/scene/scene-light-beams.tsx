@@ -4,6 +4,7 @@ import {
 	Color,
 	ConeGeometry,
 	DoubleSide,
+	FrontSide,
 	Quaternion,
 	ShaderMaterial,
 	SphereGeometry,
@@ -71,6 +72,36 @@ export const beamStrength = (
 	light: Pick<ResolvedLocalLight, 'haze' | 'intensity'>
 ) => PEAK * light.haze * Math.min(1, light.intensity / FULL_STRENGTH)
 
+/**
+ * A cone for a beam `beam` degrees wide out to `reach`: its tip at the
+ * origin, opening down the -y axis to its rim.
+ */
+export function coneBeamGeometry(beam: number, reach: number) {
+	const cone = new ConeGeometry(
+		Math.tan(halfAngle(beam)) * reach,
+		reach,
+		48,
+		1,
+		true
+	)
+	cone.translate(0, -reach / 2, 0)
+	return cone
+}
+
+/**
+ * The turn that points a cone's -y axis from a lamp at `position` to its
+ * aim, or null for a lamp aimed at itself, which lights no way at all.
+ */
+export function beamOrientation(
+	[px, py, pz]: readonly [number, number, number],
+	[tx, ty, tz]: readonly [number, number, number]
+): Quaternion | null {
+	const axis = new Vector3(tx - px, ty - py, tz - pz)
+	return axis.lengthSq() > 0
+		? new Quaternion().setFromUnitVectors(DOWN, axis.normalize())
+		: null
+}
+
 /** How sharply a cone's or halo's edge fades: a softer light, a softer edge. */
 export const beamEdge = (softness: number) => 0.6 + 2.4 * softness
 
@@ -121,7 +152,9 @@ function useBeamMaterial(
 				transparent: true,
 				depthWrite: false,
 				blending: AdditiveBlending,
-				side: DoubleSide,
+				// A cone shows from inside too; a halo only from outside, or a
+				// view inside it would be one flat wash.
+				side: cone ? DoubleSide : FrontSide,
 				toneMapped: false
 			}),
 		[cone]
@@ -140,21 +173,14 @@ function ConeBeam({ light }: { light: ResolvedLocalLight }) {
 	const { reach, beam } = light
 	const [px, py, pz] = light.position
 	const [tx, ty, tz] = light.target
-	const geometry = useMemo(() => {
-		const radius = Math.tan(halfAngle(beam)) * reach
-		const cone = new ConeGeometry(radius, reach, 48, 1, true)
-		// Tip at the origin, opening down the -y axis.
-		cone.translate(0, -reach / 2, 0)
-		return cone
-	}, [beam, reach])
+	const geometry = useMemo(() => coneBeamGeometry(beam, reach), [beam, reach])
 	useEffect(() => () => geometry.dispose(), [geometry])
-	const orientation = useMemo(() => {
-		const axis = new Vector3(tx - px, ty - py, tz - pz)
-		return axis.lengthSq() > 0
-			? new Quaternion().setFromUnitVectors(DOWN, axis.normalize())
-			: new Quaternion()
-	}, [px, py, pz, tx, ty, tz])
+	const orientation = useMemo(
+		() => beamOrientation([px, py, pz], [tx, ty, tz]),
+		[px, py, pz, tx, ty, tz]
+	)
 	const material = useBeamMaterial(light, true, reach)
+	if (!orientation) return null
 	return (
 		<mesh
 			geometry={geometry}
