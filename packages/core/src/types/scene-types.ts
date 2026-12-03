@@ -442,7 +442,7 @@ export interface ShadowsProps extends ThreeAccumulativeShadowsProps {
 }
 
 /**
- * The part a studio light plays. It names the light in the publisher and in
+ * The part an environment light plays. It names the light in the publisher and in
  * presets; the viewer renders every role alike. A scene has at most one light
  * per role, which is also what caps it at {@link MAX_SCENE_LIGHTS}.
  */
@@ -510,8 +510,9 @@ export interface SceneOcclusionSettings {
 }
 
 /**
- * How a scene is lit: an environment map and up to three studio lights, from
- * which every shadow follows.
+ * How a scene is lit: an environment map, up to three environment lights
+ * that turn with it and cast every shadow, and up to four scene lights placed
+ * in the scene, which cast none.
  *
  * Supersedes {@link SceneSettings.environment} and
  * {@link SceneSettings.shadows}. Read it through `resolveLighting`, which also
@@ -528,28 +529,31 @@ export interface LightingSettings {
 		quality?: EnvironmentQuality
 		/** Brightness of the environment, and with it of every light. */
 		intensity?: number
-		/** Degrees around the vertical axis; turns the lights with it. */
+		/**
+		 * Degrees around the vertical axis; turns the environment lights with
+		 * it. The scene lights stay where they are.
+		 */
 		rotation?: number
 	}
-	/** At most {@link MAX_SCENE_LIGHTS}, one per role. None is valid. */
+	/** The environment lights: at most {@link MAX_SCENE_LIGHTS}, one per role. None is valid. */
 	lights?: SceneLight[]
 	/** A floor under the model that receives its shadows. */
 	ground?: { enabled?: boolean }
 	background?: SceneLightingBackground
 	occlusion?: SceneOcclusionSettings
 	/**
-	 * What publishing bakes into the model. `lights` bakes the studio lights'
+	 * What publishing bakes into the model. `lights` bakes the environment lights'
 	 * diffuse light and soft shadows into a light map the Vectreal viewer draws
 	 * in place of their live diffuse light and shadows; their highlights stay
 	 * live. Other glTF viewers ignore the map and show the model without the
-	 * studio lights.
+	 * environment lights.
 	 */
 	bake?: { lights?: boolean }
 	/**
-	 * Lights that stand at a place in the scene, at most
+	 * The scene lights: lights that stand at a place in the scene, at most
 	 * {@link MAX_LOCAL_LIGHTS}. None is valid, and a scene saved before them
-	 * has none. They cast no shadows and are never baked: the studio lights
-	 * own every shadow and the light map.
+	 * has none. They cast no shadows, are never baked and do not turn with the
+	 * environment: the environment lights own every shadow and the light map.
 	 */
 	localLights?: SceneLocalLight[]
 }
