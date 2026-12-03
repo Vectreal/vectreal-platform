@@ -32,6 +32,7 @@ import {
 	cameraGizmosAtom,
 	selectCameraInSceneAtom,
 	shownCameraIdAtom,
+	activeCameraPropertyAtom,
 	shownLocalLightIdAtom,
 	isLightBalloonShownAtom,
 	sceneLightOpenAtom,
@@ -271,6 +272,7 @@ const PublisherPage = () => {
 	// The selected camera's drawings, one at a time and only while its view is
 	// open in the Camera tool (the store owns which).
 	const shownCameraId = useAtomValue(shownCameraIdAtom)
+	const activeCameraProperty = useAtomValue(activeCameraPropertyAtom)
 	// Every camera drawn small while the Camera tool is open; a click on one
 	// selects it.
 	const cameraGizmos = useAtomValue(cameraGizmosAtom)
@@ -414,6 +416,7 @@ const PublisherPage = () => {
 					shownCameraId={shownCameraId}
 					onShownCameraOrbit={orbitCamera}
 					onShownCameraAim={aimCamera}
+					activeCameraProperty={activeCameraProperty}
 					showOrbitHint={orbitHint.show}
 					onOrbitHintDone={orbitHint.done}
 					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}

@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import {
+	activeCameraPropertyAtom,
 	cameraAimArmedAtom,
 	cameraAimPickAtom,
 	cameraLimitsFocusAtom,
@@ -368,6 +369,43 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		fireEvent.keyDown(slider, { key: 'ArrowRight' })
 
 		expect(sideFov(store)).toBe(51)
+	})
+
+	it('tells the scene Field of view is being dragged until the pointer lets go', async () => {
+		const { store } = await renderMoved(true)
+		const slider = screen.getByRole('slider', { name: 'Field of view' })
+		expect(store.get(activeCameraPropertyAtom)).toBeNull()
+		fireEvent.pointerDown(slider)
+		expect(store.get(activeCameraPropertyAtom)).toBe('fov')
+		// Let go anywhere, off the slider too.
+		fireEvent.pointerUp(window)
+		expect(store.get(activeCameraPropertyAtom)).toBeNull()
+		// The window losing focus mid-press lets go too.
+		fireEvent.pointerDown(slider)
+		fireEvent.blur(window)
+		expect(store.get(activeCameraPropertyAtom)).toBeNull()
+		// Only the primary button: a right-click's menu takes the release.
+		fireEvent.pointerDown(slider, { button: 2 })
+		expect(store.get(activeCameraPropertyAtom)).toBeNull()
+		// A ctrl-click is the primary button, but its menu takes the release.
+		fireEvent.pointerDown(slider, { button: 0, ctrlKey: true })
+		fireEvent.contextMenu(window)
+		expect(store.get(activeCameraPropertyAtom)).toBeNull()
+	})
+
+	it('draws nothing for a press on Field of view while it is locked', async () => {
+		const { store } = await renderMoved(true)
+		act(() => store.set(enterPreviewModeAtom))
+		fireEvent.pointerDown(screen.getByRole('slider', { name: 'Field of view' }))
+		expect(store.get(activeCameraPropertyAtom)).toBeNull()
+	})
+
+	it('lets go of Field of view when the panel goes mid-drag', async () => {
+		const { store } = await renderMoved(true)
+		fireEvent.pointerDown(screen.getByRole('slider', { name: 'Field of view' }))
+		expect(store.get(activeCameraPropertyAtom)).toBe('fov')
+		cleanup()
+		expect(store.get(activeCameraPropertyAtom)).toBeNull()
 	})
 
 	it('moves the camera to your view, keeping its lens', async () => {

@@ -86,7 +86,7 @@ The **Camera** tool lists the scene's cameras, and the scene opens on the one at
 
 ### In the scene
 
-While the **Camera** tool is open, every camera is drawn small where it stands, in grey. A camera keeps its size on screen however far you zoom. The camera your view is on is not drawn until you orbit away from it. A hotspot's camera is drawn only while it is the one selected. Point at a camera to see its name, and click it to open it, as the list does. Pressing and dragging still orbits your view. A camera the model hides cannot be clicked through the model, and while **Pick a point** waits for its click the cameras step aside.
+While the **Camera** tool is open, every camera is drawn small where it stands, in grey, as a pyramid: its tip is the camera, and its base has the shape of what it sees, so a wider field of view draws a wider pyramid. A small tick over the base marks which way is up. A camera keeps its size on screen however far you zoom. The camera your view is on is not drawn until you orbit away from it. A hotspot's camera is drawn only while it is the one selected. Point at a camera to see its name, and click it to open it, as the list does. Pressing and dragging still orbits your view. A camera the model hides cannot be clicked through the model, and while **Pick a point** waits for its click the cameras step aside.
 
 The camera you opened is drawn larger and in orange once your view is off it. It has handles you can drag:
 
@@ -94,11 +94,11 @@ The camera you opened is drawn larger and in orange once your view is off it. It
 - **Distance**, the small grip just under it, moves the camera along its line to the point it looks at: drag toward that point to bring it closer, away to move it farther. It stops outside the model, unless you saved the camera inside it.
 - **Looks at**, the dot where it looks, slides over the model's surface, or off it across the level floor through that point. It catches on hotspots and names the one it caught.
 
-Short orange arcs from the camera show the orbit it moves on, and short grey lines show where it looks. Each starts at the camera and fades out after a quarter of its length, and they grow a little while you point at a handle. While you drag one, what it changes is drawn whole: the camera itself shows its full orbit circle and the full arc it climbs, and **Distance** and **Looks at** show the whole line to the point it looks at. A faint copy of the handle marks where you started, until you let go.
+Short orange arcs from the camera show the orbit it moves on, and a short grey line shows where it looks. Each starts at the camera and fades out after a quarter of its length, and they grow a little while you point at a handle. While you drag one, what it changes is drawn whole: the camera itself shows its full orbit circle and the full arc it climbs, and **Distance** and **Looks at** show the whole line to the point it looks at. A faint copy of the handle marks where you started, until you let go.
 
 ### Field of view (FoV)
 
-Adjust the perspective camera's FoV in degrees, either from the presets or the numeric input. Wider FoV (e.g. 90°) exaggerates depth; narrower (e.g. 30°) produces a more orthographic feel.
+Adjust the perspective camera's FoV in degrees, either from the presets or the numeric input. Wider FoV (e.g. 90°) exaggerates depth; narrower (e.g. 30°) produces a more orthographic feel. The camera's pyramid in the scene widens and narrows with it, and while you drag the slider, the open camera's view is drawn out to the point it looks at.
 
 ### Limits
 
@@ -126,6 +126,8 @@ present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar
 present apps/vectreal-platform/app/lib/stores/publisher-config-store.ts if (get(cameraAimArmedAtom)) return null
 present apps/vectreal-platform/app/lib/stores/publisher-config-store.ts (!isPairedHotspotCamera(entry) || entry.cameraId === listedId)
 present packages/viewer/src/components/scene/camera-gizmos.tsx const GIZMO_PX = 22
+present packages/viewer/src/components/scene/camera-gizmos.tsx const lines = useMemo(() => pyramidLines(fov, aspect), [aspect, fov])
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx <div onPointerDownCapture={holdFov}>
 present packages/viewer/src/components/scene/distance-grip.tsx · drag toward or away
 present packages/viewer/src/components/scene/fading-line.tsx export const FADE_REST = 0.25
 present packages/viewer/src/components/scene/orbit-knob-handles.tsx orbitGuidePaths(

@@ -332,11 +332,19 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	cameraLimitsFocus?: CameraLimitsFocus | null
 
 	/**
-	 * A camera a host shows in the scene: its body, its view cone and the
-	 * point it looks at, as the viewer poses it on this viewport. A host's
-	 * editing aid, never drawn in a capture; leave it unset for visitors.
+	 * A camera a host shows in the scene: the line to the point it looks at
+	 * and that point, as the viewer poses it on this viewport, its field of
+	 * view the shape of its small drawing (`cameraGizmos`). A host's editing
+	 * aid, never drawn in a capture; leave it unset for visitors.
 	 */
 	shownCameraId?: string | null
+
+	/**
+	 * The shown camera's property the host is changing right now, from a
+	 * control of its own: `'fov'` draws the edges of its view whole, out to
+	 * the point it looks at, until it is unset again.
+	 */
+	activeCameraProperty?: 'fov' | null
 
 	/**
 	 * The cameras a host draws small in the scene, each where the viewer
@@ -903,6 +911,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		viewMoved = false,
 		cameraLimitsFocus = null,
 		shownCameraId = null,
+		activeCameraProperty = null,
 		onShownCameraOrbit,
 		onShownCameraAim,
 		cameraGizmos = null,
@@ -1910,6 +1919,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														hotspots={hotspots}
 														showHint={showOrbitHint}
 														onHintDone={onOrbitHintDone}
+														fovActive={activeCameraProperty === 'fov'}
 													/>
 												</Suspense>
 											)}

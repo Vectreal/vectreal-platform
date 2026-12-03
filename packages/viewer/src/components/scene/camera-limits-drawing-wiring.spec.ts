@@ -228,15 +228,20 @@ describe('a capture with no pose to resolve', () => {
 })
 
 describe('the camera being edited, in three roles', () => {
-	it('draws its look line and view edges fading from the camera, no body or cone at its real size', () => {
+	it('draws its look line fading from the camera, its view edges only while Field of view changes, whole', () => {
 		const shown = drawing.slice(
 			drawing.indexOf('export function ShownCameraDrawing')
 		)
 		expect(shown).toMatch(
 			/<FadingLine\s+path=\{\[shown\.pose\.position, shown\.pose\.target\]\}\s+reach=\{reach\}\s+color=\{NEUTRAL\}/
 		)
+		// Its field of view is its small drawing's shape; the edges of its
+		// view show only while the host changes it, and then whole.
 		expect(shown).toMatch(
-			/drawing\.cone\.slice\(0, 4\)\.map\(\(edge, index\) => \(\s*<FadingLine\s+key=\{`edge-\$\{index\}`\}\s+path=\{edge\}\s+reach=\{reach\}/
+			/\{fovActive &&\s*drawing\.cone\s*\.slice\(0, 4\)\s*\.map\(\(edge, index\) => \(\s*<FadingLine\s+key=\{`edge-\$\{index\}`\}\s+path=\{edge\}\s+reach=\{1\}[\s\S]*?whole\s*\/>/
+		)
+		expect(read('../../vectreal-viewer.tsx')).toMatch(
+			/fovActive=\{activeCameraProperty === 'fov'\}/
 		)
 		expect(shown).not.toMatch(/drawing\.(body|cone)\.map/)
 		expect(shown).not.toMatch(/dashed/)

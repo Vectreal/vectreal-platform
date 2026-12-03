@@ -3,7 +3,7 @@ import { Input } from '@shared/components/ui/input'
 import { Slider, type SliderPreset } from '@shared/components/ui/slider'
 import { cn } from '@shared/utils'
 import { Reorder, useReducedMotion } from 'framer-motion'
-import { useAtomValue } from 'jotai/react'
+import { useAtomValue, useSetAtom } from 'jotai/react'
 import {
 	ArrowUpToLine,
 	Camera,
@@ -18,7 +18,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import { describeCameraLimits } from '../../../../../lib/domain/scene/camera-limits'
-import { canEditCameraSettingsAtom } from '../../../../../lib/stores/publisher-config-store'
+import {
+	activeCameraPropertyAtom,
+	canEditCameraSettingsAtom
+} from '../../../../../lib/stores/publisher-config-store'
 import { lookThroughAtom } from '../../../../../lib/stores/scene-settings-store'
 import {
 	LOOK_THROUGH_BUTTON_ID,
@@ -36,7 +39,7 @@ import {
 import { CameraPositionControls } from './camera-position-controls'
 
 import type { SceneCameras } from './use-scene-cameras'
-import type { ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 
 const FOV_PRESETS: SliderPreset[] = [
 	{ value: 35, label: 'Telephoto' },
@@ -56,6 +59,37 @@ interface CamerasProps {
 }
 
 const cameraName = (entry: { name?: string }) => entry.name || 'Unnamed camera'
+
+/**
+ * Tells the scene the camera's `property` is being dragged, from a primary
+ * press on its control until the pointer lets go anywhere, a menu opens or
+ * the window loses focus, so the scene draws its guide whole meanwhile. The handler
+ * goes on the control's wrapper; a locked control passes `disabled`.
+ */
+function useHeldCameraProperty(property: 'fov', disabled: boolean) {
+	const setActive = useSetAtom(activeCameraPropertyAtom)
+	const [held, setHeld] = useState(false)
+	useEffect(() => {
+		if (!held) return
+		setActive(property)
+		const release = () => setHeld(false)
+		window.addEventListener('pointerup', release)
+		window.addEventListener('pointercancel', release)
+		window.addEventListener('blur', release)
+		// A menu (a right- or ctrl-click) takes the release itself.
+		window.addEventListener('contextmenu', release)
+		return () => {
+			window.removeEventListener('pointerup', release)
+			window.removeEventListener('pointercancel', release)
+			window.removeEventListener('blur', release)
+			window.removeEventListener('contextmenu', release)
+			setActive(null)
+		}
+	}, [held, property, setActive])
+	return (event: PointerEvent) => {
+		if (!disabled && event.button === 0) setHeld(true)
+	}
+}
 
 /** The opening view is the news in a move, so it is what a landing at the top says. */
 const describeCameraMove = (
@@ -235,6 +269,8 @@ export function CameraDetail({
 	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 	const lookThrough = useLookThrough()
 	const { selectedCamera } = cameras
+	// Dragging Field of view draws the camera's view whole in the scene.
+	const holdFov = useHeldCameraProperty('fov', isLocked)
 	// A hotspot's camera is not in the switcher's order, so it has no top to move to.
 	const isOrderedCamera =
 		!!selectedCamera && cameras.sceneCameras.includes(selectedCamera)
@@ -330,17 +366,19 @@ export function CameraDetail({
 				/>
 			)}
 
-			<Slider
-				label="Field of view"
-				min={20}
-				max={120}
-				step={1}
-				presets={FOV_PRESETS}
-				formatValue={(value) => `${Math.round(value)}°`}
-				disabled={isLocked}
-				value={cameras.selectedCamera?.fov ?? EDITOR_VIEW_FOV}
-				onValueChange={cameras.setFov}
-			/>
+			<div onPointerDownCapture={holdFov}>
+				<Slider
+					label="Field of view"
+					min={20}
+					max={120}
+					step={1}
+					presets={FOV_PRESETS}
+					formatValue={(value) => `${Math.round(value)}°`}
+					disabled={isLocked}
+					value={cameras.selectedCamera?.fov ?? EDITOR_VIEW_FOV}
+					onValueChange={cameras.setFov}
+				/>
+			</div>
 
 			{cameras.limits && (
 				<DrillDownTrigger
