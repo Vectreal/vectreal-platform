@@ -2,9 +2,6 @@ import { useEffect, useState } from 'react'
 
 import type { InteractionInput } from '../components/interaction-help'
 
-/** How long the hint stays when nobody touches the scene. */
-export const INTERACTION_HINT_MS = 5000
-
 const COARSE_POINTER = '(pointer: coarse)'
 
 /** Touch on a coarse pointer, else a mouse. */
@@ -19,8 +16,9 @@ export const pointerInput = (): InteractionInput =>
  * Whether the first-time hint is on screen, and for which input.
  *
  * Shown once per viewer, from the moment `ready` turns true, and gone for good
- * on the first press, scroll or key inside the viewer or after
- * `INTERACTION_HINT_MS`. Worded for touch on a coarse pointer and for a mouse
+ * on the first press, scroll or key inside the viewer, and only then: a
+ * visitor who looks away first finds it still there. Opening the info card is
+ * such a press, so the line is never under it. Worded for touch on a coarse pointer and for a mouse
  * otherwise, and for keys once the viewer is reached from the keyboard.
  *
  * Held here, in the viewer, rather than in the hint: the overlay that draws it
@@ -52,7 +50,6 @@ export function useInteractionHint({
 	useEffect(() => {
 		if (phase !== 'shown' || !container) return
 		const dismiss = () => setPhase('done')
-		const timer = setTimeout(dismiss, INTERACTION_HINT_MS)
 		const handleFocus = () => {
 			if (container.matches(':focus-visible')) setInput('keys')
 		}
@@ -61,7 +58,6 @@ export function useInteractionHint({
 		container.addEventListener('keydown', dismiss)
 		container.addEventListener('focus', handleFocus)
 		return () => {
-			clearTimeout(timer)
 			container.removeEventListener('pointerdown', dismiss)
 			container.removeEventListener('wheel', dismiss)
 			container.removeEventListener('keydown', dismiss)
