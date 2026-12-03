@@ -155,17 +155,6 @@ function describeLighting(
 	) {
 		return 'Studio finish'
 	}
-	// A turn of everything moves the Glow and Spot lights around the model
-	// with the environment, in the same step.
-	if (
-		fields.length === 2 &&
-		fields.includes('environment') &&
-		fields.includes('localLights') &&
-		changedKeys(before.environment ?? {}, after.environment ?? {}).join() ===
-			'rotation'
-	) {
-		return ENVIRONMENT_FIELDS.rotation
-	}
 	if (fields.length !== 1) return 'Lighting'
 	const [field] = fields
 

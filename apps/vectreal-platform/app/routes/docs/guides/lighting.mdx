@@ -34,9 +34,8 @@ to go back to it.
 where the camera is, so it follows as you orbit the scene. It shows the horizon, the environment's bright regions and a dot for each
 studio light in its color. Drag it sideways to rotate the environment and every
 light together, so the reflections, the shading and the shadow stay in
-agreement. The Glow and Spot lights around the model turn with it, aim and
-all; one inside the model stays where it is, since it belongs to the product
-rather than the studio. Arrow keys turn it a degree at a time and Page Up and Page Down ten (Shift
+agreement. The Glow and Spot lights stay where you placed them, since they
+belong to the scene rather than the environment. Arrow keys turn it a degree at a time and Page Up and Page Down ten (Shift
 multiplies either by ten), and a double-click turns it back to the front. It turns about the vertical axis
 only: tilting would lift the environment's horizon off the ground. A whole
 drag is one step to undo. Turning does not count as an edit: the setup stays
@@ -149,7 +148,8 @@ with the environment's bright regions glowing on it.
   light. The open light shows its circle and arc, and a dashed line to the
   center it lights.
 - **Two Turn grips** sit on the balloon's base, at its left and right as you
-  see it. Dragging either turns everything, as the globe does.
+  see it. Dragging either turns the environment and the studio lights, as
+  the globe does.
 - **An open Glow or Spot** shows its own handles: a knob to move it around the
   model, a **Distance** dot on the line to the center to bring it closer or
   inside, a Spot's aim point, and a **Reach** dot on the ring where its light
@@ -278,13 +278,7 @@ Studio lights are `lighting.lights`, placed by `azimuth` (0 in front along +Z,
 90 to the right along +X) and `elevation`. Glow and Spot lights are
 `lighting.localLights`, stored as points: `position`, and a Spot's `target`,
 in scene space. `lighting.environment.rotation` turns the studio lights but not
-these. The Publisher's **Turn** turns each one around the model too, by the
-same angle about the vertical axis through the model's center, and leaves one
-inside the model where it is; code that turns a scene does that itself. The
-center and size are those of the model's bounding box in scene space (the
-Publisher bounds each part's own box, so on a model with rotated parts it can
-differ slightly from a box of every vertex), and a light is inside when it is
-closer to the center than half the box's diagonal.
+these, in the Publisher's **Turn** as in code.
 A Spot's `target` defaults to straight down from it, so send one. `reach` is a
 distance in scene space, not the multiple of the model's radius the panel
 shows.
