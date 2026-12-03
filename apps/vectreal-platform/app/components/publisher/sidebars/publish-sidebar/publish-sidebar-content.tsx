@@ -25,14 +25,13 @@ import { useSidebarCoversCanvas } from '../dynamic-sidebar'
 import { KeepOriginalToggle } from './keep-original-toggle'
 import { usePublishSidebarContext } from './publish-sidebar-context'
 import { DeliverySummary } from './sections/delivery-summary'
-import { OptimizationOptions } from './sections/optimization-options'
+import { OpeningViewSetting } from './sections/opening-view-setting'
 import { PublishAction } from './sections/publish-action'
 import { PublishOptions } from './sections/publish-options'
 import { SaveOptions } from './sections/save-options'
-import { ScenePreview } from './sections/scene-preview'
 
 import type { DrillDownController } from '../drill-down'
-import type { FC } from 'react'
+import type { FC, ReactNode } from 'react'
 
 /**
  * The publish sidebar's body. The root prepares the model: the delivery
@@ -42,12 +41,19 @@ import type { FC } from 'react'
  * advanced, everything about the published scene. It reads everything from
  * `PublishSidebarContext`; the panel header is `DynamicSidebar`'s.
  */
-const PublishSidebarContent: FC = () => {
+interface PublishSidebarContentProps {
+	/**
+	 * The stage's publish card, which becomes the root's top section while the
+	 * panel is open: the scene's one thumbnail and its way into Optimize.
+	 */
+	header?: ReactNode
+}
+
+const PublishSidebarContent: FC<PublishSidebarContentProps> = ({ header }) => {
 	const {
 		sceneId,
 		projectId,
 		userId,
-		onOpenOptimizationDrawer,
 		viewModel,
 		saveAvailability,
 		onRequireAuth,
@@ -111,6 +117,8 @@ const PublishSidebarContent: FC = () => {
 						controllerRef={drillDownRef}
 					>
 						<DrillDownView id="root" className="space-y-3">
+							{header}
+
 							<DeliverySummary
 								modelBytes={nextPublishModelBytes(
 									liveDownloadBytes,
@@ -124,16 +132,9 @@ const PublishSidebarContent: FC = () => {
 									viewModel.publishMetricSizeInfo.initialSceneBytes
 								}
 								sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
-								onOpenOptimization={onOpenOptimizationDrawer}
 							/>
 
-							{canAccessPublishFeatures && <ScenePreview />}
-
-							{/*
-						  First in the list because it comes first in the workflow: what
-						  ships is decided there, before anything below it matters.
-						*/}
-							<OptimizationOptions />
+							{canAccessPublishFeatures && <OpeningViewSetting />}
 
 							{/* Beside the optimization, which is what makes an original worth keeping. */}
 							{isAuthenticated && <KeepOriginalToggle />}

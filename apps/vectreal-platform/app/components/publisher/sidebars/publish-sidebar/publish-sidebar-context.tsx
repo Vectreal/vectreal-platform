@@ -15,7 +15,6 @@ export interface PublishSidebarContextValue {
 	sceneId?: string
 	projectId?: string
 	userId?: string
-	onOpenOptimizationDrawer?: () => void
 	onRequireAuth?: () => Promise<void> | void
 	saveSceneSettings: SaveSceneFn
 	/** The publisher's one publish run, owned by the shell. */

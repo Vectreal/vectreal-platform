@@ -1,7 +1,7 @@
 import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { Skeleton } from '@shared/components/ui/skeleton'
 import { cn, formatFileSize } from '@shared/utils'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion, type Transition } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
 import { ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 
@@ -14,9 +14,25 @@ import {
 	showsVisitorChromeAtom
 } from '../../../lib/stores/publisher-config-store'
 import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
+import { useOptimizationSummary } from '../optimization/use-optimization-summary'
 import { usePublishedFileState } from '../optimization/use-publish-size-projection'
 
 import type { FC, ReactNode } from 'react'
+
+/** Where the card sits: on the stage, or as the publish panel's header. */
+export type PublishCardPlacement = 'stage' | 'sidebar'
+
+/*
+  One id per part, shared by both placements, so opening the panel moves the
+  card into its header and closing it moves the card back, rather than one
+  copy fading out while another fades in.
+*/
+const LAYOUT_ID = {
+	card: 'publish-card',
+	thumbnail: 'publish-card-thumbnail',
+	publish: 'publish-card-publish',
+	optimize: 'publish-card-optimize'
+} as const
 
 /*
   One 8px step for the card's padding and every gap inside it, and inner
@@ -31,14 +47,20 @@ const CardTrigger = ({
 	title,
 	status,
 	onClick,
-	disabled
+	disabled,
+	layoutId,
+	transition
 }: {
 	title: string
 	status: ReactNode
 	onClick: () => void
 	disabled: boolean
+	layoutId?: string
+	transition: Transition
 }) => (
-	<button
+	<motion.button
+		layoutId={layoutId}
+		transition={transition}
 		type="button"
 		onClick={onClick}
 		disabled={disabled}
@@ -55,10 +77,10 @@ const CardTrigger = ({
 			aria-hidden
 			className="text-muted-foreground size-3.5 shrink-0"
 		/>
-	</button>
+	</motion.button>
 )
 
-interface PublishCardProps {
+export interface PublishCardProps {
 	/** What publishing now would ship, or the live file while it is current. */
 	sceneBytes?: null | number
 	/**
@@ -79,6 +101,17 @@ interface PublishCardProps {
 	onOpenPublishPanel: () => void
 	onOpenOptimization: () => void
 	disabled: boolean
+	/**
+	 * On the stage it is the way into the panel. As the panel's header it is
+	 * the same card with the panel already open, so Publish there is only the
+	 * scene's state: the footer's Publish settings is the one way on.
+	 */
+	placement?: PublishCardPlacement
+	/**
+	 * Off on the phone, where the panel is a sheet over the stage: the card
+	 * stays under the sheet, and there is nothing for it to move into.
+	 */
+	morphs?: boolean
 }
 
 /**
@@ -92,6 +125,9 @@ interface PublishCardProps {
  * button nested on top of it and a status badge over the thumbnail, so the
  * card's target and its parts were hard to tell apart; now each is a button of
  * its own and the thumbnail is just the picture.
+ *
+ * Opening the panel moves the card into the panel's header, so the scene
+ * shows one thumbnail and one Optimize trigger wherever the author is.
  */
 export const PublishCard: FC<PublishCardProps> = ({
 	sceneBytes,
@@ -102,15 +138,25 @@ export const PublishCard: FC<PublishCardProps> = ({
 	isPublished,
 	onOpenPublishPanel,
 	onOpenOptimization,
-	disabled
+	disabled,
+	placement = 'stage',
+	morphs = true
 }) => {
+	const isHeader = placement === 'sidebar'
+	const layoutId = (part: keyof typeof LAYOUT_ID) =>
+		morphs ? LAYOUT_ID[part] : undefined
+	// The panel's own slide, so the card arrives as the panel does.
+	const transition: Transition = useReducedMotion()
+		? { duration: 0 }
+		: { duration: 0.3, ease: [0.4, 0, 0.2, 1] }
 	const { thumbnailUrl } = useAtomValue(sceneMetaAtom)
 	const publishedFile = usePublishedFileState()
 	// Preview, the Publish view and looking through a camera are about seeing
 	// the shot: in the Publish view the card would sit on the visitor controls.
 	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
 	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
-	const isAside = showsVisitorChrome || isLookingThrough
+	const isAside = !isHeader && (showsVisitorChrome || isLookingThrough)
+	const optimizationSummary = useOptimizationSummary()
 
 	// The live file leads while there is one that differs: visitors get it
 	// until the next publish, and it is measured, so its load time is exact.
@@ -127,22 +173,37 @@ export const PublishCard: FC<PublishCardProps> = ({
 			: 'Published'
 		: 'Draft'
 
+	const publishStatus = (
+		<>
+			{isPublished && publishedFile !== 'changed' && (
+				<span
+					aria-hidden
+					className="bg-foreground size-1.5 shrink-0 rounded-full"
+				/>
+			)}
+			{statusLabel}
+		</>
+	)
+
 	return (
 		<motion.div
-			initial={{ opacity: 0, y: 12 }}
+			layoutId={layoutId('card')}
+			initial={isHeader ? false : { opacity: 0, y: 12 }}
 			// Preview mode is about seeing the scene, so the card leaves rather than
-			// dimming. `animate` (not `exit`) keeps it mounted, so its own publish
-			// state survives the round trip.
+			// dimming, and stays mounted for the way back.
 			animate={isAside ? { opacity: 0, y: 12 } : { opacity: 1, y: 0 }}
-			transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+			transition={transition}
 			aria-hidden={isAside}
 			className={cn(
-				'shell-panel pointer-events-auto flex w-full shrink-0 flex-col gap-2 overflow-hidden p-2',
+				'pointer-events-auto flex w-full shrink-0 flex-col gap-2 overflow-hidden p-2',
+				isHeader ? 'shell-nested rounded-xl' : 'shell-panel',
 				isAside && 'pointer-events-none',
 				disabled && 'pointer-events-none opacity-45 saturate-50'
 			)}
 		>
-			<div
+			<motion.div
+				layoutId={layoutId('thumbnail')}
+				transition={transition}
 				className={cn(
 					'bg-shell-surface-soft relative aspect-video w-full overflow-hidden',
 					INNER_RADIUS
@@ -150,7 +211,9 @@ export const PublishCard: FC<PublishCardProps> = ({
 			>
 				<ProgressiveImage
 					src={thumbnailUrl}
-					alt=""
+					// The header's is the frame the scene opens on, which the button
+					// below it sets.
+					alt={isHeader ? 'Scene opening view' : ''}
 					loading="lazy"
 					className="h-full w-full"
 					fallback={
@@ -159,33 +222,47 @@ export const PublishCard: FC<PublishCardProps> = ({
 						</div>
 					}
 				/>
-			</div>
+			</motion.div>
 
-			<CardTrigger
-				title="Publish"
-				onClick={onOpenPublishPanel}
-				disabled={disabled}
-				status={
-					<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-						{isPublished && publishedFile !== 'changed' && (
-							<span
-								aria-hidden
-								className="bg-foreground size-1.5 shrink-0 rounded-full"
-							/>
-						)}
-						{statusLabel}
-					</span>
-				}
-			/>
+			{isHeader ? (
+				<motion.p
+					layoutId={layoutId('publish')}
+					transition={transition}
+					className="flex items-center gap-2 px-3 py-2 text-sm"
+				>
+					{publishStatus}
+				</motion.p>
+			) : (
+				<CardTrigger
+					title="Publish"
+					onClick={onOpenPublishPanel}
+					disabled={disabled}
+					layoutId={layoutId('publish')}
+					transition={transition}
+					status={
+						<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+							{publishStatus}
+						</span>
+					}
+				/>
+			)}
 
 			<CardTrigger
 				title="Optimize"
 				onClick={onOpenOptimization}
 				disabled={disabled}
+				layoutId={layoutId('optimize')}
+				transition={transition}
 				status={
 					statusText ? (
 						<span className="text-muted-foreground block truncate text-[11px]">
 							{statusText}
+						</span>
+					) : isHeader ? (
+						// In the panel the size and load time lead the section below,
+						// so the trigger names what the scene is optimized with.
+						<span className="text-muted-foreground block truncate text-[11px]">
+							{optimizationSummary}
 						</span>
 					) : isSceneSizeLoading && liveBytes === null ? (
 						<Skeleton className="mt-1 h-3 w-28 rounded-sm" />
