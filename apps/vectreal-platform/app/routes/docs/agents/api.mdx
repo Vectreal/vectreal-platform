@@ -108,3 +108,75 @@ Each approval has a request budget. Past it, the API answers `429` with `rate_li
 | `idempotency_key_reused` | This `Idempotency-Key` was first sent with a different request. Use a new one. |
 | `idempotency_in_progress` | The first request with this `Idempotency-Key` is still running. Retry shortly. |
 | `internal_error` | The server failed. Retry shortly; a server error releases the `Idempotency-Key`, so the same key runs again. |
+
+{/* claims
+present apps/vectreal-platform/app/lib/domain/agent/agent-scopes.ts 'projects:read',
+present apps/vectreal-platform/app/lib/domain/agent/agent-scopes.ts 'projects:write',
+present apps/vectreal-platform/app/lib/domain/agent/agent-scopes.ts 'scenes:write',
+present apps/vectreal-platform/app/lib/domain/agent/agent-scopes.ts 'scenes:publish',
+present apps/vectreal-platform/app/lib/domain/agent/agent-scopes.ts 'embed:manage'
+present apps/vectreal-platform/app/lib/domain/agent/agent-scopes.ts export const REQUIRED_AGENT_SCOPES: readonly AgentScope[] = ['projects:read']
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'project:read': 'projects:read',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'project:create': 'projects:write',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'scene:read': 'projects:read',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'scene:create': 'projects:write',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'scene:update': 'scenes:write',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'scene:publish': 'scenes:publish',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'scene:unpublish': 'scenes:publish',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'project-embed-domains:update': 'embed:manage',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'api-key:create': 'embed:manage',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'api-key:read': 'embed:manage',
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'project:delete': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'scene:delete': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'scene-folder:delete': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'organization:update': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'organization:delete': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'organization-member:invite': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'organization-member:update': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'organization-member:remove': null,
+present apps/vectreal-platform/app/lib/domain/agent/agent-operation-scopes.ts 'billing:manage': null
+present apps/vectreal-platform/app/routes/api/v1/me.ts GET: 'any'
+present apps/vectreal-platform/app/routes/api/v1/session.ts DELETE: 'any'
+absent  apps/vectreal-platform/app/routes/api/v1/cli-client.ts agentGate
+present apps/vectreal-platform/app/routes/api/v1/projects.ts GET: 'projects:read',
+present apps/vectreal-platform/app/routes/api/v1/projects.ts POST: AGENT_OPERATION_SCOPES['project:create']
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.scenes.ts GET: AGENT_OPERATION_SCOPES['project:read'],
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.scenes.ts POST: AGENT_OPERATION_SCOPES['scene:create']
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.embed-keys.ts GET: AGENT_OPERATION_SCOPES['api-key:read'],
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.embed-keys.ts POST: AGENT_OPERATION_SCOPES['api-key:create']
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.allowed-domains.ts const OPERATION = 'project-embed-domains:update'
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.allowed-domains.ts GET: AGENT_OPERATION_SCOPES[OPERATION],
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.allowed-domains.ts PUT: AGENT_OPERATION_SCOPES[OPERATION]
+present apps/vectreal-platform/app/routes/api/v1/scenes.$sceneId.settings.ts GET: AGENT_OPERATION_SCOPES['scene:read'],
+present apps/vectreal-platform/app/routes/api/v1/scenes.$sceneId.settings.ts PATCH: AGENT_OPERATION_SCOPES['scene:update']
+present apps/vectreal-platform/app/routes/api/v1/scenes.$sceneId.publication.ts POST: AGENT_OPERATION_SCOPES['scene:publish'],
+present apps/vectreal-platform/app/routes/api/v1/scenes.$sceneId.publication.ts DELETE: AGENT_OPERATION_SCOPES['scene:unpublish']
+present apps/vectreal-platform/app/routes/api/v1/scenes.$sceneId.embed.ts GET: AGENT_OPERATION_SCOPES['api-key:read']
+present apps/vectreal-platform/app/routes.tsx route('api/v1/me', './routes/api/v1/me.ts')
+present apps/vectreal-platform/app/routes.tsx route('api/v1/projects', './routes/api/v1/projects.ts')
+present apps/vectreal-platform/app/routes.tsx 'api/v1/projects/:projectId/scenes'
+present apps/vectreal-platform/app/routes.tsx 'api/v1/projects/:projectId/embed-keys'
+present apps/vectreal-platform/app/routes.tsx 'api/v1/projects/:projectId/allowed-domains'
+present apps/vectreal-platform/app/routes.tsx 'api/v1/scenes/:sceneId/settings'
+present apps/vectreal-platform/app/routes.tsx 'api/v1/scenes/:sceneId/publication'
+present apps/vectreal-platform/app/routes.tsx 'api/v1/scenes/:sceneId/embed'
+present apps/vectreal-platform/app/routes.tsx route('api/v1/session', './routes/api/v1/session.ts')
+present apps/vectreal-platform/app/routes.tsx route('api/v1/cli/client', './routes/api/v1/cli-client.ts')
+present packages/sdk/src/errors.ts 'invalid_token'
+present packages/sdk/src/errors.ts 'invalid_request'
+present packages/sdk/src/errors.ts 'insufficient_scope'
+present packages/sdk/src/errors.ts 'rate_limited'
+present packages/sdk/src/errors.ts 'not_found'
+present packages/sdk/src/errors.ts 'method_not_allowed'
+present packages/sdk/src/errors.ts 'insufficient_role'
+present packages/sdk/src/errors.ts 'quota_exceeded'
+present packages/sdk/src/errors.ts 'insufficient_plan'
+present packages/sdk/src/errors.ts 'payment_required'
+present packages/sdk/src/errors.ts 'scene_not_published'
+present packages/sdk/src/errors.ts 'scene_busy'
+present packages/sdk/src/errors.ts 'embed_key_required'
+present packages/sdk/src/errors.ts 'embed_key_unusable'
+present packages/sdk/src/errors.ts 'idempotency_key_reused'
+present packages/sdk/src/errors.ts 'idempotency_in_progress'
+present packages/sdk/src/errors.ts 'internal_error'
+*/}

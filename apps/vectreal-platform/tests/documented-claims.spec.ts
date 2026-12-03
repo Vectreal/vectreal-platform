@@ -158,6 +158,16 @@ const CLAIM_CARRYING_DOCS = [
 	*/
 	'apps/vectreal-platform/app/routes/docs/guides/optimize.mdx',
 	'apps/vectreal-platform/app/routes/docs/guides/lighting.mdx',
+	/*
+	  The quick start names Publisher controls by their on-screen labels. The
+	  agent pages name every MCP tool, CLI command, scope, endpoint and error
+	  code an integration is built against, each an identifier in
+	  `packages/cli`, `packages/sdk` or the app's routes.
+	*/
+	'apps/vectreal-platform/app/routes/docs/getting-started/index.mdx',
+	'apps/vectreal-platform/app/routes/docs/agents/index.mdx',
+	'apps/vectreal-platform/app/routes/docs/agents/cli.mdx',
+	'apps/vectreal-platform/app/routes/docs/agents/api.mdx',
 	'apps/vectreal-platform/app/routes/news-room-page/articles/04_api-keys-101.mdx'
 ]
 
