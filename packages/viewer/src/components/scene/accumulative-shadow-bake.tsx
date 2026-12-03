@@ -20,7 +20,7 @@ import { GROUND_EDGE_FADE } from './ground-edge-fade'
 import { samplesThisFrame } from './live-bake-budget'
 import { ProgressiveLightMap } from './progressive-light-map'
 import { measureLitBrightness } from './shadow-bake'
-import { calibratedAlphaTest } from './shadow-cutoff-calibration'
+import { calibratedAlphaTest, litShare } from './shadow-cutoff-calibration'
 import {
 	createSeededRandom,
 	type JitterSource,
@@ -33,6 +33,32 @@ import {
  * reproducible, and a restarted bake matches the one it replaces.
  */
 const BAKE_SEED = 0x5eed
+
+/** Seed for the live shadow's jitter, which never starts over. */
+const LIVE_SEED = 0x11fe
+
+/**
+ * Rendered frames the live shadow takes to follow a change: its running
+ * average weighs each frame's samples so the shadow from before has faded to
+ * about a third after this many.
+ */
+const LIVE_FRAMES = 4
+
+/** Rendered frames with no change before the bake starts behind it. */
+const LIVE_QUIET_FRAMES = 2 * LIVE_FRAMES
+
+/**
+ * How far apart the live shadow's blur reads the light map, in texels. Few
+ * samples average into it, so its penumbrae fall in steps the bake's 48 do
+ * not; the blur smooths them to read as the bake does.
+ */
+const LIVE_BLUR_TEXELS = 2
+
+/**
+ * Rendered frames the live shadow takes to fade out under the settled bake,
+ * which differs from it a little, being 48 samples to its few.
+ */
+const LIVE_FADE_FRAMES = 6
 
 /** What `SceneShadows` reads from a live bake. */
 export interface ShadowBakeApi {
@@ -104,10 +130,40 @@ const SOFT_SHADOW_FRAGMENT = /* glsl */ `
 	uniform float opacity;
 	uniform float cutoff;
 	uniform float blend;
+	uniform float gain;
+	uniform float blur;
+	uniform sampler2D fadeMap;
+	uniform float fadeGain;
+	uniform float fadeCutoff;
+	uniform float fadeBlur;
+	uniform float fade;
+	// The light reaching a texel, blurred by a 3x3 tent of taps spread apart: the
+	// live shadow only, the bake reads unblurred.
+	vec4 readLight(sampler2D source, float spread) {
+		vec4 light = texture2D(source, vUv);
+		if (spread > 0.0) {
+			vec2 x = vec2(spread, 0.0);
+			vec2 y = vec2(0.0, spread);
+			light = light * 0.25
+				+ (texture2D(source, vUv + x) + texture2D(source, vUv - x)
+					+ texture2D(source, vUv + y) + texture2D(source, vUv - y)) * 0.125
+				+ (texture2D(source, vUv + x + y) + texture2D(source, vUv + x - y)
+					+ texture2D(source, vUv - x + y) + texture2D(source, vUv - x - y)) * 0.0625;
+		}
+		return light;
+	}
 	void main() {
-		vec4 light = texture2D(map, vUv);
-		float brightness = light.r + light.g + light.b;
-		gl_FragColor = vec4(color * light.r * blend, max(0.0, 1.0 - brightness / cutoff) * opacity * groundEdgeFade(vUv));
+		vec4 light = readLight(map, blur);
+		light.rgb *= gain;
+		float alpha = max(0.0, 1.0 - (light.r + light.g + light.b) / cutoff);
+		if (fade > 0.0) {
+			// The live shadow the settled bake is replacing, fading out.
+			vec4 from = readLight(fadeMap, fadeBlur);
+			from.rgb *= fadeGain;
+			alpha = mix(alpha, max(0.0, 1.0 - (from.r + from.g + from.b) / fadeCutoff), fade);
+			light = mix(light, from, fade);
+		}
+		gl_FragColor = vec4(color * light.r * blend, alpha * opacity * groundEdgeFade(vUv));
 		#include <tonemapping_fragment>
 		#include <colorspace_fragment>
 	}
@@ -120,7 +176,14 @@ const createSoftShadowMaterial = () =>
 			color: { value: new Color() },
 			opacity: { value: 0 },
 			cutoff: { value: 0 },
-			blend: { value: 2 }
+			blend: { value: 2 },
+			gain: { value: 1 },
+			blur: { value: 0 },
+			fadeMap: { value: null },
+			fadeGain: { value: 1 },
+			fadeCutoff: { value: 1 },
+			fadeBlur: { value: 0 },
+			fade: { value: 0 }
 		},
 		vertexShader: SOFT_SHADOW_VERTEX,
 		fragmentShader: SOFT_SHADOW_FRAGMENT,
@@ -155,19 +218,29 @@ const AccumulativeShadowBake = forwardRef<
 	const planeRef = useRef<Mesh>(null)
 	const lightsRef = useRef<Group>(null)
 
-	const lightMap = useMemo(
-		() => new ProgressiveLightMap(gl, scene, props.resolution),
-		[gl, scene, props.resolution]
-	)
-	useEffect(() => () => lightMap.dispose(), [lightMap])
+	// Two light maps: the one on the plane, and the one a bake accumulates
+	// into behind it while the live shadow follows a change. The second is
+	// made on first use, so a bake that never follows one never allocates it.
+	const lightMaps = useMemo(() => {
+		const maps: Array<ProgressiveLightMap | null> = [
+			new ProgressiveLightMap(gl, scene, props.resolution),
+			null
+		]
+		return {
+			get: (index: number) =>
+				(maps[index] ??= new ProgressiveLightMap(gl, scene, props.resolution)),
+			dispose: () => maps.forEach((map) => map?.dispose())
+		}
+	}, [gl, scene, props.resolution])
+	useEffect(() => () => lightMaps.dispose(), [lightMaps])
 
 	const [material] = useState(createSoftShadowMaterial)
 	useEffect(() => () => material.dispose(), [material])
 
 	// Everything the bake reads, current as of the last render, so the bake
 	// steps below never go stale and never re-run because a closure changed.
-	const live = useRef({ props, gl, camera, invalidate, lightMap })
-	live.current = { props, gl, camera, invalidate, lightMap }
+	const live = useRef({ props, gl, camera, invalidate, lightMaps })
+	live.current = { props, gl, camera, invalidate, lightMaps }
 
 	// The bake itself: one instance per mount, every step reading `live`.
 	const [bake] = useState(() => {
@@ -176,25 +249,54 @@ const AccumulativeShadowBake = forwardRef<
 			settled: false,
 			random: createSeededRandom(BAKE_SEED),
 			// Lit-plane brightness of the settled bake, null until measured.
-			litBrightness: null as number | null
+			litBrightness: null as number | null,
+			// The map on the plane, and the one the bake accumulates into.
+			shown: 0,
+			baking: 0,
+			// Each map's running-average weight (how much of it is samples rather
+			// than the black it was cleared to), and the same average of its
+			// samples' `litShare`, which its open ground's brightness follows.
+			weight: [0, 0],
+			share: [0, 0],
+			// The live shadow, which follows changes on the map shown until the
+			// inputs hold still, while the bake runs on the other one.
+			following: false,
+			quiet: 0,
+			liveRandom: createSeededRandom(LIVE_SEED),
+			// What the last settled bake measured: its weight, and its open
+			// ground's brightness per unit of `share`. Null until a bake settles
+			// on these maps.
+			settledWeight: 1,
+			unitLit: null as number | null,
+			maps: null as typeof lightMaps | null
 		}
 		const uniforms = material.uniforms
 
-		const accumulate = (frameCount: number) => {
+		/** Accumulates `frameCount` frames into map `index` with `random`. */
+		const accumulate = (
+			index: number,
+			random: () => number,
+			frameCount: number,
+			blend: number
+		) => {
 			const plane = planeRef.current
 			const lights = lightsRef.current
 			if (!plane || !lights) return
-			const { props: current, camera: view, lightMap: map } = live.current
+			const { props: current, camera: view, lightMaps: maps } = live.current
+			const map = maps.get(index)
 			map.silenced(() => {
 				for (let frame = 0; frame < frameCount; frame++) {
-					const positions = jitterLightPositions(state.random, current.light)
+					const positions = jitterLightPositions(random, current.light)
 					lights.children.forEach((child, i) =>
 						child.position.set(...positions[i])
 					)
-					map.update(plane, view, blendFor(current.frames))
+					map.update(plane, view, blend)
+					state.weight[index] += (1 - state.weight[index]) / blend
+					state.share[index] +=
+						(litShare(positions) - state.share[index]) / blend
 				}
 			})
-			uniforms.map.value = map.texture
+			if (index === state.shown) uniforms.map.value = map.texture
 		}
 
 		const applyCutoff = () => {
@@ -205,9 +307,49 @@ const AccumulativeShadowBake = forwardRef<
 					: (calibratedAlphaTest(state.litBrightness, trim) ?? fallback)
 		}
 
+		/**
+		 * Draws the shown map as the live shadow: brightened to the settled
+		 * bake's weight, so it reads as dark as the bake does however far its
+		 * average has run, and cut off at the brightness its own samples give
+		 * open ground, so the few it averages (whose lights fall higher or lower
+		 * from frame to frame) never tint the lit ground. Blurred, to smooth the
+		 * steps those few samples leave in its penumbrae.
+		 */
+		const showLive = () => {
+			const { props: current, lightMaps: maps } = live.current
+			const gain = state.settledWeight / state.weight[state.shown]
+			uniforms.map.value = maps.get(state.shown).texture
+			uniforms.gain.value = gain
+			uniforms.blur.value = LIVE_BLUR_TEXELS / current.resolution
+			uniforms.opacity.value = current.opacity
+			state.litBrightness =
+				gain * (state.unitLit ?? 0) * state.share[state.shown]
+			applyCutoff()
+		}
+
 		const calibrate = () => {
-			const { gl: renderer, lightMap: map, props: current } = live.current
-			state.litBrightness = measureLitBrightness(renderer, map.texture)
+			const { gl: renderer, lightMaps: maps, props: current } = live.current
+			const index = state.baking
+			state.litBrightness = measureLitBrightness(
+				renderer,
+				maps.get(index).texture
+			)
+			if (state.following) {
+				// The live shadow fades out over the bake rather than jumping to it.
+				uniforms.fadeMap.value = uniforms.map.value
+				uniforms.fadeGain.value = uniforms.gain.value
+				uniforms.fadeCutoff.value = uniforms.cutoff.value
+				uniforms.fadeBlur.value = uniforms.blur.value
+				uniforms.fade.value = 1
+			}
+			const share = state.share[index]
+			state.settledWeight = state.weight[index]
+			state.unitLit = share > 0 ? state.litBrightness / share : null
+			state.shown = index
+			state.following = false
+			uniforms.map.value = maps.get(index).texture
+			uniforms.gain.value = 1
+			uniforms.blur.value = 0
 			applyCutoff()
 			uniforms.opacity.value = current.opacity
 			state.settled = true
@@ -215,20 +357,55 @@ const AccumulativeShadowBake = forwardRef<
 			current.onSettled?.()
 		}
 
+		/** Empties map `index` for a bake from the first seeded sample. */
+		const clearForBake = (index: number) => {
+			const lights = lightsRef.current
+			if (!lights) return
+			live.current.lightMaps.get(index).clear(lights)
+			state.baking = index
+			state.weight[index] = 0
+			state.share[index] = 0
+			state.random = createSeededRandom(BAKE_SEED)
+			state.count = 0
+		}
+
 		const restart = () => {
 			const lights = lightsRef.current
 			if (!lights) return
-			const { props: current, lightMap: map } = live.current
-			map.clear(lights)
-			state.random = createSeededRandom(BAKE_SEED)
-			state.count = 0
+			const { props: current, lightMaps: maps } = live.current
+			if (state.maps !== maps) {
+				// New maps hold nothing to follow from, nor to fade out.
+				state.maps = maps
+				state.unitLit = null
+				state.shown = 0
+				uniforms.fade.value = 0
+				uniforms.fadeMap.value = null
+			}
 			state.settled = false
+			// A shadow is already drawn: it follows the change, and the bake
+			// starts once the inputs hold still.
+			if (current.temporal && state.unitLit !== null) {
+				state.following = true
+				state.quiet = 0
+				showLive()
+				live.current.invalidate()
+				return
+			}
+			state.following = false
+			clearForBake(state.shown)
 			state.litBrightness = null
 			uniforms.opacity.value = 0
 			uniforms.cutoff.value = 0
-			uniforms.map.value = map.texture
+			uniforms.gain.value = 1
+			uniforms.blur.value = 0
+			uniforms.map.value = maps.get(state.shown).texture
 			if (!current.temporal) {
-				accumulate(current.frames)
+				accumulate(
+					state.shown,
+					state.random,
+					current.frames,
+					blendFor(current.frames)
+				)
 				calibrate()
 				return
 			}
@@ -236,38 +413,83 @@ const AccumulativeShadowBake = forwardRef<
 		}
 
 		/**
-		 * One temporal step: ramp the plane in and accumulate this rendered
-		 * frame's samples, never past the bake's frame count, and one alone
-		 * after a frame that took longer than `SLOW_BAKE_FRAME_SECONDS`.
+		 * One live step: the shown map takes this frame's samples into a short
+		 * running average, so the shadow moves to the change within
+		 * `LIVE_FRAMES` frames. Once the inputs have held still for
+		 * `LIVE_QUIET_FRAMES`, the bake starts on the other map.
+		 */
+		const follow = (samples: number) => {
+			accumulate(
+				state.shown,
+				state.liveRandom,
+				samples,
+				Math.max(2, samples * LIVE_FRAMES)
+			)
+			showLive()
+			state.quiet += 1
+			if (state.quiet === LIVE_QUIET_FRAMES) clearForBake(1 - state.shown)
+		}
+
+		/**
+		 * One temporal step: accumulate this rendered frame's samples, never
+		 * past the bake's frame count, and one alone after a frame that took
+		 * longer than `SLOW_BAKE_FRAME_SECONDS`. A bake on the shown map ramps
+		 * the plane in as it goes; one behind the live shadow replaces it when
+		 * it settles.
 		 */
 		const step = (delta: number) => {
 			const { props: current, invalidate: requestFrame } = live.current
+			// Done before anything follows a change: the fading map is cleared
+			// for the next bake no sooner than `LIVE_QUIET_FRAMES` from now.
+			if (uniforms.fade.value > 0) {
+				uniforms.fade.value = Math.max(
+					0,
+					uniforms.fade.value - 1 / LIVE_FADE_FRAMES
+				)
+				requestFrame()
+			}
 			if (!current.temporal || state.settled) return
+			const perFrame = current.samplesPerFrame ?? 1
+			if (state.following && state.quiet < LIVE_QUIET_FRAMES) {
+				follow(
+					samplesThisFrame({
+						delta,
+						samplesPerFrame: perFrame,
+						remaining: perFrame
+					})
+				)
+				requestFrame()
+				return
+			}
 			const blend = blendFor(current.frames)
 			const samples = samplesThisFrame({
 				delta,
-				samplesPerFrame: current.samplesPerFrame ?? 1,
+				samplesPerFrame: perFrame,
 				remaining: current.frames - state.count
 			})
-			uniforms.opacity.value = Math.min(
-				current.opacity,
-				uniforms.opacity.value + (current.opacity * samples) / blend
-			)
-			uniforms.cutoff.value = Math.min(
-				current.alphaTest,
-				uniforms.cutoff.value + (current.alphaTest * samples) / blend
-			)
-			accumulate(samples)
+			if (!state.following) {
+				uniforms.opacity.value = Math.min(
+					current.opacity,
+					uniforms.opacity.value + (current.opacity * samples) / blend
+				)
+				uniforms.cutoff.value = Math.min(
+					current.alphaTest,
+					uniforms.cutoff.value + (current.alphaTest * samples) / blend
+				)
+			}
+			accumulate(state.baking, state.random, samples, blend)
 			state.count += samples
 			if (state.count >= current.frames) calibrate()
 			else requestFrame()
 		}
 
-		/** A new trim or opacity, applied to the settled bake without re-baking. */
+		/** A new trim or opacity, applied without re-baking. */
 		const retune = () => {
-			if (!state.settled) return
-			applyCutoff()
-			uniforms.opacity.value = live.current.props.opacity
+			if (state.following) showLive()
+			else if (state.settled) {
+				applyCutoff()
+				uniforms.opacity.value = live.current.props.opacity
+			} else return
 			live.current.invalidate()
 		}
 
@@ -276,7 +498,7 @@ const AccumulativeShadowBake = forwardRef<
 				return state.settled
 			},
 			get texture() {
-				return live.current.lightMap.texture
+				return live.current.lightMaps.get(state.shown).texture
 			},
 			get cutoff() {
 				return uniforms.cutoff.value as number
@@ -302,7 +524,7 @@ const AccumulativeShadowBake = forwardRef<
 		bake.restart()
 	}, [
 		bake,
-		lightMap,
+		lightMaps,
 		temporal,
 		frames,
 		scale,
