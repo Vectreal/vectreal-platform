@@ -76,10 +76,13 @@ const BUDGETS_KB: Record<string, number> = {
  * Raised from 856 to 857 on 2 Dec 2026 at 856.1 KB, for the react-router
  * group bump (#1542). Raised from 857 to 858 on 3 Dec 2026 at 857.4 KB,
  * for the hand that shows a first-time visitor how to turn the scene; its
- * motion is a lazy chunk, loaded only while the hint shows.
+ * motion is a lazy chunk, loaded only while the hint shows. Raised from 858
+ * to 859 on 3 Dec 2026 at 858.5 KB (857.5 before), for the ground shadow
+ * following a lighting change from the shadow it shows instead of fading out
+ * and in: the bake ships in the embed, and the live shadow is part of it.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 858
+const EMBED_BUDGET_KB = 859
 
 /**
  * The share of its budget at which a route starts to warn: 3% is about 12 KB on
