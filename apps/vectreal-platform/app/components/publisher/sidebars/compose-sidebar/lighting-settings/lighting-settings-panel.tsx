@@ -53,7 +53,7 @@ import {
 	wrapDegrees
 } from './lighting-edits'
 import { formatDegrees, LightingGlobe } from './lighting-globe'
-import { LightsList } from './lights-list'
+import { EnvironmentLights, SceneLights } from './lights-list'
 import {
 	LOCAL_LIGHT_ADVANCED_VIEW,
 	LOCAL_LIGHT_VIEW,
@@ -133,7 +133,7 @@ const LightingSettings = () => {
 	const view = useAtomValue(viewDirectionAtom)
 	const [path, setPath] = useState<string[]>([])
 	const [localLightId, setLocalLightId] = useState<string | null>(null)
-	const disarmLocalLight = useLocalLightPlacementState({ commit })
+	const disarmLocalLight = useLocalLightPlacementState({ lighting, commit })
 	// Any move between views disarms a placement: the view that armed it,
 	// and its Cancel, are no longer on screen.
 	const navigate = useCallback(
@@ -280,24 +280,6 @@ const LightingSettings = () => {
 					/>
 				</SettingGroup>
 
-				<SettingGroup
-					label="Turn"
-					value={formatDegrees(wrapDegrees(environment.rotation))}
-				>
-					<LightingGlobe
-						rotation={wrapDegrees(environment.rotation)}
-						map={environment.map}
-						lights={resolved.lights}
-						view={view ?? undefined}
-						onRotationChange={(rotation) =>
-							preview((prev) => ({
-								...prev,
-								environment: { ...prev.environment, rotation }
-							}))
-						}
-					/>
-				</SettingGroup>
-
 				<DrillDownTrigger
 					to="environment"
 					icon={<Globe />}
@@ -305,7 +287,27 @@ const LightingSettings = () => {
 					summary={environmentLabel(environment.map)}
 				/>
 
-				<LightsList
+				<EnvironmentLights lighting={lighting} commit={commit}>
+					<SettingGroup
+						label="Turn"
+						value={formatDegrees(wrapDegrees(environment.rotation))}
+					>
+						<LightingGlobe
+							rotation={wrapDegrees(environment.rotation)}
+							map={environment.map}
+							lights={resolved.lights}
+							view={view ?? undefined}
+							onRotationChange={(rotation) =>
+								preview((prev) => ({
+									...prev,
+									environment: { ...prev.environment, rotation }
+								}))
+							}
+						/>
+					</SettingGroup>
+				</EnvironmentLights>
+
+				<SceneLights
 					lighting={lighting}
 					commit={commit}
 					onOpenLocalLight={setLocalLightId}

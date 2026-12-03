@@ -1,4 +1,5 @@
 import {
+	freeBrightSpot,
 	LIGHTING_SETUPS,
 	resolveLighting,
 	type LightingSettings,
@@ -6,7 +7,8 @@ import {
 	type SceneLight,
 	type SceneLightingBackground,
 	type SceneLightRole,
-	type SceneLocalLight
+	type SceneLocalLight,
+	type SceneLocalLightType
 } from '@vctrl/core'
 
 /** The order lights are listed and stored in. */
@@ -76,9 +78,10 @@ export function withLight(
 }
 
 /*
-  Where a new light starts, relative to the key so it lands where that role
-  belongs: a broad, dim fill across from it, and a small, bright rim behind
-  the model.
+  How a new light of each role starts: a broad, dim fill and a small, bright
+  rim. Where a map has no free bright spot, the light stands where that role
+  belongs relative to the key: the fill across from it, the rim behind the
+  model.
 */
 const NEW_LIGHT: Record<
 	SceneLightRole,
@@ -95,7 +98,12 @@ const DEFAULT_KEY_AZIMUTH = 45
 export const wrapDegrees = (degrees: number) =>
 	((((degrees + 180) % 360) + 360) % 360) - 180
 
-/** The lighting with a light of `role` added, unless it has one already. */
+/**
+ * The lighting with a light of `role` added, unless it has one already. It
+ * stands on the map's brightest bright spot no light (on or off) stands on,
+ * so its highlight and shadow agree with the map, else where the role
+ * belongs relative to the key.
+ */
 export function withLightAdded(
 	lighting: LightingSettings,
 	role: SceneLightRole
@@ -103,14 +111,14 @@ export function withLightAdded(
 	const lights = lighting.lights ?? []
 	if (lights.some((light) => light.role === role)) return lighting
 
+	const { offset, ...light } = NEW_LIGHT[role]
+	const resolved = resolveLighting({ lighting })
+	const spot = freeBrightSpot(resolved.environment.map, resolved.lights)
 	const keyAzimuth =
 		lights.find((light) => light.role === 'key')?.azimuth ?? DEFAULT_KEY_AZIMUTH
-	const { offset, ...light } = NEW_LIGHT[role]
-	const added: SceneLight = {
-		role,
-		...light,
-		azimuth: wrapDegrees(keyAzimuth + offset)
-	}
+	const added: SceneLight = spot
+		? { role, ...light, azimuth: spot.azimuth, elevation: spot.elevation }
+		: { role, ...light, azimuth: wrapDegrees(keyAzimuth + offset) }
 
 	return {
 		...lighting,
@@ -143,6 +151,22 @@ export function withLocalLight(
 			light.id === id ? { ...light, ...change } : light
 		)
 	}
+}
+
+/**
+ * The lighting with the local light `id` shining as `type`: all around (a
+ * glow) or one way (a spot). A light turned to shine one way with no aim of
+ * its own aims at `center`, the model's, rather than straight down.
+ */
+export function withLocalLightShining(
+	lighting: LightingSettings,
+	id: string,
+	type: SceneLocalLightType,
+	center: [number, number, number] | undefined
+): LightingSettings {
+	const light = lighting.localLights?.find((entry) => entry.id === id)
+	const aim = type === 'spot' && !light?.target && center
+	return withLocalLight(lighting, id, { type, ...(aim && { target: center }) })
 }
 
 /** The lighting with `light` added after the local lights it has. */

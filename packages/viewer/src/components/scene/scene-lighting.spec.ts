@@ -1,6 +1,7 @@
 import {
 	ENVIRONMENT_IRRADIANCE,
 	MAX_LOCAL_LIGHTS,
+	MAX_SCENE_LIGHTS,
 	resolveLighting
 } from '@vctrl/core'
 import { DataTexture, FloatType, Texture } from 'three'
@@ -17,10 +18,11 @@ import {
 	localLightSlots,
 	sceneIrradiance,
 	shadowFilterRadius,
-	spotHalfAngle
+	spotHalfAngle,
+	studioLightSlots
 } from './scene-lighting'
 
-import type { LightingSettings } from '@vctrl/core'
+import type { LightingSettings, SceneLight } from '@vctrl/core'
 
 /** The ground bake's inputs for a scene's lighting, as the viewer derives them. */
 const sourcesFor = (lighting: LightingSettings, modelRadius: number) => {
@@ -281,5 +283,52 @@ describe('localLightSlots', () => {
 			1, 1
 		])
 		expect(counts([], false)).toEqual([0, 0])
+	})
+})
+
+describe('studioLightSlots', () => {
+	const light = (
+		role: SceneLight['role'],
+		{ enabled = true, intensity = 1 } = {}
+	): SceneLight => ({ role, azimuth: 0, elevation: 45, enabled, intensity })
+	const slots = (lights: SceneLight[], reserve: boolean) =>
+		studioLightSlots(resolveLighting({ lighting: { lights } }), reserve)
+
+	it('keeps the count three compiles in while a host edits, whatever changes', () => {
+		// None, one added, another, one switched off, one dimmed to nothing,
+		// the first taken out, all three.
+		const edits = [
+			[],
+			[light('key')],
+			[light('key'), light('fill')],
+			[light('key', { enabled: false }), light('fill')],
+			[light('key'), light('fill', { intensity: 0 })],
+			[light('fill')],
+			[light('key'), light('fill'), light('rim')]
+		]
+		for (const lights of edits) {
+			expect(slots(lights, true)).toHaveLength(MAX_SCENE_LIGHTS)
+		}
+	})
+
+	it('fills slots with the lit lights in order, the rest empty', () => {
+		const filled = slots(
+			[light('key', { enabled: false }), light('fill'), light('rim')],
+			true
+		)
+		expect(filled.map((slot) => slot?.role ?? null)).toEqual([
+			'fill',
+			'rim',
+			null
+		])
+	})
+
+	it('draws only the lit lights for a visitor, who never edits them', () => {
+		expect(
+			slots([light('key'), light('fill', { enabled: false })], false).map(
+				(slot) => slot?.role
+			)
+		).toEqual(['key'])
+		expect(slots([], false)).toEqual([])
 	})
 })

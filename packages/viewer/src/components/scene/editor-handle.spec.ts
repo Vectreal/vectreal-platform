@@ -134,6 +134,27 @@ const source = readFileSync(
 )
 
 describe('a drag on a handle', () => {
+	it('leaves a faint ghost of its disc where it started, at rest, until it lets go', () => {
+		expect(source).toMatch(
+			/draggingPointer\.set\(gl\.domElement, event\.pointerId\)\s*setDragFrom\(position\.clone\(\)\)/
+		)
+		expect(source).toMatch(/isDragging\.current = false\s*setDragFrom\(null\)/)
+		expect(source).toMatch(
+			/\{dragFrom && \([\s\S]*?<Html\s+position=\{dragFrom\}[\s\S]*?<div data-drag-ghost className="vv:opacity-30">\s*\{disc\(false\)\}/
+		)
+		// The ghost carries no ring and no faded look behind the model.
+		expect(source).toMatch(/live && active && 'vv:ring-orange/)
+		expect(source).toMatch(/live && behind && 'vv:border-dashed/)
+		expect(source).toMatch(/\{disc\(true\)\}/)
+	})
+
+	it('tells when a drag starts and ends, and that it ended if it goes mid-drag', () => {
+		expect(source).toMatch(/onDraggingNow\.current\?\.\(dragging\)/)
+		expect(source).toMatch(
+			/useEffect\(\(\) => \(\) => onDraggingNow\.current\?\.\(false\), \[\]\)/
+		)
+	})
+
 	it('wins over orbiting: the press stops there and the controls pause until it lets go', () => {
 		expect(source).toMatch(
 			/handlePointerDown[\s\S]*?event\.stopPropagation\(\)[\s\S]*?setPointerCapture\(event\.pointerId\)[\s\S]*?controls\.enabled = false/

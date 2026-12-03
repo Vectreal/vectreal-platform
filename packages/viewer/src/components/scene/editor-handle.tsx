@@ -109,6 +109,11 @@ export interface EditorHandleProps {
 	 */
 	onActiveChange?: (active: boolean) => void
 	/**
+	 * Told when a drag of the handle starts and ends: what draws the guide of
+	 * the property it changes whole.
+	 */
+	onDraggingChange?: (dragging: boolean) => void
+	/**
 	 * How far below `position` on screen the handle sits, in px: a grip that
 	 * rides under a knob at any zoom (the Distance grip).
 	 */
@@ -351,6 +356,8 @@ export function useEditorLayerEvents() {
  *   by `hitHandle`, so the target is the disc for a mouse or pen and 44 px
  *   across for a finger, at any zoom.
  * - Hover and a drag show its `label` beside it.
+ * - A drag leaves a faint ghost of the disc where it started, gone once it
+ *   lets go: where it came from, with no line to it.
  *
  * It does not move itself. Each drag move hands the caller the pointer's ray,
  * and the caller decides where that puts what it moves, which then comes
@@ -366,6 +373,7 @@ export function EditorHandle({
 	secondary = false,
 	occluder,
 	onActiveChange,
+	onDraggingChange,
 	offsetPx = 0
 }: EditorHandleProps) {
 	const camera = useThree((state) => state.camera)
@@ -375,7 +383,9 @@ export function EditorHandle({
 	)
 	const height = useThree((state) => state.size.height)
 	const [hovered, setHovered] = useState(false)
-	const [dragging, setDragging] = useState(false)
+	// Where the drag started, for its ghost: null while not dragged.
+	const [dragFrom, setDragFrom] = useState<Vector3 | null>(null)
+	const dragging = dragFrom !== null
 	const hitMesh = useRef<Mesh>(null)
 	const isDragging = useRef(false)
 	const radiusPx = useMemo(() => handleTargetRadiusPx(secondary), [secondary])
@@ -420,7 +430,7 @@ export function EditorHandle({
 		}
 		pointerId.current = null
 		isDragging.current = false
-		setDragging(false)
+		setDragFrom(null)
 		if (controls && controlsWereEnabled.current !== undefined) {
 			controls.enabled = controlsWereEnabled.current
 		}
@@ -442,7 +452,7 @@ export function EditorHandle({
 		isDragging.current = true
 		pointerId.current = event.pointerId
 		draggingPointer.set(gl.domElement, event.pointerId)
-		setDragging(true)
+		setDragFrom(position.clone())
 		// Ended by the page's own pointerup or pointercancel, listened for from
 		// the press itself: R3F hands no object a lost capture.
 		const finish = (up: PointerEvent) => {
@@ -496,6 +506,30 @@ export function EditorHandle({
 		onActive.current?.(active)
 	}, [active])
 	useEffect(() => () => onActive.current?.(false), [])
+	const onDraggingNow = useRef(onDraggingChange)
+	onDraggingNow.current = onDraggingChange
+	useEffect(() => {
+		onDraggingNow.current?.(dragging)
+	}, [dragging])
+	useEffect(() => () => onDraggingNow.current?.(false), [])
+
+	// The ghost is the disc at rest: no ring, wherever the model is.
+	const disc = (live: boolean) => (
+		<div style={offsetStyle}>
+			<div
+				aria-hidden="true"
+				className={cn(
+					'vv:bg-primary vv:text-primary-foreground vv:border-background/60 vv:grid vv:place-items-center vv:rounded-full vv:border vv:shadow-md',
+					'vv:transition-[scale,box-shadow,opacity] vv:duration-150 vv:ease-out vv:motion-reduce:transition-none',
+					secondary ? 'vv:size-4' : 'vv:size-[22px]',
+					live && active && 'vv:ring-orange vv:scale-[1.12] vv:ring-2',
+					live && behind && 'vv:border-dashed vv:opacity-45 vv:shadow-none'
+				)}
+			>
+				{Icon && <Icon className={secondary ? 'vv:size-2.5' : 'vv:size-3.5'} />}
+			</div>
+		</div>
+	)
 
 	return (
 		<group>
@@ -518,23 +552,21 @@ export function EditorHandle({
 				zIndexRange={HANDLE_Z_INDEX_RANGE}
 				style={{ pointerEvents: 'none' }}
 			>
-				<div style={offsetStyle}>
-					<div
-						aria-hidden="true"
-						className={cn(
-							'vv:bg-primary vv:text-primary-foreground vv:border-background/60 vv:grid vv:place-items-center vv:rounded-full vv:border vv:shadow-md',
-							'vv:transition-[scale,box-shadow,opacity] vv:duration-150 vv:ease-out vv:motion-reduce:transition-none',
-							secondary ? 'vv:size-4' : 'vv:size-[22px]',
-							active && 'vv:ring-orange vv:scale-[1.12] vv:ring-2',
-							behind && 'vv:border-dashed vv:opacity-45 vv:shadow-none'
-						)}
-					>
-						{Icon && (
-							<Icon className={secondary ? 'vv:size-2.5' : 'vv:size-3.5'} />
-						)}
-					</div>
-				</div>
+				{disc(true)}
 			</Html>
+			{dragFrom && (
+				// The ghost: the disc as it was where the drag started, faint.
+				<Html
+					position={dragFrom}
+					center
+					zIndexRange={HANDLE_Z_INDEX_RANGE}
+					style={{ pointerEvents: 'none' }}
+				>
+					<div data-drag-ghost className="vv:opacity-30">
+						{disc(false)}
+					</div>
+				</Html>
+			)}
 			{active && (
 				<Html
 					position={position}

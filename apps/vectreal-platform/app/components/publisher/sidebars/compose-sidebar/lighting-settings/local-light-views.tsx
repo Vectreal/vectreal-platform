@@ -27,6 +27,7 @@ import {
 	AROUND_DISTANCE,
 	INSIDE_DISTANCE,
 	isInside,
+	LAMP_LABEL,
 	LOCAL_LIGHT_DISTANCE,
 	modelBoundsOf,
 	modelRadiusOf,
@@ -56,7 +57,11 @@ import {
 	MIN_KELVIN
 } from './color-temperature'
 import { COLOR_PRESETS, STRENGTH_PRESETS } from './light-views'
-import { withLocalLight, withLocalLightRemoved } from './lighting-edits'
+import {
+	withLocalLight,
+	withLocalLightRemoved,
+	withLocalLightShining
+} from './lighting-edits'
 
 import type { useLightingDraft } from './use-lighting-draft'
 
@@ -66,29 +71,15 @@ type LightingDraft = ReturnType<typeof useLightingDraft>
 export const LOCAL_LIGHT_VIEW = 'local-light'
 export const LOCAL_LIGHT_ADVANCED_VIEW = 'local-light-advanced'
 
-/** The Glow and Spot a scene can add, for the Lights list's Add. */
-export const LOCAL_LIGHT_TYPE_OPTIONS = [
-	{
-		value: 'glow',
-		label: 'Glow',
-		meta: 'Lights everything around it, like a bulb.'
-	},
-	{
-		value: 'spot',
-		label: 'Spot',
-		meta: 'Lights in one direction, in a cone.'
-	}
-] as const
-
-const TYPE_LABELS: Record<SceneLocalLightType, string> = {
-	glow: 'Glow',
-	spot: 'Spot'
-}
+/** How a scene light shines: the stored `type`, in the panel's words. */
+const SHINES_OPTIONS: { value: SceneLocalLightType; label: string }[] = [
+	{ value: 'glow', label: 'All around' },
+	{ value: 'spot', label: 'One way' }
+]
 
 /** What a light is called in a list or a title. */
-export const localLightLabel = (
-	light: Pick<ResolvedLocalLight, 'name' | 'type'>
-) => light.name?.trim() || TYPE_LABELS[light.type]
+export const localLightLabel = (light: Pick<ResolvedLocalLight, 'name'>) =>
+	light.name?.trim() || LAMP_LABEL
 
 const BEAM_PRESETS: SliderPreset[] = [
 	{ value: 20, label: 'Narrow' },
@@ -124,8 +115,9 @@ const typedNumber = (raw: string) => {
  * navigation, through the returned `disarm`.
  */
 export function useLocalLightPlacementState({
+	lighting,
 	commit
-}: Pick<LightingDraft, 'commit'>) {
+}: Pick<LightingDraft, 'lighting' | 'commit'>) {
 	const [placement, setPlacement] = useAtom(localLightPlacementAtom)
 	const [pick, setPick] = useAtom(localLightPickAtom)
 	const [move, setMove] = useAtom(localLightMoveAtom)
@@ -147,6 +139,16 @@ export function useLocalLightPlacementState({
 			withLocalLightPlaced(prev, pick.request, pick.hit, pick.radius)
 		)
 	}, [pick, setPick, commit])
+
+	// An aim is picked only for a light shining one way: one turned to shine
+	// all around, by Shines or by an undo, has no aim left to pick.
+	const aimed =
+		placement?.kind === 'aim'
+			? lighting.localLights?.find((light) => light.id === placement.id)
+			: undefined
+	useEffect(() => {
+		if (aimed && aimed.type !== 'spot') setPlacement(null)
+	}, [aimed, setPlacement])
 
 	useEffect(() => {
 		if (!placement) return
@@ -298,7 +300,7 @@ export function LocalLightSettings({
 		<>
 			<Input
 				aria-label="Name"
-				placeholder={TYPE_LABELS[light.type]}
+				placeholder={LAMP_LABEL}
 				value={light.name ?? ''}
 				onChange={(event) =>
 					preview((prev) =>
@@ -313,6 +315,26 @@ export function LocalLightSettings({
 					commit((prev) => withLocalLight(prev, light.id, { enabled }))
 				}
 			/>
+			<SettingGroup label="Shines">
+				<ToggleGroup
+					type="single"
+					aria-label="Shines"
+					disabled={!light.enabled}
+					value={light.type}
+					onValueChange={(type: SceneLocalLightType | '') => {
+						if (!type) return
+						commit((prev) =>
+							withLocalLightShining(prev, light.id, type, bounds?.center)
+						)
+					}}
+				>
+					{SHINES_OPTIONS.map((option) => (
+						<ToggleGroupItem key={option.value} value={option.value}>
+							{option.label}
+						</ToggleGroupItem>
+					))}
+				</ToggleGroup>
+			</SettingGroup>
 			{bounds && (
 				<LocalLightPlaceSettings
 					position={light.position}

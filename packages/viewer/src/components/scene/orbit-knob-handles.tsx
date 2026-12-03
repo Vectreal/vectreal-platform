@@ -23,9 +23,9 @@ import { FADE_LIT, FADE_REST, FadingLine } from './fading-line'
 import {
 	caughtDetent,
 	orbitArcPaths,
+	orbitGuidePaths,
 	pointOnSphere
 } from './orbit-sphere-geometry'
-import { OrbitDragGhost } from './orbit-sphere-guide'
 
 import type { Object3D, Vector3 } from 'three'
 
@@ -69,6 +69,8 @@ export interface OrbitKnobHandlesProps {
 	lit?: boolean
 	/** Told when the knob becomes active (hovered or dragged) and stops. */
 	onActiveChange?: (active: boolean) => void
+	/** Told when a drag of the knob starts and ends. */
+	onDraggingChange?: (dragging: boolean) => void
 }
 
 /**
@@ -81,8 +83,10 @@ export interface OrbitKnobHandlesProps {
  * - **Orbit arcs**: short arcs from the knob along its turn and its height,
  *   fading out (`FadingLine`): a quarter of `ARC_PX` on screen at rest, more
  *   while the knob or another of the item's handles is active (`lit`).
- * - **Drag**: a ghost where it started and its trail, and ticks where the
- *   height catches.
+ * - **Drag**: the whole orbit it changes, unfaded, in place of the arcs:
+ *   the level circle it turns on and the arc it climbs (`orbitGuidePaths`),
+ *   with ticks where the height catches. The handle leaves its ghost where
+ *   the drag started.
  *
  * The height catches on `heightDetents` (within 8 px, let go past 16), and
  * Shift puts turn and height on 15° steps instead: the ways to move along
@@ -98,7 +102,8 @@ export function OrbitKnobHandles({
 	heightDetents = LEVEL,
 	onAnchor,
 	lit: otherLit = false,
-	onActiveChange
+	onActiveChange,
+	onDraggingChange
 }: OrbitKnobHandlesProps) {
 	const camera = useThree((state) => state.camera)
 	const viewportHeight = useThree((state) => state.size.height)
@@ -131,18 +136,29 @@ export function OrbitKnobHandles({
 		[anchor, center, range, scale]
 	)
 
-	// Whether the knob is active, and where its drag started: what
-	// lengthens the arcs and leaves the ghost.
+	// Whether the knob is active, which lengthens the arcs, and dragged,
+	// which draws its whole orbit instead.
 	const [active, setActive] = useState(false)
-	const [dragStart, setDragStart] = useState<Vector3 | null>(null)
-	const dragging = dragStart !== null
+	const [dragging, setDragging] = useState(false)
 	const lit = active || otherLit
+	const whole = useMemo(
+		() =>
+			dragging && anchor.distance > 0
+				? orbitGuidePaths(
+						center,
+						anchor.distance,
+						anchor.azimuth,
+						anchor.elevation,
+						range
+					)
+				: null,
+		[anchor, center, dragging, range]
+	)
 
 	// The detent a drag is caught on, held until it pulls clear.
 	const heldHeight = useRef<number | null>(null)
 	const startDrag = () => {
 		heldHeight.current = null
-		setDragStart(position.clone())
 	}
 	const withDetent = (next: OrbitAnchor, snap: boolean): OrbitAnchor => {
 		if (snap) return next
@@ -183,16 +199,18 @@ export function OrbitKnobHandles({
 
 	return (
 		<group>
-			{/* Mounted throughout, so it can fade once a drag lets go. */}
-			<OrbitDragGhost center={center} from={dragStart} to={position} />
-			{arcs.map((path, index) => (
-				<FadingLine
-					key={index}
-					path={path}
-					reach={lit ? FADE_LIT : FADE_REST}
-					color={COLOR}
-				/>
-			))}
+			{whole
+				? [whole.turn, whole.height].map((path, index) => (
+						<FadingLine key={index} path={path} reach={1} color={COLOR} whole />
+					))
+				: arcs.map((path, index) => (
+						<FadingLine
+							key={index}
+							path={path}
+							reach={lit ? FADE_LIT : FADE_REST}
+							color={COLOR}
+						/>
+					))}
 			{dragging &&
 				ticks.map((tick, index) => (
 					<Line
@@ -210,7 +228,10 @@ export function OrbitKnobHandles({
 				occluder={occluder}
 				onDrag={dragKnob}
 				onDragStart={startDrag}
-				onDragEnd={() => setDragStart(null)}
+				onDraggingChange={(next) => {
+					setDragging(next)
+					onDraggingChange?.(next)
+				}}
 				onActiveChange={(next) => {
 					setActive(next)
 					onActiveChange?.(next)

@@ -95,6 +95,11 @@ interface ShownCameraHandlesProps {
 	 * when none is: what lengthens the camera's guides.
 	 */
 	onActiveChange?: (active: boolean) => void
+	/**
+	 * Told which handle a drag is on (`'knob'`, `'distance'`, `'aim'`) and
+	 * null once it lets go: whose guide is drawn whole meanwhile.
+	 */
+	onDraggedChange?: (dragged: string | null) => void
 }
 
 /**
@@ -102,9 +107,9 @@ interface ShownCameraHandlesProps {
  *
  * - **Knob** and its orbit arcs: `OrbitKnobHandles`, around the point the
  *   camera looks at.
- * - **Distance**: the grip under the knob (`DistanceGrip`); drag up for
- *   farther, down for closer, kept outside the model's guard box unless the
- *   camera was saved inside.
+ * - **Distance**: the grip under the knob (`DistanceGrip`); drag toward
+ *   the point it looks at for closer, away for farther, kept outside the
+ *   model's guard box unless the camera was saved inside.
  * - **Looks at**: the dot at the point it looks at; drag it over the model's
  *   surface, or off the model across the level plane through it, catching
  *   on hotspots, which its label then names.
@@ -124,7 +129,8 @@ export function ShownCameraHandles({
 	model,
 	onAim,
 	snapPoints = [],
-	onActiveChange
+	onActiveChange,
+	onDraggedChange
 }: ShownCameraHandlesProps) {
 	const camera = useThree((state) => state.camera)
 	const viewportHeight = useThree((state) => state.size.height)
@@ -147,14 +153,25 @@ export function ShownCameraHandles({
 		[bounds, fit, guard, position, target]
 	)
 
-	const { lit, report } = useLitHandles()
+	const { lit, report, dragged, reportDrag } = useLitHandles()
 	const onActive = useRef(onActiveChange)
 	onActive.current = onActiveChange
 	useEffect(() => {
 		onActive.current?.(lit)
 	}, [lit])
-	// Gone while a handle was active, it tells the drawing none is.
-	useEffect(() => () => onActive.current?.(false), [])
+	const onDragged = useRef(onDraggedChange)
+	onDragged.current = onDraggedChange
+	useEffect(() => {
+		onDragged.current?.(dragged)
+	}, [dragged])
+	// Gone while a handle was active or dragged, it tells the drawing none is.
+	useEffect(
+		() => () => {
+			onActive.current?.(false)
+			onDragged.current?.(null)
+		},
+		[]
+	)
 
 	// The surface query brings three-mesh-bvh, so it loads on demand, as the
 	// hotspots' occlusion pass does: only once there is a point to drag.
@@ -209,14 +226,17 @@ export function ShownCameraHandles({
 				onAnchor={(next) => onOrbit(stored(next))}
 				lit={lit}
 				onActiveChange={report('knob')}
+				onDraggingChange={reportDrag('knob')}
 			/>
 			<DistanceGrip
 				knob={position}
+				center={target}
 				distance={anchor.distance}
 				limits={limits}
 				value={distance}
 				onDistance={(next) => onOrbit(stored({ ...anchor, distance: next }))}
 				onActiveChange={report('distance')}
+				onDraggingChange={reportDrag('distance')}
 			/>
 			{onAim && (
 				<EditorHandle
@@ -227,6 +247,7 @@ export function ShownCameraHandles({
 					onDrag={dragAim}
 					onDragEnd={() => setCaughtHotspot(null)}
 					onActiveChange={report('aim')}
+					onDraggingChange={reportDrag('aim')}
 				/>
 			)}
 		</group>

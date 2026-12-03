@@ -35,12 +35,17 @@ describe('the orbit knob', () => {
 		)
 	})
 
-	it('leaves a ghost from where a drag started, mounted to fade after', () => {
-		expect(knob).toMatch(/setDragStart\(position\.clone\(\)\)/)
-		// After the comment saying so, never behind a condition.
+	it('draws its whole orbit, unfaded, in place of the arcs while dragged, with no trail', () => {
 		expect(knob).toMatch(
-			/\*\/\}\s*<OrbitDragGhost center=\{center\} from=\{dragStart\} to=\{position\} \/>/
+			/dragging && anchor\.distance > 0\s*\?\s*orbitGuidePaths\(/
 		)
+		expect(knob).toMatch(
+			/whole\s*\?\s*\[whole\.turn, whole\.height\]\.map\([\s\S]*?<FadingLine[\s\S]*?whole\s*\/>[\s\S]*?:\s*arcs\.map/
+		)
+		expect(knob).toMatch(
+			/onDraggingChange=\{\(next\) => \{\s*setDragging\(next\)\s*onDraggingChange\?\.\(next\)/
+		)
+		expect(knob).not.toMatch(/OrbitDragGhost|orbitTrailPoints/)
 	})
 
 	it('moves turn and height on the knob, in range', () => {
@@ -65,6 +70,5 @@ describe('the orbit knob', () => {
 		expect(knob).toMatch(
 			/label=\{`\$\{label\}: \$\{turn\}, \$\{height\}\$\{labelSuffix\}`\}\s*icon=\{MoveIcon\}\s*occluder=\{occluder\}/
 		)
-		expect(knob).not.toMatch(/dragging && \(\s*<OrbitDragGhost/)
 	})
 })
