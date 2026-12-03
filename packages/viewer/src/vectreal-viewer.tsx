@@ -517,8 +517,8 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	/**
 	 * Whether the viewer shows a short line on how to move the scene once it
 	 * is ready, worded for touch, mouse or keys and for the controls that are
-	 * on. Default false. Gone on the first interaction or after a few seconds,
-	 * and shown once per page view. A host can withdraw it at any time with
+	 * on, on the lower edge. Default false. Gone on the first interaction and
+	 * not before, and shown once per page view. A host can withdraw it at any time with
 	 * `set_interaction_hint`.
 	 */
 	showInteractionHint?: boolean
@@ -1728,7 +1728,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 									}
 									interactionHint={
 										interactionHint.visible && interactionHintText ? (
-											<InteractionHint text={interactionHintText} />
+											<InteractionHint
+												text={interactionHintText}
+												aboveSwitcher={showCameraSwitcher}
+											/>
 										) : null
 									}
 									tapToActivate={

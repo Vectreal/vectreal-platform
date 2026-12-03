@@ -46,7 +46,14 @@ describe('the interaction hint is wired into the viewer', () => {
 
 	it('hands it to the overlay only while it is visible and has something to say', () => {
 		expect(source).toMatch(
-			/interactionHint=\{\s*interactionHint\.visible && interactionHintText \? \(\s*<InteractionHint text=\{interactionHintText\} \/>/
+			/interactionHint=\{\s*interactionHint\.visible && interactionHintText \? \(\s*<InteractionHint\s+text=\{interactionHintText\}/
 		)
+	})
+
+	it('raises it above the camera switcher whenever the switcher shows', () => {
+		expect(source).toMatch(
+			/<InteractionHint\s+text=\{interactionHintText\}\s+aboveSwitcher=\{showCameraSwitcher\}/
+		)
+		expect(source).toMatch(/cameraControls=\{\s*showCameraSwitcher \?/)
 	})
 })
