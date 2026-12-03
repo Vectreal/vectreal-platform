@@ -110,6 +110,7 @@ import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
 } from './components/scene/scene-view-return'
+import { useShownEnvironment } from './components/scene/use-shown-environment'
 import {
 	describeViewerKeys,
 	resolveViewerKeys
@@ -977,6 +978,12 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	// has not decided yet prefetches nothing rather than the default.
 	const environmentFiles = lighting || envOptions ? sceneFiles : null
 	const environmentFilesKey = environmentFiles && sceneFilesKey
+	// The map the scene is lit by, which waits for the map asked for to load.
+	const { shown: shownEnvironment, settle: settleEnvironment } =
+		useShownEnvironment(
+			{ files: sceneFiles, map: environment.map },
+			environmentFiles !== null
+		)
 	// Painted by the viewer itself, so every surface shows the same stage
 	// rather than whatever its own page happens to be behind the canvas.
 	const backdrop =
@@ -1769,12 +1776,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 								powerPreference: 'low-power'
 							}}
 						>
-							<EnvironmentPrewarm files={environmentFiles} />
+							<EnvironmentPrewarm
+								files={environmentFiles}
+								onSettled={settleEnvironment}
+							/>
 							<Suspense fallback={null}>
 								{hasContent && (
 									<>
 										<SceneEnvironment
-											files={sceneFiles}
+											files={shownEnvironment.files}
 											environmentIntensity={environment.intensity}
 											rotation={environment.rotation}
 											background={background.type === 'environment'}
@@ -1965,7 +1975,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											)}
 											<SceneLights
 												lighting={resolvedLighting}
-												environmentFiles={sceneFiles}
+												environmentFiles={shownEnvironment.files}
+												environmentMap={shownEnvironment.map}
 												model={model}
 												displayedModel={displayedModel}
 												normalizationOptions={normalizationOptions}

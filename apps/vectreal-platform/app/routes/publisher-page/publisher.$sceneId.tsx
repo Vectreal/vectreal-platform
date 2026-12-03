@@ -6,6 +6,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, useState } from 'react'
 
 import AnimationPlaybackBar from '../../components/publisher/animation-playback-bar'
+import { EnvironmentLoadingLabel } from '../../components/publisher/environment-loading-label'
 import { LookThroughFrame } from '../../components/publisher/look-through/look-through-frame'
 import { PublisherEditorScene } from '../../components/publisher/publisher-editor-scene'
 import { usePublisherViewerCapture } from '../../components/publisher/publisher-viewer-capture-context'
@@ -28,6 +29,7 @@ import {
 } from '../../lib/domain/scene/scene-presentation'
 import {
 	comparedEnvironmentQualityAtom,
+	environmentLoadingAtom,
 	cameraLimitsDrawingAtom,
 	cameraGizmosAtom,
 	selectCameraInSceneAtom,
@@ -35,7 +37,7 @@ import {
 	shownLocalLightIdAtom,
 	localLightMoveAtom,
 	currentSceneIdAtom,
-	failedEnvironmentFilesAtom,
+	settledEnvironmentAtom,
 	viewDirectionAtom,
 	isPreviewModeAtom,
 	openHotspotInHotspotToolAtom,
@@ -112,6 +114,8 @@ const PublisherPage = () => {
 	const comparedEnvironmentQuality = useAtomValue(
 		comparedEnvironmentQualityAtom
 	)
+	// The stage still shows an earlier map while the one asked for loads.
+	const environmentLoading = useAtomValue(environmentLoadingAtom)
 	const setRawDiagonal = useSetAtom(rawModelDiagonalAtom)
 	const {
 		animation,
@@ -197,7 +201,7 @@ const PublisherPage = () => {
 	})
 	usePlanStudioFinish()
 
-	const setFailedEnvironmentFiles = useSetAtom(failedEnvironmentFilesAtom)
+	const setSettledEnvironment = useSetAtom(settledEnvironmentAtom)
 	const setViewDirection = useSetAtom(viewDirectionAtom)
 	const currentSceneId = useAtomValue(currentSceneIdAtom)
 	const setOpeningFramed = useSetAtom(openingFramedAtom)
@@ -214,11 +218,11 @@ const PublisherPage = () => {
 					posed: event.posed
 				})
 			}
-			// The viewer's own account of its map, failed or recovered.
+			// The map the viewer lights the scene with now, loaded or failed.
 			if (event.type === 'environment_load_failed') {
-				setFailedEnvironmentFiles(String(event.files))
+				setSettledEnvironment({ files: String(event.files), failed: true })
 			} else if (event.type === 'environment_loaded') {
-				setFailedEnvironmentFiles(null)
+				setSettledEnvironment({ files: String(event.files), failed: false })
 			}
 			if (event.type === 'initial_framing_completed') {
 				setOpeningFramed({ sceneId: currentSceneId, file })
@@ -229,7 +233,7 @@ const PublisherPage = () => {
 			captureOpeningView,
 			currentSceneId,
 			file,
-			setFailedEnvironmentFiles,
+			setSettledEnvironment,
 			setOpeningFramed,
 			viewArrived
 		]
@@ -455,23 +459,36 @@ const PublisherPage = () => {
 							: undefined
 					}
 				/>
-				{/*
-				  Says which map is on screen while the Lighting tool compares. The
-				  tool's own status announces the change, so this stays silent.
-				*/}
-				{comparedEnvironmentQuality && !comparedModel && (
+				{/* Holds the spot below while the stage waits for a map to load. */}
+				{environmentLoading && !comparedModel && (
 					<div
-						aria-hidden
 						className={cn(
 							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
 							PUBLISHER_LAYER.compareLabel
 						)}
 					>
-						<p className="ds-overlay rounded-full px-3 py-1 text-xs font-medium">
-							Showing {comparedEnvironmentQuality}
-						</p>
+						<EnvironmentLoadingLabel />
 					</div>
 				)}
+				{/*
+				  Says which map is on screen while the Lighting tool compares. The
+				  tool's own status announces the change, so this stays silent.
+				*/}
+				{comparedEnvironmentQuality &&
+					!comparedModel &&
+					!environmentLoading && (
+						<div
+							aria-hidden
+							className={cn(
+								'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+								PUBLISHER_LAYER.compareLabel
+							)}
+						>
+							<p className="ds-overlay rounded-full px-3 py-1 text-xs font-medium">
+								Showing {comparedEnvironmentQuality}
+							</p>
+						</div>
+					)}
 				{comparedModel && (
 					<div
 						className={cn(

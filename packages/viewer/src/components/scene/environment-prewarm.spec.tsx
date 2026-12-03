@@ -135,6 +135,37 @@ describe('EnvironmentPrewarm', () => {
 		unmount()
 	})
 
+	it('says the map is ready once it has prewarmed it, and only once', () => {
+		useEnvironment.mockReturnValue(environment)
+		const onSettled = vi.fn(() => {
+			// Ready means ready to light: the PMREM is built first.
+			expect(compile).toHaveBeenCalledOnce()
+		})
+		const { rerender, unmount } = render(
+			<EnvironmentPrewarm files="studio.hdr" onSettled={onSettled} />
+		)
+		rerender(<EnvironmentPrewarm files="studio.hdr" onSettled={onSettled} />)
+		act(() => environment.dispose())
+
+		expect(onSettled).toHaveBeenCalledOnce()
+		unmount()
+	})
+
+	it('says nothing while the map downloads', () => {
+		const download = new Promise<never>(() => undefined)
+		useEnvironment.mockImplementation(() => {
+			throw download
+		})
+		const onSettled = vi.fn()
+
+		const { unmount } = render(
+			<EnvironmentPrewarm files="slow.hdr" onSettled={onSettled} />
+		)
+
+		expect(onSettled).not.toHaveBeenCalled()
+		unmount()
+	})
+
 	it('keeps a failed load from the page, and prewarms the next environment', () => {
 		const logged = vi
 			.spyOn(console, 'error')
@@ -144,19 +175,22 @@ describe('EnvironmentPrewarm', () => {
 			if (files === 'missing.hdr') throw new Error('404')
 			return environment
 		})
+		const onSettled = vi.fn()
 		const page = (files: string) => (
 			<PageBoundary onCatch={pageCaught}>
-				<EnvironmentPrewarm files={files} />
+				<EnvironmentPrewarm files={files} onSettled={onSettled} />
 			</PageBoundary>
 		)
 
 		const { rerender, unmount } = render(page('missing.hdr'))
 		expect(pageCaught).not.toHaveBeenCalled()
 		expect(compile).not.toHaveBeenCalled()
-		expect(useEnvironment.clear).toHaveBeenCalledWith({ files: 'missing.hdr' })
+		// Settled, so the scene moves on to it and shows its room fallback.
+		expect(onSettled).toHaveBeenCalledOnce()
 
 		rerender(page('studio.hdr'))
 		expect(compile).toHaveBeenCalledOnce()
+		expect(onSettled).toHaveBeenCalledTimes(2)
 		unmount()
 		// What this failure logs, and nothing else.
 		for (const args of logged.mock.calls) {
@@ -188,21 +222,13 @@ describe('EnvironmentPrewarm, after a failed load', () => {
 		return pageCaught
 	}
 
-	it('forgets a failed cube map by its own list of files', () => {
+	it('leaves the failure cached, so the scene falls back at once rather than download it again', () => {
 		const cube = ['px.hdr', 'nx.hdr', 'py.hdr', 'ny.hdr', 'pz.hdr', 'nz.hdr']
 
-		renderFailing(cube)
+		const pageCaught = renderFailing(cube)
 
-		expect(useEnvironment.clear).toHaveBeenCalledWith({ files: cube })
-	})
-
-	it('keeps the page up when the failure cannot be forgotten', () => {
-		useEnvironment.clear.mockImplementation(() => {
-			throw new Error('useEnvironment: Unrecognized file extension')
-		})
-
-		const pageCaught = renderFailing('/api/assets/123')
-
+		// `SceneEnvironment` forgets it once it has shown the fallback.
+		expect(useEnvironment.clear).not.toHaveBeenCalled()
 		expect(pageCaught).not.toHaveBeenCalled()
 	})
 })
@@ -256,9 +282,21 @@ describe('the viewer', () => {
 		'utf8'
 	)
 
+	it('lights the scene from the map it shows, which waits for the map asked for', () => {
+		expect(viewer).toMatch(
+			/useShownEnvironment\(\s*\{ files: sceneFiles, map: environment\.map \},\s*environmentFiles !== null\s*\)/
+		)
+		expect(viewer).toMatch(
+			/<SceneEnvironment\s+files=\{shownEnvironment\.files\}/
+		)
+		expect(viewer).toMatch(
+			/environmentFiles=\{shownEnvironment\.files\}\s+environmentMap=\{shownEnvironment\.map\}/
+		)
+	})
+
 	it('prewarms the environment it was given, before there is content to light', () => {
-		const prewarm = viewer.indexOf(
-			'<EnvironmentPrewarm files={environmentFiles} />'
+		const prewarm = viewer.search(
+			/<EnvironmentPrewarm\s+files=\{environmentFiles\}\s+onSettled=\{settleEnvironment\}\s*\/>/
 		)
 		const contentGate = viewer.indexOf('{hasContent && (')
 		expect(prewarm).toBeGreaterThan(-1)
