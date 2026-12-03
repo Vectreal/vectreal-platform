@@ -22,6 +22,8 @@ interface OverlayProps {
 	fullscreenControl?: React.ReactNode
 	/** The first-time line on how to move the scene. */
 	interactionHint?: React.ReactNode
+	/** The first-time hand that turns the scene a little and back. */
+	interactionHand?: React.ReactNode
 	/** A scene that waits for a tap: its start button, in the middle. */
 	tapToActivate?: React.ReactNode
 	/** Its way back to scrolling once started, on top of the corner stack. */
@@ -39,6 +41,7 @@ const Overlay = ({
 	sceneViewReturn,
 	fullscreenControl,
 	interactionHint,
+	interactionHand,
 	tapToActivate,
 	tapToDeactivate,
 	loader,
@@ -112,6 +115,7 @@ const Overlay = ({
 				)}
 			{showChrome && cameraControls}
 			{showChrome && sceneViewReturn}
+			{showChrome && interactionHand}
 			{showChrome && interactionHint}
 			{showChrome && tapToActivate}
 			{showChrome && popover}
