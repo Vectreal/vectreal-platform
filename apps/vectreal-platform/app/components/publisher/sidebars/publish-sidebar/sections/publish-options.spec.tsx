@@ -295,8 +295,6 @@ describe('the publish panel', () => {
 		).toEqual([
 			'About Loads on click',
 			'About Show thumbnail while loading',
-			'About Info button',
-			'About Full screen',
 			'About Alt text',
 			'About Viewer language',
 			'About Unload when off-screen'
@@ -1261,10 +1259,21 @@ describe('the Publish view', () => {
 		}
 	})
 
-	it('sums up the viewer while closed', () => {
+	it('sums up how the viewer loads while closed, its buttons being in What visitors see', () => {
 		renderView(balancedPreset)
 
-		expect(hintOf('Viewer')).toBe('Loads right away · Info button')
+		expect(hintOf('Viewer')).toBe('Loads right away')
+	})
+
+	it('opens on What visitors see, first', () => {
+		renderView(balancedPreset)
+
+		const visitors = item('What visitors see')
+		expect(visitors.getAttribute('aria-expanded')).toBe('true')
+		expect(
+			visitors.compareDocumentPosition(item('Viewer')) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
 	})
 
 	it('says while closed whether phones load it faster, as the switch has it', () => {

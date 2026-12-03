@@ -28,7 +28,8 @@ import type { SceneCurrentLocation } from '../../types/api'
 import type {
 	CapturedThumbnailFrame,
 	ProcessState,
-	SceneMetaState
+	SceneMetaState,
+	VisitorControl
 } from '../../types/publisher-config'
 import type { SaveLocationTarget } from '../../types/publisher-scene'
 import type {
@@ -229,6 +230,38 @@ const viewArrivedAtom = atom(null, (_get, set, cameraId: string) => {
 })
 
 const isPreviewModeAtom = atom((get) => get(previewModeStateAtom).active)
+
+/**
+ * Whether the Publish view (Publish settings) is the publish panel's open
+ * view. Written by that panel, which owns the view's path.
+ */
+const publishViewOpenAtom = atom(false)
+
+/**
+ * The visitor control whose row in Publish › What visitors see is pointed at
+ * or focused, which the stage outlines on the canvas.
+ */
+const litVisitorControlAtom = atom<VisitorControl | null>(null)
+
+/**
+ * Whether the Publish view is on screen: its panel open on that view. The
+ * stage then narrows to the canvas beside the panel and the editor's own
+ * chrome there steps aside, so the visitor controls sit where visitors see
+ * them.
+ */
+const publishViewShowingAtom = atom(
+	(get) => get(processAtom).showPublishPanel && get(publishViewOpenAtom)
+)
+
+/**
+ * Whether the canvas draws the published viewer's visitor controls: in
+ * Preview, and while the Publish view shows, where What visitors see points
+ * at them. One answer, so the props that draw each control cannot disagree on
+ * when the author is looking as a visitor.
+ */
+const showsVisitorChromeAtom = atom(
+	(get) => get(isPreviewModeAtom) || get(publishViewShowingAtom)
+)
 
 const enterPreviewModeAtom = atom(
 	null,
@@ -717,6 +750,10 @@ export {
 	isSavingAtom,
 	hasUnsavedChangesAtom,
 	isPreviewModeAtom,
+	publishViewOpenAtom,
+	publishViewShowingAtom,
+	litVisitorControlAtom,
+	showsVisitorChromeAtom,
 	enterPreviewModeAtom,
 	exitPreviewModeAtom,
 	viewArrivalsAtom,

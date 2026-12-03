@@ -7,10 +7,14 @@
  * empty scene as a draft and failed with a toast. It reads the same rule as the
  * header's Save, so the two agree about a stage with no model on it.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { getDefaultStore } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
 
+import {
+	litVisitorControlAtom,
+	publishViewOpenAtom
+} from '../../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
 import PublishSidebarContent from './publish-sidebar-content'
 import { PublishSidebarProvider } from './publish-sidebar-context'
@@ -57,6 +61,10 @@ vi.mock('./sections/publish-action', () => ({
 }))
 vi.mock('./sections/publish-options', () => ({
 	PublishOptions: probe('publish')
+}))
+const sheet = vi.hoisted(() => ({ coversCanvas: false }))
+vi.mock('../dynamic-sidebar', () => ({
+	useSidebarCoversCanvas: () => sheet.coversCanvas
 }))
 vi.mock('./sections/save-options', () => ({ SaveOptions: probe('download') }))
 vi.mock('./sections/scene-preview', () => ({ ScenePreview: probe('preview') }))
@@ -213,6 +221,43 @@ describe('the Publish view', () => {
 			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
 		)
 		expect(settingsLink()).toBeNull()
+	})
+
+	it('tells the canvas while it is open, and leaves nothing lit once the panel goes', async () => {
+		const store = getDefaultStore()
+		renderSignedIn('scene-1')
+		expect(store.get(publishViewOpenAtom)).toBe(false)
+
+		fireEvent.click(settingsLink()!)
+		await screen.findByTestId('publish')
+		expect(store.get(publishViewOpenAtom)).toBe(true)
+
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
+		)
+		await screen.findByTestId('delivery')
+		expect(store.get(publishViewOpenAtom)).toBe(false)
+
+		fireEvent.click(settingsLink()!)
+		await screen.findByTestId('publish')
+		store.set(litVisitorControlAtom, 'info')
+		cleanup()
+		expect(store.get(publishViewOpenAtom)).toBe(false)
+		expect(store.get(litVisitorControlAtom)).toBeNull()
+	})
+
+	it("leaves the canvas as it is in the phone's sheet, which covers it", async () => {
+		const store = getDefaultStore()
+		sheet.coversCanvas = true
+		try {
+			renderSignedIn('scene-1')
+			fireEvent.click(settingsLink()!)
+			await screen.findByTestId('publish')
+			expect(store.get(publishViewOpenAtom)).toBe(false)
+		} finally {
+			sheet.coversCanvas = false
+			cleanup()
+		}
 	})
 
 	it('hands focus back to the island link on the way out', async () => {

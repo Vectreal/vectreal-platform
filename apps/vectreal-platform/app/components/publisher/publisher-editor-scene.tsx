@@ -18,6 +18,7 @@ import {
 	isClickToPlaceActiveAtom,
 	isPreviewModeAtom,
 	localLightPlacementAtom,
+	showsVisitorChromeAtom,
 	cameraAimArmedAtom,
 	cameraAimPickAtom,
 	viewArrivalsAtom,
@@ -598,6 +599,8 @@ export const PublisherEditorScene = memo(() => {
 		localLightPlacement !== null && openComposeTool === 'lighting'
 	const placeLocalLight = useLocalLightPlacement(modelRoot)
 
+	// Wherever the visitor controls show, the info button takes its corner.
+	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
 	const isCameraAimArmed =
 		useAtomValue(cameraAimArmedAtom) && openComposeTool === 'camera-controls'
 	// A point on the model the selected camera is to look at; a miss leaves
@@ -654,9 +657,10 @@ export const PublisherEditorScene = memo(() => {
 			 * and disarming, so the affordance vanishes in the same moment. Taking
 			 * the cube off screen removes the overlap rather than guarding it.
 			 */}
-			{!isPlacementArmed && !isLightPlacementArmed && !isCameraAimArmed && (
-				<PublisherViewCube onTurn={markViewMoved} />
-			)}
+			{!isPlacementArmed &&
+				!isLightPlacementArmed &&
+				!isCameraAimArmed &&
+				!showsVisitorChrome && <PublisherViewCube onTurn={markViewMoved} />}
 		</>
 	)
 })

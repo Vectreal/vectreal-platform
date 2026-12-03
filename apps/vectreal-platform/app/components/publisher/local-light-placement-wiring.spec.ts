@@ -32,7 +32,7 @@ describe('local light placement in the editor', () => {
 	})
 
 	it('takes the view cube away while armed, as hotspot placement does', () => {
-		expect(scene).toContain('!isPlacementArmed && !isLightPlacementArmed')
+		expect(scene).toMatch(/!isPlacementArmed &&\s*!isLightPlacementArmed/)
 	})
 
 	it('hands the click to the panel and disarms', () => {

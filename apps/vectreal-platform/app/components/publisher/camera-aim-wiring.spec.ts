@@ -29,8 +29,8 @@ describe('picking where a camera looks, in the editor', () => {
 	})
 
 	it('takes the view cube away while armed', () => {
-		expect(scene).toContain(
-			'!isPlacementArmed && !isLightPlacementArmed && !isCameraAimArmed'
+		expect(scene).toMatch(
+			/!isPlacementArmed &&\s*!isLightPlacementArmed &&\s*!isCameraAimArmed/
 		)
 	})
 
