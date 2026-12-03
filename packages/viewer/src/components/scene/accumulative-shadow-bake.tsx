@@ -18,6 +18,7 @@ import {
 
 import { GROUND_EDGE_FADE } from './ground-edge-fade'
 import { ProgressiveLightMap } from './progressive-light-map'
+import { samplesThisFrame } from './live-bake-budget'
 import { measureLitBrightness } from './shadow-bake'
 import { calibratedAlphaTest } from './shadow-cutoff-calibration'
 import {
@@ -236,16 +237,18 @@ const AccumulativeShadowBake = forwardRef<
 
 		/**
 		 * One temporal step: ramp the plane in and accumulate this rendered
-		 * frame's samples, never past the bake's frame count.
+		 * frame's samples, never past the bake's frame count, and one alone
+		 * after a frame that took longer than `SLOW_BAKE_FRAME_SECONDS`.
 		 */
-		const step = () => {
+		const step = (delta: number) => {
 			const { props: current, invalidate: requestFrame } = live.current
 			if (!current.temporal || state.settled) return
 			const blend = blendFor(current.frames)
-			const samples = Math.max(
-				1,
-				Math.min(current.samplesPerFrame ?? 1, current.frames - state.count)
-			)
+			const samples = samplesThisFrame({
+				delta,
+				samplesPerFrame: current.samplesPerFrame ?? 1,
+				remaining: current.frames - state.count
+			})
 			uniforms.opacity.value = Math.min(
 				current.opacity,
 				uniforms.opacity.value + (current.opacity * samples) / blend
@@ -319,7 +322,7 @@ const AccumulativeShadowBake = forwardRef<
 		bake.retune()
 	}, [bake, cutoffScale, alphaTest, opacity])
 
-	useFrame(() => bake.step())
+	useFrame((_, delta) => bake.step(delta))
 
 	return (
 		<group>

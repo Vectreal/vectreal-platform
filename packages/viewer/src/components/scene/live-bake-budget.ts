@@ -74,8 +74,20 @@ export const estimateLiveBakeDraws = ({
  */
 export const BAKE_SAMPLE_DRAW_BUDGET = 4_000
 
-/** The most samples a bake takes in one frame, however light the model. */
-export const MAX_BAKE_SAMPLES_PER_FRAME = 8
+/**
+ * The most samples a bake takes in one frame, however light the model. A
+ * sample also fills the bake's eight shadow maps and its light map whatever
+ * the model, about 4 ms of an Apple M4's GPU on a one-mesh chair, so this
+ * keeps a light model's frames near 30 fps there.
+ */
+export const MAX_BAKE_SAMPLES_PER_FRAME = 4
+
+/**
+ * A frame slower than this, in seconds, means the device has no room for more
+ * than one sample: the bake goes back to one a frame until frames are quick
+ * again.
+ */
+export const SLOW_BAKE_FRAME_SECONDS = 1 / 30
 
 /**
  * How many samples a live bake takes each frame: as many as fit
@@ -95,6 +107,25 @@ export const bakeSamplesPerFrame = ({
 		MAX_BAKE_SAMPLES_PER_FRAME,
 		Math.max(1, Math.floor(BAKE_SAMPLE_DRAW_BUDGET / perSample))
 	)
+}
+
+/**
+ * The samples a temporal bake takes this frame: `samplesPerFrame`, or one
+ * after a frame slower than {@link SLOW_BAKE_FRAME_SECONDS}, never more than
+ * the `remaining` frames the bake has left, and at least one.
+ */
+export const samplesThisFrame = ({
+	delta,
+	samplesPerFrame,
+	remaining
+}: {
+	/** The last frame's length, in seconds. */
+	delta: number
+	samplesPerFrame: number
+	remaining: number
+}): number => {
+	const perFrame = delta > SLOW_BAKE_FRAME_SECONDS ? 1 : samplesPerFrame
+	return Math.max(1, Math.min(perFrame, remaining))
 }
 
 /** Why a live bake should not run here, or null when it may. */
