@@ -6,11 +6,33 @@ import { FULL_SPHERE } from './camera-handles-geometry'
 import {
 	caughtDetent,
 	orbitArcPaths,
-	orbitTrailPoints,
+	orbitGuidePaths,
 	pointOnSphere
 } from './orbit-sphere-geometry'
 
 const center = new Vector3(1, 2, 3)
+
+describe('orbitGuidePaths', () => {
+	it('is the whole level circle at the knob’s height and the whole arc at its turn', () => {
+		const range = { lowest: -30, highest: 80 }
+		const { turn, height } = orbitGuidePaths(center, 4, 0.7, 25, range)
+		const anchors = (path: Vector3[]) =>
+			path.map((point) => orbitAnchor(point, center))
+		for (const anchor of anchors(turn)) {
+			expect(anchor.distance).toBeCloseTo(4)
+			expect(anchor.elevation).toBeCloseTo(25)
+		}
+		// All the way round: it closes on itself.
+		expect(turn[0].distanceTo(turn[turn.length - 1])).toBeCloseTo(0)
+		const climb = anchors(height)
+		for (const anchor of climb) {
+			expect(anchor.distance).toBeCloseTo(4)
+			expect(anchor.azimuth).toBeCloseTo(0.7)
+		}
+		expect(climb[0].elevation).toBeCloseTo(-30)
+		expect(climb[climb.length - 1].elevation).toBeCloseTo(80)
+	})
+})
 
 describe('pointOnSphere', () => {
 	it('stands where `orbitAnchor` reads it back', () => {
@@ -61,19 +83,6 @@ describe('orbitArcPaths', () => {
 		expect(
 			Math.min(...arcs.flat().map((point) => at(point).elevation))
 		).toBeCloseTo(0)
-	})
-})
-
-describe('orbitTrailPoints', () => {
-	it('runs over the sphere from where the drag started to where it is', () => {
-		const from = pointOnSphere(center, 2, 0, 0)
-		const to = pointOnSphere(center, 2, Math.PI / 2, 0)
-		const trail = orbitTrailPoints(center, from, to)
-		expect(trail[0].distanceTo(from)).toBeCloseTo(0)
-		expect(trail.at(-1)!.distanceTo(to)).toBeCloseTo(0)
-		for (const point of trail) {
-			expect(point.distanceTo(center)).toBeCloseTo(2)
-		}
 	})
 })
 

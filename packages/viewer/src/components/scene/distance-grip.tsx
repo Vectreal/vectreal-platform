@@ -52,7 +52,8 @@ export function DistanceGrip({
 	limits,
 	value,
 	onDistance,
-	onActiveChange
+	onActiveChange,
+	onDraggingChange
 }: {
 	/** The knob the grip rides under. */
 	knob: Vector3
@@ -65,6 +66,7 @@ export function DistanceGrip({
 	value: string
 	onDistance: (distance: number) => void
 	onActiveChange?: (active: boolean) => void
+	onDraggingChange?: (dragging: boolean) => void
 }) {
 	const camera = useThree((state) => state.camera)
 	const viewportHeight = useThree((state) => state.size.height)
@@ -142,6 +144,7 @@ export function DistanceGrip({
 			}}
 			onDrag={drag}
 			onActiveChange={onActiveChange}
+			onDraggingChange={onDraggingChange}
 		/>
 	)
 }

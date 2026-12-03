@@ -199,10 +199,22 @@ describe('the shown camera’s orbit', () => {
 		)
 	})
 
-	it('shows a drag’s ghost at once, so letting go fades it from whole', () => {
-		expect(read('orbit-sphere-guide.tsx')).toMatch(
-			/useFade\(from \? 1 : 0, from \? 0 : GHOST_FADE_MS,/
+	it('draws the line to the look-at point whole while Distance or Looks at is dragged', () => {
+		const drawing = read('camera-limits-drawing.tsx')
+		expect(drawing).toMatch(
+			/const lookWhole = dragged === 'distance' \|\| dragged === 'aim'/
 		)
+		expect(drawing).toMatch(
+			/path=\{\[shown\.pose\.position, shown\.pose\.target\]\}\s+reach=\{reach\}\s+color=\{NEUTRAL\}\s+whole=\{lookWhole\}/
+		)
+		expect(drawing).toMatch(/onDraggedChange=\{setDragged\}/)
+		const handles = read('shown-camera-handles.tsx')
+		for (const key of ['knob', 'distance', 'aim']) {
+			expect(handles).toContain(`onDraggingChange={reportDrag('${key}')}`)
+		}
+		expect(handles).toMatch(/onDragged\.current\?\.\(dragged\)/)
+		// Gone mid-drag, it tells the drawing nothing is dragged.
+		expect(handles).toMatch(/onDragged\.current\?\.\(null\)/)
 	})
 })
 
@@ -250,7 +262,7 @@ describe('the camera being edited, in three roles', () => {
 		}
 		expect(handles).toMatch(/onActive\.current\?\.\(lit\)/)
 		expect(handles).toMatch(
-			/useEffect\(\(\) => \(\) => onActive\.current\?\.\(false\), \[\]\)/
+			/useEffect\(\s*\(\) => \(\) => \{\s*onActive\.current\?\.\(false\)/
 		)
 		expect(handles).toMatch(/label=\{name\}\s+occluder=\{model\}/)
 	})

@@ -51,28 +51,33 @@ export function fadedPath(
 
 /**
  * A guide drawn from where it starts and fading out within `reach` of its
- * length: a hint of a direction or an orbit, not the whole line.
+ * length: a hint of a direction or an orbit, not the whole line. `whole`
+ * draws all of it with no fade, for the property a drag is changing.
  */
 export function FadingLine({
 	path,
 	reach,
 	color,
-	opacity = 1
+	opacity = 1,
+	whole = false
 }: {
 	/** The whole line, from the thing it belongs to outward. */
 	path: readonly Vector3[]
 	reach: number
 	color: string
 	opacity?: number
+	whole?: boolean
 }) {
 	const line = useMemo(() => {
-		const { points, alphas } = fadedPath(path, reach)
+		const { points, alphas } = whole
+			? { points: [...path], alphas: path.map(() => 1) }
+			: fadedPath(path, reach)
 		const { r, g, b } = new Color(color)
 		return {
 			points,
 			colors: alphas.map((alpha) => [r, g, b, alpha * opacity])
 		}
-	}, [color, opacity, path, reach])
+	}, [color, opacity, path, reach, whole])
 	if (line.points.length < 2) return null
 	// White, so the per-point colors (with their alpha) are what shows.
 	return (
@@ -88,9 +93,19 @@ export function FadingLine({
 
 /**
  * Whether any of a drawing's handles is under the pointer or dragged, from
- * each handle's `onActiveChange`: what lengthens its guides' fade.
+ * each handle's `onActiveChange`: what lengthens its guides' fade. And
+ * which one is dragged, from `onDraggingChange` (`reportDrag`): whose
+ * guide is drawn whole until it lets go.
  */
 export function useLitHandles() {
+	const [dragged, setDragged] = useState<string | null>(null)
+	const reportDrag = useCallback(
+		(key: string) => (dragging: boolean) =>
+			setDragged((current) =>
+				dragging ? key : current === key ? null : current
+			),
+		[]
+	)
 	const [lit, setLit] = useState<ReadonlySet<string>>(() => new Set())
 	const report = useCallback(
 		(key: string) => (active: boolean) =>
@@ -103,5 +118,5 @@ export function useLitHandles() {
 			}),
 		[]
 	)
-	return { lit: lit.size > 0, report }
+	return { lit: lit.size > 0, report, dragged, reportDrag }
 }

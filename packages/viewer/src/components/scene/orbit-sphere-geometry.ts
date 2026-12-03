@@ -79,43 +79,33 @@ export function orbitArcPaths(
 }
 
 /**
- * The trail of a drag: the shortest way over the sphere around `center`
- * from where the knob started to where it is, its radius eased between the
- * two.
+ * The whole of a knob's orbit while it is dragged: the level circle it
+ * turns on, at its height, and the arc it climbs, at its turn, from the
+ * lowest to the highest `range` lets it reach.
  */
-export function orbitTrailPoints(
+export function orbitGuidePaths(
 	center: Vector3,
-	from: Vector3,
-	to: Vector3
-): Vector3[] {
-	const start = from.clone().sub(center)
-	const end = to.clone().sub(center)
-	const startLength = start.length()
-	const endLength = end.length()
-	if (startLength === 0 || endLength === 0) return [from.clone(), to.clone()]
-	start.divideScalar(startLength)
-	end.divideScalar(endLength)
-	const angle = start.angleTo(end)
-	const points: Vector3[] = []
-	const steps = Math.max(2, Math.ceil((angle / Math.PI) * SEGMENTS))
-	for (let index = 0; index <= steps; index++) {
-		const share = index / steps
-		// Slerp; near a zero angle the straight blend is exact enough.
-		const direction =
-			angle < 1e-6
-				? start.clone().lerp(end, share)
-				: start
-						.clone()
-						.multiplyScalar(Math.sin((1 - share) * angle) / Math.sin(angle))
-						.addScaledVector(end, Math.sin(share * angle) / Math.sin(angle))
-		points.push(
-			direction
-				.normalize()
-				.multiplyScalar(startLength + (endLength - startLength) * share)
-				.add(center)
+	radius: number,
+	azimuth: number,
+	elevation: number,
+	range: ElevationRange
+): { turn: Vector3[]; height: Vector3[] } {
+	const turn = Array.from({ length: SEGMENTS + 1 }, (_, step) =>
+		pointOnSphere(center, radius, (step / SEGMENTS) * Math.PI * 2, elevation)
+	)
+	const steps = Math.max(
+		2,
+		Math.ceil(((range.highest - range.lowest) / 360) * SEGMENTS)
+	)
+	const height = Array.from({ length: steps + 1 }, (_, step) =>
+		pointOnSphere(
+			center,
+			radius,
+			azimuth,
+			range.lowest + ((range.highest - range.lowest) * step) / steps
 		)
-	}
-	return points
+	)
+	return { turn, height }
 }
 
 /**
