@@ -183,6 +183,33 @@ describe('cameraConstraintsSchema and isCameraConstraints', () => {
 	})
 })
 
+describe("a camera's own motion", () => {
+	it.each(['autoRotate', 'focusOnDoubleClick'])(
+		'writes %s as a boolean only',
+		(field) => {
+			const write = (value: unknown) =>
+				cameraSettingsSchema.safeParse({
+					cameras: [{ ...scene, [field]: value }]
+				})
+			expect(write(true).success).toBe(true)
+			expect(write(false).success).toBe(true)
+			expect(write('yes').error?.issues[0]?.path).toEqual(['cameras', 0, field])
+		}
+	)
+
+	it.each(['autoRotate', 'focusOnDoubleClick'])(
+		'drops a stored %s that is not a boolean, so the scene-wide one applies',
+		(field) => {
+			const { entry, repairs } = repairCameraEntry({ ...scene, [field]: 1 }, 0)
+			expect(entry).not.toHaveProperty(field)
+			expect(repairs).toEqual([{ cameraIndex: 0, field }])
+			expect(
+				repairCameraEntry({ ...scene, [field]: false }, 0).repairs
+			).toEqual([])
+		}
+	)
+})
+
 describe('cameraTransitionSchema', () => {
 	it('reads avoidance settings only for the type that uses them', () => {
 		const malformed = { samples: 1 }

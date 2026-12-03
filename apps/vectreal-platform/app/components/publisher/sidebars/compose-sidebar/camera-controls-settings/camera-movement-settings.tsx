@@ -2,7 +2,8 @@ import {
 	ToggleGroup,
 	ToggleGroupItem
 } from '@shared/components/ui/toggle-group'
-import { useAtom } from 'jotai/react'
+import { resolveCameraMotion } from '@vctrl/core/scene-camera'
+import { useAtom, useAtomValue } from 'jotai/react'
 import { Gauge, Route } from 'lucide-react'
 import { useCallback } from 'react'
 
@@ -10,7 +11,10 @@ import {
 	INTERACTION_FEELS,
 	type InteractionFeel
 } from '../../../../../constants/viewer-defaults'
-import { controlsAtom } from '../../../../../lib/stores/scene-settings-store'
+import {
+	cameraAtom,
+	controlsAtom
+} from '../../../../../lib/stores/scene-settings-store'
 import { DrillDownTrigger } from '../../drill-down'
 import { FieldSlider } from '../../field-slider'
 import { SettingGroup } from '../../sidebar-section'
@@ -104,6 +108,16 @@ export function FeelSetting() {
 /** The values a feel sets, one by one, and how fast the scene turns by itself. */
 export function FineTuneFields() {
 	const [controls, setControls] = useAtom(controlsAtom)
+	const cameras = useAtomValue(cameraAtom).cameras ?? []
+	// The speed is the scene's; it matters once any camera turns by itself.
+	const anyCameraTurns =
+		cameras.length > 0
+			? cameras.some(
+					(camera) =>
+						!camera.constraints?.orbit &&
+						resolveCameraMotion(camera, controls).autoRotate
+				)
+			: controls.autoRotate === true
 
 	const setControl = useCallback(
 		(key: string, value: boolean | number) => {
@@ -124,7 +138,7 @@ export function FineTuneFields() {
 			field={field}
 			value={valueOf(field)}
 			onChange={setControl}
-			disabled={field.key === 'autoRotateSpeed' && !controls.autoRotate}
+			disabled={field.key === 'autoRotateSpeed' && !anyCameraTurns}
 		/>
 	))
 }

@@ -1,4 +1,5 @@
 import { deriveUniqueSlug } from '@shared/utils'
+import { resolveCameraMotion } from '@vctrl/core/scene-camera'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
@@ -50,7 +51,7 @@ import { defaultCameraOptions } from './constants'
 import { publishedSceneViewCameras } from './use-camera-switcher-setting'
 
 import type { CameraConstraints } from '@vctrl/core'
-import type { OrbitAnchor } from '@vctrl/core/scene-camera'
+import type { CameraMotion, OrbitAnchor } from '@vctrl/core/scene-camera'
 
 /**
  * The scene's cameras, the one being edited, and every edit to them.
@@ -170,6 +171,21 @@ export function useSceneCameras() {
 				constraints: withElevationInTilt(next, cameraElevation(entry, hotspots))
 			})),
 		[hotspots, updateSelected]
+	)
+
+	/**
+	 * Whether the selected camera turns by itself and focuses on a
+	 * double-click: its own choice, or the scene's (`resolveCameraMotion`).
+	 */
+	const motion = selectedCamera
+		? resolveCameraMotion(selectedCamera, sceneControls)
+		: undefined
+
+	/** Writes the selected camera's own choice, so the scene's stops applying. */
+	const setMotion = useCallback(
+		(next: Partial<CameraMotion>) =>
+			updateSelected((entry) => ({ ...entry, ...next })),
+		[updateSelected]
 	)
 
 	/** Gives every camera, hotspot cameras too, the selected camera's limits. */
@@ -470,6 +486,8 @@ export function useSceneCameras() {
 		limits,
 		setLimits,
 		applyLimitsToAll,
+		motion,
+		setMotion,
 		isViewOffCamera,
 		show
 	}

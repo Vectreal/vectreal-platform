@@ -1,59 +1,27 @@
 import { Button } from '@shared/components/ui/button'
 import { Toggle } from '@shared/components/ui/toggle'
 import { useAtom } from 'jotai/react'
-import { Eye, Focus, RotateCw } from 'lucide-react'
-import { memo, useCallback, useState } from 'react'
+import { Eye } from 'lucide-react'
+import { memo, useState } from 'react'
 
 import { shouldShowInteractionHint } from '../../../../lib/domain/scene/scene-presentation'
-import {
-	controlsAtom,
-	presentationAtom
-} from '../../../../lib/stores/scene-settings-store'
+import { presentationAtom } from '../../../../lib/stores/scene-settings-store'
 import { PREVIEW_TOGGLE_ID } from '../../shell/tool-bar'
 import { usePreviewToggle } from '../../shell/use-preview-toggle'
 import { DrillDown, DrillDownView } from '../drill-down'
 import { SidebarSection } from '../sidebar-section'
 
 const InteractionControlsSettingsPanel = memo(() => {
-	const [controls, setControls] = useAtom(controlsAtom)
 	const { enterPreview } = usePreviewToggle()
 	const [presentation, setPresentation] = useAtom(presentationAtom)
 	const [path, setPath] = useState<string[]>([])
-
-	const setControl = useCallback(
-		(key: string, value: boolean | number) => {
-			setControls((prev) => ({ ...prev, [key]: value }))
-		},
-		[setControls]
-	)
 
 	return (
 		<DrillDown path={path} onPathChange={setPath} rootTitle="Interaction">
 			<DrillDownView
 				id="root"
-				caption="These settings apply to visitors and in Preview. The editor always moves freely. Feel, transitions and each camera's limits are in the Camera tool."
+				caption="These settings apply to visitors and in Preview. The editor always moves freely. Feel, transitions and each camera's limits and motion are in the Camera tool."
 			>
-				<SidebarSection title="Moving">
-					<div className="grid grid-cols-2 gap-2">
-						<Toggle
-							layout="tile"
-							label="Auto rotate"
-							icon={<RotateCw />}
-							checked={!!controls.autoRotate}
-							onCheckedChange={(enabled) => setControl('autoRotate', enabled)}
-						/>
-						<Toggle
-							layout="tile"
-							label="Double-click focus"
-							icon={<Focus />}
-							checked={!!controls.focusOnDoubleClick}
-							onCheckedChange={(enabled) =>
-								setControl('focusOnDoubleClick', enabled)
-							}
-						/>
-					</div>
-				</SidebarSection>
-
 				<SidebarSection title="Starting">
 					<Toggle
 						checked={shouldShowInteractionHint(presentation)}

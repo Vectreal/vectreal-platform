@@ -36,6 +36,7 @@ import {
 } from '@vctrl/core'
 import {
 	resolveCameraConstraints,
+	resolveCameraMotion,
 	resolveHotspotCameraTargets,
 	type OpeningPose,
 	type OrbitAnchor
@@ -1360,20 +1361,29 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	 * Before the first view is framed, the camera asked for, or the one marked
 	 * initial: the camera layer holds it from the start.
 	 */
+	const cameraInViewId =
+		activeCameraId ??
+		cameraOptions?.activeCameraId ??
+		aimedCameras?.find((camera) => camera.initial)?.cameraId ??
+		''
 	const activeConstraints = useMemo(
+		() => constraintsFor(cameraInViewId),
+		[cameraInViewId, constraintsFor]
+	)
+	/*
+	  Whether the camera in view turns by itself and focuses on a double-click:
+	  its own choice, or the scene's. A free camera (the editor) takes only the
+	  controls it was given, as it does for limits.
+	*/
+	const activeMotion = useMemo(
 		() =>
-			constraintsFor(
-				activeCameraId ??
-					cameraOptions?.activeCameraId ??
-					aimedCameras?.find((camera) => camera.initial)?.cameraId ??
-					''
+			resolveCameraMotion(
+				freeCamera
+					? undefined
+					: aimedCameras?.find((camera) => camera.cameraId === cameraInViewId),
+				controlsOptions
 			),
-		[
-			activeCameraId,
-			aimedCameras,
-			cameraOptions?.activeCameraId,
-			constraintsFor
-		]
+		[aimedCameras, controlsOptions, freeCamera, cameraInViewId]
 	)
 
 	const activateCamera = useCallback(
@@ -1841,9 +1851,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											enableZoom={switches.zoom}
 											enablePan={switches.pan}
 											enableRotate={activeConstraints.rotate}
-											{...(activeConstraints.azimuth.relative
-												? { autoRotate: false }
-												: {})}
+											autoRotate={
+												activeMotion.autoRotate &&
+												!activeConstraints.azimuth.relative
+											}
 											enabledOverride={controlsEnabledOverride}
 											inputLocked={inputLocked}
 											onViewChange={onViewChange}
@@ -1859,7 +1870,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											keys={liveKeys}
 											onHome={returnHome}
 										/>
-										{controlsOptions?.focusOnDoubleClick === true &&
+										{activeMotion.focusOnDoubleClick &&
 											shownModel &&
 											!inputLocked && (
 												<SceneDoubleClickFocus
