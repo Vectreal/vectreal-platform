@@ -94,7 +94,7 @@ The camera you opened is drawn larger and in orange once your view is off it. It
 - **Distance**, the small grip just under it, moves the camera along its line to the point it looks at: drag toward that point to bring it closer, away to move it farther. It stops outside the model, unless you saved the camera inside it.
 - **Looks at**, the dot where it looks, slides over the model's surface, or off it across the level floor through that point. It catches on hotspots and names the one it caught.
 
-Short orange arcs from the camera show the orbit it moves on, and short grey lines show where it looks. Each starts at the camera and fades out after a quarter of its length, and they grow a little while you point at or drag a handle.
+Short orange arcs from the camera show the orbit it moves on, and short grey lines show where it looks. Each starts at the camera and fades out after a quarter of its length, and they grow a little while you point at a handle. While you drag one, what it changes is drawn whole: the camera itself shows its full orbit circle and the full arc it climbs, and **Distance** and **Looks at** show the whole line to the point it looks at. A faint copy of the handle marks where you started, until you let go.
 
 ### Field of view (FoV)
 
@@ -128,6 +128,9 @@ present apps/vectreal-platform/app/lib/stores/publisher-config-store.ts (!isPair
 present packages/viewer/src/components/scene/camera-gizmos.tsx const GIZMO_PX = 22
 present packages/viewer/src/components/scene/distance-grip.tsx · drag toward or away
 present packages/viewer/src/components/scene/fading-line.tsx export const FADE_REST = 0.25
+present packages/viewer/src/components/scene/orbit-knob-handles.tsx orbitGuidePaths(
+present packages/viewer/src/components/scene/camera-limits-drawing.tsx const lookWhole = dragged === 'distance' || dragged === 'aim'
+present packages/viewer/src/components/scene/editor-handle.tsx data-drag-ghost
 present packages/viewer/src/components/scene/camera-handles-geometry.ts export const TURN_SNAP_DEGREES = 15
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Auto rotate"
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx title="Fine-tune"
