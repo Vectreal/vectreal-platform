@@ -97,6 +97,27 @@ Run `npx -y @vctrl/cli mcp` as a stdio server. The server is also listed in the 
 
 Tools that take a `projectId` use the linked project when the call names none.
 
+{/* claims
+present packages/cli/src/operations/docs.ts name: 'search_docs',
+present packages/cli/src/operations/docs.ts name: 'read_doc',
+present packages/cli/src/operations/scenes.ts name: 'whoami',
+present packages/cli/src/operations/scenes.ts name: 'list_projects',
+present packages/cli/src/operations/scenes.ts name: 'create_project',
+present packages/cli/src/operations/scenes.ts name: 'list_scenes',
+present packages/cli/src/operations/scenes.ts name: 'create_scene_from_file',
+present packages/cli/src/operations/scenes.ts name: 'describe_model',
+present packages/cli/src/operations/scenes.ts name: 'get_scene_settings',
+present packages/cli/src/operations/scenes.ts name: 'update_scene_settings',
+present packages/cli/src/operations/scenes.ts name: 'publish_scene',
+present packages/cli/src/operations/scenes.ts name: 'unpublish_scene',
+present packages/cli/src/operations/scenes.ts name: 'get_embed_snippet',
+present packages/cli/package.json "node": ">=22.22.0"
+present packages/cli/server.json "name": "io.github.Vectreal/vectreal"
+present .claude-plugin/marketplace.json "name": "vectreal"
+present .claude-plugin/marketplace.json "source": "./plugins/vectreal",
+present plugins/vectreal/.claude-plugin/plugin.json "name": "vectreal",
+*/}
+
 ## What agents cannot do
 
 - **Delete anything.** Projects, folders and scenes are deleted in the dashboard only.
