@@ -119,6 +119,14 @@ The editor itself always moves freely, so you can frame a view from anywhere. Vi
 
 Each camera has its own **Auto rotate** and **Double-click focus**, in the Camera tool, below the camera's **Limits**. With Auto rotate on, the view orbits the model by itself while that camera is in view, until the visitor moves it. With Double-click focus on, a double-click on the model turns the view around that spot, and one on the background frames the view again. A camera saved before these were per camera keeps what the scene had. **Rotation Speed**, under **Fine-tune** in the Camera tool, is one speed for every camera, and it is disabled while no camera turns. A camera whose limits stop it partway round does not turn by itself.
 
+### Moving between cameras
+
+**Transitions**, under **Between cameras** in the Camera tool, set how the view moves when a visitor switches cameras or clicks a hotspot, the same for every camera. **Instant** cuts straight to the next view. **Linear** moves the camera there over the **Duration** you set, with an **Easing** of Linear, Ease in, Ease out or Smooth. **Smart**, the default, flies around the model rather than through it, keeping clear of it by a margin that grows with its size; it takes a Duration and Easing too. New scenes start on Smart, 1 second, Smooth.
+
+### Feel
+
+**Feel**, under **Moving** in the Camera tool, is how closely the scene follows a visitor dragging it, for the whole scene: **Floaty** glides on after the drag, **Snappy** stops close to where the finger or mouse lets go, and **Balanced**, the default, sits between them. **Fine-tune** sets the values a feel sets one by one (**Responsiveness**, **Orbit Speed**, **Pan Speed**, **Zoom Speed**) and the scene's **Rotation Speed**; once one is moved away from every feel, Feel reads **Custom**. The editor always moves freely; visitors and Preview get the feel.
+
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx Save view as camera
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx Move camera to this view
@@ -144,6 +152,11 @@ present packages/core/src/scene-camera/camera-constraints.ts export const DEFAUL
 present apps/vectreal-platform/app/constants/viewer-defaults.ts constraints: defaultCameraConstraints(0)
 present packages/viewer/src/vectreal-viewer.tsx !activeConstraints.azimuth.relative
 present packages/viewer/src/components/scene/camera-guard.ts export function isInsideGuard
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-state.ts { value: 'object_avoidance', label: 'Smart' }
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-state.ts { value: 'ease_in_out', label: 'Smooth' }
+present packages/core/src/scene-camera/camera-settings.ts type: 'object_avoidance',
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-movement-settings.tsx Custom. Pick a feel to replace the fine-tuned values.
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-controls-settings-panel.tsx title="Between cameras"
 */}
 
 ---
