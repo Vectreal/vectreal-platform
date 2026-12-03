@@ -60,7 +60,7 @@
 	"dependencies": {
 		"@react-three/drei": "catalog:",
 		"@vctrl/core": "workspace:^",
-		"n8ao": "^1.10.3",
+		"n8ao": "^2.1.0",
 		"postprocessing": "catalog:",
 		"clsx": "^2.1.1",
 		"tailwind-merge": "^3.7.1",
