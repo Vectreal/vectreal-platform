@@ -115,8 +115,9 @@ const typedNumber = (raw: string) => {
  * navigation, through the returned `disarm`.
  */
 export function useLocalLightPlacementState({
+	lighting,
 	commit
-}: Pick<LightingDraft, 'commit'>) {
+}: Pick<LightingDraft, 'lighting' | 'commit'>) {
 	const [placement, setPlacement] = useAtom(localLightPlacementAtom)
 	const [pick, setPick] = useAtom(localLightPickAtom)
 	const [move, setMove] = useAtom(localLightMoveAtom)
@@ -138,6 +139,16 @@ export function useLocalLightPlacementState({
 			withLocalLightPlaced(prev, pick.request, pick.hit, pick.radius)
 		)
 	}, [pick, setPick, commit])
+
+	// An aim is picked only for a light shining one way: one turned to shine
+	// all around, by Shines or by an undo, has no aim left to pick.
+	const aimed =
+		placement?.kind === 'aim'
+			? lighting.localLights?.find((light) => light.id === placement.id)
+			: undefined
+	useEffect(() => {
+		if (aimed && aimed.type !== 'spot') setPlacement(null)
+	}, [aimed, setPlacement])
 
 	useEffect(() => {
 		if (!placement) return
@@ -312,8 +323,6 @@ export function LocalLightSettings({
 					value={light.type}
 					onValueChange={(type: SceneLocalLightType | '') => {
 						if (!type) return
-						// Picking an aim ends with the aim's controls, all around.
-						if (type === 'glow' && aiming) setPlacement(null)
 						commit((prev) =>
 							withLocalLightShining(prev, light.id, type, bounds?.center)
 						)

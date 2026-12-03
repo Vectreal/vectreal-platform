@@ -135,7 +135,7 @@ const LightingSettings = () => {
 	const view = useAtomValue(viewDirectionAtom)
 	const [path, setPath] = useState<string[]>([])
 	const [localLightId, setLocalLightId] = useState<string | null>(null)
-	const disarmLocalLight = useLocalLightPlacementState({ commit })
+	const disarmLocalLight = useLocalLightPlacementState({ lighting, commit })
 	// Any move between views disarms a placement: the view that armed it,
 	// and its Cancel, are no longer on screen.
 	const navigate = useCallback(

@@ -216,6 +216,17 @@ describe('the two kinds of light', () => {
 		expect(store.get(localLightPlacementAtom)).toBeNull()
 	})
 
+	it('stops picking an aim when an undo turns the lamp back to all around', async () => {
+		const { store } = renderPanel({
+			localLights: [{ ...glow('a', 'Cabin'), type: 'spot' }]
+		})
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.click(await screen.findByRole('switch', { name: /Pick a point/ }))
+
+		act(() => store.set(lightingAtom, { localLights: [glow('a', 'Cabin')] }))
+		expect(store.get(localLightPlacementAtom)).toBeNull()
+	})
+
 	it('adds the first environment light the lighting has none of, and opens it', async () => {
 		const { store } = renderPanel(studioKey)
 		fireEvent.click(
