@@ -110,6 +110,7 @@ import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
 } from './components/scene/scene-view-return'
+import { useShownEnvironment } from './components/scene/use-shown-environment'
 import {
 	describeViewerKeys,
 	resolveViewerKeys
@@ -382,19 +383,30 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	onOrbitHintDone?: () => void
 
 	/**
-	 * A local light (`lighting.localLights`) a host shows handles for, on
-	 * the orbit sphere around the model: its knob, a Distance dot, a Spot's
-	 * aim point, and a Reach dot on the ring where its light fades out. A host's editing aid, never drawn in
-	 * a capture; leave it unset for visitors. Needs `onShownLocalLightMove`.
+	 * A local light (`lighting.localLights`) a host has open: a square chip
+	 * where it stands, dragged across the floor at its height, a drop line to
+	 * the ground, a Height grip under the chip, a Spot's aim point, and a
+	 * Reach dot on the ring where its light fades out. A host's editing aid,
+	 * never drawn in a capture; leave it unset for visitors. Needs
+	 * `onShownLocalLightMove`.
 	 */
 	shownLocalLightId?: string | null
 
 	/**
-	 * Reports each drag move of the shown local light's handles, in the
-	 * values the scene stores. The viewer moves nothing itself: store the
-	 * light back, and the drawing follows.
+	 * Draws every local light's chip and drop line, not only the open one's,
+	 * so each can be seen and slid where it is. Needs `onShownLocalLightMove`.
+	 */
+	sceneLightsShown?: boolean
+
+	/**
+	 * Reports each drag move of a local light's handles, in the values the
+	 * scene stores. The viewer moves nothing itself: store the light back,
+	 * and the drawing follows.
 	 */
 	onShownLocalLightMove?: (lightId: string, move: LocalLightMove) => void
+
+	/** Told when a local light's chip is pressed, to open that light. */
+	onSceneLightOpen?: (lightId: string) => void
 
 	/**
 	 * The light balloon a host draws over the model while it edits the
@@ -517,8 +529,8 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	/**
 	 * Whether the viewer shows a short line on how to move the scene once it
 	 * is ready, worded for touch, mouse or keys and for the controls that are
-	 * on. Default false. Gone on the first interaction or after a few seconds,
-	 * and shown once per page view. A host can withdraw it at any time with
+	 * on, on the lower edge. Default false. Gone on the first interaction and
+	 * not before, and shown once per page view. A host can withdraw it at any time with
 	 * `set_interaction_hint`.
 	 */
 	showInteractionHint?: boolean
@@ -856,10 +868,10 @@ const LightBalloonDrawing = lazy(() =>
 		default: module.LightBalloonDrawing
 	}))
 )
-// The same host's aid again, for `shownLocalLightId`.
-const LocalLightDrawing = lazy(() =>
+// The same host's aid again, for `shownLocalLightId` and `sceneLightsShown`.
+const SceneLightsDrawing = lazy(() =>
 	import('./components/scene/local-light-drawing').then((module) => ({
-		default: module.LocalLightDrawing
+		default: module.SceneLightsDrawing
 	}))
 )
 
@@ -899,7 +911,9 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		showOrbitHint = false,
 		onOrbitHintDone,
 		shownLocalLightId = null,
+		sceneLightsShown = false,
 		onShownLocalLightMove,
+		onSceneLightOpen,
 		lightBalloon = null,
 		onBalloonLightTurn,
 		onBalloonLightOpen,
@@ -977,6 +991,16 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	// has not decided yet prefetches nothing rather than the default.
 	const environmentFiles = lighting || envOptions ? sceneFiles : null
 	const environmentFilesKey = environmentFiles && sceneFilesKey
+	// The map the scene is lit by, which waits for the map asked for to load.
+	const {
+		shown: shownEnvironment,
+		settle: settleEnvironment,
+		failed: environmentFailed,
+		loaded: environmentLoaded
+	} = useShownEnvironment(
+		{ files: sceneFiles, map: environment.map },
+		environmentFiles !== null
+	)
 	// Painted by the viewer itself, so every surface shows the same stage
 	// rather than whatever its own page happens to be behind the canvas.
 	const backdrop =
@@ -1236,18 +1260,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 				: undefined,
 		[onShownCameraAim, shownCameraId]
 	)
-	const shownLocalLight = shownLocalLightId
-		? (resolvedLighting.localLights.find(
-				(light) => light.id === shownLocalLightId
-			) ?? null)
-		: null
-	const moveShownLocalLight = useMemo(
+	// Every local light while the host shows them all, else the open one.
+	const drawnLocalLights = useMemo(
 		() =>
-			shownLocalLightId && onShownLocalLightMove
-				? (move: LocalLightMove) =>
-						onShownLocalLightMove(shownLocalLightId, move)
-				: undefined,
-		[onShownLocalLightMove, shownLocalLightId]
+			sceneLightsShown
+				? resolvedLighting.localLights
+				: resolvedLighting.localLights.filter(
+						(light) => light.id === shownLocalLightId
+					),
+		[resolvedLighting.localLights, sceneLightsShown, shownLocalLightId]
 	)
 	/*
 	  The limits a camera holds a visitor to: its own, or the scene-wide
@@ -1413,14 +1434,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		[handleInteractionEvent]
 	)
 	const handleEnvironmentLoadFailed = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_load_failed', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentFailed(files)
+			handleInteractionEvent({ type: 'environment_load_failed', files })
+		},
+		[environmentFailed, handleInteractionEvent]
 	)
 	const handleEnvironmentLoaded = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_loaded', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentLoaded()
+			handleInteractionEvent({ type: 'environment_loaded', files })
+		},
+		[environmentLoaded, handleInteractionEvent]
 	)
 
 	/**
@@ -1728,7 +1753,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 									}
 									interactionHint={
 										interactionHint.visible && interactionHintText ? (
-											<InteractionHint text={interactionHintText} />
+											<InteractionHint
+												text={interactionHintText}
+												aboveSwitcher={showCameraSwitcher}
+											/>
 										) : null
 									}
 									tapToActivate={
@@ -1769,12 +1797,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 								powerPreference: 'low-power'
 							}}
 						>
-							<EnvironmentPrewarm files={environmentFiles} />
+							<EnvironmentPrewarm
+								files={environmentFiles}
+								onSettled={settleEnvironment}
+							/>
 							<Suspense fallback={null}>
 								{hasContent && (
 									<>
 										<SceneEnvironment
-											files={sceneFiles}
+											// Remounts when a map that failed settles again, so it is
+											// tried again when it is picked again.
+											key={shownEnvironment.retries}
+											files={shownEnvironment.files}
 											environmentIntensity={environment.intensity}
 											rotation={environment.rotation}
 											background={background.type === 'environment'}
@@ -1916,13 +1950,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														/>
 													</Suspense>
 												)}
-											{shownLocalLight && moveShownLocalLight && (
+											{drawnLocalLights.length > 0 && onShownLocalLightMove && (
 												<Suspense fallback={null}>
-													<LocalLightDrawing
-														light={shownLocalLight}
+													<SceneLightsDrawing
+														lights={drawnLocalLights}
+														openId={shownLocalLightId}
 														model={model}
 														clipExtents={clipExtents}
-														onMove={moveShownLocalLight}
+														onMove={onShownLocalLightMove}
+														onOpen={onSceneLightOpen}
 													/>
 												</Suspense>
 											)}
@@ -1965,7 +2001,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											)}
 											<SceneLights
 												lighting={resolvedLighting}
-												environmentFiles={sceneFiles}
+												environmentFiles={shownEnvironment.files}
+												environmentMap={shownEnvironment.map}
 												model={model}
 												displayedModel={displayedModel}
 												normalizationOptions={normalizationOptions}

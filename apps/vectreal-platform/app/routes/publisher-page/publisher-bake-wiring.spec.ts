@@ -28,8 +28,9 @@ describe('the publisher bake preview', () => {
 
 	it('explains a finish the pose holds back, with the editor bar only', () => {
 		expect(publisher).toMatch(
-			/note=\{\s*!showsVisitorChrome && !comparedModel && shownBake\.heldByPose/
+			/const isPlaybackNoteShown =\s*!showsVisitorChrome && !comparedModel && shownBake\.heldByPose/
 		)
+		expect(publisher).toMatch(/note=\{\s*isPlaybackNoteShown/)
 	})
 
 	it('counts a model as animatable when the viewer would mount its runtime', () => {

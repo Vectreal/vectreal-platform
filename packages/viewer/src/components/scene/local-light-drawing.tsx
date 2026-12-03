@@ -1,23 +1,24 @@
 import { Line } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { formatDistance, type OrbitAnchor } from '@vctrl/core/scene-camera'
+import { formatDistance } from '@vctrl/core/scene-camera'
 import { useEffect, useMemo, useRef } from 'react'
 import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 
 import AimIcon from '../assets/aim-icon'
+import LampIcon from '../assets/lamp-icon'
 import { aimAtRay, orbitRingPoints } from './camera-handles-geometry'
 import { useEditorOverlay } from './camera-limits-drawing'
 import { DistanceGrip } from './distance-grip'
 import { EditorHandle, type EditorHandleDrag } from './editor-handle'
 import { FADE_LIT, FADE_REST, FadingLine, useLitHandles } from './fading-line'
 import {
-	MIN_LIGHT_SHARE,
+	floorPointAtRay,
+	floorUnder,
 	reachAtRay,
+	slidOnFloor,
 	spotConeLines
 } from './local-light-handles-geometry'
 import { worldBounds } from './model-measurement'
-import { OrbitKnobHandles } from './orbit-knob-handles'
-import { pointOnSphere } from './orbit-sphere-geometry'
 
 import type { ClipExtentRegistry } from './clip-extents'
 import type { nearestHit as NearestHit } from './occlusion-raycast'
@@ -35,19 +36,35 @@ const NEUTRAL = '#8c8c8c'
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
 /** The reach the ring sets, in model radii: the panel's Reach slider's range. */
 const REACH_SHARE = { min: 0.05, max: 4 } as const
-/** The farthest the Distance grip takes a light from the center, in model radii. */
-const MAX_DISTANCE_SHARE = 4
+/** How far from the model's center a lamp slides, in model radii. */
+const MAX_FLOOR_SHARE = 4
+/** The lowest and highest a lamp stands above the ground, in model radii. */
+const HEIGHT_SHARE = { min: 0.02, max: 4 } as const
+/** The ring where a lamp's drop line lands, in model radii. */
+const LANDING_SHARE = 0.06
 
 /** Where a drag moves a local light, in the terms the scene stores. */
 export type LocalLightMove = Partial<
 	Pick<SceneLocalLight, 'position' | 'target' | 'reach'>
 >
 
-interface LocalLightDrawingProps {
-	light: ResolvedLocalLight
+/** The model's measure every lamp's handles share. */
+interface Stage {
+	center: Vector3
+	radius: number
+	/** The height of the ground the model stands on: its lowest point. */
+	ground: number
+}
+
+interface SceneLightsDrawingProps {
+	lights: ResolvedLocalLight[]
+	/** The light whose view the host has open: it shows its aim and reach. */
+	openId: string | null
 	model: Object3D | null | undefined
 	clipExtents: ClipExtentRegistry
-	onMove: (move: LocalLightMove) => void
+	onMove: (lightId: string, move: LocalLightMove) => void
+	/** A chip was pressed: the host opens that light. */
+	onOpen?: (lightId: string) => void
 }
 
 const tuple = (point: Vector3): [number, number, number] => [
@@ -56,79 +73,303 @@ const tuple = (point: Vector3): [number, number, number] => [
 	point.z
 ]
 
+const vector = ([x, y, z]: readonly [number, number, number]) =>
+	new Vector3(x, y, z)
+
+/** Where a light stands over its floor: the foot of its drop line. */
+const landingOf = (position: Vector3, floor: number) =>
+	new Vector3(position.x, floor, position.z)
+
+/** The floor under a lamp at `y`: the ground, or just under a lamp below it. */
+const floorOf = (y: number, stage: Stage) =>
+	floorUnder(y, stage.ground, HEIGHT_SHARE.min * stage.radius)
+
 /**
- * A local light's handles, in the orbit language every knob in the scene
- * shares (`OrbitKnobHandles`), around the model's bounds center:
+ * The lamps placed in the scene (`lighting.localLights`), each a square chip
+ * where it stands, set apart from the round knobs of the lights that orbit
+ * the model:
  *
- * - **Knob** and its orbit arcs: turn and height around the center, at the
- *   light's distance from it.
- * - **Distance**: the grip under the knob (`DistanceGrip`); drag toward
- *   the center to bring the light closer, through the model's shell to
- *   inside it, and away for farther.
- * - **Aims at** (Spot): the dot where it points, dragged over the model or,
- *   off it, across the level plane through it, as a camera's Looks at.
- * - **Reach**: a dot on the level ring where the light fades out, on the
- *   side away from the model; drag it out or in to change how far the
- *   light reaches. The ring itself only shows where.
+ * - **Chip**: drag it to slide the lamp across the floor at its own height,
+ *   as a lamp is slid around a room. Inside the model it is just a place:
+ *   the chip goes faint and dashed where the model hides it. Pressing a chip
+ *   opens its light (`onOpen`).
+ * - **Drop line** down to the ground, and a small ring where it lands, so
+ *   where a lamp stands reads from any side.
  *
- * Its lines (toward the center, a Spot's cone and aim) start at the light
- * and fade out within a quarter of their length, more while a handle is
- * active (`FadingLine`).
+ * The open light (`openId`) also shows:
+ *
+ * - **Height**: the grip under its chip (`DistanceGrip` along the drop
+ *   line); drag it up or down.
+ * - **Aims at** (one way): the dot where it points, dragged over the model
+ *   or, off it, across the level plane through it, as a camera's Looks at.
+ * - **Reach**: a dot on the level ring where its light fades out, on the
+ *   side away from the model.
  *
  * Every drag hands `onMove` stored values: a light's points are in the space
  * the viewer draws it in, so nothing is converted. The viewer moves nothing
  * itself: the host stores the light back, and the drawing follows.
  */
-export function LocalLightDrawing({
-	light,
+export function SceneLightsDrawing({
+	lights,
+	openId,
 	model,
 	clipExtents,
-	onMove
-}: LocalLightDrawingProps) {
+	onMove,
+	onOpen
+}: SceneLightsDrawingProps) {
 	const camera = useThree((state) => state.camera) as PerspectiveCamera
 	const group = useRef<Group>(null)
-	const [px, py, pz] = light.position
-	const [tx, ty, tz] = light.target
-	const position = useMemo(() => new Vector3(px, py, pz), [px, py, pz])
-	const target = useMemo(() => new Vector3(tx, ty, tz), [tx, ty, tz])
 	const bounds = useMemo(
 		() => (model ? worldBounds(model) : new Box3()),
 		[model]
 	)
-	const center = useMemo(() => bounds.getCenter(new Vector3()), [bounds])
-	const radius = useMemo(
-		() => bounds.getSize(new Vector3()).length() / 2 || 1,
+	const stage = useMemo<Stage>(
+		() => ({
+			center: bounds.getCenter(new Vector3()),
+			radius: bounds.getSize(new Vector3()).length() / 2 || 1,
+			ground: bounds.isEmpty() ? 0 : bounds.min.y
+		}),
 		[bounds]
 	)
-	const isSpot = light.type === 'spot'
-
-	const share = (value: number) => `${(value / radius).toFixed(2)}× model`
-	const distance = position.distanceTo(center)
-	const direction = useMemo(() => {
-		const away = position.clone().sub(center)
-		// A light at the center itself has no way out; up is as good as any.
-		return away.lengthSq() > 0 ? away.normalize() : new Vector3(0, 1, 0)
-	}, [center, position])
-	const limits = useMemo(
-		() => ({
-			closest: MIN_LIGHT_SHARE * radius,
-			farthest: MAX_DISTANCE_SHARE * radius
-		}),
-		[radius]
-	)
+	const open = lights.find((light) => light.id === openId)
+	// The open lamp's guides lengthen while any of its handles is active,
+	// its chip included.
 	const { lit, report, dragged, reportDrag } = useLitHandles()
-	const reach = lit ? FADE_LIT : FADE_REST
 
-	const placeAt = (anchor: OrbitAnchor) =>
+	const points = useMemo(() => {
+		const landingRing = (LANDING_SHARE + 0.01) * stage.radius
+		const all = lights.flatMap((light) => {
+			const position = vector(light.position)
+			const landing = landingOf(position, floorOf(position.y, stage))
+			return [
+				position,
+				landing.clone().add(new Vector3(landingRing, 0, landingRing)),
+				landing.clone().sub(new Vector3(landingRing, 0, landingRing))
+			]
+		})
+		if (!open) return all
+		const position = vector(open.position)
+		const target = vector(open.target)
+		return [
+			...all,
+			...orbitRingPoints(
+				position,
+				position.clone().add(new Vector3(open.reach, 0, 0))
+			),
+			...(open.type === 'spot'
+				? [
+						target,
+						...spotConeLines(
+							position,
+							target,
+							open.beam,
+							Math.min(open.reach, position.distanceTo(target))
+						).flat()
+					]
+				: [])
+		]
+	}, [lights, open, stage])
+	useEditorOverlay(group, camera, points, clipExtents)
+
+	return (
+		<group ref={group}>
+			{lights.map((light) => (
+				<SceneLightChip
+					key={light.id}
+					light={light}
+					isOpen={light.id === openId}
+					stage={stage}
+					model={model}
+					onMove={(move) => onMove(light.id, move)}
+					onOpen={() => onOpen?.(light.id)}
+					onActiveChange={light.id === openId ? report('chip') : undefined}
+				/>
+			))}
+			{open && (
+				<OpenSceneLight
+					light={open}
+					stage={stage}
+					model={model}
+					bounds={bounds}
+					lit={lit}
+					report={report}
+					dragged={dragged}
+					reportDrag={reportDrag}
+					onMove={(move) => onMove(open.id, move)}
+				/>
+			)}
+		</group>
+	)
+}
+
+/** One lamp's chip, its drop line and where it lands. */
+function SceneLightChip({
+	light,
+	isOpen,
+	stage,
+	model,
+	onMove,
+	onOpen,
+	onActiveChange
+}: {
+	light: ResolvedLocalLight
+	isOpen: boolean
+	stage: Stage
+	model: Object3D | null | undefined
+	onMove: (move: LocalLightMove) => void
+	onOpen: () => void
+	onActiveChange?: (active: boolean) => void
+}) {
+	// A chip pressed while closed opens under the pointer: told it is active
+	// then, as the handle reports only a change.
+	const active = useRef(false)
+	const reportActive = useRef(onActiveChange)
+	reportActive.current = onActiveChange
+	useEffect(() => {
+		if (isOpen && active.current) reportActive.current?.(true)
+	}, [isOpen])
+	const [px, py, pz] = light.position
+	const position = useMemo(() => new Vector3(px, py, pz), [px, py, pz])
+	const landing = useMemo(
+		() => landingOf(position, floorOf(position.y, stage)),
+		[position, stage]
+	)
+	const ring = useMemo(
+		() =>
+			orbitRingPoints(
+				landing,
+				landing.clone().add(new Vector3(LANDING_SHARE * stage.radius, 0, 0))
+			),
+		[landing, stage.radius]
+	)
+
+	// Where the pointer first crossed the lamp's level, against where the
+	// lamp stood: the lamp keeps that offset, so it does not jump to the
+	// pointer on the first move.
+	const grab = useRef<Vector3 | null>(null)
+	// How far out it may go, set as the drag starts: a lamp already farther
+	// out may stay as far, not snap in, nor push the limit out as it goes.
+	const farthest = useRef(MAX_FLOOR_SHARE * stage.radius)
+	const slide = ({ ray }: EditorHandleDrag) => {
+		const crossing = floorPointAtRay(ray, position.y)
+		if (!crossing) return
+		grab.current ??= position.clone().sub(crossing)
 		onMove({
 			position: tuple(
-				pointOnSphere(center, anchor.distance, anchor.azimuth, anchor.elevation)
+				slidOnFloor(
+					crossing,
+					grab.current,
+					stage.center,
+					farthest.current,
+					position.y
+				)
 			)
 		})
-	const moveTo = (next: number) =>
-		onMove({
-			position: tuple(center.clone().addScaledVector(direction, next))
-		})
+	}
+
+	return (
+		<>
+			{position.y > landing.y && (
+				<Line
+					points={[position, landing]}
+					color={NEUTRAL}
+					lineWidth={1}
+					dashed
+					dashSize={0.04 * stage.radius}
+					gapSize={0.03 * stage.radius}
+					transparent
+					opacity={isOpen ? 0.8 : 0.5}
+					{...OVERLAY}
+				/>
+			)}
+			<Line
+				points={ring}
+				color={NEUTRAL}
+				lineWidth={1}
+				transparent
+				opacity={isOpen ? 0.8 : 0.5}
+				{...OVERLAY}
+			/>
+			<EditorHandle
+				position={position}
+				label={`${light.name ?? 'Lamp'} · drag across the floor`}
+				icon={LampIcon}
+				square
+				occluder={model}
+				onDragStart={() => {
+					grab.current = null
+					farthest.current = Math.max(
+						MAX_FLOOR_SHARE * stage.radius,
+						position.clone().sub(stage.center).setY(0).length()
+					)
+					if (!isOpen) onOpen()
+				}}
+				onDrag={slide}
+				onActiveChange={(next) => {
+					active.current = next
+					onActiveChange?.(next)
+				}}
+			/>
+		</>
+	)
+}
+
+/** The open lamp's own handles: its height, its aim and its reach. */
+function OpenSceneLight({
+	light,
+	stage,
+	model,
+	bounds,
+	lit,
+	report,
+	dragged,
+	reportDrag,
+	onMove
+}: {
+	light: ResolvedLocalLight
+	stage: Stage
+	model: Object3D | null | undefined
+	bounds: Box3
+	lit: boolean
+	report: (key: string) => (active: boolean) => void
+	/** The handle being dragged, whose guide is drawn whole. */
+	dragged: string | null
+	reportDrag: (key: string) => (dragging: boolean) => void
+	onMove: (move: LocalLightMove) => void
+}) {
+	const camera = useThree((state) => state.camera) as PerspectiveCamera
+	const [px, py, pz] = light.position
+	const [tx, ty, tz] = light.target
+	const position = useMemo(() => new Vector3(px, py, pz), [px, py, pz])
+	const target = useMemo(() => new Vector3(tx, ty, tz), [tx, ty, tz])
+	// Measured from the floor the grip was picked up over, so a lamp under
+	// the model's base, whose floor follows it, rises as the pointer does.
+	const raising = useRef(false)
+	const held = useRef({ floor: 0, farthest: 0 })
+	if (!raising.current) {
+		const floor = floorOf(position.y, stage)
+		// A lamp already higher may stay as high, not snap down.
+		held.current = {
+			floor,
+			farthest: Math.max(HEIGHT_SHARE.max * stage.radius, position.y - floor)
+		}
+	}
+	const { floor } = held.current
+	const landing = useMemo(() => landingOf(position, floor), [position, floor])
+	const isSpot = light.type === 'spot'
+	const { radius } = stage
+	const share = (value: number) => `${(value / radius).toFixed(2)}× model`
+	const reach = lit ? FADE_LIT : FADE_REST
+
+	const height = position.y - floor
+	const heightLimits = {
+		closest: HEIGHT_SHARE.min * radius,
+		farthest: held.current.farthest
+	}
+	const raiseTo = (next: number) =>
+		onMove({ position: [position.x, floor + next, position.z] })
+	const reportHeight = report('height')
+
 	const dragReach = ({ ray }: EditorHandleDrag) =>
 		onMove({
 			reach: Math.min(
@@ -138,7 +379,8 @@ export function LocalLightDrawing({
 		})
 
 	// The surface query brings three-mesh-bvh, so it loads on demand, as the
-	// camera's look-at point's does: only for a Spot, which has one to drag.
+	// camera's look-at point's does: only for a lamp shining one way, which
+	// has an aim to drag.
 	const findHit = useRef<typeof NearestHit | null>(null)
 	useEffect(() => {
 		if (!isSpot || findHit.current) return
@@ -184,59 +426,19 @@ export function LocalLightDrawing({
 		[isSpot, light.beam, light.reach, position, target]
 	)
 
-	const points = useMemo(
-		() => [
-			// The corners of the cube round the orbit sphere and its detent
-			// ticks, so no side of it is ever clipped.
-			...[-1, 1].flatMap((x) =>
-				[-1, 1].flatMap((y) =>
-					[-1, 1].map((z) =>
-						center
-							.clone()
-							.add(new Vector3(x, y, z).multiplyScalar(distance * 1.04))
-					)
-				)
-			),
-			position,
-			...ring,
-			...cone.flat(),
-			...(isSpot ? [target] : [])
-		],
-		[center, cone, distance, isSpot, position, ring, target]
-	)
-	useEditorOverlay(group, camera, points, clipExtents)
-
 	/*
 	  The Reach dot: on the ring, on the side away from the model's center
 	  (a light straight above it takes +x), so it stays clear of the model
 	  and its label is where you hold it.
 	*/
 	const reachHandle = useMemo(() => {
-		const outward = position.clone().sub(center).setY(0)
+		const outward = position.clone().sub(stage.center).setY(0)
 		if (outward.lengthSq() === 0) outward.set(1, 0, 0)
 		return position.clone().addScaledVector(outward.normalize(), light.reach)
-	}, [center, light.reach, position])
+	}, [light.reach, position, stage.center])
 
 	return (
-		<group ref={group}>
-			<OrbitKnobHandles
-				center={center}
-				position={position}
-				label={light.name ?? (isSpot ? 'Spot' : 'Glow')}
-				labelSuffix={`, ${formatDistance(distance / radius)}`}
-				occluder={model}
-				onAnchor={placeAt}
-				lit={lit}
-				onActiveChange={report('knob')}
-				onDraggingChange={reportDrag('knob')}
-			/>
-			{/* Whole while Distance moves the light along it. */}
-			<FadingLine
-				path={[position, center]}
-				reach={reach}
-				color={NEUTRAL}
-				whole={dragged === 'distance'}
-			/>
+		<>
 			<Line
 				points={ring}
 				color={COLOR}
@@ -270,16 +472,21 @@ export function LocalLightDrawing({
 				secondary
 				onDrag={dragReach}
 				onActiveChange={report('reach')}
+				onDraggingChange={reportDrag('reach')}
 			/>
 			<DistanceGrip
 				knob={position}
-				center={center}
-				distance={distance}
-				limits={limits}
-				value={formatDistance(distance / radius)}
-				onDistance={moveTo}
-				onActiveChange={report('distance')}
-				onDraggingChange={reportDrag('distance')}
+				center={landing}
+				distance={height}
+				limits={heightLimits}
+				value={formatDistance(height / radius)}
+				label={`Height: ${formatDistance(height / radius)} · drag up or down`}
+				onDistance={raiseTo}
+				onActiveChange={(active) => {
+					raising.current = active
+					reportHeight(active)
+				}}
+				onDraggingChange={reportDrag('height')}
 			/>
 			{isSpot && (
 				<EditorHandle
@@ -292,6 +499,6 @@ export function LocalLightDrawing({
 					onDraggingChange={reportDrag('aim')}
 				/>
 			)}
-		</group>
+		</>
 	)
 }

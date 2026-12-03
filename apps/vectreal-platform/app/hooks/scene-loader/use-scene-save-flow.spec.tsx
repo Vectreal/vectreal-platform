@@ -8,7 +8,7 @@ import { defaultBoundsOptions } from '../../constants/viewer-defaults'
 import {
 	capturedThumbnailFrameAtom,
 	environmentFilesOf,
-	failedEnvironmentFilesAtom,
+	settledEnvironmentAtom,
 	savedFinishSourceAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
@@ -261,7 +261,7 @@ describe('useSceneSaveFlow', () => {
 		// The harness is still mounted here, and it reads both atoms.
 		act(() => {
 			getDefaultStore().set(capturedThumbnailFrameAtom, null)
-			getDefaultStore().set(failedEnvironmentFilesAtom, null)
+			getDefaultStore().set(settledEnvironmentAtom, null)
 		})
 	})
 
@@ -436,12 +436,12 @@ describe('useSceneSaveFlow', () => {
 
 	it('tells the save whether the environment map fell back', async () => {
 		const store = getDefaultStore()
-		store.set(
-			failedEnvironmentFilesAtom,
-			String(
+		store.set(settledEnvironmentAtom, {
+			files: String(
 				environmentFilesOf(store.get(environmentAtom), store.get(lightingAtom))
-			)
-		)
+			),
+			failed: true
+		})
 		mockExecuteSceneSaveOrchestrator.mockResolvedValue({ unchanged: true })
 		const apiRef = renderHarness()
 
@@ -452,7 +452,7 @@ describe('useSceneSaveFlow', () => {
 		const [{ isEnvironmentFallback }] =
 			mockExecuteSceneSaveOrchestrator.mock.calls[0]
 		expect(isEnvironmentFallback()).toBe(true)
-		store.set(failedEnvironmentFilesAtom, null)
+		store.set(settledEnvironmentAtom, null)
 		expect(isEnvironmentFallback()).toBe(false)
 	})
 

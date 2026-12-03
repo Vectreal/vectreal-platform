@@ -540,6 +540,8 @@ const balloonLightTurnAtom = atom<{
 const balloonTurnAtom = atom<number | null>(null)
 /** A studio light whose knob was pressed, for the panel to open its view. */
 const balloonLightOpenAtom = atom<SceneLightRole | null>(null)
+/** A scene light whose chip was pressed, for the panel to open its view. */
+const sceneLightOpenAtom = atom<string | null>(null)
 /**
  * Whether the next click on the model aims the selected camera at that point
  * (the Camera tool's Looks at › Pick a point). The canvas puts the point it
@@ -553,26 +555,45 @@ const canEditCameraSettingsAtom = atom(
 )
 
 /**
- * The environment map the viewer last reported it could not load, spelled as
- * `resolveEnvironmentFiles` spells it, until it reports a map loaded. The
- * viewer lights such a scene with a neutral room and nothing on the stage says
- * so, so the Lighting panel reads `environmentLoadFailedAtom` to tell the
- * author.
+ * The environment map the viewer last reported lighting the scene, spelled as
+ * `resolveEnvironmentFiles` spells it, and whether it failed to load (the
+ * viewer then lights the scene with a neutral room). Null until it reports
+ * one. The viewer keeps showing that map until the next one is ready, so this
+ * is also what the stage shows.
  */
-const failedEnvironmentFilesAtom = atom<null | string>(null)
+const settledEnvironmentAtom = atom<{
+	files: string
+	failed: boolean
+} | null>(null)
+
+/** The map the stage asks the viewer for right now, spelled as above. */
+const stageEnvironmentFilesAtom = atom((get) =>
+	String(environmentFilesOf(get(environmentAtom), get(stageLightingAtom)))
+)
 
 /**
- * Whether the map the scene's settings name right now is the one that failed.
- * A different preset, resolution or quality is a different map, which may load; until
- * the viewer says which, the panel claims nothing about it.
+ * Whether the map the scene's settings name right now is the one that failed,
+ * which nothing on the stage says, so the Lighting panel tells the author. A
+ * different preset, resolution or quality is a different map, which may load;
+ * until the viewer says which, the panel claims nothing about it.
  */
 const environmentLoadFailedAtom = atom((get) => {
-	const failed = get(failedEnvironmentFilesAtom)
+	const settled = get(settledEnvironmentAtom)
 	return (
-		failed !== null &&
-		failed ===
-			String(environmentFilesOf(get(environmentAtom), get(stageLightingAtom)))
+		settled !== null &&
+		settled.failed &&
+		settled.files === get(stageEnvironmentFilesAtom)
 	)
+})
+
+/**
+ * Whether the stage is still on an earlier map while the one asked for loads.
+ * False before the viewer reports its first map: until then its own loader
+ * is on screen.
+ */
+const environmentLoadingAtom = atom((get) => {
+	const settled = get(settledEnvironmentAtom)
+	return settled !== null && settled.files !== get(stageEnvironmentFilesAtom)
 })
 
 /**
@@ -721,12 +742,14 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 export {
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,
+	sceneLightOpenAtom,
 	isLightBalloonShownAtom,
 	balloonLightTurnAtom,
 	balloonTurnAtom,
 	// atoms
 	processAtom,
-	failedEnvironmentFilesAtom,
+	settledEnvironmentAtom,
+	environmentLoadingAtom,
 	environmentLoadFailedAtom,
 	environmentFilesOf,
 	isComparingEnvironmentQualityAtom,

@@ -24,7 +24,8 @@ import {
 	cameraToolPathAtom,
 	enterPreviewModeAtom,
 	environmentLoadFailedAtom,
-	failedEnvironmentFilesAtom,
+	environmentLoadingAtom,
+	settledEnvironmentAtom,
 	cameraToolOpenRequestAtom,
 	comparedEnvironmentQualityAtom,
 	exitPreviewModeAtom,
@@ -352,15 +353,15 @@ describe('environmentLoadFailedAtom', () => {
 	it('holds for the map that failed while the lighting still names it', () => {
 		const store = createStore()
 		store.set(lightingAtom, { environment: studio })
-		store.set(
-			failedEnvironmentFilesAtom,
-			String(
+		store.set(settledEnvironmentAtom, {
+			files: String(
 				resolveEnvironmentFiles({
 					preset: studio.map,
 					environmentResolution: studio.resolution
 				})
-			)
-		)
+			),
+			failed: true
+		})
 
 		expect(store.get(environmentLoadFailedAtom)).toBe(true)
 	})
@@ -368,15 +369,15 @@ describe('environmentLoadFailedAtom', () => {
 	it('lets go once the lighting names another map', () => {
 		const store = createStore()
 		store.set(lightingAtom, { environment: studio })
-		store.set(
-			failedEnvironmentFilesAtom,
-			String(
+		store.set(settledEnvironmentAtom, {
+			files: String(
 				resolveEnvironmentFiles({
 					preset: studio.map,
 					environmentResolution: studio.resolution
 				})
-			)
-		)
+			),
+			failed: true
+		})
 
 		store.set(lightingAtom, { environment: { ...studio, resolution: '4k' } })
 
@@ -388,8 +389,52 @@ describe('environmentLoadFailedAtom', () => {
 		const store = createStore()
 		store.set(environmentAtom, { ...defaultEnvOptions, files })
 		// What the route stores from `environment_load_failed { files }`.
-		store.set(failedEnvironmentFilesAtom, String([...files]))
+		store.set(settledEnvironmentAtom, {
+			files: String([...files]),
+			failed: true
+		})
 
+		expect(store.get(environmentLoadFailedAtom)).toBe(true)
+	})
+})
+
+describe('environmentLoadingAtom', () => {
+	const studio = { map: 'studio-key', resolution: '1k' } as const
+	const noon = { map: 'outdoor-noon', resolution: '1k' } as const
+	const filesOf = (environment: typeof studio | typeof noon) =>
+		String(
+			resolveEnvironmentFiles({
+				preset: environment.map,
+				environmentResolution: environment.resolution
+			})
+		)
+
+	it('says nothing before the viewer reports its first map, while its own loader shows', () => {
+		const store = createStore()
+		store.set(lightingAtom, { environment: noon })
+
+		expect(store.get(environmentLoadingAtom)).toBe(false)
+	})
+
+	it('holds while the stage is still on an earlier map, until the new one lights it', () => {
+		const store = createStore()
+		store.set(lightingAtom, { environment: studio })
+		store.set(settledEnvironmentAtom, { files: filesOf(studio), failed: false })
+		expect(store.get(environmentLoadingAtom)).toBe(false)
+
+		store.set(lightingAtom, { environment: noon })
+		expect(store.get(environmentLoadingAtom)).toBe(true)
+
+		store.set(settledEnvironmentAtom, { files: filesOf(noon), failed: false })
+		expect(store.get(environmentLoadingAtom)).toBe(false)
+	})
+
+	it('lets go when the new map fails, which the panel says instead', () => {
+		const store = createStore()
+		store.set(lightingAtom, { environment: noon })
+		store.set(settledEnvironmentAtom, { files: filesOf(noon), failed: true })
+
+		expect(store.get(environmentLoadingAtom)).toBe(false)
 		expect(store.get(environmentLoadFailedAtom)).toBe(true)
 	})
 })

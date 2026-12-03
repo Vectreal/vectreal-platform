@@ -63,7 +63,16 @@ describe('environment_load_failed', () => {
 
 	it('marks the map failed in the publisher, until the viewer loads one', () => {
 		expect(publisher).toMatch(
-			/event\.type === 'environment_load_failed'\) \{\s*setFailedEnvironmentFiles\(String\(event\.files\)\)\s*\} else if \(event\.type === 'environment_loaded'\) \{\s*setFailedEnvironmentFiles\(null\)/
+			/event\.type === 'environment_load_failed'\) \{\s*setSettledEnvironment\(\{ files: String\(event\.files\), failed: true \}\)\s*\} else if \(event\.type === 'environment_loaded'\) \{\s*setSettledEnvironment\(\{ files: String\(event\.files\), failed: false \}\)/
+		)
+	})
+
+	it('shows on the stage while the map asked for is still loading', () => {
+		expect(publisher).toContain(
+			'const environmentLoading = useAtomValue(environmentLoadingAtom)'
+		)
+		expect(publisher).toMatch(
+			/\{environmentLoading && !comparedModel && \([\s\S]{0,600}<EnvironmentLoadingLabel \/>/
 		)
 	})
 

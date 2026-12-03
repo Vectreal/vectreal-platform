@@ -22,7 +22,7 @@ const localLights = read('scene-local-lights.tsx')
 describe('the scene lights', () => {
 	it('are mounted from the resolved lighting, with the map the scene loads', () => {
 		expect(viewer).toMatch(
-			/<SceneLights\s+lighting=\{resolvedLighting\}\s+environmentFiles=\{sceneFiles\}/
+			/<SceneLights\s+lighting=\{resolvedLighting\}\s+environmentFiles=\{shownEnvironment\.files\}\s+environmentMap=\{shownEnvironment\.map\}/
 		)
 		expect(viewer).toMatch(/<SceneShadows\s+lighting=\{resolvedLighting\}/)
 	})
