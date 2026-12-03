@@ -1743,8 +1743,9 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 						<Canvas
 							frameloop="always"
 							// `isolate` keeps the chrome's `z-[100]` inside the viewer, so it orders the viewer's own layers and never the host page's: without it the camera switcher drew over a dashboard sheet.
+							// Size containment: the viewer fills the box its host gives it and never takes its size from its own canvas. The canvas is drawn at the size it last measured, so a host that grows to fit its content kept every size the viewer had been, full screen included, and the controls sat outside the box once it left. The intrinsic size is the canvas's own default, which a host that gives no height has always got.
 							containerClassName={withHostClasses(
-								'viewer vctrl-viewer vv:isolate vv:h-full vv:w-full vv:overflow-clip vv:text-base vv:[&_a]:text-inherit vv:[&_a]:no-underline vv:[&_button]:border-0 vv:[&_p]:m-0 vv:[&:fullscreen]:bg-background vv:[&:fullscreen]:[--vctrl-viewer-chrome-inset-right:0px]',
+								'viewer vctrl-viewer vv:isolate vv:[contain:size] vv:[contain-intrinsic-size:300px_150px] vv:h-full vv:w-full vv:overflow-clip vv:text-base vv:[&_a]:text-inherit vv:[&_a]:no-underline vv:[&_button]:border-0 vv:[&_p]:m-0 vv:[&:fullscreen]:bg-background vv:[&:fullscreen]:[--vctrl-viewer-chrome-inset-right:0px]',
 								className
 							)}
 							containerBackground={
