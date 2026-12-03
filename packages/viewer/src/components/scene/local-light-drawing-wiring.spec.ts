@@ -99,7 +99,7 @@ describe('the local light handles', () => {
 			/const crossing = floorPointAtRay\(ray, position\.y\)/
 		)
 		expect(drawing).toMatch(
-			/slidOnFloor\(\s*crossing,\s*grab\.current,\s*stage\.center,\s*Math\.max\(MAX_FLOOR_SHARE \* stage\.radius, out\),\s*position\.y\s*\)/
+			/slidOnFloor\(\s*crossing,\s*grab\.current,\s*stage\.center,\s*farthest\.current,\s*position\.y\s*\)/
 		)
 	})
 
@@ -109,7 +109,7 @@ describe('the local light handles', () => {
 			/onMove\(\{ position: \[position\.x, floor \+ next, position\.z\] \}\)/
 		)
 		expect(drawing).toMatch(
-			/closest: HEIGHT_SHARE\.min \* radius,\s*farthest: Math\.max\(HEIGHT_SHARE\.max \* radius, height\)/
+			/closest: HEIGHT_SHARE\.min \* radius,\s*farthest: held\.current\.farthest/
 		)
 	})
 

@@ -30,8 +30,9 @@ describe('floorPointAtRay', () => {
 })
 
 describe('floorUnder', () => {
-	it('is the ground under a lamp above it', () => {
+	it('is the ground under a lamp above it, however little', () => {
 		expect(floorUnder(2, 0, 0.1)).toBe(0)
+		expect(floorUnder(0.01, 0, 0.1)).toBe(0)
 	})
 
 	it('sits just under a lamp at or below the ground, so it has a height', () => {

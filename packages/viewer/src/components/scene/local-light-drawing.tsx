@@ -218,6 +218,14 @@ function SceneLightChip({
 	onOpen: () => void
 	onActiveChange?: (active: boolean) => void
 }) {
+	// A chip pressed while closed opens under the pointer: told it is active
+	// then, as the handle reports only a change.
+	const active = useRef(false)
+	const reportActive = useRef(onActiveChange)
+	reportActive.current = onActiveChange
+	useEffect(() => {
+		if (isOpen && active.current) reportActive.current?.(true)
+	}, [isOpen])
 	const [px, py, pz] = light.position
 	const position = useMemo(() => new Vector3(px, py, pz), [px, py, pz])
 	const landing = useMemo(
@@ -237,19 +245,20 @@ function SceneLightChip({
 	// lamp stood: the lamp keeps that offset, so it does not jump to the
 	// pointer on the first move.
 	const grab = useRef<Vector3 | null>(null)
+	// How far out it may go, set as the drag starts: a lamp already farther
+	// out may stay as far, not snap in, nor push the limit out as it goes.
+	const farthest = useRef(MAX_FLOOR_SHARE * stage.radius)
 	const slide = ({ ray }: EditorHandleDrag) => {
 		const crossing = floorPointAtRay(ray, position.y)
 		if (!crossing) return
 		grab.current ??= position.clone().sub(crossing)
-		// A lamp already farther out may stay as far, not snap in.
-		const out = position.clone().sub(stage.center).setY(0).length()
 		onMove({
 			position: tuple(
 				slidOnFloor(
 					crossing,
 					grab.current,
 					stage.center,
-					Math.max(MAX_FLOOR_SHARE * stage.radius, out),
+					farthest.current,
 					position.y
 				)
 			)
@@ -287,10 +296,17 @@ function SceneLightChip({
 				occluder={model}
 				onDragStart={() => {
 					grab.current = null
+					farthest.current = Math.max(
+						MAX_FLOOR_SHARE * stage.radius,
+						position.clone().sub(stage.center).setY(0).length()
+					)
 					if (!isOpen) onOpen()
 				}}
 				onDrag={slide}
-				onActiveChange={onActiveChange}
+				onActiveChange={(next) => {
+					active.current = next
+					onActiveChange?.(next)
+				}}
 			/>
 		</>
 	)
@@ -322,9 +338,16 @@ function OpenSceneLight({
 	// Measured from the floor the grip was picked up over, so a lamp under
 	// the model's base, whose floor follows it, rises as the pointer does.
 	const raising = useRef(false)
-	const heldFloor = useRef(floorOf(position.y, stage))
-	if (!raising.current) heldFloor.current = floorOf(position.y, stage)
-	const floor = heldFloor.current
+	const held = useRef({ floor: 0, farthest: 0 })
+	if (!raising.current) {
+		const floor = floorOf(position.y, stage)
+		// A lamp already higher may stay as high, not snap down.
+		held.current = {
+			floor,
+			farthest: Math.max(HEIGHT_SHARE.max * stage.radius, position.y - floor)
+		}
+	}
+	const { floor } = held.current
 	const landing = useMemo(() => landingOf(position, floor), [position, floor])
 	const isSpot = light.type === 'spot'
 	const { radius } = stage
@@ -332,10 +355,9 @@ function OpenSceneLight({
 	const reach = lit ? FADE_LIT : FADE_REST
 
 	const height = position.y - floor
-	// A lamp already higher may stay as high, not snap down.
 	const heightLimits = {
 		closest: HEIGHT_SHARE.min * radius,
-		farthest: Math.max(HEIGHT_SHARE.max * radius, height)
+		farthest: held.current.farthest
 	}
 	const raiseTo = (next: number) =>
 		onMove({ position: [position.x, floor + next, position.z] })

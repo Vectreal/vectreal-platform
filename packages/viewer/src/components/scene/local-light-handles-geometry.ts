@@ -41,7 +41,7 @@ export function floorPointAtRay(ray: Ray, height: number): Vector3 | null {
  * under the model's base still has a height to drag rather than none.
  */
 export const floorUnder = (y: number, ground: number, lowest: number) =>
-	Math.min(ground, y - lowest)
+	y > ground ? ground : y - lowest
 
 /**
  * Where a slid lamp stands: the pointer's `crossing` of its level, plus the
