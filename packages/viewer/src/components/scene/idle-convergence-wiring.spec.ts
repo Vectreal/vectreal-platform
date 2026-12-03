@@ -69,4 +69,38 @@ describe('N8AO sees a still camera while the scene render is jittered', () => {
 			composer.indexOf('composer.addPass(aoPass)')
 		)
 	})
+
+	it('draws moving frames smaller once the device cannot keep pace, and at rest sharp', () => {
+		const frame = composer.slice(composer.indexOf('useFrame((state, delta)'))
+		expect(frame).toContain(
+			"movingScale.observe(delta, plan.kind === 'motion')"
+		)
+		expect(frame).toMatch(
+			/if \(plan\.kind === 'motion' && movingScale\.scale < 1 && !aoInMotion\) \{/
+		)
+		expect(frame).toMatch(
+			/current\.moving\.setBufferSize\(\s*Math\.max\(1, Math\.round\(bufferSize\.x \* movingScale\.scale\)\)/
+		)
+		expect(frame).toMatch(
+			/if \(pipeline\.aoPass\) pipeline\.aoPass\.needsFrame = true\s*(\/\/[^\n]*\s*)*current\.moving\.render\(delta, plan, state\.internal\.priority > 1\)\s*current\.drawn = current\.moving/
+		)
+		// Another renderer draws over the history of whichever drew last.
+		expect(
+			frame.match(/current\.drawn\.accumulatePass\.presentHistory/g)
+		).toHaveLength(2)
+		expect(frame).not.toContain('pipeline.accumulatePass.presentHistory')
+		// The smaller pipeline sizes its own buffers and never the renderer.
+		const sizing = composer.slice(
+			composer.indexOf('setBufferSize(width: number, height: number) {'),
+			composer.indexOf('render(delta: number, plan: FramePlan')
+		)
+		expect(sizing).toContain(
+			'for (const pass of composer.passes) pass.setSize(width, height)'
+		)
+		expect(sizing).not.toContain('composer.setSize')
+		expect(composer).toContain('current.moving?.dispose()')
+		expect(composer).toContain(
+			'const movingScale = useMemo(() => createMovingFrameScale(dpr), [dpr])'
+		)
+	})
 })

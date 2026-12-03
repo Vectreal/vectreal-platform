@@ -24,6 +24,7 @@ import {
 
 import { AccumulatePass } from './accumulate-pass'
 import { worldBounds } from './model-measurement'
+import { createMovingFrameScale } from './moving-frame-scale'
 import {
 	computeSceneSignature,
 	createRenderActivity,
@@ -255,6 +256,18 @@ const createPipeline = (
 		composer,
 		aoPass,
 		accumulatePass,
+		/**
+		 * Sizes the buffers and passes and leaves the renderer as it is, for a
+		 * pipeline that draws moving frames smaller than the canvas: its last
+		 * pass draws onto the whole canvas and so stretches the frame over it.
+		 */
+		setBufferSize(width: number, height: number) {
+			const { inputBuffer, outputBuffer } = composer
+			if (inputBuffer.width === width && inputBuffer.height === height) return
+			inputBuffer.setSize(width, height)
+			outputBuffer.setSize(width, height)
+			for (const pass of composer.passes) pass.setSize(width, height)
+		},
 		render(delta: number, plan: FramePlan, keepHistory: boolean) {
 			jittering = plan.kind === 'accumulate'
 			if (plan.kind === 'accumulate') {
@@ -347,21 +360,40 @@ const ViewerComposer = ({
 	// frame compiled every material for the canvas's output, and the next
 	// compiled them all again for the composer's linear buffer, blocking the
 	// main thread twice while the loader was on screen.
-	const live = useRef<{ pipeline: Pipeline; activity: RenderActivity } | null>(
-		null
-	)
+	//
+	// `moving` draws moving frames at a lower resolution once the device has
+	// shown it cannot keep pace (`moving-frame-scale.ts`): made then, so a
+	// device that keeps pace never allocates it, and sized once per step. It
+	// has no AO pass, since AO is drawn at rest only, or in every frame by the
+	// full pipeline when it is drawn in motion too.
+	// `drawn` is whichever drew the last frame, whose history another
+	// renderer's frame is given to draw over.
+	const live = useRef<{
+		pipeline: Pipeline
+		moving: Pipeline | null
+		drawn: Pipeline
+		activity: RenderActivity
+	} | null>(null)
 	useLayoutEffect(() => {
 		if (!pipelineReady) return
 		const pipeline = createPipeline(gl, scene, camera, AOPass ?? null, aoAtRest)
 		if (pipeline.aoPass) {
 			Object.assign(pipeline.aoPass.configuration, aoConfigRef.current)
 		}
-		live.current = { pipeline, activity: createRenderActivity() }
+		const current = {
+			pipeline,
+			moving: null as Pipeline | null,
+			drawn: pipeline,
+			activity: createRenderActivity()
+		}
+		live.current = current
 		return () => {
 			live.current = null
 			pipeline.dispose()
+			current.moving?.dispose()
 		}
 	}, [AOPass, aoAtRest, camera, gl, scene, pipelineReady])
+	const aoInMotion = Boolean(AOPass) && !aoAtRest
 
 	useEffect(() => {
 		live.current?.pipeline.composer.setSize(size.width, size.height)
@@ -412,6 +444,9 @@ const ViewerComposer = ({
 	})
 
 	const bufferSize = useMemo(() => new Vector2(), [])
+	// Judged afresh at each pixel ratio: one the DPR monitor lowered may keep
+	// pace where the last did not.
+	const movingScale = useMemo(() => createMovingFrameScale(dpr), [dpr])
 
 	useFrame((state, delta) => {
 		// Nothing while a viewer that opens with live AO waits for its pass: a
@@ -426,11 +461,14 @@ const ViewerComposer = ({
 			state.gl.render(state.scene, state.camera)
 			return
 		}
-		const { pipeline, activity } = live.current
+		const current = live.current
+		const { pipeline, activity } = current
 
 		if (!warmed.current || warmed.current.model !== modelRef.current) {
+			// A wait, not a frame: the next moving frame follows a pause.
+			movingScale.observe(delta, false)
 			if (state.internal.priority > 1) {
-				pipeline.accumulatePass.presentHistory(state.gl)
+				current.drawn.accumulatePass.presentHistory(state.gl)
 			}
 			return
 		}
@@ -448,9 +486,26 @@ const ViewerComposer = ({
 			active: activeRef.current
 		})
 
+		movingScale.observe(delta, plan.kind === 'motion')
+		if (plan.kind === 'motion' && movingScale.scale < 1 && !aoInMotion) {
+			current.moving ??= createPipeline(gl, scene, camera, null, aoAtRest)
+			current.moving.setBufferSize(
+				Math.max(1, Math.round(bufferSize.x * movingScale.scale)),
+				Math.max(1, Math.round(bufferSize.y * movingScale.scale))
+			)
+			// The full pipeline's AO, accumulated at rest, is stale once the
+			// view moves: its camera check is kept satisfied while jittering.
+			if (pipeline.aoPass) pipeline.aoPass.needsFrame = true
+			// The next frame at rest starts the accumulation, sharp, on the full
+			// pipeline; until then another renderer draws over this history.
+			current.moving.render(delta, plan, state.internal.priority > 1)
+			current.drawn = current.moving
+			return
+		}
 		if (plan.kind !== 'converged') {
 			// The history is redrawn only under another renderer's frame.
 			pipeline.render(delta, plan, state.internal.priority > 1)
+			current.drawn = pipeline
 			return
 		}
 
@@ -460,7 +515,7 @@ const ViewerComposer = ({
 		// frame, and its frame starts from a cleared buffer: give it the
 		// converged image to draw over.
 		if (state.internal.priority > 1) {
-			pipeline.accumulatePass.presentHistory(state.gl)
+			current.drawn.accumulatePass.presentHistory(state.gl)
 		}
 	}, 1)
 
