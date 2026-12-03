@@ -1,3 +1,4 @@
+import { Toggle } from '@shared/components/ui/toggle'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { memo, useCallback, useEffect, useState } from 'react'
 
@@ -8,7 +9,9 @@ import {
 } from '../../../../../lib/stores/scene-settings-store'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
+import { SidebarSection } from '../../sidebar-section'
 import { useAnnouncer } from '../reorder-list'
+import { useSceneViewReturnSetting } from '../use-scene-view-return-setting'
 import { hotspotViewId, REORDER_HINT_ID } from './hotspot-row'
 import { MarkerList } from './marker-list'
 import {
@@ -88,6 +91,7 @@ const HotspotsSettingsPanel = memo(() => {
 	const { path, onPathChange } = useHotspotPath()
 	const { announce, regions } = useAnnouncer()
 	const coversCanvas = useSidebarCoversCanvas()
+	const sceneViewReturn = useSceneViewReturnSetting()
 	useReleaseCanvasState(selectedId)
 
 	return (
@@ -105,6 +109,23 @@ const HotspotsSettingsPanel = memo(() => {
 			<DrillDown path={path} onPathChange={onPathChange} rootTitle="Hotspots">
 				<DrillDownView id="root">
 					<MarkerList announce={announce} />
+					{/*
+					  Here because it is what happens after a hotspot flies the
+					  camera; Publish › What visitors see shows the same switch.
+					*/}
+					<SidebarSection title="Visitors">
+						<Toggle
+							checked={sceneViewReturn.shown}
+							onCheckedChange={sceneViewReturn.setShown}
+							disabled={!sceneViewReturn.available}
+							label="Back to scene view"
+							description={
+								sceneViewReturn.available
+									? 'Offers visitors a way back, by button or Escape, after a hotspot flies the camera to its own view. Applies to embeds and preview links as soon as you save.'
+									: 'Shown once a hotspot has its own camera.'
+							}
+						/>
+					</SidebarSection>
 				</DrillDownView>
 
 				{selectedHotspot && (

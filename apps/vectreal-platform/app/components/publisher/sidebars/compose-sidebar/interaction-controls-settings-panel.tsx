@@ -30,7 +30,6 @@ import {
 import { TransitionSettings } from './camera-controls-settings/transition-settings'
 import { useCameraSwitcherSetting } from './camera-controls-settings/use-camera-switcher-setting'
 import { useSceneTransition } from './camera-controls-settings/use-scene-transition'
-import { useSceneViewReturnSetting } from './use-scene-view-return-setting'
 
 import type { FieldConfig } from '../../../../types/settings-field'
 import type { ControlsProps } from '@vctrl/core'
@@ -77,7 +76,6 @@ const InteractionControlsSettingsPanel = memo(() => {
 	const { enterPreview } = usePreviewToggle()
 	const [presentation, setPresentation] = useAtom(presentationAtom)
 	const switcher = useCameraSwitcherSetting()
-	const sceneViewReturn = useSceneViewReturnSetting()
 	const { transition } = useSceneTransition()
 	const transitionLabel = TRANSITION_TYPE_OPTIONS.find(
 		(option) => option.value === transition.type
@@ -202,17 +200,6 @@ const InteractionControlsSettingsPanel = memo(() => {
 						icon={<Route />}
 						label="Transitions"
 						summary={transitionLabel}
-					/>
-					<Toggle
-						checked={sceneViewReturn.shown}
-						onCheckedChange={sceneViewReturn.setShown}
-						disabled={!sceneViewReturn.available}
-						label="Back to scene view"
-						description={
-							sceneViewReturn.available
-								? 'Offers visitors a way back, by button or Escape, after a hotspot flies the camera to its own view. Applies to embeds and preview links as soon as you save.'
-								: 'Shown once a hotspot has its own camera.'
-						}
 					/>
 				</SidebarSection>
 

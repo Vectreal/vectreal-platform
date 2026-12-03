@@ -39,7 +39,8 @@ import {
 	activeHotspotIdAtom,
 	cameraAtom,
 	heldHotspotCardIdAtom,
-	hotspotsAtom
+	hotspotsAtom,
+	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { DynamicSidebar } from '../../dynamic-sidebar'
 import HotspotsSettingsPanel from './hotspots-settings-panel'
@@ -1238,5 +1239,46 @@ describe('HotspotsSettingsPanel behind the model', () => {
 				.getByRole('switch', { name: 'Clickable while faded' })
 				.getAttribute('aria-checked')
 		).toBe('false')
+	})
+})
+
+describe("the Hotspots tool, the way back from a hotspot's camera", () => {
+	it('is offered only once a hotspot has its own camera', () => {
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'front', name: 'Front' },
+				{ cameraId: 'back', name: 'Back' }
+			]
+		})
+		render(<HotspotsSettingsPanel />)
+		expect(
+			screen.getByRole('switch', { name: /Back to scene view/ })
+		).toBeDisabled()
+	})
+
+	it('hides it when switched off, in the setting What visitors see shares', () => {
+		store.set(presentationAtom, (previous) => ({
+			...previous,
+			showSceneViewReturn: undefined
+		}))
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'front', name: 'Front' },
+				{ cameraId: 'knob-camera', kind: 'hotspot', name: 'Knob' }
+			]
+		})
+		store.set(hotspotsAtom, [
+			{
+				id: 'knob',
+				name: 'Knob',
+				worldPosition: [0, 0, 0],
+				linkedCameraId: 'knob-camera'
+			} as never
+		])
+		render(<HotspotsSettingsPanel />)
+		const toggle = screen.getByRole('switch', { name: /Back to scene view/ })
+		expect(toggle).toBeChecked()
+		fireEvent.click(toggle)
+		expect(store.get(presentationAtom).showSceneViewReturn).toBe(false)
 	})
 })
