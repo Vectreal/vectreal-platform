@@ -287,10 +287,17 @@ describe('the viewer', () => {
 			/useShownEnvironment\(\s*\{ files: sceneFiles, map: environment\.map \},\s*environmentFiles !== null\s*\)/
 		)
 		expect(viewer).toMatch(
-			/<SceneEnvironment\s+(\/\/.*\s+)*key=\{shownEnvironment\.settles\}\s+files=\{shownEnvironment\.files\}/
+			/<SceneEnvironment\s+(\/\/.*\s+)*key=\{shownEnvironment\.retries\}\s+files=\{shownEnvironment\.files\}/
 		)
 		expect(viewer).toMatch(
 			/environmentFiles=\{shownEnvironment\.files\}\s+environmentMap=\{shownEnvironment\.map\}/
+		)
+		// The scene's environment says how the map it shows did.
+		expect(viewer).toMatch(
+			/\(files: string\[\]\) => \{\s*environmentFailed\(files\)/
+		)
+		expect(viewer).toMatch(
+			/\(files: string\[\]\) => \{\s*environmentLoaded\(\)/
 		)
 	})
 

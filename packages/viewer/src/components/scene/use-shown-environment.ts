@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import type { EnvironmentKey } from '@vctrl/core'
 
@@ -8,15 +8,16 @@ export interface EnvironmentChoice {
 	map: EnvironmentKey
 }
 
-/** The map the scene shows, and how many times a map has settled. */
+/** The map the scene shows, and how many times it has been tried again. */
 export interface ShownEnvironment extends EnvironmentChoice {
 	/**
-	 * Counts every map that settles, the same map again included, for the
-	 * scene's environment to remount on: a map that failed and is picked
-	 * again, with nothing settling in between, is then tried again rather
-	 * than left on its fallback.
+	 * Counts the times a map that failed settled again (picked away from and
+	 * back before anything else settled), for the scene's environment to
+	 * remount on, so the map is tried again rather than left on its fallback.
+	 * A map that loaded never remounts: that would dispose its texture and
+	 * build its lighting again for nothing.
 	 */
-	settles: number
+	retries: number
 }
 
 /**
@@ -31,29 +32,49 @@ export interface ShownEnvironment extends EnvironmentChoice {
  * for.
  *
  * `settle` is for the prewarm to call once the map asked for is ready, or has
- * failed: a failure is shown too, as the scene's room fallback.
+ * failed: a failure is shown too, as the scene's room fallback. `failed` and
+ * `loaded` are for the scene's environment to say how the map it shows did.
  */
 export function useShownEnvironment(
 	requested: EnvironmentChoice,
 	prewarmed: boolean
-): { shown: ShownEnvironment; settle: () => void } {
+): {
+	shown: ShownEnvironment
+	settle: () => void
+	failed: (files: readonly string[]) => void
+	loaded: () => void
+} {
 	const [settled, setSettled] = useState<ShownEnvironment | null>(null)
+	// The map the scene last failed to show, by its files' value.
+	const failedKey = useRef<string | null>(null)
 	const filesKey = String(requested.files)
 	const settle = useCallback(
 		() =>
-			setSettled((previous) => ({
-				...requested,
-				settles: (previous?.settles ?? 0) + 1
-			})),
+			setSettled((previous) => {
+				const retries = previous?.retries ?? 0
+				const retry =
+					previous !== null &&
+					String(previous.files) === filesKey &&
+					failedKey.current === filesKey
+				return { ...requested, retries: retry ? retries + 1 : retries }
+			}),
 		// Keyed on the file list's value: the caller rebuilds it on every render.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[filesKey, requested.map]
 	)
+	const failed = useCallback((files: readonly string[]) => {
+		failedKey.current = String(files)
+	}, [])
+	const loaded = useCallback(() => {
+		failedKey.current = null
+	}, [])
 	return {
 		shown:
 			prewarmed && settled
 				? settled
-				: { ...requested, settles: settled?.settles ?? 0 },
-		settle
+				: { ...requested, retries: settled?.retries ?? 0 },
+		settle,
+		failed,
+		loaded
 	}
 }

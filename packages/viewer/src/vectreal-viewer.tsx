@@ -979,11 +979,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	const environmentFiles = lighting || envOptions ? sceneFiles : null
 	const environmentFilesKey = environmentFiles && sceneFilesKey
 	// The map the scene is lit by, which waits for the map asked for to load.
-	const { shown: shownEnvironment, settle: settleEnvironment } =
-		useShownEnvironment(
-			{ files: sceneFiles, map: environment.map },
-			environmentFiles !== null
-		)
+	const {
+		shown: shownEnvironment,
+		settle: settleEnvironment,
+		failed: environmentFailed,
+		loaded: environmentLoaded
+	} = useShownEnvironment(
+		{ files: sceneFiles, map: environment.map },
+		environmentFiles !== null
+	)
 	// Painted by the viewer itself, so every surface shows the same stage
 	// rather than whatever its own page happens to be behind the canvas.
 	const backdrop =
@@ -1420,14 +1424,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		[handleInteractionEvent]
 	)
 	const handleEnvironmentLoadFailed = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_load_failed', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentFailed(files)
+			handleInteractionEvent({ type: 'environment_load_failed', files })
+		},
+		[environmentFailed, handleInteractionEvent]
 	)
 	const handleEnvironmentLoaded = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_loaded', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentLoaded()
+			handleInteractionEvent({ type: 'environment_loaded', files })
+		},
+		[environmentLoaded, handleInteractionEvent]
 	)
 
 	/**
@@ -1784,9 +1792,9 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 								{hasContent && (
 									<>
 										<SceneEnvironment
-											// Remounts on every map that settles, so one that failed
-											// is tried again when it is picked again.
-											key={shownEnvironment.settles}
+											// Remounts when a map that failed settles again, so it is
+											// tried again when it is picked again.
+											key={shownEnvironment.retries}
 											files={shownEnvironment.files}
 											environmentIntensity={environment.intensity}
 											rotation={environment.rotation}

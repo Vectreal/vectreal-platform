@@ -41,18 +41,42 @@ describe('useShownEnvironment', () => {
 		expect(result.current.shown).toMatchObject(sunset)
 	})
 
-	it('counts every settle, the same map again included, so a failed map picked again is retried', () => {
+	it('tries a failed map again when it settles again, after a pick away and back', () => {
 		const { result, rerender } = renderShown(studio)
 		act(() => result.current.settle())
-		const first = result.current.shown.settles
+		act(() => result.current.failed([String(studio.files)]))
 
-		// Away and back before the other map settled: the same map settles again.
 		rerender({ requested: sunset, prewarmed: true })
 		rerender({ requested: studio, prewarmed: true })
 		act(() => result.current.settle())
 
 		expect(result.current.shown).toMatchObject(studio)
-		expect(result.current.shown.settles).toBe(first + 1)
+		expect(result.current.shown.retries).toBe(1)
+	})
+
+	it('never remounts a map that loaded: not on first load, not after a pick away and back', () => {
+		const { result, rerender } = renderShown(studio)
+		const first = result.current.shown.retries
+		act(() => result.current.settle())
+		expect(result.current.shown.retries).toBe(first)
+
+		rerender({ requested: sunset, prewarmed: true })
+		rerender({ requested: studio, prewarmed: true })
+		act(() => result.current.settle())
+		expect(result.current.shown.retries).toBe(first)
+	})
+
+	it('stops retrying once the map has loaded', () => {
+		const { result, rerender } = renderShown(studio)
+		act(() => result.current.settle())
+		act(() => result.current.failed([String(studio.files)]))
+		act(() => result.current.loaded())
+
+		rerender({ requested: sunset, prewarmed: true })
+		rerender({ requested: studio, prewarmed: true })
+		act(() => result.current.settle())
+
+		expect(result.current.shown.retries).toBe(0)
 	})
 
 	it('compares files by value, as the caller rebuilds the list each render', () => {

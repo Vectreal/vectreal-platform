@@ -307,6 +307,8 @@ const PublisherPage = () => {
 		!comparedModel &&
 		Boolean(animation?.enabled) &&
 		(file?.animations?.length ?? 0) > 0
+	const isPlaybackNoteShown =
+		!isPreviewMode && !comparedModel && shownBake.heldByPose
 	return (
 		<div className="z-0 grow overflow-clip">
 			{/*
@@ -454,7 +456,7 @@ const PublisherPage = () => {
 						commandExecutor.current?.execute({ type: 'restart_animation' })
 					}
 					note={
-						!isPreviewMode && !comparedModel && shownBake.heldByPose
+						isPlaybackNoteShown
 							? 'The studio finish shows while the model is in its rest pose.'
 							: undefined
 					}
@@ -464,9 +466,11 @@ const PublisherPage = () => {
 					<div
 						className={cn(
 							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
-							// Above the playback bar, which shares the bottom center
-							// except on a phone, where it moves to the top.
-							isAnimationBarShown && 'sm:bottom-16',
+							// Above the playback bar and its note, which share the bottom
+							// center except on a phone, where they move to the top.
+							isPlaybackNoteShown
+								? 'sm:bottom-24'
+								: isAnimationBarShown && 'sm:bottom-16',
 							PUBLISHER_LAYER.compareLabel
 						)}
 					>
