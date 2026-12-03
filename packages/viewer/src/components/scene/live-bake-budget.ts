@@ -65,6 +65,38 @@ export const estimateLiveBakeDraws = ({
 	return meshCount * (bakeShadowLights + lightMapPass + framePass)
 }
 
+/**
+ * The most draw calls the bake's own samples may add to one frame. The frame
+ * itself, drawn at the full resolution of the screen, costs far more than a
+ * sample (a sample draws the model into small shadow maps and the light map),
+ * so a model light enough takes several samples a frame and settles in a
+ * fraction of the frames, while a heavy one stays at one, as before.
+ */
+export const BAKE_SAMPLE_DRAW_BUDGET = 4_000
+
+/** The most samples a bake takes in one frame, however light the model. */
+export const MAX_BAKE_SAMPLES_PER_FRAME = 8
+
+/**
+ * How many samples a live bake takes each frame: as many as fit
+ * {@link BAKE_SAMPLE_DRAW_BUDGET}, at least one. A sample draws the model into
+ * each of the bake's shadow maps and once into the light map; the scene's own
+ * lights draw nothing in it.
+ */
+export const bakeSamplesPerFrame = ({
+	meshCount,
+	bakeShadowLights
+}: {
+	meshCount: number
+	bakeShadowLights: number
+}): number => {
+	const perSample = Math.max(1, meshCount) * (bakeShadowLights + 1)
+	return Math.min(
+		MAX_BAKE_SAMPLES_PER_FRAME,
+		Math.max(1, Math.floor(BAKE_SAMPLE_DRAW_BUDGET / perSample))
+	)
+}
+
 /** Why a live bake should not run here, or null when it may. */
 export const liveBakeSkipReason = ({
 	mode,

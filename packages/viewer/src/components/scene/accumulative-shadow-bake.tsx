@@ -63,9 +63,11 @@ interface BakeLight {
 }
 
 interface AccumulativeShadowBakeProps {
-	/** Accumulate one frame per rendered frame, or every frame at once. */
+	/** Accumulate over rendered frames, or every frame at once. */
 	temporal: boolean
 	frames: number
+	/** Frames accumulated per rendered frame while temporal; 1 if left out. */
+	samplesPerFrame?: number
 	/** Cutoff used while a temporal bake ramps in, and if calibration reads nothing. */
 	alphaTest: number
 	/** Manual trim on the calibrated cutoff (1 = pure auto, <1 deeper, >1 lighter). */
@@ -232,21 +234,28 @@ const AccumulativeShadowBake = forwardRef<
 			live.current.invalidate()
 		}
 
-		/** One temporal step: ramp the plane in and accumulate one frame. */
+		/**
+		 * One temporal step: ramp the plane in and accumulate this rendered
+		 * frame's samples, never past the bake's frame count.
+		 */
 		const step = () => {
 			const { props: current, invalidate: requestFrame } = live.current
 			if (!current.temporal || state.settled) return
 			const blend = blendFor(current.frames)
+			const samples = Math.max(
+				1,
+				Math.min(current.samplesPerFrame ?? 1, current.frames - state.count)
+			)
 			uniforms.opacity.value = Math.min(
 				current.opacity,
-				uniforms.opacity.value + current.opacity / blend
+				uniforms.opacity.value + (current.opacity * samples) / blend
 			)
 			uniforms.cutoff.value = Math.min(
 				current.alphaTest,
-				uniforms.cutoff.value + current.alphaTest / blend
+				uniforms.cutoff.value + (current.alphaTest * samples) / blend
 			)
-			accumulate(1)
-			state.count++
+			accumulate(samples)
+			state.count += samples
 			if (state.count >= current.frames) calibrate()
 			else requestFrame()
 		}
