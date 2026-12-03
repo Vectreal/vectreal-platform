@@ -35,4 +35,10 @@ describe('the full screen button is wired into the viewer', () => {
 	it('paints the theme background behind a scene without one in full screen', () => {
 		expect(source).toContain('vv:[&:fullscreen]:bg-background')
 	})
+
+	it("clears a host's inset in full screen, where no host panel shows", () => {
+		expect(source).toContain(
+			'vv:[&:fullscreen]:[--vctrl-viewer-chrome-inset-right:0px]'
+		)
+	})
 })

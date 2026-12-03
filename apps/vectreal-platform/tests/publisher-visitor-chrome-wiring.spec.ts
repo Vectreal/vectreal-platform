@@ -57,7 +57,7 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 		expect(source).toMatch(/visible=\{isAnimationBarShown\}/)
 	})
 
-	it('centers the stage labels on the narrowed canvas', () => {
+	it('centers the stage labels on the canvas left of the panel', () => {
 		expect(
 			source.match(
 				/inset-x-0 bottom-3 flex justify-center px-3',\s*\/\/[^\n]*\n\s*isPublishViewShowing &&\s*'md:pr-\[calc\(var\(--container-detail-panel\)\+1\.75rem\)\]'/g
@@ -71,13 +71,17 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 		)
 	})
 
-	it('narrows the canvas beside the panel in the Publish view, in one step', () => {
+	it('keeps the canvas its size under the panel and insets the controls instead', () => {
 		expect(source).toMatch(
-			/isPublishViewShowing &&\s*'md:pr-\[calc\(var\(--container-detail-panel\)\+1rem\)\]'/
+			/isPublishViewShowing &&\s*'md:\[--vctrl-viewer-chrome-inset-right:calc\(var\(--container-detail-panel\)\+1rem\)\]'/
+		)
+		// The stage never pads: a narrower stage is a resized canvas.
+		expect(source).not.toMatch(
+			/md:pr-\[calc\(var\(--container-detail-panel\)\+1rem\)\]/
 		)
 	})
 
-	it("anchors the viewer's controls to the viewer, so they follow the narrowed canvas", () => {
+	it("anchors the viewer's controls to the viewer", () => {
 		expect(source).toMatch(/<ClientVectrealViewer[^>]*?className="relative"/)
 	})
 })
