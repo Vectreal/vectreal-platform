@@ -66,7 +66,7 @@ type LightingDraft = ReturnType<typeof useLightingDraft>
 export const LOCAL_LIGHT_VIEW = 'local-light'
 export const LOCAL_LIGHT_ADVANCED_VIEW = 'local-light-advanced'
 
-/** The Glow and Spot a scene can add, for the Lights list's Add. */
+/** The Glow and Spot a scene can add, for the Scene lights' Add. */
 export const LOCAL_LIGHT_TYPE_OPTIONS = [
 	{
 		value: 'glow',

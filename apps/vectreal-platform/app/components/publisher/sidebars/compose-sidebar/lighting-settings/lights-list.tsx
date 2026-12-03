@@ -18,8 +18,8 @@ import {
 	withLocalLightAdded
 } from '../../../../../lib/domain/scene/scene-local-light-placement'
 import { useDrillDownNavigation } from '../../drill-down'
-import { PanelCaption, SettingGroup } from '../../sidebar-section'
-import { LIGHT_GLOSSARY, LIGHT_LABELS, lightViewId } from './light-views'
+import { PanelCaption, SidebarSection } from '../../sidebar-section'
+import { LIGHT_LABELS, lightViewId } from './light-views'
 import {
 	LIGHT_ROLES,
 	withLight,
@@ -34,11 +34,11 @@ import {
 } from './local-light-views'
 
 import type { useLightingDraft } from './use-lighting-draft'
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
 type LightingDraft = ReturnType<typeof useLightingDraft>
 
-/** Each kind of light's icon on its row: a sun for the studio lights. */
+/** Each kind of light's icon on its row: a sun for the environment lights. */
 export const LIGHT_ICONS: Record<
 	'studio' | SceneLocalLightType,
 	ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
@@ -122,99 +122,161 @@ function LightRow({
 	)
 }
 
+/** A section's Add, on its heading row, named for what it adds. */
+function AddButton({
+	label,
+	disabled,
+	onClick
+}: {
+	label: string
+	disabled: boolean
+	onClick: () => void
+}) {
+	return (
+		<Button
+			variant="ghost"
+			size="sm"
+			aria-label={label}
+			disabled={disabled}
+			onClick={onClick}
+			className="shell-focus -my-1 h-7 gap-1.5 px-2"
+		>
+			<Plus aria-hidden className="size-3.5" />
+			Add
+		</Button>
+	)
+}
+
 /**
- * The Lights list: the studio lights (Key, Fill, Rim), then the scene's own
- * Glow and Spot lights, each with its place and an on switch, and Add. A new
- * Glow or Spot goes on the light balloon around the model, where its knob in
- * the scene moves it; a studio light the setup has none for comes back as
- * the setup would have it.
+ * The environment lights (Key, Fill, Rim): light from far away that belongs
+ * to the environment, on the globe (`children`) and the balloon, casting
+ * every shadow. Add brings back the first role the lighting has none of.
  */
-export function LightsList({
+export function EnvironmentLights({
+	lighting,
+	commit,
+	children
+}: Pick<LightingDraft, 'lighting' | 'commit'> & { children: ReactNode }) {
+	const { push } = useDrillDownNavigation()
+	const resolved = resolveLighting({ lighting })
+	const missing = LIGHT_ROLES.find(
+		(role) => !(lighting.lights ?? []).some((light) => light.role === role)
+	)
+
+	const open = (role: SceneLightRole) =>
+		push(lightViewId(role), lightViewId(role))
+
+	return (
+		<SidebarSection
+			title="Environment lights"
+			action={
+				<AddButton
+					label="Add environment light"
+					disabled={!missing}
+					onClick={() => {
+						if (!missing) return
+						commit((prev) => withLightAdded(prev, missing))
+						open(missing)
+					}}
+				/>
+			}
+		>
+			{children}
+			{resolved.lights.length > 0 && (
+				<div className="space-y-2">
+					{resolved.lights.map((light) => (
+						<LightRow
+							key={light.role}
+							focusKey={lightViewId(light.role)}
+							icon={LIGHT_ICONS.studio}
+							color={light.color}
+							name={LIGHT_LABELS[light.role]}
+							place={formatLightPlace(light)}
+							enabled={light.enabled}
+							onOpen={() => open(light.role)}
+							onEnabledChange={(enabled) =>
+								commit((prev) => withLight(prev, light.role, { enabled }))
+							}
+						/>
+					))}
+				</div>
+			)}
+		</SidebarSection>
+	)
+}
+
+/**
+ * The scene lights: Glow and Spot lamps placed in the scene, around or
+ * inside the model, with no shadow. Add puts a new one on the light balloon
+ * around the model, where its knob in the scene moves it, and opens it.
+ */
+export function SceneLights({
 	lighting,
 	commit,
 	onOpenLocalLight
 }: Pick<LightingDraft, 'lighting' | 'commit'> & {
-	/** Selects a Glow or Spot, before its view opens. */
+	/** Selects a scene light, before its view opens. */
 	onOpenLocalLight: (id: string) => void
 }) {
 	const { push } = useDrillDownNavigation()
 	const bounds = useModelBounds()
 	const [choosing, setChoosing] = useState(false)
-	const resolved = resolveLighting({ lighting })
-	const missing = LIGHT_ROLES.filter(
-		(role) => !(lighting.lights ?? []).some((light) => light.role === role)
-	)
-	const atCap = resolved.localLights.length >= MAX_LOCAL_LIGHTS
+	const lights = resolveLighting({ lighting }).localLights
+	const atCap = lights.length >= MAX_LOCAL_LIGHTS
 
-	const openStudioLight = (role: SceneLightRole) =>
-		push(lightViewId(role), lightViewId(role))
-	const openLocalLight = (id: string) => {
+	const open = (id: string) => {
 		onOpenLocalLight(id)
 		push(LOCAL_LIGHT_VIEW, id)
 	}
 
-	const add = (choice: SceneLightRole | SceneLocalLightType) => {
+	const add = (type: SceneLocalLightType) => {
 		setChoosing(false)
-		if (choice === 'glow' || choice === 'spot') {
-			if (!bounds || atCap) return
-			const id = crypto.randomUUID()
-			commit((prev) => withLocalLightAdded(prev, choice, bounds, id))
-			openLocalLight(id)
-			return
-		}
-		commit((prev) => withLightAdded(prev, choice))
-		openStudioLight(choice)
+		if (!bounds || atCap) return
+		const id = crypto.randomUUID()
+		commit((prev) => withLocalLightAdded(prev, type, bounds, id))
+		open(id)
 	}
 
-	const choices = [
-		...(atCap || !bounds ? [] : LOCAL_LIGHT_TYPE_OPTIONS),
-		...missing.map((role) => ({
-			value: role,
-			label: LIGHT_LABELS[role],
-			meta: LIGHT_GLOSSARY[role]
-		}))
-	]
-
 	return (
-		<SettingGroup label="Lights">
-			<div className="space-y-2">
-				{resolved.lights.map((light) => (
-					<LightRow
-						key={light.role}
-						focusKey={lightViewId(light.role)}
-						icon={LIGHT_ICONS.studio}
-						color={light.color}
-						name={LIGHT_LABELS[light.role]}
-						place={formatLightPlace(light)}
-						enabled={light.enabled}
-						onOpen={() => openStudioLight(light.role)}
-						onEnabledChange={(enabled) =>
-							commit((prev) => withLight(prev, light.role, { enabled }))
-						}
-					/>
-				))}
-				{resolved.localLights.map((light) => (
-					<LightRow
-						key={light.id}
-						focusKey={light.id}
-						icon={LIGHT_ICONS[light.type]}
-						color={light.color}
-						name={localLightLabel(light)}
-						place={bounds && formatLightPlace(placeOf(light.position, bounds))}
-						enabled={light.enabled}
-						onOpen={() => openLocalLight(light.id)}
-						onEnabledChange={(enabled) =>
-							commit((prev) => withLocalLight(prev, light.id, { enabled }))
-						}
-					/>
-				))}
-			</div>
+		<SidebarSection
+			title="Scene lights"
+			action={
+				<AddButton
+					label="Add scene light"
+					disabled={atCap || !bounds || choosing}
+					onClick={() => setChoosing(true)}
+				/>
+			}
+		>
+			{lights.length > 0 ? (
+				<div className="space-y-2">
+					{lights.map((light) => (
+						<LightRow
+							key={light.id}
+							focusKey={light.id}
+							icon={LIGHT_ICONS[light.type]}
+							color={light.color}
+							name={localLightLabel(light)}
+							place={
+								bounds && formatLightPlace(placeOf(light.position, bounds))
+							}
+							enabled={light.enabled}
+							onOpen={() => open(light.id)}
+							onEnabledChange={(enabled) =>
+								commit((prev) => withLocalLight(prev, light.id, { enabled }))
+							}
+						/>
+					))}
+				</div>
+			) : (
+				!choosing && <PanelCaption>None yet.</PanelCaption>
+			)}
 
-			{choosing ? (
+			{choosing && (
 				<>
 					<ChoiceList
-						aria-label="Light to add"
-						options={choices}
+						aria-label="Scene light to add"
+						options={LOCAL_LIGHT_TYPE_OPTIONS}
 						value={undefined}
 						onValueChange={add}
 					/>
@@ -227,23 +289,12 @@ export function LightsList({
 						Cancel
 					</Button>
 				</>
-			) : (
-				<Button
-					variant="ghost"
-					size="sm"
-					className="self-start"
-					disabled={choices.length === 0}
-					onClick={() => setChoosing(true)}
-				>
-					<Plus aria-hidden />
-					Add
-				</Button>
 			)}
 			{atCap && (
 				<PanelCaption>
-					A scene can have {MAX_LOCAL_LIGHTS} Glow and Spot lights.
+					A scene can have {MAX_LOCAL_LIGHTS} scene lights.
 				</PanelCaption>
 			)}
-		</SettingGroup>
+		</SidebarSection>
 	)
 }
