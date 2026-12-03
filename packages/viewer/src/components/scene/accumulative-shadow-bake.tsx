@@ -17,8 +17,8 @@ import {
 } from 'three'
 
 import { GROUND_EDGE_FADE } from './ground-edge-fade'
-import { ProgressiveLightMap } from './progressive-light-map'
 import { samplesThisFrame } from './live-bake-budget'
+import { ProgressiveLightMap } from './progressive-light-map'
 import { measureLitBrightness } from './shadow-bake'
 import { calibratedAlphaTest } from './shadow-cutoff-calibration'
 import {

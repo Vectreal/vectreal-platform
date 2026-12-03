@@ -124,10 +124,10 @@ describe('bakeSamplesPerFrame', () => {
 		expect(samples(0)).toBe(MAX_BAKE_SAMPLES_PER_FRAME)
 	})
 
-	it('fits a heavier model’s samples to the draw budget', () => {
-		// 100 meshes draw 900 calls a sample: four fit in 4,000.
-		expect(samples(100)).toBe(Math.floor(BAKE_SAMPLE_DRAW_BUDGET / 900))
-		expect(samples(100) * 900).toBeLessThanOrEqual(BAKE_SAMPLE_DRAW_BUDGET)
+	it('fits a heavier model’s samples to the draw budget, in whole samples', () => {
+		// 200 meshes draw 1,800 calls a sample: two fit in 4,000.
+		expect(samples(200)).toBe(2)
+		expect(samples(200) * 1_800).toBeLessThanOrEqual(BAKE_SAMPLE_DRAW_BUDGET)
 	})
 
 	it('keeps a model too heavy for the budget at one sample, as before', () => {
