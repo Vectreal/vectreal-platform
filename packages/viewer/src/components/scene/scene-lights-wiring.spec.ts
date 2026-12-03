@@ -44,8 +44,9 @@ describe('the scene lights', () => {
 
 	it('draw the local lights at the same environment light, with or without studio lights', () => {
 		expect(lights).toMatch(/if \(!isLit && !hasLocalLights[^)]*\) return null/)
+		expect(lights).toContain('const localLights = drawnLocalLights(lighting)')
 		expect(lights).toMatch(
-			/<SceneLocalLights\s+lights=\{drawnLocalLights\(lighting\)\}\s+environmentLight=\{irradiance \* lighting\.environment\.intensity\}/
+			/<SceneLocalLights\s+lights=\{localLights\}\s+environmentLight=\{irradiance \* lighting\.environment\.intensity\}/
 		)
 		expect(localLights).toContain(
 			'light ? localLightCandela(light, environmentLight) : 0'
