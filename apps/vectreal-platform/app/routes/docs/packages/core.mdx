@@ -402,20 +402,22 @@ export async function POST(request: Request) {
 
 ## Scene lighting
 
-A scene is lit by an environment map and up to three studio lights, and every
-shadow it shows comes from those lights. `SceneSettings.lighting` stores that,
+A scene is lit by an environment map, up to three environment lights that turn
+with it, and up to four scene lights placed in the scene itself. Every shadow it
+shows comes from the environment lights. `SceneSettings.lighting` stores that,
 typed as `LightingSettings`:
 
 | Field | Meaning |
 |---|---|
-| `environment` | The HDR (`map`), its `resolution`, its `intensity`, and a `rotation` in degrees that turns the lights with it |
-| `lights` | Up to `MAX_SCENE_LIGHTS` (3), one per `role`: `key`, `fill` or `rim`. Each has an `azimuth` and `elevation` in degrees, a `size` (angular diameter, which sets how soft its shadows are), an `intensity` and a `color` |
+| `environment` | The HDR (`map`), its `resolution`, its `intensity`, and a `rotation` in degrees that turns the environment lights with it |
+| `lights` | The environment lights: up to `MAX_SCENE_LIGHTS` (3), one per `role`: `key`, `fill` or `rim`. Each has an `azimuth` and `elevation` in degrees, a `size` (angular diameter, which sets how soft its shadows are), an `intensity` and a `color` |
+| `localLights` | The scene lights: up to `MAX_LOCAL_LIGHTS` (4), each a `glow` that lights all around it or a `spot` that lights a cone toward its `target`, standing at a `position` in the space hotspots and cameras use, with an `intensity`, a `color` and a `reach`. They cast no shadows, are never baked, and stay where they are when the environment turns |
 | `ground` | Whether a floor under the model receives its shadows |
 | `background` | The environment map, a `color` or `gradient` stage, or `none` |
 | `occlusion` | Ambient occlusion: `off`, `live` (screen space, every frame) or `baked` (raytraced into the model's textures when it is published) |
-| `bake` | `lights: true` bakes the studio lights into a light map when the scene is published; see [Light bake](#light-bake) |
+| `bake` | `lights: true` bakes the environment lights into a light map when the scene is published; see [Light bake](#light-bake) |
 
-A light's `intensity` is relative to the environment's own diffuse light: 1 is as
+An environment light's `intensity` is relative to the environment's own diffuse light: 1 is as
 bright as the whole environment. So the environment's brightness scales every
 light, and a shadow's darkness follows from the ratio alone: ground a light
 cannot reach keeps `1 / (1 + intensity × sin(elevation))` of the light it would
@@ -446,7 +448,7 @@ for what the viewer does with each field.
 ### Lighting setups
 
 `LIGHTING_SETUPS` holds the setups the Lighting tool offers, each a whole look:
-a map, up to three lights, their sizes and the balance between them. Each light
+a map, up to three environment lights, their sizes and the balance between them. Each light
 stands on one of its map's own bright regions, so the reflection of a softbox or
 the sun on a glossy surface sits where the light that casts the model's shadow
 stands. Turning a setup (`environment.rotation`) turns the map and its lights
@@ -474,6 +476,7 @@ present packages/core/src/scene-lighting/environment-lights.ts 'outdoor-overcast
 
 {/* claims
 present packages/core/src/types/scene-types.ts export const MAX_SCENE_LIGHTS = 3
+present packages/core/src/types/scene-types.ts export const MAX_LOCAL_LIGHTS = 4
 present packages/core/src/scene-lighting/resolve-lighting.ts export function resolveLighting
 present packages/core/src/scene-lighting/resolve-lighting.ts const MIGRATED_MAX_KEY_INTENSITY = 1
 present packages/sdk/src/scene-settings.ts lighting: sceneLightingSchema.optional()
@@ -611,7 +614,7 @@ present packages/core/src/occlusion-bake/generated-uvs.ts overwrite: false
 
 ## Light bake
 
-`@vctrl/core/light-bake` raytraces the studio lights' diffuse light and soft
+`@vctrl/core/light-bake` raytraces the environment lights' diffuse light and soft
 shadows into a light map for each material, in the UV set the occlusion bake
 would use, a layout's included. Each texel
 samples every light that is on across its angular size, so a larger light casts
