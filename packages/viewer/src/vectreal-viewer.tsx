@@ -545,6 +545,8 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * `set_interaction_hint`.
 	 */
 	showInteractionHint?: boolean
+	/** `once` (default) as above; `whileEnabled`, for a preview: shown while on, again each time it is turned on. */
+	interactionHintMode?: 'once' | 'whileEnabled'
 	/**
 	 * When visitors can start moving the scene. `immediate` (the default) as
 	 * it appears; `tap` once they press a "Tap to rotate" button in its middle.
@@ -955,6 +957,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		showSceneViewReturn = true,
 		showFullscreenButton = false,
 		showInteractionHint = false,
+		interactionHintMode = 'once',
 		interactionStart = 'immediate',
 		locale,
 		messages: messageOverrides,
@@ -1704,7 +1707,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		// After the tap, when the drag it describes works.
 		ready: loadingState === 'ready' && !inputLocked,
 		container,
-		demo: viewerKeys.rotate && !autoRotating
+		demo: viewerKeys.rotate && !autoRotating,
+		mode: interactionHintMode
 	})
 	const interactionHand = useRef<HTMLDivElement>(null)
 	const interactionHintText = describeInteraction(

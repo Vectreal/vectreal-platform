@@ -130,8 +130,11 @@ const BUDGETS: Record<string, Budget> = {
 	// 355.6 within its budget; so embed 59.5 -> 61.5.
 	// 3 Dec, one layer for the visitor controls that a host insets from the
 	// right (`--vctrl-viewer-chrome-inset-right`), so the Publisher's panel
-	// lies over a canvas that keeps its size: files 362.0 -> 362.7, embed
-	// path 61.2 within its budget; so files 362 -> 363.
+	// lies over a canvas that keeps its size (#1611): files 362.0 -> 362.7,
+	// embed path 61.2 within its budget; so files 362 -> 363.
+	// Then `interactionHintMode` (the Publisher's hint stays while Hints is
+	// on) and its README row: files 362.7 -> 363.0, at the edge of 363,
+	// embed path 61.3 within its budget; so files 363 -> 364.
 	viewer: {
 		embedKB: 61.5,
 		editorKB: 18.6,
@@ -145,7 +148,7 @@ const BUDGETS: Record<string, Budget> = {
 			'local-light-drawing',
 			'shadow-light-gizmo'
 		],
-		filesKB: 363
+		filesKB: 364
 	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click

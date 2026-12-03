@@ -174,4 +174,41 @@ describe('useInteractionHint', () => {
 			expect(result.current.demo.live.current).toBe(false)
 		})
 	})
+
+	describe("in an authoring preview ('whileEnabled')", () => {
+		const preview = () =>
+			renderHook(
+				({ enabled }) =>
+					useInteractionHint({
+						enabled,
+						ready: true,
+						container,
+						demo: true,
+						mode: 'whileEnabled'
+					}),
+				{ initialProps: { enabled: true } }
+			)
+
+		it('stays through a press, and the press still stops the hand', () => {
+			const { result } = preview()
+			act(() => vi.advanceTimersByTime(DEMO_DELAY_MS))
+			expect(result.current.demo.playing).toBe(true)
+			act(() => container.dispatchEvent(new MouseEvent('pointerdown')))
+			expect(result.current.visible).toBe(true)
+			expect(result.current.demo.playing).toBe(false)
+			expect(result.current.demo.visitorActed.current).toBe(true)
+		})
+
+		it('shows again, hand and all, once turned off and on after a press', () => {
+			const { result, rerender } = preview()
+			act(() => container.dispatchEvent(new MouseEvent('pointerdown')))
+			rerender({ enabled: false })
+			expect(result.current.visible).toBe(false)
+			rerender({ enabled: true })
+			expect(result.current.visible).toBe(true)
+			expect(result.current.demo.visitorActed.current).toBe(false)
+			act(() => vi.advanceTimersByTime(DEMO_DELAY_MS))
+			expect(result.current.demo.playing).toBe(true)
+		})
+	})
 })

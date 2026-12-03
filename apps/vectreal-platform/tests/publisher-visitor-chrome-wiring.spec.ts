@@ -50,6 +50,12 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 		expect(source).toMatch(wiring)
 	})
 
+	it("keeps the hint up through the author's own presses", () => {
+		expect(source).toMatch(
+			/showInteractionHint=\{[^}]*\}\s*(\/\/[^\n]*\n\s*)?interactionHintMode="whileEnabled"/
+		)
+	})
+
 	it("leaves the editor's own playback bar out meanwhile", () => {
 		expect(source).toMatch(
 			/const isAnimationBarShown =\s*!showsVisitorChrome &&/
