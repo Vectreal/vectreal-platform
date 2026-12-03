@@ -331,7 +331,7 @@ const SECTIONS: ReadonlyArray<
 		(before, after) => describeLighting(before.lighting, after.lighting)
 	],
 	['camera', (before, after) => describeCameras(before.camera, after.camera)],
-	['controls', () => 'Interaction'],
+	['controls', () => 'Camera movement'],
 	['presentation', () => 'Viewer options'],
 	['environment', () => 'Environment'],
 	['shadows', () => 'Shadows'],

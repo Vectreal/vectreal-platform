@@ -130,6 +130,11 @@ describe('What visitors see', () => {
 		expect(store.get(processAtom).activeComposeTool).toBe('camera-controls')
 	})
 
+	it('keeps Hints here only, with no tool to lead to', () => {
+		renderSection()
+		expect(row('hints').querySelector('button:not([role="switch"])')).toBeNull()
+	})
+
 	it('leads Back to scene view to the Hotspots tool', () => {
 		const store = renderSection()
 		fireEvent.click(row('back').querySelector('button:not([role="switch"])')!)
