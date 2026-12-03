@@ -36,16 +36,18 @@ export function studioFinishCost(drawnInMs: number | undefined): string {
 export function StudioFinishToggle() {
 	const [lighting, setLighting] = useAtom(lightingAtom)
 	const plan = useStudioFinishPlan()
-	const { asksAnything } = usePublishExport()
+	// What publish will bake, not what the lighting asks for: a part the model
+	// cannot take is never drawn, so it must not read as on.
+	const { bakesAnything } = usePublishExport()
 	const preview = useCurrentPreview()
 	const addition = finishAddition(lighting, plan)
 	// Off, with nothing in the model a bake could take, the switch would do
 	// nothing: it says so instead.
-	const unavailable = !asksAnything && !addition.depth && !addition.lights
+	const unavailable = !bakesAnything && !addition.depth && !addition.lights
 
 	return (
 		<Toggle
-			checked={asksAnything}
+			checked={bakesAnything}
 			disabled={unavailable}
 			onCheckedChange={(on) =>
 				setLighting((previous) =>

@@ -75,6 +75,29 @@ describe('the studio finish in Publish', () => {
 		expect(bakesKey(lighting)).toBeNull()
 	})
 
+	// Publish bakes only what the model can take: asking for depth no material
+	// takes draws nothing, so the switch reads off and turning it on adds the
+	// lights the model can take, leaving depth as it was.
+	it('reads off when what the scene asks for cannot be drawn, and adds what can', () => {
+		const lit = { role: 'key' as const, azimuth: 30 }
+		const store = renderToggle(
+			{ occlusion: { mode: 'baked' }, lights: [lit] },
+			(store) =>
+				store.set(studioFinishPlanAtom, {
+					source: { document, passRevision: 0 },
+					plan: { occlusion: report([]), lights: report(['body']) }
+				})
+		)
+		expect(toggle().getAttribute('aria-checked')).toBe('false')
+
+		fireEvent.click(toggle())
+
+		const lighting = store.get(lightingAtom)
+		expect(lighting.bake?.lights).toBe(true)
+		expect(lighting.occlusion?.mode).toBe('baked')
+		expect(toggle().getAttribute('aria-checked')).toBe('true')
+	})
+
 	it('says so, and cannot be turned on, when nothing in the model can take it', () => {
 		renderToggle({ occlusion: { mode: 'off' } }, (store) =>
 			store.set(studioFinishPlanAtom, {
