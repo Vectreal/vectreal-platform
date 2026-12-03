@@ -76,7 +76,7 @@ describe('the local light handles', () => {
 		expect(dragOf('`Reach:')).toBe('dragReach')
 		expect(dragOf('"Aims at"')).toBe('dragAim')
 		expect(drawing).toMatch(
-			/<DistanceGrip\s+knob=\{position\}\s+distance=\{distance\}\s+limits=\{limits\}[\s\S]*?onDistance=\{moveTo\}/
+			/<DistanceGrip\s+knob=\{position\}\s+center=\{center\}\s+distance=\{distance\}\s+limits=\{limits\}[\s\S]*?onDistance=\{moveTo\}/
 		)
 	})
 

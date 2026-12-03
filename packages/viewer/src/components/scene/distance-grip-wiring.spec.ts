@@ -1,7 +1,9 @@
 /**
- * The Distance grip: under the knob on screen, up for farther. A source
- * guard, because the grip needs a WebGL context this package's runner does
- * not have; `camera-handles-geometry.spec.ts` covers `distanceAtDrag`.
+ * The Distance grip: under the knob on screen, and the knob follows it
+ * along its line to its center. A source guard, because the grip needs a
+ * WebGL context this package's runner does not have;
+ * `camera-handles-geometry.spec.ts` covers `distanceAlongLine` and
+ * `distanceAtDrag`.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,16 +26,54 @@ describe('the Distance grip', () => {
 		expect(grip).toMatch(
 			/const offsetPx = useMemo\(distanceGripOffsetPx, \[\]\)/
 		)
-		expect(grip).toContain('label={`Distance: ${value} · drag up or down`}')
+		expect(grip).toContain('label={`Distance: ${value} · drag toward or away`}')
 	})
 
-	it('moves the distance by how far the pointer went up since the drag began', () => {
+	it('moves the knob along its line by how far the pointer went along it since the drag began', () => {
 		expect(grip).toMatch(
-			/onDragStart=\{\(\) => \{\s*start\.current = \{ distance, y: null \}/
+			/onDragStart=\{\(\) => \{\s*start\.current = \{ distance, from: null \}/
 		)
-		expect(grip).toMatch(/start\.current\.y \?\?= y/)
+		// The line, from the knob's first move, toward the knob from its center.
+		expect(grip).toMatch(/const line = knob\.clone\(\)\.sub\(center\)/)
 		expect(grip).toMatch(
-			/distanceAtDrag\(\s*start\.current\.distance,\s*start\.current\.y - y,\s*limits\s*\)/
+			/distanceAlongLine\(ray, center, line\.normalize\(\)\)/
+		)
+		expect(grip).toMatch(
+			/const along = distanceAlongLine\(ray, center, from\.line\)/
+		)
+		expect(grip).toMatch(
+			/Math\.max\(limits\.closest, current\.distance \+ along - from\.along\)/
+		)
+	})
+
+	it('goes up the screen for farther only where the line points at the viewer', () => {
+		expect(grip).toMatch(
+			/along === undefined\s*\?\s*\{ y: pointerScreenY\(ray, camera, viewportHeight\) \}\s*:\s*\{ line, along \}/
+		)
+		expect(grip).toMatch(
+			/distanceAtDrag\(current\.distance, from\.y - y, limits\)/
+		)
+	})
+
+	it('turns its arrows along the knob’s line on screen, every frame', () => {
+		expect(grip).toMatch(
+			/screenAngle\(\s*center,\s*knob,\s*state\.camera,\s*state\.size\.width,\s*state\.size\.height\s*\)/
+		)
+		expect(grip).toMatch(
+			/arrows\.current\.style\.rotate = `\$\{angle\.toFixed\(1\)\}deg`/
+		)
+		expect(grip).toMatch(/<DistanceIcon ref=\{arrows\}/)
+		expect(grip).toMatch(/icon=\{Arrows\}/)
+	})
+
+	it('is given what each knob orbits', () => {
+		const read = (file: string) =>
+			readFileSync(join(import.meta.dirname, file), 'utf8')
+		expect(read('shown-camera-handles.tsx')).toMatch(
+			/<DistanceGrip\s+knob=\{position\}\s+center=\{target\}/
+		)
+		expect(read('local-light-drawing.tsx')).toMatch(
+			/<DistanceGrip\s+knob=\{position\}\s+center=\{center\}/
 		)
 	})
 })

@@ -152,7 +152,63 @@ export function distanceLimits(
 }
 
 /**
- * The distance a Distance drag has reached: `from` (where it started)
+ * Short of this angle between the pointer's ray and a knob's line to its
+ * center, the line is a dot on screen: no way along it to drag. Above it
+ * the knob follows the pointer however steeply the line recedes, the
+ * distance's limits holding where it runs off toward the horizon.
+ */
+export const END_ON_DEGREES = 5
+const END_ON_SIN_SQ = Math.sin((END_ON_DEGREES * Math.PI) / 180) ** 2
+
+/**
+ * How far from `center`, along the unit `direction` toward the knob, the
+ * line comes nearest the pointer's `ray`: where a drag along the line is,
+ * so the knob follows the pointer toward its center and away from it, from
+ * any side. Undefined where the line points along the ray, within
+ * `END_ON_DEGREES`, and where the pointer is past the line's vanishing
+ * point on screen.
+ */
+export function distanceAlongLine(
+	ray: Ray,
+	center: Vector3,
+	direction: Vector3
+): number | undefined {
+	const along = direction.dot(ray.direction)
+	const across = 1 - along * along
+	if (across < END_ON_SIN_SQ) return undefined
+	const fromOrigin = center.clone().sub(ray.origin)
+	const toward = fromOrigin.dot(ray.direction)
+	const distance = (along * toward - fromOrigin.dot(direction)) / across
+	// Past the line's vanishing point on screen the nearest point is behind
+	// the viewer, and the distance would leap to the line's other end.
+	return toward + distance * along > 0 ? distance : undefined
+}
+
+const screenFrom = new Vector3()
+const screenTo = new Vector3()
+/**
+ * Which way `to` lies from `from` on screen, in degrees clockwise from
+ * pointing right, as CSS turns: how a knob's Distance arrows lie along its
+ * line to its center. Undefined where the two meet on screen.
+ */
+export function screenAngle(
+	from: Vector3,
+	to: Vector3,
+	camera: Camera,
+	width: number,
+	height: number
+): number | undefined {
+	screenFrom.copy(from).project(camera)
+	screenTo.copy(to).project(camera)
+	const right = ((screenTo.x - screenFrom.x) * width) / 2
+	const down = ((screenFrom.y - screenTo.y) * height) / 2
+	if (Math.hypot(right, down) < 1) return undefined
+	return (Math.atan2(down, right) * 180) / Math.PI
+}
+
+/**
+ * The distance a Distance drag has reached where its line points at the
+ * viewer (`distanceAlongLine` cannot tell): `from` (where it started)
  * scaled by how far the pointer moved up the screen (`upPx`, negative for
  * down), 0.8% per px compounded, so it feels the same near and far. Held
  * within `limits`.

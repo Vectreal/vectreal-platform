@@ -91,7 +91,7 @@ While the **Camera** tool is open, every camera is drawn small where it stands, 
 The camera you opened is drawn larger and in orange once your view is off it. It has handles you can drag:
 
 - **The camera itself** moves it around the point it looks at, keeping its distance. Its height catches at level, and Shift moves it in 15° steps.
-- **Distance**, the small grip just under it, moves it farther when you drag up and closer when you drag down. It stops outside the model, unless you saved the camera inside it.
+- **Distance**, the small grip just under it, moves the camera along its line to the point it looks at: drag toward that point to bring it closer, away to move it farther. It stops outside the model, unless you saved the camera inside it.
 - **Looks at**, the dot where it looks, slides over the model's surface, or off it across the level floor through that point. It catches on hotspots and names the one it caught.
 
 Short orange arcs from the camera show the orbit it moves on, and short grey lines show where it looks. Each starts at the camera and fades out after a quarter of its length, and they grow a little while you point at or drag a handle.
@@ -126,7 +126,7 @@ present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar
 present apps/vectreal-platform/app/lib/stores/publisher-config-store.ts if (get(cameraAimArmedAtom)) return null
 present apps/vectreal-platform/app/lib/stores/publisher-config-store.ts (!isPairedHotspotCamera(entry) || entry.cameraId === listedId)
 present packages/viewer/src/components/scene/camera-gizmos.tsx const GIZMO_PX = 22
-present packages/viewer/src/components/scene/distance-grip.tsx · drag up or down
+present packages/viewer/src/components/scene/distance-grip.tsx · drag toward or away
 present packages/viewer/src/components/scene/fading-line.tsx export const FADE_REST = 0.25
 present packages/viewer/src/components/scene/camera-handles-geometry.ts export const TURN_SNAP_DEGREES = 15
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Auto rotate"

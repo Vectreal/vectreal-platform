@@ -102,9 +102,9 @@ interface ShownCameraHandlesProps {
  *
  * - **Knob** and its orbit arcs: `OrbitKnobHandles`, around the point the
  *   camera looks at.
- * - **Distance**: the grip under the knob (`DistanceGrip`); drag up for
- *   farther, down for closer, kept outside the model's guard box unless the
- *   camera was saved inside.
+ * - **Distance**: the grip under the knob (`DistanceGrip`); drag toward
+ *   the point it looks at for closer, away for farther, kept outside the
+ *   model's guard box unless the camera was saved inside.
  * - **Looks at**: the dot at the point it looks at; drag it over the model's
  *   surface, or off the model across the level plane through it, catching
  *   on hotspots, which its label then names.
@@ -212,6 +212,7 @@ export function ShownCameraHandles({
 			/>
 			<DistanceGrip
 				knob={position}
+				center={target}
 				distance={anchor.distance}
 				limits={limits}
 				value={distance}
