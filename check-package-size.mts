@@ -122,8 +122,8 @@ const BUDGETS: Record<string, Budget> = {
 	// at about 3% each, embed 57.5 -> 59.5 and files 349 -> 362.
 	// 3 Dec, the hand that shows a first-time visitor how to turn the scene
 	// (`interaction-demo`, a chunk loaded only while the hint shows, 1.1;
-	// the hint's demo state in index, 0.3): embed path 57.8 -> 59.5, files
-	// 355.2 within its budget; so embed 59.5 -> 61.5.
+	// the hint's demo state in index, 0.5): embed path 57.8 -> 59.7, files
+	// 355.6 within its budget; so embed 59.5 -> 61.5.
 	viewer: {
 		embedKB: 61.5,
 		editorKB: 17.6,

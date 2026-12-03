@@ -6,7 +6,7 @@
 import { PerspectiveCamera, Spherical, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { turnCamera } from './interaction-demo-turn'
+import { cameraAzimuth, movedSince, turnCamera } from './interaction-demo-turn'
 
 function rig(limit = Infinity) {
 	const object = new PerspectiveCamera()
@@ -37,7 +37,7 @@ describe('turnCamera', () => {
 		expect(controls.object.position.length()).toBeCloseTo(10)
 	})
 
-	it('keeps a move made by something else between steps', () => {
+	it('keeps a change of distance made by something else between steps', () => {
 		const controls = rig()
 		turnCamera(controls, 0.2)
 		// A flight or refit moves the camera closer meanwhile.
@@ -55,5 +55,36 @@ describe('turnCamera', () => {
 		turnedBy += turnCamera(controls, -turnedBy)
 		expect(turnedBy).toBeCloseTo(0)
 		expect(azimuth(controls)).toBeCloseTo(0)
+	})
+})
+
+describe('movedSince', () => {
+	it('sees a whole pose written by something else, as a flight writes one', () => {
+		const controls = rig()
+		turnCamera(controls, 0.2)
+		const leftAt = cameraAzimuth(controls)
+		expect(movedSince(controls, leftAt)).toBe(false)
+		// A flight lands the camera somewhere else around the target.
+		controls.object.position.setFromSpherical(new Spherical(10, Math.PI / 2, 1))
+		expect(movedSince(controls, leftAt)).toBe(true)
+	})
+
+	it('ignores a change of distance alone', () => {
+		const controls = rig()
+		const leftAt = cameraAzimuth(controls)
+		controls.object.position.multiplyScalar(0.5)
+		expect(movedSince(controls, leftAt)).toBe(false)
+	})
+
+	it('measures the short way across the seam', () => {
+		const controls = rig()
+		controls.object.position.setFromSpherical(
+			new Spherical(10, Math.PI / 2, Math.PI - 1e-6)
+		)
+		const leftAt = cameraAzimuth(controls)
+		controls.object.position.setFromSpherical(
+			new Spherical(10, Math.PI / 2, -Math.PI + 1e-6)
+		)
+		expect(movedSince(controls, leftAt)).toBe(false)
 	})
 })

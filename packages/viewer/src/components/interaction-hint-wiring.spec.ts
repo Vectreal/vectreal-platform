@@ -62,13 +62,13 @@ describe('the interaction hint is wired into the viewer', () => {
 			/useInteractionHint\(\{[^]*?demo: viewerKeys\.rotate && !autoRotating\s*\}\)/
 		)
 		expect(source).toMatch(
-			/const autoRotating =\s*!activeConstraints\.azimuth\.relative &&\s*\(autoRotateOverride\?\.enabled \?\? activeMotion\.autoRotate\) &&\s*!prefersReducedMotion\(\)/
+			/const autoRotating =\s*\(autoRotateOverride !== null\s*\?\s*autoRotateOverride\.enabled\s*:\s*activeMotion\.autoRotate && !activeConstraints\.azimuth\.relative\) &&\s*!prefersReducedMotion\(\)/
 		)
 	})
 
 	it('turns the view and draws the hand from the one demo state', () => {
 		expect(source).toMatch(
-			/\{interactionHint\.visible && \(\s*<Suspense fallback=\{null\}>\s*<InteractionDemo\s+playing=\{interactionHint\.demo\.playing\}\s+live=\{interactionHint\.demo\.live\}\s+hand=\{interactionHand\}\s+onEnd=\{interactionHint\.demo\.end\}/
+			/\{interactionHint\.visible && \(\s*<Suspense fallback=\{null\}>\s*<InteractionDemo\s+playing=\{interactionHint\.demo\.playing\}\s+live=\{interactionHint\.demo\.live\}\s+visitorActed=\{interactionHint\.demo\.visitorActed\}\s+hand=\{interactionHand\}\s+onEnd=\{interactionHint\.demo\.end\}/
 		)
 		expect(source).toMatch(
 			/interactionHand=\{\s*interactionHint\.demo\.playing \? \(\s*<Suspense fallback=\{null\}>\s*<InteractionHand ref=\{interactionHand\} \/>/

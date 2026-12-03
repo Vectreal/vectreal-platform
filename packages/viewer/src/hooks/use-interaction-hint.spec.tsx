@@ -114,12 +114,16 @@ describe('useInteractionHint', () => {
 			act(() => vi.advanceTimersByTime(DEMO_DELAY_MS))
 			const live = result.current.demo.live
 			let liveInTheEvent: boolean | null = null
+			// On the canvas inside, not bubbling: only a capture listener on the
+			// container hears it before the controls on the canvas do.
+			const canvas = container.appendChild(document.createElement('canvas'))
 			act(() => {
-				container.dispatchEvent(new MouseEvent('pointerdown'))
+				canvas.dispatchEvent(new MouseEvent('pointerdown'))
 				// Read by the frame loop, which may run before React renders.
 				liveInTheEvent = live.current
 			})
 			expect(liveInTheEvent).toBe(false)
+			expect(result.current.demo.visitorActed.current).toBe(true)
 			expect(result.current.demo.playing).toBe(false)
 		})
 
@@ -165,6 +169,7 @@ describe('useInteractionHint', () => {
 			const { result, rerender } = mount()
 			act(() => vi.advanceTimersByTime(DEMO_DELAY_MS))
 			rerender({ enabled: true, ready: false, demo: true })
+			expect(result.current.demo.visitorActed.current).toBe(false)
 			expect(result.current.demo.playing).toBe(false)
 			expect(result.current.demo.live.current).toBe(false)
 		})

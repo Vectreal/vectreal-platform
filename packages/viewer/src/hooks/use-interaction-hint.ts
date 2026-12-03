@@ -53,12 +53,19 @@ export function useInteractionHint({
 }): {
 	visible: boolean
 	input: InteractionInput
-	demo: { playing: boolean; live: RefObject<boolean>; end: () => void }
+	demo: {
+		playing: boolean
+		live: RefObject<boolean>
+		/** True once the visitor's own press, scroll or key stopped it. */
+		visitorActed: RefObject<boolean>
+		end: () => void
+	}
 } {
 	const [input, setInput] = useState<InteractionInput>('mouse')
 	const [phase, setPhase] = useState<'waiting' | 'shown' | 'done'>('waiting')
 	const [demoPhase, setDemoPhase] = useState<DemoPhase>('pending')
 	const live = useRef(false)
+	const visitorActed = useRef(false)
 
 	useEffect(() => {
 		if (phase === 'waiting' && enabled && ready) {
@@ -74,6 +81,7 @@ export function useInteractionHint({
 	useEffect(() => {
 		if (phase !== 'shown' || !container) return
 		const dismiss = () => {
+			visitorActed.current = true
 			live.current = false
 			setPhase('done')
 		}
@@ -128,6 +136,11 @@ export function useInteractionHint({
 	return {
 		visible,
 		input,
-		demo: { playing: visible && demoPhase === 'playing', live, end }
+		demo: {
+			playing: visible && demoPhase === 'playing',
+			live,
+			visitorActed,
+			end
+		}
 	}
 }
