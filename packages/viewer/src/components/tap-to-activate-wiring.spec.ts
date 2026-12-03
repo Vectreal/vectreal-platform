@@ -37,7 +37,7 @@ describe('tap to activate is wired into the viewer', () => {
 			/setTapStarted\(false\)\s*transitionOverride\.current = null/
 		)
 		expect(source).toMatch(
-			/focusOnDoubleClick === true &&\s*shownModel &&\s*!inputLocked/
+			/activeMotion\.focusOnDoubleClick &&\s*shownModel &&\s*!inputLocked/
 		)
 	})
 

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -93,13 +94,16 @@ const skillFiles = readdirSync(SKILLS_DIR)
  * A ratchet rather than "every doc": most pages have nothing mechanically
  * checkable, and demanding a block everywhere would produce filler. Adding a
  * page here is a visible diff, and so is removing one.
+ *
+ * This list only decides which docs must keep a block. Which blocks run is
+ * decided by `documentsWithClaims` below, from the files themselves.
  */
 const CLAIM_CARRYING_DOCS = [
 	/*
 	  The design skill is a router; its rules live in `references/`, and only
-	  `SKILL.md` is globbed above. Without these entries the split would have
-	  moved every design claim out of enforcement in one commit, which is the
-	  opposite of what the split was for.
+	  `SKILL.md` is required to keep a block above. These entries hold each
+	  reference to its block, so deleting one goes red instead of quietly
+	  taking that reference's claims out of enforcement.
 	*/
 	'.agents/skills/vectreal-brand-ux-design/references/tokens.md',
 	'.agents/skills/vectreal-brand-ux-design/references/elevation.md',
@@ -133,9 +137,9 @@ const CLAIM_CARRYING_DOCS = [
 	/*
 	  The converter page states which pairs exist and which targets cannot, and
 	  both are decisions made elsewhere: the pair manifest and the owner's
-	  `canExport`. Listing it here is what makes its claims run at all - the
-	  block was written first and sat inert, which is the same failure as a test
-	  that cannot go red, in the file whose whole job is to stop that.
+	  `canExport`. Its block was written first and sat inert until it was
+	  listed here, which is why blocks are now found by `documentsWithClaims`
+	  instead of by this list.
 	*/
 	'apps/vectreal-platform/app/routes/docs/guides/convert.mdx',
 	/*
@@ -153,14 +157,58 @@ const CLAIM_CARRYING_DOCS = [
 	  strings in components the page cannot see change.
 	*/
 	'apps/vectreal-platform/app/routes/docs/guides/optimize.mdx',
+	'apps/vectreal-platform/app/routes/docs/guides/lighting.mdx',
 	'apps/vectreal-platform/app/routes/news-room-page/articles/04_api-keys-101.mdx'
 ]
 
-const documentFiles = [...skillFiles, ...CLAIM_CARRYING_DOCS]
+/**
+ * Every Markdown and MDX file in the repository that holds a claims block.
+ *
+ * Running only the docs listed above let a block sit inert: `convert.mdx`
+ * first, then `lighting.mdx`, whose 24 claims were written in #1221 and never
+ * ran, so one of them was false for a month without going red. A block runs
+ * because it exists, not because someone also remembered a second file.
+ *
+ * Tracked and untracked-but-not-ignored files both count, so a new page is
+ * checked locally before it is committed.
+ */
+const documentsWithClaims = execFileSync(
+	'git',
+	[
+		'ls-files',
+		'-z',
+		'--cached',
+		'--others',
+		'--exclude-standard',
+		'--',
+		'*.md',
+		'*.mdx'
+	],
+	{ cwd: REPO_ROOT, encoding: 'utf8' }
+)
+	.split('\0')
+	.filter(
+		(path) =>
+			path !== '' &&
+			existsSync(join(REPO_ROOT, path)) &&
+			readFileSync(join(REPO_ROOT, path), 'utf8')
+				.split('\n')
+				.some((line) => BLOCK_START.test(line.trim()))
+	)
+
+const documentFiles = [
+	...new Set([...skillFiles, ...CLAIM_CARRYING_DOCS, ...documentsWithClaims])
+]
 
 describe('documented claims', () => {
 	it('finds the skills directory and at least one skill', () => {
 		expect(skillFiles.length).toBeGreaterThan(0)
+	})
+
+	it('finds every listed doc by its claims block', () => {
+		expect(documentsWithClaims).toEqual(
+			expect.arrayContaining(CLAIM_CARRYING_DOCS)
+		)
 	})
 
 	describe.each(documentFiles)('%s', (documentPath) => {

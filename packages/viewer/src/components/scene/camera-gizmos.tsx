@@ -1,4 +1,4 @@
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import {
 	useCallback,
@@ -24,6 +24,7 @@ import {
 	useEditorLayerEvents,
 	worldPerPixel
 } from './editor-handle'
+import { GuideLine } from './guide-line'
 import { viewportAspectOf } from './viewport-aspect'
 
 import type { ClipExtentRegistry } from './clip-extents'
@@ -293,7 +294,7 @@ function CameraGizmo({
 	return (
 		<group>
 			<group ref={drawing}>
-				<Line
+				<GuideLine
 					points={lines}
 					segments
 					color={selected ? COLOR : NEUTRAL}

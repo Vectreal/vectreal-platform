@@ -1,4 +1,3 @@
-import { Line } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import {
 	resolveCameraConstraints,
@@ -39,6 +38,7 @@ import {
 	useClipExtents
 } from './clip-extents'
 import { FADE_LIT, FADE_REST, FadingLine } from './fading-line'
+import { GuideLine } from './guide-line'
 import { worldBounds } from './model-measurement'
 import { OrbitHint } from './orbit-hint'
 import { ShownCameraHandles } from './shown-camera-handles'
@@ -232,7 +232,7 @@ export function CameraLimitsDrawing({
 	return (
 		<group ref={group}>
 			{drawing.lines.map((points, index) => (
-				<Line
+				<GuideLine
 					key={`line-${index}`}
 					points={points}
 					color={COLOR}
@@ -243,7 +243,7 @@ export function CameraLimitsDrawing({
 				/>
 			))}
 			{drawing.dashed.map((points, index) => (
-				<Line
+				<GuideLine
 					key={`dashed-${index}`}
 					points={points}
 					color={COLOR}
@@ -257,7 +257,7 @@ export function CameraLimitsDrawing({
 				/>
 			))}
 			{drawing.ghost.map((points, index) => (
-				<Line
+				<GuideLine
 					key={`ghost-${index}`}
 					points={points}
 					color={COLOR}
@@ -497,7 +497,7 @@ export function ShownCameraDrawing({
 			{/* With handles, the look-at point is its own dot. */}
 			{!(handles && onAim) &&
 				drawing.lookAt.map((points, index) => (
-					<Line
+					<GuideLine
 						key={`look-at-${index}`}
 						points={points}
 						color={NEUTRAL}

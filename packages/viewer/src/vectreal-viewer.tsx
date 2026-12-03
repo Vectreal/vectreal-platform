@@ -36,7 +36,9 @@ import {
 } from '@vctrl/core'
 import {
 	resolveCameraConstraints,
+	resolveCameraMotion,
 	resolveHotspotCameraTargets,
+	selectCamera,
 	type OpeningPose,
 	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
@@ -76,6 +78,7 @@ import {
 	SceneBounds,
 	SceneCamera,
 	SceneControls,
+	defaultCameraOptions,
 	defaultControlsOptions,
 	type ViewerView,
 	SceneEnvironment,
@@ -1366,23 +1369,35 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	 * not turn by itself: it would stall against the limit. A host that turns
 	 * auto rotate on itself (`set_auto_rotate`) still wins.
 	 *
-	 * Before the first view is framed, the camera asked for, or the one marked
-	 * initial: the camera layer holds it from the start.
+	 * Before the first view is framed, the camera the camera layer opens on
+	 * (`selectCamera`), which it holds from the start.
 	 */
-	const activeConstraints = useMemo(
-		() =>
-			constraintsFor(
-				activeCameraId ??
-					cameraOptions?.activeCameraId ??
-					aimedCameras?.find((camera) => camera.initial)?.cameraId ??
-					''
-			),
-		[
-			activeCameraId,
+	const cameraInViewId =
+		activeCameraId ??
+		// The id the camera layer reads, its default filled in as it fills it.
+		selectCamera(
 			aimedCameras,
-			cameraOptions?.activeCameraId,
-			constraintsFor
-		]
+			{ ...defaultCameraOptions, ...cameraOptions }.activeCameraId
+		)?.cameraId ??
+		''
+	const activeConstraints = useMemo(
+		() => constraintsFor(cameraInViewId),
+		[cameraInViewId, constraintsFor]
+	)
+	/*
+	  Whether the camera in view turns by itself and focuses on a double-click:
+	  its own choice, or the scene's. A free camera (the editor) takes only the
+	  controls it was given, as it does for limits.
+	*/
+	const activeMotion = useMemo(
+		() =>
+			resolveCameraMotion(
+				freeCamera
+					? undefined
+					: aimedCameras?.find((camera) => camera.cameraId === cameraInViewId),
+				controlsOptions
+			),
+		[aimedCameras, controlsOptions, freeCamera, cameraInViewId]
 	)
 
 	const activateCamera = useCallback(
@@ -1850,9 +1865,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											enableZoom={switches.zoom}
 											enablePan={switches.pan}
 											enableRotate={activeConstraints.rotate}
-											{...(activeConstraints.azimuth.relative
-												? { autoRotate: false }
-												: {})}
+											autoRotate={
+												activeMotion.autoRotate &&
+												!activeConstraints.azimuth.relative
+											}
 											enabledOverride={controlsEnabledOverride}
 											inputLocked={inputLocked}
 											onViewChange={onViewChange}
@@ -1868,7 +1884,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											keys={liveKeys}
 											onHome={returnHome}
 										/>
-										{controlsOptions?.focusOnDoubleClick === true &&
+										{activeMotion.focusOnDoubleClick &&
 											shownModel &&
 											!inputLocked && (
 												<SceneDoubleClickFocus

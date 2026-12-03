@@ -891,6 +891,9 @@ importers:
       three-mesh-bvh:
         specifier: 'catalog:'
         version: 0.9.18(three@0.185.1)
+      three-stdlib:
+        specifier: ^2.35.6
+        version: 2.36.1(three@0.185.1)
     devDependencies:
       '@react-three/fiber':
         specifier: 'catalog:'

@@ -208,8 +208,8 @@ const sceneLocalLightSchema = z.object({
 })
 
 /**
- * How a scene is lit: an environment and up to three studio lights, from which
- * every shadow follows, and up to four local lights that cast none. Supersedes
+ * How a scene is lit: an environment and up to three environment lights, from
+ * which every shadow follows, and up to four scene lights that cast none. Supersedes
  * `environment` and `shadows`, which stay accepted for scenes saved before it.
  */
 export const sceneLightingSchema = z.object({

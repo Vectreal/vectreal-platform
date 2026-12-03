@@ -1365,3 +1365,87 @@ describe('the Camera tool, moving between and around cameras', () => {
 		).toBeTruthy()
 	})
 })
+
+describe("the Camera tool, a camera's motion", () => {
+	const openFront = async (store: ReturnType<typeof createStore>) => {
+		renderPanel(store)
+		fireEvent.click(screen.getByRole('button', { name: /^Front/ }))
+		await screen.findByRole('heading', { name: 'Front' })
+	}
+	const autoRotate = () => screen.getByRole('switch', { name: /Auto rotate/ })
+	const doubleClick = () =>
+		screen.getByRole('switch', { name: /Double-click focus/ })
+	const cameraNamed = (store: ReturnType<typeof createStore>, id: string) =>
+		store.get(cameraAtom).cameras?.find((camera) => camera.cameraId === id)
+	const withScene = (autoRotate: boolean, focusOnDoubleClick: boolean) => {
+		const store = twoViews()
+		store.set(controlsAtom, { autoRotate, focusOnDoubleClick })
+		return store
+	}
+	const rotationSpeed = () =>
+		screen.getByRole('slider', { name: 'Rotation Speed' })
+
+	it.each([true, false])(
+		"shows the scene's choice (%s) on a camera that has none, and writes none",
+		async (choice) => {
+			const store = withScene(choice, choice)
+			await openFront(store)
+			expect(autoRotate().getAttribute('aria-checked')).toBe(String(choice))
+			expect(doubleClick().getAttribute('aria-checked')).toBe(String(choice))
+			expect(cameraNamed(store, 'front')).not.toHaveProperty('autoRotate')
+			expect(cameraNamed(store, 'front')).not.toHaveProperty(
+				'focusOnDoubleClick'
+			)
+		}
+	)
+
+	it('writes the choice to that camera only', async () => {
+		const store = withScene(false, true)
+		await openFront(store)
+		fireEvent.click(autoRotate())
+		fireEvent.click(doubleClick())
+		expect(cameraNamed(store, 'front')).toMatchObject({
+			autoRotate: true,
+			focusOnDoubleClick: false
+		})
+		expect(cameraNamed(store, 'side')).not.toHaveProperty('autoRotate')
+		expect(store.get(controlsAtom)).toMatchObject({
+			autoRotate: false,
+			focusOnDoubleClick: true
+		})
+	})
+
+	it('cannot turn a camera its limits stop partway round, and says why', async () => {
+		const store = withScene(true, true)
+		store.set(cameraAtom, (previous) => ({
+			...previous,
+			cameras: previous.cameras?.map((camera) =>
+				camera.cameraId === 'front'
+					? { ...camera, constraints: { orbit: { left: 30, right: 30 } } }
+					: camera
+			)
+		}))
+		await openFront(store)
+		expect(autoRotate()).toBeDisabled()
+		expect(autoRotate().getAttribute('aria-checked')).toBe('false')
+		expect(screen.getByText(/stop it partway round/)).toBeTruthy()
+	})
+
+	it('leaves the rotation speed off until a camera turns', async () => {
+		const store = withScene(false, false)
+		renderPanel(store)
+		fireEvent.click(screen.getByRole('button', { name: /Fine-tune/ }))
+		await screen.findByRole('heading', { name: 'Fine-tune' })
+		expect(rotationSpeed()).toHaveAttribute('data-disabled')
+
+		act(() =>
+			store.set(cameraAtom, (previous) => ({
+				...previous,
+				cameras: previous.cameras?.map((camera) =>
+					camera.cameraId === 'side' ? { ...camera, autoRotate: true } : camera
+				)
+			}))
+		)
+		expect(rotationSpeed()).not.toHaveAttribute('data-disabled')
+	})
+})
