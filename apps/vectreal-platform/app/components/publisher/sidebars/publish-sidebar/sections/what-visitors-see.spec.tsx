@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
  * Publish › What visitors see: one row per visitor control, each the same
- * stored setting its tool writes, pointing at its control on the canvas and
- * leading to that tool.
+ * stored setting its tool writes, on the sidebar's shared row, pointing at its
+ * control on the canvas and naming that tool in its info tooltip.
  */
 import { Accordion } from '@shared/components/ui/accordion'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -23,6 +23,14 @@ import {
 import { WhatVisitorsSee } from './what-visitors-see'
 
 import type { AnimationSettings } from '@vctrl/core'
+
+// Radix's popper measures an open tooltip's trigger with a ResizeObserver,
+// which jsdom does not implement.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
 
 afterEach(cleanup)
 
@@ -44,6 +52,16 @@ function renderSection(
 const row = (control: string) =>
 	document.querySelector<HTMLElement>(`[data-visitor-control="${control}"]`)!
 const switchOf = (name: string) => screen.getByRole('switch', { name })
+/** What a row's info tooltip says, opened as a keyboard would. */
+async function aboutOf(label: string) {
+	const trigger = screen.getByRole('button', { name: `About ${label}` })
+	await act(async () => trigger.focus())
+	const text =
+		document.getElementById(trigger.getAttribute('aria-describedby') ?? '')
+			?.textContent ?? ''
+	await act(async () => trigger.blur())
+	return text
+}
 
 const ANIMATED: AnimationSettings = {
 	enabled: true,
@@ -84,10 +102,10 @@ describe('What visitors see', () => {
 		expect(store.get(animationAtom)?.showControls).toBe(true)
 	})
 
-	it('offers no switch that would change nothing yet, and says why', () => {
+	it('offers no switch that would change nothing yet, and says why', async () => {
 		renderSection()
 		expect(switchOf('Camera switcher').hasAttribute('disabled')).toBe(true)
-		expect(row('switcher').textContent).toContain(
+		expect(await aboutOf('Camera switcher')).toContain(
 			'Shown once the scene has two cameras to switch between.'
 		)
 		expect(switchOf('Playback').hasAttribute('disabled')).toBe(true)
@@ -122,41 +140,40 @@ describe('What visitors see', () => {
 		expect(store.get(litVisitorControlAtom)).toBeNull()
 	})
 
-	it('leads the camera switcher to the Camera tool', () => {
-		const store = renderSection()
-		fireEvent.click(
-			row('switcher').querySelector('button:not([role="switch"])')!
-		)
-		expect(store.get(processAtom).activeComposeTool).toBe('camera-controls')
-	})
-
-	it('keeps Hints here only, with no tool to lead to', () => {
+	it('is the shared row: a one-line title, its info tooltip and its switch', () => {
 		renderSection()
-		expect(row('hints').querySelector('button:not([role="switch"])')).toBeNull()
+		for (const control of [
+			'info',
+			'hints',
+			'fullscreen',
+			'switcher',
+			'playback',
+			'back'
+		]) {
+			const buttons = [...row(control).querySelectorAll('button')]
+			expect(buttons.map((button) => button.getAttribute('role'))).toEqual([
+				null,
+				'switch'
+			])
+			expect(row(control).className).toBe('')
+		}
 	})
 
-	it('leads Back to scene view to the Hotspots tool', () => {
-		const store = renderSection()
-		fireEvent.click(row('back').querySelector('button:not([role="switch"])')!)
-		expect(store.get(processAtom).activeComposeTool).toBe('hotspots')
-	})
-
-	it("leads to the control's tool", () => {
-		const store = renderSection((store) =>
-			store.set(processAtom, (previous) => ({
-				...previous,
-				showPublishPanel: true
-			}))
+	it('says where each control sits, and names the tool it also lives in', async () => {
+		renderSection((store) => store.set(animationAtom, ANIMATED))
+		expect(await aboutOf('Full screen')).toBe(
+			"Bottom right, where the visitor's browser allows it."
 		)
-		fireEvent.click(
-			row('playback').querySelector('button:not([role="switch"])')!
+		expect(await aboutOf('Playback')).toBe(
+			'Bottom right, for a scene with animation. Also in the Animation tool.'
 		)
-		expect(store.get(processAtom)).toMatchObject({
-			mode: 'compose',
-			activeComposeTool: 'animation',
-			showSidebar: true,
-			showPublishPanel: false
-		})
+		expect(await aboutOf('Camera switcher')).toMatch(
+			/Also in the Camera tool\.$/
+		)
+		expect(await aboutOf('Back to scene view')).toMatch(
+			/Also in the Hotspots tool\.$/
+		)
+		expect(await aboutOf('Hints')).not.toContain('Also in')
 	})
 })
 
