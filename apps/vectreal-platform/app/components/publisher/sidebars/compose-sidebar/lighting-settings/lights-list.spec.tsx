@@ -295,6 +295,33 @@ describe('the two kinds of light', () => {
 	})
 })
 
+describe('Turn', () => {
+	it('turns the environment in one write and leaves a Glow or Spot where it was placed', () => {
+		const placed = positionAt(
+			{ azimuth: 10, elevation: 20, distance: 1.5 },
+			BOUNDS
+		)
+		const { store } = renderPanel({
+			localLights: [{ ...glow('a', 'Lamp'), position: placed }]
+		})
+
+		let writes = 0
+		store.sub(lightingAtom, () => writes++)
+
+		// A Turn grip's drag, as the balloon reports it: two moves, then a pause.
+		act(() => store.set(balloonTurnAtom, 20))
+		act(() => store.set(balloonTurnAtom, 40))
+		act(() => {
+			for (const flush of store.get(pendingSceneEditsAtom).drafts) flush()
+		})
+
+		const lighting = store.get(lightingAtom)
+		expect(writes).toBe(1)
+		expect(lighting.environment?.rotation).toBe(40)
+		expect(lighting.localLights?.[0].position).toEqual(placed)
+	})
+})
+
 describe('a Glow or Spot’s place', () => {
 	it('moves inside the model and back out, keeping its turn and height', async () => {
 		const start = positionAt(
@@ -342,41 +369,6 @@ describe('a Glow or Spot’s place', () => {
 		fireEvent.click(screen.getByRole('button', { name: /Beam/ }))
 		fireEvent.click(await screen.findByRole('button', { name: 'The center' }))
 		expect(store.get(lightingAtom).localLights?.[0].target).toEqual([0, 0, 0])
-	})
-})
-
-describe('turning everything', () => {
-	it('turns a Glow or Spot around the model with the environment, leaves one inside, in one write', () => {
-		const around = positionAt(
-			{ azimuth: 10, elevation: 20, distance: 1.5 },
-			BOUNDS
-		)
-		const inside = positionAt(
-			{ azimuth: 10, elevation: 20, distance: 0.4 },
-			BOUNDS
-		)
-		const { store } = renderPanel({
-			localLights: [
-				{ ...glow('a', 'Lamp'), position: around },
-				{ ...glow('b', 'Cabin'), position: inside }
-			]
-		})
-		let writes = 0
-		store.sub(lightingAtom, () => writes++)
-
-		// A Turn grip's drag, as the balloon reports it: two moves, then a pause.
-		act(() => store.set(balloonTurnAtom, 20))
-		act(() => store.set(balloonTurnAtom, 40))
-		act(() => {
-			for (const flush of store.get(pendingSceneEditsAtom).drafts) flush()
-		})
-
-		const lighting = store.get(lightingAtom)
-		expect(writes).toBe(1)
-		expect(lighting.environment?.rotation).toBe(40)
-		const [lamp, cabin] = lighting.localLights ?? []
-		expect(placeOf(lamp.position, BOUNDS).azimuth).toBeCloseTo(50)
-		expect(cabin.position).toEqual(inside)
 	})
 })
 

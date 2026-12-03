@@ -24,7 +24,6 @@ import {
 	ineligibleCaption,
 	nothingCaption
 } from '../../../../../lib/domain/scene/client/studio-finish-reasons'
-import { withTurn } from '../../../../../lib/domain/scene/scene-local-light-placement'
 import {
 	environmentThumbnail,
 	lightingSetupThumbnail
@@ -61,7 +60,6 @@ import {
 	LOCAL_LIGHT_VIEW,
 	LocalLightAdvancedSettings,
 	LocalLightSettings,
-	useModelBounds,
 	localLightLabel,
 	useLocalLightPlacementState
 } from './local-light-views'
@@ -178,19 +176,11 @@ const LightingSettings = () => {
 		(role: SceneLightRole) => navigate([lightViewId(role)]),
 		[navigate]
 	)
-	// The globe and the balloon's Turn grips: the environment, every studio
-	// light and every Glow or Spot around the model, in one draft write.
-	const bounds = useModelBounds()
-	const turnEverything = useCallback(
-		(rotation: number) => preview((prev) => withTurn(prev, rotation, bounds)),
-		[bounds, preview]
-	)
 	useLightBalloonState({
 		lighting,
 		preview,
 		openRole,
-		open: openStudioLight,
-		turn: turnEverything
+		open: openStudioLight
 	})
 
 	// A scene light whose chip was pressed in the scene opens, as a row does.
@@ -318,7 +308,12 @@ const LightingSettings = () => {
 							map={environment.map}
 							lights={resolved.lights}
 							view={view ?? undefined}
-							onRotationChange={turnEverything}
+							onRotationChange={(rotation) =>
+								preview((prev) => ({
+									...prev,
+									environment: { ...prev.environment, rotation }
+								}))
+							}
 						/>
 					</SettingGroup>
 				</EnvironmentLights>
