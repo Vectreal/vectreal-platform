@@ -107,10 +107,7 @@ const Overlay = ({
 			*/}
 			{showChrome && (
 				<div className={CHROME_PLACEMENT.layer}>
-					{/*
-					  The controls take presses; the layer around them and the
-					  hint and hand beside them let a drag through to the canvas.
-					*/}
+					{/* Presses reach the controls; drags pass the hint and hand. */}
 					<div className="vv:pointer-events-auto vv:contents">
 						{(tapToDeactivate || fullscreenControl || animationControls) && (
 							<div className={CHROME_PLACEMENT.cornerStack}>

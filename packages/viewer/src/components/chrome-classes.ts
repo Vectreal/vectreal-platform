@@ -33,13 +33,7 @@ export const CHROME_BUTTON =
  * the bottom row the camera switcher shares.
  */
 export const CHROME_PLACEMENT = {
-	/**
-	 * The box every control above is placed in: the viewer's own, less
-	 * `--vctrl-viewer-chrome-inset-right` on the right. A host that lays a panel
-	 * over the canvas sets it to the panel's width, and the controls stay in
-	 * view while the canvas keeps its size. Full screen shows no host panel,
-	 * so the viewer root clears it there.
-	 */
+	/** The controls' box, inset from the right by `--vctrl-viewer-chrome-inset-right`. */
 	layer:
 		'vctrl-viewer-chrome vv:pointer-events-none vv:absolute vv:inset-y-0 vv:left-0 vv:right-[var(--vctrl-viewer-chrome-inset-right,0px)]',
 	cornerStack:
