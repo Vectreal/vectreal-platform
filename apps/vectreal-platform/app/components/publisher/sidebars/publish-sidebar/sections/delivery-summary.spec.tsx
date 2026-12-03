@@ -81,4 +81,18 @@ describe('DeliverySummary', () => {
 			screen.getByText(`/ from ${formatFileSize(1_523_000)} original`)
 		).toBeTruthy()
 	})
+
+	/*
+	  The panel's header, the publish card, is the one way into Optimize; this
+	  section offered a second one before a first optimization.
+	*/
+	it('offers no Optimize action of its own, even before an optimization', () => {
+		render(
+			<TooltipProvider>
+				<DeliverySummary modelBytes={80_000_000} sizeReductionPercent={null} />
+			</TooltipProvider>
+		)
+
+		expect(screen.queryByRole('button', { name: /Optimize/ })).toBeNull()
+	})
 })

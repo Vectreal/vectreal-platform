@@ -247,4 +247,20 @@ describe('PublishCard as the publish panel header', () => {
 			screen.getByRole('button', { name: /Optimize/ }).textContent
 		).toMatch(/Optimize(Off|.+ · \d+ steps?)$/)
 	})
+
+	// The panel's one prompt to optimize is this trigger, so it keeps the cue.
+	it('still says a slow scene is slow', () => {
+		render(
+			<PublishCard
+				placement="sidebar"
+				sceneBytes={80_000_000}
+				isPublished={false}
+				onOpenPublishPanel={vi.fn()}
+				onOpenOptimization={vi.fn()}
+				disabled={false}
+			/>
+		)
+
+		expect(screen.getByText(', slow to load')).toBeTruthy()
+	})
 })

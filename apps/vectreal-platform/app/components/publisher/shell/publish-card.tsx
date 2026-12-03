@@ -192,6 +192,8 @@ export const PublishCard: FC<PublishCardProps> = ({
 			// Preview mode is about seeing the scene, so the card leaves rather than
 			// dimming, and stays mounted for the way back.
 			animate={isAside ? { opacity: 0, y: 12 } : { opacity: 1, y: 0 }}
+			// Leaving for the panel's header: it fades as the header fades in.
+			exit={{ opacity: 0 }}
 			transition={transition}
 			aria-hidden={isAside}
 			className={cn(
@@ -260,9 +262,20 @@ export const PublishCard: FC<PublishCardProps> = ({
 						</span>
 					) : isHeader ? (
 						// In the panel the size and load time lead the section below,
-						// so the trigger names what the scene is optimized with.
-						<span className="text-muted-foreground block truncate text-[11px]">
-							{optimizationSummary}
+						// so the trigger names what the scene is optimized with, and
+						// still says when the scene is slow: the panel's one prompt to
+						// optimize is this trigger.
+						<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+							{estimate?.isSlow && (
+								<span
+									className="size-1.5 shrink-0 rounded-full bg-amber-500"
+									aria-hidden
+								/>
+							)}
+							<span className="truncate">{optimizationSummary}</span>
+							{estimate?.isSlow && (
+								<span className="sr-only">, slow to load</span>
+							)}
 						</span>
 					) : isSceneSizeLoading && liveBytes === null ? (
 						<Skeleton className="mt-1 h-3 w-28 rounded-sm" />

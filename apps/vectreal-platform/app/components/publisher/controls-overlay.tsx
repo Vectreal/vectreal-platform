@@ -1,7 +1,7 @@
 import { useIsMobile } from '@shared/components/hooks/use-mobile'
 import { cn } from '@shared/utils'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
-import { motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useNavigate, useNavigation, useSubmit } from 'react-router'
@@ -460,21 +460,37 @@ const OverlayControls = ({
 									'right-[calc(var(--container-detail-panel)+1rem)]'
 							)}
 						>
-							<SaveProgressPanel
-								onRetry={() => void handleSaveScene()}
-								// Only the open scene's own failure: retrying publishes what is open.
-								onRetryPublish={
-									publish.error ? () => void publish.publish() : undefined
+							{/* Moves, rather than jumps, as the card leaves or returns below it. */}
+							<motion.div
+								layout="position"
+								transition={
+									reduceMotion
+										? { duration: 0 }
+										: { duration: 0.3, ease: 'easeInOut' }
 								}
-							/>
+							>
+								<SaveProgressPanel
+									onRetry={() => void handleSaveScene()}
+									// Only the open scene's own failure: retrying publishes what is open.
+									onRetryPublish={
+										publish.error ? () => void publish.publish() : undefined
+									}
+								/>
+							</motion.div>
 							{/*
 							  The panel's header is this card on desktop, moved into it as
 							  the panel opens; one card at a time, so the scene never shows
 							  two thumbnails. The phone's sheet covers the stage instead.
 							*/}
-							{(!showPublishPanel || isMobile) && (
-								<PublishCard {...publishCardProps} morphs={!isMobile} />
-							)}
+							{/*
+							  Held through its exit, so it fades out as the header fades in
+							  with the panel, rather than vanishing at the first frame.
+							*/}
+							<AnimatePresence initial={false}>
+								{(!showPublishPanel || isMobile) && (
+									<PublishCard {...publishCardProps} morphs={!isMobile} />
+								)}
+							</AnimatePresence>
 						</motion.div>
 
 						<DynamicSidebar
