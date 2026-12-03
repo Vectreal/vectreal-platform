@@ -1,11 +1,11 @@
-import type { ComposeTool, VisitorControl } from '../../types/publisher-config'
+import type { VisitorControl } from '../../types/publisher-config'
 
 interface VisitorControlEntry {
 	label: string
 	/** Where it sits on the canvas, and when, in a few words. */
 	where: string
-	/** The tool its switch also lives in, beside the thing it belongs to. */
-	home?: { tool: ComposeTool; label: string }
+	/** The tool its switch also lives in, by name, beside the thing it belongs to. */
+	home?: string
 	/**
 	 * Classes for the stage that outline this control on the canvas, by the
 	 * class the viewer gives its root. Spelled out per control so Tailwind
@@ -42,21 +42,21 @@ export const VISITOR_CONTROLS: Record<VisitorControl, VisitorControlEntry> = {
 	switcher: {
 		label: 'Camera switcher',
 		where: 'Bottom center, with two or more cameras.',
-		home: { tool: 'camera-controls', label: 'Camera' },
+		home: 'Camera',
 		outline:
 			'[&_.vctrl-viewer-camera-controls]:outline-2 [&_.vctrl-viewer-camera-controls]:outline-offset-2 [&_.vctrl-viewer-camera-controls]:outline-orange'
 	},
 	playback: {
 		label: 'Playback',
 		where: 'Bottom right, for a scene with animation.',
-		home: { tool: 'animation', label: 'Animation' },
+		home: 'Animation',
 		outline:
 			'[&_.vctrl-viewer-animation-controls]:outline-2 [&_.vctrl-viewer-animation-controls]:outline-offset-2 [&_.vctrl-viewer-animation-controls]:outline-orange'
 	},
 	back: {
 		label: 'Back to scene view',
 		where: 'Top center, after a hotspot flies the camera.',
-		home: { tool: 'hotspots', label: 'Hotspots' },
+		home: 'Hotspots',
 		outline:
 			'[&_.vctrl-viewer-scene-view-return]:outline-2 [&_.vctrl-viewer-scene-view-return]:outline-offset-2 [&_.vctrl-viewer-scene-view-return]:outline-orange'
 	}

@@ -7,14 +7,12 @@ import {
 	shouldShowInfoPopover,
 	shouldShowInteractionHint
 } from '../../../../../lib/domain/scene/scene-presentation'
-import {
-	litVisitorControlAtom,
-	processAtom
-} from '../../../../../lib/stores/publisher-config-store'
+import { litVisitorControlAtom } from '../../../../../lib/stores/publisher-config-store'
 import {
 	animationAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
+import { InfoTooltip } from '../../../../info-tooltip'
 import { DetailPanelSection } from '../../../../layout-components'
 import {
 	VISITOR_CONTROL_ORDER,
@@ -25,10 +23,7 @@ import { useSceneViewReturnSetting } from '../../compose-sidebar/use-scene-view-
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
 import { PanelCaption } from '../../sidebar-section'
 
-import type {
-	ComposeTool,
-	VisitorControl
-} from '../../../../../types/publisher-config'
+import type { VisitorControl } from '../../../../../types/publisher-config'
 
 interface VisitorControlSetting {
 	shown: boolean
@@ -100,7 +95,8 @@ function useVisitorControlSettings(): Record<
 
 /**
  * Publish › What visitors see: every control the published viewer draws, one
- * row each, with where it sits and, where it belongs to a tool, a way there.
+ * row each, on the sidebar's shared row: its switch, and in its info tooltip
+ * where it sits and which tool it also lives in.
  *
  * While this view is open the canvas draws the visitor controls
  * (`showsVisitorChromeAtom`), and pointing at or focusing a row outlines its
@@ -110,23 +106,8 @@ function useVisitorControlSettings(): Record<
 export const WhatVisitorsSee: FC = () => {
 	const settings = useVisitorControlSettings()
 	const setLit = useSetAtom(litVisitorControlAtom)
-	const setProcess = useSetAtom(processAtom)
 	// In the phone's sheet the canvas is out of reach, so nothing points there.
 	const coversCanvas = useSidebarCoversCanvas()
-
-	const openTool = useCallback(
-		(tool: ComposeTool) => {
-			setLit(null)
-			setProcess((previous) => ({
-				...previous,
-				mode: 'compose',
-				activeComposeTool: tool,
-				showSidebar: true,
-				showPublishPanel: false
-			}))
-		},
-		[setLit, setProcess]
-	)
 
 	const shownNames = VISITOR_CONTROL_ORDER.filter(
 		(key) => settings[key].shown && !settings[key].unavailableReason
@@ -140,7 +121,7 @@ export const WhatVisitorsSee: FC = () => {
 				value: 'visitors',
 				hint: shownNames.length > 0 ? shownNames.join(' · ') : 'No controls'
 			}}
-			contentClassName="space-y-1"
+			contentClassName="space-y-3"
 		>
 			{!coversCanvas && (
 				<PanelCaption>
@@ -154,11 +135,12 @@ export const WhatVisitorsSee: FC = () => {
 				const light = () => setLit(key)
 				const unlight = () =>
 					setLit((current) => (current === key ? null : current))
+				const about = setting.unavailableReason ?? where
 				return (
+					// Pointing at or focusing the row outlines its control.
 					<div
 						key={key}
 						data-visitor-control={key}
-						className="hover:bg-accent -mx-2 rounded-lg px-2 py-2 transition-colors"
 						onPointerEnter={light}
 						onPointerLeave={unlight}
 						onFocus={light}
@@ -166,28 +148,16 @@ export const WhatVisitorsSee: FC = () => {
 					>
 						<Toggle
 							label={label}
+							info={
+								<InfoTooltip
+									label={`About ${label}`}
+									content={home ? `${about} Also in the ${home} tool.` : about}
+									className="size-3.5"
+								/>
+							}
 							checked={setting.shown}
 							disabled={Boolean(setting.unavailableReason)}
 							onCheckedChange={setting.setShown}
-							description={
-								<>
-									{setting.unavailableReason ?? where}
-									{home && (
-										<>
-											{' '}
-											Also in{' '}
-											<button
-												type="button"
-												className="hover:text-foreground cursor-pointer underline underline-offset-2"
-												onClick={() => openTool(home.tool)}
-											>
-												{home.label}
-											</button>
-											.
-										</>
-									)}
-								</>
-							}
 						/>
 					</div>
 				)
