@@ -7,19 +7,23 @@ import {
 	MeshBasicMaterial,
 	PerspectiveCamera,
 	Ray,
+	Raycaster,
 	Sprite,
+	Vector2,
 	Vector3
 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
 	aimAtRay,
+	distanceAlongLine,
 	distanceAtDrag,
 	distanceLimits,
 	guardDistance,
 	orbitAtRay,
 	orbitRingPoints,
-	pointOnOrbitSphere
+	pointOnOrbitSphere,
+	screenAngle
 } from './camera-handles-geometry'
 import { nearestHit } from './occlusion-raycast'
 
@@ -165,6 +169,157 @@ describe('distanceLimits', () => {
 		expect(
 			distanceLimits(origin, position, { bounds, guard: true, fit: 2 }).farthest
 		).toBeCloseTo(50 * modelSize * 2)
+	})
+})
+
+describe('distanceAlongLine', () => {
+	const target = new Vector3(0, 0, 0)
+	// The shown camera, up and off to one side of what it looks at.
+	const knob = new Vector3(2, 1.5, 1)
+	const line = knob.clone().sub(target).normalize()
+	const distance = knob.distanceTo(target)
+
+	/** The editor's camera, looking at the scene from `from`. */
+	const editorAt = (from: Vector3) => {
+		const camera = new PerspectiveCamera(45, 1, 0.1, 100)
+		camera.position.copy(from)
+		camera.lookAt(0.5, 0.5, 0.5)
+		camera.updateMatrixWorld()
+		return camera
+	}
+	/** The pointer's ray through a point on screen, in NDC. */
+	const rayAt = (camera: PerspectiveCamera, ndc: Vector2) => {
+		const raycaster = new Raycaster()
+		raycaster.setFromCamera(ndc, camera)
+		return raycaster.ray
+	}
+	const onScreen = (point: Vector3, camera: PerspectiveCamera) => {
+		const projected = point.clone().project(camera)
+		return new Vector2(projected.x, projected.y)
+	}
+
+	it('reads the knob’s own distance with the pointer on the knob', () => {
+		const camera = editorAt(new Vector3(0, 2, 8))
+		const along = distanceAlongLine(
+			rayAt(camera, onScreen(knob, camera)),
+			target,
+			line
+		)
+		expect(along).toBeCloseTo(distance)
+	})
+
+	// Seen from above, the target is above the camera's knob on screen, so a
+	// drag toward it is up; from below it is down; from the side, a level
+	// camera's, sideways. Closer every time.
+	it.each([
+		['above', new Vector3(2, 9, 1.5), knob, 'up'],
+		['below', new Vector3(3, -8, 2), knob, 'down'],
+		['the side', new Vector3(-4, 0.5, 8), new Vector3(2, 0, 1), 'across']
+	] as const)(
+		'is closer for a drag toward the target and farther away from it, seen from %s',
+		(_, from, knob, way) => {
+			const line = knob.clone().sub(target).normalize()
+			const camera = editorAt(from)
+			const knobOnScreen = onScreen(knob, camera)
+			const towardTarget = onScreen(target, camera)
+				.sub(knobOnScreen)
+				.normalize()
+				.multiplyScalar(0.05)
+			// Which way "toward" is on screen, from this side.
+			if (way === 'across')
+				expect(Math.abs(towardTarget.x)).toBeGreaterThan(
+					Math.abs(towardTarget.y)
+				)
+			else expect(Math.sign(towardTarget.y)).toBe(way === 'up' ? 1 : -1)
+			// The grip rides a little under the knob, off its line.
+			const grip = knobOnScreen.clone().add(new Vector2(0, -0.04))
+			const at = (offset: Vector2) =>
+				distanceAlongLine(
+					rayAt(camera, grip.clone().add(offset)),
+					target,
+					line
+				) as number
+			const start = at(new Vector2())
+			expect(at(towardTarget)).toBeLessThan(start)
+			expect(at(towardTarget.clone().negate())).toBeGreaterThan(start)
+		}
+	)
+
+	it('follows the pointer: the knob comes to where the pointer went', () => {
+		const camera = editorAt(new Vector3(-3, -4, 6))
+		// Halfway to the target on screen, for a knob on the line itself.
+		const halfway = knob.clone().lerp(target, 0.5)
+		const along = distanceAlongLine(
+			rayAt(camera, onScreen(halfway, camera)),
+			target,
+			line
+		)
+		expect(along).toBeCloseTo(distance / 2)
+	})
+
+	it('still follows a line that recedes steeply, as a camera facing what it looks at does', () => {
+		// The pointer's ray 14° off the line, through the knob.
+		const tilt = (14 * Math.PI) / 180
+		const across = new Vector3(0, 1, 0).cross(line).normalize()
+		const back = line
+			.clone()
+			.multiplyScalar(-Math.cos(tilt))
+			.addScaledVector(across, Math.sin(tilt))
+		const eye = knob.clone().addScaledVector(back, -6)
+		const along = distanceAlongLine(
+			new Ray(eye, knob.clone().sub(eye).normalize()),
+			target,
+			line
+		)
+		expect(along).toBeCloseTo(distance)
+	})
+
+	it('cannot tell past the line’s vanishing point, where its nearest point is behind the viewer', () => {
+		// Looking along the line from beyond the knob, a little to one side:
+		// the line runs off to its vanishing point straight ahead, and the
+		// pointer is turned past it, away from the line's side.
+		const across = new Vector3(0, 1, 0).cross(line).normalize()
+		const eye = knob
+			.clone()
+			.addScaledVector(line, 4)
+			.addScaledVector(across, 0.5)
+		const awayFromTarget = line.clone().addScaledVector(across, 0.2).normalize()
+		expect(
+			distanceAlongLine(new Ray(eye, awayFromTarget), target, line)
+		).toBeUndefined()
+		// Turned back toward the target, it reads again.
+		const toKnob = knob.clone().sub(eye).normalize()
+		expect(distanceAlongLine(new Ray(eye, toKnob), target, line)).toBeCloseTo(
+			distance
+		)
+	})
+
+	it('cannot tell along a line that points at the viewer', () => {
+		const behindKnob = knob.clone().addScaledVector(line, 5)
+		const ray = new Ray(behindKnob, line.clone().negate())
+		expect(distanceAlongLine(ray, target, line)).toBeUndefined()
+	})
+})
+
+describe('screenAngle', () => {
+	// Looking down -Z from in front: +X is right on screen, +Y up.
+	const camera = new PerspectiveCamera(45, 2, 0.1, 100)
+	camera.position.set(0, 0, 10)
+	camera.updateMatrixWorld()
+	const center = new Vector3()
+	const angleTo = (to: Vector3) => screenAngle(center, to, camera, 800, 400)
+
+	it('lies along the knob’s line as the screen shows it, turning clockwise', () => {
+		expect(angleTo(new Vector3(1, 0, 0))).toBeCloseTo(0)
+		// A knob straight above its center on screen: the arrows stand up.
+		expect(Math.abs(angleTo(new Vector3(0, 1, 0)) ?? 0)).toBeCloseTo(90)
+		expect(angleTo(new Vector3(0, -1, 0))).toBeCloseTo(90)
+		// Up and right, in px: the viewport's aspect counts.
+		expect(angleTo(new Vector3(1, 1, 0))).toBeCloseTo(-45)
+	})
+
+	it('has no way to lie where the line is a dot on screen', () => {
+		expect(angleTo(new Vector3(0, 0, 3))).toBeUndefined()
 	})
 })
 

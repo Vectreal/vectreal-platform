@@ -62,8 +62,9 @@ const tuple = (point: Vector3): [number, number, number] => [
  *
  * - **Knob** and its orbit arcs: turn and height around the center, at the
  *   light's distance from it.
- * - **Distance**: the grip under the knob (`DistanceGrip`); drag down to
- *   bring the light closer, through the model's shell to inside it.
+ * - **Distance**: the grip under the knob (`DistanceGrip`); drag toward
+ *   the center to bring the light closer, through the model's shell to
+ *   inside it, and away for farther.
  * - **Aims at** (Spot): the dot where it points, dragged over the model or,
  *   off it, across the level plane through it, as a camera's Looks at.
  * - **Reach**: a dot on the level ring where the light fades out, on the
@@ -259,6 +260,7 @@ export function LocalLightDrawing({
 			/>
 			<DistanceGrip
 				knob={position}
+				center={center}
 				distance={distance}
 				limits={limits}
 				value={formatDistance(distance / radius)}
