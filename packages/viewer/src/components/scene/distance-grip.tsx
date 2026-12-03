@@ -51,6 +51,7 @@ export function DistanceGrip({
 	distance,
 	limits,
 	value,
+	label = `Distance: ${value} · drag toward or away`,
 	onDistance,
 	onActiveChange,
 	onDraggingChange
@@ -64,6 +65,8 @@ export function DistanceGrip({
 	limits: { closest: number; farthest: number }
 	/** The distance as the sidebar reads it ("1.2×"), for the label. */
 	value: string
+	/** What the grip says on hover and while dragged, naming what it sets. */
+	label?: string
 	onDistance: (distance: number) => void
 	onActiveChange?: (active: boolean) => void
 	onDraggingChange?: (dragging: boolean) => void
@@ -133,7 +136,7 @@ export function DistanceGrip({
 		<EditorHandle
 			position={knob}
 			offsetPx={offsetPx}
-			label={`Distance: ${value} · drag toward or away`}
+			label={label}
 			icon={Arrows}
 			secondary
 			onDragStart={() => {

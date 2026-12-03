@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
  * The first-time hint appears once the scene is ready, worded for the
- * visitor's input, and goes for good on their first move or after a while.
+ * visitor's input, and goes for good on their first move and not before.
  */
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { INTERACTION_HINT_MS, useInteractionHint } from './use-interaction-hint'
+import { useInteractionHint } from './use-interaction-hint'
 
 let container: HTMLDivElement
 let coarse: boolean
@@ -66,12 +66,10 @@ describe('useInteractionHint', () => {
 		expect(result.current.visible).toBe(false)
 	})
 
-	it('goes by itself after a while', () => {
+	it('stays until the visitor moves, however long that takes', () => {
 		const { result } = mount()
-		act(() => vi.advanceTimersByTime(INTERACTION_HINT_MS - 1))
+		act(() => vi.advanceTimersByTime(10 * 60 * 1000))
 		expect(result.current.visible).toBe(true)
-		act(() => vi.advanceTimersByTime(1))
-		expect(result.current.visible).toBe(false)
 	})
 
 	it('shows once per page view, even when turned off and on again', () => {

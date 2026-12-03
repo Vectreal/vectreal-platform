@@ -94,7 +94,7 @@ present apps/vectreal-platform/app/components/scene-embed/scene-embed-viewer.tsx
 
 ### Show how to interact
 
-New scenes show visitors a short line on how to move the scene when it first appears, such as "Drag to rotate, pinch to zoom" on a phone, worded for touch, a mouse or the keyboard and for the controls you left on. It goes on the first touch, scroll or key, or after a few seconds, and appears once per page view. Switch off **Show how to interact** in the **Interaction** tool, under **Starting**, to leave it out; scenes saved before it existed start with it off. An embedding page can withhold it with [`?hint=0`](/docs/guides/embed-sdk#url-parameters) or `setInteractionHint(false)`.
+New scenes show visitors a short line on the lower edge on how to move the scene when it first appears, such as "Drag to rotate, pinch to zoom" on a phone, worded for touch, a mouse or the keyboard and for the controls you left on. It stays until the first touch, scroll or key, and appears once per page view. Switch off **Show how to interact** in the **Interaction** tool, under **Starting**, to leave it out; scenes saved before it existed start with it off. An embedding page can withhold it with [`?hint=0`](/docs/guides/embed-sdk#url-parameters) or `setInteractionHint(false)`.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Show how to interact"

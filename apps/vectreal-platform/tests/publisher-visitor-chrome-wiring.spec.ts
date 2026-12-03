@@ -51,7 +51,18 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 	})
 
 	it("leaves the editor's own playback bar out meanwhile", () => {
-		expect(source).toMatch(/visible=\{\s*!showsVisitorChrome &&/)
+		expect(source).toMatch(
+			/const isAnimationBarShown =\s*!showsVisitorChrome &&/
+		)
+		expect(source).toMatch(/visible=\{isAnimationBarShown\}/)
+	})
+
+	it('centers the stage labels on the narrowed canvas', () => {
+		expect(
+			source.match(
+				/inset-x-0 bottom-3 flex justify-center px-3',\s*\/\/[^\n]*\n\s*isPublishViewShowing &&\s*'md:pr-\[calc\(var\(--container-detail-panel\)\+1\.75rem\)\]'/g
+			)
+		).toHaveLength(3)
 	})
 
 	it('outlines the control a row points at', () => {

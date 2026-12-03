@@ -110,11 +110,16 @@ const BUDGETS: Record<string, Budget> = {
 	// 2 Dec, guides that fade from the camera or light and the Distance
 	// grip under the knob (the wire sphere gone): editor 16.0, so 15.9 ->
 	// 16.5; embed path and files within theirs.
+	// 3 Dec, every scene light drawn as a square chip slid across the floor,
+	// with a drop line and a Height grip (`sceneLightsShown`), in place of
+	// the open light's orbit knob: editor 16.4 -> 17.1, embed path 55.8 and
+	// files 343.4 within theirs; so editor 16.5 -> 17.6.
 	viewer: {
 		embedKB: 57.5,
-		editorKB: 16.5,
+		editorKB: 17.6,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
-		// `shownLocalLightId`, `lightBalloon` and `shadowLightEditable`.
+		// `shownLocalLightId` and `sceneLightsShown`, `lightBalloon` and
+		// `shadowLightEditable`.
 		editorChunks: [
 			'camera-gizmos',
 			'camera-limits-drawing',
