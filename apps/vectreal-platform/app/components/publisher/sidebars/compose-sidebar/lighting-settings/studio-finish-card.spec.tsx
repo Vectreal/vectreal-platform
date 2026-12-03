@@ -136,7 +136,7 @@ describe('a bake the plan says no material can take', () => {
 			screen.getByText(`1 material: ${BAKE_SKIP_REASONS['tiling-uvs']}`)
 		).toBeTruthy()
 		expect(
-			screen.getByRole('switch', { name: /Studio lights/ })
+			screen.getByRole('switch', { name: /Environment lights/ })
 		).toHaveProperty('disabled', false)
 		expect(store.get(lightingAtom).occlusion?.mode).toBe('baked')
 		// Saved as the finish's, so live occlusion still stays out of it.

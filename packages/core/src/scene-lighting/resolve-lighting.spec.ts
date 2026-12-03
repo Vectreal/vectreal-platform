@@ -343,7 +343,10 @@ describe('resolveLighting for local lights', () => {
 				color: '#ffffff',
 				reach: 2,
 				beam: 45,
-				softness: 0.5
+				softness: 0.5,
+				// No beam in the air unless asked for.
+				beamVisible: false,
+				haze: 0.4
 			}
 		])
 	})
@@ -360,7 +363,9 @@ describe('resolveLighting for local lights', () => {
 			color: '#ffd9a8',
 			reach: 0.9,
 			beam: 30,
-			softness: 0.2
+			softness: 0.2,
+			beamVisible: true,
+			haze: 0.8
 		}
 		expect(
 			resolveLighting({ lighting: { localLights: [spot] } }).localLights
@@ -394,7 +399,9 @@ describe('resolveLighting for local lights', () => {
 						reach: 0,
 						beam: 400,
 						softness: -3,
-						enabled: 'yes'
+						enabled: 'yes',
+						beamVisible: 'on',
+						haze: 7
 					})
 				] as never
 			}
@@ -406,7 +413,9 @@ describe('resolveLighting for local lights', () => {
 			reach: 2,
 			beam: 160,
 			softness: 0,
-			enabled: true
+			enabled: true,
+			beamVisible: false,
+			haze: 1
 		})
 	})
 

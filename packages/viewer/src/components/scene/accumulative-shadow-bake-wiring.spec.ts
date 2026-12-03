@@ -38,8 +38,30 @@ describe('the accumulative shadow bake', () => {
 	})
 
 	it('calibrates as the last step of a temporal bake', () => {
-		const step = between(bake, 'const step = () => {', 'const retune = ')
+		const step = between(
+			bake,
+			'const step = (delta: number) => {',
+			'const retune = '
+		)
 		expect(step).toContain('if (state.count >= current.frames) calibrate()')
+	})
+
+	it('takes the samples a frame has room for, and counts each one', () => {
+		const step = between(
+			bake,
+			'const step = (delta: number) => {',
+			'const retune = '
+		)
+		expect(step).toMatch(
+			/const samples = samplesThisFrame\(\{\s*delta,\s*samplesPerFrame: current\.samplesPerFrame \?\? 1,\s*remaining: current\.frames - state\.count\s*\}\)/
+		)
+		expect(step).toContain('accumulate(samples)')
+		expect(step).toContain('state.count += samples')
+		expect(bake).toContain('useFrame((_, delta) => bake.step(delta))')
+		expect(shadows).toMatch(/samplesPerFrame=\{samplesPerFrame\}/)
+		expect(shadows).toMatch(
+			/const samplesPerFrame = bakeSamplesPerFrame\(\{\s*meshCount: drawn\.meshCount,\s*bakeShadowLights: GROUND_BAKE\.amount\s*\}\)/
+		)
 	})
 
 	it('reseeds the jitter on every restart and draws only from that seed', () => {
