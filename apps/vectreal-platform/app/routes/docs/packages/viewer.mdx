@@ -128,7 +128,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `cameraOptions` | `CameraProps` | No | Perspective camera configuration |
 | `controlsOptions` | `ControlsProps` | No | OrbitControls configuration |
 | `freeCamera` | `boolean` | No | The host's own editing view: each camera's own limits, the orbit point's clamp to the model and the guard that keeps the camera out of it are off. `controlsOptions` still applies. Default `false`, what a visitor gets; see [Camera limits](#camera-limits) |
-| `lighting` | `LightingSettings` | No | How the scene is lit: environment, up to three studio lights, ground, background and ambient occlusion. See [Lighting](#lighting-lightingsettings) |
+| `lighting` | `LightingSettings` | No | How the scene is lit: environment, up to three environment lights, up to four scene lights, ground, background and ambient occlusion. See [Lighting](#lighting-lightingsettings) |
 | `envOptions` | `EnvironmentProps` | No | Deprecated: the environment as scenes stored it before `lighting`, read when `lighting` is absent. `files` still names a custom map |
 | `shadowsOptions` | `ShadowsProps` | No | Deprecated: shadows as scenes stored them before `lighting`; their light becomes the key light |
 | `normalizationOptions` | `NormalizationOptions` | No | Clamps the model's bounding-box diagonal at runtime, without touching the model data |
@@ -147,7 +147,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onHotspotSelect` | `(id: string) => void` | No | Picks a marker instead of activating it. Passing it makes selection win over both content and camera |
 | `revealedHotspotId` | `string \| null` | No | Holds this marker's card open, or every card closed with `null`. Undefined leaves cards to visitors' clicks. Editing surfaces only |
 | `onHotspotPositionSetterReady` | `(setter: HotspotPositionSetter \| null) => void` | No | Receives a setter that moves a marker without moving the hotspot, for a drag gizmo. Editing surfaces only |
-| `shadowLightEditable` | `boolean` | No | Renders an in-scene draggable handle for aiming the key light. Editing surfaces only. Deprecated: turn `lighting.environment.rotation` instead, which moves every light with the environment |
+| `shadowLightEditable` | `boolean` | No | Renders an in-scene draggable handle for aiming the key light. Editing surfaces only. Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `staticShadowBake` | `boolean` | No | Bakes the accumulative shadow in one pass on mount instead of fading it in (default `false`) |
 | `bakedShadow` | `BakedShadow` | No | A persisted shadow bake to render instead of recomputing one. A bake whose signature is from an earlier format is kept as long as it carries its `basis` |
 | `liveShadowBake` | `'always' \| 'within-budget'` | No | Where no valid stored bake exists, `within-budget` draws a contact shadow instead of baking live on a phone or tablet, or when one bake frame would issue more than `LIVE_BAKE_DRAW_BUDGET` (30,000) draw calls, and emits `shadow_bake_skipped`. Default `always` |
@@ -162,7 +162,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onInteractionEvent` | `(event: ViewerInteractionEvent) => void` | No | Receives viewer lifecycle and runtime interaction events |
 | `onCommandExecutorReady` | `(executor: ViewerCommandExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor |
 | `onShadowBakeReady` | `(capture: ShadowBakeCapture \| null) => void` | No | Receives a function that captures the settled shadow bake as a density PNG |
-| `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which moves every light with the environment |
+| `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the scene's lights measure them. Turns under half a degree are not reported. Pass a stable function |
 | `onRawDiagonalComputed` | `(diagonal: number) => void` | No | Called with the pre-normalization bounding-box diagonal whenever the model changes |
 
@@ -187,7 +187,7 @@ A still viewer stops drawing. Once the camera stops it renders a few dozen extra
 
 The editor affordances exist for editing surfaces such as the Publisher: `staticShadowBake`, `onShadowBakeReady`, and the hotspot props above - `selectedHotspotId`, `showInternalHotspots`, `showHiddenHotspots`, `onHotspotSelect`, `revealedHotspotId` and `onHotspotPositionSetterReady`. Public and embedded viewers omit them. Embedded viewers do pass the scene's saved bake as `bakedShadow`, so the shadow renders on load without re-baking.
 
-`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated, and still supported with no removal scheduled: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which moves every light with the environment.
+`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated, and still supported with no removal scheduled: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which turns every environment light with it.
 
 ---
 
@@ -368,9 +368,10 @@ The option it adds:
 
 ## Lighting (`LightingSettings`)
 
-A scene is lit by an environment map and up to three studio lights, and every
-shadow comes from those lights: they light the model, shadow the model, and
-cast its shadow on the ground. There is no shadow opacity or direction to set;
+A scene is lit by an environment map, up to three environment lights that turn
+with it, and up to four scene lights placed in the scene itself. Every shadow
+comes from the environment lights: they light the model, shadow the model, and
+cast its shadow on the ground. Scene lights only light. There is no shadow opacity or direction to set;
 to change a shadow, change its light. The type and the migration rules live in
 [`@vctrl/core`](/docs/packages/core#scene-lighting).
 
@@ -394,11 +395,12 @@ to change a shadow, change its light. The type and the migration rules live in
 | `environment.map`, `resolution` | Loads the hosted map that lights the model and gives it reflections |
 | `environment.quality` | `compressed` loads the map as a gain map JPEG, 7 to 25 times smaller at 1k; `lossless` (or absent) loads the HDR. `nature-moonlit`, `night-city` and `night-building` have no compressed version and load the HDR either way |
 | `environment.intensity` | Brightness of the environment, and with it of every light |
-| `environment.rotation` | Turns the map, its reflections, the background and the lights together, in degrees |
-| `lights[]` | One directional light each, at most one per `role` (`key`, `fill`, `rim`). `azimuth` is degrees around the vertical axis (0 lights from +Z, 90 from +X, before the rotation), `elevation` degrees above the horizon |
+| `environment.rotation` | Turns the map, its reflections, the background and the environment lights together, in degrees. Scene lights stay where they are |
+| `lights[]` | The environment lights. One directional light each, at most one per `role` (`key`, `fill`, `rim`). `azimuth` is degrees around the vertical axis (0 lights from +Z, 90 from +X, before the rotation), `elevation` degrees above the horizon |
 | `lights[].intensity` | Relative to the environment's own light, which the viewer measures from the map: 1 is as bright as the whole environment |
 | `lights[].size` | Angular diameter in degrees. The ground shadow is baked from it exactly; the model's own shadow is softened by the shadow-map filter, which only approximates it |
-| `ground.enabled` | Bakes the ground shadow from every light, weighted by strength. Ground every light is blocked from keeps `1 / (1 + Σ strength × sin(elevation))` of its light. With no lights, the ground darkens only where the model hides the sky |
+| `localLights[]` | The scene lights, at most four. A `glow` is a point light and a `spot` a spot light aimed at `target` (absent, straight down), standing at `position` in the space hotspots and cameras use. Each lights what stands within its `reach` and casts no shadow. `beamVisible` draws its light in the air, from code loaded only for a scene that shows one |
+| `ground.enabled` | Bakes the ground shadow from every environment light, weighted by strength. Ground every light is blocked from keeps `1 / (1 + Σ strength × sin(elevation))` of its light. With no lights, the ground darkens only where the model hides the sky |
 | `background` | `environment` (with `intensity` and `blur`), a `color` or `gradient` stage painted behind the canvas (`#rrggbb` hex), or `none` for a transparent viewer |
 | `occlusion` | Screen-space ambient occlusion (N8AO): `off` or `live`, with `live.intensity` and `live.atRest` (draw it only once the view is still) |
 
@@ -407,7 +409,7 @@ follows the moving geometry.
 
 ### Baked lights
 
-A model published with its studio lights baked carries a light map on each
+A model published with its environment lights baked carries a light map on each
 baked material, under the `VECTREAL_lightmap` extension (see
 [`@vctrl/core`](/docs/packages/core#light-bake)). The viewer draws a material's
 map while the scene's `lighting` has the signature the map was baked from, in
@@ -440,6 +442,8 @@ release. The derived keys stay for as long as the deprecated props do.
 
 {/* claims
 present packages/viewer/src/vectreal-viewer.tsx lighting?: LightingSettings
+present packages/viewer/src/components/scene/scene-local-lights.tsx <pointLight
+present packages/viewer/src/components/scene/scene-local-lights.tsx <spotLight
 present packages/viewer/src/vectreal-viewer.tsx resolveLighting({ environment: envOptions, shadows: shadowsOptions })
 present packages/viewer/src/vectreal-viewer.tsx envOptions?.files ??
 present packages/viewer/src/components/scene/scene-lights.tsx light.intensity * irradiance * lighting.environment.intensity

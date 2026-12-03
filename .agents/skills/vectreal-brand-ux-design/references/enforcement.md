@@ -53,12 +53,13 @@ design rules for every route module.
 
 ## Claims blocks
 
-Every `SKILL.md` is globbed automatically and must declare at least one claim; a
-skill whose block was deleted would otherwise pass by asserting nothing. Files
-under `references/` are **not** globbed — they carry enforcement only once added
-to `CLAIM_CARRYING_DOCS` in `documented-claims.spec.ts`, and every entry there is
-held to the same at-least-one-claim rule. A reference with nothing mechanically
-checkable stays out of the array rather than being given filler.
+Every Markdown or MDX file in the repository that holds a claims block is run,
+found by the block itself, and a block must declare at least one claim. Every
+`SKILL.md` must keep a block; a skill whose block was deleted would otherwise
+pass by asserting nothing. A reference or doc page is held to keeping its block
+once it is added to `CLAIM_CARRYING_DOCS` in `documented-claims.spec.ts`. A
+page with nothing mechanically checkable stays out of the array rather than
+being given filler.
 
 Grammar, one per line, paths relative to the repo root, literals matched
 verbatim:

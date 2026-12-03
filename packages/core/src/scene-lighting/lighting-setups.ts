@@ -48,10 +48,10 @@ function onRegion<M extends EnvironmentKey>(
 }
 
 /**
- * The lighting setups, each a whole look: a map, up to three lights placed on
- * the map's own bright regions, their sizes and the balance between them.
- * Turning a setup (`environment.rotation`) turns the map and every light
- * together, so they stay aligned.
+ * The lighting setups, each a whole look: a map, up to three environment
+ * lights placed on the map's own bright regions, their sizes and the balance
+ * between them. Turning a setup (`environment.rotation`) turns the map and its
+ * environment lights together, so they stay aligned.
  */
 export const LIGHTING_SETUPS: readonly LightingSetup[] = [
 	{
