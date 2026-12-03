@@ -343,8 +343,12 @@ export function ShownCameraDrawing({
 }: ShownCameraDrawingProps) {
 	// A drag ends the hint: the camera moved, so it was understood.
 	const [moved, setMoved] = useState(false)
-	// Whether one of its handles is active, which lengthens its guides.
+	// Whether one of its handles is active, which lengthens its guides, and
+	// which one is dragged: Distance and Looks at draw the line to the
+	// look-at point whole until they let go.
 	const [lit, setLit] = useState(false)
+	const [dragged, setDragged] = useState<string | null>(null)
+	const lookWhole = dragged === 'distance' || dragged === 'aim'
 	const orbit = useMemo(
 		() =>
 			onOrbit &&
@@ -466,6 +470,7 @@ export function ShownCameraDrawing({
 					path={[shown.pose.position, shown.pose.target]}
 					reach={reach}
 					color={NEUTRAL}
+					whole={lookWhole}
 				/>
 			)}
 			{/* The cone's four edges, from the camera to its view's corners. */}
@@ -507,6 +512,7 @@ export function ShownCameraDrawing({
 					onAim={onAim}
 					snapPoints={snapPoints}
 					onActiveChange={setLit}
+					onDraggedChange={setDragged}
 				/>
 			)}
 		</group>

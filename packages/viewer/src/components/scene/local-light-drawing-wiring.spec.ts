@@ -116,11 +116,12 @@ describe('the local light handles', () => {
 	})
 
 	it('draw their lines from the light, fading, a Spot\u2019s cone without its rim', () => {
+		// Each whole while the handle that moves along it is dragged.
 		expect(drawing).toMatch(
-			/<FadingLine path=\{\[position, center\]\} reach=\{reach\} color=\{NEUTRAL\} \/>/
+			/<FadingLine\s+path=\{\[position, center\]\}\s+reach=\{reach\}\s+color=\{NEUTRAL\}\s+whole=\{dragged === 'distance'\}\s*\/>/
 		)
 		expect(drawing).toMatch(
-			/<FadingLine path=\{\[position, target\]\} reach=\{reach\} color=\{NEUTRAL\} \/>/
+			/<FadingLine\s+path=\{\[position, target\]\}\s+reach=\{reach\}\s+color=\{NEUTRAL\}\s+whole=\{dragged === 'aim'\}\s*\/>/
 		)
 		expect(drawing).toMatch(
 			/cone\.slice\(1\)\.map\(\(edge, index\) => \(\s*<FadingLine/
@@ -129,6 +130,9 @@ describe('the local light handles', () => {
 		expect(drawing).toMatch(/const reach = lit \? FADE_LIT : FADE_REST/)
 		for (const key of ['knob', 'reach', 'distance', 'aim']) {
 			expect(drawing).toContain(`onActiveChange={report('${key}')}`)
+		}
+		for (const key of ['knob', 'distance', 'aim']) {
+			expect(drawing).toContain(`onDraggingChange={reportDrag('${key}')}`)
 		}
 	})
 

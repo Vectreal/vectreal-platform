@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -5,6 +8,18 @@ import { FADE_LIT, FADE_REST, fadedPath } from './fading-line'
 
 const from = new Vector3(0, 0, 0)
 const to = new Vector3(10, 0, 0)
+
+describe('a whole guide', () => {
+	it('draws all of its path with no fade', () => {
+		const source = readFileSync(
+			join(import.meta.dirname, 'fading-line.tsx'),
+			'utf8'
+		)
+		expect(source).toMatch(
+			/whole\s*\?\s*\{ points: \[\.\.\.path\], alphas: path\.map\(\(\) => 1\) \}\s*:\s*fadedPath\(path, reach\)/
+		)
+	})
+})
 
 describe('fadedPath', () => {
 	it('draws from the start out to `reach` of the length', () => {

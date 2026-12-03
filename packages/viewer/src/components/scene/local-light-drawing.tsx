@@ -116,7 +116,7 @@ export function LocalLightDrawing({
 		}),
 		[radius]
 	)
-	const { lit, report } = useLitHandles()
+	const { lit, report, dragged, reportDrag } = useLitHandles()
 	const reach = lit ? FADE_LIT : FADE_REST
 
 	const placeAt = (anchor: OrbitAnchor) =>
@@ -228,8 +228,15 @@ export function LocalLightDrawing({
 				onAnchor={placeAt}
 				lit={lit}
 				onActiveChange={report('knob')}
+				onDraggingChange={reportDrag('knob')}
 			/>
-			<FadingLine path={[position, center]} reach={reach} color={NEUTRAL} />
+			{/* Whole while Distance moves the light along it. */}
+			<FadingLine
+				path={[position, center]}
+				reach={reach}
+				color={NEUTRAL}
+				whole={dragged === 'distance'}
+			/>
 			<Line
 				points={ring}
 				color={COLOR}
@@ -248,8 +255,14 @@ export function LocalLightDrawing({
 					opacity={0.6}
 				/>
 			))}
+			{/* Whole while Aims at moves its end. */}
 			{isSpot && (
-				<FadingLine path={[position, target]} reach={reach} color={NEUTRAL} />
+				<FadingLine
+					path={[position, target]}
+					reach={reach}
+					color={NEUTRAL}
+					whole={dragged === 'aim'}
+				/>
 			)}
 			<EditorHandle
 				position={reachHandle}
@@ -266,6 +279,7 @@ export function LocalLightDrawing({
 				value={formatDistance(distance / radius)}
 				onDistance={moveTo}
 				onActiveChange={report('distance')}
+				onDraggingChange={reportDrag('distance')}
 			/>
 			{isSpot && (
 				<EditorHandle
@@ -275,6 +289,7 @@ export function LocalLightDrawing({
 					secondary
 					onDrag={dragAim}
 					onActiveChange={report('aim')}
+					onDraggingChange={reportDrag('aim')}
 				/>
 			)}
 		</group>
