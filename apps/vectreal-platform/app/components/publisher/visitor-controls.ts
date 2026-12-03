@@ -57,7 +57,7 @@ export const VISITOR_CONTROLS: Record<VisitorControl, VisitorControlEntry> = {
 	back: {
 		label: 'Back to scene view',
 		where: 'Top center, after a hotspot flies the camera.',
-		home: { tool: 'interaction-controls', label: 'Interaction' },
+		home: { tool: 'hotspots', label: 'Hotspots' },
 		outline:
 			'[&_.vctrl-viewer-scene-view-return]:outline-2 [&_.vctrl-viewer-scene-view-return]:outline-offset-2 [&_.vctrl-viewer-scene-view-return]:outline-orange'
 	}

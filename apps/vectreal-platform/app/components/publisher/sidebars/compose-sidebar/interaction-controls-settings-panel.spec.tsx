@@ -137,34 +137,11 @@ describe('the Interaction tool, between cameras', () => {
 		expect(screen.getByRole('radio', { name: 'Smart' })).toBeTruthy()
 	})
 
-	it("offers the way back from a hotspot's camera only once one exists", () => {
+	it("leaves the way back from a hotspot's camera to the Hotspots tool", () => {
 		renderPanel(twoViews())
 		expect(
-			screen.getByRole('switch', { name: /Back to scene view/ })
-		).toBeDisabled()
-	})
-
-	it("hides the way back from a hotspot's camera when switched off", () => {
-		const store = createStore()
-		store.set(cameraAtom, {
-			cameras: [
-				{ cameraId: 'front', name: 'Front' },
-				{ cameraId: 'knob-camera', kind: 'hotspot', name: 'Knob' }
-			]
-		})
-		store.set(hotspotsAtom, [
-			{
-				id: 'knob',
-				name: 'Knob',
-				worldPosition: [0, 0, 0],
-				linkedCameraId: 'knob-camera'
-			} as never
-		])
-		renderPanel(store)
-		const toggle = screen.getByRole('switch', { name: /Back to scene view/ })
-		expect(toggle).toBeChecked()
-		fireEvent.click(toggle)
-		expect(store.get(presentationAtom).showSceneViewReturn).toBe(false)
+			screen.queryByRole('switch', { name: /Back to scene view/ })
+		).toBeNull()
 	})
 })
 
