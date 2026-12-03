@@ -341,13 +341,13 @@ const PublisherPage = () => {
 				className={cn(
 					'bg-muted/50 relative flex h-full w-full',
 					/*
-					  The canvas beside the publish panel rather than under it, so
-					  every visitor control is in view. One step each way, no
-					  transition: each size is one canvas resize, and the framing
-					  keeps its lens, so the model only re-centers.
+					  The publish panel lies over the canvas, which keeps its size so
+					  the scene never moves. The viewer's controls step in from the
+					  right by the panel's width instead, so every one stays in view.
+					  They arrive with the Publish view, so they never slide.
 					*/
 					isPublishViewShowing &&
-						'md:pr-[calc(var(--container-detail-panel)+1rem)]',
+						'md:[--vctrl-viewer-chrome-inset-right:calc(var(--container-detail-panel)+1rem)]',
 					// The control a row in What visitors see points at.
 					showsVisitorChrome &&
 						litVisitorControl &&
@@ -355,8 +355,7 @@ const PublisherPage = () => {
 				)}
 			>
 				<ClientVectrealViewer
-					// Its own box anchors its controls, so they follow the canvas
-					// when the Publish view narrows it.
+					// Its own box anchors its controls.
 					className="relative"
 					model={file?.model}
 					modelKey={modelKey}

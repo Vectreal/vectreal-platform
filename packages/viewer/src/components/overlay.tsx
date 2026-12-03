@@ -105,20 +105,29 @@ const Overlay = ({
 			  `absolute inset-0` with no z-index of its own, so the popover won on
 			  stacking whatever the source order was.
 			*/}
-			{showChrome &&
-				(tapToDeactivate || fullscreenControl || animationControls) && (
-					<div className={CHROME_PLACEMENT.cornerStack}>
-						{tapToDeactivate}
-						{fullscreenControl}
-						{animationControls}
+			{showChrome && (
+				<div className={CHROME_PLACEMENT.layer}>
+					{/*
+					  The controls take presses; the layer around them and the
+					  hint and hand beside them let a drag through to the canvas.
+					*/}
+					<div className="vv:pointer-events-auto vv:contents">
+						{(tapToDeactivate || fullscreenControl || animationControls) && (
+							<div className={CHROME_PLACEMENT.cornerStack}>
+								{tapToDeactivate}
+								{fullscreenControl}
+								{animationControls}
+							</div>
+						)}
+						{cameraControls}
+						{sceneViewReturn}
+						{tapToActivate}
+						{popover}
 					</div>
-				)}
-			{showChrome && cameraControls}
-			{showChrome && sceneViewReturn}
-			{showChrome && interactionHand}
-			{showChrome && interactionHint}
-			{showChrome && tapToActivate}
-			{showChrome && popover}
+					{interactionHand}
+					{interactionHint}
+				</div>
+			)}
 		</>
 	)
 }
