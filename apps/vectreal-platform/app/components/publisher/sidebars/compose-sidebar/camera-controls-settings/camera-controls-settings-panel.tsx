@@ -1,3 +1,4 @@
+import { Toggle } from '@shared/components/ui/toggle'
 import { useAtom, useSetAtom } from 'jotai/react'
 import { memo, useCallback, useEffect } from 'react'
 
@@ -11,6 +12,7 @@ import {
 	DrillDownView,
 	useDrillDownNavigation
 } from '../../drill-down'
+import { SidebarSection } from '../../sidebar-section'
 import { useAnnouncer } from '../reorder-list'
 import { CameraLimitsView } from './camera-limits-view'
 import {
@@ -18,6 +20,7 @@ import {
 	CameraDetail,
 	CameraList
 } from './camera-views'
+import { useCameraSwitcherSetting } from './use-camera-switcher-setting'
 import { useSceneCameras } from './use-scene-cameras'
 
 /**
@@ -68,6 +71,7 @@ const CameraControlsSettingsPanel = memo(() => {
 	const { path, onPathChange } = useCameraToolPath()
 	const cameras = useSceneCameras()
 	const { announce, regions } = useAnnouncer()
+	const switcher = useCameraSwitcherSetting()
 
 	return (
 		<>
@@ -85,6 +89,23 @@ const CameraControlsSettingsPanel = memo(() => {
 				<DrillDownView id="root">
 					<OpenRequestedCamera />
 					<CameraList cameras={cameras} announce={announce} />
+					{/*
+					  Beside the cameras it steps through; Publish › What visitors
+					  see shows the same switch.
+					*/}
+					<SidebarSection title="Visitors">
+						<Toggle
+							label="Camera switcher"
+							description={
+								switcher.available
+									? 'Lets visitors step between the cameras in the published scene.'
+									: 'Shown once the scene has two cameras to switch between.'
+							}
+							checked={switcher.shown}
+							disabled={!switcher.available}
+							onCheckedChange={switcher.setShown}
+						/>
+					</SidebarSection>
 				</DrillDownView>
 
 				<DrillDownView

@@ -43,7 +43,7 @@ export const VISITOR_CONTROLS: Record<VisitorControl, VisitorControlEntry> = {
 	switcher: {
 		label: 'Camera switcher',
 		where: 'Bottom center, with two or more cameras.',
-		home: { tool: 'interaction-controls', label: 'Interaction' },
+		home: { tool: 'camera-controls', label: 'Camera' },
 		outline:
 			'[&_.vctrl-viewer-camera-controls]:outline-2 [&_.vctrl-viewer-camera-controls]:outline-offset-2 [&_.vctrl-viewer-camera-controls]:outline-orange'
 	},
