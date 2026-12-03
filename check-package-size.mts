@@ -128,6 +128,9 @@ const BUDGETS: Record<string, Budget> = {
 	// (`interaction-demo`, a chunk loaded only while the hint shows, 1.1;
 	// the hint's demo state in index, 0.5): embed path 57.8 -> 59.7, files
 	// 355.6 within its budget; so embed 59.5 -> 61.5.
+	// 3 Dec, `interactionHintMode` (the Publisher's hint stays while Hints is
+	// on) and its README row: files 362.0 -> 362.3, embed path 61.1 within
+	// its budget; so files 362 -> 363.
 	viewer: {
 		embedKB: 61.5,
 		editorKB: 18.6,
@@ -141,7 +144,7 @@ const BUDGETS: Record<string, Budget> = {
 			'local-light-drawing',
 			'shadow-light-gizmo'
 		],
-		filesKB: 362
+		filesKB: 363
 	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click

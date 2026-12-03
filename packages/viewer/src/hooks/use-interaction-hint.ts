@@ -35,6 +35,10 @@ type DemoPhase = 'pending' | 'playing' | 'over'
  * plays it calls `end` once it has put the view back, so the demo runs on one
  * clock.
  *
+ * Under `mode: 'whileEnabled'`, for an authoring preview, the line stays
+ * while `enabled` holds whatever the visitor does (a press still stops the
+ * hand), and turning `enabled` off and on shows it, and the hand, again.
+ *
  * Held here, in the viewer, rather than in the hint: the overlay that draws it
  * is torn down while the canvas is lost, and a hint that remounted would show
  * twice in one page view.
@@ -43,13 +47,16 @@ export function useInteractionHint({
 	enabled,
 	ready,
 	container,
-	demo
+	demo,
+	mode = 'once'
 }: {
 	enabled: boolean
 	ready: boolean
 	container: HTMLElement | null
 	/** Whether the scene can show the hand: it turns, and not by itself. */
 	demo: boolean
+	/** `once`, as a visitor gets it, or `whileEnabled`, for an authoring preview. */
+	mode?: 'once' | 'whileEnabled'
 }): {
 	visible: boolean
 	input: InteractionInput
@@ -72,18 +79,26 @@ export function useInteractionHint({
 			setInput(pointerInput())
 			setPhase('shown')
 		} else if (phase === 'shown' && !enabled) {
-			// Withdrawn by the host: gone, not paused.
 			live.current = false
-			setPhase('done')
+			if (mode === 'whileEnabled') {
+				// Off for now: the next time it is on, it starts over.
+				visitorActed.current = false
+				setDemoPhase('pending')
+				setPhase('waiting')
+			} else {
+				// Withdrawn by the host: gone, not paused.
+				setPhase('done')
+			}
 		}
-	}, [enabled, phase, ready])
+	}, [enabled, mode, phase, ready])
 
 	useEffect(() => {
 		if (phase !== 'shown' || !container) return
 		const dismiss = () => {
 			visitorActed.current = true
 			live.current = false
-			setPhase('done')
+			if (mode === 'whileEnabled') setDemoPhase('over')
+			else setPhase('done')
 		}
 		const handleFocus = () => {
 			if (container.matches(':focus-visible')) setInput('keys')
@@ -102,7 +117,7 @@ export function useInteractionHint({
 			container.removeEventListener('keydown', dismiss, { capture: true })
 			container.removeEventListener('focus', handleFocus)
 		}
-	}, [container, phase])
+	}, [container, mode, phase])
 
 	useEffect(() => {
 		if (phase !== 'shown' || demoPhase === 'over') return

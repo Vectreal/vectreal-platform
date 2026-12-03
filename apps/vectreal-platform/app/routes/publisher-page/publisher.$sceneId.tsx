@@ -455,6 +455,8 @@ const PublisherPage = () => {
 					showInteractionHint={
 						showsVisitorChrome && shouldShowInteractionHint(presentation)
 					}
+					// A preview: the author's own presses never use the hint up.
+					interactionHintMode="whileEnabled"
 					label={resolveSceneAltText(presentation, sceneMeta)}
 					onHotspotPositionSetterReady={registerHotspotPositionSetter}
 					normalizationOptions={normalization}

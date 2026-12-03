@@ -59,10 +59,17 @@ describe('the interaction hint is wired into the viewer', () => {
 
 	it('lets the hand play only where the scene turns, and not by itself', () => {
 		expect(source).toMatch(
-			/useInteractionHint\(\{[^]*?demo: viewerKeys\.rotate && !autoRotating\s*\}\)/
+			/useInteractionHint\(\{[^]*?demo: viewerKeys\.rotate && !autoRotating,/
 		)
 		expect(source).toMatch(
 			/const autoRotating =\s*\(autoRotateOverride !== null\s*\?\s*autoRotateOverride\.enabled\s*:\s*activeMotion\.autoRotate && !activeConstraints\.azimuth\.relative\) &&\s*!prefersReducedMotion\(\)/
+		)
+	})
+
+	it("takes the host's mode, once per page view unless it asks otherwise", () => {
+		expect(source).toMatch(/interactionHintMode = 'once',/)
+		expect(source).toMatch(
+			/useInteractionHint\(\{[^]*?mode: interactionHintMode\s*\}\)/
 		)
 	})
 
