@@ -66,13 +66,11 @@ describe('the Interaction tool, between cameras', () => {
 		expect(screen.queryByRole('switch', { name: /Camera switcher/ })).toBeNull()
 	})
 
-	it('opens the transitions', async () => {
+	it('leaves the transitions and the feel to the Camera tool', () => {
 		renderPanel(twoViews())
-		fireEvent.click(screen.getByRole('button', { name: /Transitions/ }))
-		expect(
-			await screen.findByRole('heading', { name: 'Transitions' })
-		).toBeTruthy()
-		expect(screen.getByRole('radio', { name: 'Smart' })).toBeTruthy()
+		expect(screen.queryByRole('button', { name: /Transitions/ })).toBeNull()
+		expect(screen.queryByRole('group', { name: 'Feel' })).toBeNull()
+		expect(screen.queryByRole('button', { name: /Fine-tune/ })).toBeNull()
 	})
 
 	it("leaves the way back from a hotspot's camera to the Hotspots tool", () => {
@@ -89,7 +87,9 @@ describe('the Interaction tool, moving', () => {
 		expect(screen.queryByRole('switch', { name: /^Zoom/ })).toBeNull()
 		expect(screen.queryByRole('button', { name: /^Advanced/ })).toBeNull()
 		expect(
-			screen.getByText(/Zoom, pan and angle limits are set on each camera\./)
+			screen.getByText(
+				/Feel, transitions and each camera's limits are in the Camera tool\./
+			)
 		).toBeTruthy()
 	})
 })

@@ -16,10 +16,16 @@ import { SidebarSection } from '../../sidebar-section'
 import { useAnnouncer } from '../reorder-list'
 import { CameraLimitsView } from './camera-limits-view'
 import {
+	FeelSetting,
+	FineTuneFields,
+	TransitionsTrigger
+} from './camera-movement-settings'
+import {
 	CAMERA_REORDER_HINT_ID,
 	CameraDetail,
 	CameraList
 } from './camera-views'
+import { TransitionSettings } from './transition-settings'
 import { useCameraSwitcherSetting } from './use-camera-switcher-setting'
 import { useSceneCameras } from './use-scene-cameras'
 
@@ -89,6 +95,16 @@ const CameraControlsSettingsPanel = memo(() => {
 				<DrillDownView id="root">
 					<OpenRequestedCamera />
 					<CameraList cameras={cameras} announce={announce} />
+					<SidebarSection title="Between cameras">
+						<TransitionsTrigger />
+					</SidebarSection>
+					{/*
+					  For the whole scene, unlike each camera's limits: how dragging
+					  feels does not change from one view to the next.
+					*/}
+					<SidebarSection title="Moving">
+						<FeelSetting />
+					</SidebarSection>
 					{/*
 					  Beside the cameras it steps through; Publish › What visitors
 					  see shows the same switch.
@@ -118,6 +134,22 @@ const CameraControlsSettingsPanel = memo(() => {
 						announce={announce}
 						onDeleted={() => onPathChange([])}
 					/>
+				</DrillDownView>
+
+				<DrillDownView
+					id="transitions"
+					title="Transitions"
+					caption="How the view moves when a visitor switches cameras."
+				>
+					<TransitionSettings />
+				</DrillDownView>
+
+				<DrillDownView
+					id="fine-tune"
+					title="Fine-tune"
+					caption="Responsiveness is how closely the camera tracks the pointer. Settings for interactions that are off are disabled."
+				>
+					<FineTuneFields />
 				</DrillDownView>
 
 				<DrillDownView
