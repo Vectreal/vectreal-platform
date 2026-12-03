@@ -615,9 +615,9 @@ describe('every camera drawn small', () => {
 		return store
 	}
 
-	it('draws every scene camera but the one your view is on', () => {
+	it('draws every camera, a hotspot’s too, but the one your view is on', () => {
 		expect(cameraTool().get(cameraGizmosAtom)).toEqual({
-			cameraIds: ['detail', 'side'],
+			cameraIds: ['detail', 'side', 'knob-cam'],
 			selectedId: null
 		})
 	})
@@ -631,7 +631,7 @@ describe('every camera drawn small', () => {
 		store.set(cameraToolPathAtom, ['camera', 'limits'])
 		store.set(cameraLimitsFocusAtom, { control: 'zoom' })
 		expect(store.get(cameraGizmosAtom)).toEqual({
-			cameraIds: ['side'],
+			cameraIds: ['side', 'knob-cam'],
 			selectedId: null
 		})
 	})
@@ -651,19 +651,17 @@ describe('every camera drawn small', () => {
 		expect(store.get(cameraGizmosAtom)?.cameraIds).toEqual([
 			'hero',
 			'detail',
-			'side'
-		])
-	})
-
-	it('draws a hotspot’s camera only while it is the selected one', () => {
-		const store = cameraTool()
-		store.set(selectedCameraIdAtom, 'knob-cam')
-
-		expect(store.get(cameraGizmosAtom)?.cameraIds).toEqual([
-			'detail',
 			'side',
 			'knob-cam'
 		])
+	})
+
+	it('draws a hotspot’s camera whether or not it is the selected one', () => {
+		const store = cameraTool()
+		const ids = () => store.get(cameraGizmosAtom)?.cameraIds
+		expect(ids()).toContain('knob-cam')
+		store.set(selectedCameraIdAtom, 'knob-cam')
+		expect(ids()).toContain('knob-cam')
 	})
 
 	it('draws none outside the Camera tool, in Preview or looking through', () => {
