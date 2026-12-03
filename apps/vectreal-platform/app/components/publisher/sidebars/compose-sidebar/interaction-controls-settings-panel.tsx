@@ -28,7 +28,6 @@ import {
 	defaultControlsOptions
 } from './camera-controls-settings/constants'
 import { TransitionSettings } from './camera-controls-settings/transition-settings'
-import { useCameraSwitcherSetting } from './camera-controls-settings/use-camera-switcher-setting'
 import { useSceneTransition } from './camera-controls-settings/use-scene-transition'
 
 import type { FieldConfig } from '../../../../types/settings-field'
@@ -75,7 +74,6 @@ const InteractionControlsSettingsPanel = memo(() => {
 	const [path, setPath] = useState<string[]>([])
 	const { enterPreview } = usePreviewToggle()
 	const [presentation, setPresentation] = useAtom(presentationAtom)
-	const switcher = useCameraSwitcherSetting()
 	const { transition } = useSceneTransition()
 	const transitionLabel = TRANSITION_TYPE_OPTIONS.find(
 		(option) => option.value === transition.type
@@ -184,17 +182,6 @@ const InteractionControlsSettingsPanel = memo(() => {
 				</SidebarSection>
 
 				<SidebarSection title="Between cameras">
-					<Toggle
-						label="Camera switcher"
-						description={
-							switcher.available
-								? 'Lets visitors step between the cameras in the published scene.'
-								: 'Shown once the scene has two cameras to switch between.'
-						}
-						checked={switcher.shown}
-						disabled={!switcher.available}
-						onCheckedChange={switcher.setShown}
-					/>
 					<DrillDownTrigger
 						to="transitions"
 						icon={<Route />}
