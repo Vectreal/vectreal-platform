@@ -252,6 +252,45 @@ describe('LightingGlobe', () => {
 		)
 	})
 
+	it('opens a mark’s tooltip beside its hit area, never under the pointer resting on it', async () => {
+		const { globe } = renderGlobe(0, studio)
+		const mark = markAt('key')
+		fireEvent.pointerEnter(mark, { pointerType: 'mouse' })
+		await screen.findByRole('tooltip')
+		// The anchor is the mark's hit circle's box, in the drawing's percent.
+		const anchor = globe.querySelector<HTMLElement>('[data-tip-anchor]')
+		const percent = (value: string | undefined) => parseFloat(value ?? '')
+		const hit = Number(mark.getAttribute('r'))
+		const box = (hit * 2 * 100) / 148
+		expect(percent(anchor?.style.width)).toBeCloseTo(box)
+		expect(percent(anchor?.style.height)).toBeCloseTo(box)
+		expect(percent(anchor?.style.left)).toBeCloseTo(
+			((Number(mark.getAttribute('cx')) - hit) * 100) / 148
+		)
+		expect(percent(anchor?.style.top)).toBeCloseTo(
+			((Number(mark.getAttribute('cy')) - hit) * 100) / 148
+		)
+	})
+
+	it('holds a mark’s tooltip open across a re-render that leaves the mark where it is', async () => {
+		const globe = () => (
+			<LightingGlobe
+				rotation={0}
+				onRotationChange={() => {}}
+				map="studio-key"
+				lights={studio}
+			/>
+		)
+		const { rerender } = render(globe())
+		fireEvent.pointerEnter(markAt('key'), { pointerType: 'mouse' })
+		await screen.findByRole('tooltip')
+		rerender(globe())
+		rerender(globe())
+		await new Promise((resolve) => setTimeout(resolve, 50))
+		expect(screen.getByRole('tooltip')).toHaveTextContent('Key light')
+		cleanup()
+	})
+
 	it('lets go of a named mark on Escape, and once anything moves it, for good', async () => {
 		const globeAt = (
 			rotation: number,
