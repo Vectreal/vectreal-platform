@@ -79,7 +79,7 @@ For zero-JavaScript initial configuration, add parameters to the iframe `src`:
 | Parameter | Values | Effect |
 |---|---|---|
 | `?camera=<id>` | Any saved camera ID | Activates that camera as soon as the viewer is ready |
-| `?autoRotate=0` or `?autoRotate=1` | `0` to disable, `1` to enable | Overrides the stored auto-rotate setting |
+| `?autoRotate=0` or `?autoRotate=1` | `0` to disable, `1` to enable | Turns auto rotate off or on for every camera, whatever each camera's own **Auto rotate**, a camera its limits stop partway round included |
 | `?transition=<type>` | `none`, `linear`, `object_avoidance` | Overrides the stored transition type |
 | `?hotspots=0` | `0` to hide | Draws no markers. The hotspots stay reachable through `focusHotspot` and still appear in `ready()` |
 | `?hotspotContent=0` | `0` to suppress | Keeps the markers, and the clicks, but draws no card. A click still flies the camera and still emits `hotspot_activated`, which is how your own panel knows to open. `focusHotspot` draws no card in this mode either |

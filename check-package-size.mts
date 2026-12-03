@@ -150,8 +150,10 @@ const BUDGETS: Record<string, Budget> = {
 	// (`lighting.localLights`), which every scene save is checked against, so
 	// code 4.7 -> 5 and files 75 -> 79
 	sdk: { codeKB: 5, filesKB: 79 },
-	// 19.4, 58.8
-	cli: { codeKB: 20.5, filesKB: 62 }
+	// 19.4, 58.8; 20.6, 61.7 on 3 Dec once `update_scene_settings` names the
+	// visitor controls, a camera's own auto rotate and double-click focus and
+	// the Publisher's transition names, so code 20.5 -> 21
+	cli: { codeKB: 21, filesKB: 62 }
 }
 
 const WARN_AT = 0.97
