@@ -472,7 +472,9 @@ describe('the viewer', () => {
 	)
 
 	it('switches zoom, pan and rotation by the camera in view', () => {
-		expect(viewer).toMatch(/const cameraInViewId =\s*activeCameraId \?\?/)
+		expect(viewer).toMatch(
+			/const cameraInViewId =\s*activeCameraId \?\?\s*selectCamera\(aimedCameras, cameraOptions\?\.activeCameraId\)\?\.cameraId \?\?/
+		)
 		expect(viewer).toMatch(
 			/const activeConstraints = useMemo\(\s*\(\) => constraintsFor\(cameraInViewId\)/
 		)

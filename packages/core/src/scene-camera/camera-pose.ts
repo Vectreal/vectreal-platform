@@ -9,7 +9,7 @@ import {
 	scaleOrbitOffset
 } from './viewport-framing'
 
-import type { CameraProps } from '../types'
+import type { CameraConfig, CameraProps } from '../types'
 import type { OpeningPose } from './opening-pose'
 import type { ViewportFraming } from './viewport-framing'
 
@@ -124,6 +124,26 @@ function toEuler(value: unknown): Euler {
 }
 
 /**
+ * The camera `cameraId` resolves to: the one asked for, else the scene's
+ * initial camera, else its first scene camera, else its first camera.
+ * Undefined only for a scene with no cameras. The camera layer stands at it,
+ * so anything asking which camera is in view before the first view is framed
+ * asks this.
+ */
+export function selectCamera(
+	cameras: CameraProps['cameras'],
+	cameraId: string | undefined
+): CameraConfig | undefined {
+	const sceneCameras = cameras?.filter(isSceneCamera)
+	return (
+		cameras?.find((camera) => camera.cameraId === cameraId) ??
+		cameras?.find((camera) => camera.initial) ??
+		(sceneCameras && sceneCameras.length > 0 ? sceneCameras[0] : undefined) ??
+		cameras?.[0]
+	)
+}
+
+/**
  * The pose `cameraId` resolves to.
  *
  * The camera is the one asked for, else the scene's initial camera, else its
@@ -137,16 +157,7 @@ export function resolveCameraPose(
 	live: LiveCameraState,
 	openingPose: OpeningPose | null = null
 ): ResolvedCameraPose {
-	const sceneCameras = cameras?.filter(isSceneCamera)
-	const defaultCamera =
-		sceneCameras && sceneCameras.length > 0 ? sceneCameras[0] : cameras?.[0]
-
-	const foundCamera =
-		cameras?.find((camera) => camera.cameraId === cameraId) ??
-		cameras?.find((camera) => camera.initial) ??
-		defaultCamera ??
-		cameras?.[0] ??
-		DEFAULT_CAMERA
+	const foundCamera = selectCamera(cameras, cameraId) ?? DEFAULT_CAMERA
 	const selectedCamera = withOpeningPose(foundCamera, openingPose)
 
 	// `lookAt` is the legacy name for `target`, still found in older scenes.

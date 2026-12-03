@@ -38,6 +38,7 @@ import {
 	resolveCameraConstraints,
 	resolveCameraMotion,
 	resolveHotspotCameraTargets,
+	selectCamera,
 	type OpeningPose,
 	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
@@ -1358,13 +1359,12 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	 * not turn by itself: it would stall against the limit. A host that turns
 	 * auto rotate on itself (`set_auto_rotate`) still wins.
 	 *
-	 * Before the first view is framed, the camera asked for, or the one marked
-	 * initial: the camera layer holds it from the start.
+	 * Before the first view is framed, the camera the camera layer opens on
+	 * (`selectCamera`), which it holds from the start.
 	 */
 	const cameraInViewId =
 		activeCameraId ??
-		cameraOptions?.activeCameraId ??
-		aimedCameras?.find((camera) => camera.initial)?.cameraId ??
+		selectCamera(aimedCameras, cameraOptions?.activeCameraId)?.cameraId ??
 		''
 	const activeConstraints = useMemo(
 		() => constraintsFor(cameraInViewId),
