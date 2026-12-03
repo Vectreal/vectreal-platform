@@ -27,7 +27,7 @@ describe('useShownEnvironment', () => {
 	it('shows the first map asked for, before any is ready, so the scene waits for it behind the loader', () => {
 		const { result } = renderShown(studio)
 
-		expect(result.current.shown).toEqual(studio)
+		expect(result.current.shown).toMatchObject(studio)
 	})
 
 	it('stays on the map shown until the next one is ready', () => {
@@ -35,10 +35,24 @@ describe('useShownEnvironment', () => {
 		act(() => result.current.settle())
 
 		rerender({ requested: sunset, prewarmed: true })
-		expect(result.current.shown).toEqual(studio)
+		expect(result.current.shown).toMatchObject(studio)
 
 		act(() => result.current.settle())
-		expect(result.current.shown).toEqual(sunset)
+		expect(result.current.shown).toMatchObject(sunset)
+	})
+
+	it('counts every settle, the same map again included, so a failed map picked again is retried', () => {
+		const { result, rerender } = renderShown(studio)
+		act(() => result.current.settle())
+		const first = result.current.shown.settles
+
+		// Away and back before the other map settled: the same map settles again.
+		rerender({ requested: sunset, prewarmed: true })
+		rerender({ requested: studio, prewarmed: true })
+		act(() => result.current.settle())
+
+		expect(result.current.shown).toMatchObject(studio)
+		expect(result.current.shown.settles).toBe(first + 1)
 	})
 
 	it('compares files by value, as the caller rebuilds the list each render', () => {
@@ -59,6 +73,6 @@ describe('useShownEnvironment', () => {
 
 		rerender({ requested: sunset, prewarmed: false })
 
-		expect(result.current.shown).toEqual(sunset)
+		expect(result.current.shown).toMatchObject(sunset)
 	})
 })

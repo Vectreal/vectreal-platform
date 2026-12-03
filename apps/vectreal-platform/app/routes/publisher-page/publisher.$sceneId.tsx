@@ -302,6 +302,11 @@ const PublisherPage = () => {
 	const isViewMoved = useAtomValue(viewMovedAtom)
 	const cameraLimitsFocus = useAtomValue(cameraLimitsDrawingAtom)
 
+	const isAnimationBarShown =
+		!isPreviewMode &&
+		!comparedModel &&
+		Boolean(animation?.enabled) &&
+		(file?.animations?.length ?? 0) > 0
 	return (
 		<div className="z-0 grow overflow-clip">
 			{/*
@@ -436,12 +441,7 @@ const PublisherPage = () => {
 				</ClientVectrealViewer>
 				<LookThroughFrame />
 				<AnimationPlaybackBar
-					visible={
-						!isPreviewMode &&
-						!comparedModel &&
-						Boolean(animation?.enabled) &&
-						(file?.animations?.length ?? 0) > 0
-					}
+					visible={isAnimationBarShown}
 					playing={animationStatus.playing}
 					complete={animationStatus.complete}
 					onToggle={() =>
@@ -464,6 +464,9 @@ const PublisherPage = () => {
 					<div
 						className={cn(
 							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+							// Above the playback bar, which shares the bottom center
+							// except on a phone, where it moves to the top.
+							isAnimationBarShown && 'sm:bottom-16',
 							PUBLISHER_LAYER.compareLabel
 						)}
 					>

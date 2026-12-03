@@ -8,6 +8,17 @@ export interface EnvironmentChoice {
 	map: EnvironmentKey
 }
 
+/** The map the scene shows, and how many times a map has settled. */
+export interface ShownEnvironment extends EnvironmentChoice {
+	/**
+	 * Counts every map that settles, the same map again included, for the
+	 * scene's environment to remount on: a map that failed and is picked
+	 * again, with nothing settling in between, is then tried again rather
+	 * than left on its fallback.
+	 */
+	settles: number
+}
+
 /**
  * The environment map the scene is lit by: the one asked for once it is ready
  * to light, and until then the last one that was.
@@ -25,14 +36,24 @@ export interface EnvironmentChoice {
 export function useShownEnvironment(
 	requested: EnvironmentChoice,
 	prewarmed: boolean
-): { shown: EnvironmentChoice; settle: () => void } {
-	const [settled, setSettled] = useState<EnvironmentChoice | null>(null)
+): { shown: ShownEnvironment; settle: () => void } {
+	const [settled, setSettled] = useState<ShownEnvironment | null>(null)
 	const filesKey = String(requested.files)
 	const settle = useCallback(
-		() => setSettled(requested),
+		() =>
+			setSettled((previous) => ({
+				...requested,
+				settles: (previous?.settles ?? 0) + 1
+			})),
 		// Keyed on the file list's value: the caller rebuilds it on every render.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[filesKey, requested.map]
 	)
-	return { shown: prewarmed && settled ? settled : requested, settle }
+	return {
+		shown:
+			prewarmed && settled
+				? settled
+				: { ...requested, settles: settled?.settles ?? 0 },
+		settle
+	}
 }

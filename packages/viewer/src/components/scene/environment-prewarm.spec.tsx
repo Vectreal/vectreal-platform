@@ -287,7 +287,7 @@ describe('the viewer', () => {
 			/useShownEnvironment\(\s*\{ files: sceneFiles, map: environment\.map \},\s*environmentFiles !== null\s*\)/
 		)
 		expect(viewer).toMatch(
-			/<SceneEnvironment\s+files=\{shownEnvironment\.files\}/
+			/<SceneEnvironment\s+(\/\/.*\s+)*key=\{shownEnvironment\.settles\}\s+files=\{shownEnvironment\.files\}/
 		)
 		expect(viewer).toMatch(
 			/environmentFiles=\{shownEnvironment\.files\}\s+environmentMap=\{shownEnvironment\.map\}/

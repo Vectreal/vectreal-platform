@@ -1784,6 +1784,9 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 								{hasContent && (
 									<>
 										<SceneEnvironment
+											// Remounts on every map that settles, so one that failed
+											// is tried again when it is picked again.
+											key={shownEnvironment.settles}
 											files={shownEnvironment.files}
 											environmentIntensity={environment.intensity}
 											rotation={environment.rotation}
