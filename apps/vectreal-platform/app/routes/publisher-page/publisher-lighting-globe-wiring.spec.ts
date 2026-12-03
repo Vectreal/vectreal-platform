@@ -77,4 +77,16 @@ describe('the Lighting tool', () => {
 		)
 		expect(balloon).toMatch(/get\(isLightBalloonShownAtom\) && panel\s*\?/)
 	})
+
+	it('shows every scene light’s chip while the balloon shows, and opens a pressed one', () => {
+		expect(publisher).toMatch(
+			/const sceneLightsShown = useAtomValue\(isLightBalloonShownAtom\)/
+		)
+		expect(publisher).toMatch(
+			/sceneLightsShown=\{sceneLightsShown\}[\s\S]*?onSceneLightOpen=\{openSceneLight\}/
+		)
+		expect(panel).toMatch(
+			/setLocalLightId\(chipOpened\)\s*navigate\(\[LOCAL_LIGHT_VIEW\]\)/
+		)
+	})
 })

@@ -29,7 +29,7 @@ const drawing = read('components/scene/local-light-drawing.tsx')
 describe('the local light handles', () => {
 	it('load apart from the viewer, so a visitor’s page never fetches them', () => {
 		expect(viewer).toMatch(
-			/const LocalLightDrawing = lazy\(\(\) =>\s*import\('\.\/components\/scene\/local-light-drawing'\)/
+			/const SceneLightsDrawing = lazy\(\(\) =>\s*import\('\.\/components\/scene\/local-light-drawing'\)/
 		)
 		// No module bundles them eagerly; a type-only import is erased.
 		const eager = sources(SRC)
@@ -46,12 +46,15 @@ describe('the local light handles', () => {
 		expect(eager).toEqual([])
 	})
 
-	it('are drawn only for a shown light a host can store back', () => {
+	it('are drawn for every light the host shows, or its open one, when it can store them back', () => {
 		expect(viewer).toMatch(
-			/\{shownLocalLight && moveShownLocalLight && \(\s*<Suspense fallback=\{null\}>\s*<LocalLightDrawing/
+			/sceneLightsShown\s*\?\s*resolvedLighting\.localLights\s*:\s*resolvedLighting\.localLights\.filter\(\s*\(light\) => light\.id === shownLocalLightId/
 		)
 		expect(viewer).toMatch(
-			/\(move: LocalLightMove\) =>\s*onShownLocalLightMove\(shownLocalLightId, move\)/
+			/\{drawnLocalLights\.length > 0 && onShownLocalLightMove && \(\s*<Suspense fallback=\{null\}>\s*<SceneLightsDrawing/
+		)
+		expect(viewer).toMatch(
+			/openId=\{shownLocalLightId\}[\s\S]*?onMove=\{onShownLocalLightMove\}\s*onOpen=\{onSceneLightOpen\}/
 		)
 	})
 
@@ -72,62 +75,60 @@ describe('the local light handles', () => {
 			handles
 				.find((handle) => handle.includes(label))
 				?.match(/onDrag=\{(\w+)\}/)?.[1]
-		expect(handles).toHaveLength(2)
+		expect(handles).toHaveLength(3)
+		expect(dragOf('drag across the floor')).toBe('slide')
 		expect(dragOf('`Reach:')).toBe('dragReach')
 		expect(dragOf('"Aims at"')).toBe('dragAim')
 		expect(drawing).toMatch(
-			/<DistanceGrip\s+knob=\{position\}\s+center=\{center\}\s+distance=\{distance\}\s+limits=\{limits\}[\s\S]*?onDistance=\{moveTo\}/
+			/<DistanceGrip\s+knob=\{position\}\s+center=\{landing\}\s+distance=\{height\}\s+limits=\{heightLimits\}[\s\S]*?onDistance=\{raiseTo\}/
 		)
 	})
 
-	it('move the light on the orbit sphere around the model’s center', () => {
+	it('draw each lamp as a square chip, faint through the model, that opens its light', () => {
+		const chip = drawing.slice(
+			drawing.indexOf('icon={LampIcon}') - 200,
+			drawing.indexOf('onDrag={slide}')
+		)
+		expect(chip).toContain('square')
+		expect(chip).toContain('occluder={model}')
+		expect(chip).toMatch(/if \(!isOpen\) onOpen\(\)/)
+	})
+
+	it('slide a lamp across the floor at its own height, near the model', () => {
 		expect(drawing).toMatch(
-			/<OrbitKnobHandles\s+center=\{center\}\s+position=\{position\}[\s\S]*?onAnchor=\{placeAt\}/
+			/const crossing = floorPointAtRay\(ray, position\.y\)/
 		)
 		expect(drawing).toMatch(
-			/pointOnSphere\(center, anchor\.distance, anchor\.azimuth, anchor\.elevation\)/
-		)
-		expect(drawing).toMatch(
-			/const center = useMemo\(\(\) => bounds\.getCenter\(new Vector3\(\)\), \[bounds\]\)/
+			/slidOnFloor\(\s*crossing,\s*grab\.current,\s*stage\.center,\s*MAX_FLOOR_SHARE \* stage\.radius,\s*position\.y\s*\)/
 		)
 	})
 
-	it('show the knob faintly through the model', () => {
-		const knob = drawing.slice(
-			drawing.indexOf('<OrbitKnobHandles'),
-			drawing.indexOf('/>', drawing.indexOf('<OrbitKnobHandles'))
-		)
-		expect(knob).toContain('occluder={model}')
-	})
-
-	it('keep the whole orbit sphere inside the clip planes', () => {
+	it('raise a lamp from the ground the model stands on', () => {
+		expect(drawing).toMatch(/ground: bounds\.isEmpty\(\) \? 0 : bounds\.min\.y/)
 		expect(drawing).toMatch(
-			/new Vector3\(x, y, z\)\.multiplyScalar\(distance \* 1\.04\)/
+			/onMove\(\{ position: \[position\.x, stage\.ground \+ next, position\.z\] \}\)/
+		)
+		expect(drawing).toMatch(
+			/closest: HEIGHT_SHARE\.min \* radius,\s*farthest: HEIGHT_SHARE\.max \* radius/
 		)
 	})
 
-	it('bring the light in along its line, never onto the center', () => {
+	it('drop a line to the ground and ring where it lands', () => {
+		expect(drawing).toMatch(/points=\{\[position, landing\]\}/)
 		expect(drawing).toMatch(
-			/closest: MIN_LIGHT_SHARE \* radius,\s*farthest: MAX_DISTANCE_SHARE \* radius/
-		)
-		expect(drawing).toMatch(
-			/center\.clone\(\)\.addScaledVector\(direction, next\)/
+			/const landingOf = \(position: Vector3, ground: number\) =>\s*new Vector3\(position\.x, ground, position\.z\)/
 		)
 	})
 
-	it('draw their lines from the light, fading, a Spot\u2019s cone without its rim', () => {
-		expect(drawing).toMatch(
-			/<FadingLine path=\{\[position, center\]\} reach=\{reach\} color=\{NEUTRAL\} \/>/
-		)
+	it('draw the open lamp\u2019s lines from the light, fading, a cone without its rim', () => {
 		expect(drawing).toMatch(
 			/<FadingLine path=\{\[position, target\]\} reach=\{reach\} color=\{NEUTRAL\} \/>/
 		)
 		expect(drawing).toMatch(
 			/cone\.slice\(1\)\.map\(\(edge, index\) => \(\s*<FadingLine/
 		)
-		expect(drawing).not.toMatch(/dashed/)
 		expect(drawing).toMatch(/const reach = lit \? FADE_LIT : FADE_REST/)
-		for (const key of ['knob', 'reach', 'distance', 'aim']) {
+		for (const key of ['reach', 'height', 'aim']) {
 			expect(drawing).toContain(`onActiveChange={report('${key}')}`)
 		}
 	})
@@ -141,7 +142,7 @@ describe('the local light handles', () => {
 
 	it('set the reach by a dot on the ring, away from the model', () => {
 		expect(drawing).toMatch(
-			/const outward = position\.clone\(\)\.sub\(center\)\.setY\(0\)/
+			/const outward = position\.clone\(\)\.sub\(stage\.center\)\.setY\(0\)/
 		)
 		expect(drawing).toMatch(
 			/<EditorHandle\s+position=\{reachHandle\}\s+label=\{`Reach: \$\{share\(light\.reach\)\}`\}\s+secondary\s+onDrag=\{dragReach\}/

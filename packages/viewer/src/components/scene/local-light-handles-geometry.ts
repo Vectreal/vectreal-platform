@@ -6,13 +6,6 @@ const RADIANS = Math.PI / 180
 const CONE_SEGMENTS = 48
 
 /**
- * The closest a light comes to the model's center, in model radii: near
- * enough for a lamp inside, far enough that the Distance dot, 70% of the
- * way out, stays a target apart from the knob.
- */
-export const MIN_LIGHT_SHARE = 0.15
-
-/**
  * The reach a ring dragged along `ray` sets: the ring is level at the light's
  * height, so where the pointer crosses that level, how far it is from the
  * light. A view level with the ring takes how far the pointer passes the
@@ -27,6 +20,40 @@ export function reachAtRay(ray: Ray, light: Vector3): number {
 				)
 			: null
 	return crossing ? crossing.distanceTo(light) : ray.distanceToPoint(light)
+}
+
+/**
+ * Where a lamp dragged along `ray` goes when it slides across the floor at
+ * `height`, as a lamp is slid around a room: where the pointer crosses that
+ * level. Null for a view too level with it to say, where the lamp holds.
+ */
+export function floorPointAtRay(ray: Ray, height: number): Vector3 | null {
+	if (Math.abs(ray.direction.y) < MIN_PLANE_ANGLE_SIN) return null
+	return ray.intersectPlane(
+		new Plane(new Vector3(0, 1, 0), -height),
+		new Vector3()
+	)
+}
+
+/**
+ * Where a slid lamp stands: the pointer's `crossing` of its level, plus the
+ * `grab` offset it was picked up by, kept within `farthest` of `center`
+ * across the floor and at its own `height`.
+ */
+export function slidOnFloor(
+	crossing: Vector3,
+	grab: Vector3,
+	center: Vector3,
+	farthest: number,
+	height: number
+): Vector3 {
+	const next = crossing.clone().add(grab)
+	const across = next.clone().sub(center).setY(0)
+	if (across.length() > farthest) {
+		next.copy(center).add(across.setLength(farthest))
+	}
+	next.y = height
+	return next
 }
 
 /**

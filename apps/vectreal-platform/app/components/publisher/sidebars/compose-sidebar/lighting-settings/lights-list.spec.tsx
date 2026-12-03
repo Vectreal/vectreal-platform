@@ -22,6 +22,7 @@ import {
 	localLightPickAtom,
 	localLightPlacementAtom,
 	processAtom,
+	sceneLightOpenAtom,
 	shownLocalLightIdAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { pendingSceneEditsAtom } from '../../../../../lib/stores/scene-history-store'
@@ -117,6 +118,19 @@ describe('the two kinds of light', () => {
 	it('says a scene has no scene lights yet', () => {
 		renderPanel(studioKey)
 		expect(section('Scene lights').getByText('None yet.')).toBeTruthy()
+	})
+
+	it('opens a scene light whose chip was pressed in the scene', async () => {
+		const { store } = renderPanel({
+			localLights: [glow('a', 'Cabin'), glow('b', 'Trunk')]
+		})
+		act(() => store.set(sceneLightOpenAtom, 'b'))
+
+		expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveProperty(
+			'value',
+			'Trunk'
+		)
+		expect(store.get(sceneLightOpenAtom)).toBeNull()
 	})
 
 	it('turns one light off from its row', () => {

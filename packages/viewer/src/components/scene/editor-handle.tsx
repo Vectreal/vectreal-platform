@@ -118,6 +118,11 @@ export interface EditorHandleProps {
 	/** A smaller disc, 16 px, for a handle beside a main one. */
 	secondary?: boolean
 	/**
+	 * A square chip instead of a disc: a lamp placed in the scene, set apart
+	 * from the round knobs of what orbits the model.
+	 */
+	square?: boolean
+	/**
 	 * The model, for a knob that travels around it: where the model is in
 	 * front of it, its disc goes faint and dashed, still there to grab.
 	 */
@@ -364,6 +369,7 @@ export function EditorHandle({
 	onDragEnd,
 	icon: Icon,
 	secondary = false,
+	square = false,
 	occluder,
 	onActiveChange,
 	offsetPx = 0
@@ -522,7 +528,8 @@ export function EditorHandle({
 					<div
 						aria-hidden="true"
 						className={cn(
-							'vv:bg-primary vv:text-primary-foreground vv:border-background/60 vv:grid vv:place-items-center vv:rounded-full vv:border vv:shadow-md',
+							'vv:bg-primary vv:text-primary-foreground vv:border-background/60 vv:grid vv:place-items-center vv:border vv:shadow-md',
+							square ? 'vv:rounded-[6px]' : 'vv:rounded-full',
 							'vv:transition-[scale,box-shadow,opacity] vv:duration-150 vv:ease-out vv:motion-reduce:transition-none',
 							secondary ? 'vv:size-4' : 'vv:size-[22px]',
 							active && 'vv:ring-orange vv:scale-[1.12] vv:ring-2',
