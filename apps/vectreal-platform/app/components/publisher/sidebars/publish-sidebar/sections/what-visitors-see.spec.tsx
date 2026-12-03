@@ -138,6 +138,13 @@ describe('What visitors see', () => {
 		expect(store.get(litVisitorControlAtom)).toBe('info')
 		fireEvent.blur(switchOf('Info button'))
 		expect(store.get(litVisitorControlAtom)).toBeNull()
+
+		// Its info button too: the keyboard reaches the row through it first.
+		const about = screen.getByRole('button', { name: 'About Hints' })
+		fireEvent.focus(about)
+		expect(store.get(litVisitorControlAtom)).toBe('hints')
+		fireEvent.blur(about)
+		expect(store.get(litVisitorControlAtom)).toBeNull()
 	})
 
 	it('is the shared row: a one-line title, its info tooltip and its switch', () => {
