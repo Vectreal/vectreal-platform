@@ -1,9 +1,10 @@
-import { Html, Line } from '@react-three/drei'
+import { Html } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { orbitAnchor } from '@vctrl/core/scene-camera'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { cn } from '../class-names'
+import { GuideLine } from './guide-line'
 import { pointOnSphere } from './orbit-sphere-geometry'
 import { prefersReducedMotion } from './reduced-motion'
 
@@ -131,7 +132,7 @@ export function OrbitHint({
 	if (done) return null
 	return (
 		<group>
-			<Line
+			<GuideLine
 				points={arrow.arc}
 				color={COLOR}
 				lineWidth={2}
@@ -139,7 +140,7 @@ export function OrbitHint({
 				toneMapped={false}
 			/>
 			{arrow.head.map((points, index) => (
-				<Line
+				<GuideLine
 					key={index}
 					points={points}
 					color={COLOR}

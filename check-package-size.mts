@@ -120,9 +120,13 @@ const BUDGETS: Record<string, Budget> = {
 	// (the chunk is 1.3, index unchanged), files 345.9 -> 348.7; then the
 	// ground bake's faster settle (#1592), embed 57.8 and files 351.1; so,
 	// at about 3% each, embed 57.5 -> 59.5 and files 349 -> 362.
+	// Then the editor's guides drawn by the viewer's own `GuideLine`, which
+	// keeps its shader while a guide moves (drei's `Line` relinked one per
+	// move): editor 17.2 -> 18.1, the line now in an editor chunk of its own,
+	// embed path unchanged; so editor 17.6 -> 18.6.
 	viewer: {
 		embedKB: 59.5,
-		editorKB: 17.6,
+		editorKB: 18.6,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId` and `sceneLightsShown`, `lightBalloon` and
 		// `shadowLightEditable`.

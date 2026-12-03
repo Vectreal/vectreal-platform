@@ -1,6 +1,7 @@
-import { Line } from '@react-three/drei'
 import { useCallback, useMemo, useState } from 'react'
 import { Color, Vector3 } from 'three'
+
+import { GuideLine } from './guide-line'
 
 /**
  * How much of a guide is drawn, as a share of its length from the thing it
@@ -81,7 +82,7 @@ export function FadingLine({
 	if (line.points.length < 2) return null
 	// White, so the per-point colors (with their alpha) are what shows.
 	return (
-		<Line
+		<GuideLine
 			points={line.points}
 			vertexColors={line.colors as [number, number, number, number][]}
 			color="white"
