@@ -543,9 +543,9 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 *
 	 * A host that sends `set_controls_enabled` takes over from the button.
 	 *
-	 * @deprecated Removed in the next major version. Show a `ViewerPoster`
-	 * from `@vctrl/viewer/poster` until the visitor asks for the scene, then
-	 * mount the viewer: nothing loads or responds before that.
+	 * @deprecated Still supported, with no removal scheduled. Show a
+	 * `ViewerPoster` from `@vctrl/viewer/poster` until the visitor asks for the
+	 * scene, then mount the viewer: nothing loads or responds before that.
 	 */
 	interactionStart?: SceneInteractionStart
 	/**
@@ -595,8 +595,8 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 *
 	 * @deprecated A light aimed on its own leaves the environment's bright
 	 * region it was set against. Turn the environment, and every light with
-	 * it, through `lighting.environment.rotation` instead. Removed in the next
-	 * major version.
+	 * it, through `lighting.environment.rotation` instead. Still supported, with
+	 * no removal scheduled.
 	 */
 	shadowLightEditable?: boolean
 
