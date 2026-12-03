@@ -62,7 +62,7 @@ describe('the interaction hint is wired into the viewer', () => {
 			/useInteractionHint\(\{[^]*?demo: viewerKeys\.rotate && !autoRotating\s*\}\)/
 		)
 		expect(source).toMatch(
-			/const autoRotating =\s*!activeConstraints\.azimuth\.relative &&\s*\(autoRotateOverride\?\.enabled \?\? controlsOptions\?\.autoRotate === true\) &&\s*!prefersReducedMotion\(\)/
+			/const autoRotating =\s*!activeConstraints\.azimuth\.relative &&\s*\(autoRotateOverride\?\.enabled \?\? activeMotion\.autoRotate\) &&\s*!prefersReducedMotion\(\)/
 		)
 	})
 

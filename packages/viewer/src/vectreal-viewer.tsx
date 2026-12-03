@@ -1687,7 +1687,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	// A model turning by itself already says it is 3D; the line alone shows.
 	const autoRotating =
 		!activeConstraints.azimuth.relative &&
-		(autoRotateOverride?.enabled ?? controlsOptions?.autoRotate === true) &&
+		(autoRotateOverride?.enabled ?? activeMotion.autoRotate) &&
 		!prefersReducedMotion()
 	const interactionHint = useInteractionHint({
 		enabled: interactionHintOverride ?? showInteractionHint,

@@ -120,8 +120,12 @@ const BUDGETS: Record<string, Budget> = {
 	// (the chunk is 1.3, index unchanged), files 345.9 -> 348.7; then the
 	// ground bake's faster settle (#1592), embed 57.8 and files 351.1; so,
 	// at about 3% each, embed 57.5 -> 59.5 and files 349 -> 362.
+	// 3 Dec, the hand that shows a first-time visitor how to turn the scene
+	// (`interaction-demo`, a chunk loaded only while the hint shows, 1.1;
+	// the hint's demo state in index, 0.3): embed path 57.8 -> 59.5, files
+	// 355.2 within its budget; so embed 59.5 -> 61.5.
 	viewer: {
-		embedKB: 59.5,
+		embedKB: 61.5,
 		editorKB: 17.6,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId` and `sceneLightsShown`, `lightBalloon` and
