@@ -37,8 +37,9 @@ describe('environment prefetch', () => {
 		expect(viewer).toMatch(
 			/const environmentFiles = lighting \|\| envOptions \? sceneFiles : null/
 		)
-		// The file the scene loads, so the prefetch is never thrown away.
-		expect(viewer).toContain('files={sceneFiles}')
+		// The file the scene loads once it is ready, so the prefetch is never
+		// thrown away.
+		expect(viewer).toContain('{ files: sceneFiles, map: environment.map }')
 		expect(viewer).toMatch(
 			/useEffect\(\(\) => \{\s*if \(environmentFiles\) preloadEnvironmentFiles\(environmentFiles\)\s*(\/\/.*\s*)*\}, \[environmentFilesKey\]\)/
 		)

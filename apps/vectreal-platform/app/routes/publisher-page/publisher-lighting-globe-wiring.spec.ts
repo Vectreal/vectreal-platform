@@ -1,7 +1,7 @@
 /**
  * The Lighting tool moves studio lights two ways: the globe, and the Turn
  * grips on the light balloon in the scene, turn the environment and every
- * light together, the Glow and Spot lights around the model with them; a light's knob on the balloon moves that light alone, as
+ * light together; a light's knob on the balloon moves that light alone, as
  * its Direction and Height sliders do, and catches on the environment's
  * bright spots so it is easy to keep on them. The deprecated single-light
  * gizmo, which aimed the key light by a position, stays unused.
@@ -39,15 +39,10 @@ describe('the Lighting tool', () => {
 		}
 	})
 
-	it('turns everything from the globe and from a grip, in one draft write', () => {
+	it('turns the environment, and with it every light, from the globe', () => {
 		expect(panel).toMatch(
-			/const turnEverything = useCallback\(\s*\(rotation: number\) =>\s*preview\(\(prev\) => withTurn\(prev, rotation, bounds\)\)/
+			/<LightingGlobe[\s\S]*?rotation=\{wrapDegrees\(environment\.rotation\)\}[\s\S]*?environment: \{ \.\.\.prev\.environment, rotation \}/
 		)
-		expect(panel).toMatch(
-			/<LightingGlobe[\s\S]*?rotation=\{wrapDegrees\(environment\.rotation\)\}[\s\S]*?onRotationChange=\{turnEverything\}/
-		)
-		expect(panel).toMatch(/turn: turnEverything/)
-		expect(balloon).toMatch(/turnEverything\(turn\)/)
 	})
 
 	it('draws the light balloon, and hears its knobs and grips', () => {
@@ -56,9 +51,12 @@ describe('the Lighting tool', () => {
 		)
 	})
 
-	it('moves one light from its knob through the draft', () => {
+	it('moves one light from its knob, and turns everything from a grip, through the draft', () => {
 		expect(balloon).toMatch(
 			/preview\(\(prev\) => withLight\(prev, lightTurn\.role, lightTurn\.turn\)\)/
+		)
+		expect(balloon).toMatch(
+			/environment: \{ \.\.\.prev\.environment, rotation: turn \}/
 		)
 		// Never straight to the scene, which would rebake on every move.
 		expect(balloon).not.toMatch(/commit\(/)
@@ -76,5 +74,17 @@ describe('the Lighting tool', () => {
 			/const isLightBalloonShownAtom = atom\(\s*\(get\) =>\s*get\(openComposeToolAtom\) === 'lighting' &&\s*!get\(isPreviewModeAtom\) &&\s*!get\(lookThroughAtom\)/
 		)
 		expect(balloon).toMatch(/get\(isLightBalloonShownAtom\) && panel\s*\?/)
+	})
+
+	it('shows every scene light’s chip while the balloon shows, and opens a pressed one', () => {
+		expect(publisher).toMatch(
+			/const sceneLightsShown = useAtomValue\(isLightBalloonShownAtom\)/
+		)
+		expect(publisher).toMatch(
+			/sceneLightsShown=\{sceneLightsShown\}[\s\S]*?onSceneLightOpen=\{openSceneLight\}/
+		)
+		expect(panel).toMatch(
+			/setLocalLightId\(chipOpened\)\s*navigate\(\[LOCAL_LIGHT_VIEW\]\)/
+		)
 	})
 })

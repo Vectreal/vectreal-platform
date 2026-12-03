@@ -252,8 +252,8 @@ test('the first-time hint says how to move, and goes on the first move', async (
 	// for the loader to finish fading out. Under software GL on a loaded
 	// runner the page can draw no frame at all for several seconds right
 	// after framing, which holds that fade, so the default five seconds is
-	// not enough to see it start. The hint's own five seconds only begin once
-	// it shows, so waiting longer cannot let it expire unseen.
+	// not enough to see it start. The hint stays until the first move, so
+	// waiting longer cannot let it go unseen.
 	const hint = page.getByText('Drag to rotate, scroll to zoom', { exact: true })
 	await expect(hint).toBeVisible({ timeout: 20000 })
 
