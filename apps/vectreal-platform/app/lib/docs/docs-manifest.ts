@@ -172,7 +172,7 @@ export const docsPages: DocPage[] = [
 		slug: 'guides/lighting',
 		title: 'Lighting',
 		description:
-			'Lighting setups, the environment, key, fill and rim lights, the ground shadow, and the background.',
+			'Lighting setups, the environment, environment and scene lights, the visible beam, the ground shadow, and the background.',
 		sourcePath: 'apps/vectreal-platform/app/routes/docs/guides/lighting.mdx',
 		category: 'guides',
 		order: 3,

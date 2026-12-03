@@ -25,7 +25,7 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		label: 'Lighting',
 		shortLabel: 'Lighting',
 		description:
-			'Light the model with a studio setup: the environment, up to three lights and the shadows they cast.',
+			'Light the model with a studio setup: the environment, up to three environment lights and the shadows they cast, and up to four scene lights.',
 		icon: Lightbulb,
 		component: LightingSettings
 	},
