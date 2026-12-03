@@ -15,7 +15,7 @@ import {
 	type LightingSetupId,
 	type SceneLightRole
 } from '@vctrl/core'
-import { useAtomValue, useSetAtom } from 'jotai/react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { Globe } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { preload } from 'react-dom'
@@ -32,6 +32,7 @@ import {
 import {
 	environmentLoadFailedAtom,
 	openLocalLightIdAtom,
+	sceneLightOpenAtom,
 	viewDirectionAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { environmentAtom } from '../../../../../lib/stores/scene-settings-store'
@@ -191,6 +192,16 @@ const LightingSettings = () => {
 		open: openStudioLight,
 		turn: turnEverything
 	})
+
+	// A scene light whose chip was pressed in the scene opens, as a row does.
+	const [chipOpened, setChipOpened] = useAtom(sceneLightOpenAtom)
+	useEffect(() => {
+		if (!chipOpened) return
+		setChipOpened(null)
+		setLocalLightId(chipOpened)
+		navigate([LOCAL_LIGHT_VIEW])
+	}, [chipOpened, navigate, setChipOpened])
+	useEffect(() => () => setChipOpened(null), [setChipOpened])
 
 	// The light whose view is open gets its handles in the scene.
 	const setOpenLocalLightId = useSetAtom(openLocalLightIdAtom)

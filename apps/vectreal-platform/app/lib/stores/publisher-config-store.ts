@@ -507,6 +507,8 @@ const balloonLightTurnAtom = atom<{
 const balloonTurnAtom = atom<number | null>(null)
 /** A studio light whose knob was pressed, for the panel to open its view. */
 const balloonLightOpenAtom = atom<SceneLightRole | null>(null)
+/** A scene light whose chip was pressed, for the panel to open its view. */
+const sceneLightOpenAtom = atom<string | null>(null)
 /**
  * Whether the next click on the model aims the selected camera at that point
  * (the Camera tool's Looks at › Pick a point). The canvas puts the point it
@@ -688,6 +690,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 export {
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,
+	sceneLightOpenAtom,
 	isLightBalloonShownAtom,
 	balloonLightTurnAtom,
 	balloonTurnAtom,

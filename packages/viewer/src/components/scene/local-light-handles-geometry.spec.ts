@@ -2,8 +2,72 @@ import { orbitAnchor } from '@vctrl/core/scene-camera'
 import { Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { reachAtRay, spotConeLines } from './local-light-handles-geometry'
+import {
+	floorPointAtRay,
+	floorUnder,
+	reachAtRay,
+	slidOnFloor,
+	spotConeLines
+} from './local-light-handles-geometry'
 import { pointOnSphere } from './orbit-sphere-geometry'
+
+describe('floorPointAtRay', () => {
+	it('slides the lamp to where the pointer crosses its own height', () => {
+		// From 5 up and 5 back, looking down at 45°: crosses height 1 at z = 1.
+		const ray = new Ray(
+			new Vector3(0, 5, 5),
+			new Vector3(0, -1, -1).normalize()
+		)
+		const point = floorPointAtRay(ray, 1)
+		expect(point?.y).toBeCloseTo(1)
+		expect(point?.z).toBeCloseTo(1)
+	})
+
+	it('holds the lamp for a view level with its height', () => {
+		const ray = new Ray(new Vector3(0, 1, 5), new Vector3(0, 0, -1))
+		expect(floorPointAtRay(ray, 1)).toBeNull()
+	})
+})
+
+describe('floorUnder', () => {
+	it('is the ground under a lamp above it, however little', () => {
+		expect(floorUnder(2, 0, 0.1)).toBe(0)
+		expect(floorUnder(0.01, 0, 0.1)).toBe(0)
+	})
+
+	it('sits just under a lamp at or below the ground, so it has a height', () => {
+		expect(floorUnder(0, 0, 0.1)).toBeCloseTo(-0.1)
+		expect(floorUnder(-1, 0, 0.1)).toBeCloseTo(-1.1)
+	})
+})
+
+describe('slidOnFloor', () => {
+	const center = new Vector3(0, 0, 0)
+
+	it('keeps the offset the lamp was picked up by, at its own height', () => {
+		const next = slidOnFloor(
+			new Vector3(1, 2, 0),
+			new Vector3(0.1, 0, -0.2),
+			center,
+			4,
+			2
+		)
+		expect(next.toArray()).toEqual([1.1, 2, -0.2])
+	})
+
+	it('stops at the farthest it may go from the model, across the floor', () => {
+		const next = slidOnFloor(
+			new Vector3(10, 5, 0),
+			new Vector3(0, 0, 0),
+			center,
+			4,
+			5
+		)
+		expect(next.x).toBeCloseTo(4)
+		expect(next.y).toBe(5)
+		expect(next.z).toBeCloseTo(0)
+	})
+})
 
 describe('reachAtRay', () => {
 	const ray = new Ray(new Vector3(0, 0, 5), new Vector3(0, 0, -1))

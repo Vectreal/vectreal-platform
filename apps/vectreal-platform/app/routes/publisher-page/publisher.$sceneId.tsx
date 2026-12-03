@@ -33,6 +33,8 @@ import {
 	selectCameraInSceneAtom,
 	shownCameraIdAtom,
 	shownLocalLightIdAtom,
+	isLightBalloonShownAtom,
+	sceneLightOpenAtom,
 	localLightMoveAtom,
 	currentSceneIdAtom,
 	failedEnvironmentFilesAtom,
@@ -288,6 +290,10 @@ const PublisherPage = () => {
 	// The local light whose view is open in the Lighting tool, and its drags,
 	// which the Lighting panel applies through its draft.
 	const shownLocalLightId = useAtomValue(shownLocalLightIdAtom)
+	// Every scene light's chip while the Lighting tool is open, as the
+	// balloon is; a pressed chip opens its light in the panel.
+	const sceneLightsShown = useAtomValue(isLightBalloonShownAtom)
+	const openSceneLight = useSetAtom(sceneLightOpenAtom)
 	const setLocalLightMove = useSetAtom(localLightMoveAtom)
 	const moveLocalLight = useCallback(
 		(id: string, move: LocalLightMove) => setLocalLightMove({ id, move }),
@@ -411,7 +417,9 @@ const PublisherPage = () => {
 					showOrbitHint={orbitHint.show}
 					onOrbitHintDone={orbitHint.done}
 					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
+					sceneLightsShown={sceneLightsShown}
 					onShownLocalLightMove={moveLocalLight}
+					onSceneLightOpen={openSceneLight}
 					lightBalloon={lightBalloon}
 					onBalloonLightTurn={onBalloonLightTurn}
 					onBalloonLightOpen={onBalloonLightOpen}

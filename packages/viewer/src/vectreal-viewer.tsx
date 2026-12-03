@@ -382,19 +382,30 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	onOrbitHintDone?: () => void
 
 	/**
-	 * A local light (`lighting.localLights`) a host shows handles for, on
-	 * the orbit sphere around the model: its knob, a Distance dot, a Spot's
-	 * aim point, and a Reach dot on the ring where its light fades out. A host's editing aid, never drawn in
-	 * a capture; leave it unset for visitors. Needs `onShownLocalLightMove`.
+	 * A local light (`lighting.localLights`) a host has open: a square chip
+	 * where it stands, dragged across the floor at its height, a drop line to
+	 * the ground, a Height grip under the chip, a Spot's aim point, and a
+	 * Reach dot on the ring where its light fades out. A host's editing aid,
+	 * never drawn in a capture; leave it unset for visitors. Needs
+	 * `onShownLocalLightMove`.
 	 */
 	shownLocalLightId?: string | null
 
 	/**
-	 * Reports each drag move of the shown local light's handles, in the
-	 * values the scene stores. The viewer moves nothing itself: store the
-	 * light back, and the drawing follows.
+	 * Draws every local light's chip and drop line, not only the open one's,
+	 * so each can be seen and slid where it is. Needs `onShownLocalLightMove`.
+	 */
+	sceneLightsShown?: boolean
+
+	/**
+	 * Reports each drag move of a local light's handles, in the values the
+	 * scene stores. The viewer moves nothing itself: store the light back,
+	 * and the drawing follows.
 	 */
 	onShownLocalLightMove?: (lightId: string, move: LocalLightMove) => void
+
+	/** Told when a local light's chip is pressed, to open that light. */
+	onSceneLightOpen?: (lightId: string) => void
 
 	/**
 	 * The light balloon a host draws over the model while it edits the
@@ -856,10 +867,10 @@ const LightBalloonDrawing = lazy(() =>
 		default: module.LightBalloonDrawing
 	}))
 )
-// The same host's aid again, for `shownLocalLightId`.
-const LocalLightDrawing = lazy(() =>
+// The same host's aid again, for `shownLocalLightId` and `sceneLightsShown`.
+const SceneLightsDrawing = lazy(() =>
 	import('./components/scene/local-light-drawing').then((module) => ({
-		default: module.LocalLightDrawing
+		default: module.SceneLightsDrawing
 	}))
 )
 
@@ -899,7 +910,9 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		showOrbitHint = false,
 		onOrbitHintDone,
 		shownLocalLightId = null,
+		sceneLightsShown = false,
 		onShownLocalLightMove,
+		onSceneLightOpen,
 		lightBalloon = null,
 		onBalloonLightTurn,
 		onBalloonLightOpen,
@@ -1236,18 +1249,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 				: undefined,
 		[onShownCameraAim, shownCameraId]
 	)
-	const shownLocalLight = shownLocalLightId
-		? (resolvedLighting.localLights.find(
-				(light) => light.id === shownLocalLightId
-			) ?? null)
-		: null
-	const moveShownLocalLight = useMemo(
+	// Every local light while the host shows them all, else the open one.
+	const drawnLocalLights = useMemo(
 		() =>
-			shownLocalLightId && onShownLocalLightMove
-				? (move: LocalLightMove) =>
-						onShownLocalLightMove(shownLocalLightId, move)
-				: undefined,
-		[onShownLocalLightMove, shownLocalLightId]
+			sceneLightsShown
+				? resolvedLighting.localLights
+				: resolvedLighting.localLights.filter(
+						(light) => light.id === shownLocalLightId
+					),
+		[resolvedLighting.localLights, sceneLightsShown, shownLocalLightId]
 	)
 	/*
 	  The limits a camera holds a visitor to: its own, or the scene-wide
@@ -1916,13 +1926,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														/>
 													</Suspense>
 												)}
-											{shownLocalLight && moveShownLocalLight && (
+											{drawnLocalLights.length > 0 && onShownLocalLightMove && (
 												<Suspense fallback={null}>
-													<LocalLightDrawing
-														light={shownLocalLight}
+													<SceneLightsDrawing
+														lights={drawnLocalLights}
+														openId={shownLocalLightId}
 														model={model}
 														clipExtents={clipExtents}
-														onMove={moveShownLocalLight}
+														onMove={onShownLocalLightMove}
+														onOpen={onSceneLightOpen}
 													/>
 												</Suspense>
 											)}
