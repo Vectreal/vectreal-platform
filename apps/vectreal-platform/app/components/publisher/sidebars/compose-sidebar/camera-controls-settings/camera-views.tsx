@@ -231,7 +231,7 @@ function CameraRows({
 
 /**
  * The drill-down's root: every camera, in the order visitors step through.
- * How visitors move between them is set in the Interaction tool.
+ * How visitors move between them is set under Transitions in this tool.
  */
 export function CameraList({ cameras, announce }: CamerasProps) {
 	const isLocked = useIsCameraEditingLocked()

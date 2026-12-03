@@ -30,7 +30,6 @@ export const VISITOR_CONTROLS: Record<VisitorControl, VisitorControlEntry> = {
 		label: 'Hints',
 		where:
 			'A line on the lower edge once the scene is ready, until the visitor first moves it.',
-		home: { tool: 'interaction-controls', label: 'Interaction' },
 		outline:
 			'[&_.vctrl-viewer-interaction-hint]:outline-2 [&_.vctrl-viewer-interaction-hint]:outline-offset-4 [&_.vctrl-viewer-interaction-hint]:outline-orange'
 	},
