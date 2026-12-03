@@ -67,7 +67,7 @@
 		"postcss": "^8.5.33",
 		"postgres": "^3.4.9",
 		"posthog-js": "^1.447.15",
-		"posthog-node": "^5.74.0",
+		"posthog-node": "^6.0.4",
 		"postprocessing": "catalog:",
 		"radix-ui": "^1.8.1",
 		"react": "catalog:",
