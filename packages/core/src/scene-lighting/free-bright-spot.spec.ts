@@ -13,10 +13,14 @@ describe('freeBrightSpot', () => {
 
 	it('skips a spot a light is turned within 12° of, and takes the next', () => {
 		expect(
-			freeBrightSpot('studio-soft', [{ azimuth: first.azimuth + 11 }])
+			freeBrightSpot('studio-soft', [
+				{ azimuth: first.azimuth + 11, elevation: 0 }
+			])
 		).toBe(second)
 		expect(
-			freeBrightSpot('studio-soft', [{ azimuth: first.azimuth + 13 }])
+			freeBrightSpot('studio-soft', [
+				{ azimuth: first.azimuth + 13, elevation: 0 }
+			])
 		).toBe(first)
 	})
 
@@ -31,18 +35,32 @@ describe('freeBrightSpot', () => {
 		expect(
 			freeBrightSpot(
 				'studio-soft',
-				lights.map(({ azimuth = 0 }) => ({ azimuth }))
+				lights.map(({ azimuth = 0, elevation = 0 }) => ({ azimuth, elevation }))
 			)
 		).toBe(ENVIRONMENT_LIGHTS['studio-soft'][2])
+	})
+
+	it('lets a light near straight up stand on no spot', () => {
+		// A key migrated from the legacy shadow light: straight up, turn 0.
+		expect(
+			freeBrightSpot('studio-soft', [{ azimuth: first.azimuth, elevation: 90 }])
+		).toBe(first)
+		expect(
+			freeBrightSpot('studio-soft', [{ azimuth: first.azimuth, elevation: 70 }])
+		).toBe(second)
 	})
 
 	it('measures the turn the short way round, across ±180°', () => {
 		const spot = ENVIRONMENT_LIGHTS['night-building'][0]
 		expect(
-			freeBrightSpot('night-building', [{ azimuth: spot.azimuth + 360 - 5 }])
+			freeBrightSpot('night-building', [
+				{ azimuth: spot.azimuth + 360 - 5, elevation: 0 }
+			])
 		).toBeUndefined()
 		expect(
-			freeBrightSpot('night-building', [{ azimuth: spot.azimuth - 355 }])
+			freeBrightSpot('night-building', [
+				{ azimuth: spot.azimuth - 355, elevation: 0 }
+			])
 		).toBeUndefined()
 	})
 
