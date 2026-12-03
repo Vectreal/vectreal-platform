@@ -273,7 +273,7 @@ export function usePublishSizeProjection(finish: NextPublishFinish | null) {
 	)
 	// The document, the finish and the encoding a projection describes.
 	const finishState = finish
-		? `${finish.key}:${finish.bytes ? 'drawn' : 'undrawn'}`
+		? `${finish.key}:${finish.bytes?.byteLength ?? 'undrawn'}`
 		: 'none'
 	const key = `${loadId}:${passRevision}:${finishState}:${JSON.stringify(geometry)}`
 

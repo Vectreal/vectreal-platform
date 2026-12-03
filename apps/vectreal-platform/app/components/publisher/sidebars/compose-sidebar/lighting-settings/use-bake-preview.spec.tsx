@@ -915,18 +915,24 @@ describe('the finish the next publish ships, for the size shown', () => {
 			...prev,
 			optimizedSceneBytes: 900
 		}))
-	const drawn = (lighting: object, file: ArrayBuffer) => (store: Store) =>
-		store.set(bakePreviewAtom, {
-			status: 'ready',
-			source: {
-				document: mocks.document,
-				passRevision: 0,
-				bakes: JSON.stringify(bakesKey(lighting as never))
-			},
-			shown: true,
-			reports: { occlusion: report },
-			file
-		})
+	const drawn =
+		(
+			lighting: object,
+			file: ArrayBuffer,
+			reports: BakePreview['reports'] = { occlusion: report }
+		) =>
+		(store: Store) =>
+			store.set(bakePreviewAtom, {
+				status: 'ready',
+				source: {
+					document: mocks.document,
+					passRevision: 0,
+					bakes: JSON.stringify(bakesKey(lighting as never))
+				},
+				shown: true,
+				reports,
+				file
+			})
 
 	it('is none when publish bakes nothing, and the size leaves nothing out', () => {
 		const result = renderNext({ occlusion: { mode: 'off' } }, projected)
@@ -943,6 +949,28 @@ describe('the finish the next publish ships, for the size shown', () => {
 		})
 		expect(result.current.finish?.bytes).toBe(file)
 		expect(result.current.excludes).toBe(false)
+	})
+
+	// Publish bakes again over a finish whose bake failed, so it is not the one
+	// the size measures.
+	it('is one not drawn yet over a finish whose bake failed', () => {
+		const lighting = { occlusion: { mode: 'baked' } }
+		const result = renderNext(lighting, (store) => {
+			projected(store)
+			drawn(lighting, new ArrayBuffer(8), {
+				occlusion: { failed: 'unexpected', detail: 'x' }
+			} as never)(store)
+		})
+		expect(result.current.finish?.bytes).toBeNull()
+		expect(result.current.excludes).toBe(true)
+	})
+
+	// Publish encodes a current finish whatever the plan says since.
+	it('is a drawn finish even once the lighting no longer asks for one', () => {
+		const lighting = { occlusion: { mode: 'off' } }
+		const file = new ArrayBuffer(8)
+		const result = renderNext(lighting, drawn(lighting, file))
+		expect(result.current.finish?.bytes).toBe(file)
 	})
 
 	it('is one not drawn yet, which a projected size leaves out', () => {

@@ -126,15 +126,16 @@ export function useCurrentPreview(): BakePreview | null {
 }
 
 /**
- * The studio finish the next publish ships, for the size the publisher shows:
- * the current preview's file when one is drawn and every bake in it worked,
- * as publish reuses it, and otherwise one publish would bake itself.
+ * The studio finish the next publish ships, for the size the publisher shows,
+ * decided as publish decides it: a current preview whose bakes all worked is
+ * encoded as it is, whatever the plan says since; without one, publish bakes
+ * when the lighting asks for something the model can take.
  */
 export function useNextPublishFinish(): NextPublishFinish | null {
 	const { bakesAnything, finishKey } = usePublishExport()
 	const bytes = reusableFinish(useCurrentPreview())?.bytes ?? null
 	return useMemo(
-		() => (bakesAnything ? { key: finishKey, bytes } : null),
+		() => (bytes || bakesAnything ? { key: finishKey, bytes } : null),
 		[bakesAnything, finishKey, bytes]
 	)
 }

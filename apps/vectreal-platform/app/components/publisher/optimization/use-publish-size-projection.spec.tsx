@@ -133,6 +133,12 @@ describe('usePublishSizeProjection', () => {
 		expect(projectPublishedGlbBytes.mock.calls[1][0]).toEqual(
 			new Uint8Array(finish)
 		)
+
+		// Turned off, publish ships the working model again.
+		projectPublishedGlbBytes.mockResolvedValue(861)
+		rerender({ finish: null })
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(861))
+		expect(projectPublishedGlbBytes.mock.calls[2][0]).toBe(WORKING)
 	})
 
 	it('waits for the optimizer to hold the document', async () => {
