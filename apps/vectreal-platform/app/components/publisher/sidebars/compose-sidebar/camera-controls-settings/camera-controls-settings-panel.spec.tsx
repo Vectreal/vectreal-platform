@@ -1237,3 +1237,131 @@ describe('CameraControlsSettingsPanel limits', () => {
 		expect(store.get(cameraLimitsFocusAtom)).toBeNull()
 	})
 })
+
+const twoViews = () => {
+	const store = createStore()
+	store.set(cameraAtom, {
+		cameras: [
+			{ cameraId: 'front', name: 'Front', kind: 'scene' },
+			{ cameraId: 'side', name: 'Side', kind: 'scene' }
+		]
+	})
+	return store
+}
+
+describe('the Camera tool, the camera switcher', () => {
+	const switcher = () => screen.getByRole('switch', { name: /Camera switcher/ })
+
+	it('turns the camera switcher off and on, keeping the cameras', () => {
+		const store = twoViews()
+		renderPanel(store)
+
+		expect(switcher()).toBeChecked()
+		fireEvent.click(switcher())
+		expect(store.get(cameraAtom).showControls).toBe(false)
+		expect(store.get(cameraAtom).cameras?.map((c) => c.cameraId)).toEqual([
+			'front',
+			'side'
+		])
+
+		fireEvent.click(switcher())
+		expect(store.get(cameraAtom).showControls).toBe(true)
+	})
+
+	it('offers no switcher when the second camera is a hotspot’s close-up', () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'front', name: 'Front' },
+				{ cameraId: 'hotspot-camera-1', kind: 'hotspot', name: 'Knob' }
+			]
+		})
+		renderPanel(store)
+		expect(switcher()).toBeDisabled()
+	})
+
+	/*
+	  Cameras saved before the publisher tagged them carry no `kind`, so the
+	  hotspot link is what marks a close-up, read on what a visitor's viewer
+	  gets, which never includes an internal-only hotspot.
+	*/
+	const untaggedLink = (internalOnly: boolean) => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'front', name: 'Front' },
+				{ cameraId: 'side', name: 'Side' }
+			]
+		})
+		store.set(hotspotsAtom, [
+			{
+				id: '00000000-0000-4000-8000-000000000001',
+				name: 'Knob',
+				worldPosition: [0, 0, 0],
+				visible: true,
+				internalOnly,
+				stylePreset: 'dot',
+				linkedCameraId: 'side'
+			}
+		])
+		return store
+	}
+
+	it('counts an untagged camera a hotspot links as that hotspot’s close-up', () => {
+		renderPanel(untaggedLink(false))
+		expect(switcher()).toBeDisabled()
+	})
+
+	it('counts it as a view when only an internal hotspot links it', () => {
+		renderPanel(untaggedLink(true))
+		expect(switcher()).not.toBeDisabled()
+	})
+})
+
+describe('the Camera tool, moving between and around cameras', () => {
+	it('opens the transitions', async () => {
+		renderPanel(twoViews())
+		fireEvent.click(screen.getByRole('button', { name: /Transitions/ }))
+		expect(
+			await screen.findByRole('heading', { name: 'Transitions' })
+		).toBeTruthy()
+		expect(screen.getByRole('radio', { name: 'Smart' })).toBeTruthy()
+	})
+
+	it('shows a new scene on the Balanced feel', () => {
+		renderPanel(twoViews())
+		expect(
+			screen
+				.getByRole('radio', { name: 'Balanced' })
+				.getAttribute('aria-checked')
+		).toBe('true')
+	})
+
+	it('sets every value of the feel picked, for the whole scene', () => {
+		const store = twoViews()
+		renderPanel(store)
+		fireEvent.click(screen.getByRole('radio', { name: 'Snappy' }))
+		expect(store.get(controlsAtom)).toMatchObject({
+			enableDamping: true,
+			dampingFactor: 0.5,
+			rotateSpeed: 1,
+			panSpeed: 1,
+			zoomSpeed: 0.8
+		})
+	})
+
+	it('says Custom once a value is fine-tuned away from every feel', () => {
+		const store = twoViews()
+		store.set(controlsAtom, (previous) => ({ ...previous, dampingFactor: 0.2 }))
+		renderPanel(store)
+		expect(screen.getByText(/^Custom\./)).toBeTruthy()
+	})
+
+	it('opens Fine-tune', async () => {
+		renderPanel(twoViews())
+		fireEvent.click(screen.getByRole('button', { name: /Fine-tune/ }))
+		expect(
+			await screen.findByRole('heading', { name: 'Fine-tune' })
+		).toBeTruthy()
+	})
+})

@@ -122,6 +122,20 @@ describe('What visitors see', () => {
 		expect(store.get(litVisitorControlAtom)).toBeNull()
 	})
 
+	it('leads the camera switcher to the Camera tool', () => {
+		const store = renderSection()
+		fireEvent.click(
+			row('switcher').querySelector('button:not([role="switch"])')!
+		)
+		expect(store.get(processAtom).activeComposeTool).toBe('camera-controls')
+	})
+
+	it('leads Back to scene view to the Hotspots tool', () => {
+		const store = renderSection()
+		fireEvent.click(row('back').querySelector('button:not([role="switch"])')!)
+		expect(store.get(processAtom).activeComposeTool).toBe('hotspots')
+	})
+
 	it("leads to the control's tool", () => {
 		const store = renderSection((store) =>
 			store.set(processAtom, (previous) => ({

@@ -71,12 +71,12 @@ A scene with two or more saved cameras gets a switcher along the bottom of the v
 
 The arrows step through the cameras in the order the **Camera** tool lists them, and the scene opens on the one at the top. Drag a camera by its handle to change the order, or focus the handle and use the arrow keys, Home and End. **Move to top** in a camera's own view makes it the opening view. A hotspot's camera is listed after the others and has no handle, since it is not in that order.
 
-To leave it out, open the **Interaction** tool and switch off **Camera switcher** under **Between cameras**. The toggle is offered once the scene has two cameras to switch between. Like **Info button**, it belongs to the scene and applies to embeds and preview links as soon as you save.
+To leave it out, switch off **Camera switcher** in the **Camera** tool, under **Visitors**, or under **What visitors see** in **Publish settings**. The toggle is offered once the scene has two cameras to switch between. Like **Info button**, it belongs to the scene and applies to embeds and preview links as soon as you save.
 
 One embed can drop it without changing the scene: add `cameraControls=0` to the iframe `src`, as described under [URL parameters](/docs/guides/embed-sdk#url-parameters). Do that when your page switches cameras itself, so the visitor is not offered two controls for the same thing.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Camera switcher"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-controls-settings-panel.tsx label="Camera switcher"
 present apps/vectreal-platform/app/lib/domain/embed/embed-presentation.ts params.get('cameraControls')
 present packages/viewer/src/components/camera-controls.tsx const LIST_THRESHOLD = 3
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx 'Move to top'
@@ -86,10 +86,10 @@ present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar
 
 When a visitor clicks a hotspot that has its own camera, the view flies to it and the viewer shows a **Back to scene view** button. It, and Escape inside the viewer, lead back to the camera the visitor was on before, or the scene's default.
 
-To leave it out, switch off **Back to scene view** in the **Interaction** tool, under **Between cameras**. The toggle is offered once a hotspot visitors can click has its own camera. Like the others, it belongs to the scene and applies to embeds and preview links as soon as you save. Switched off, a page around the embed can still lead visitors back with the SDK's [`returnToSceneView()`](/docs/guides/embed-sdk#methods), so hide it only where your page offers that way back itself.
+To leave it out, switch off **Back to scene view** in the **Hotspots** tool, under **Visitors**, or under **What visitors see** in **Publish settings**. The toggle is offered once a hotspot visitors can click has its own camera. Like the others, it belongs to the scene and applies to embeds and preview links as soon as you save. Switched off, a page around the embed can still lead visitors back with the SDK's [`returnToSceneView()`](/docs/guides/embed-sdk#methods), so hide it only where your page offers that way back itself.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Back to scene view"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/hotspot-settings/hotspots-settings-panel.tsx label="Back to scene view"
 present apps/vectreal-platform/app/components/scene-embed/scene-embed-viewer.tsx showSceneViewReturn={shouldShowSceneViewReturn(
 */}
 
