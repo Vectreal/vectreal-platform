@@ -78,7 +78,9 @@ const DEFAULT_LOCAL_LIGHT = {
 	color: '#ffffff',
 	reach: 2,
 	beam: 45,
-	softness: 0.5
+	softness: 0.5,
+	beamVisible: false,
+	haze: 0.4
 }
 
 const DEFAULT_ENVIRONMENT_BACKGROUND = { intensity: 1, blur: 0.5 }
@@ -248,7 +250,12 @@ function resolveLocalLight(light: SceneLocalLight): ResolvedLocalLight {
 				: D.color,
 		reach: reach > 0 ? reach : D.reach,
 		beam: clamp(number(light.beam, D.beam), ...LOCAL_LIGHT_BEAM_RANGE),
-		softness: clamp(number(light.softness, D.softness), 0, 1)
+		softness: clamp(number(light.softness, D.softness), 0, 1),
+		beamVisible:
+			typeof light.beamVisible === 'boolean'
+				? light.beamVisible
+				: D.beamVisible,
+		haze: clamp(number(light.haze, D.haze), 0, 1)
 	}
 }
 

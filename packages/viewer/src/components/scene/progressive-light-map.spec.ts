@@ -50,6 +50,30 @@ describe('ProgressiveLightMap', () => {
 		expect(bakeLights.visible).toBe(false)
 	})
 
+	it('draws no silenced light’s shadow map during a frame, and puts its updating back', () => {
+		const scene = new Scene()
+		const sceneLight = new DirectionalLight('white', 2)
+		sceneLight.castShadow = true
+		// An editor's empty slot, whose map is drawn once and never again.
+		const emptySlot = new DirectionalLight('white', 0)
+		emptySlot.shadow.autoUpdate = false
+		const bakeLights = new Group()
+		const bakeLight = new DirectionalLight('white', 5)
+		bakeLights.add(bakeLight)
+		scene.add(sceneLight, emptySlot, bakeLights)
+		const lightMap = new ProgressiveLightMap(stubRenderer(), scene, 8)
+		lightMap.clear(bakeLights)
+
+		lightMap.silenced(() => {
+			expect(sceneLight.shadow.autoUpdate).toBe(false)
+			expect(emptySlot.shadow.autoUpdate).toBe(false)
+			// The bake's own lights keep drawing theirs.
+			expect(bakeLight.shadow.autoUpdate).toBe(true)
+		})
+		expect(sceneLight.shadow.autoUpdate).toBe(true)
+		expect(emptySlot.shadow.autoUpdate).toBe(false)
+	})
+
 	it('silences a light the scene mounts after the bake started', () => {
 		const scene = new Scene()
 		const bakeLights = new Group()

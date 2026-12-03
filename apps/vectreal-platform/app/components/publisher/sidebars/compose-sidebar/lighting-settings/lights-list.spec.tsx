@@ -202,6 +202,20 @@ describe('the two kinds of light', () => {
 		expect(screen.queryByText('Aims at')).toBeNull()
 	})
 
+	it('shows a lamp’s light in the air, with a haze, in one step', async () => {
+		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		expect(screen.queryByRole('slider', { name: /Haze/ })).toBeNull()
+
+		let writes = 0
+		store.sub(lightingAtom, () => writes++)
+		fireEvent.click(await screen.findByRole('switch', { name: /Visible beam/ }))
+		expect(writes).toBe(1)
+		expect(store.get(lightingAtom).localLights?.[0].beamVisible).toBe(true)
+		expect(screen.getByText('Shows its light in the air, as a soft halo.'))
+		expect(screen.getByRole('slider', { name: /Haze/ })).toBeTruthy()
+	})
+
 	it('shows a beam only for a lamp that shines one way', async () => {
 		const spot = renderPanel({
 			localLights: [{ ...glow('a', 'Cabin'), type: 'spot' }]

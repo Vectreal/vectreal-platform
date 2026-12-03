@@ -30,6 +30,7 @@ import {
 import {
 	estimateLiveBakeDraws,
 	hasCoarsePrimaryPointer,
+	bakeSamplesPerFrame,
 	type LiveBakeSkipReason,
 	liveBakeSkipReason,
 	type LiveShadowBake
@@ -555,6 +556,18 @@ const SceneShadows = memo(
 			[bakeLights, rotation, radius]
 		)
 
+		// The model's draw calls, which size the live bake's work per frame and
+		// decide whether a visitor's viewer may bake live at all.
+		const drawn = useMemo(
+			() =>
+				model ? measureModel(model) : { meshCount: 0, transmissive: false },
+			[model]
+		)
+		const samplesPerFrame = bakeSamplesPerFrame({
+			meshCount: drawn.meshCount,
+			bakeShadowLights: GROUND_BAKE.amount
+		})
+
 		const planeScale = GROUND_BAKE.scale * footprint
 		const frames = previewing ? PREVIEW_FRAMES : GROUND_BAKE.frames
 		// In a read-only/preview context, bake in one synchronous pass on mount so
@@ -577,6 +590,7 @@ const SceneShadows = memo(
 					ref={apiRef}
 					temporal={temporal}
 					frames={frames}
+					samplesPerFrame={samplesPerFrame}
 					alphaTest={GROUND_BAKE.alphaTest}
 					cutoffScale={1}
 					// Darkness comes from the lights' share of all the light alone.
@@ -604,7 +618,7 @@ const SceneShadows = memo(
 					onSettled={markDrawn}
 				/>
 			),
-			[temporal, frames, planeScale, ground, radius, markDrawn]
+			[temporal, frames, samplesPerFrame, planeScale, ground, radius, markDrawn]
 		)
 
 		// The ground the shadows are drawn on: a square centered under the model,
@@ -675,17 +689,16 @@ const SceneShadows = memo(
 
 		// Read once: a device does not change what its primary pointer is.
 		const [coarsePointer] = useState(hasCoarsePrimaryPointer)
-		const estimatedDraws = useMemo(() => {
-			const { meshCount, transmissive } = model
-				? measureModel(model)
-				: { meshCount: 0, transmissive: false }
-			return estimateLiveBakeDraws({
-				meshCount,
-				bakeShadowLights: GROUND_BAKE.amount,
-				sceneLights: lights.length,
-				transmissive
-			})
-		}, [model, lights.length])
+		const estimatedDraws = useMemo(
+			() =>
+				estimateLiveBakeDraws({
+					meshCount: drawn.meshCount,
+					bakeShadowLights: GROUND_BAKE.amount,
+					sceneLights: lights.length,
+					transmissive: drawn.transmissive
+				}),
+			[drawn, lights.length]
+		)
 		const skipReason =
 			showsPersistedBake || !sized
 				? null

@@ -29,10 +29,11 @@ material whose model brought its own occlusion map keeps it and is not counted.
 If depth fails as a whole, the scene still publishes, without it, and the
 warning says so.
 
-When the studio finish draws in the studio lights (**Studio lights** in its
-settings, or `lighting.bake.lights: true` through the API), publishing also raytraces their light and soft shadows into a
-light map for each material, after the ambient occlusion. Only the Vectreal
-viewer draws it; other glTF viewers show the model without the studio lights.
+When the studio finish draws in the environment lights (**Environment lights**
+in its settings, or `lighting.bake.lights: true` through the API), publishing
+also raytraces their light and soft shadows into a light map for each material,
+after the ambient occlusion. Scene lights stay live. Only the Vectreal viewer
+draws it; other glTF viewers show the model without the environment lights.
 Materials that cannot take it, and a bake that fails, are reported the same
 way, and keep the lights live.
 

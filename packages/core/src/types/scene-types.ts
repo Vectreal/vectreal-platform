@@ -589,6 +589,17 @@ export interface SceneLocalLight {
 	beam?: number
 	/** How gradually a `spot`'s cone fades at its edge: 0 is sharp, 1 softest. */
 	softness?: number
+	/**
+	 * Whether its light shows in the air: a soft cone for a `spot`, a soft
+	 * halo for a `glow`, shaped by `beam`, `softness` and `reach`. Absent is
+	 * off.
+	 */
+	beamVisible?: boolean
+	/**
+	 * How much the air shows the light, 0 to 1, apart from its strength: a
+	 * faint shaft at a little, a dense one at 1. Only with `beamVisible`.
+	 */
+	haze?: number
 }
 
 /**
