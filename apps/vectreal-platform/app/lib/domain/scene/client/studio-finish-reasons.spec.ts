@@ -169,7 +169,7 @@ describe('lightBakeWarning', () => {
 			})
 		).toEqual({
 			message:
-				'The studio finish could not draw the studio lights, so the scene was published with them live.',
+				'The studio finish could not draw the environment lights, so the scene was published with them live.',
 			description: STUDIO_FINISH_FAILURES['no-webgl'].message
 		})
 	})

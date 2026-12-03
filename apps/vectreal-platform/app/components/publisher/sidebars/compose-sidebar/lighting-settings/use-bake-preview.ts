@@ -206,7 +206,7 @@ export const drawingLabel = (progress: BakePreview['progress']) => {
 	if (progress.stage === 'textures') {
 		return `Compressing textures (${progress.texturesDone} of ${progress.texturesTotal})`
 	}
-	return `Drawing the ${progress.stage === 'occlusion' ? 'depth' : 'studio lights'} (${Math.round(progress.fraction * 100)}%)`
+	return `Drawing the ${progress.stage === 'occlusion' ? 'depth' : 'environment lights'} (${Math.round(progress.fraction * 100)}%)`
 }
 
 /*
