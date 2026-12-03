@@ -1,4 +1,3 @@
-import { Line } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { formatDistance } from '@vctrl/core/scene-camera'
 import { useEffect, useMemo, useRef } from 'react'
@@ -11,6 +10,7 @@ import { useEditorOverlay } from './camera-limits-drawing'
 import { DistanceGrip } from './distance-grip'
 import { EditorHandle, type EditorHandleDrag } from './editor-handle'
 import { FADE_LIT, FADE_REST, FadingLine, useLitHandles } from './fading-line'
+import { GuideLine } from './guide-line'
 import {
 	floorPointAtRay,
 	floorUnder,
@@ -270,7 +270,7 @@ function SceneLightChip({
 	return (
 		<>
 			{position.y > landing.y && (
-				<Line
+				<GuideLine
 					points={[position, landing]}
 					color={NEUTRAL}
 					lineWidth={1}
@@ -282,7 +282,7 @@ function SceneLightChip({
 					{...OVERLAY}
 				/>
 			)}
-			<Line
+			<GuideLine
 				points={ring}
 				color={NEUTRAL}
 				lineWidth={1}
@@ -439,7 +439,7 @@ function OpenSceneLight({
 
 	return (
 		<>
-			<Line
+			<GuideLine
 				points={ring}
 				color={COLOR}
 				lineWidth={1}

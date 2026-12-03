@@ -64,7 +64,8 @@
 		"postprocessing": "catalog:",
 		"clsx": "^2.1.1",
 		"tailwind-merge": "^3.7.1",
-		"three-mesh-bvh": "catalog:"
+		"three-mesh-bvh": "catalog:",
+		"three-stdlib": "^2.35.6"
 	},
 	"peerDependencies": {
 		"@react-three/fiber": "catalog:",

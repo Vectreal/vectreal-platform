@@ -1,4 +1,3 @@
-import { Line } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import {
 	formatHeight,
@@ -20,6 +19,7 @@ import {
 	type EditorHandleDrag
 } from './editor-handle'
 import { FADE_LIT, FADE_REST, FadingLine } from './fading-line'
+import { GuideLine } from './guide-line'
 import {
 	caughtDetent,
 	orbitArcPaths,
@@ -213,7 +213,7 @@ export function OrbitKnobHandles({
 					))}
 			{dragging &&
 				ticks.map((tick, index) => (
-					<Line
+					<GuideLine
 						key={index}
 						points={tick}
 						color={COLOR}

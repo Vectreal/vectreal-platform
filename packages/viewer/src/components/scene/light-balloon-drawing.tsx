@@ -1,4 +1,3 @@
-import { Line } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { formatHeight, formatTurn } from '@vctrl/core/scene-camera'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -17,6 +16,7 @@ import TurnIcon from '../assets/turn-icon'
 import { orbitAtRay, TURN_SNAP_DEGREES } from './camera-handles-geometry'
 import { useEditorOverlay } from './camera-limits-drawing'
 import { EditorHandle, ScreenDot, worldPerPixel } from './editor-handle'
+import { GuideLine } from './guide-line'
 import {
 	BALLOON_RADIUS_FACTOR,
 	BALLOON_RANGE,
@@ -230,7 +230,7 @@ export function LightBalloonDrawing({
 				/>
 			</mesh>
 			{wire.map((points, index) => (
-				<Line
+				<GuideLine
 					key={index}
 					points={points}
 					color={NEUTRAL}
@@ -370,7 +370,7 @@ function StudioLightKnob({
 		<group>
 			{isOpen && (
 				<>
-					<Line
+					<GuideLine
 						points={circle}
 						color={COLOR}
 						lineWidth={1}
@@ -378,7 +378,7 @@ function StudioLightKnob({
 						opacity={SELECTED_OPACITY}
 						{...OVERLAY}
 					/>
-					<Line
+					<GuideLine
 						points={meridian}
 						color={COLOR}
 						lineWidth={1}
@@ -386,7 +386,7 @@ function StudioLightKnob({
 						opacity={SELECTED_OPACITY}
 						{...OVERLAY}
 					/>
-					<Line
+					<GuideLine
 						points={[position, center]}
 						color={NEUTRAL}
 						lineWidth={1}
