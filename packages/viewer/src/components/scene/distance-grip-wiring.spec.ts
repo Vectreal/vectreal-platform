@@ -26,7 +26,8 @@ describe('the Distance grip', () => {
 		expect(grip).toMatch(
 			/const offsetPx = useMemo\(distanceGripOffsetPx, \[\]\)/
 		)
-		expect(grip).toContain('label={`Distance: ${value} · drag toward or away`}')
+		expect(grip).toContain('label = `Distance: ${value} · drag toward or away`')
+		expect(grip).toContain('label={label}')
 	})
 
 	it('moves the knob along its line by how far the pointer went along it since the drag began', () => {
@@ -66,14 +67,14 @@ describe('the Distance grip', () => {
 		expect(grip).toMatch(/icon=\{Arrows\}/)
 	})
 
-	it('is given what each knob orbits', () => {
+	it('is given what each knob orbits, or for a lamp the ground under it', () => {
 		const read = (file: string) =>
 			readFileSync(join(import.meta.dirname, file), 'utf8')
 		expect(read('shown-camera-handles.tsx')).toMatch(
 			/<DistanceGrip\s+knob=\{position\}\s+center=\{target\}/
 		)
 		expect(read('local-light-drawing.tsx')).toMatch(
-			/<DistanceGrip\s+knob=\{position\}\s+center=\{center\}/
+			/<DistanceGrip\s+knob=\{position\}\s+center=\{landing\}/
 		)
 	})
 })
