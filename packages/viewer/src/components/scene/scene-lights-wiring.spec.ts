@@ -70,12 +70,15 @@ describe('the scene lights', () => {
 	})
 })
 
-describe('a host that edits local lights', () => {
+describe('a host that edits lights', () => {
 	it('reserves a slot for each, so editing them recompiles nothing', () => {
 		expect(viewer).toMatch(
-			/reserveLocalLights=\{onShownLocalLightMove !== undefined\}/
+			/reserveLights=\{onShownLocalLightMove !== undefined\}/
 		)
-		expect(lights).toMatch(/reserve=\{reserveLocalLights\}/)
+		expect(lights).toMatch(/reserve=\{reserveLights\}/)
+		expect(lights).toMatch(
+			/const slots = studioLightSlots\(lighting, reserveLights\)/
+		)
 		expect(localLights).toMatch(
 			/const \{ glows, spots \} = localLightSlots\(lights, reserve\)/
 		)
@@ -94,8 +97,27 @@ describe('a host that edits local lights', () => {
 
 	it('keeps the slots mounted before any light is added', () => {
 		expect(lights).toMatch(
-			/if \(!isLit && !hasLocalLights && !props\.reserveLocalLights\) return null/
+			/if \(!isLit && !hasLocalLights && !props\.reserveLights\) return null/
 		)
+		expect(lights).toMatch(
+			/\{\(reserveLights \|\| litLights\(lighting\)\.length > 0\) && \(\s*<StudioLightRig/
+		)
+	})
+
+	it('draws a shadow-casting three light in every studio slot, an empty one included', () => {
+		// three counts every visible light and every shadow, at any intensity.
+		expect(lights).toMatch(
+			/<EmptyLightSlot key=\{slot\} center=\{center\} target=\{target\} \/>/
+		)
+		const empty = lights.slice(lights.indexOf('const EmptyLightSlot'))
+		expect(empty).toMatch(/<directionalLight[^>]*intensity=\{0\}\s+castShadow/)
+		// Its shadow map is drawn once, never each frame.
+		expect(empty).toMatch(/shadow-autoUpdate=\{false\}\s+shadow-needsUpdate/)
+		expect(lights).not.toMatch(/visible/)
+	})
+
+	it('keys each lit studio light by its slot while reserving', () => {
+		expect(lights).toContain('key={reserveLights ? slot : light.role}')
 	})
 
 	it('keys each light by its slot, so a slot’s three light outlives the light in it', () => {

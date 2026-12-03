@@ -2,7 +2,9 @@ import {
 	ENVIRONMENT_IRRADIANCE,
 	environmentIrradiance,
 	lightDirection,
+	litLights,
 	MAX_LOCAL_LIGHTS,
+	MAX_SCENE_LIGHTS,
 	type EnvironmentKey
 } from '@vctrl/core'
 
@@ -133,6 +135,31 @@ export function groundBakeSources(
 export const drawnLocalLights = (
 	lighting: Pick<ResolvedLighting, 'localLights'>
 ) => lighting.localLights.filter((light) => light.enabled)
+
+/**
+ * The studio lights the scene draws, a slot each; an empty slot holds null.
+ *
+ * Without `reserve`, the lit lights alone. With it, always
+ * `MAX_SCENE_LIGHTS` slots, the lit lights first and the rest empty. Each
+ * studio light casts a shadow, and three compiles the number of directional
+ * lights and of their shadows into every lit material, so a count that
+ * changed (a light added, removed, switched on or off, or dimmed to 0)
+ * relinked every material's program before the next frame: a second or more
+ * of frozen editor on a model with a few dozen materials. A host that edits
+ * the lights reserves the slots, so the counts never change while it does;
+ * a visitor's scene, which never changes them, pays for no dark lights.
+ */
+export function studioLightSlots(
+	lighting: Pick<ResolvedLighting, 'lights'>,
+	reserve: boolean
+): (ResolvedSceneLight | null)[] {
+	const lit = litLights(lighting)
+	if (!reserve) return lit
+	return Array.from(
+		{ length: MAX_SCENE_LIGHTS },
+		(_, slot) => lit[slot] ?? null
+	)
+}
 
 /** The local lights by kind, a slot each; an empty slot holds null. */
 export interface LocalLightSlots {
