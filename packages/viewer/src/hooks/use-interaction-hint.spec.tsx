@@ -150,5 +150,23 @@ describe('useInteractionHint', () => {
 			act(() => vi.advanceTimersByTime(DEMO_DELAY_MS))
 			expect(result.current.demo.playing).toBe(false)
 		})
+
+		it('plays out once started, though a keyboard arrival or the host would stop the next one', () => {
+			const { result, rerender } = mount()
+			act(() => vi.advanceTimersByTime(DEMO_DELAY_MS))
+			vi.spyOn(container, 'matches').mockReturnValue(true)
+			act(() => container.dispatchEvent(new FocusEvent('focus')))
+			rerender({ enabled: true, ready: true, demo: false })
+			expect(result.current.demo.playing).toBe(true)
+			expect(result.current.demo.live.current).toBe(true)
+		})
+
+		it('ends once the scene stops being ready, its framing owning the camera', () => {
+			const { result, rerender } = mount()
+			act(() => vi.advanceTimersByTime(DEMO_DELAY_MS))
+			rerender({ enabled: true, ready: false, demo: true })
+			expect(result.current.demo.playing).toBe(false)
+			expect(result.current.demo.live.current).toBe(false)
+		})
 	})
 })

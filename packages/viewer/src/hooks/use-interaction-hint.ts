@@ -29,10 +29,11 @@ type DemoPhase = 'pending' | 'playing' | 'over'
  *
  * The hand plays once, `DEMO_DELAY_MS` after the line appears if nobody has
  * acted, and only where `demo` allows it (a scene that turns, and not by
- * itself). Not for a keyboard arrival: a hand means a pointer. The first
- * press, scroll or key ends it in that event, through `live`; otherwise the
- * frame loop that plays it calls `end` once it has put the view back, so the
- * demo runs on one clock.
+ * itself). Not for a keyboard arrival: a hand means a pointer. Once playing,
+ * the first press, scroll or key ends it in that event, through `live`, and a
+ * scene that stops being ready ends it too; otherwise the frame loop that
+ * plays it calls `end` once it has put the view back, so the demo runs on one
+ * clock.
  *
  * Held here, in the viewer, rather than in the hint: the overlay that draws it
  * is torn down while the canvas is lost, and a hint that remounted would show
@@ -97,18 +98,26 @@ export function useInteractionHint({
 
 	useEffect(() => {
 		if (phase !== 'shown' || demoPhase === 'over') return
+		if (demoPhase === 'playing') {
+			// A new model, or the canvas lost: its framing owns the camera now.
+			if (!ready) {
+				live.current = false
+				setDemoPhase('over')
+			}
+			// Otherwise it plays out and puts the view back, even if a keyboard
+			// arrival or the host changes what the next one would be.
+			return
+		}
 		if (!demo || input === 'keys') {
-			live.current = false
 			setDemoPhase('over')
 			return
 		}
-		if (demoPhase !== 'pending') return
 		const timer = setTimeout(() => {
 			live.current = true
 			setDemoPhase('playing')
 		}, DEMO_DELAY_MS)
 		return () => clearTimeout(timer)
-	}, [demo, demoPhase, input, phase])
+	}, [demo, demoPhase, input, phase, ready])
 
 	const end = useCallback(() => {
 		live.current = false

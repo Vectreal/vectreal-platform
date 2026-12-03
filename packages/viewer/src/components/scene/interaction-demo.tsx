@@ -1,6 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef, type RefObject } from 'react'
-import { Spherical, Vector3 } from 'three'
 
 import {
 	DEMO_HAND_TRAVEL_PX,
@@ -8,6 +7,7 @@ import {
 	DEMO_SWING,
 	demoFrame
 } from '../interaction-demo-timeline'
+import { turnCamera } from './interaction-demo-turn'
 import { prefersReducedMotion } from './reduced-motion'
 
 import type { OrbitControlsInstance } from './viewer-keys'
@@ -27,18 +27,18 @@ interface InteractionDemoProps {
 	onEnd: () => void
 }
 
-const offset = new Vector3()
-const turned = new Spherical()
-
 /**
  * Turns the view a little to the side and back while the first-time hand
  * drags it (`demoFrame`), through the orbit controls, so the camera's own
  * orbit limits hold: a narrower limit shrinks the swing.
  *
- * Writes the camera rather than input, so nothing reads it as the visitor
- * moving. Stopped, it leaves the view where it was, for the visitor's own
- * drag to carry on from. Under reduced motion the view stays put and the hand
- * only fades in and out where it is.
+ * Writes the camera rather than input: it reaches a host as a view change
+ * (`onViewChange`), as any turn does, but never as a press, so nothing takes
+ * it for the visitor moving. Each frame adds only its own step
+ * (`turnCamera`), so another move meanwhile is kept. Stopped by the visitor,
+ * it leaves the view where it was, for their drag to carry on from. Under
+ * reduced motion, or without default controls to turn, the view stays put and
+ * the hand only fades in and out where it is.
  */
 const InteractionDemo = ({
 	playing,
@@ -50,20 +50,21 @@ const InteractionDemo = ({
 		(state) => state.controls
 	) as OrbitControlsInstance | null
 	const startedAt = useRef<number | null>(null)
-	const from = useRef<Spherical | null>(null)
+	/** How far the demo has turned the view so far, as the controls allowed. */
+	const turnedBy = useRef(0)
 	const reduced = useRef(false)
 
 	useEffect(() => {
 		if (!playing) return
 		startedAt.current = null
-		from.current = null
+		turnedBy.current = 0
 		reduced.current = prefersReducedMotion()
 	}, [playing])
 
 	useFrame(() => {
 		const element = hand.current
 		// From the first frame the hand is on screen, so its fade-in is seen.
-		if (!playing || !live.current || !controls || !element) return
+		if (!playing || !live.current || !element) return
 		const now = performance.now()
 		startedAt.current ??= now
 		// Held at the end, so the rest frame is written however late the last
@@ -72,16 +73,10 @@ const InteractionDemo = ({
 		const { swing, opacity } = demoFrame(elapsed)
 
 		element.style.opacity = String(opacity)
-		if (!reduced.current) {
+		if (!reduced.current && controls) {
 			element.style.transform = `translateX(${(swing * DEMO_HAND_TRAVEL_PX).toFixed(1)}px) rotate(${(swing * -8).toFixed(1)}deg)`
-			const camera = controls.object
-			offset.copy(camera.position).sub(controls.target)
-			from.current ??= new Spherical().setFromVector3(offset)
-			turned.copy(from.current)
-			turned.theta -= swing * DEMO_SWING
-			camera.position.setFromSpherical(turned).add(controls.target)
-			// Clamps to the orbit limits and wakes the frame like any turn.
-			controls.update()
+			const step = swing * DEMO_SWING - turnedBy.current
+			if (step !== 0) turnedBy.current += turnCamera(controls, step)
 		}
 		if (elapsed === DEMO_MS) onEnd()
 	})
