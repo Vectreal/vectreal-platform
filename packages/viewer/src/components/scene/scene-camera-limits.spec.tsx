@@ -473,7 +473,7 @@ describe('the viewer', () => {
 
 	it('switches zoom, pan and rotation by the camera in view', () => {
 		expect(viewer).toMatch(
-			/const cameraInViewId =\s*activeCameraId \?\?\s*selectCamera\(aimedCameras, cameraOptions\?\.activeCameraId\)\?\.cameraId \?\?/
+			/const cameraInViewId =\s*activeCameraId \?\?[^]*?selectCamera\(\s*aimedCameras,\s*\{ \.\.\.defaultCameraOptions, \.\.\.cameraOptions \}\.activeCameraId\s*\)\?\.cameraId \?\?/
 		)
 		expect(viewer).toMatch(
 			/const activeConstraints = useMemo\(\s*\(\) => constraintsFor\(cameraInViewId\)/
@@ -490,6 +490,16 @@ describe('the viewer', () => {
 	it('turns as the camera in view chooses, never one limited in orbit', () => {
 		expect(controlsElement).toMatch(
 			/autoRotate=\{\s*activeMotion\.autoRotate &&\s*!activeConstraints\.azimuth\.relative\s*\}/
+		)
+	})
+
+	it('fills in the camera id as the camera layer does', () => {
+		const layer = readFileSync(
+			join(import.meta.dirname, 'scene-camera.tsx'),
+			'utf8'
+		)
+		expect(layer).toMatch(
+			/const \{ cameras, activeCameraId, sceneTransition \} = \{\s*\.\.\.defaultCameraOptions,\s*\.\.\.props\s*\}/
 		)
 	})
 

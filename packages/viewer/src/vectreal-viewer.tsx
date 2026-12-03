@@ -78,6 +78,7 @@ import {
 	SceneBounds,
 	SceneCamera,
 	SceneControls,
+	defaultCameraOptions,
 	defaultControlsOptions,
 	type ViewerView,
 	SceneEnvironment,
@@ -1364,7 +1365,11 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	 */
 	const cameraInViewId =
 		activeCameraId ??
-		selectCamera(aimedCameras, cameraOptions?.activeCameraId)?.cameraId ??
+		// The id the camera layer reads, its default filled in as it fills it.
+		selectCamera(
+			aimedCameras,
+			{ ...defaultCameraOptions, ...cameraOptions }.activeCameraId
+		)?.cameraId ??
 		''
 	const activeConstraints = useMemo(
 		() => constraintsFor(cameraInViewId),
