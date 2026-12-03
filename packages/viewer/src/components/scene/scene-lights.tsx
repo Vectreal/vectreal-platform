@@ -155,7 +155,7 @@ const LightRig = ({
 			/>
 			{/* A beam that cannot load leaves the lights as they are. */}
 			{beams.length > 0 && (
-				<LoadFailureBoundary>
+				<LoadFailureBoundary onError={() => undefined}>
 					<Suspense fallback={null}>
 						<SceneLightBeams lights={beams} />
 					</Suspense>

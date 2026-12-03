@@ -6,9 +6,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import { describe, expect, it } from 'vitest'
-
 import { Vector3 } from 'three'
+import { describe, expect, it } from 'vitest'
 
 import {
 	beamEdge,
@@ -81,7 +80,7 @@ describe('a scene light’s beam', () => {
 		)
 		// Behind its own boundary: a chunk that fails leaves the lights alone.
 		expect(lights).toMatch(
-			/\{beams\.length > 0 && \(\s*<LoadFailureBoundary>\s*<Suspense/
+			/\{beams\.length > 0 && \(\s*<LoadFailureBoundary onError=\{\(\) => undefined\}>\s*<Suspense/
 		)
 		// No module bundles it eagerly.
 		const eager = sources(SRC)
