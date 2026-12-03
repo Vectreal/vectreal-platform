@@ -135,6 +135,13 @@ updates:
       # until config.toml and the migrate workflows move to CLI 3.
       - dependency-name: 'supabase'
         update-types: ['version-update:semver-major']
+      # three-mesh-bvh is pre-1.0, so a minor bump can break its API. It runs
+      # the viewer's hotspot occlusion and the core occlusion bake, and its
+      # material pairing has changed between minors before (see
+      # occlusion-raycast.ts). 0.10 came in through the minor group (#1564);
+      # held at 0.9 with the other major upgrades until January.
+      - dependency-name: 'three-mesh-bvh'
+        update-types: ['version-update:semver-minor']
       - dependency-name: '@types/react-dom'
         update-types: ['version-update:semver-minor']
       # verdaccio 7 requires Node 24 (engines >=24), and the viewer e2e runs
