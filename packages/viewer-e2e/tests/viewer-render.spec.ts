@@ -198,6 +198,69 @@ test('the full screen button shows the viewer full screen and back', async ({
 		.toBeNull()
 })
 
+/*
+  The viewer fills the box its host gives it and never sizes that box from
+  its own canvas. Full screen draws the canvas at the screen's size; when
+  that size counted as the viewer's content, a stage that grows to fit its
+  content kept it after exit, and every control sat below the visible
+  stage.
+*/
+test('leaving full screen gives the stage back its size and its controls', async ({
+	page
+}) => {
+	await page.goto('/?sizing-case=stage')
+	await page.waitForFunction(
+		() => window.__VIEWER_READY__ === true,
+		undefined,
+		{ timeout: 30000 }
+	)
+
+	const box = page.getByTestId('viewer-box')
+	const viewer = page.getByRole('application', { name: 'A sized box' })
+	const switcher = viewer.locator('.vctrl-viewer-camera-controls')
+	const before = await box.boundingBox()
+	await expect(switcher).toBeInViewport({ ratio: 1 })
+
+	await viewer.getByRole('button', { name: 'Full screen' }).click()
+	await expect
+		.poll(() => page.evaluate(() => document.fullscreenElement !== null))
+		.toBe(true)
+	await viewer.getByRole('button', { name: 'Exit full screen' }).click()
+	await expect
+		.poll(() => page.evaluate(() => document.fullscreenElement))
+		.toBeNull()
+
+	await expect
+		.poll(async () => (await box.boundingBox())?.height)
+		.toBe(before?.height)
+	await expect(switcher).toBeInViewport({ ratio: 1 })
+
+	// A control the host turns off and on again comes back where it was.
+	const toggle = page.getByRole('button', { name: 'Toggle camera switcher' })
+	await toggle.click()
+	await expect(switcher).toHaveCount(0)
+	await toggle.click()
+	await expect(switcher).toBeInViewport({ ratio: 1 })
+})
+
+test('a host that gives no height still gets the default 300 by 150', async ({
+	page
+}) => {
+	await page.goto('/?sizing-case=unsized')
+	await page.waitForFunction(
+		() => window.__VIEWER_READY__ === true,
+		undefined,
+		{ timeout: 30000 }
+	)
+
+	const box = page.getByTestId('viewer-box')
+	await expect.poll(async () => (await box.boundingBox())?.height).toBe(150)
+
+	// A wider window must not grow it either.
+	await page.setViewportSize({ width: 1600, height: 1000 })
+	await expect.poll(async () => (await box.boundingBox())?.height).toBe(150)
+})
+
 test('a double-click focuses the model, and on the background frames it again', async ({
 	page
 }) => {

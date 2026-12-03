@@ -331,7 +331,7 @@ const PublisherPage = () => {
 	const isPlaybackNoteShown =
 		!showsVisitorChrome && !comparedModel && shownBake.heldByPose
 	return (
-		<div className="z-0 grow overflow-clip">
+		<div className="z-0 min-h-0 grow overflow-clip">
 			{/*
 			  No entrance of its own: the shell fades the stage in once as it leaves
 			  the empty state. A fade here ran again when the loading surface handed
