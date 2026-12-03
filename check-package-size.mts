@@ -114,8 +114,14 @@ const BUDGETS: Record<string, Budget> = {
 	// with a drop line and a Height grip (`sceneLightsShown`), in place of
 	// the open light's orbit knob: editor 16.4 -> 17.1, embed path 55.8 and
 	// files 343.4 within theirs; so editor 16.5 -> 17.6.
+	// 3 Dec, a scene light's beam in the air (`beamVisible`), in its own
+	// chunk loaded only for a scene that shows one, which the embed path
+	// counts as a chunk a visitor's page can load: embed path 56.3 -> 57.6
+	// (the chunk is 1.3, index unchanged), files 345.9 -> 348.7; then the
+	// ground bake's faster settle (#1592), embed 57.8 and files 351.1; so,
+	// at about 3% each, embed 57.5 -> 59.5 and files 349 -> 362.
 	viewer: {
-		embedKB: 57.5,
+		embedKB: 59.5,
 		editorKB: 17.6,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId` and `sceneLightsShown`, `lightBalloon` and
@@ -127,7 +133,7 @@ const BUDGETS: Record<string, Budget> = {
 			'local-light-drawing',
 			'shadow-light-gizmo'
 		],
-		filesKB: 349
+		filesKB: 362
 	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
