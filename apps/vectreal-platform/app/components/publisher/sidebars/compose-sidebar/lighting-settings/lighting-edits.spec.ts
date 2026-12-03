@@ -126,6 +126,18 @@ describe('lights', () => {
 
 		expect(withBoth.lights?.[1]).toMatchObject({ azimuth: -10, elevation: 25 })
 		expect(withBoth.lights?.[2]).toMatchObject({ azimuth: -100, elevation: 35 })
+
+		// A map whose one spot the key already stands on.
+		const [sun] = ENVIRONMENT_LIGHTS['outdoor-noon']
+		const keyOnSun = withLightAdded(
+			{
+				environment: { map: 'outdoor-noon' },
+				lights: [{ role: 'key', azimuth: sun.azimuth }]
+			},
+			'fill'
+		)
+		expect(keyOnSun.lights?.[1].azimuth).toBeCloseTo(sun.azimuth - 110)
+		expect(keyOnSun.lights?.[1].elevation).toBe(25)
 	})
 
 	it('changes and removes only the light of the role', () => {
