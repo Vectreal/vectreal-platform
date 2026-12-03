@@ -94,7 +94,7 @@ present apps/vectreal-platform/app/components/scene-embed/scene-embed-viewer.tsx
 
 ### Show how to interact
 
-New scenes show visitors a short line on how to move the scene when it first appears, such as "Drag to rotate, pinch to zoom" on a phone, worded for touch, a mouse or the keyboard and for the controls you left on. It goes on the first touch, scroll or key, or after a few seconds, and appears once per page view. The info popover lists the same under **How to move**. Switch off **Show how to interact** in the **Interaction** tool, under **Starting**, to leave it out; scenes saved before it existed start with it off. An embedding page can withhold it with [`?hint=0`](/docs/guides/embed-sdk#url-parameters) or `setInteractionHint(false)`.
+New scenes show visitors a short line on how to move the scene when it first appears, such as "Drag to rotate, pinch to zoom" on a phone, worded for touch, a mouse or the keyboard and for the controls you left on. It goes on the first touch, scroll or key, or after a few seconds, and appears once per page view. Switch off **Show how to interact** in the **Interaction** tool, under **Starting**, to leave it out; scenes saved before it existed start with it off. An embedding page can withhold it with [`?hint=0`](/docs/guides/embed-sdk#url-parameters) or `setInteractionHint(false)`.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/interaction-controls-settings-panel.tsx label="Show how to interact"
@@ -122,7 +122,7 @@ present packages/sdk/src/scene-settings.ts unloadWhenOffscreen: z.boolean().opti
 
 An embedding page using `@vctrl/embed` hears `waiting_for_visitor` while the scene waits, and `ready()` waits without a time limit until the load starts; `loadScene()` starts it from the page, for its own button or when its section scrolls into view.
 
-**Viewer language**, in the **Viewer** item of **Publish settings**, sets the language of the viewer's own words: the poster's button, the first-time hint, "How to move" in the info popover and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` (load right away) or `tap` (load on click), and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
+**Viewer language**, in the **Viewer** item of **Publish settings**, sets the language of the viewer's own words: the poster's button, the first-time hint and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` (load right away) or `tap` (load on click), and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/load-scene-setting.tsx label="Loads on click"

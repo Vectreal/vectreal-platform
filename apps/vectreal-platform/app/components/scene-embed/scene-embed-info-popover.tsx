@@ -2,7 +2,6 @@ import {
 	InfoPopover,
 	InfoPopoverCloseButton,
 	InfoPopoverContent,
-	InfoPopoverHowToMove,
 	InfoPopoverText,
 	InfoPopoverTrigger
 } from '@vctrl/viewer'
@@ -13,7 +12,9 @@ export interface SceneEmbedInfoPopoverProps {
 }
 
 /**
- * The scene's name and description, behind the viewer's own info affordance.
+ * The scene's name and description, behind the viewer's own info affordance,
+ * and nothing else: how to move the scene is the hints' job, and screen
+ * readers hear the keys from the canvas's own description.
  * Rendered into `<SceneEmbedViewer popover>` rather than by it, so a surface
  * that wants no popover simply omits the prop.
  *
@@ -37,8 +38,6 @@ const SceneEmbedInfoPopover = ({
 				) : (
 					<p className="opacity-50">No description provided for this scene.</p>
 				)}
-				{/* From the viewer it sits in, so a host's overrides are in it. */}
-				<InfoPopoverHowToMove />
 			</InfoPopoverText>
 		</InfoPopoverContent>
 	</InfoPopover>

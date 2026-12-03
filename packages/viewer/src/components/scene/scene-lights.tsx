@@ -15,7 +15,8 @@ import {
 	litLights,
 	drawnLocalLights,
 	sceneIrradiance,
-	shadowFilterRadius
+	shadowFilterRadius,
+	studioLightSlots
 } from './scene-lighting'
 import SceneLocalLights from './scene-local-lights'
 import { useModelMetrics } from './scene-shadows'
@@ -53,11 +54,12 @@ interface SceneLightsProps {
 	/** Re-measures the model when normalization rescales it. */
 	normalizationOptions?: NormalizationOptions
 	/**
-	 * Keep a dark slot for every local light the scene could hold, for a
-	 * host that edits them (`localLightSlots`): mounted from the start, so
-	 * not even the first light added recompiles the materials.
+	 * Keep a dark slot for every light the scene could hold, studio and
+	 * local, for a host that edits them (`studioLightSlots`,
+	 * `localLightSlots`): mounted from the start, so not even the first light
+	 * added recompiles the materials.
 	 */
-	reserveLocalLights?: boolean
+	reserveLights?: boolean
 }
 
 interface LightRigProps extends Omit<SceneLightsProps, 'environmentFiles'> {
@@ -85,7 +87,7 @@ const SceneLights = memo(({ environmentFiles, ...props }: SceneLightsProps) => {
 		if (!isLit && drawn) applyBakedLights(drawn, '', 0)
 	}, [isLit, drawn])
 
-	if (!isLit && !hasLocalLights && !props.reserveLocalLights) return null
+	if (!isLit && !hasLocalLights && !props.reserveLights) return null
 	return (
 		<LoadFailureBoundary
 			key={String(environmentFiles)}
@@ -121,7 +123,7 @@ const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
 }
 
 /*
-  A light's beam in the air loads on demand: only a scene with a visible beam
+  A light's beam in the air loads on demand: only a scene that shows a beam
   fetches it, so an embed of a scene without one pays nothing for it.
 */
 const SceneLightBeams = lazy(() => import('./scene-light-beams'))
@@ -134,24 +136,25 @@ const SceneLightBeams = lazy(() => import('./scene-light-beams'))
 const LightRig = ({
 	lighting,
 	irradiance,
-	reserveLocalLights,
+	reserveLights = false,
 	...props
 }: LightRigProps) => {
 	const localLights = drawnLocalLights(lighting)
 	const beams = localLights.filter((light) => light.beamVisible)
 	return (
 		<>
-			{litLights(lighting).length > 0 && (
+			{(reserveLights || litLights(lighting).length > 0) && (
 				<StudioLightRig
 					{...props}
 					lighting={lighting}
 					irradiance={irradiance}
+					reserveLights={reserveLights}
 				/>
 			)}
 			<SceneLocalLights
 				lights={localLights}
 				environmentLight={irradiance * lighting.environment.intensity}
-				reserve={reserveLocalLights}
+				reserve={reserveLights}
 			/>
 			{/* A beam that cannot load leaves the lights as they are. */}
 			{beams.length > 0 && (
@@ -170,11 +173,15 @@ const StudioLightRig = ({
 	model,
 	displayedModel,
 	normalizationOptions,
-	irradiance
+	irradiance,
+	reserveLights = false
 }: LightRigProps) => {
 	const { radius, height } = useModelMetrics(model, normalizationOptions)
+	const slots = studioLightSlots(lighting, reserveLights)
+	// With no light lit, `SceneLights` turns the baked lights off.
+	const isLit = litLights(lighting).length > 0
 	useBakedLights(
-		displayedModel ?? model,
+		isLit ? (displayedModel ?? model) : undefined,
 		lighting,
 		irradiance * lighting.environment.intensity
 	)
@@ -189,19 +196,25 @@ const StudioLightRig = ({
 	return (
 		<>
 			<primitive object={target} position={center} />
-			{litLights(lighting).map((light) => (
-				<SceneLight
-					key={light.role}
-					light={light}
-					rotation={lighting.environment.rotation}
-					intensity={
-						light.intensity * irradiance * lighting.environment.intensity
-					}
-					center={center}
-					radius={radius}
-					target={target}
-				/>
-			))}
+			{slots.map((light, slot) =>
+				light ? (
+					<SceneLight
+						// By slot while reserving, so a lit slot keeps its three light
+						// and shadow map whichever light it holds; by role otherwise.
+						key={reserveLights ? slot : light.role}
+						light={light}
+						rotation={lighting.environment.rotation}
+						intensity={
+							light.intensity * irradiance * lighting.environment.intensity
+						}
+						center={center}
+						radius={radius}
+						target={target}
+					/>
+				) : (
+					<EmptyLightSlot key={slot} center={center} target={target} />
+				)
+			)}
 		</>
 	)
 }
@@ -275,5 +288,27 @@ const SceneLight = ({
 		</directionalLight>
 	)
 }
+
+/**
+ * A reserved studio light with no light in it: dark, and casting a shadow
+ * only so three's count of shadows stays put. Its shadow map is drawn once,
+ * at a single texel, so three has a map to bind, and never again. A light
+ * that fills the slot mounts in its place with a shadow of its own, since
+ * three never resizes a shadow map it has drawn.
+ */
+const EmptyLightSlot = ({
+	center,
+	target
+}: Pick<SceneLightProps, 'center' | 'target'>) => (
+	<directionalLight
+		position={center}
+		target={target}
+		intensity={0}
+		castShadow
+		shadow-mapSize={[1, 1]}
+		shadow-autoUpdate={false}
+		shadow-needsUpdate
+	/>
+)
 
 export default SceneLights
