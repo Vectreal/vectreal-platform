@@ -221,7 +221,9 @@ describe('look settings on the save path', () => {
 						position: [0.4, 1.2, 0],
 						target: [0.4, 0, 0],
 						beam: 50,
-						softness: 0.3
+						softness: 0.3,
+						beamVisible: true,
+						haze: 0.6
 					}
 				]
 			}

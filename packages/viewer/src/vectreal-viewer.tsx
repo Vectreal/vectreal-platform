@@ -110,6 +110,7 @@ import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
 } from './components/scene/scene-view-return'
+import { useShownEnvironment } from './components/scene/use-shown-environment'
 import {
 	describeViewerKeys,
 	resolveViewerKeys
@@ -550,9 +551,9 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 *
 	 * A host that sends `set_controls_enabled` takes over from the button.
 	 *
-	 * @deprecated Removed in the next major version. Show a `ViewerPoster`
-	 * from `@vctrl/viewer/poster` until the visitor asks for the scene, then
-	 * mount the viewer: nothing loads or responds before that.
+	 * @deprecated Still supported, with no removal scheduled. Show a
+	 * `ViewerPoster` from `@vctrl/viewer/poster` until the visitor asks for the
+	 * scene, then mount the viewer: nothing loads or responds before that.
 	 */
 	interactionStart?: SceneInteractionStart
 	/**
@@ -602,8 +603,8 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 *
 	 * @deprecated A light aimed on its own leaves the environment's bright
 	 * region it was set against. Turn the environment, and every light with
-	 * it, through `lighting.environment.rotation` instead. Removed in the next
-	 * major version.
+	 * it, through `lighting.environment.rotation` instead. Still supported, with
+	 * no removal scheduled.
 	 */
 	shadowLightEditable?: boolean
 
@@ -999,6 +1000,16 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	// has not decided yet prefetches nothing rather than the default.
 	const environmentFiles = lighting || envOptions ? sceneFiles : null
 	const environmentFilesKey = environmentFiles && sceneFilesKey
+	// The map the scene is lit by, which waits for the map asked for to load.
+	const {
+		shown: shownEnvironment,
+		settle: settleEnvironment,
+		failed: environmentFailed,
+		loaded: environmentLoaded
+	} = useShownEnvironment(
+		{ files: sceneFiles, map: environment.map },
+		environmentFiles !== null
+	)
 	// Painted by the viewer itself, so every surface shows the same stage
 	// rather than whatever its own page happens to be behind the canvas.
 	const backdrop =
@@ -1432,14 +1443,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		[handleInteractionEvent]
 	)
 	const handleEnvironmentLoadFailed = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_load_failed', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentFailed(files)
+			handleInteractionEvent({ type: 'environment_load_failed', files })
+		},
+		[environmentFailed, handleInteractionEvent]
 	)
 	const handleEnvironmentLoaded = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_loaded', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentLoaded()
+			handleInteractionEvent({ type: 'environment_loaded', files })
+		},
+		[environmentLoaded, handleInteractionEvent]
 	)
 
 	/**
@@ -1791,12 +1806,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 								powerPreference: 'low-power'
 							}}
 						>
-							<EnvironmentPrewarm files={environmentFiles} />
+							<EnvironmentPrewarm
+								files={environmentFiles}
+								onSettled={settleEnvironment}
+							/>
 							<Suspense fallback={null}>
 								{hasContent && (
 									<>
 										<SceneEnvironment
-											files={sceneFiles}
+											// Remounts when a map that failed settles again, so it is
+											// tried again when it is picked again.
+											key={shownEnvironment.retries}
+											files={shownEnvironment.files}
 											environmentIntensity={environment.intensity}
 											rotation={environment.rotation}
 											background={background.type === 'environment'}
@@ -1990,7 +2011,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											)}
 											<SceneLights
 												lighting={resolvedLighting}
-												environmentFiles={sceneFiles}
+												environmentFiles={shownEnvironment.files}
+												environmentMap={shownEnvironment.map}
 												model={model}
 												displayedModel={displayedModel}
 												normalizationOptions={normalizationOptions}

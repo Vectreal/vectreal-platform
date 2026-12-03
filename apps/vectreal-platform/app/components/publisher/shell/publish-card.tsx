@@ -10,8 +10,8 @@ import {
 	estimateDeliveryTime
 } from '../../../lib/domain/scene/scene-delivery-estimate'
 import {
-	isPreviewModeAtom,
-	sceneMetaAtom
+	sceneMetaAtom,
+	showsVisitorChromeAtom
 } from '../../../lib/stores/publisher-config-store'
 import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
 import { usePublishedFileState } from '../optimization/use-publish-size-projection'
@@ -106,10 +106,11 @@ export const PublishCard: FC<PublishCardProps> = ({
 }) => {
 	const { thumbnailUrl } = useAtomValue(sceneMetaAtom)
 	const publishedFile = usePublishedFileState()
-	// Preview and looking through a camera are about seeing the shot.
-	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	// Preview, the Publish view and looking through a camera are about seeing
+	// the shot: in the Publish view the card would sit on the visitor controls.
+	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
 	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
-	const isAside = isPreviewMode || isLookingThrough
+	const isAside = showsVisitorChrome || isLookingThrough
 
 	// The live file leads while there is one that differs: visitors get it
 	// until the next publish, and it is measured, so its load time is exact.

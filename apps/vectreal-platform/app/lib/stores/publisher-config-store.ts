@@ -7,10 +7,7 @@ import { atom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 
 import { EDITOR_CONTROLS } from '../../constants/viewer-defaults'
-import {
-	isPairedHotspotCamera,
-	resolveDefaultSceneCameraId
-} from '../domain/scene/scene-camera'
+import { resolveDefaultSceneCameraId } from '../domain/scene/scene-camera'
 import {
 	activeHotspotIdAtom,
 	cameraAtom,
@@ -28,7 +25,8 @@ import type { SceneCurrentLocation } from '../../types/api'
 import type {
 	CapturedThumbnailFrame,
 	ProcessState,
-	SceneMetaState
+	SceneMetaState,
+	VisitorControl
 } from '../../types/publisher-config'
 import type { SaveLocationTarget } from '../../types/publisher-scene'
 import type {
@@ -230,6 +228,38 @@ const viewArrivedAtom = atom(null, (_get, set, cameraId: string) => {
 
 const isPreviewModeAtom = atom((get) => get(previewModeStateAtom).active)
 
+/**
+ * Whether the Publish view (Publish settings) is the publish panel's open
+ * view. Written by that panel, which owns the view's path.
+ */
+const publishViewOpenAtom = atom(false)
+
+/**
+ * The visitor control whose row in Publish › What visitors see is pointed at
+ * or focused, which the stage outlines on the canvas.
+ */
+const litVisitorControlAtom = atom<VisitorControl | null>(null)
+
+/**
+ * Whether the Publish view is on screen: its panel open on that view. The
+ * stage then narrows to the canvas beside the panel and the editor's own
+ * chrome there steps aside, so the visitor controls sit where visitors see
+ * them.
+ */
+const publishViewShowingAtom = atom(
+	(get) => get(processAtom).showPublishPanel && get(publishViewOpenAtom)
+)
+
+/**
+ * Whether the canvas draws the published viewer's visitor controls: in
+ * Preview, and while the Publish view shows, where What visitors see points
+ * at them. One answer, so the props that draw each control cannot disagree on
+ * when the author is looking as a visitor.
+ */
+const showsVisitorChromeAtom = atom(
+	(get) => get(isPreviewModeAtom) || get(publishViewShowingAtom)
+)
+
 const enterPreviewModeAtom = atom(
 	null,
 	(get, set, returnView: null | SceneCameraSnapshot = null) => {
@@ -361,28 +391,20 @@ const activeCameraPropertyAtom = atom<'fov' | null>(null)
 /**
  * Every camera the editor draws small while the Camera tool is open
  * (`cameraGizmos` on the viewer), outside Preview and Look through, with the
- * selected one. Not the camera your view is on, which you look through
- * until you move off it. A hotspot's camera only while it is the selected
- * one, so a scene with many hotspots does not fill with cameras. The
- * highlighted one is the camera drawn with its handles. None while Pick a
- * point is armed.
+ * selected one, hotspot cameras among them. Not the camera your view is on,
+ * which you look through until you move off it. The highlighted one is the
+ * camera drawn with its handles. None while Pick a point is armed.
  */
 const cameraGizmosAtom = atom((get) => {
 	if (get(openComposeToolAtom) !== 'camera-controls') return null
 	if (get(isPreviewModeAtom) || get(lookThroughAtom)) return null
 	// Pick a point takes the next click in the scene.
 	if (get(cameraAimArmedAtom)) return null
-	const listedId = get(selectedCameraIdAtom) || null
 	const viewId = get(viewMovedAtom) ? null : get(viewCameraIdAtom)
 	// The Limits view draws its camera itself; a click there would leave it.
 	const limitsId = get(cameraLimitsDrawingAtom)?.cameraId
 	const cameraIds = (get(cameraAtom).cameras ?? [])
-		.filter(
-			(entry) =>
-				entry.cameraId !== viewId &&
-				entry.cameraId !== limitsId &&
-				(!isPairedHotspotCamera(entry) || entry.cameraId === listedId)
-		)
+		.filter((entry) => entry.cameraId !== viewId && entry.cameraId !== limitsId)
 		.map((entry) => entry.cameraId)
 	// Orange only while its handles are drawn: a camera merely selected in
 	// the list is grey and takes a click like the others.
@@ -529,26 +551,45 @@ const canEditCameraSettingsAtom = atom(
 )
 
 /**
- * The environment map the viewer last reported it could not load, spelled as
- * `resolveEnvironmentFiles` spells it, until it reports a map loaded. The
- * viewer lights such a scene with a neutral room and nothing on the stage says
- * so, so the Lighting panel reads `environmentLoadFailedAtom` to tell the
- * author.
+ * The environment map the viewer last reported lighting the scene, spelled as
+ * `resolveEnvironmentFiles` spells it, and whether it failed to load (the
+ * viewer then lights the scene with a neutral room). Null until it reports
+ * one. The viewer keeps showing that map until the next one is ready, so this
+ * is also what the stage shows.
  */
-const failedEnvironmentFilesAtom = atom<null | string>(null)
+const settledEnvironmentAtom = atom<{
+	files: string
+	failed: boolean
+} | null>(null)
+
+/** The map the stage asks the viewer for right now, spelled as above. */
+const stageEnvironmentFilesAtom = atom((get) =>
+	String(environmentFilesOf(get(environmentAtom), get(stageLightingAtom)))
+)
 
 /**
- * Whether the map the scene's settings name right now is the one that failed.
- * A different preset, resolution or quality is a different map, which may load; until
- * the viewer says which, the panel claims nothing about it.
+ * Whether the map the scene's settings name right now is the one that failed,
+ * which nothing on the stage says, so the Lighting panel tells the author. A
+ * different preset, resolution or quality is a different map, which may load;
+ * until the viewer says which, the panel claims nothing about it.
  */
 const environmentLoadFailedAtom = atom((get) => {
-	const failed = get(failedEnvironmentFilesAtom)
+	const settled = get(settledEnvironmentAtom)
 	return (
-		failed !== null &&
-		failed ===
-			String(environmentFilesOf(get(environmentAtom), get(stageLightingAtom)))
+		settled !== null &&
+		settled.failed &&
+		settled.files === get(stageEnvironmentFilesAtom)
 	)
+})
+
+/**
+ * Whether the stage is still on an earlier map while the one asked for loads.
+ * False before the viewer reports its first map: until then its own loader
+ * is on screen.
+ */
+const environmentLoadingAtom = atom((get) => {
+	const settled = get(settledEnvironmentAtom)
+	return settled !== null && settled.files !== get(stageEnvironmentFilesAtom)
 })
 
 /**
@@ -703,7 +744,8 @@ export {
 	balloonTurnAtom,
 	// atoms
 	processAtom,
-	failedEnvironmentFilesAtom,
+	settledEnvironmentAtom,
+	environmentLoadingAtom,
 	environmentLoadFailedAtom,
 	environmentFilesOf,
 	isComparingEnvironmentQualityAtom,
@@ -728,6 +770,10 @@ export {
 	isSavingAtom,
 	hasUnsavedChangesAtom,
 	isPreviewModeAtom,
+	publishViewOpenAtom,
+	publishViewShowingAtom,
+	litVisitorControlAtom,
+	showsVisitorChromeAtom,
 	enterPreviewModeAtom,
 	exitPreviewModeAtom,
 	viewArrivalsAtom,

@@ -6,11 +6,9 @@ import { useAtom, useAtomValue } from 'jotai/react'
 import { useCallback, useId, type FC } from 'react'
 
 import {
-	describeViewerPresentation,
+	describeViewerLoading,
 	resolveInteractionStart,
 	resolveSceneAltText,
-	shouldShowFullscreenButton,
-	shouldShowInfoPopover,
 	shouldShowLoadingThumbnail,
 	shouldUnloadWhenOffscreen
 } from '../../../../../lib/domain/scene/scene-presentation'
@@ -31,6 +29,7 @@ import { PanelCaption } from '../../sidebar-section'
 import { GPU_TEXTURES_LABEL, GpuTexturesToggle } from '../gpu-textures-toggle'
 import { LoadSceneSetting } from './load-scene-setting'
 import { ViewerLanguageSetting } from './viewer-language-setting'
+import { WhatVisitorsSee } from './what-visitors-see'
 
 interface PublishOptionsProps {
 	sceneId?: string
@@ -44,9 +43,10 @@ interface PublishOptionsProps {
  * scene, as accordion items closed to a one-line hint. Publishing itself is
  * `PublishAction`, in that island.
  *
- * Viewer first, most used first inside it: when the scene loads and what
- * shows before it does, then the buttons it draws, then the settings most
- * scenes leave as they are. Then Access and Embed code once the scene is
+ * What visitors see first, open: every control the viewer draws, which the
+ * canvas shows while this view is open. Then Viewer, most used first inside
+ * it: when the scene loads and what shows before it does, then the settings
+ * most scenes leave as they are. Then Access and Embed code once the scene is
  * live, and Advanced last, for the one technical choice.
  *
  * The items are the headings a reader sees, directly under the back link, so
@@ -63,20 +63,6 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 	const compressesTexturesForGpu = useCompressesTexturesForGpu()
 	const sceneMeta = useAtomValue(sceneMetaAtom)
 	const altTextId = useId()
-
-	const handleToggleInfoPopover = useCallback(
-		(showInfoPopover: boolean) => {
-			setPresentation((previous) => ({ ...previous, showInfoPopover }))
-		},
-		[setPresentation]
-	)
-
-	const handleToggleFullscreenButton = useCallback(
-		(showFullscreenButton: boolean) => {
-			setPresentation((previous) => ({ ...previous, showFullscreenButton }))
-		},
-		[setPresentation]
-	)
 
 	const handleToggleUnloadWhenOffscreen = useCallback(
 		(unloadWhenOffscreen: boolean) => {
@@ -110,13 +96,20 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 				</InlineNotice>
 			)}
 
-			<Accordion type="multiple" className="space-y-3">
+			<Accordion
+				type="multiple"
+				// Open, since pointing at its rows is how to find each control.
+				defaultValue={['visitors']}
+				className="space-y-3"
+			>
+				<WhatVisitorsSee />
+
 				<DetailPanelSection
 					title="Viewer"
 					headingLevel="h4"
 					collapsible={{
 						value: 'viewer',
-						hint: describeViewerPresentation(presentation)
+						hint: describeViewerLoading(presentation)
 					}}
 					contentClassName="space-y-3"
 				>
@@ -140,31 +133,6 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 							resolveInteractionStart(presentation) === 'tap'
 								? TAP_THUMBNAIL_REASON
 								: undefined
-						}
-					/>
-
-					<Toggle
-						checked={shouldShowInfoPopover(presentation)}
-						onCheckedChange={handleToggleInfoPopover}
-						label="Info button"
-						info={
-							<InfoTooltip
-								label="About Info button"
-								content="A button that opens the scene's name and description."
-								className="size-3.5"
-							/>
-						}
-					/>
-					<Toggle
-						checked={shouldShowFullscreenButton(presentation)}
-						onCheckedChange={handleToggleFullscreenButton}
-						label="Full screen"
-						info={
-							<InfoTooltip
-								label="About Full screen"
-								content="A button that fills the screen, where the visitor's browser allows it."
-								className="size-3.5"
-							/>
 						}
 					/>
 

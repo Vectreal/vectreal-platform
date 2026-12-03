@@ -1,13 +1,17 @@
 import { Button } from '@shared/components/ui/button'
 import { LoadingSpinner } from '@shared/components/ui/loading-spinner'
 import { motion, useReducedMotion } from 'framer-motion'
-import { useAtomValue } from 'jotai/react'
+import { useAtomValue, useSetAtom } from 'jotai/react'
 import { ChevronRight, Save } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { usePublisherSaveAction } from '../../../../hooks/use-publisher-save-action'
 import { isSaveActionBlocked } from '../../../../lib/domain/scene'
-import { isSavingAtom } from '../../../../lib/stores/publisher-config-store'
+import {
+	isSavingAtom,
+	litVisitorControlAtom,
+	publishViewOpenAtom
+} from '../../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
 import {
 	useDownloadExtras,
@@ -17,6 +21,7 @@ import {
 } from '../../optimization/use-publish-size-projection'
 import { sidebarContentVariants } from '../animation'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
+import { useSidebarCoversCanvas } from '../dynamic-sidebar'
 import { KeepOriginalToggle } from './keep-original-toggle'
 import { usePublishSidebarContext } from './publish-sidebar-context'
 import { DeliverySummary } from './sections/delivery-summary'
@@ -53,6 +58,21 @@ const PublishSidebarContent: FC = () => {
 	const reduceMotion = useReducedMotion()
 	const [path, setPath] = useState<string[]>([])
 	const drillDownRef = useRef<DrillDownController>(null)
+	const setPublishViewOpen = useSetAtom(publishViewOpenAtom)
+	const setLitVisitorControl = useSetAtom(litVisitorControlAtom)
+	const publishViewOpen = path[0] === 'publish'
+	// The phone's sheet covers the canvas, so there the view leaves it as is.
+	const coversCanvas = useSidebarCoversCanvas()
+
+	// The canvas draws the visitor controls while the Publish view is open, and
+	// stops when the view or the whole panel closes, with nothing left lit.
+	useEffect(() => {
+		setPublishViewOpen(publishViewOpen && !coversCanvas)
+		return () => {
+			setPublishViewOpen(false)
+			setLitVisitorControl(null)
+		}
+	}, [coversCanvas, publishViewOpen, setPublishViewOpen, setLitVisitorControl])
 	const { handleSaveScene } = usePublisherSaveAction({
 		sceneId: sceneId ?? null,
 		userId,
@@ -203,7 +223,7 @@ const PublishSidebarContent: FC = () => {
 						statusAction={
 							// The way into the Publish view; there, the back link is the
 							// way out, so this goes.
-							path[0] !== 'publish' && (
+							!publishViewOpen && (
 								<Button
 									type="button"
 									data-drill-down-opener="publish-settings"

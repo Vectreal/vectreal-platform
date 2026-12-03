@@ -22,7 +22,7 @@ const localLights = read('scene-local-lights.tsx')
 describe('the scene lights', () => {
 	it('are mounted from the resolved lighting, with the map the scene loads', () => {
 		expect(viewer).toMatch(
-			/<SceneLights\s+lighting=\{resolvedLighting\}\s+environmentFiles=\{sceneFiles\}/
+			/<SceneLights\s+lighting=\{resolvedLighting\}\s+environmentFiles=\{shownEnvironment\.files\}\s+environmentMap=\{shownEnvironment\.map\}/
 		)
 		expect(viewer).toMatch(/<SceneShadows\s+lighting=\{resolvedLighting\}/)
 	})
@@ -44,8 +44,9 @@ describe('the scene lights', () => {
 
 	it('draw the local lights at the same environment light, with or without studio lights', () => {
 		expect(lights).toMatch(/if \(!isLit && !hasLocalLights[^)]*\) return null/)
+		expect(lights).toContain('const localLights = drawnLocalLights(lighting)')
 		expect(lights).toMatch(
-			/<SceneLocalLights\s+lights=\{drawnLocalLights\(lighting\)\}\s+environmentLight=\{irradiance \* lighting\.environment\.intensity\}/
+			/<SceneLocalLights\s+lights=\{localLights\}\s+environmentLight=\{irradiance \* lighting\.environment\.intensity\}/
 		)
 		expect(localLights).toContain(
 			'light ? localLightCandela(light, environmentLight) : 0'
@@ -113,7 +114,8 @@ describe('a host that edits lights', () => {
 		expect(empty).toMatch(/<directionalLight[^>]*intensity=\{0\}\s+castShadow/)
 		// Its shadow map is drawn once, never each frame.
 		expect(empty).toMatch(/shadow-autoUpdate=\{false\}\s+shadow-needsUpdate/)
-		expect(lights).not.toMatch(/visible/)
+		// A scene light's own `beamVisible` field is not a light's prop.
+		expect(lights).not.toMatch(/\bvisible\b/)
 	})
 
 	it('keys each lit studio light by its slot while reserving', () => {

@@ -146,7 +146,7 @@ export function BakeSection({
 							<BakeReport label="Depth" report={reports.occlusion} />
 						)}
 						{reports.lights && (
-							<BakeReport label="Studio lights" report={reports.lights} />
+							<BakeReport label="Environment lights" report={reports.lights} />
 						)}
 					</>
 				)}

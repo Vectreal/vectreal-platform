@@ -217,11 +217,11 @@ export function withCompressTexturesForGpu(
 }
 
 /**
- * What the viewer gives visitors, in a few words: when it loads, what shows
- * while it does, then the buttons it draws, as "Loads on click · Info
- * button". For a surface that reads the settings without changing them.
+ * How the viewer loads, in a few words: when, and what shows while it does,
+ * as "Loads on click". The Publish view's Viewer item, whose buttons are in
+ * What visitors see.
  */
-export function describeViewerPresentation(
+export function describeViewerLoading(
 	presentation: ScenePresentationSettings | undefined | null
 ): string {
 	return [
@@ -230,7 +230,22 @@ export function describeViewerPresentation(
 			: 'Loads right away',
 		resolveInteractionStart(presentation) !== 'tap' &&
 			shouldShowLoadingThumbnail(presentation) &&
-			'Thumbnail while loading',
+			'Thumbnail while loading'
+	]
+		.filter(Boolean)
+		.join(' · ')
+}
+
+/**
+ * What the viewer gives visitors, in a few words: how it loads, then the
+ * buttons it draws, as "Loads on click · Info button". For a surface that
+ * reads the settings without changing them.
+ */
+export function describeViewerPresentation(
+	presentation: ScenePresentationSettings | undefined | null
+): string {
+	return [
+		describeViewerLoading(presentation),
 		shouldShowInfoPopover(presentation ?? undefined) && 'Info button',
 		shouldShowFullscreenButton(presentation) && 'Full screen'
 	]

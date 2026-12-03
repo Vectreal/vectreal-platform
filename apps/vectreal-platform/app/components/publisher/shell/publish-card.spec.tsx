@@ -9,7 +9,10 @@ import { act, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
 
-import { processAtom } from '../../../lib/stores/publisher-config-store'
+import {
+	processAtom,
+	publishViewOpenAtom
+} from '../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
 import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
 import { PublishCard } from './publish-card'
@@ -168,5 +171,33 @@ describe('PublishCard while looking through a camera', () => {
 
 		expect(card.getAttribute('aria-hidden')).toBe('true')
 		expect(card.className).toContain('pointer-events-none')
+	})
+})
+
+describe('PublishCard in the Publish view', () => {
+	it('steps aside, so it covers no visitor control on the canvas', () => {
+		const store = createStore()
+		const { container } = render(
+			<Provider store={store}>
+				<PublishCard
+					sceneBytes={881_392}
+					isPublished={false}
+					onOpenPublishPanel={vi.fn()}
+					onOpenOptimization={vi.fn()}
+					disabled={false}
+				/>
+			</Provider>
+		)
+		const card = container.firstElementChild as HTMLElement
+
+		act(() => {
+			store.set(processAtom, (previous) => ({
+				...previous,
+				showPublishPanel: true
+			}))
+			store.set(publishViewOpenAtom, true)
+		})
+
+		expect(card.getAttribute('aria-hidden')).toBe('true')
 	})
 })

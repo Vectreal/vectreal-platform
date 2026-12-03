@@ -3,6 +3,7 @@ import {
 	Color,
 	HalfFloatType,
 	type Light,
+	type LightShadow,
 	LinearFilter,
 	type Material,
 	type Mesh,
@@ -14,6 +15,9 @@ import {
 	WebGLRenderTarget,
 	type WebGLRenderer
 } from 'three'
+
+/** A scene light, with the shadow the lights that cast one carry. */
+type SilencedLight = Light & { shadow?: LightShadow }
 
 /**
  * Accumulates the light reaching a plane into a texture, one jittered frame at a
@@ -38,7 +42,11 @@ export class ProgressiveLightMap {
 	private readonly targetMaterial = new MeshLambertMaterial({ fog: false })
 	private readonly previousMap: { value: Texture }
 	private readonly averagingWindow = { value: 100 }
-	private lights: Array<{ object: Light; intensity: number }> = []
+	private lights: Array<{
+		object: SilencedLight
+		intensity: number
+		shadowAutoUpdate: boolean | null
+	}> = []
 	private meshes: Array<{ object: Mesh; material: Material | Material[] }> = []
 	private bakeLights: Object3D | null = null
 	private readonly clearColor = new Color()
@@ -135,6 +143,10 @@ export class ProgressiveLightMap {
 	 * and meshes can be added or changed while a bake runs without restarting
 	 * it, and each one must be silenced, and put back by {@link finish} as it
 	 * was that frame.
+	 *
+	 * A silenced light's shadow map is not drawn either: at intensity 0 it
+	 * reaches nothing, and three would otherwise render the whole model into
+	 * it again for every sample, on top of the frame's own pass.
 	 */
 	private prepare() {
 		this.lights = []
@@ -148,16 +160,26 @@ export class ProgressiveLightMap {
 				(object as Light).isLight &&
 				object.parent !== this.bakeLights
 			) {
-				const light = object as Light
-				this.lights.push({ object: light, intensity: light.intensity })
+				const light = object as SilencedLight
+				this.lights.push({
+					object: light,
+					intensity: light.intensity,
+					shadowAutoUpdate: light.shadow ? light.shadow.autoUpdate : null
+				})
 				light.intensity = 0
+				if (light.shadow) light.shadow.autoUpdate = false
 			}
 		})
 	}
 
 	/** Restores what {@link prepare} silenced. */
 	private finish() {
-		for (const light of this.lights) light.object.intensity = light.intensity
+		for (const light of this.lights) {
+			light.object.intensity = light.intensity
+			if (light.object.shadow && light.shadowAutoUpdate !== null) {
+				light.object.shadow.autoUpdate = light.shadowAutoUpdate
+			}
+		}
 		for (const mesh of this.meshes) mesh.object.material = mesh.material
 	}
 

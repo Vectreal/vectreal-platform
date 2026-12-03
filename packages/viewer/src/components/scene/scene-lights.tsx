@@ -4,7 +4,7 @@ import {
 	drawnLightsSignature,
 	ENVIRONMENT_MAP_ROOT
 } from '@vctrl/core'
-import { memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { Object3D } from 'three'
 
 import LoadFailureBoundary from '../load-failure-boundary'
@@ -22,6 +22,7 @@ import SceneLocalLights from './scene-local-lights'
 import { useModelMetrics } from './scene-shadows'
 
 import type {
+	EnvironmentKey,
 	NormalizationOptions,
 	ResolvedLighting,
 	ResolvedSceneLight
@@ -44,6 +45,11 @@ interface SceneLightsProps {
 	lighting: ResolvedLighting
 	/** The environment map the lights' strength is relative to. */
 	environmentFiles: string | string[]
+	/**
+	 * The hosted map `environmentFiles` load, for its measured light when its
+	 * pixels cannot be read; null for a scene's own files.
+	 */
+	environmentMap: EnvironmentKey | null
 	/** The model the lights aim at and shadow; sizes their shadow cameras. */
 	model?: Object3D
 	/**
@@ -62,7 +68,10 @@ interface SceneLightsProps {
 	reserveLights?: boolean
 }
 
-interface LightRigProps extends Omit<SceneLightsProps, 'environmentFiles'> {
+interface LightRigProps extends Omit<
+	SceneLightsProps,
+	'environmentFiles' | 'environmentMap'
+> {
 	/** The environment's light on an up-facing surface, before its intensity. */
 	irradiance: number
 }
@@ -78,28 +87,34 @@ interface LightRigProps extends Omit<SceneLightsProps, 'environmentFiles'> {
  * which the scene waits for anyway, and falls back to a uniform sky when the
  * map cannot load.
  */
-const SceneLights = memo(({ environmentFiles, ...props }: SceneLightsProps) => {
-	const isLit = litLights(props.lighting).length > 0
-	const hasLocalLights = drawnLocalLights(props.lighting).length > 0
-	const drawn = props.displayedModel ?? props.model
-	// No studio light is on, so no map matches the lighting: each turns off.
-	useLayoutEffect(() => {
-		if (!isLit && drawn) applyBakedLights(drawn, '', 0)
-	}, [isLit, drawn])
+const SceneLights = memo(
+	({ environmentFiles, environmentMap, ...props }: SceneLightsProps) => {
+		const isLit = litLights(props.lighting).length > 0
+		const hasLocalLights = drawnLocalLights(props.lighting).length > 0
+		const drawn = props.displayedModel ?? props.model
+		// No studio light is on, so no map matches the lighting: each turns off.
+		useLayoutEffect(() => {
+			if (!isLit && drawn) applyBakedLights(drawn, '', 0)
+		}, [isLit, drawn])
 
-	if (!isLit && !hasLocalLights && !props.reserveLights) return null
-	return (
-		<LoadFailureBoundary
-			key={String(environmentFiles)}
-			onError={() => undefined}
-			fallback={<LightRig {...props} irradiance={FALLBACK_IRRADIANCE} />}
-		>
-			<Suspense fallback={null}>
-				<MeasuredLightRig {...props} environmentFiles={environmentFiles} />
-			</Suspense>
-		</LoadFailureBoundary>
-	)
-})
+		if (!isLit && !hasLocalLights && !props.reserveLights) return null
+		return (
+			<LoadFailureBoundary
+				key={String(environmentFiles)}
+				onError={() => undefined}
+				fallback={<LightRig {...props} irradiance={FALLBACK_IRRADIANCE} />}
+			>
+				<Suspense fallback={null}>
+					<MeasuredLightRig
+						{...props}
+						environmentFiles={environmentFiles}
+						environmentMap={environmentMap}
+					/>
+				</Suspense>
+			</LoadFailureBoundary>
+		)
+	}
+)
 
 SceneLights.displayName = 'SceneLights'
 
@@ -107,13 +122,17 @@ SceneLights.displayName = 'SceneLights'
  * Reads the environment map from the loader cache `SceneEnvironment` fills, so
  * measuring it downloads nothing twice.
  */
-const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
+const MeasuredLightRig = ({
+	environmentFiles,
+	environmentMap,
+	...props
+}: SceneLightsProps) => {
 	const texture = useEnvironment({
 		files: useCanvasEnvironmentFiles(environmentFiles)
 	})
 	// The table describes the hosted maps only, not a scene's own files.
 	const hostedMap = String(environmentFiles).startsWith(ENVIRONMENT_MAP_ROOT)
-		? props.lighting.environment.map
+		? environmentMap
 		: null
 	const irradiance = useMemo(
 		() => sceneIrradiance(texture, hostedMap) ?? FALLBACK_IRRADIANCE,
@@ -121,6 +140,12 @@ const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
 	)
 	return <LightRig {...props} irradiance={irradiance} />
 }
+
+/*
+  A light's beam in the air loads on demand: only a scene that shows a beam
+  fetches it, so an embed of a scene without one pays nothing for it.
+*/
+const SceneLightBeams = lazy(() => import('./scene-light-beams'))
 
 /**
  * Every light that is on, at the environment's light. The local lights are
@@ -132,23 +157,35 @@ const LightRig = ({
 	irradiance,
 	reserveLights = false,
 	...props
-}: LightRigProps) => (
-	<>
-		{(reserveLights || litLights(lighting).length > 0) && (
-			<StudioLightRig
-				{...props}
-				lighting={lighting}
-				irradiance={irradiance}
-				reserveLights={reserveLights}
+}: LightRigProps) => {
+	const localLights = drawnLocalLights(lighting)
+	const beams = localLights.filter((light) => light.beamVisible)
+	return (
+		<>
+			{(reserveLights || litLights(lighting).length > 0) && (
+				<StudioLightRig
+					{...props}
+					lighting={lighting}
+					irradiance={irradiance}
+					reserveLights={reserveLights}
+				/>
+			)}
+			<SceneLocalLights
+				lights={localLights}
+				environmentLight={irradiance * lighting.environment.intensity}
+				reserve={reserveLights}
 			/>
-		)}
-		<SceneLocalLights
-			lights={drawnLocalLights(lighting)}
-			environmentLight={irradiance * lighting.environment.intensity}
-			reserve={reserveLights}
-		/>
-	</>
-)
+			{/* A beam that cannot load leaves the lights as they are. */}
+			{beams.length > 0 && (
+				<LoadFailureBoundary onError={() => undefined}>
+					<Suspense fallback={null}>
+						<SceneLightBeams lights={beams} />
+					</Suspense>
+				</LoadFailureBoundary>
+			)}
+		</>
+	)
+}
 
 const StudioLightRig = ({
 	lighting,

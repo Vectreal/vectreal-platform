@@ -6,6 +6,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, useState } from 'react'
 
 import AnimationPlaybackBar from '../../components/publisher/animation-playback-bar'
+import { EnvironmentLoadingLabel } from '../../components/publisher/environment-loading-label'
 import { LookThroughFrame } from '../../components/publisher/look-through/look-through-frame'
 import { PublisherEditorScene } from '../../components/publisher/publisher-editor-scene'
 import { usePublisherViewerCapture } from '../../components/publisher/publisher-viewer-capture-context'
@@ -21,13 +22,19 @@ import { useShownBake } from '../../components/publisher/sidebars/compose-sideba
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useOrbitHint } from '../../components/publisher/use-orbit-hint'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
+import { VISITOR_CONTROLS } from '../../components/publisher/visitor-controls'
+import SceneEmbedInfoPopover from '../../components/scene-embed/scene-embed-info-popover'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
 import {
 	resolveSceneAltText,
+	shouldShowFullscreenButton,
+	shouldShowInfoPopover,
+	shouldShowInteractionHint,
 	shouldShowSceneViewReturn
 } from '../../lib/domain/scene/scene-presentation'
 import {
 	comparedEnvironmentQualityAtom,
+	environmentLoadingAtom,
 	cameraLimitsDrawingAtom,
 	cameraGizmosAtom,
 	selectCameraInSceneAtom,
@@ -38,9 +45,12 @@ import {
 	sceneLightOpenAtom,
 	localLightMoveAtom,
 	currentSceneIdAtom,
-	failedEnvironmentFilesAtom,
+	settledEnvironmentAtom,
 	viewDirectionAtom,
 	isPreviewModeAtom,
+	litVisitorControlAtom,
+	publishViewShowingAtom,
+	showsVisitorChromeAtom,
 	openHotspotInHotspotToolAtom,
 	openingFramedAtom,
 	sceneMetaAtom,
@@ -115,6 +125,8 @@ const PublisherPage = () => {
 	const comparedEnvironmentQuality = useAtomValue(
 		comparedEnvironmentQualityAtom
 	)
+	// The stage still shows an earlier map while the one asked for loads.
+	const environmentLoading = useAtomValue(environmentLoadingAtom)
 	const setRawDiagonal = useSetAtom(rawModelDiagonalAtom)
 	const {
 		animation,
@@ -136,6 +148,11 @@ const PublisherPage = () => {
 	// affordance below scopes to it, so no tool's handles outlive its drawer.
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	// Preview, or the Publish view: where the author looks as a visitor, the
+	// canvas draws every control the published viewer would.
+	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
+	const litVisitorControl = useAtomValue(litVisitorControlAtom)
+	const isPublishViewShowing = useAtomValue(publishViewShowingAtom)
 	const viewportControls = useAtomValue(viewportControlsAtom)
 	const viewArrived = useSetAtom(viewArrivedAtom)
 	const openHotspotInHotspotTool = useSetAtom(openHotspotInHotspotToolAtom)
@@ -200,7 +217,7 @@ const PublisherPage = () => {
 	})
 	usePlanStudioFinish()
 
-	const setFailedEnvironmentFiles = useSetAtom(failedEnvironmentFilesAtom)
+	const setSettledEnvironment = useSetAtom(settledEnvironmentAtom)
 	const setViewDirection = useSetAtom(viewDirectionAtom)
 	const currentSceneId = useAtomValue(currentSceneIdAtom)
 	const setOpeningFramed = useSetAtom(openingFramedAtom)
@@ -217,11 +234,11 @@ const PublisherPage = () => {
 					posed: event.posed
 				})
 			}
-			// The viewer's own account of its map, failed or recovered.
+			// The map the viewer lights the scene with now, loaded or failed.
 			if (event.type === 'environment_load_failed') {
-				setFailedEnvironmentFiles(String(event.files))
+				setSettledEnvironment({ files: String(event.files), failed: true })
 			} else if (event.type === 'environment_loaded') {
-				setFailedEnvironmentFiles(null)
+				setSettledEnvironment({ files: String(event.files), failed: false })
 			}
 			if (event.type === 'initial_framing_completed') {
 				setOpeningFramed({ sceneId: currentSceneId, file })
@@ -232,7 +249,7 @@ const PublisherPage = () => {
 			captureOpeningView,
 			currentSceneId,
 			file,
-			setFailedEnvironmentFiles,
+			setSettledEnvironment,
 			setOpeningFramed,
 			viewArrived
 		]
@@ -306,6 +323,13 @@ const PublisherPage = () => {
 	const isViewMoved = useAtomValue(viewMovedAtom)
 	const cameraLimitsFocus = useAtomValue(cameraLimitsDrawingAtom)
 
+	const isAnimationBarShown =
+		!showsVisitorChrome &&
+		!comparedModel &&
+		Boolean(animation?.enabled) &&
+		(file?.animations?.length ?? 0) > 0
+	const isPlaybackNoteShown =
+		!showsVisitorChrome && !comparedModel && shownBake.heldByPose
 	return (
 		<div className="z-0 grow overflow-clip">
 			{/*
@@ -313,8 +337,27 @@ const PublisherPage = () => {
 			  the empty state. A fade here ran again when the loading surface handed
 			  over to this one, dipping the spinner out and back mid-load.
 			*/}
-			<div className="bg-muted/50 relative flex h-full w-full">
+			<div
+				className={cn(
+					'bg-muted/50 relative flex h-full w-full',
+					/*
+					  The canvas beside the publish panel rather than under it, so
+					  every visitor control is in view. One step each way, no
+					  transition: each size is one canvas resize, and the framing
+					  keeps its lens, so the model only re-centers.
+					*/
+					isPublishViewShowing &&
+						'md:pr-[calc(var(--container-detail-panel)+1rem)]',
+					// The control a row in What visitors see points at.
+					showsVisitorChrome &&
+						litVisitorControl &&
+						VISITOR_CONTROLS[litVisitorControl].outline
+				)}
+			>
 				<ClientVectrealViewer
+					// Its own box anchors its controls, so they follow the canvas
+					// when the Publish view narrows it.
+					className="relative"
 					model={file?.model}
 					modelKey={modelKey}
 					/*
@@ -330,7 +373,7 @@ const PublisherPage = () => {
 					  author's "Visitor controls" choice, so they show in preview. The
 					  editor draws its own bar below, clear of the publish card.
 					*/
-					showAnimationControls={isPreviewMode}
+					showAnimationControls={showsVisitorChrome}
 					cameraOptions={cameraOptions}
 					controlsOptions={viewportControls}
 					// The editor moves freely; each camera's limits apply in Preview.
@@ -386,14 +429,32 @@ const PublisherPage = () => {
 					  leaving a hotspot camera's view in the Camera tool.
 					*/
 					showSceneViewReturn={
-						isPreviewMode && shouldShowSceneViewReturn(presentation)
+						showsVisitorChrome && shouldShowSceneViewReturn(presentation)
 					}
 					/*
 					  The visitor's camera switcher, so preview shows what ships. The
 					  editor switches cameras in the Camera tool, and the selection
 					  follows the viewer either way through `camera_changed` above.
 					*/
-					showCameraControls={isPreviewMode}
+					showCameraControls={showsVisitorChrome}
+					/*
+					  The rest of what a visitor gets, so the canvas shows what ships
+					  wherever the author looks as a visitor.
+					*/
+					popover={
+						showsVisitorChrome && shouldShowInfoPopover(presentation) ? (
+							<SceneEmbedInfoPopover
+								title={sceneMeta.name}
+								description={sceneMeta.description}
+							/>
+						) : undefined
+					}
+					showFullscreenButton={
+						showsVisitorChrome && shouldShowFullscreenButton(presentation)
+					}
+					showInteractionHint={
+						showsVisitorChrome && shouldShowInteractionHint(presentation)
+					}
 					label={resolveSceneAltText(presentation, sceneMeta)}
 					onHotspotPositionSetterReady={registerHotspotPositionSetter}
 					normalizationOptions={normalization}
@@ -443,12 +504,7 @@ const PublisherPage = () => {
 				</ClientVectrealViewer>
 				<LookThroughFrame />
 				<AnimationPlaybackBar
-					visible={
-						!isPreviewMode &&
-						!comparedModel &&
-						Boolean(animation?.enabled) &&
-						(file?.animations?.length ?? 0) > 0
-					}
+					visible={isAnimationBarShown}
 					playing={animationStatus.playing}
 					complete={animationStatus.complete}
 					onToggle={() =>
@@ -461,32 +517,59 @@ const PublisherPage = () => {
 						commandExecutor.current?.execute({ type: 'restart_animation' })
 					}
 					note={
-						!isPreviewMode && !comparedModel && shownBake.heldByPose
+						isPlaybackNoteShown
 							? 'The studio finish shows while the model is in its rest pose.'
 							: undefined
 					}
 				/>
+				{/* Holds the spot below while the stage waits for a map to load. */}
+				{environmentLoading && !comparedModel && (
+					<div
+						className={cn(
+							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+							// Centered on the canvas the Publish view narrows, not under its panel.
+							isPublishViewShowing &&
+								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
+							// Above the playback bar and its note, which share the bottom
+							// center except on a phone, where they move to the top.
+							isPlaybackNoteShown
+								? 'sm:bottom-24'
+								: isAnimationBarShown && 'sm:bottom-16',
+							PUBLISHER_LAYER.compareLabel
+						)}
+					>
+						<EnvironmentLoadingLabel />
+					</div>
+				)}
 				{/*
 				  Says which map is on screen while the Lighting tool compares. The
 				  tool's own status announces the change, so this stays silent.
 				*/}
-				{comparedEnvironmentQuality && !comparedModel && (
-					<div
-						aria-hidden
-						className={cn(
-							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
-							PUBLISHER_LAYER.compareLabel
-						)}
-					>
-						<p className="ds-overlay rounded-full px-3 py-1 text-xs font-medium">
-							Showing {comparedEnvironmentQuality}
-						</p>
-					</div>
-				)}
+				{comparedEnvironmentQuality &&
+					!comparedModel &&
+					!environmentLoading && (
+						<div
+							aria-hidden
+							className={cn(
+								'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+								// Centered on the canvas the Publish view narrows, not under its panel.
+								isPublishViewShowing &&
+									'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
+								PUBLISHER_LAYER.compareLabel
+							)}
+						>
+							<p className="ds-overlay rounded-full px-3 py-1 text-xs font-medium">
+								Showing {comparedEnvironmentQuality}
+							</p>
+						</div>
+					)}
 				{comparedModel && (
 					<div
 						className={cn(
 							'pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3',
+							// Centered on the canvas the Publish view narrows, not under its panel.
+							isPublishViewShowing &&
+								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
 							PUBLISHER_LAYER.compareLabel
 						)}
 					>
