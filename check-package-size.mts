@@ -124,8 +124,12 @@ const BUDGETS: Record<string, Budget> = {
 	// keeps its shader while a guide moves (drei's `Line` relinked one per
 	// move): editor 17.2 -> 18.1, the line now in an editor chunk of its own,
 	// embed path unchanged; so editor 17.6 -> 18.6.
+	// 3 Dec, the hand that shows a first-time visitor how to turn the scene
+	// (`interaction-demo`, a chunk loaded only while the hint shows, 1.1;
+	// the hint's demo state in index, 0.5): embed path 57.8 -> 59.7, files
+	// 355.6 within its budget; so embed 59.5 -> 61.5.
 	viewer: {
-		embedKB: 59.5,
+		embedKB: 61.5,
 		editorKB: 18.6,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId` and `sceneLightsShown`, `lightBalloon` and

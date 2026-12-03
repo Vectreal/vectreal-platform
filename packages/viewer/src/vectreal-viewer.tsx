@@ -886,6 +886,20 @@ const SceneLightsDrawing = lazy(() =>
 	}))
 )
 
+/*
+  The first-time hand, in a chunk of its own: the line shows first, and the
+  hand only plays a moment later, so the embed's first paint carries neither.
+  Mounted once the line is up, which loads the chunk before the hand is due.
+*/
+const InteractionDemo = lazy(
+	() => import('./components/scene/interaction-demo')
+)
+const InteractionHand = lazy(() =>
+	import('./components/scene/interaction-demo').then((module) => ({
+		default: module.InteractionHand
+	}))
+)
+
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
 )
@@ -1679,12 +1693,20 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		</div>
 	)
 
+	// A model turning by itself already says it is 3D; the line alone shows.
+	const autoRotating =
+		(autoRotateOverride !== null
+			? autoRotateOverride.enabled
+			: activeMotion.autoRotate && !activeConstraints.azimuth.relative) &&
+		!prefersReducedMotion()
 	const interactionHint = useInteractionHint({
 		enabled: interactionHintOverride ?? showInteractionHint,
 		// After the tap, when the drag it describes works.
 		ready: loadingState === 'ready' && !inputLocked,
-		container
+		container,
+		demo: viewerKeys.rotate && !autoRotating
 	})
+	const interactionHand = useRef<HTMLDivElement>(null)
 	const interactionHintText = describeInteraction(
 		viewerKeys,
 		interactionHint.input,
@@ -1773,6 +1795,13 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 									fullscreenControl={
 										showFullscreenButton ? (
 											<FullscreenControl target={container} />
+										) : null
+									}
+									interactionHand={
+										interactionHint.demo.playing ? (
+											<Suspense fallback={null}>
+												<InteractionHand ref={interactionHand} />
+											</Suspense>
 										) : null
 									}
 									interactionHint={
@@ -1884,6 +1913,17 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											keys={liveKeys}
 											onHome={returnHome}
 										/>
+										{interactionHint.visible && (
+											<Suspense fallback={null}>
+												<InteractionDemo
+													playing={interactionHint.demo.playing}
+													live={interactionHint.demo.live}
+													visitorActed={interactionHint.demo.visitorActed}
+													hand={interactionHand}
+													onEnd={interactionHint.demo.end}
+												/>
+											</Suspense>
+										)}
 										{activeMotion.focusOnDoubleClick &&
 											shownModel &&
 											!inputLocked && (
