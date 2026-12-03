@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The Lighting tool's one Lights list: the studio lights, then the scene's
- * own Glow and Spot lights, each with its place and an on switch. Add puts a
+ * The Lighting tool's two kinds of light, each in its own section with its
+ * own Add: the environment lights (Key, Fill, Rim) with the globe, and the
+ * scene lights (Glow, Spot), each with its place and an on switch. Add puts a
  * Glow or Spot on the light balloon around the model and opens it; a light's
  * settings edit only that light, and its place reads as its knob's.
  */
@@ -93,21 +94,34 @@ const studioKey: Lighting = {
 	lights: [{ role: 'key', azimuth: 45, elevation: 35 }]
 }
 
-const addLight = (name: RegExp) => {
-	fireEvent.click(screen.getByRole('button', { name: /^Add$/ }))
+const addSceneLight = (name: RegExp) => {
+	fireEvent.click(screen.getByRole('button', { name: 'Add scene light' }))
 	fireEvent.click(screen.getByRole('button', { name }))
 }
 
+const section = (name: string) =>
+	within(
+		screen.getByRole('heading', { name }).closest('section') as HTMLElement
+	)
+
 describe('the Lights list', () => {
-	it('lists the studio lights, then the scene’s own, each with its place', () => {
+	it('lists each kind in its own section, each light with its place', () => {
 		renderPanel({ ...studioKey, localLights: [glow('a', 'Cabin')] })
-		const rows = screen
-			.getAllByRole('button', { name: /Key light|Cabin/ })
-			.map((row) => row.textContent)
-		expect(rows).toEqual(['Key light45° right · 35° up', 'CabinInside · 0.58×'])
-		// One list: no headings that split the two kinds.
-		expect(screen.queryByText('Lights in the scene')).toBeNull()
-		expect(screen.queryByText("These lights don't cast shadows.")).toBeNull()
+		const rows = (name: string) =>
+			section(name)
+				.getAllByRole('button', { name: /Key light|Cabin/ })
+				.map((row) => row.textContent)
+		expect(rows('Environment lights')).toEqual(['Key light45° right · 35° up'])
+		expect(rows('Scene lights')).toEqual(['CabinInside · 0.58×'])
+		// The globe belongs to the environment lights.
+		expect(
+			section('Environment lights').getByRole('slider', { name: /Turn/ })
+		).toBeTruthy()
+	})
+
+	it('says a scene has no scene lights yet', () => {
+		renderPanel(studioKey)
+		expect(section('Scene lights').getByText('None yet.')).toBeTruthy()
 	})
 
 	it('turns one light off from its row', () => {
@@ -127,7 +141,7 @@ describe('the Lights list', () => {
 
 	it('adds a Spot on the balloon, aimed at the model’s center, and opens it', async () => {
 		const { store } = renderPanel(studioKey)
-		addLight(/^Spot/)
+		addSceneLight(/^Spot/)
 
 		expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveProperty(
 			'value',
@@ -146,9 +160,11 @@ describe('the Lights list', () => {
 		expect(store.get(localLightPlacementAtom)).toBeNull()
 	})
 
-	it('offers a studio light the setup has none for, and opens it', async () => {
+	it('adds the first environment light the lighting has none of, and opens it', async () => {
 		const { store } = renderPanel(studioKey)
-		addLight(/^Fill light/)
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Add environment light' })
+		)
 		expect(await screen.findByRole('slider', { name: /Turn/ })).toBeTruthy()
 		expect(store.get(lightingAtom).lights?.map((light) => light.role)).toEqual([
 			'key',
@@ -156,18 +172,28 @@ describe('the Lights list', () => {
 		])
 	})
 
-	it('offers no fifth Glow or Spot', () => {
+	it('offers no fourth environment light', () => {
+		renderPanel({
+			lights: [{ role: 'key' }, { role: 'fill' }, { role: 'rim' }]
+		})
+		expect(
+			screen
+				.getByRole('button', { name: 'Add environment light' })
+				.hasAttribute('disabled')
+		).toBe(true)
+	})
+
+	it('offers no fifth scene light', () => {
 		renderPanel({
 			...studioKey,
 			localLights: ['a', 'b', 'c', 'd'].map((id) => glow(id))
 		})
-		fireEvent.click(screen.getByRole('button', { name: /^Add$/ }))
-		const choices = within(screen.getByRole('group', { name: 'Light to add' }))
-		expect(choices.queryByRole('button', { name: /^Glow/ })).toBeNull()
-		expect(choices.queryByRole('button', { name: /^Spot/ })).toBeNull()
 		expect(
-			screen.getByText('A scene can have 4 Glow and Spot lights.')
-		).toBeTruthy()
+			screen
+				.getByRole('button', { name: 'Add scene light' })
+				.hasAttribute('disabled')
+		).toBe(true)
+		expect(screen.getByText('A scene can have 4 scene lights.')).toBeTruthy()
 	})
 })
 
@@ -341,7 +367,9 @@ describe('a Glow or Spot', () => {
 
 		act(() => store.set(lightingAtom, {}))
 
-		expect(await screen.findByRole('button', { name: /^Add$/ })).toBeTruthy()
+		expect(
+			await screen.findByRole('button', { name: 'Add scene light' })
+		).toBeTruthy()
 		expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
 		expect(store.get(localLightPlacementAtom)).toBeNull()
 	})
