@@ -38,7 +38,7 @@ import type { ComponentType, ReactNode } from 'react'
 
 type LightingDraft = ReturnType<typeof useLightingDraft>
 
-/** Each kind of light's icon on its row: a sun for the studio lights. */
+/** Each kind of light's icon on its row: a sun for the environment lights. */
 export const LIGHT_ICONS: Record<
 	'studio' | SceneLocalLightType,
 	ComponentType<{ className?: string; 'aria-hidden'?: boolean }>

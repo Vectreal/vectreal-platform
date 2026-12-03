@@ -104,7 +104,7 @@ const section = (name: string) =>
 		screen.getByRole('heading', { name }).closest('section') as HTMLElement
 	)
 
-describe('the Lights list', () => {
+describe('the two kinds of light', () => {
 	it('lists each kind in its own section, each light with its place', () => {
 		renderPanel({ ...studioKey, localLights: [glow('a', 'Cabin')] })
 		const rows = (name: string) =>
