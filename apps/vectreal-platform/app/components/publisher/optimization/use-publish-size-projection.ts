@@ -199,9 +199,21 @@ export function useSizeExcludesTextureEncoding(): boolean {
 }
 
 /**
+ * The studio finish the next publish ships: null when publish bakes nothing.
+ * `key` names what it bakes, and `bytes` is the drawn finish publish encodes,
+ * null until one is drawn, when only publishing can measure it.
+ */
+export interface NextPublishFinish {
+	key: string
+	bytes: ArrayBuffer | null
+}
+
+/**
  * Measures what the document on screen publishes at, by running publish's own
  * export without GPU texture encoding, so the size shown is in the geometry
- * codec publish will pick rather than a guess at one.
+ * codec publish will pick rather than a guess at one. With a studio finish
+ * drawn, it measures the finish, as publish encodes it; one not drawn yet is
+ * left out, and `useSizeExcludesStudioFinish` says so.
  *
  * Runs once the document settles: when a scene opens and after every pass,
  * and again whenever hydration clears the figure. A published scene whose
@@ -211,7 +223,7 @@ export function useSizeExcludesTextureEncoding(): boolean {
  *
  * Publisher only. The embed and preview routes never mount it.
  */
-export function usePublishSizeProjection() {
+export function usePublishSizeProjection(finish: NextPublishFinish | null) {
 	const model = useModelContext(true)
 	const { optimizer } = model
 	const loadId = model.status === 'ready' ? model.loadId : null
@@ -237,8 +249,11 @@ export function usePublishSizeProjection() {
 		() => resolvePublishGeometryOptions(optimizations, dracoReport),
 		[optimizations, dracoReport]
 	)
-	// The document and the encoding a projection describes.
-	const key = `${loadId}:${passRevision}:${JSON.stringify(geometry)}`
+	// The document, the finish and the encoding a projection describes.
+	const finishState = finish
+		? `${finish.key}:${finish.bytes ? 'drawn' : 'undrawn'}`
+		: 'none'
+	const key = `${loadId}:${passRevision}:${finishState}:${JSON.stringify(geometry)}`
 
 	const keyRef = useRef(key)
 	keyRef.current = key
@@ -248,6 +263,8 @@ export function usePublishSizeProjection() {
 	optimizerRef.current = optimizer
 	const publishedEncodingRef = useRef(publishedEncoding)
 	publishedEncodingRef.current = publishedEncoding
+	const finishBytesRef = useRef(finish?.bytes ?? null)
+	finishBytesRef.current = finish?.bytes ?? null
 	const measuredKeyRef = useRef<string | null>(null)
 
 	const needsFigure = optimizedSceneBytes === null
@@ -285,7 +302,10 @@ export function usePublishSizeProjection() {
 		setRuntime((prev) => ({ ...prev, isProjectingSceneBytes: true }))
 		void (async () => {
 			try {
-				const working = await optimizerRef.current.getModel()
+				const finishBytes = finishBytesRef.current
+				const working = finishBytes
+					? new Uint8Array(finishBytes)
+					: await optimizerRef.current.getModel()
 				if (!working) throw new Error('No model to measure')
 				const bytes = await projectPublishedGlbBytes(working, geometry)
 				if (!isCurrent()) return

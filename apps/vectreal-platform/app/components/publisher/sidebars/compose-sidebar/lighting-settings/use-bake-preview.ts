@@ -42,7 +42,10 @@ import {
 } from '../../../../../lib/stores/scene-optimization-store'
 import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
 import { disposeModel } from '../../../optimization/use-hold-to-compare'
-import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-size-projection'
+import {
+	useCompressesTexturesForGpu,
+	type NextPublishFinish
+} from '../../../optimization/use-publish-size-projection'
 import { useStudioFinishPlan } from './use-studio-finish-plan'
 
 import type { StudioFinishFile } from '../../../../../lib/domain/scene/studio-finish'
@@ -118,6 +121,37 @@ export function useCurrentPreview(): BakePreview | null {
 	return isCurrent(preview, { document, passRevision, finishKey })
 		? preview
 		: null
+}
+
+/**
+ * The studio finish the next publish ships, for the size the publisher shows:
+ * the current preview's file when one is drawn and every bake in it worked,
+ * as publish reuses it, and otherwise one publish would bake itself.
+ */
+export function useNextPublishFinish(): NextPublishFinish | null {
+	const { bakesAnything, finishKey } = usePublishExport()
+	const bytes = reusableFinish(useCurrentPreview())?.bytes ?? null
+	return useMemo(
+		() => (bakesAnything ? { key: finishKey, bytes } : null),
+		[bakesAnything, finishKey, bytes]
+	)
+}
+
+/**
+ * Whether the size shown leaves out a studio finish: a projection, for a
+ * scene whose publish bakes one not drawn yet, which only the bake measures.
+ */
+export function useSizeExcludesStudioFinish(): boolean {
+	const finish = useNextPublishFinish()
+	const { optimizedSceneBytes, publishedEncoding } = useAtomValue(
+		optimizationRuntimeAtom
+	)
+	return (
+		finish !== null &&
+		finish.bytes === null &&
+		typeof optimizedSceneBytes === 'number' &&
+		!publishedEncoding
+	)
 }
 
 type Store = ReturnType<typeof useStore>

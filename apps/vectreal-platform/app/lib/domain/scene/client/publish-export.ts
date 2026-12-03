@@ -264,9 +264,9 @@ export function resolvePublishGeometryOptions(
 
 /**
  * The size `workingGlb` publishes at, encoded the way publish encodes it.
- * Exact except for GPU texture encoding and baked occlusion, which take
- * seconds and are left to publish: without them, publish ships the textures
- * as they are.
+ * It bakes nothing: given the studio finish, it measures what publish ships
+ * from it. Exact except for GPU texture encoding, which takes seconds and is
+ * left to publish: without it, publish ships the textures as they are.
  */
 export async function projectPublishedGlbBytes(
 	workingGlb: Uint8Array,

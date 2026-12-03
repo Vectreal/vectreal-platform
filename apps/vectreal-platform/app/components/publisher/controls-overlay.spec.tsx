@@ -140,6 +140,12 @@ vi.mock(
 		})
 	})
 )
+vi.mock(
+	'./sidebars/compose-sidebar/lighting-settings/use-bake-preview',
+	() => ({
+		useNextPublishFinish: () => null
+	})
+)
 vi.mock('../../hooks/use-publisher-scene', () => ({
 	usePublisherScene: () => ({
 		openSceneId: null,

@@ -32,7 +32,8 @@ import {
 	useLiveDownloadBytes,
 	usePublishedFileIsCurrent,
 	usePublishSizeProjection,
-	useSizeExcludesTextureEncoding
+	useSizeExcludesTextureEncoding,
+	type NextPublishFinish
 } from './use-publish-size-projection'
 
 import type {
@@ -77,10 +78,14 @@ const setRuntime = (patch: Partial<SceneOptimizationRuntimeState>) =>
 
 let store: ReturnType<typeof createStore>
 
-function renderProjection() {
+function renderProjection(initialFinish: NextPublishFinish | null = null) {
 	const wrapper = ({ children }: { children: ReactNode }) =>
 		createElement(Provider, { store }, children)
-	return renderHook(() => usePublishSizeProjection(), { wrapper })
+	return renderHook(
+		(props?: { finish: NextPublishFinish | null }) =>
+			usePublishSizeProjection(props?.finish ?? initialFinish),
+		{ wrapper, initialProps: { finish: initialFinish } }
+	)
 }
 
 beforeEach(() => {
@@ -109,6 +114,25 @@ describe('usePublishSizeProjection', () => {
 			false
 		)
 		expect(runtime().isProjectingSceneBytes).toBe(false)
+	})
+
+	// Publish encodes a drawn finish rather than the working model, so that is
+	// what is measured; one not drawn yet is measured once it is.
+	it('measures the studio finish publish ships, once one is drawn', async () => {
+		const undrawn = { key: 'k', bytes: null }
+		const { rerender } = renderProjection(undrawn)
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(861))
+		expect(projectPublishedGlbBytes.mock.calls[0][0]).toBe(WORKING)
+
+		projectPublishedGlbBytes.mockResolvedValue(990)
+		const finish = new Uint8Array([1, 2, 3, 4]).buffer
+		rerender({ finish: { key: 'k', bytes: finish } })
+
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(990))
+		expect(projectPublishedGlbBytes).toHaveBeenCalledTimes(2)
+		expect(projectPublishedGlbBytes.mock.calls[1][0]).toEqual(
+			new Uint8Array(finish)
+		)
 	})
 
 	it('waits for the optimizer to hold the document', async () => {

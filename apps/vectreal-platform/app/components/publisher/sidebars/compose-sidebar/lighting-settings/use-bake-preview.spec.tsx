@@ -32,9 +32,11 @@ import {
 	type ShownBakeContext,
 	useBakePreview,
 	useDeviceFinish,
+	useNextPublishFinish,
 	usePublishExport,
 	useShowPublishedFinish,
-	useShownBake
+	useShownBake,
+	useSizeExcludesStudioFinish
 } from './use-bake-preview'
 
 import type { ReactNode } from 'react'
@@ -128,6 +130,8 @@ function setup(
 	)
 	return { store, hook, rendered }
 }
+
+type Store = ReturnType<typeof createStore>
 
 let consoleWarn: MockInstance<typeof console.warn>
 beforeEach(() => {
@@ -884,6 +888,79 @@ describe('the finish publish encodes rather than bakes again', () => {
 				file
 			})
 		).toBeUndefined()
+	})
+})
+
+describe('the finish the next publish ships, for the size shown', () => {
+	function renderNext(lighting: object, prepare = (_: Store) => {}) {
+		const store = createStore()
+		store.set(lightingAtom, lighting)
+		prepare(store)
+		const wrapper = ({ children }: { children: ReactNode }) => (
+			<Provider store={store}>{children}</Provider>
+		)
+		const { result } = renderHook(
+			() => ({
+				finish: useNextPublishFinish(),
+				excludes: useSizeExcludesStudioFinish()
+			}),
+			{ wrapper }
+		)
+		return result
+	}
+	const projected = (store: Store) =>
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			optimizedSceneBytes: 900
+		}))
+	const drawn = (lighting: object, file: ArrayBuffer) => (store: Store) =>
+		store.set(bakePreviewAtom, {
+			status: 'ready',
+			source: {
+				document: mocks.document,
+				passRevision: 0,
+				bakes: JSON.stringify(bakesKey(lighting as never))
+			},
+			shown: true,
+			reports: { occlusion: report },
+			file
+		})
+
+	it('is none when publish bakes nothing, and the size leaves nothing out', () => {
+		const result = renderNext({ occlusion: { mode: 'off' } }, projected)
+		expect(result.current.finish).toBeNull()
+		expect(result.current.excludes).toBe(false)
+	})
+
+	it('is the drawn finish publish encodes, which the size then includes', () => {
+		const lighting = { occlusion: { mode: 'baked' } }
+		const file = new ArrayBuffer(8)
+		const result = renderNext(lighting, (store) => {
+			projected(store)
+			drawn(lighting, file)(store)
+		})
+		expect(result.current.finish?.bytes).toBe(file)
+		expect(result.current.excludes).toBe(false)
+	})
+
+	it('is one not drawn yet, which a projected size leaves out', () => {
+		const result = renderNext({ occlusion: { mode: 'baked' } }, projected)
+		expect(result.current.finish).toEqual({
+			key: JSON.stringify(bakesKey({ occlusion: { mode: 'baked' } })),
+			bytes: null
+		})
+		expect(result.current.excludes).toBe(true)
+	})
+
+	it('leaves the size of a published file unmarked', () => {
+		const result = renderNext({ occlusion: { mode: 'baked' } }, (store) =>
+			store.set(optimizationRuntimeAtom, (prev) => ({
+				...prev,
+				optimizedSceneBytes: 900,
+				publishedEncoding: { textures: 'ktx2' } as never
+			}))
+		)
+		expect(result.current.excludes).toBe(false)
 	})
 })
 

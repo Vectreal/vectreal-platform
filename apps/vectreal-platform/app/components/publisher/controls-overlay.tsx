@@ -45,6 +45,7 @@ import { PublisherHeader } from './shell/publisher-header'
 import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
 import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell/shell-layout'
 import { ToolBar } from './shell/tool-bar'
+import { useNextPublishFinish } from './sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { DynamicSidebar } from './sidebars/dynamic-sidebar'
 import PublishSidebarContent from './sidebars/publish-sidebar/publish-sidebar-content'
 import { PublishSidebarProvider } from './sidebars/publish-sidebar/publish-sidebar-context'
@@ -103,7 +104,7 @@ const OverlayControls = ({
 	// Ensure scene size is calculated and bottom bar is populated before the tool
 	// sidebar is opened for the first time.
 	useSceneSizeInitializer()
-	usePublishSizeProjection()
+	usePublishSizeProjection(useNextPublishFinish())
 	const sizeExcludesTextureEncoding = useSizeExcludesTextureEncoding()
 	const downloadExtras = useDownloadExtras()
 	const liveDownloadBytes = useLiveDownloadBytes()
