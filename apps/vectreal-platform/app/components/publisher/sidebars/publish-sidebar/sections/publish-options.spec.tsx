@@ -289,7 +289,10 @@ describe('the publish panel', () => {
 	it('explains each Viewer row on demand rather than under it', async () => {
 		renderPanel(balancedPreset)
 
-		const triggers = screen.getAllByRole('button', { name: /^About / })
+		// What visitors see, above, has rows of its own.
+		const triggers = screen
+			.getAllByRole('button', { name: /^About / })
+			.filter((trigger) => !trigger.closest('[data-visitor-control]'))
 		expect(
 			triggers.map((trigger) => trigger.getAttribute('aria-label'))
 		).toEqual([
