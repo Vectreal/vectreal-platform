@@ -42,7 +42,12 @@ import {
 } from '../../../../../lib/stores/scene-optimization-store'
 import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
 import { disposeModel } from '../../../optimization/use-hold-to-compare'
-import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-size-projection'
+import {
+	useCompressesTexturesForGpu,
+	useSizeExcludesTextureEncoding,
+	type NextPublishFinish,
+	type SizePartLeftOut
+} from '../../../optimization/use-publish-size-projection'
 import { useStudioFinishPlan } from './use-studio-finish-plan'
 
 import type { StudioFinishFile } from '../../../../../lib/domain/scene/studio-finish'
@@ -118,6 +123,51 @@ export function useCurrentPreview(): BakePreview | null {
 	return isCurrent(preview, { document, passRevision, finishKey })
 		? preview
 		: null
+}
+
+/**
+ * The studio finish the next publish ships, for the size the publisher shows,
+ * decided as publish decides it: a current preview whose bakes all worked is
+ * encoded as it is, whatever the plan says since; without one, publish bakes
+ * when the lighting asks for something the model can take.
+ */
+export function useNextPublishFinish(): NextPublishFinish | null {
+	const { bakesAnything, finishKey } = usePublishExport()
+	const bytes = reusableFinish(useCurrentPreview())?.bytes ?? null
+	return useMemo(
+		() => (bytes || bakesAnything ? { key: finishKey, bytes } : null),
+		[bakesAnything, finishKey, bytes]
+	)
+}
+
+/**
+ * Whether the size shown leaves out a studio finish: a projection, for a
+ * scene whose publish bakes one not drawn yet, which only the bake measures.
+ */
+export function useSizeExcludesStudioFinish(): boolean {
+	const finish = useNextPublishFinish()
+	const { optimizedSceneBytes, publishedEncoding } = useAtomValue(
+		optimizationRuntimeAtom
+	)
+	return (
+		finish !== null &&
+		finish.bytes === null &&
+		typeof optimizedSceneBytes === 'number' &&
+		!publishedEncoding
+	)
+}
+
+/** What the size shown leaves out, for the surfaces that show it. */
+export function useSizeLeavesOut(): SizePartLeftOut[] {
+	const textures = useSizeExcludesTextureEncoding()
+	const finish = useSizeExcludesStudioFinish()
+	return useMemo(
+		() => [
+			...(textures ? (['GPU textures'] as const) : []),
+			...(finish ? (['studio finish'] as const) : [])
+		],
+		[textures, finish]
+	)
 }
 
 type Store = ReturnType<typeof useStore>

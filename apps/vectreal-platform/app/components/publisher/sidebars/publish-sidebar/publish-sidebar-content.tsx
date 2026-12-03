@@ -17,10 +17,10 @@ import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimizati
 import {
 	useDownloadExtras,
 	useLiveDownloadBytes,
-	nextPublishModelBytes,
-	useSizeExcludesTextureEncoding
+	nextPublishModelBytes
 } from '../../optimization/use-publish-size-projection'
 import { sidebarContentVariants } from '../animation'
+import { useSizeLeavesOut } from '../compose-sidebar/lighting-settings/use-bake-preview'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
 import { useSidebarCoversCanvas } from '../dynamic-sidebar'
 import { KeepOriginalToggle } from './keep-original-toggle'
@@ -88,7 +88,7 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({ header }) => {
 	})
 	const isSaveDisabled = isSaving || isSaveActionBlocked(saveAvailability)
 
-	const sizeExcludesTextureEncoding = useSizeExcludesTextureEncoding()
+	const sizeLeavesOut = useSizeLeavesOut()
 	const currentSceneBytes = viewModel.publishMetricSizeInfo.currentSceneBytes
 	const downloadExtras = useDownloadExtras()
 	const liveDownloadBytes = useLiveDownloadBytes()
@@ -132,7 +132,7 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({ header }) => {
 								originalBytes={
 									viewModel.publishMetricSizeInfo.initialSceneBytes
 								}
-								sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
+								sizeLeavesOut={sizeLeavesOut}
 							/>
 
 							{canAccessPublishFeatures && <OpeningViewSetting />}

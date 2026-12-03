@@ -17,15 +17,17 @@ import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-
 import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
 import { PublishCard } from './publish-card'
 
+import type { SizePartLeftOut } from '../optimization/use-publish-size-projection'
+
 vi.mock('@vctrl/hooks/use-load-model', () => ({
 	useModelContext: () => ({ optimizer: { report: null } })
 }))
 
-const renderCard = (sizeExcludesTextureEncoding: boolean) =>
+const renderCard = (sizeLeavesOut: SizePartLeftOut[] = []) =>
 	render(
 		<PublishCard
 			sceneBytes={881_392}
-			sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
+			sizeLeavesOut={sizeLeavesOut}
 			isPublished={false}
 			onOpenPublishPanel={vi.fn()}
 			onOpenOptimization={vi.fn()}
@@ -43,7 +45,7 @@ describe('PublishCard size line', () => {
 			<PublishCard
 				sceneBytes={400_000}
 				liveBytes={1_753_644}
-				sizeExcludesTextureEncoding
+				sizeLeavesOut={['GPU textures']}
 				isPublished
 				onOpenPublishPanel={vi.fn()}
 				onOpenOptimization={vi.fn()}
@@ -66,15 +68,25 @@ describe('PublishCard size line', () => {
 	})
 
 	it('gives the size and its load time', () => {
-		renderCard(false)
+		renderCard()
 
 		expect(screen.getByText(/^881 KB · ~0\.6s on 4G$/)).toBeTruthy()
 	})
 
 	it('names GPU textures instead of a load time when the size leaves them out', () => {
-		renderCard(true)
+		renderCard(['GPU textures'])
 
 		expect(screen.getByText('881 KB + GPU textures')).toBeTruthy()
+		expect(screen.queryByText(/on 4G/)).toBeNull()
+	})
+
+	// A studio finish not drawn yet is left out the same way, beside textures.
+	it('names a studio finish not drawn yet after the size, with textures', () => {
+		renderCard(['GPU textures', 'studio finish'])
+
+		expect(
+			screen.getByText('881 KB + GPU textures + studio finish')
+		).toBeTruthy()
 		expect(screen.queryByText(/on 4G/)).toBeNull()
 	})
 })

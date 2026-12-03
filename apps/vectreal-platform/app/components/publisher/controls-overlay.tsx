@@ -35,8 +35,7 @@ import {
 	useDownloadExtras,
 	useLiveDownloadBytes,
 	nextPublishModelBytes,
-	usePublishSizeProjection,
-	useSizeExcludesTextureEncoding
+	usePublishSizeProjection
 } from './optimization/use-publish-size-projection'
 import { SaveProgressPanel } from './save-progress/save-progress-panel'
 import { EmptyStage } from './shell/empty-stage'
@@ -45,6 +44,10 @@ import { PublisherHeader } from './shell/publisher-header'
 import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
 import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell/shell-layout'
 import { ToolBar } from './shell/tool-bar'
+import {
+	useNextPublishFinish,
+	useSizeLeavesOut
+} from './sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { DynamicSidebar } from './sidebars/dynamic-sidebar'
 import PublishSidebarContent from './sidebars/publish-sidebar/publish-sidebar-content'
 import { PublishSidebarProvider } from './sidebars/publish-sidebar/publish-sidebar-context'
@@ -103,8 +106,8 @@ const OverlayControls = ({
 	// Ensure scene size is calculated and bottom bar is populated before the tool
 	// sidebar is opened for the first time.
 	useSceneSizeInitializer()
-	usePublishSizeProjection()
-	const sizeExcludesTextureEncoding = useSizeExcludesTextureEncoding()
+	usePublishSizeProjection(useNextPublishFinish())
+	const sizeLeavesOut = useSizeLeavesOut()
 	const downloadExtras = useDownloadExtras()
 	const liveDownloadBytes = useLiveDownloadBytes()
 
@@ -363,7 +366,7 @@ const OverlayControls = ({
 		),
 		liveBytes: liveDownloadBytes,
 		isSceneSizeLoading: isSceneSizeComputing,
-		sizeExcludesTextureEncoding,
+		sizeLeavesOut,
 		statusText: optimizerStatusText,
 		isPublished: Boolean(publishedAt),
 		onOpenPublishPanel: handleOpenPublishPanel,

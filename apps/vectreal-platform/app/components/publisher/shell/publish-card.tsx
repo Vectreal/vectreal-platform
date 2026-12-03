@@ -15,7 +15,11 @@ import {
 } from '../../../lib/stores/publisher-config-store'
 import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
 import { useOptimizationSummary } from '../optimization/use-optimization-summary'
-import { usePublishedFileState } from '../optimization/use-publish-size-projection'
+import {
+	leftOutSuffix,
+	usePublishedFileState,
+	type SizePartLeftOut
+} from '../optimization/use-publish-size-projection'
 
 import type { FC, ReactNode } from 'react'
 
@@ -91,10 +95,10 @@ export interface PublishCardProps {
 	liveBytes?: null | number
 	isSceneSizeLoading?: boolean
 	/**
-	 * The size leaves out GPU texture encoding, which only publishing measures,
-	 * so no honest load time can be read from it.
+	 * What the size leaves out, which only publishing or a bake measures, so
+	 * no honest load time can be read from it.
 	 */
-	sizeExcludesTextureEncoding?: boolean
+	sizeLeavesOut?: readonly SizePartLeftOut[]
 	/** Transient loader/optimizer status; replaces the metric line while set. */
 	statusText?: null | string
 	isPublished: boolean
@@ -133,7 +137,7 @@ export const PublishCard: FC<PublishCardProps> = ({
 	sceneBytes,
 	liveBytes = null,
 	isSceneSizeLoading = false,
-	sizeExcludesTextureEncoding = false,
+	sizeLeavesOut = [],
 	statusText = null,
 	isPublished,
 	onOpenPublishPanel,
@@ -163,8 +167,7 @@ export const PublishCard: FC<PublishCardProps> = ({
 	const headlineBytes = liveBytes ?? sceneBytes
 	const nextPublishBytes = liveBytes === null ? null : sceneBytes
 	const estimate = estimateDeliveryTime(headlineBytes)
-	const headlineExcludesTextures =
-		liveBytes === null && sizeExcludesTextureEncoding
+	const headlineLeavesOut = liveBytes === null && sizeLeavesOut.length > 0
 	// Only a change the server or this tab can name is called one; a publish
 	// it cannot match stays "Published".
 	const statusLabel = isPublished
@@ -289,8 +292,11 @@ export const PublishCard: FC<PublishCardProps> = ({
 									/>
 								)}
 								<span className="truncate">
-									{headlineExcludesTextures ? (
-										<>{formatFileSize(headlineBytes)} + GPU textures</>
+									{headlineLeavesOut ? (
+										<>
+											{formatFileSize(headlineBytes)}
+											{leftOutSuffix(sizeLeavesOut)}
+										</>
 									) : (
 										<>
 											{formatFileSize(headlineBytes)} · {estimate.label} on{' '}
@@ -308,7 +314,7 @@ export const PublishCard: FC<PublishCardProps> = ({
 								) : typeof nextPublishBytes === 'number' ? (
 									<span className="text-muted-foreground block truncate text-[11px] tabular-nums">
 										Next publish: {formatFileSize(nextPublishBytes)}
-										{sizeExcludesTextureEncoding && ' + GPU textures'}
+										{leftOutSuffix(sizeLeavesOut)}
 									</span>
 								) : null)}
 						</>

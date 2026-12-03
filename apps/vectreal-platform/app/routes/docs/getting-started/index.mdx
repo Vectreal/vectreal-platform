@@ -49,7 +49,7 @@ STL, FBX and OBJ are converted to glTF on the way in, so what you optimize and p
 
 ## Step 3 - Optimize
 
-The card at the bottom right of the stage shows the size the scene publishes at and how long it takes to load on 4G. With **Faster loading on phones** on, it says **+ GPU textures** instead of a load time, because those are only encoded when you publish. Click that line to open **Optimize Scene** on the left.
+The card at the bottom right of the stage shows the size the scene publishes at and how long it takes to load on 4G. With **Faster loading on phones** on, it says **+ GPU textures** instead of a load time, because those are only encoded when you publish. A scene whose studio finish is not drawn yet says **+ studio finish** the same way, until **Lighting › Studio finish** draws it. Click that line to open **Optimize Scene** on the left.
 
 - Pick **Maximum quality**, **Balanced** or **Smallest**. A preset applies as soon as you choose it, and **Original** gives you the upload back.
 - Mesh simplification stays off unless you turn it on under **Advanced controls**.
@@ -127,7 +127,9 @@ present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Rocket',
 present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Camera',
 present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Sheen Chair',
 present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Toy Car',
-present apps/vectreal-platform/app/components/publisher/shell/publish-card.tsx + GPU textures
+present apps/vectreal-platform/app/components/publisher/shell/publish-card.tsx leftOutSuffix(sizeLeavesOut)
+present apps/vectreal-platform/app/components/publisher/optimization/use-publish-size-projection.ts 'GPU textures':
+present apps/vectreal-platform/app/components/publisher/optimization/use-publish-size-projection.ts 'studio finish':
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/gpu-textures-toggle.tsx export const GPU_TEXTURES_LABEL = 'Faster loading on phones'
 present apps/vectreal-platform/app/components/publisher/optimization/optimization-drawer.tsx title="Optimize Scene"
 present apps/vectreal-platform/app/components/publisher/optimization/optimization-drawer.tsx title="Advanced controls"
