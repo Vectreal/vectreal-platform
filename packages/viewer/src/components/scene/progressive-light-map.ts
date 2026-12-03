@@ -146,7 +146,10 @@ export class ProgressiveLightMap {
 	 *
 	 * A silenced light's shadow map is not drawn either: at intensity 0 it
 	 * reaches nothing, and three would otherwise render the whole model into
-	 * it again for every sample, on top of the frame's own pass.
+	 * it again for every sample, on top of the frame's own pass. A light with
+	 * no map yet (mounted while the bake runs) still gets its first: without
+	 * one its shadow sampler has nothing to read and WebGL rejects the pass's
+	 * draw, which leaves the light map black.
 	 */
 	private prepare() {
 		this.lights = []
@@ -167,7 +170,7 @@ export class ProgressiveLightMap {
 					shadowAutoUpdate: light.shadow ? light.shadow.autoUpdate : null
 				})
 				light.intensity = 0
-				if (light.shadow) light.shadow.autoUpdate = false
+				if (light.shadow?.map) light.shadow.autoUpdate = false
 			}
 		})
 	}
