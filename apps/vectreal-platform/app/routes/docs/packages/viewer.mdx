@@ -323,6 +323,8 @@ type CameraConstraints = {
 - `tilt` is the elevation visitors can look from, in degrees: 0 is level, 90 looks straight down, -90 straight up.
 - `orbit` is how far visitors can turn to the camera's own left and right, 0 to 180 degrees each. Left out, they can turn all the way round. A camera limited in orbit does not auto rotate unless the host turns it on with `set_auto_rotate`.
 
+A camera's `autoRotate` and `focusOnDoubleClick` say whether the view turns by itself and whether a double-click moves the orbit point while that camera is in view. Left out, the camera takes `controlsOptions.autoRotate` and `controlsOptions.focusOnDoubleClick`, so every camera saved before they existed behaves as before. With `freeCamera`, only `controlsOptions` applies.
+
 A camera with `constraints` owns all of its limits, and a kind it leaves out is not limited. A camera without them, which includes every camera saved before they existed, is held to `controlsOptions` as before: `enableZoom`, `enablePan`, the distance limits and the polar and azimuth angles. `enableRotate` always comes from `controlsOptions`. The limits apply when a camera is landed on; while the view flies between cameras they are open.
 
 Whatever the limits, a visitor's move never takes the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free.

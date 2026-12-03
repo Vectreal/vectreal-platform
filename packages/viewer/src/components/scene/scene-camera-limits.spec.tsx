@@ -473,7 +473,10 @@ describe('the viewer', () => {
 
 	it('switches zoom, pan and rotation by the camera in view', () => {
 		expect(viewer).toMatch(
-			/const activeConstraints = useMemo\(\s*\(\) =>\s*constraintsFor\(\s*activeCameraId \?\?/
+			/const cameraInViewId =\s*activeCameraId \?\?[^]*?selectCamera\(\s*aimedCameras,\s*\{ \.\.\.defaultCameraOptions, \.\.\.cameraOptions \}\.activeCameraId\s*\)\?\.cameraId \?\?/
+		)
+		expect(viewer).toMatch(
+			/const activeConstraints = useMemo\(\s*\(\) => constraintsFor\(cameraInViewId\)/
 		)
 		// Through `controlsSwitches`, which a host's runtime switches go over.
 		expect(viewer).toContain(
@@ -484,10 +487,31 @@ describe('the viewer', () => {
 		expect(controlsElement).toContain('enableRotate={activeConstraints.rotate}')
 	})
 
-	it('turns auto rotate off for a camera limited in orbit', () => {
+	it('turns as the camera in view chooses, never one limited in orbit', () => {
 		expect(controlsElement).toMatch(
-			/activeConstraints\.azimuth\.relative\s*\?\s*\{ autoRotate: false \}/
+			/autoRotate=\{\s*activeMotion\.autoRotate &&\s*!activeConstraints\.azimuth\.relative\s*\}/
 		)
+	})
+
+	it('fills in the camera id as the camera layer does', () => {
+		const layer = readFileSync(
+			join(import.meta.dirname, 'scene-camera.tsx'),
+			'utf8'
+		)
+		expect(layer).toMatch(
+			/const \{ cameras, activeCameraId, sceneTransition \} = \{\s*\.\.\.defaultCameraOptions,\s*\.\.\.props\s*\}/
+		)
+	})
+
+	it("reads the camera in view's motion, except on a free camera", () => {
+		expect(viewer).toMatch(
+			/resolveCameraMotion\(\s*freeCamera\s*\?\s*undefined\s*:\s*aimedCameras\?\.find\(\(camera\) => camera\.cameraId === cameraInViewId\),\s*controlsOptions\s*\)/
+		)
+	})
+
+	it("lets a host's set_auto_rotate win over the camera's", () => {
+		const after = controlsElement.slice(controlsElement.indexOf('autoRotate={'))
+		expect(after).toContain('autoRotate: autoRotateOverride.enabled')
 	})
 
 	it('gives the keyboard the same switches', () => {

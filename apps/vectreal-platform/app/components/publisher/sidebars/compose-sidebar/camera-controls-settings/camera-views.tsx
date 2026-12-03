@@ -1,6 +1,7 @@
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Slider, type SliderPreset } from '@shared/components/ui/slider'
+import { Toggle } from '@shared/components/ui/toggle'
 import { cn } from '@shared/utils'
 import { Reorder, useReducedMotion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
@@ -349,6 +350,31 @@ export function CameraDetail({
 					label="Limits"
 					summary={describeCameraLimits(cameras.limits)}
 				/>
+			)}
+
+			{cameras.motion && (
+				<div className="space-y-1">
+					<Toggle
+						label="Auto rotate"
+						checked={cameras.motion.autoRotate && !cameras.limits?.orbit}
+						disabled={isLocked || !!cameras.limits?.orbit}
+						description={
+							cameras.limits?.orbit
+								? "This camera's limits stop it partway round, so it does not turn by itself."
+								: 'Visitors see the view turn slowly until they move it.'
+						}
+						onCheckedChange={(autoRotate) => cameras.setMotion({ autoRotate })}
+					/>
+					<Toggle
+						label="Double-click focus"
+						checked={cameras.motion.focusOnDoubleClick}
+						disabled={isLocked}
+						description="A double-click on the model turns around that spot; on the background, the view frames again."
+						onCheckedChange={(focusOnDoubleClick) =>
+							cameras.setMotion({ focusOnDoubleClick })
+						}
+					/>
+				</div>
 			)}
 
 			<div className="grid grid-cols-2 gap-2">

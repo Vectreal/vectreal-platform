@@ -108,6 +108,7 @@ const isTilt = (value: unknown) =>
 	isFiniteNumber(value) && value >= CAMERA_TILT_MIN && value <= CAMERA_TILT_MAX
 const isOrbitTurn = (value: unknown) =>
 	isFiniteNumber(value) && value >= 0 && value <= CAMERA_ORBIT_MAX
+const isBoolean = (value: unknown) => typeof value === 'boolean'
 /** The write schema is strict here, so the read refuses what it refuses. */
 const hasOnly = (value: Record<string, unknown>, keys: readonly string[]) =>
 	Object.keys(value).every((key) => keys.includes(key))
@@ -185,7 +186,10 @@ const READ_RULES: Record<string, (value: unknown) => boolean> = {
 	transition: isCameraTransition,
 	// Limits the viewer cannot apply: the camera falls back to the scene-wide
 	// controls, as it did before it had limits of its own.
-	constraints: isCameraConstraints
+	constraints: isCameraConstraints,
+	// Anything but a boolean: the camera falls back to the scene-wide choice.
+	autoRotate: isBoolean,
+	focusOnDoubleClick: isBoolean
 }
 
 /**

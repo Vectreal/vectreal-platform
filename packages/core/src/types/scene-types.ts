@@ -112,6 +112,18 @@ export type CameraConfig = PerspectiveCameraProps & {
 	 * scene-wide controls instead (`resolveCameraConstraints`).
 	 */
 	constraints?: CameraConstraints
+	/**
+	 * Whether the view turns by itself while this camera is in view. Absent
+	 * means the scene-wide `ControlsProps.autoRotate`, so every camera saved
+	 * before it existed turns as the scene did (`resolveCameraMotion`). A
+	 * camera limited in orbit never turns by itself.
+	 */
+	autoRotate?: boolean
+	/**
+	 * Whether a double-click moves the orbit point while this camera is in
+	 * view. Absent means the scene-wide `ControlsProps.focusOnDoubleClick`.
+	 */
+	focusOnDoubleClick?: boolean
 }
 
 /**

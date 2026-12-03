@@ -24,6 +24,7 @@ export { withOpeningPose, type OpeningPose } from './opening-pose'
 export { resolveHotspotCameraTargets } from './resolve-hotspot-camera-targets'
 export {
 	resolveCameraPose,
+	selectCamera,
 	type LiveCameraState,
 	type ResolvedCameraPose
 } from './camera-pose'
@@ -36,6 +37,7 @@ export {
 	type CameraFlightPose
 } from './camera-flight'
 export { clampToOrbitLimits, type OrbitLimits } from './orbit-limits'
+export { resolveCameraMotion, type CameraMotion } from './camera-motion'
 export { formatDistance, formatHeight, formatTurn } from './orbit-format'
 export {
 	DEFAULT_HIGHEST_TILT,

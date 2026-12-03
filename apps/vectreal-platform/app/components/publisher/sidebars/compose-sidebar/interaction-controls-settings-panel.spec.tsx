@@ -82,13 +82,19 @@ describe('the Interaction tool, between cameras', () => {
 })
 
 describe('the Interaction tool, moving', () => {
+	it('leaves auto rotate and double-click focus to each camera', () => {
+		renderPanel()
+		expect(screen.queryByRole('switch', { name: /Auto rotate/ })).toBeNull()
+		expect(screen.queryByRole('switch', { name: /Double-click/ })).toBeNull()
+	})
+
 	it('leaves zoom and angle limits to each camera, and says so', () => {
 		renderPanel()
 		expect(screen.queryByRole('switch', { name: /^Zoom/ })).toBeNull()
 		expect(screen.queryByRole('button', { name: /^Advanced/ })).toBeNull()
 		expect(
 			screen.getByText(
-				/Feel, transitions and each camera's limits are in the Camera tool\./
+				/Feel, transitions and each camera's limits and motion are in the Camera tool\./
 			)
 		).toBeTruthy()
 	})
