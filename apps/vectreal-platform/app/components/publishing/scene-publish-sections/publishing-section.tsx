@@ -10,13 +10,12 @@ import {
 } from '@shared/components/ui/alert-dialog'
 import { Button } from '@shared/components/ui/button'
 import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger
-} from '@shared/components/ui/dropdown-menu'
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger
+} from '@shared/components/ui/tooltip'
 import { cn, formatFileSize } from '@shared/utils'
-import { Loader2, MoreHorizontal } from 'lucide-react'
+import { CloudOff, Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useFetcher } from 'react-router'
 import { toast } from 'sonner'
@@ -149,7 +148,7 @@ interface PublishingSectionProps extends PublishStatusLineProps {
 }
 
 /**
- * The status line, the primary action, and Revoke behind a "..." menu.
+ * The status line, the primary action, and Revoke as an icon button beside it.
  *
  * Only a first publish asks for confirmation. Republish replaces a file the
  * author already chose to publish, and is the action taken most often here;
@@ -180,7 +179,13 @@ export function PublishingSection({
 	useEffect(() => {
 		sceneIdRef.current = sceneId
 	}, [sceneId])
-	const moreActionsRef = useRef<HTMLButtonElement>(null)
+	const revokeButtonRef = useRef<HTMLButtonElement>(null)
+	/*
+	  The Revoke tip opens on focus, so focus handed back to the button when
+	  the dialog closes would open it unasked. Set while that hand-back runs.
+	*/
+	const [revokeTipOpen, setRevokeTipOpen] = useState(false)
+	const isReturningFocusRef = useRef(false)
 	const actionRowRef = useRef<HTMLDivElement>(null)
 	const { submit: submitRevoke, state: revokeFetcherState } = revokeFetcher
 
@@ -295,36 +300,28 @@ export function PublishingSection({
 					)}
 
 					{isPublished && (
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
+						<Tooltip
+							open={revokeTipOpen}
+							onOpenChange={(open) => {
+								if (open && isReturningFocusRef.current) return
+								setRevokeTipOpen(open)
+							}}
+						>
+							<TooltipTrigger asChild>
 								<Button
 									type="button"
 									variant="outline"
 									size="icon"
-									ref={moreActionsRef}
-									aria-label="More publishing actions"
+									ref={revokeButtonRef}
+									aria-label="Revoke publication"
 									disabled={isMutationBusy}
+									onClick={() => setRevokeDialogOpen(true)}
 								>
-									<MoreHorizontal />
+									<CloudOff />
 								</Button>
-							</DropdownMenuTrigger>
-							{/*
-							  The dialog opens from the menu, whose item unmounts as it
-							  closes, so focus would fall to the page. It goes back to
-							  the "..." button instead, once the dialog closes.
-							*/}
-							<DropdownMenuContent
-								align="end"
-								onCloseAutoFocus={(event) => event.preventDefault()}
-							>
-								<DropdownMenuItem
-									variant="destructive"
-									onSelect={() => setRevokeDialogOpen(true)}
-								>
-									Revoke publication
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
+							</TooltipTrigger>
+							<TooltipContent>Revoke publication</TooltipContent>
+						</Tooltip>
 					)}
 				</div>
 
@@ -362,20 +359,22 @@ export function PublishingSection({
 				<AlertDialogContent
 					onCloseAutoFocus={(event) => {
 						/*
-						  Back to the "..." button it was opened from. Once revoked,
+						  Back to the Revoke button it was opened from. Once revoked,
 						  that button is gone with the publication, so the action
 						  beside it takes focus instead.
 						*/
-						const more = moreActionsRef.current
+						const revoke = revokeButtonRef.current
 						const target =
-							more && !more.disabled
-								? more
+							revoke && !revoke.disabled
+								? revoke
 								: actionRowRef.current?.querySelector<HTMLElement>(
 										'a, button:not([disabled])'
 									)
 						if (!target) return
 						event.preventDefault()
+						isReturningFocusRef.current = true
 						target.focus()
+						isReturningFocusRef.current = false
 					}}
 				>
 					<AlertDialogHeader>
