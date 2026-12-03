@@ -17,6 +17,7 @@ import {
 	openingFramedAtom,
 	processAtom,
 	savedFinishSourceAtom,
+	studioFinishPlanAtom,
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../../../../lib/stores/save-progress-store'
@@ -965,11 +966,21 @@ describe('the finish the next publish ships, for the size shown', () => {
 		expect(result.current.excludes).toBe(true)
 	})
 
-	// Publish encodes a current finish whatever the plan says since.
-	it('is a drawn finish even once the lighting no longer asks for one', () => {
-		const lighting = { occlusion: { mode: 'off' } }
+	// Publish encodes a current finish whatever the plan says since: one drawn
+	// before the plan landed with nothing to bake is still what ships.
+	it('is a drawn finish even once the plan finds nothing to bake', () => {
+		const lighting = { occlusion: { mode: 'baked' } }
 		const file = new ArrayBuffer(8)
-		const result = renderNext(lighting, drawn(lighting, file))
+		const result = renderNext(lighting, (store) => {
+			drawn(lighting, file)(store)
+			store.set(studioFinishPlanAtom, {
+				source: { document: mocks.document, passRevision: 0 },
+				plan: {
+					occlusion: { baked: [], skipped: [] },
+					lights: { baked: [], skipped: [] }
+				}
+			})
+		})
 		expect(result.current.finish?.bytes).toBe(file)
 	})
 
