@@ -311,10 +311,12 @@ export function LocalLightSettings({
 					disabled={!light.enabled}
 					value={light.type}
 					onValueChange={(type: SceneLocalLightType | '') => {
-						if (type)
-							commit((prev) =>
-								withLocalLightShining(prev, light.id, type, bounds?.center)
-							)
+						if (!type) return
+						// Picking an aim ends with the aim's controls, all around.
+						if (type === 'glow' && aiming) setPlacement(null)
+						commit((prev) =>
+							withLocalLightShining(prev, light.id, type, bounds?.center)
+						)
 					}}
 				>
 					{SHINES_OPTIONS.map((option) => (

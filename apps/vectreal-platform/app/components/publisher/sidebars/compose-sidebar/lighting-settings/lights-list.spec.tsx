@@ -169,19 +169,51 @@ describe('the two kinds of light', () => {
 		expect(store.get(localLightPlacementAtom)).toBeNull()
 	})
 
-	it('turns a lamp to shine one way at the model’s center, and back', async () => {
+	it('turns a lamp to shine one way at the model’s center, and back, a step each', async () => {
 		const { store } = renderPanel({ localLights: [glow('a', 'Cabin')] })
+		let writes = 0
+		store.sub(lightingAtom, () => writes++)
 		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
 		fireEvent.click(await screen.findByRole('radio', { name: 'One way' }))
 
+		expect(writes).toBe(1)
 		const [spot] = store.get(lightingAtom).localLights ?? []
 		expect(spot).toMatchObject({ type: 'spot', target: [0, 0, 0] })
 		// Its aim, now there.
 		expect(screen.getByText('Aims at')).toBeTruthy()
 
 		fireEvent.click(screen.getByRole('radio', { name: 'All around' }))
+		expect(writes).toBe(2)
 		expect(store.get(lightingAtom).localLights?.[0].type).toBe('glow')
 		expect(screen.queryByText('Aims at')).toBeNull()
+	})
+
+	it('shows a beam only for a lamp that shines one way', async () => {
+		const spot = renderPanel({
+			localLights: [{ ...glow('a', 'Cabin'), type: 'spot' }]
+		})
+		await openAdvanced(/Cabin/)
+		expect(
+			await screen.findByRole('slider', { name: /Beam width/ })
+		).toBeTruthy()
+		spot.view.unmount()
+
+		renderPanel({ localLights: [glow('a', 'Cabin')] })
+		await openAdvanced(/Cabin/)
+		expect(await screen.findByRole('slider', { name: /Reach/ })).toBeTruthy()
+		expect(screen.queryByRole('slider', { name: /Beam width/ })).toBeNull()
+	})
+
+	it('stops picking an aim when a lamp goes back to shining all around', async () => {
+		const { store } = renderPanel({
+			localLights: [{ ...glow('a', 'Cabin'), type: 'spot' }]
+		})
+		fireEvent.click(screen.getByRole('button', { name: /Cabin/ }))
+		fireEvent.click(await screen.findByRole('switch', { name: /Pick a point/ }))
+		expect(store.get(localLightPlacementAtom)).toEqual({ kind: 'aim', id: 'a' })
+
+		fireEvent.click(screen.getByRole('radio', { name: 'All around' }))
+		expect(store.get(localLightPlacementAtom)).toBeNull()
 	})
 
 	it('adds the first environment light the lighting has none of, and opens it', async () => {
