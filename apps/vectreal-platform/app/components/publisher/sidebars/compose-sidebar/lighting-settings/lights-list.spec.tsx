@@ -139,6 +139,41 @@ describe('the two kinds of light', () => {
 		expect(lighting.lights?.[0].enabled).toBe(false)
 	})
 
+	it('offers only a Glow or a Spot as a scene light, hiding None yet', () => {
+		renderPanel(studioKey)
+		fireEvent.click(screen.getByRole('button', { name: 'Add scene light' }))
+		const choices = within(
+			screen.getByRole('group', { name: 'Scene light to add' })
+		)
+		expect(
+			choices.getAllByRole('button').map((choice) => choice.textContent)
+		).toEqual([
+			'GlowLights everything around it, like a bulb.',
+			'SpotLights in one direction, in a cone.'
+		])
+		expect(screen.queryByText('None yet.')).toBeNull()
+		expect(
+			screen
+				.getByRole('button', { name: 'Add scene light' })
+				.hasAttribute('disabled')
+		).toBe(true)
+	})
+
+	it('offers no scene light before the model is measured', () => {
+		const loaded = model.current
+		model.current = null
+		try {
+			renderPanel(studioKey)
+			expect(
+				screen
+					.getByRole('button', { name: 'Add scene light' })
+					.hasAttribute('disabled')
+			).toBe(true)
+		} finally {
+			model.current = loaded
+		}
+	})
+
 	it('adds a Spot on the balloon, aimed at the model’s center, and opens it', async () => {
 		const { store } = renderPanel(studioKey)
 		addSceneLight(/^Spot/)
@@ -165,7 +200,10 @@ describe('the two kinds of light', () => {
 		fireEvent.click(
 			screen.getByRole('button', { name: 'Add environment light' })
 		)
-		expect(await screen.findByRole('slider', { name: /Turn/ })).toBeTruthy()
+		// Its own view, not the front page, which has no Remove.
+		expect(
+			await screen.findByRole('button', { name: /Remove light/ })
+		).toBeTruthy()
 		expect(store.get(lightingAtom).lights?.map((light) => light.role)).toEqual([
 			'key',
 			'fill'
