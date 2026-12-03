@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	floorPointAtRay,
+	floorUnder,
 	reachAtRay,
 	slidOnFloor,
 	spotConeLines
@@ -25,6 +26,17 @@ describe('floorPointAtRay', () => {
 	it('holds the lamp for a view level with its height', () => {
 		const ray = new Ray(new Vector3(0, 1, 5), new Vector3(0, 0, -1))
 		expect(floorPointAtRay(ray, 1)).toBeNull()
+	})
+})
+
+describe('floorUnder', () => {
+	it('is the ground under a lamp above it', () => {
+		expect(floorUnder(2, 0, 0.1)).toBe(0)
+	})
+
+	it('sits just under a lamp at or below the ground, so it has a height', () => {
+		expect(floorUnder(0, 0, 0.1)).toBeCloseTo(-0.1)
+		expect(floorUnder(-1, 0, 0.1)).toBeCloseTo(-1.1)
 	})
 })
 

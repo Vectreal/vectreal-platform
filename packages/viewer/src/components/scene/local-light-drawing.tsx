@@ -13,6 +13,7 @@ import { EditorHandle, type EditorHandleDrag } from './editor-handle'
 import { FADE_LIT, FADE_REST, FadingLine, useLitHandles } from './fading-line'
 import {
 	floorPointAtRay,
+	floorUnder,
 	reachAtRay,
 	slidOnFloor,
 	spotConeLines
@@ -75,9 +76,13 @@ const tuple = (point: Vector3): [number, number, number] => [
 const vector = ([x, y, z]: readonly [number, number, number]) =>
 	new Vector3(x, y, z)
 
-/** Where a light stands over the ground: the foot of its drop line. */
-const landingOf = (position: Vector3, ground: number) =>
-	new Vector3(position.x, ground, position.z)
+/** Where a light stands over its floor: the foot of its drop line. */
+const landingOf = (position: Vector3, floor: number) =>
+	new Vector3(position.x, floor, position.z)
+
+/** The floor under a lamp at `y`: the ground, or just under a lamp below it. */
+const floorOf = (y: number, stage: Stage) =>
+	floorUnder(y, stage.ground, HEIGHT_SHARE.min * stage.radius)
 
 /**
  * The lamps placed in the scene (`lighting.localLights`), each a square chip
@@ -127,23 +132,43 @@ export function SceneLightsDrawing({
 		[bounds]
 	)
 	const open = lights.find((light) => light.id === openId)
+	// The open lamp's guides lengthen while any of its handles is active,
+	// its chip included.
+	const { lit, report } = useLitHandles()
 
 	const points = useMemo(() => {
+		const landingRing = (LANDING_SHARE + 0.01) * stage.radius
 		const all = lights.flatMap((light) => {
 			const position = vector(light.position)
-			return [position, landingOf(position, stage.ground)]
+			const landing = landingOf(position, floorOf(position.y, stage))
+			return [
+				position,
+				landing.clone().add(new Vector3(landingRing, 0, landingRing)),
+				landing.clone().sub(new Vector3(landingRing, 0, landingRing))
+			]
 		})
 		if (!open) return all
 		const position = vector(open.position)
+		const target = vector(open.target)
 		return [
 			...all,
 			...orbitRingPoints(
 				position,
 				position.clone().add(new Vector3(open.reach, 0, 0))
 			),
-			...(open.type === 'spot' ? [vector(open.target)] : [])
+			...(open.type === 'spot'
+				? [
+						target,
+						...spotConeLines(
+							position,
+							target,
+							open.beam,
+							Math.min(open.reach, position.distanceTo(target))
+						).flat()
+					]
+				: [])
 		]
-	}, [lights, open, stage.ground])
+	}, [lights, open, stage])
 	useEditorOverlay(group, camera, points, clipExtents)
 
 	return (
@@ -157,6 +182,7 @@ export function SceneLightsDrawing({
 					model={model}
 					onMove={(move) => onMove(light.id, move)}
 					onOpen={() => onOpen?.(light.id)}
+					onActiveChange={light.id === openId ? report('chip') : undefined}
 				/>
 			))}
 			{open && (
@@ -165,6 +191,8 @@ export function SceneLightsDrawing({
 					stage={stage}
 					model={model}
 					bounds={bounds}
+					lit={lit}
+					report={report}
 					onMove={(move) => onMove(open.id, move)}
 				/>
 			)}
@@ -179,7 +207,8 @@ function SceneLightChip({
 	stage,
 	model,
 	onMove,
-	onOpen
+	onOpen,
+	onActiveChange
 }: {
 	light: ResolvedLocalLight
 	isOpen: boolean
@@ -187,12 +216,13 @@ function SceneLightChip({
 	model: Object3D | null | undefined
 	onMove: (move: LocalLightMove) => void
 	onOpen: () => void
+	onActiveChange?: (active: boolean) => void
 }) {
 	const [px, py, pz] = light.position
 	const position = useMemo(() => new Vector3(px, py, pz), [px, py, pz])
 	const landing = useMemo(
-		() => landingOf(position, stage.ground),
-		[position, stage.ground]
+		() => landingOf(position, floorOf(position.y, stage)),
+		[position, stage]
 	)
 	const ring = useMemo(
 		() =>
@@ -211,13 +241,15 @@ function SceneLightChip({
 		const crossing = floorPointAtRay(ray, position.y)
 		if (!crossing) return
 		grab.current ??= position.clone().sub(crossing)
+		// A lamp already farther out may stay as far, not snap in.
+		const out = position.clone().sub(stage.center).setY(0).length()
 		onMove({
 			position: tuple(
 				slidOnFloor(
 					crossing,
 					grab.current,
 					stage.center,
-					MAX_FLOOR_SHARE * stage.radius,
+					Math.max(MAX_FLOOR_SHARE * stage.radius, out),
 					position.y
 				)
 			)
@@ -226,7 +258,7 @@ function SceneLightChip({
 
 	return (
 		<>
-			{position.y > stage.ground && (
+			{position.y > landing.y && (
 				<Line
 					points={[position, landing]}
 					color={NEUTRAL}
@@ -258,6 +290,7 @@ function SceneLightChip({
 					if (!isOpen) onOpen()
 				}}
 				onDrag={slide}
+				onActiveChange={onActiveChange}
 			/>
 		</>
 	)
@@ -269,12 +302,16 @@ function OpenSceneLight({
 	stage,
 	model,
 	bounds,
+	lit,
+	report,
 	onMove
 }: {
 	light: ResolvedLocalLight
 	stage: Stage
 	model: Object3D | null | undefined
 	bounds: Box3
+	lit: boolean
+	report: (key: string) => (active: boolean) => void
 	onMove: (move: LocalLightMove) => void
 }) {
 	const camera = useThree((state) => state.camera) as PerspectiveCamera
@@ -282,26 +319,27 @@ function OpenSceneLight({
 	const [tx, ty, tz] = light.target
 	const position = useMemo(() => new Vector3(px, py, pz), [px, py, pz])
 	const target = useMemo(() => new Vector3(tx, ty, tz), [tx, ty, tz])
-	const landing = useMemo(
-		() => landingOf(position, stage.ground),
-		[position, stage.ground]
-	)
+	// Measured from the floor the grip was picked up over, so a lamp under
+	// the model's base, whose floor follows it, rises as the pointer does.
+	const raising = useRef(false)
+	const heldFloor = useRef(floorOf(position.y, stage))
+	if (!raising.current) heldFloor.current = floorOf(position.y, stage)
+	const floor = heldFloor.current
+	const landing = useMemo(() => landingOf(position, floor), [position, floor])
 	const isSpot = light.type === 'spot'
 	const { radius } = stage
 	const share = (value: number) => `${(value / radius).toFixed(2)}× model`
-	const { lit, report } = useLitHandles()
 	const reach = lit ? FADE_LIT : FADE_REST
 
-	const height = position.y - stage.ground
-	const heightLimits = useMemo(
-		() => ({
-			closest: HEIGHT_SHARE.min * radius,
-			farthest: HEIGHT_SHARE.max * radius
-		}),
-		[radius]
-	)
+	const height = position.y - floor
+	// A lamp already higher may stay as high, not snap down.
+	const heightLimits = {
+		closest: HEIGHT_SHARE.min * radius,
+		farthest: Math.max(HEIGHT_SHARE.max * radius, height)
+	}
 	const raiseTo = (next: number) =>
-		onMove({ position: [position.x, stage.ground + next, position.z] })
+		onMove({ position: [position.x, floor + next, position.z] })
+	const reportHeight = report('height')
 
 	const dragReach = ({ ray }: EditorHandleDrag) =>
 		onMove({
@@ -408,7 +446,10 @@ function OpenSceneLight({
 				value={formatDistance(height / radius)}
 				label={`Height: ${formatDistance(height / radius)} · drag up or down`}
 				onDistance={raiseTo}
-				onActiveChange={report('height')}
+				onActiveChange={(active) => {
+					raising.current = active
+					reportHeight(active)
+				}}
 			/>
 			{isSpot && (
 				<EditorHandle

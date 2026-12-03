@@ -36,6 +36,14 @@ export function floorPointAtRay(ray: Ray, height: number): Vector3 | null {
 }
 
 /**
+ * The floor a lamp's drop line lands on and its Height grip measures from:
+ * the ground, or `lowest` under a lamp standing at or below it, so a lamp
+ * under the model's base still has a height to drag rather than none.
+ */
+export const floorUnder = (y: number, ground: number, lowest: number) =>
+	Math.min(ground, y - lowest)
+
+/**
  * Where a slid lamp stands: the pointer's `crossing` of its level, plus the
  * `grab` offset it was picked up by, kept within `farthest` of `center`
  * across the floor and at its own `height`.

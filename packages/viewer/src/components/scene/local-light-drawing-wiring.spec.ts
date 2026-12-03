@@ -99,24 +99,24 @@ describe('the local light handles', () => {
 			/const crossing = floorPointAtRay\(ray, position\.y\)/
 		)
 		expect(drawing).toMatch(
-			/slidOnFloor\(\s*crossing,\s*grab\.current,\s*stage\.center,\s*MAX_FLOOR_SHARE \* stage\.radius,\s*position\.y\s*\)/
+			/slidOnFloor\(\s*crossing,\s*grab\.current,\s*stage\.center,\s*Math\.max\(MAX_FLOOR_SHARE \* stage\.radius, out\),\s*position\.y\s*\)/
 		)
 	})
 
 	it('raise a lamp from the ground the model stands on', () => {
 		expect(drawing).toMatch(/ground: bounds\.isEmpty\(\) \? 0 : bounds\.min\.y/)
 		expect(drawing).toMatch(
-			/onMove\(\{ position: \[position\.x, stage\.ground \+ next, position\.z\] \}\)/
+			/onMove\(\{ position: \[position\.x, floor \+ next, position\.z\] \}\)/
 		)
 		expect(drawing).toMatch(
-			/closest: HEIGHT_SHARE\.min \* radius,\s*farthest: HEIGHT_SHARE\.max \* radius/
+			/closest: HEIGHT_SHARE\.min \* radius,\s*farthest: Math\.max\(HEIGHT_SHARE\.max \* radius, height\)/
 		)
 	})
 
 	it('drop a line to the ground and ring where it lands', () => {
 		expect(drawing).toMatch(/points=\{\[position, landing\]\}/)
 		expect(drawing).toMatch(
-			/const landingOf = \(position: Vector3, ground: number\) =>\s*new Vector3\(position\.x, ground, position\.z\)/
+			/const landingOf = \(position: Vector3, floor: number\) =>\s*new Vector3\(position\.x, floor, position\.z\)/
 		)
 	})
 
@@ -128,9 +128,13 @@ describe('the local light handles', () => {
 			/cone\.slice\(1\)\.map\(\(edge, index\) => \(\s*<FadingLine/
 		)
 		expect(drawing).toMatch(/const reach = lit \? FADE_LIT : FADE_REST/)
-		for (const key of ['reach', 'height', 'aim']) {
+		for (const key of ['reach', 'aim']) {
 			expect(drawing).toContain(`onActiveChange={report('${key}')}`)
 		}
+		expect(drawing).toContain("const reportHeight = report('height')")
+		expect(drawing).toMatch(
+			/onActiveChange=\{light\.id === openId \? report\('chip'\) : undefined\}/
+		)
 	})
 
 	it('aim a Spot as a camera looks at, with the surface query on demand', () => {
