@@ -382,6 +382,13 @@ const shownCameraIdAtom = atom((get) => {
 })
 
 /**
+ * The shown camera's property a sidebar control is being dragged on right
+ * now (`'fov'` for Field of view), so the scene draws its guide whole until
+ * the drag lets go. Null otherwise.
+ */
+const activeCameraPropertyAtom = atom<'fov' | null>(null)
+
+/**
  * Every camera the editor draws small while the Camera tool is open
  * (`cameraGizmos` on the viewer), outside Preview and Look through, with the
  * selected one, hotspot cameras among them. Not the camera your view is on,
@@ -749,6 +756,7 @@ export {
 	loadedFinishSource,
 	studioFinishPlanAtom,
 	viewDirectionAtom,
+	activeCameraPropertyAtom,
 	currentSceneIdAtom,
 	sceneMetaAtom,
 	capturedThumbnailFrameAtom,

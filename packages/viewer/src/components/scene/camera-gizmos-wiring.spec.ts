@@ -10,6 +10,8 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { pyramidLines } from './camera-gizmos'
+
 const read = (path: string) =>
 	readFileSync(join(import.meta.dirname, path), 'utf8')
 
@@ -113,5 +115,65 @@ describe('the cameras drawn small', () => {
 	it('name the camera under the pointer', () => {
 		expect(gizmos).toMatch(/const pickable = !selected && !behind && hovered/)
 		expect(gizmos).toMatch(/\{pickable && \(\s*<Html position=\{position\}/)
+	})
+})
+
+describe('a camera drawn as its field of view', () => {
+	/** The base's corners (the ends of the four edges from the eye). */
+	const base = (lines: ReturnType<typeof pyramidLines>) =>
+		[1, 3, 5, 7].map((index) => lines[index])
+
+	it('is a pyramid from its eye to a base its lens and aspect shape', () => {
+		const lines = pyramidLines(60, 1.5)
+		// Four edges from the eye, each one unit long.
+		for (const index of [0, 2, 4, 6]) {
+			expect(lines[index].length()).toBe(0)
+			expect(lines[index + 1].length()).toBeCloseTo(1)
+		}
+		// The base's shape is the lens's: its height over its depth is the
+		// half angle's tangent, its width the height times the aspect.
+		const halfHeight = Math.tan(Math.PI / 6)
+		for (const corner of base(lines)) {
+			expect(Math.abs(corner.y) / corner.z).toBeCloseTo(halfHeight)
+			expect(Math.abs(corner.x) / Math.abs(corner.y)).toBeCloseTo(1.5)
+		}
+	})
+
+	it('widens with a wider lens and narrows with a narrower one, never larger than its edges', () => {
+		const spread = (fov: number) => {
+			const corner = base(pyramidLines(fov, 1.5))[2]
+			return corner.x / corner.z
+		}
+		expect(spread(90)).toBeGreaterThan(spread(45))
+		expect(spread(20)).toBeLessThan(spread(45))
+		// A 120° lens on a wide viewport stays within its unit edges.
+		for (const corner of base(pyramidLines(120, 1.8))) {
+			expect(Math.abs(corner.x)).toBeLessThan(1)
+			expect(Math.abs(corner.y)).toBeLessThan(1)
+		}
+	})
+
+	it('marks which way is up over the base’s top edge', () => {
+		for (const fov of [20, 45, 120]) {
+			const lines = pyramidLines(fov, 1.5)
+			const top = base(lines)[2].y
+			const tick = lines.slice(-4)
+			expect(Math.min(...tick.map((point) => point.y))).toBeGreaterThan(top)
+			// Tall enough to read, even on a narrow lens.
+			expect(Math.max(...tick.map((point) => point.y)) - top).toBeGreaterThan(
+				0.08
+			)
+		}
+	})
+
+	it('draws each camera with its own lens, the selected one larger', () => {
+		expect(gizmos).toMatch(
+			/const lines = useMemo\(\(\) => pyramidLines\(fov, aspect\), \[aspect, fov\]\)/
+		)
+		expect(gizmos).toMatch(/points=\{lines\}/)
+		expect(gizmos).toMatch(
+			/fov: pose\.fov,\s*aspect: viewportAspectOf\(camera\) \?\? camera\.aspect/
+		)
+		expect(gizmos).toMatch(/\(selected \? SELECTED_GIZMO_PX : GIZMO_PX\)/)
 	})
 })

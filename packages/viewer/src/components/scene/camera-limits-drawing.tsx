@@ -316,15 +316,21 @@ interface ShownCameraDrawingProps {
 	showHint?: boolean
 	/** Told once the hint has gone, by a drag or by time. */
 	onHintDone?: () => void
+	/**
+	 * Whether the host is changing the camera's field of view right now:
+	 * its view is drawn whole, out to the point it looks at, until it stops.
+	 */
+	fovActive?: boolean
 }
 
 /**
  * Draws a camera a host shows in the scene (`cameraDrawing`), as the viewer
- * would pose it on this viewport: the edges of its view and the line to the
- * point it looks at, each starting at the camera and fading out within a
- * quarter of its length (a hint of where it looks, not a cone across the
- * scene), and the point it looks at. An editing aid, on the limits
- * drawing's layer.
+ * would pose it on this viewport: the line to the point it looks at,
+ * starting at the camera and fading out within a quarter of its length,
+ * and the point it looks at. Its field of view is its small drawing's own
+ * shape (`CameraGizmos`); while the host changes it (`fovActive`), the
+ * edges of its view are drawn whole, out to the point it looks at. An
+ * editing aid, on the limits drawing's layer.
  *
  * With `onOrbit`, a camera with an aim of its own also gets handles
  * (`ShownCameraHandles`).
@@ -339,7 +345,8 @@ export function ShownCameraDrawing({
 	onAim,
 	hotspots,
 	showHint = false,
-	onHintDone
+	onHintDone,
+	fovActive = false
 }: ShownCameraDrawingProps) {
 	// A drag ends the hint: the camera moved, so it was understood.
 	const [moved, setMoved] = useState(false)
@@ -473,16 +480,20 @@ export function ShownCameraDrawing({
 					whole={lookWhole}
 				/>
 			)}
-			{/* The cone's four edges, from the camera to its view's corners. */}
-			{drawing.cone.slice(0, 4).map((edge, index) => (
-				<FadingLine
-					key={`edge-${index}`}
-					path={edge}
-					reach={reach}
-					color={NEUTRAL}
-					opacity={0.7}
-				/>
-			))}
+			{/* Its view's four edges, whole while Field of view is changing. */}
+			{fovActive &&
+				drawing.cone
+					.slice(0, 4)
+					.map((edge, index) => (
+						<FadingLine
+							key={`edge-${index}`}
+							path={edge}
+							reach={1}
+							color={NEUTRAL}
+							opacity={0.7}
+							whole
+						/>
+					))}
 			{/* With handles, the look-at point is its own dot. */}
 			{!(handles && onAim) &&
 				drawing.lookAt.map((points, index) => (

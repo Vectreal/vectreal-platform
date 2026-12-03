@@ -25,6 +25,7 @@ import {
 	worldPerPixel
 } from './editor-handle'
 import { GuideLine } from './guide-line'
+import { viewportAspectOf } from './viewport-aspect'
 
 import type { ClipExtentRegistry } from './clip-extents'
 import type { CameraProps } from '@vctrl/core'
@@ -36,7 +37,7 @@ const COLOR = '#fc6c18'
 /** A drawing's lines: a neutral grey that reads on either theme's stage. */
 const NEUTRAL = '#8c8c8c'
 const OVERLAY = { depthWrite: false, toneMapped: false } as const
-/** How long a camera's drawing is on screen, and the selected one's. */
+/** How long a camera's drawing's edges are on screen, and the selected one's. */
 const GIZMO_PX = 22
 const SELECTED_GIZMO_PX = 34
 /** Half the click target round a camera's drawing: 30 px across. */
@@ -47,31 +48,42 @@ const CLICK_SLOP_PX = 2
 const DOUBLE_CLICK_MS = 500
 
 /**
- * A camera drawn as a small frustum one unit deep, its eye at the origin and
- * looking down +z, with a tick over its top edge saying which way is up.
+ * A camera drawn as a small pyramid, its tip (the eye) at the origin and
+ * looking down +z, its base the camera's view: shaped by its vertical field
+ * of view (`fov`, degrees) and `aspect`, so a wider lens draws a wider,
+ * flatter pyramid and a narrower one a longer, thinner one. Scaled so each
+ * edge from the tip to a corner is one unit long: the same size on screen
+ * at any lens. A tick over the base's top edge says which way is up. As line
+ * segments, in pairs.
  */
-const FRUSTUM: Vector3[] = (() => {
-	const width = 0.55
-	const height = 0.38
+export function pyramidLines(fov: number, aspect: number): Vector3[] {
+	const halfHeight = Math.tan((fov * Math.PI) / 360)
+	const halfWidth = halfHeight * aspect
+	const edge = Math.hypot(halfWidth, halfHeight, 1)
+	const height = halfHeight / edge
+	const width = halfWidth / edge
+	const depth = 1 / edge
 	const corners = [
-		new Vector3(-width, -height, 1),
-		new Vector3(width, -height, 1),
-		new Vector3(width, height, 1),
-		new Vector3(-width, height, 1)
+		new Vector3(-width, -height, depth),
+		new Vector3(width, -height, depth),
+		new Vector3(width, height, depth),
+		new Vector3(-width, height, depth)
 	]
 	const eye = new Vector3()
+	// The up tick, a share of the base's width, legible on a narrow lens too.
+	const tick = Math.max(width * 0.35, 0.12)
 	return [
 		...corners.flatMap((corner) => [eye, corner]),
 		...corners.flatMap((corner, index) => [
 			corner,
 			corners[(index + 1) % corners.length]
 		]),
-		new Vector3(-0.2, height + 0.06, 1),
-		new Vector3(0, height + 0.26, 1),
-		new Vector3(0, height + 0.26, 1),
-		new Vector3(0.2, height + 0.06, 1)
+		new Vector3(-tick, height + tick * 0.15, depth),
+		new Vector3(0, height + tick * 0.75, depth),
+		new Vector3(0, height + tick * 0.75, depth),
+		new Vector3(tick, height + tick * 0.15, depth)
 	]
-})()
+}
 
 /** The cameras a host draws small in the scene, and which one is selected. */
 export interface CameraGizmos {
@@ -146,7 +158,9 @@ export function CameraGizmoDrawing({
 								cameraId,
 								name: entry.name || 'Camera',
 								position: pose.position,
-								target: pose.target
+								target: pose.target,
+								fov: pose.fov,
+								aspect: viewportAspectOf(camera) ?? camera.aspect
 							}
 						]
 					: []
@@ -202,6 +216,8 @@ function CameraGizmo({
 	name,
 	position,
 	target,
+	fov,
+	aspect,
 	selected,
 	model,
 	onSelect
@@ -210,6 +226,9 @@ function CameraGizmo({
 	name: string
 	position: Vector3
 	target: Vector3
+	/** Its vertical field of view, degrees, and this viewport's aspect. */
+	fov: number
+	aspect: number
 	selected: boolean
 	model: Object3D | null | undefined
 	onSelect: (cameraId: string) => void
@@ -219,6 +238,7 @@ function CameraGizmo({
 	const drawing = useRef<Group>(null)
 	const pick = useRef<Mesh>(null)
 	const [hovered, setHovered] = useState(false)
+	const lines = useMemo(() => pyramidLines(fov, aspect), [aspect, fov])
 	useEditorLayerEvents()
 	const behind = useBehind(position, model)
 	// Selected, its click target goes, and no pointer-out will follow.
@@ -275,7 +295,7 @@ function CameraGizmo({
 		<group>
 			<group ref={drawing}>
 				<GuideLine
-					points={FRUSTUM}
+					points={lines}
 					segments
 					color={selected ? COLOR : NEUTRAL}
 					lineWidth={1}
