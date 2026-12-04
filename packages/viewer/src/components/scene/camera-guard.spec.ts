@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { Box3, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -57,5 +60,23 @@ describe('entersModel', () => {
 describe('guardBox', () => {
 	it('grows the model by the margin', () => {
 		expect(guardBox(model).max.z).toBeCloseTo(1 + margin)
+	})
+})
+
+describe("the visitors' model guard", () => {
+	const sceneCamera = readFileSync(
+		join(import.meta.dirname, 'scene-camera.tsx'),
+		'utf8'
+	)
+
+	// Wiring only: SceneCamera needs a WebGL context this runner does not have.
+	it("asks the held camera's keepOutside through a ref kept current each render", () => {
+		expect(sceneCamera).toMatch(/camerasRef\.current = cameras/)
+		expect(sceneCamera).toMatch(
+			/camerasRef\.current\?\.find\(\s*\(entry\) => entry\.cameraId === hold\.cameraId\s*\)/
+		)
+		expect(sceneCamera).toMatch(
+			/if \(!keepsOutside\(camera, hold\.stored, box\)\) \{\s*(?:\/\/[^\n]*\s*)*safePose\.current\.known = false\s*return/
+		)
 	})
 })

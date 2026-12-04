@@ -193,6 +193,7 @@ export const cameraEntrySchema = z.looseObject(
 			.optional(),
 		transition: cameraTransitionSchema.optional(),
 		constraints: cameraConstraintsSchema.optional(),
+		keepOutside: z.boolean({ error: 'must be a boolean' }).optional(),
 		autoRotate: z.boolean({ error: 'must be a boolean' }).optional(),
 		focusOnDoubleClick: z.boolean({ error: 'must be a boolean' }).optional(),
 		position: vector,

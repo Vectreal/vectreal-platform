@@ -20,7 +20,6 @@ import {
 	distanceAlongLine,
 	distanceAtDrag,
 	distanceLimits,
-	guardDistance,
 	heightAtRay,
 	orbitAtRay,
 	orbitRingPoints,
@@ -305,44 +304,21 @@ describe('orbitAtRay heights', () => {
 	})
 })
 
-describe('guardDistance', () => {
+describe('distanceLimits', () => {
 	const bounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
+	const modelSize = bounds.getSize(new Vector3()).length()
 
-	it('is where the line from the target leaves the guard box', () => {
-		const margin = bounds.getSize(new Vector3()).length() * 0.02
-		expect(guardDistance(origin, new Vector3(0, 0, 1), bounds)).toBeCloseTo(
-			1 + margin
+	it('lets the author bring any camera inside the model', () => {
+		// The box's half-width is 1: the closest is well inside it.
+		expect(distanceLimits({ bounds, fit: 1 }).closest).toBeCloseTo(
+			0.01 * modelSize
 		)
 	})
 
-	it('is zero for a target outside the box', () => {
-		expect(
-			guardDistance(new Vector3(0, 0, 5), new Vector3(0, 0, 1), bounds)
-		).toBe(0)
-	})
-})
-
-describe('distanceLimits', () => {
-	const bounds = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
-	const position = new Vector3(0, 0, 4)
-	const modelSize = bounds.getSize(new Vector3()).length()
-
-	it('holds the camera outside the model', () => {
-		expect(
-			distanceLimits(origin, position, { bounds, guard: true, fit: 1 }).closest
-		).toBeCloseTo(guardDistance(origin, new Vector3(0, 0, 1), bounds))
-	})
-
-	it('lets a camera saved inside the model come close', () => {
-		expect(
-			distanceLimits(origin, position, { bounds, guard: false, fit: 1 }).closest
-		).toBeCloseTo(0.01 * modelSize)
-	})
-
 	it('goes no farther than 50 model sizes of stored distance', () => {
-		expect(
-			distanceLimits(origin, position, { bounds, guard: true, fit: 2 }).farthest
-		).toBeCloseTo(50 * modelSize * 2)
+		expect(distanceLimits({ bounds, fit: 2 }).farthest).toBeCloseTo(
+			50 * modelSize * 2
+		)
 	})
 })
 

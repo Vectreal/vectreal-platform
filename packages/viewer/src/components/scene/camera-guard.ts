@@ -27,8 +27,9 @@ export function guardBox(bounds: Box3, target = new Box3()): Box3 {
  * so zooming stops at the surface and an orbit at the model's edge, the view
  * never swings off its line and never comes out the far side. A box, not the
  * mesh: it also keeps the camera out of a deep recess (an open car door), where
- * the near plane could still cut the surface. A camera the author saved inside
- * the box is not guarded at all (`isInteriorPosition` in `@vctrl/core`).
+ * the near plane could still cut the surface. Which cameras are guarded is
+ * `keepsOutside` in `@vctrl/core`: a camera's own `keepOutside`, else every
+ * camera but one the author saved inside the box.
  */
 export function entersModel(from: Vector3, to: Vector3, bounds: Box3): boolean {
 	guardBox(bounds, guarded)

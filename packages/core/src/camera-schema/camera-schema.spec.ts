@@ -239,6 +239,31 @@ describe("a camera's narrowScreens", () => {
 	})
 })
 
+describe("a camera's keepOutside", () => {
+	it('writes a boolean only', () => {
+		const write = (value: unknown) =>
+			cameraSettingsSchema.safeParse({
+				cameras: [{ ...scene, keepOutside: value }]
+			})
+		expect(write(true).success).toBe(true)
+		expect(write(false).success).toBe(true)
+		expect(write('yes').error?.issues[0]?.path).toEqual([
+			'cameras',
+			0,
+			'keepOutside'
+		])
+	})
+
+	it('drops anything else, so the camera is automatic', () => {
+		const { entry, repairs } = repairCameraEntry(
+			{ ...scene, keepOutside: 'yes' },
+			0
+		)
+		expect(entry).not.toHaveProperty('keepOutside')
+		expect(repairs).toEqual([{ cameraIndex: 0, field: 'keepOutside' }])
+	})
+})
+
 describe('cameraTransitionSchema', () => {
 	it('reads avoidance settings only for the type that uses them', () => {
 		const malformed = { samples: 1 }

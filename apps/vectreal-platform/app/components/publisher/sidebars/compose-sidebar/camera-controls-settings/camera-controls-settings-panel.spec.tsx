@@ -10,7 +10,8 @@ import {
 	fireEvent,
 	render,
 	screen,
-	waitFor
+	waitFor,
+	within
 } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { useEffect } from 'react'
@@ -1457,7 +1458,10 @@ describe('CameraControlsSettingsPanel on narrow screens', () => {
 		fireEvent.click(await screen.findByRole('button', { name: /^Advanced/ }))
 		await screen.findByRole('heading', { name: 'Advanced' })
 	}
-	const choice = (name: string) => screen.getByRole('radio', { name })
+	const choice = (name: string) =>
+		within(
+			screen.getByRole('radiogroup', { name: 'On narrow screens' })
+		).getByRole('radio', { name })
 	const front = (store: ReturnType<typeof createStore>) =>
 		store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'front')
 
@@ -1508,5 +1512,40 @@ describe('CameraControlsSettingsPanel on narrow screens', () => {
 		fireEvent.click(choice('Move back'))
 		fireEvent.click(choice('Move back'))
 		expect(front(store)?.narrowScreens).toBe('move-back')
+	})
+})
+
+describe('CameraControlsSettingsPanel keep outside the model', () => {
+	const openAdvanced = async (store: ReturnType<typeof createStore>) => {
+		renderPanel(store)
+		fireEvent.click(await screen.findByRole('button', { name: /^Front/ }))
+		fireEvent.click(await screen.findByRole('button', { name: /^Advanced/ }))
+		await screen.findByRole('heading', { name: 'Advanced' })
+	}
+	const group = () =>
+		within(screen.getByRole('radiogroup', { name: 'Keep outside the model' }))
+	const front = (store: ReturnType<typeof createStore>) =>
+		store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'front')
+
+	it('stores nothing for Automatic, true for On and false for Off', async () => {
+		const store = sceneWithTwoCameras()
+		await openAdvanced(store)
+
+		expect(
+			group()
+				.getByRole('radio', { name: 'Automatic' })
+				.getAttribute('aria-checked')
+		).toBe('true')
+		expect(front(store)).not.toHaveProperty('keepOutside')
+
+		fireEvent.click(group().getByRole('radio', { name: 'Off' }))
+		expect(front(store)?.keepOutside).toBe(false)
+		expect(screen.getByText(/can move the view into the model/)).toBeTruthy()
+
+		fireEvent.click(group().getByRole('radio', { name: 'On' }))
+		expect(front(store)?.keepOutside).toBe(true)
+
+		fireEvent.click(group().getByRole('radio', { name: 'Automatic' }))
+		expect(front(store)).not.toHaveProperty('keepOutside')
 	})
 })

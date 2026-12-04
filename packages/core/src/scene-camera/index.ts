@@ -24,6 +24,7 @@ export { withOpeningPose, type OpeningPose } from './opening-pose'
 export { resolveHotspotCameraTargets } from './resolve-hotspot-camera-targets'
 export {
 	narrowScreensOf,
+	keepsOutside,
 	resolveCameraPose,
 	selectCamera,
 	type LiveCameraState,

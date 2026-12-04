@@ -172,6 +172,21 @@ export function narrowScreensOf(
 }
 
 /**
+ * Whether a visitor's moves stop at the model's outer box while `camera` is in
+ * view: its own `keepOutside`, else on unless its saved position
+ * (`storedPosition`) is inside `modelBounds` (`isInteriorPosition`). A camera
+ * with no position of its own counts as outside.
+ */
+export function keepsOutside(
+	camera: CameraConfig | undefined,
+	storedPosition: Vector3 | null,
+	modelBounds: Box3
+): boolean {
+	if (typeof camera?.keepOutside === 'boolean') return camera.keepOutside
+	return !(storedPosition && isInteriorPosition(storedPosition, modelBounds))
+}
+
+/**
  * The pose `cameraId` resolves to.
  *
  * The camera is the one asked for, else the scene's initial camera, else its
