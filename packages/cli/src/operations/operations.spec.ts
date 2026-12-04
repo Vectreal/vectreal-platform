@@ -13,7 +13,7 @@ const EXPORTED = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 9])
 const embed = {
 	embed: {
 		projectId: 'p-scene',
-		keyId: 'k1',
+		keyId: null,
 		url: 'https://x.test/embed',
 		allowedDomains: ['a.test'],
 		restricted: false
@@ -255,38 +255,24 @@ describe('get_embed_snippet', () => {
 			...extra
 		})
 
-	it("creates a key in the scene's project, which the server names, when it has none that works", async () => {
+	it('asks for the keyless embed and creates no key', async () => {
 		const { context, client } = fakeContext()
-		client.getSceneEmbed.mockRejectedValueOnce(
-			refusal('embed_key_required', 'No key works.', { projectId: 'p-scene' })
-		)
 
 		expect(await call('get_embed_snippet', { sceneId: 's1' }, context)).toEqual(
 			embed
 		)
-		expect(client.createEmbedKey).toHaveBeenCalledWith('p-scene', {
-			name: 'Vectreal MCP'
-		})
-		expect(client.getSceneEmbed.mock.calls).toEqual([
-			['s1'],
-			['s1', { keyId: 'k-new' }]
-		])
+		expect(client.getSceneEmbed.mock.calls).toEqual([['s1', { keyless: true }]])
+		expect(client.createEmbedKey).not.toHaveBeenCalled()
 	})
 
-	it('passes any other refusal on, creating nothing', async () => {
+	it('passes a refusal on, creating nothing', async () => {
 		const { context, client } = fakeContext()
 		const draft = refusal('scene_not_published', 'The scene is a draft.')
-		const unnamed = refusal('embed_key_required', 'No key works.')
-		client.getSceneEmbed
-			.mockRejectedValueOnce(draft)
-			.mockRejectedValueOnce(unnamed)
+		client.getSceneEmbed.mockRejectedValueOnce(draft)
 
 		await expect(
 			call('get_embed_snippet', { sceneId: 's1' }, context)
 		).rejects.toBe(draft)
-		await expect(
-			call('get_embed_snippet', { sceneId: 's1' }, context)
-		).rejects.toBe(unnamed)
 		expect(client.createEmbedKey).not.toHaveBeenCalled()
 	})
 

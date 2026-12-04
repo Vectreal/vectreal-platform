@@ -414,6 +414,29 @@ describe('createVectrealClient', () => {
 				'https://vectreal.com/api/v1/scenes/s1/embed?keyId=k+1'
 			)
 		})
+
+		it('asks for the keyless embed, and reads its null key and restriction', async () => {
+			const keyless = {
+				embed: {
+					projectId: 'p1',
+					keyId: null,
+					url: 'https://vectreal.com/embed/p1/s1',
+					iframeSnippet: '<iframe></iframe>',
+					sdkSnippet: '<script></script>',
+					previewUrl: 'https://vectreal.com/preview/p1/s1',
+					allowedDomains: [],
+					restricted: false
+				}
+			}
+			const fetch = respond({ success: true, data: keyless })
+
+			await expect(
+				clientFor(fetch).getSceneEmbed('s1', { keyless: true })
+			).resolves.toEqual(keyless)
+			expect(String(fetch.mock.calls[0][0])).toBe(
+				'https://vectreal.com/api/v1/scenes/s1/embed?keyless=1'
+			)
+		})
 	})
 
 	it('asks for the CLI client without a token, even when it has one', async () => {
