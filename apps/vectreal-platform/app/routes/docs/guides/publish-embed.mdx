@@ -683,8 +683,8 @@ embed URL, 640 by 400 unless `maxwidth` or `maxheight` ask for less. A `?token=`
 in the pasted URL is ignored and never reaches the answer. Only a published
 scene whose project does not have **Only show on my sites** on is answered.
 Every other embed URL gets `404`; a request with no `url` gets `400`, one asking
-for a format other than JSON `501`, and too many refused requests from one
-address `429`. Whether a given tool shows the scene inline is up to
+for a format other than JSON `501`, and an address that keeps asking about
+URLs that name no published scene `429`. Whether a given tool shows the scene inline is up to
 that tool.
 
 {/* claims
