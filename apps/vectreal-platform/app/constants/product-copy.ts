@@ -176,8 +176,8 @@ export const PLATFORM_FEATURE_LIST = [
 	'Embeddable 3D viewer via iframe, with no WebGL framework required on the embedding page',
 	'Viewer customization: environment lighting, shadows, and camera presets',
 	'JavaScript embed SDK for camera control, scroll interactions, and events',
-	'Domain allowlist for embed security',
-	'API key authentication for external embeds',
+	'Embeds that show on any site, or only on the sites you list',
+	'Optional API keys to switch off a single embed code',
 	'Team collaboration with role-based access',
 	'MCP server and CLI for AI agents to upload, publish and embed scenes'
 ] as const
@@ -620,7 +620,7 @@ export const ENTITLEMENT_DISPLAY_LABELS: Record<EntitlementKey, string> = {
 	optimization_preset_low: 'Balanced and Smallest presets',
 	optimization_preset_high: 'Maximum quality preset',
 	optimization_custom_params: 'Custom optimization parameters',
-	embed_domain_allowlist: 'Domain allowlist',
+	embed_domain_allowlist: 'Only show on my sites',
 	embed_branding_removal: 'Remove Vectreal branding',
 	embed_viewer_customisation: 'Viewer customization',
 	org_multi_member: 'Multi-member workspace',

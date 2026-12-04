@@ -38,7 +38,7 @@ Or load the script-tag build from an npm CDN before your page code. It defines o
 <div style="width: 100%; height: 400px;">
   <iframe
     id="vectreal-scene"
-    src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+    src="https://vectreal.com/embed/<projectId>/<sceneId>"
     style="width: 100%; height: 100%; border: 0;"
     allow="autoplay; xr-spatial-tracking"
     allowfullscreen
@@ -91,7 +91,7 @@ For zero-JavaScript initial configuration, add parameters to the iframe `src`:
 ```html
 <!-- Opens on a specific camera with auto-rotate off -->
 <iframe
-  src="https://vectreal.com/embed/<projectId>/<sceneId>?token=KEY&camera=hero&autoRotate=0"
+  src="https://vectreal.com/embed/<projectId>/<sceneId>?camera=hero&autoRotate=0"
   ...
 ></iframe>
 ```
@@ -203,7 +203,7 @@ embed.focusHotspot(hotspots[0].id)
 To drive the whole thing yourself, hide the markers and keep the ids:
 
 ```html
-<iframe src="https://vectreal.com/embed/<projectId>/<sceneId>?token=KEY&hotspots=0" ...></iframe>
+<iframe src="https://vectreal.com/embed/<projectId>/<sceneId>?hotspots=0" ...></iframe>
 ```
 
 `focusHotspot` still flies a camera with nothing drawn on the model. Use `?hotspotContent=0` instead to keep the markers and draw only the card yourself - the markers stay clickable there, so `hotspot_activated` still tells you which one to open.
@@ -273,7 +273,7 @@ If you prefer zero dependencies, you can implement the protocol directly. Both s
 
 ```html
 <iframe id="vectreal-preview"
-  src="https://vectreal.com/embed/<projectId>/<sceneId>?token=KEY"
+  src="https://vectreal.com/embed/<projectId>/<sceneId>"
   ...
 ></iframe>
 
@@ -319,13 +319,15 @@ If you prefer zero dependencies, you can implement the protocol directly. Both s
 ## Security
 
 - **Origin validation** - each end listens only to the other. The preview obeys messages only from the page that embeds it, and replies only to that page's origin, pinned from the first SDK message the page sends; messages from other frames and windows are dropped. The SDK accepts messages only from its own iframe, so several embeds on one page never answer for each other, and it sends to and checks `new URL(iframe.src).origin` unless you pass `iframeOrigin`. Both checks are per window, not per script: code running inside your page, including a browser extension's, speaks as your page. A page with an opaque origin (opened from `file://`, or sandboxed without `allow-same-origin`) gets no replies, so the SDK never becomes ready there. Serve the page over http(s).
-- **What the key is** - in an embed, a preview key is public by design. It travels in the iframe `src`, so it is in the page source of every site that embeds your scene, and no placement changes that for an iframe: the frame cannot set request headers. Treat the embedded key as an identifier, not a credential. Server-to-server calls are the exception - those can send it as `Authorization: Bearer` and keep it off the page entirely.
-- **What restricts it** - the owning project's allowed domain list, checked against `Referer`/`Origin` on every request. Two things to know about it. It is browser-enforced rather than an authorization boundary: a non-browser client sets those headers freely, so anyone holding the key can read the published scenes it points at. And your own host is exempt - a request whose referer is the Vectreal app itself is allowed whatever the list says, which is why testing an embed from the dashboard proves nothing about your domains.
-- **What it cannot do** - a preview key is read-only and reaches published scenes only. It cannot modify your scenes or project data, and requests carrying one are refused on every mutating endpoint - including the editor payload, which is refused even on a read.
-- **Domain allowlist** - configure which external origins can load your preview at [Dashboard → Projects](/dashboard/projects). Requests from unlisted domains receive `403 Forbidden`.
+- **No key needed** - a published scene embeds on any site without a key. Everything the embed loads is published already, so there is nothing for a key to protect.
+- **Only show on my sites** - turned on in [Dashboard → Projects](/dashboard/projects), a project's embeds only show on the sites it lists, checked against `Referer`/`Origin` on every request, and other sites get `403 Forbidden`. It is browser-enforced rather than an authorization boundary: a non-browser client sets those headers freely. And your own host is exempt - a request whose referer is the Vectreal app itself is allowed whatever the setting says, which is why testing an embed from the dashboard proves nothing about it.
+- **What a key is for** - an optional preview key in the snippet lets you switch that one embed code off by revoking the key. It is public by design: it travels in the iframe `src`, so it is in the page source of every site that embeds it, and the frame cannot set request headers. It never widens where an embed shows. Server-to-server calls can send it as `Authorization: Bearer` and keep it off the page.
+- **What a key cannot do** - a preview key is read-only and reaches published scenes only. It cannot modify your scenes or project data, and requests carrying one are refused on every mutating endpoint - including the editor payload, which is refused even on a read.
 
 {/* claims
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts url.searchParams.set('token', token)
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts if (!isEmbedRestricted(params)) return true
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts export function decidePublicEmbedAccess(
 present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts scheme.toLowerCase() !== 'bearer'
 present apps/vectreal-platform/app/db/schema/project/projects.ts allowed_embed_domains
 absent apps/vectreal-platform/app/db/schema/auth/api-keys.ts allowed_embed_domains
@@ -360,6 +362,6 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-viewer-theme.ts const 
 
 ## Next steps
 
-- [Publishing & Embedding](/docs/guides/publish-embed) - publish a scene and create a preview API key
+- [Publishing & Embedding](/docs/guides/publish-embed) - publish a scene, keep it to your own sites, or add an API key
 - [@vctrl/embed](/docs/packages/embed) - full package API reference
 - [@vctrl/viewer](/docs/packages/viewer) - embed the viewer directly in a React app without an iframe

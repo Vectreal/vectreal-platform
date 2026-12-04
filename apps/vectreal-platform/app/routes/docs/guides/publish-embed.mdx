@@ -204,13 +204,74 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-branding-policy.ts ret
 
 ---
 
-## Preview API keys
+## Who can show an embed
 
-External iframe embeds require a **preview API key** scoped to the project that owns the scene.
+A published scene embeds on any site, with no key. Copy the snippet from **Embed Code** and paste it anywhere: your own pages, Notion, a site builder.
+
+Two settings narrow that, and both are optional:
+
+- **Only show on my sites**, per project, keeps every embed in the project to the sites you list. See [Allowed embed domains](#allowed-embed-domains).
+- **Use an API key**, in **Embed Code**, puts a key in the snippet, so that one embed code can be switched off on its own by revoking its key. See [API keys](#api-keys).
+
+A key never widens where an embed shows: with **Only show on my sites** on, an embed with a key is held to the same list as one without.
+
+To take a scene off every site at once, click **Revoke publication**. Revoking a key only stops the embed codes that carry it; the same URL without `?token=` keeps working while the scene is published.
+
+{/* claims
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts if (!isEmbedRestricted(params)) return true
+present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts if (project.embedRestricted !== null) return project.embedRestricted
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts useKeyLabel: 'Use an API key'
+*/}
+
+---
+
+## Allowed embed domains
+
+Off, a project's embeds show on any site. On, they only show on the sites in its **Allowed embed domains**, and every other site gets `403`.
+
+1. Open [Dashboard → Projects](/dashboard/projects) and select the project.
+2. Click **Edit**, turn on **Only show on my sites** and add entries to **Allowed embed domains**.
+
+A project that listed domains before this setting existed has it on, so its embeds stay on its sites. A project that listed none has it off.
+
+Supported domain patterns:
+
+| Pattern         | Matches                         |
+| --------------- | ------------------------------- |
+| `example.com`   | Exact host only                 |
+| `*.example.com` | All subdomains of `example.com` |
+
+Requests from unlisted domains receive a `403` response, and the iframe says so in place of the scene: it names the host that was refused and points back to this section, so the host it names is the one to add. If it names no host, the embedding page sent no `Referer` or `Origin` (a `no-referrer` policy, or `referrerpolicy="no-referrer"` on the iframe), and no entry on the list can match it. Let the page send its origin; the browser default, `strict-origin-when-cross-origin`, is enough.
+
+Some places never say which site they are on: Notion, some site builders, and any page with a `no-referrer` policy or `referrerpolicy="no-referrer"` on the iframe. While **Only show on my sites** is on, the embed does not show there, because no entry on the list can match a page that names no site.
+
+A refused embed says so in place of the scene: it names the host that was refused and points back to this section, so the host it names is the one to add. If it names no host, the page sent no `Referer` or `Origin`. Let the page send its origin (the browser default, `strict-origin-when-cross-origin`, is enough), or turn the setting off.
+
+The check reads the browser's `Referer` and `Origin`, which a non-browser client sets freely. It keeps your embeds off other people's pages; it does not keep a published scene secret from someone who wants its files.
+
+One host is exempt: a page served from the Vectreal instance being embedded is always allowed. That is why opening an embed URL from the dashboard, including the Embed panel's **Test embed URL** control (the arrow above the snippet), proves the published scene but never this setting. Only a request from your own site tests that.
+
+{/* claims
+present apps/vectreal-platform/app/lib/errors/error-state-copy.ts 'vectreal.com/docs/guides/publish-embed#allowed-embed-domains'
+present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts trimmed.slice(2)
+present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts patterns.length === 0
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts isLocalhostLike(applicationHost)
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts requesterHost === applicationHost
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts testEmbedUrl: 'Test embed URL'
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts createKey: 'Create a key'
+*/}
+
+> **Local development** - there is no blanket localhost exemption. With **Only show on my sites** on, a request that carries no `Referer` and no `Origin` is allowed only when the Vectreal instance being embedded is itself running on a localhost-like host. To embed `https://vectreal.com` from a local dev server, add `localhost` or `127.0.0.1` to the allowed domains.
+
+---
+
+## API keys
+
+A key is optional. Turn on **Use an API key** in **Embed Code** when you want an embed code you can switch off on its own: revoking its key refuses that code without touching the scene or your other embeds.
 
 ### Creating a key
 
-The quickest route is the **Embed Code** item of a published scene: pick one of the project's keys, or click **Create a key** to mint one scoped to that project alone. Either way the snippet below fills itself in, and there is nothing left to substitute by hand.
+The quickest route is **Embed Code**: turn on **Use an API key**, then pick one of the project's keys, or click **Create a key** to mint one scoped to that project alone. The snippet fills itself in.
 
 To create a key with your own name, description or expiry instead:
 
@@ -234,9 +295,9 @@ Where a picker is on screen it greys those out with the reason. But the Embed se
 
 ### Replacing a key you want out of circulation
 
-A preview key appearing somewhere public is not, by itself, a breach: it is in the `src` of every embed already, so being readable is how it works. What restricts it is the owning project's allowed domain list - but that list is enforced by the browser sending a `Referer`, not by the server proving one, so it does not stop a determined holder of the key from reading the published scenes it points at. Replace a key when you want the old value refused, not merely because it was seen.
+A preview key appearing somewhere public is not, by itself, a breach: it is in the `src` of every embed already, so being readable is how it works, and a published scene shows without one anyway. Where its embeds show is the project's setting, not the key's. Replace a key when you want the old value refused, not merely because it was seen.
 
-Refusal applies to everything an embed asks for from then on: the page and its scene. The files the scene points at (its model, its shadow and, when visitors see it, its thumbnail: behind the loader if you chose that, and always as the poster of a scene that loads on click) are fetched through signed URLs, handed out with the scene and cached by Cloudflare for every visitor. A signed URL carries no key, so it works for anyone who has it, from any site, until it expires at the end of the next UTC day, so between 24 and 48 hours after it was issued. Nothing you change reaches a URL already handed out: revoking or rotating a key or narrowing its allowed domains takes effect for those files only once their URLs expire, which can take up to 48 hours. The model is held that long even after **Revoke publication** or deleting the scene. The shadow and the thumbnail are checked again every few minutes, so a scene that is no longer published, or a thumbnail no longer shown, stops being served within about five minutes.
+Refusal applies to everything an embed asks for from then on: the page and its scene. The files the scene points at (its model, its shadow and, when visitors see it, its thumbnail: behind the loader if you chose that, and always as the poster of a scene that loads on click) are fetched through signed URLs, handed out with the scene and cached by Cloudflare for every visitor. A signed URL carries no key, so it works for anyone who has it, from any site, until it expires at the end of the next UTC day, so between 24 and 48 hours after it was issued. Nothing you change reaches a URL already handed out: revoking or rotating a key or narrowing where the project shows takes effect for those files only once their URLs expire, which can take up to 48 hours. The model is held that long even after **Revoke publication** or deleting the scene. The shadow and the thumbnail are checked again every few minutes, so a scene that is no longer published, or a thumbnail no longer shown, stops being served within about five minutes.
 
 So the reason to replace one is that you want the old value refused - not that it was seen. **Rotate** rather than revoke: rotating issues a new secret for the same key, keeping its name, description, projects and expiry, so only the snippet has to change:
 
@@ -279,38 +340,9 @@ Or as a `Bearer` token in the `Authorization` header for API requests:
 Authorization: Bearer vctrl_your_key_here
 ```
 
-> **Do not paste a quoted key into the snippet.** `?token="vctrl_..."` closes the `src` attribute at the first quote, so the browser requests an empty token and the embed answers `404` with nothing to indicate why. Copy the snippet from **Embed Code** with the key already filled in, rather than editing the URL in place.
+A request that carries a key is checked as one: a revoked, expired or unknown key answers `404`, even for a scene that would show without it.
 
----
-
-## Allowed embed domains
-
-Every external embed is checked against the owning project's allowed domain list. The list is not an optional hardening step: a project with no entries rejects **all** third-party pages with `403`, even when the request carries a valid preview API key. Add the domain that will host the iframe before you ship it.
-
-1. Open [Dashboard → Projects](/dashboard/projects) and select the project.
-2. Click **Edit** and add entries to **Allowed embed domains**.
-
-Supported domain patterns:
-
-| Pattern         | Matches                         |
-| --------------- | ------------------------------- |
-| `example.com`   | Exact host only                 |
-| `*.example.com` | All subdomains of `example.com` |
-
-Requests from unlisted domains receive a `403` response, and the iframe says so in place of the scene: it names the host that was refused and points back to this section, so the host it names is the one to add. If it names no host, the embedding page sent no `Referer` or `Origin` (a `no-referrer` policy, or `referrerpolicy="no-referrer"` on the iframe), and no entry on the list can match it. Let the page send its origin; the browser default, `strict-origin-when-cross-origin`, is enough.
-
-One host is exempt: a page served from the Vectreal instance being embedded is always allowed, whatever the list says. That is why opening an embed URL from the dashboard - including the Embed panel's **Test embed URL** control, the arrow above the snippet - proves the key and the published scene, but never the domain list. Only a request from your own site tests that.
-
-{/* claims
-present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts trimmed.slice(2)
-present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts patterns.length === 0
-present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts isLocalhostLike(applicationHost)
-present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts requesterHost === applicationHost
-present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts testEmbedUrl: 'Test embed URL'
-present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts createKey: 'Create a key'
-*/}
-
-> **Local development** - there is no blanket localhost exemption. The automatic fallback only applies when the request carries no `Referer` and no `Origin` **and** the Vectreal instance being embedded is itself running on a localhost-like host. To embed `https://vectreal.com` from a local dev server, add `localhost` or `127.0.0.1` to the allowed domains.
+> **Do not paste a quoted key into the snippet.** `?token="vctrl_..."` closes the `src` attribute at the first quote, so the browser requests an empty token, which counts as no key at all: the embed shows without your key, and revoking that key will not stop it. Copy the snippet from **Embed Code** with the key already filled in, rather than editing the URL in place.
 
 ---
 
@@ -329,7 +361,7 @@ The hosted preview iframe can also be controlled from the parent page over `post
 </style>
 <div class="vctrl-embed" style="width: 100%; max-width: 100%; height: 400px;">
 	<iframe
-		src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+		src="https://vectreal.com/embed/<projectId>/<sceneId>"
 		style="width: 100%; height: 100%; border: 0;"
 		allow="autoplay; xr-spatial-tracking"
 		allowfullscreen
@@ -337,7 +369,7 @@ The hosted preview iframe can also be controlled from the parent page over `post
 </div>
 ```
 
-> **Pasting onto a light page?** The viewer's chrome follows the visitor's own browser color scheme by default, which can leave dark controls on a light site. Add `&theme=light` (or `&theme=dark`) to the iframe `src` to state your page's scheme instead - see [URL parameters](/docs/guides/embed-sdk) in the Embed SDK guide.
+> **Pasting onto a light page?** The viewer's chrome follows the visitor's own browser color scheme by default, which can leave dark controls on a light site. Add `?theme=light` (or `?theme=dark`; use `&` instead of `?` when the `src` already has a `?token=`) to the iframe `src` to state your page's scheme instead - see [URL parameters](/docs/guides/embed-sdk) in the Embed SDK guide.
 
 ### Why the snippet ships a stylesheet
 
@@ -393,7 +425,7 @@ Two things that do not work from inside that box:
 ```html
 <div class="vctrl-embed" style="position:relative;padding-top:56.25%;width:100%">
 	<iframe
-		src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+		src="https://vectreal.com/embed/<projectId>/<sceneId>"
 		style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"
 		allow="autoplay; xr-spatial-tracking"
 		allowfullscreen
@@ -408,14 +440,14 @@ Two things that do not work from inside that box:
 While the shopper scrolls through it, the scene stays pinned and the section calls `activateCamera` for each camera of the tour in turn. Orbiting is off during the tour (`setControlsEnabled(false)`), and controls that are off leave touch to the page, so a finger on the scene scrolls past it. Once the shopper stops scrolling for a second, a button in the scene offers to hand rotation over; scrolling on to the next camera takes it back. With reduced motion turned on, nothing moves on scroll: the scene shows its own camera switcher and the shopper turns it from the start. A poster shows until the scene is ready, and the scene starts loading only once the section is about to come into view.
 
 1. In the Shopify admin, open **Online Store → Themes → Edit code**, add a section named `vectreal-scene-tour`, and paste the file's contents into it.
-2. Add the shop's hosts to the scene's project under [Allowed embed domains](#allowed-embed-domains): its `.myshopify.com` address, which the theme editor previews on, and its own domain.
+2. If the scene's project has **Only show on my sites** on, add the shop's hosts under [Allowed embed domains](#allowed-embed-domains): its `.myshopify.com` address, which the theme editor previews on, and its own domain. With it off, there is nothing to add.
 3. In the theme editor, open the product template, add **Vectreal 3D-Szene** below the product information, and fill in its settings.
 
 The same file works in Dawn and in Horizon and the themes built on it, such as Savor, with the same three steps. In either theme the frame starts the width of the screen and settles to the width of the page's content column as the tour begins: Dawn's `.page-width`, or the content width and page margin Horizon sets for the whole page.
 
 | Setting | Takes |
 | --- | --- |
-| Embed-URL der Szene | The scene's embed URL with its `?token=`, as the Embed panel's **Test embed URL** opens it. Left empty, the section reads the product metafield `vectreal.scene_url`, so one product template serves every product |
+| Embed-URL der Szene | The scene's embed URL, as the Embed panel's **Test embed URL** opens it. Left empty, the section reads the product metafield `vectreal.scene_url`, so one product template serves every product |
 | Kameras der Tour | Camera IDs in the order the tour visits them, separated by commas. Left empty, the tour visits every camera the scene reports, hotspot cameras included |
 | Vorschaubild | The image shown until the scene is ready |
 | Schaltfläche am Ende der Tour | The label of the hand-over button, `Selbst drehen` by default |
@@ -539,7 +571,7 @@ each carrying only its own field (`zoom` or `pan`), so a partial payload is norm
 <div style="position:relative;padding-top:56.25%;width:100%">
 	<iframe
 		id="vectreal-preview"
-		src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+		src="https://vectreal.com/embed/<projectId>/<sceneId>"
 		style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"
 		allow="autoplay; xr-spatial-tracking"
 		loading="lazy"
@@ -612,7 +644,7 @@ each carrying only its own field (`zoom` or `pan`), so a partial payload is norm
 ### Behavior notes
 
 - This protocol is only available on hosted embed routes such as `/embed/:projectId/:sceneId`.
-- Preview API keys and allowed embed domains still gate access before the iframe loads.
+- [Who can show an embed](#who-can-show-an-embed) is decided before the iframe loads: the project's **Only show on my sites** setting, and the key when the snippet carries one.
 - A page that switches cameras with `activate_camera` should usually add `cameraControls=0` to the iframe `src`, so the viewer's own [camera switcher](#camera-switcher) does not compete with it.
 - `set_controls_enabled` only affects runtime interactivity in the current viewer session. It does not rewrite persisted `controlsOptions` defaults.
 - `host_scroll_progress` should be normalized to the `[0, 1]` range. The hosted preview bridge only re-fires range-based interactions when progress re-enters a configured range.
@@ -626,34 +658,59 @@ each carrying only its own field (`zoom` or `pan`), so a partial payload is norm
 | --------- | ---------------------------- | ----------------------------------- |
 | **Embed** | `/embed/:projectId/:sceneId` | Full viewport, immersive experience |
 
-Supports the `token` query param and `Authorization: Bearer` authentication. A
-request without either receives `404`, whether or not the caller is signed in.
+A published scene answers without a key. A `token` query param or an
+`Authorization: Bearer` header is checked when the request carries one, and a
+key that is revoked, expired, unknown or scoped to another project answers
+`404` rather than falling back to the keyless check.
 
 Embeds published before this route existed used
 `/preview/fullscreen/:projectId/:sceneId`. That URL still works: it issues a
 permanent redirect to `/embed/...` and preserves the full query string, so
 existing embeds keep their token and camera parameters.
 
+### Link previews (oEmbed)
+
+Every embed page names an [oEmbed](https://oembed.com) endpoint, in a
+`<link rel="alternate" type="application/json+oembed">` and in a `Link` header,
+so tools that read oEmbed can turn a pasted embed URL into the scene:
+
+```
+GET /oembed?url=https://vectreal.com/embed/<projectId>/<sceneId>&format=json
+```
+
+It answers a `rich` response with the scene's name and an iframe of the keyless
+embed URL, 640 by 400 unless `maxwidth` or `maxheight` ask for less. A `?token=`
+in the pasted URL is ignored and never reaches the answer. Only a published
+scene whose project does not have **Only show on my sites** on is answered;
+every other URL gets `404`. Whether a given tool shows the scene inline is up to
+that tool.
+
+{/* claims
+present apps/vectreal-platform/app/lib/domain/embed/oembed.ts export const OEMBED_PATH = '/oembed'
+present apps/vectreal-platform/app/lib/domain/embed/oembed.ts const DEFAULT_WIDTH = 640
+present apps/vectreal-platform/app/lib/domain/embed/oembed.ts const DEFAULT_HEIGHT = 400
+present apps/vectreal-platform/app/routes/layouts/embed-layout.tsx type: 'application/json+oembed'
+*/}
+
 ---
 
 ## Status code reference
 
-| Scenario                                            | Status                  |
-| --------------------------------------------------- | ----------------------- |
-| Missing `projectId` or `sceneId`                    | `400 Bad Request`       |
-| No `token` or `Authorization` header                | `404 Not Found`         |
-| Legacy `/preview/fullscreen/...` URL                | `301 Moved Permanently` |
-| Rate limited token validation                       | `429 Too Many Requests` |
-| Disallowed embed domain                             | `403 Forbidden`         |
-| Draft or non-existent scene (external access)       | `404 Not Found`         |
-| Invalid, revoked, expired, or cross-project API key | `404 Not Found`         |
+| Scenario                                                       | Status                  |
+| -------------------------------------------------------------- | ----------------------- |
+| Missing `projectId` or `sceneId`                               | `400 Bad Request`       |
+| Legacy `/preview/fullscreen/...` URL                           | `301 Moved Permanently` |
+| Too many refused requests from one address                     | `429 Too Many Requests` |
+| Site not listed while **Only show on my sites** is on          | `403 Forbidden`         |
+| Draft or non-existent scene (external access)                  | `404 Not Found`         |
+| Invalid, revoked, expired, or cross-project API key            | `404 Not Found`         |
 
 ---
 
 ## Next steps
 
-- [Dashboard → API Keys](/dashboard/api-keys) - create and manage preview API keys
-- [Dashboard → Projects → Edit](/dashboard/projects) - configure allowed embed domains
+- [Dashboard → Projects → Edit](/dashboard/projects) - turn on **Only show on my sites** and list your sites
+- [Dashboard → API Keys](/dashboard/api-keys) - create and manage optional API keys
 - [Embed SDK](/docs/guides/embed-sdk) - control cameras, scroll interactions, and events from your page
 - [@vctrl/viewer](/docs/packages/viewer) - use the viewer component directly in your React app
 
