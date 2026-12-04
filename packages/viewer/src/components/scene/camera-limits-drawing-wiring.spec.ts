@@ -118,10 +118,13 @@ describe('the shown camera’s handles', () => {
 		expect(shown).toMatch(/<ShownCameraHandles/)
 	})
 
-	it('keep the guard off for a camera saved inside the model', () => {
-		expect(shown).toMatch(
-			/guard: !isStoredInside\(shown\.storedPosition, bounds\)/
+	it('let the author drag inside the model; only the drawn box follows the guard', () => {
+		// The visitors' guard box is drawn as the camera sets it...
+		expect(drawing).toMatch(
+			/guard: keepsOutside\(entry, storedVector\(entry\.position\), bounds\)/
 		)
+		// ...and nothing holds the handles back with it.
+		expect(shown).not.toMatch(/guard/)
 	})
 
 	it('stay to drag when the view has moved off the camera it went to', () => {
@@ -256,9 +259,7 @@ describe('the camera being edited, in three roles', () => {
 		expect(handles).toMatch(
 			/<DistanceGrip\s+knob=\{position\}\s+center=\{target\}\s+distance=\{anchor\.distance\}\s+limits=\{limits\}\s+value=\{distance\}\s+onDistance=\{\(next\) => onOrbit\(stored\(\{ \.\.\.anchor, distance: next \}\)\)\}/
 		)
-		expect(handles).toMatch(
-			/distanceLimits\(target, position, \{ bounds, guard, fit \}\)/
-		)
+		expect(handles).toMatch(/distanceLimits\(\{ bounds, fit \}\)/)
 		expect(handles).toMatch(/icon=\{AimIcon\}\s+secondary/)
 		// Each handle lights the camera's guides.
 		for (const key of ['knob', 'distance', 'aim']) {

@@ -206,7 +206,9 @@ const READ_RULES: Record<string, (value: unknown) => boolean> = {
 	autoRotate: isBoolean,
 	focusOnDoubleClick: isBoolean,
 	// An unknown choice: the camera falls back to automatic.
-	narrowScreens: isCameraNarrowScreens
+	narrowScreens: isCameraNarrowScreens,
+	// Anything but a boolean: automatic.
+	keepOutside: isBoolean
 }
 
 /**

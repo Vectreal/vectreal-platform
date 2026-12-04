@@ -691,6 +691,7 @@ The camera model the viewer runs on, without a renderer. It needs only `three`, 
 | `resolveHotspotCameraTargets(cameras, hotspots)` | Hotspot cameras aimed at their hotspots, where the author set no target |
 | `cameraSelectionSignature(cameras, cameraId)` | A comparable string of what was stored for a camera, to tell an edit from a switch |
 | `framingScale(framingAspect, viewportAspect)` | How far a camera framed at one aspect backs off its target on a narrower viewport to keep the framed width in view: `min(MAX_FRAMING_SCALE, max(1, framingAspect / viewportAspect))` |
+| `keepsOutside(camera, storedPosition, modelBounds)` | Whether a visitor's moves stop at the model's outer box while `camera` is in view: its own `keepOutside`, else on unless `storedPosition` is inside `modelBounds` (`isInteriorPosition`) |
 | `narrowScreensOf(camera, position, modelBounds?)` | How a camera fits a narrower viewport: its own `narrowScreens`, else `'widen'` when `position` is inside `modelBounds` (`isInteriorPosition`) and `'move-back'` otherwise |
 | `widenedFov(fov, scale)` | The vertical lens that keeps the width a camera framed, `tan(fov' / 2) = scale * tan(fov / 2)`, capped at `max(fov, MAX_WIDENED_FOV)` (110°) |
 | `isInteriorPosition(position, bounds)` | Whether a stored camera stands inside the model's bounding box: the one rule for an interior shot |

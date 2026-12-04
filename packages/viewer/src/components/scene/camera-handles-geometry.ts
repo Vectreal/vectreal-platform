@@ -1,7 +1,6 @@
 import { orbitAnchor, type OrbitAnchor } from '@vctrl/core/scene-camera'
 import { Box3, Plane, Ray, Raycaster, Sphere, Vector2, Vector3 } from 'three'
 
-import { guardBox } from './camera-guard'
 import { pointOnSphere } from './orbit-sphere-geometry'
 
 import type { nearestHit } from './occlusion-raycast'
@@ -29,9 +28,6 @@ const sphere = new Sphere()
 const near = new Vector3()
 const far = new Vector3()
 const closest = new Vector3()
-const guarded = new Box3()
-const outward = new Ray()
-const exit = new Vector3()
 
 /**
  * Where a pointer's `ray` meets the sphere of `radius` around `target`: of
@@ -292,51 +288,30 @@ export function axisHandlePlacement(
 	}
 }
 
-/**
- * The closest a camera along `direction` from `target` may come: outside the
- * model's guard box (`camera-guard.ts`), as the viewer keeps your view. Zero
- * when the line never crosses it.
- */
-export function guardDistance(
-	target: Vector3,
-	direction: Vector3,
-	bounds: Box3
-): number {
-	guardBox(bounds, guarded)
-	if (guarded.isEmpty()) return 0
-	outward.origin.copy(target)
-	outward.direction.copy(direction)
-	// From inside, the ray meets the box where it leaves it.
-	if (!guarded.containsPoint(target)) return 0
-	return outward.intersectBox(guarded, exit) ? exit.distanceTo(target) : 0
-}
-
 /** The farthest the distance handle goes, in model sizes, as Distance does. */
 export const MAX_DISTANCE_FACTOR = 50
-/** The closest it comes, in model sizes, when no guard holds it off. */
+/** The closest it comes, in model sizes. */
 const MIN_DISTANCE_FACTOR = 0.01
 
 /** How much a px of a Distance drag changes the distance: 0.8% per px. */
 const DISTANCE_PER_PX = 0.008
 
 /**
- * The distances a camera at `position` may be dragged to: outside the
- * model's guard box when `guard` is on, and within 0.01 to 50 model sizes
- * of stored distance, as the Distance control is (`fit` is this viewport's
- * scale on the stored distance).
+ * The distances a camera may be dragged to: within 0.01 to
+ * 50 model sizes of stored distance, as the Distance control is (`fit` is
+ * this viewport's scale on the stored distance). Inside the model too: only
+ * visitors' moves are kept outside it.
  */
-export function distanceLimits(
-	target: Vector3,
-	position: Vector3,
-	{ bounds, guard, fit }: { bounds: Box3; guard: boolean; fit: number }
-): { closest: number; farthest: number } {
-	const direction = position.clone().sub(target).normalize()
+export function distanceLimits({
+	bounds,
+	fit
+}: {
+	bounds: Box3
+	fit: number
+}): { closest: number; farthest: number } {
 	const modelSize = bounds.getSize(new Vector3()).length() || 1
 	return {
-		closest: Math.max(
-			MIN_DISTANCE_FACTOR * modelSize * fit,
-			guard ? guardDistance(target, direction, bounds) : 0
-		),
+		closest: MIN_DISTANCE_FACTOR * modelSize * fit,
 		farthest: MAX_DISTANCE_FACTOR * modelSize * fit
 	}
 }

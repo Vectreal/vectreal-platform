@@ -121,6 +121,13 @@ export type CameraConfig = PerspectiveCameraProps & {
 	 */
 	narrowScreens?: CameraNarrowScreens
 	/**
+	 * Whether a visitor's zoom and orbit stop at the model's outer box while
+	 * this camera is in view (`keepsOutside`). Absent means automatic: on,
+	 * unless the camera is saved inside the model (an interior shot). The
+	 * editor always moves freely.
+	 */
+	keepOutside?: boolean
+	/**
 	 * How far a visitor may move away from this view. A camera that has them
 	 * owns all of its limits, and a kind left out is not limited. A camera
 	 * without them (every camera saved before they existed) is held to the

@@ -7,7 +7,7 @@
 import { Box3, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { resolveCameraPose } from './camera-pose'
+import { keepsOutside, resolveCameraPose } from './camera-pose'
 import {
 	CameraFraming,
 	fittedFov,
@@ -509,5 +509,28 @@ describe('storedPose stores a view the way resolveCameraPose shows it again', ()
 
 		expect(roundTrip(stored, pose.target, 4 / 3).fov).toBeCloseTo(pose.fov)
 		expect(roundTrip(stored, pose.target, DESKTOP).fov).toBeCloseTo(60)
+	})
+})
+
+describe('keepsOutside', () => {
+	const at = (camera: CameraConfig) =>
+		new Vector3(...(camera.position as [number, number, number]))
+
+	it('keeps a camera saved outside the model out, and one inside free', () => {
+		expect(keepsOutside(outside, at(outside), car)).toBe(true)
+		expect(keepsOutside(inside, at(inside), car)).toBe(false)
+		// No position of its own: outside, as before.
+		expect(keepsOutside({ cameraId: 'free', name: 'Free' }, null, car)).toBe(
+			true
+		)
+	})
+
+	it("follows the camera's own choice wherever it stands", () => {
+		expect(
+			keepsOutside({ ...inside, keepOutside: true }, at(inside), car)
+		).toBe(true)
+		expect(
+			keepsOutside({ ...outside, keepOutside: false }, at(outside), car)
+		).toBe(false)
 	})
 })

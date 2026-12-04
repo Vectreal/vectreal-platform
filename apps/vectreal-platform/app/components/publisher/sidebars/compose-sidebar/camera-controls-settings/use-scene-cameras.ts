@@ -200,6 +200,19 @@ export function useSceneCameras() {
 		[updateSelected]
 	)
 
+	/**
+	 * Writes whether visitors' moves stop at the model's outer box while the
+	 * selected camera is in view; undefined goes back to automatic
+	 * (`keepsOutside`).
+	 */
+	const setKeepOutside = useCallback(
+		(next: boolean | undefined) =>
+			updateSelected(({ keepOutside: _previous, ...entry }) =>
+				next === undefined ? entry : { ...entry, keepOutside: next }
+			),
+		[updateSelected]
+	)
+
 	/** Gives every camera, hotspot cameras too, the selected camera's limits. */
 	const applyLimitsToAll = useCallback(() => {
 		if (!limits) return
@@ -501,6 +514,7 @@ export function useSceneCameras() {
 		motion,
 		setMotion,
 		setNarrowScreens,
+		setKeepOutside,
 		isViewOffCamera,
 		show
 	}

@@ -330,7 +330,7 @@ A camera's `autoRotate` and `focusOnDoubleClick` say whether the view turns by i
 
 A camera with `constraints` owns all of its limits, and a kind it leaves out is not limited. A camera without them, which includes every camera saved before they existed, is held to `controlsOptions` as before: `enableZoom`, `enablePan`, the distance limits and the polar and azimuth angles. `enableRotate` always comes from `controlsOptions`. The limits apply when a camera is landed on; while the view flies between cameras they are open.
 
-Whatever the limits, a visitor's move never takes the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free.
+Whatever the limits, a visitor's move does not take the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free. A camera's own `keepOutside` replaces that choice: `true` keeps it out wherever it was saved (a view that starts inside the box moves freely until it leaves it), `false` leaves it free (`keepsOutside` in `@vctrl/core/scene-camera`). The viewer reads it on every move, so a change applies without selecting the camera again.
 
 `freeCamera` is for a host's own editing view: each camera's own limits, the pan clamp and the guard are off, and `controlsOptions` still applies. The Publisher's editor uses it, and turns it off in Preview.
 
