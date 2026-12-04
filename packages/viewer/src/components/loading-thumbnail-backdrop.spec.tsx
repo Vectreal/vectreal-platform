@@ -26,6 +26,21 @@ describe('the loading thumbnail backdrop', () => {
 	it('fills the viewer by default', () => {
 		expect(imageClasses()).toContain('vv:object-cover')
 	})
+
+	// A guard against removing the layer, not a test of compositing, which
+	// jsdom does not do: see the comment on the backdrop's root.
+	it('keeps its blurred layers in a compositing layer of their own', () => {
+		const { container } = render(
+			<LoadingThumbnailBackdrop
+				thumbnail={{ src: '/thumb.webp', objectFit: 'contain' }}
+				isLoaded={false}
+			/>
+		)
+		const root = container.firstElementChild as HTMLElement
+		expect(root.getAttribute('class')?.split(' ')).toContain(
+			'vv:will-change-[opacity]'
+		)
+	})
 })
 
 const classesOf = (element: Element | null) =>
