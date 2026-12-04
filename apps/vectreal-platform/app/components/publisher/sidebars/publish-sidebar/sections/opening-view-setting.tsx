@@ -8,7 +8,7 @@ import type { FC } from 'react'
 /**
  * Sets the frame the scene opens on, which is also its thumbnail: the
  * placeholder shown while the scene loads. The thumbnail itself is the
- * panel's header, the publish card, right above this.
+ * publish card's, on the stage beside the open panel.
  */
 export const OpeningViewSetting: FC = () => {
 	const { setOpeningView, isCapturing } = useOpeningViewCapture()

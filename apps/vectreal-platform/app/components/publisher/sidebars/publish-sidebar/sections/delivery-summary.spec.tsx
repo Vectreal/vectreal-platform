@@ -7,7 +7,7 @@
 import { TooltipProvider } from '@shared/components/ui/tooltip'
 import { formatFileSize } from '@shared/utils'
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { DeliverySummary } from './delivery-summary'
 
@@ -21,6 +21,7 @@ const renderSummary = (
 	render(
 		<TooltipProvider>
 			<DeliverySummary
+				onOpenOptimization={vi.fn()}
 				modelBytes={881_392}
 				downloadExtras={{ environmentBytes, sideAssetBytes }}
 				sizeReductionPercent={43}
@@ -49,6 +50,7 @@ describe('DeliverySummary', () => {
 		render(
 			<TooltipProvider>
 				<DeliverySummary
+					onOpenOptimization={vi.fn()}
 					modelBytes={881_392}
 					liveBytes={1_753_644}
 					sizeReductionPercent={43}
@@ -82,6 +84,7 @@ describe('DeliverySummary', () => {
 		render(
 			<TooltipProvider>
 				<DeliverySummary
+					onOpenOptimization={vi.fn()}
 					modelBytes={400_000}
 					liveBytes={1_753_644}
 					sizeReductionPercent={null}
@@ -104,16 +107,38 @@ describe('DeliverySummary', () => {
 	})
 
 	/*
-	  The panel's header, the publish card, is the one way into Optimize; this
-	  section offered a second one before a first optimization.
+	  Optimize is a row of this group, the panel's one way into the drawer,
+	  since what it changes is the size above it.
 	*/
-	it('offers no Optimize action of its own, even before an optimization', () => {
+	it('opens the optimization drawer from its Optimize row', () => {
+		const onOpenOptimization = vi.fn()
 		render(
 			<TooltipProvider>
-				<DeliverySummary modelBytes={80_000_000} sizeReductionPercent={null} />
+				<DeliverySummary
+					modelBytes={881_392}
+					sizeReductionPercent={null}
+					onOpenOptimization={onOpenOptimization}
+				/>
 			</TooltipProvider>
 		)
 
-		expect(screen.queryByRole('button', { name: /Optimize/ })).toBeNull()
+		const row = screen.getByRole('button', { name: /Optimize/ })
+		expect(row.textContent).toMatch(/Off|· \d+ steps?/)
+		row.click()
+		expect(onOpenOptimization).toHaveBeenCalledOnce()
+	})
+
+	it('marks the Optimize row of a slow scene', () => {
+		render(
+			<TooltipProvider>
+				<DeliverySummary
+					modelBytes={80_000_000}
+					sizeReductionPercent={null}
+					onOpenOptimization={vi.fn()}
+				/>
+			</TooltipProvider>
+		)
+
+		expect(screen.getByText(', slow to load')).toBeTruthy()
 	})
 })

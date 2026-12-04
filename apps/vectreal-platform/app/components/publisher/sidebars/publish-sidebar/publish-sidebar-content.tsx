@@ -32,7 +32,7 @@ import { PublishOptions } from './sections/publish-options'
 import { SaveOptions } from './sections/save-options'
 
 import type { DrillDownController } from '../drill-down'
-import type { FC, ReactNode } from 'react'
+import type { FC } from 'react'
 
 /**
  * The publish sidebar's body. The root prepares the model: the delivery
@@ -42,15 +42,7 @@ import type { FC, ReactNode } from 'react'
  * advanced, everything about the published scene. It reads everything from
  * `PublishSidebarContext`; the panel header is `DynamicSidebar`'s.
  */
-interface PublishSidebarContentProps {
-	/**
-	 * The stage's publish card, which becomes the root's top section while the
-	 * panel is open: the scene's one thumbnail and its way into Optimize.
-	 */
-	header?: ReactNode
-}
-
-const PublishSidebarContent: FC<PublishSidebarContentProps> = ({ header }) => {
+const PublishSidebarContent: FC = () => {
 	const {
 		sceneId,
 		projectId,
@@ -59,7 +51,8 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({ header }) => {
 		saveAvailability,
 		onRequireAuth,
 		saveSceneSettings,
-		publish
+		publish,
+		onOpenOptimizationDrawer
 	} = usePublishSidebarContext()
 	const isSaving = useAtomValue(isSavingAtom)
 	const reduceMotion = useReducedMotion()
@@ -118,8 +111,6 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({ header }) => {
 						controllerRef={drillDownRef}
 					>
 						<DrillDownView id="root" className="space-y-3">
-							{header}
-
 							<DeliverySummary
 								modelBytes={nextPublishModelBytes(
 									liveDownloadBytes,
@@ -133,6 +124,7 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({ header }) => {
 									viewModel.publishMetricSizeInfo.initialSceneBytes
 								}
 								sizeLeavesOut={sizeLeavesOut}
+								onOpenOptimization={onOpenOptimizationDrawer}
 							/>
 
 							{canAccessPublishFeatures && <OpeningViewSetting />}
