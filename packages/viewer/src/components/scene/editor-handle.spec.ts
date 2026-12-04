@@ -10,6 +10,7 @@ import { Matrix4, PerspectiveCamera, Ray, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
+	BARE_POINTER_TARGET_RADIUS_PX,
 	hitHandle,
 	POINTER_TARGET_RADIUS_PX,
 	SECONDARY_POINTER_TARGET_RADIUS_PX,
@@ -140,7 +141,7 @@ describe('a drag on a handle', () => {
 		)
 		expect(source).toMatch(/isDragging\.current = false\s*setDragFrom\(null\)/)
 		expect(source).toMatch(
-			/\{dragFrom && \([\s\S]*?<Html\s+position=\{dragFrom\}[\s\S]*?<div data-drag-ghost className="vv:opacity-30">\s*\{disc\(false\)\}/
+			/\{dragFrom && !bare && \([\s\S]*?<Html\s+position=\{dragFrom\}[\s\S]*?<div data-drag-ghost className="vv:opacity-30">\s*\{disc\(false\)\}/
 		)
 		// The ghost carries no ring and no faded look behind the model.
 		expect(source).toMatch(/live && active && 'vv:ring-orange/)
@@ -301,10 +302,20 @@ describe('a secondary handle', () => {
 	it('answers a mouse on its 16 px disc, a finger at 44 px', () => {
 		expect(SECONDARY_POINTER_TARGET_RADIUS_PX * 2).toBe(16)
 		expect(source).toMatch(
-			/const radiusPx = useMemo\(\(\) => handleTargetRadiusPx\(secondary\), \[secondary\]\)/
+			/const radiusPx = useMemo\(\s*\(\) => handleTargetRadiusPx\(secondary, bare\),\s*\[bare, secondary\]\s*\)/
 		)
 		expect(source).toMatch(
-			/isCoarsePointer\(\)\s*\? TOUCH_TARGET_RADIUS_PX\s*: secondary\s*\? SECONDARY_POINTER_TARGET_RADIUS_PX\s*: POINTER_TARGET_RADIUS_PX/
+			/isCoarsePointer\(\)\s*\? TOUCH_TARGET_RADIUS_PX\s*: bare\s*\? BARE_POINTER_TARGET_RADIUS_PX\s*: secondary\s*\? SECONDARY_POINTER_TARGET_RADIUS_PX\s*: POINTER_TARGET_RADIUS_PX/
 		)
+	})
+})
+
+describe('a bare handle', () => {
+	it('draws no disc and leaves no ghost, pressed on the 34 px drawing under it', () => {
+		expect(BARE_POINTER_TARGET_RADIUS_PX * 2).toBe(34)
+		expect(source).toMatch(
+			/\{!bare && \(\s*<Html[\s\S]*?\{disc\(true\)\}\s*<\/Html>\s*\)\}/
+		)
+		expect(source).toMatch(/\{dragFrom && !bare && \(/)
 	})
 })

@@ -48,10 +48,19 @@ describe('orbitArcPaths', () => {
 	const azimuth = 0.5
 	const at = (point: Vector3) => orbitAnchor(point, center)
 
-	it('starts four arcs at the knob, along its turn and its height', () => {
+	it('starts two arcs at the knob along its turn and two along its height', () => {
 		const knob = pointOnSphere(center, 2, azimuth, 20)
-		const arcs = orbitArcPaths(center, 2, azimuth, 20, 30, FULL_SPHERE)
-		expect(arcs).toHaveLength(4)
+		const { turn, height } = orbitArcPaths(
+			center,
+			2,
+			azimuth,
+			20,
+			30,
+			FULL_SPHERE
+		)
+		const arcs = [...turn, ...height]
+		expect(turn).toHaveLength(2)
+		expect(height).toHaveLength(2)
 		for (const arc of arcs) {
 			expect(arc[0].distanceTo(knob)).toBeCloseTo(0)
 			for (const point of arc) expect(point.distanceTo(center)).toBeCloseTo(2)
@@ -67,21 +76,24 @@ describe('orbitArcPaths', () => {
 	})
 
 	it('covers `span` of the sphere along the turn at any height', () => {
-		const level = orbitArcPaths(center, 2, azimuth, 0, 30, FULL_SPHERE)[0]
-		const raised = orbitArcPaths(center, 2, azimuth, 60, 30, FULL_SPHERE)[0]
+		const level = orbitArcPaths(center, 2, azimuth, 0, 30, FULL_SPHERE).turn[0]
+		const raised = orbitArcPaths(center, 2, azimuth, 60, 30, FULL_SPHERE)
+			.turn[0]
 		const angle = (arc: Vector3[]) =>
 			arc[0].clone().sub(center).angleTo(arc.at(-1)!.clone().sub(center))
 		expect(angle(raised)).toBeCloseTo(angle(level), 1)
 	})
 
 	it('stops the height arcs at the range, and leaves out one already there', () => {
-		const arcs = orbitArcPaths(center, 2, azimuth, 0, 30, {
+		const { turn, height } = orbitArcPaths(center, 2, azimuth, 0, 30, {
 			lowest: 0,
 			highest: 90
 		})
-		expect(arcs).toHaveLength(3)
+		expect(height).toHaveLength(1)
 		expect(
-			Math.min(...arcs.flat().map((point) => at(point).elevation))
+			Math.min(
+				...[...turn, ...height].flat().map((point) => at(point).elevation)
+			)
 		).toBeCloseTo(0)
 	})
 })

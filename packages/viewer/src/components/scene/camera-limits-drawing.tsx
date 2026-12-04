@@ -389,8 +389,7 @@ export function ShownCameraDrawing({
 			// rotation has no fixed point to move around.
 			hasAim:
 				(entry.target ?? (entry as { lookAt?: unknown }).lookAt) !== undefined,
-			storedPosition: entry.position,
-			name: entry.name || 'Camera'
+			storedPosition: entry.position
 		}
 		// `size` changes with the camera's aspect, which is read in place.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -498,7 +497,6 @@ export function ShownCameraDrawing({
 					{...handles}
 					onOrbit={onOrbit}
 					model={model}
-					name={shown.name}
 					onAim={onAim}
 					snapPoints={snapPoints}
 					onActiveChange={setLit}

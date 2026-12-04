@@ -1,7 +1,8 @@
 import { orbitAnchor, type OrbitAnchor } from '@vctrl/core/scene-camera'
-import { Box3, Plane, Ray, Raycaster, Sphere, Vector3 } from 'three'
+import { Box3, Plane, Ray, Raycaster, Sphere, Vector2, Vector3 } from 'three'
 
 import { guardBox } from './camera-guard'
+import { pointOnSphere } from './orbit-sphere-geometry'
 
 import type { nearestHit } from './occlusion-raycast'
 import type { Camera, Object3D } from 'three'
@@ -59,6 +60,30 @@ export function pointOnOrbitSphere(
 }
 
 /**
+ * A turn (radians) and height (degrees) as a drag leaves them: both on 15°
+ * steps with `snap` (Shift), and the height inside `range`, never at the
+ * pole itself, where the turn could not be read back on the next drag.
+ */
+export function steppedOrbit(
+	azimuth: number,
+	elevation: number,
+	snap: boolean,
+	range: ElevationRange
+): { azimuth: number; elevation: number } {
+	const step = TURN_SNAP_DEGREES * RADIANS
+	const height = snap
+		? Math.round(elevation / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES
+		: elevation
+	return {
+		azimuth: snap ? Math.round(azimuth / step) * step : azimuth,
+		elevation: Math.min(
+			Math.min(range.highest, MAX_HANDLE_ELEVATION),
+			Math.max(Math.max(range.lowest, -MAX_HANDLE_ELEVATION), height)
+		)
+	}
+}
+
+/**
  * The place around `target` a knob at `position` is dragged to along `ray`,
  * at the distance it already stands at: the turn and height the pointer
  * reaches on the sphere through `position` (`pointOnOrbitSphere`).
@@ -79,26 +104,191 @@ export function orbitAtRay(
 		range?: ElevationRange
 	} = {}
 ): OrbitAnchor {
-	const current = orbitAnchor(position, target)
-	const reached = orbitAnchor(
-		pointOnOrbitSphere(ray, target, current.distance, position),
+	const reached = sphereAnchor(ray, target, position)
+	return {
+		distance: reached.distance,
+		...steppedOrbit(reached.azimuth, reached.elevation, snap, range)
+	}
+}
+
+/**
+ * Where a pointer's `ray` meets the sphere through `position` around
+ * `target` (`pointOnOrbitSphere`), as an anchor: what a two-axis drag reads.
+ */
+export const sphereAnchor = (ray: Ray, target: Vector3, position: Vector3) =>
+	orbitAnchor(
+		pointOnOrbitSphere(ray, target, position.distanceTo(target), position),
 		target
 	)
-	const step = TURN_SNAP_DEGREES * RADIANS
-	const azimuth = snap
-		? Math.round(reached.azimuth / step) * step
-		: reached.azimuth
-	const height = snap
-		? Math.round(reached.elevation / TURN_SNAP_DEGREES) * TURN_SNAP_DEGREES
-		: reached.elevation
-	// Never the pole itself, whatever the range, where the turn could not be
-	// read back on the next drag.
-	const highest = Math.min(range.highest, MAX_HANDLE_ELEVATION)
-	const lowest = Math.max(range.lowest, -MAX_HANDLE_ELEVATION)
+
+const upright = new Plane()
+const normal = new Vector3()
+const met = new Vector3()
+
+/**
+ * The turn around `target` (radians, 0 toward +Z) that a pointer's `ray`
+ * points at, for a Turn handle beside a camera at `position`: read on the
+ * level plane at the camera's height, so moving up or down changes nothing.
+ * Null where that plane is seen edge-on (`MIN_PLANE_ANGLE_SIN`) or behind
+ * the viewer: the caller reads the sphere (`sphereAnchor`) instead, for the
+ * whole drag, so one drag never mixes the two.
+ */
+export function turnAtRay(
+	ray: Ray,
+	target: Vector3,
+	position: Vector3
+): number | null {
+	level.set(UP, -position.y)
+	return Math.abs(ray.direction.y) < MIN_PLANE_ANGLE_SIN ||
+		!ray.intersectPlane(level, met)
+		? null
+		: Math.atan2(met.x - target.x, met.z - target.z)
+}
+
+/**
+ * The height above level around `target` (degrees) that a pointer's `ray`
+ * points at, for a Height handle beside a camera at `position`: read on the
+ * upright plane through the target and the camera, so moving sideways
+ * changes nothing. Past straight up it reads on beyond 90°; the caller
+ * clamps. Null where that plane is seen edge-on or behind the viewer, as
+ * `turnAtRay` is.
+ */
+export function heightAtRay(
+	ray: Ray,
+	target: Vector3,
+	position: Vector3
+): number | null {
+	const { azimuth } = orbitAnchor(position, target)
+	normal.set(Math.cos(azimuth), 0, -Math.sin(azimuth))
+	upright.setFromNormalAndCoplanarPoint(normal, target)
+	if (
+		Math.abs(ray.direction.dot(normal)) < MIN_PLANE_ANGLE_SIN ||
+		!ray.intersectPlane(upright, met)
+	) {
+		return null
+	}
+	met.sub(target)
+	const outward = met.x * Math.sin(azimuth) + met.z * Math.cos(azimuth)
+	return Math.atan2(met.y, outward) / RADIANS
+}
+
+/**
+ * Where a knob's Turn and Height handles sit: the side of the knob along
+ * each line (+1 is more turn, or higher) and how far along it, in radians of
+ * turn and degrees of height.
+ */
+export interface AxisHandlePlacement {
+	turnSide: 1 | -1
+	turnSpread: number
+	heightSide: 1 | -1
+	heightSpread: number
+}
+
+/** However far the view zooms out, a handle stays this close on the sphere. */
+const MAX_AXIS_SPREAD = 45 * RADIANS
+/** The small step along the level circle that says which way is screen right. */
+const SCREEN_STEP = 0.01
+
+/**
+ * Where the Turn and Height handles of a knob at `anchor` around `center`
+ * sit as `camera` sees it (`size` is the viewport's, in px): `handlePx` from
+ * the knob on screen along each line, measured where the line runs (a
+ * circle seen almost edge-on needs more of it), and never past 45° of the
+ * sphere. Turn sits screen right and Height higher, unless that side is
+ * within `clearPx` of the Distance grip `gripPx` below the knob, which
+ * takes the other side; Height also turns back short of either pole.
+ */
+export function axisHandlePlacement(
+	center: Vector3,
+	anchor: OrbitAnchor,
+	camera: Camera,
+	size: { width: number; height: number },
+	{
+		handlePx,
+		gripPx,
+		clearPx
+	}: { handlePx: number; gripPx: number; clearPx: number }
+): AxisHandlePlacement {
+	const { distance, azimuth, elevation } = anchor
+	const onScreen = (turn: number, height: number) => {
+		const point = pointOnSphere(
+			center,
+			distance,
+			azimuth + turn,
+			elevation + height / RADIANS
+		).project(camera)
+		return new Vector2((point.x * size.width) / 2, (-point.y * size.height) / 2)
+	}
+	const knob = onScreen(0, 0)
+	const grip = new Vector2(knob.x, knob.y + gripPx)
+	/**
+	 * A handle's side and spread along the line `along` draws (by a signed
+	 * spread): `handlePx` from the knob on screen, found by halving, up to
+	 * `cap`; on the side `prefersPlus` names unless only the other is clear
+	 * of the grip, or the side `forced`. A side that still crowds the grip
+	 * goes `clearPx` past the grip's own distance, which is that far from
+	 * it in any direction.
+	 */
+	const place = (
+		along: (spread: number) => Vector2,
+		cap: number,
+		prefersPlus: boolean,
+		forced?: 1 | -1
+	) => {
+		const spreadAt = (side: number, px: number) => {
+			let near = 0
+			let far = cap
+			for (let step = 0; step < 16; step++) {
+				const mid = (near + far) / 2
+				if (along(side * mid).distanceTo(knob) < px) near = mid
+				else far = mid
+			}
+			return far
+		}
+		const clear = (side: number) =>
+			along(side * spreadAt(side, handlePx)).distanceTo(grip) >= clearPx
+		const plusClear = clear(1)
+		const minusClear = clear(-1)
+		const plusSide = forced
+			? forced > 0
+			: plusClear === minusClear
+				? prefersPlus
+				: plusClear
+		return {
+			side: plusSide ? (1 as const) : (-1 as const),
+			spread: spreadAt(
+				plusSide ? 1 : -1,
+				(plusSide ? plusClear : minusClear) ? handlePx : gripPx + clearPx
+			)
+		}
+	}
+	const turnAlong = (spread: number) => onScreen(spread, 0)
+	const turn = place(
+		turnAlong,
+		// 45° of the sphere, which near a pole is more turn, up to the
+		// circle's far side, past which the disc would come back.
+		Math.min(Math.PI, MAX_AXIS_SPREAD / Math.cos(elevation * RADIANS)),
+		turnAlong(SCREEN_STEP).x >= turnAlong(-SCREEN_STEP).x
+	)
+	// Higher is above on screen wherever the grip leaves a choice: both sides
+	// are clear of it only where the line runs across the screen. Short of
+	// either pole, the side away from it, placed again.
+	const placeHeight = (forced?: 1 | -1) =>
+		place((spread) => onScreen(0, spread), MAX_AXIS_SPREAD, true, forced)
+	let height = placeHeight()
+	const reach = height.spread / RADIANS
+	const pole =
+		elevation + reach > MAX_HANDLE_ELEVATION
+			? -1
+			: elevation - reach < -MAX_HANDLE_ELEVATION
+				? 1
+				: height.side
+	if (pole !== height.side) height = placeHeight(pole)
 	return {
-		distance: current.distance,
-		azimuth,
-		elevation: Math.min(highest, Math.max(lowest, height))
+		turnSide: turn.side,
+		turnSpread: turn.spread,
+		heightSide: height.side,
+		heightSpread: height.spread / RADIANS
 	}
 }
 

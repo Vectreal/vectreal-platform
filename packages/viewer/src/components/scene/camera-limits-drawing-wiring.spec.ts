@@ -176,11 +176,10 @@ describe('the shown camera’s orbit', () => {
 
 	// What the knob does is the shared `OrbitKnobHandles`'s, guarded in
 	// `orbit-knob-handles-wiring.spec.ts`; here, how the camera mounts it.
-	it('orbits the point the camera looks at, named after the camera', () => {
+	it('orbits the point the camera looks at, faint through the model', () => {
 		expect(handles).toMatch(
-			/<OrbitKnobHandles\s+center=\{target\}\s+position=\{position\}\s+label=\{name\}/
+			/<OrbitKnobHandles\s+center=\{target\}\s+position=\{position\}\s+occluder=\{model\}/
 		)
-		expect(drawing).toMatch(/name=\{shown\.name\}/)
 	})
 
 	it('takes the knob on its disc alone, on a full sphere', () => {
@@ -252,7 +251,7 @@ describe('the camera being edited, in three roles', () => {
 		expect(shown).toMatch(/\{!\(handles && onAim\) &&\s*drawing\.lookAt\.map/)
 	})
 
-	it('gives Distance and Looks at small discs with their icons, the knob the model', () => {
+	it('gives Distance and Looks at small discs with their icons', () => {
 		const handles = read('shown-camera-handles.tsx')
 		expect(handles).toMatch(
 			/<DistanceGrip\s+knob=\{position\}\s+center=\{target\}\s+distance=\{anchor\.distance\}\s+limits=\{limits\}\s+value=\{distance\}\s+onDistance=\{\(next\) => onOrbit\(stored\(\{ \.\.\.anchor, distance: next \}\)\)\}/
@@ -269,6 +268,5 @@ describe('the camera being edited, in three roles', () => {
 		expect(handles).toMatch(
 			/useEffect\(\s*\(\) => \(\) => \{\s*onActive\.current\?\.\(false\)/
 		)
-		expect(handles).toMatch(/label=\{name\}\s+occluder=\{model\}/)
 	})
 })

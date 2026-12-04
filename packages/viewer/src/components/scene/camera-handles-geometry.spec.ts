@@ -16,16 +16,21 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	aimAtRay,
+	axisHandlePlacement,
 	distanceAlongLine,
 	distanceAtDrag,
 	distanceLimits,
 	guardDistance,
+	heightAtRay,
 	orbitAtRay,
 	orbitRingPoints,
 	pointOnOrbitSphere,
-	screenAngle
+	screenAngle,
+	sphereAnchor,
+	turnAtRay
 } from './camera-handles-geometry'
 import { nearestHit } from './occlusion-raycast'
+import { pointOnSphere } from './orbit-sphere-geometry'
 
 const origin = new Vector3()
 /** A ray from `from` toward `to`. */
@@ -90,6 +95,175 @@ describe('orbitAtRay', () => {
 			position
 		)
 		expect(anchor.elevation).toBeCloseTo(89)
+	})
+})
+
+describe('axisHandlePlacement', () => {
+	const size = { width: 800, height: 600 }
+	const options = { handlePx: 40, gripPx: 26, clearPx: 19 }
+	const viewFrom = (x: number, y: number, z: number) => {
+		const camera = new PerspectiveCamera(50, size.width / size.height)
+		camera.position.set(x, y, z)
+		camera.lookAt(origin)
+		camera.updateMatrixWorld()
+		return camera
+	}
+	/** Where a point on the sphere is on screen, in px, y down. */
+	const screen = (camera: PerspectiveCamera, point: Vector3) => {
+		point.project(camera)
+		return new Vector2((point.x * size.width) / 2, (-point.y * size.height) / 2)
+	}
+	const handles = (
+		camera: PerspectiveCamera,
+		azimuth: number,
+		elevation: number
+	) => {
+		const place = axisHandlePlacement(
+			origin,
+			{ distance: 4, azimuth, elevation },
+			camera,
+			size,
+			options
+		)
+		const at = (turn: number, height: number) =>
+			screen(
+				camera,
+				pointOnSphere(origin, 4, azimuth + turn, elevation + height)
+			)
+		return {
+			place,
+			knob: at(0, 0),
+			turn: at(place.turnSide * place.turnSpread, 0),
+			height: at(0, place.heightSide * place.heightSpread)
+		}
+	}
+
+	it('puts Turn screen right and Height above, 40 px along their lines', () => {
+		const { knob, turn, height } = handles(viewFrom(0, 2, 10), 0, 0)
+		expect(turn.x).toBeGreaterThan(knob.x)
+		expect(height.y).toBeLessThan(knob.y)
+		expect(Math.abs(turn.distanceTo(knob) - 40)).toBeLessThan(0.5)
+		expect(Math.abs(height.distanceTo(knob) - 40)).toBeLessThan(0.5)
+	})
+
+	it('puts Turn screen right behind the target too, where more turn runs left', () => {
+		const { place, knob, turn } = handles(viewFrom(0, 2, 10), Math.PI, 0)
+		expect(place.turnSide).toBe(-1)
+		expect(turn.x).toBeGreaterThan(knob.x)
+	})
+
+	it('measures a line that runs toward the viewer on screen, not on the sphere', () => {
+		// Beside the target, the level circle runs toward the viewer here.
+		const { knob, turn } = handles(viewFrom(0, 6, 8), Math.PI / 2, 0)
+		expect(Math.abs(turn.distanceTo(knob) - 40)).toBeLessThan(0.5)
+	})
+
+	it('takes the other side where screen right would crowd the Distance grip', () => {
+		// Seen from high above, the turn's screen-right side runs down the
+		// screen, onto the grip under the knob.
+		const { place, knob, turn } = handles(viewFrom(0, 10, 2), Math.PI / 2, 0)
+		expect(place.turnSide).toBe(1)
+		expect(turn.y).toBeLessThan(knob.y)
+	})
+
+	it('puts a side that would crowd the grip past it instead', () => {
+		// Near the top and seen from level, Height turns back down the screen,
+		// onto the grip: it goes past the grip, clear of it.
+		const { place, knob, height } = handles(viewFrom(0, 2, 10), 0, 80)
+		expect(place.heightSide).toBe(-1)
+		const grip = new Vector2(knob.x, knob.y + options.gripPx)
+		expect(height.distanceTo(grip)).toBeGreaterThanOrEqual(options.clearPx - 1)
+	})
+
+	it('keeps Turn at most across its circle near a pole', () => {
+		// At 85° the level circle is small on screen: Turn goes no farther
+		// round it than its far side, rather than back toward the knob.
+		const { place } = handles(viewFrom(0, 40, 4), 0, 85)
+		expect(place.turnSpread).toBeLessThanOrEqual(Math.PI)
+		expect(place.turnSpread).toBeGreaterThan(Math.PI / 2)
+	})
+
+	it('puts Height below a knob near the top', () => {
+		// Seen from above, higher runs up the screen, clear of the grip.
+		const { place, knob, height } = handles(viewFrom(0, 10, 6), 0, 85)
+		expect(place.heightSide).toBe(-1)
+		expect(height.y).toBeGreaterThan(knob.y)
+	})
+})
+
+describe('turnAtRay', () => {
+	// A camera in front of the target, raised.
+	const position = new Vector3(0, 1, 4)
+
+	it('reads the turn on the level plane at the camera’s height', () => {
+		const viewer = new Vector3(0, 6, 10)
+		expect(
+			degrees(
+				turnAtRay(rayFrom(viewer, new Vector3(3, 1, 0)), origin, position)!
+			)
+		).toBeCloseTo(90)
+		expect(
+			degrees(
+				turnAtRay(rayFrom(viewer, new Vector3(2, 1, 2)), origin, position)!
+			)
+		).toBeCloseTo(45)
+	})
+
+	it('reads nothing where the level plane is seen edge-on, for the sphere to read', () => {
+		// A ray dropping under 5°: it meets the level plane only far past the
+		// target, on the other side.
+		const across = Math.sqrt(17 - 1.3 ** 2)
+		const aim = new Vector3(Math.sin(0.4) * across, 1.3, Math.cos(0.4) * across)
+		const from = new Vector3(aim.x * 3, 1.6, aim.z * 3)
+		expect(turnAtRay(rayFrom(from, aim), origin, position)).toBeNull()
+		expect(
+			sphereAnchor(rayFrom(from, aim), origin, position).azimuth
+		).toBeCloseTo(0.4)
+	})
+})
+
+describe('heightAtRay', () => {
+	// A camera in front of the target, level: its upright plane is x = 0.
+	const position = new Vector3(0, 0, 4)
+
+	it('reads the height on the upright plane through the camera', () => {
+		const at = new Vector3(0, 3, 4)
+		const expected = degrees(Math.atan2(3, 4))
+		expect(
+			heightAtRay(rayFrom(new Vector3(5, 0, 4), at), origin, position)
+		).toBeCloseTo(expected)
+		// From farther along the side: still the same plane, the same height.
+		expect(
+			heightAtRay(rayFrom(new Vector3(5, -2, 9), at), origin, position)
+		).toBeCloseTo(expected)
+	})
+
+	it('turns its plane with the camera', () => {
+		const beside = new Vector3(4, 0, 0)
+		expect(
+			heightAtRay(
+				rayFrom(new Vector3(4, 0, 5), new Vector3(4, 4, 0)),
+				origin,
+				beside
+			)
+		).toBeCloseTo(45)
+	})
+
+	it('reads on past straight up, for the caller to clamp', () => {
+		expect(
+			heightAtRay(
+				rayFrom(new Vector3(5, 0, 0), new Vector3(0, 4, -1)),
+				origin,
+				position
+			)
+		).toBeGreaterThan(90)
+	})
+
+	it('reads nothing where the upright plane is seen edge-on', () => {
+		// 3° off the plane: it still meets it, far off, which the guard refuses.
+		const aim = new Vector3(0, 2, Math.sqrt(12))
+		const from = new Vector3(Math.tan((3 * Math.PI) / 180) * 6.5, 2, 10)
+		expect(heightAtRay(rayFrom(from, aim), origin, position)).toBeNull()
 	})
 })
 
