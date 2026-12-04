@@ -100,7 +100,9 @@ describe('a refused domain', () => {
 			})
 		)
 
-		const message = await screen.findByText(/shop\.example\.com is not on/)
+		const message = await screen.findByText(
+			/shop\.example\.com is not one of the sites/
+		)
 		expect(message.textContent).toMatch(/Allowed embed domains/)
 		expect(message.textContent).toContain(EMBED_ALLOWED_DOMAINS_GUIDE)
 		expect(
@@ -108,6 +110,14 @@ describe('a refused domain', () => {
 				name: 'This site is not allowed to show this embed'
 			})
 		).toBeTruthy()
+	})
+
+	it('explains a page that names no site, as Notion does', async () => {
+		renderBoundary(await refusalFor('?token=vctrl_live'))
+
+		const message = await screen.findByText(/does not say which site it is on/)
+		expect(message.textContent).toMatch(/like Notion/)
+		expect(message.textContent).toMatch(/clear Allowed embed domains/)
 	})
 
 	it('renders the host as text, never as markup', async () => {
@@ -119,7 +129,9 @@ describe('a refused domain', () => {
 			init: { status: 403, headers: {} }
 		})
 
-		await screen.findByText(/<img src=x onerror=alert\(1\)> is not on/)
+		await screen.findByText(
+			/<img src=x onerror=alert\(1\)> is not one of the sites/
+		)
 		expect(container.querySelector('img')).toBeNull()
 	})
 })
