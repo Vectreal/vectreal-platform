@@ -251,6 +251,15 @@ const publishViewShowingAtom = atom(
 )
 
 /**
+ * Whether the stage shows the scene at a phone's shape (`PHONE_FRAME_ASPECT`),
+ * so an author setting up cameras sees what a phone held upright gets. The
+ * viewer really renders at that shape, so each camera fits it as on a phone.
+ * The author's own view of the editor, so it is not saved with the scene and
+ * not part of its history.
+ */
+const phoneFrameAtom = atom(false)
+
+/**
  * Whether the canvas draws the published viewer's visitor controls: in
  * Preview, and while the Publish view shows, where What visitors see points
  * at them. One answer, so the props that draw each control cannot disagree on
@@ -772,6 +781,7 @@ export {
 	isPreviewModeAtom,
 	publishViewOpenAtom,
 	publishViewShowingAtom,
+	phoneFrameAtom,
 	litVisitorControlAtom,
 	showsVisitorChromeAtom,
 	enterPreviewModeAtom,
