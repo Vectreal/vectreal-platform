@@ -5,10 +5,11 @@
  *                                                  `{ "domains": ["…"] }`.
  *                                                  Needs an `Idempotency-Key`.
  *
- * Both need `embed:manage` and answer `{ allowedDomains }`, as stored: exact
- * hosts or a leading wildcard such as `*.myshopify.com`, normalized and
- * without duplicates. A PUT also hands the project's restriction back to the
- * list, so a project that lists sites only shows its embeds there and one
+ * Both need `embed:manage` and answer `{ allowedDomains, restricted }`: the
+ * list as stored (exact hosts or a leading wildcard such as
+ * `*.myshopify.com`, normalized and without duplicates), and whether the
+ * embeds only show there. A PUT also hands the project's restriction back to
+ * the list, so a project that lists sites only shows its embeds there and one
  * that lists none shows them anywhere, whatever the dashboard switch said.
  */
 
@@ -23,6 +24,7 @@ import { AGENT_OPERATION_SCOPES } from '../../../lib/domain/agent/agent-operatio
 import { agentGate } from '../../../lib/domain/agent/agent-request.server'
 import { resolveAgentProject } from '../../../lib/domain/agent/agent-resource.server'
 import {
+	isEmbedRestricted,
 	parseAllowedDomainPatterns,
 	validateAllowedDomainInput
 } from '../../../lib/domain/embed/embed-domain-policy'
@@ -54,9 +56,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 	const project = await getProject(projectId, actor.userId)
 	if (!project) throw agentApiError(404, 'not_found', 'No such project.')
 
-	return domainsResponse(
-		parseAllowedDomainPatterns(project.allowedEmbedDomains)
-	)
+	return domainsResponse(project)
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -84,28 +84,33 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 	}
 	const { patterns } = validation
 
+	const stored = {
+		allowedEmbedDomains: patterns.length > 0 ? patterns.join('\n') : null,
+		// What this endpoint has always meant: listing sites is the lock. Null
+		// reads the restriction from the list again.
+		embedRestricted: null
+	}
+
 	return withIdempotency(
 		{ grantId: actor.grantId, request, payload: { projectId, patterns } },
 		async (tx) => {
-			await updateProject(
-				projectId,
-				{
-					allowedEmbedDomains: patterns.length > 0 ? patterns.join('\n') : null,
-					// What this endpoint has always meant: listing sites is the
-					// lock. Null reads the restriction from the list again.
-					embedRestricted: null
-				},
-				actor.userId,
-				tx
-			)
+			await updateProject(projectId, stored, actor.userId, tx)
 			await recordAgentAudit(tx, actor, OPERATION, projectId)
-			return domainsResponse(patterns)
+			return domainsResponse(stored)
 		}
 	)
 }
 
-function domainsResponse(allowedDomains: string[]): Response {
-	return ApiResponse.success({ allowedDomains } satisfies AllowedDomains, 200, {
-		headers: { 'Cache-Control': 'no-store' }
-	})
+function domainsResponse(project: {
+	allowedEmbedDomains: string | null
+	embedRestricted: boolean | null
+}): Response {
+	return ApiResponse.success(
+		{
+			allowedDomains: parseAllowedDomainPatterns(project.allowedEmbedDomains),
+			restricted: isEmbedRestricted(project)
+		} satisfies AllowedDomains,
+		200,
+		{ headers: { 'Cache-Control': 'no-store' } }
+	)
 }

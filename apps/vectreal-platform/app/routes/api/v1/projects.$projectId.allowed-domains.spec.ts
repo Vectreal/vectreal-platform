@@ -81,9 +81,9 @@ async function refusal(promise: Promise<unknown>) {
 	return { response, body: apiFailureSchema.parse(await response.json()) }
 }
 
-async function domainsOf(response: Response) {
+async function answerOf(response: Response) {
 	return apiSuccessSchema(allowedDomainsSchema).parse(await response.json())
-		.data.allowedDomains
+		.data
 }
 
 beforeEach(() => {
@@ -137,13 +137,13 @@ describe('PUT /api/v1/projects/:projectId/allowed-domains', () => {
 		)
 		expect(response.status).toBe(200)
 		expect(response.headers.get('Cache-Control')).toBe('no-store')
-		expect(await domainsOf(response)).toEqual([
-			'example.com',
-			'*.myshopify.com'
-		])
+		expect(await answerOf(response)).toEqual({
+			allowedDomains: ['example.com', '*.myshopify.com'],
+			restricted: true
+		})
 	})
 
-	it('stores null for an empty list', async () => {
+	it('stores null for an empty list, which shows the embeds anywhere', async () => {
 		const response = (await act(put({ domains: [] }))) as Response
 
 		expect(mocks.updateProject).toHaveBeenCalledWith(
@@ -152,7 +152,10 @@ describe('PUT /api/v1/projects/:projectId/allowed-domains', () => {
 			'user-1',
 			tx
 		)
-		expect(await domainsOf(response)).toEqual([])
+		expect(await answerOf(response)).toEqual({
+			allowedDomains: [],
+			restricted: false
+		})
 	})
 
 	it("refuses a pattern the dashboard would refuse, with the dashboard's message", async () => {
@@ -179,19 +182,40 @@ describe('PUT /api/v1/projects/:projectId/allowed-domains', () => {
 })
 
 describe('GET /api/v1/projects/:projectId/allowed-domains', () => {
-	it('answers with the stored list', async () => {
-		mocks.getProject.mockResolvedValue({
-			allowedEmbedDomains: 'example.com\n*.myshopify.com'
-		})
-
-		const response = await load()
-
-		expect(mocks.getProject).toHaveBeenCalledWith(PROJECT, 'user-1')
-		expect(await domainsOf(response)).toEqual([
+	it.each([
+		[
+			'a list with no switch set is the lock',
+			'example.com\n*.myshopify.com',
+			null,
+			true
+		],
+		['no list and no switch shows anywhere', null, null, false],
+		[
+			'the switch turned off opens a listed project',
 			'example.com',
-			'*.myshopify.com'
-		])
-	})
+			false,
+			false
+		],
+		['the switch turned on locks a project with no list', null, true, true]
+	])(
+		'answers with the stored list and the restriction: %s',
+		async (_, allowedEmbedDomains, embedRestricted, restricted) => {
+			mocks.getProject.mockResolvedValue({
+				allowedEmbedDomains,
+				embedRestricted
+			})
+
+			const response = await load()
+
+			expect(mocks.getProject).toHaveBeenCalledWith(PROJECT, 'user-1')
+			expect(await answerOf(response)).toEqual({
+				allowedDomains: allowedEmbedDomains
+					? allowedEmbedDomains.split('\n')
+					: [],
+				restricted
+			})
+		}
+	)
 })
 
 describe('the project and the role', () => {

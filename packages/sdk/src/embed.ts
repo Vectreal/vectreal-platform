@@ -41,10 +41,15 @@ export type CreatedEmbedKey = z.infer<typeof createdEmbedKeySchema>
 /**
  * `GET` and `PUT /api/v1/projects/:projectId/allowed-domains`: the sites that
  * may show the project's embeds, such as `example.com` or
- * `*.myshopify.com`. With none, the embed works on no customer site.
+ * `*.myshopify.com`.
  */
 export const allowedDomainsSchema = z.object({
-	allowedDomains: z.array(z.string())
+	allowedDomains: z.array(z.string()),
+	/**
+	 * Whether the embeds only show on `allowedDomains`. False means they show
+	 * on any site. Optional because servers before it did not send it.
+	 */
+	restricted: z.boolean().optional()
 })
 
 export type AllowedDomains = z.infer<typeof allowedDomainsSchema>
@@ -58,21 +63,29 @@ export type SetAllowedDomainsInput = z.infer<
 	typeof setAllowedDomainsInputSchema
 >
 
-/** `GET /api/v1/scenes/:sceneId/embed`: ready to paste, token included. */
+/**
+ * `GET /api/v1/scenes/:sceneId/embed`: ready to paste. With `?keyless=1` the
+ * URL and snippets carry no token and `keyId` is null; otherwise they carry
+ * the token of the key `keyId` names.
+ */
 export const sceneEmbedSchema = z.object({
 	embed: z.object({
 		/** The scene's project: the one its keys and allowed domains belong to. */
 		projectId: z.string(),
-		/** The key whose token the URL and snippets carry. */
-		keyId: z.string(),
+		/** The key whose token the URL and snippets carry, or null for none. */
+		keyId: z.string().nullable(),
 		/** The iframe URL a visitor's browser loads. */
 		url: z.url(),
 		iframeSnippet: z.string(),
 		sdkSnippet: z.string(),
 		/** Where the owner can see the scene signed in, without a key. */
 		previewUrl: z.url(),
-		/** Empty means the embed is refused on every customer site. */
-		allowedDomains: z.array(z.string())
+		allowedDomains: z.array(z.string()),
+		/**
+		 * Whether the embed only shows on `allowedDomains`. False means it
+		 * shows on any site. Optional because servers before it did not send it.
+		 */
+		restricted: z.boolean().optional()
 	})
 })
 

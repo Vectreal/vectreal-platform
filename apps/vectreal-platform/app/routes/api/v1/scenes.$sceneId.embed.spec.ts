@@ -109,7 +109,8 @@ beforeEach(() => {
 	mocks.isScenePublished.mockResolvedValue(true)
 	mocks.getProject.mockResolvedValue({
 		id: PROJECT,
-		allowedEmbedDomains: 'example.com'
+		allowedEmbedDomains: 'example.com',
+		embedRestricted: null
 	})
 	mocks.getAllUserApiKeys.mockResolvedValue([
 		keyRow(KEY_DEAD, new Date('2026-10-02T00:00:00.000Z')),
@@ -143,7 +144,8 @@ describe('GET /api/v1/scenes/:sceneId/embed', () => {
 			keyId: KEY_LIVE,
 			url: expectedUrl,
 			previewUrl: `${ORIGIN}/preview/${PROJECT}/${SCENE}`,
-			allowedDomains: ['example.com']
+			allowedDomains: ['example.com'],
+			restricted: true
 		})
 		expect(embed.iframeSnippet).toContain(`src="${expectedUrl}"`)
 		expect(embed.sdkSnippet).toContain(`src="${expectedUrl}"`)
@@ -186,6 +188,7 @@ describe('GET /api/v1/scenes/:sceneId/embed', () => {
 		expect(response.status).toBe(409)
 		expect(body.code).toBe('embed_key_required')
 		expect(body.error).toContain(`/api/v1/projects/${PROJECT}/embed-keys`)
+		expect(body.error).toContain('keyless=1')
 		// Named so a client can create the key without knowing the scene's project.
 		expect(body.projectId).toBe(PROJECT)
 	})
@@ -219,6 +222,91 @@ describe('GET /api/v1/scenes/:sceneId/embed', () => {
 
 		expect(response.status).toBe(404)
 		expect(body.code).toBe('not_found')
+	})
+})
+
+describe('GET /api/v1/scenes/:sceneId/embed?keyless=1', () => {
+	it('answers with the keyless URL and snippets, without reading a key', async () => {
+		mocks.getProject.mockResolvedValue({
+			id: PROJECT,
+			allowedEmbedDomains: null,
+			embedRestricted: null
+		})
+
+		const response = await load('?keyless=1')
+
+		expect(response.status).toBe(200)
+		expect(response.headers.get('Cache-Control')).toBe('no-store')
+		const { embed } = apiSuccessSchema(sceneEmbedSchema).parse(
+			await response.json()
+		).data
+
+		const expectedUrl = `${ORIGIN}/embed/${PROJECT}/${SCENE}`
+		expect(embed).toEqual({
+			projectId: PROJECT,
+			keyId: null,
+			url: expectedUrl,
+			iframeSnippet: expect.stringContaining(`src="${expectedUrl}"`),
+			sdkSnippet: expect.stringContaining(`src="${expectedUrl}"`),
+			previewUrl: `${ORIGIN}/preview/${PROJECT}/${SCENE}`,
+			allowedDomains: [],
+			restricted: false
+		})
+		expect(JSON.stringify(embed)).not.toContain('token')
+		expect(mocks.getAllUserApiKeys).not.toHaveBeenCalled()
+		expect(mocks.resolveApiKeyValue).not.toHaveBeenCalled()
+	})
+
+	it('says when the project only shows on its own sites', async () => {
+		mocks.getProject.mockResolvedValue({
+			id: PROJECT,
+			allowedEmbedDomains: null,
+			embedRestricted: true
+		})
+
+		const response = await load('?keyless=1')
+
+		const { embed } = apiSuccessSchema(sceneEmbedSchema).parse(
+			await response.json()
+		).data
+		expect(embed.restricted).toBe(true)
+	})
+
+	it('answers 409 scene_not_published for a draft', async () => {
+		mocks.isScenePublished.mockResolvedValue(false)
+
+		const { response, body } = await refusal(load('?keyless=1'))
+
+		expect(response.status).toBe(409)
+		expect(body.code).toBe('scene_not_published')
+		expect(mocks.getProject).not.toHaveBeenCalled()
+	})
+
+	it('answers 404 when the project cannot be read', async () => {
+		mocks.getProject.mockResolvedValue(null)
+
+		const { response } = await refusal(load('?keyless=1'))
+
+		expect(response.status).toBe(404)
+	})
+
+	it('answers 400 when a key is named as well', async () => {
+		const { response, body } = await refusal(
+			load(`?keyless=1&keyId=${KEY_LIVE}`)
+		)
+
+		expect(response.status).toBe(400)
+		expect(body.code).toBe('invalid_request')
+		expect(mocks.getProject).not.toHaveBeenCalled()
+	})
+
+	it('reads any other keyless value as a request for a key, as before', async () => {
+		const response = await load('?keyless=0')
+
+		const { embed } = apiSuccessSchema(sceneEmbedSchema).parse(
+			await response.json()
+		).data
+		expect(embed.keyId).toBe(KEY_LIVE)
 	})
 })
 
