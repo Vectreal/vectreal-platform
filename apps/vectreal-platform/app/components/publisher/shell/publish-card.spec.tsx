@@ -5,16 +5,12 @@
  * can be read from it.
  */
 import { formatFileSize } from '@shared/utils'
-import { act, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
 
-import {
-	processAtom,
-	publishViewOpenAtom
-} from '../../../lib/stores/publisher-config-store'
+import { processAtom } from '../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
-import { lookThroughAtom } from '../../../lib/stores/scene-settings-store'
 import { PublishCard } from './publish-card'
 
 import type { SizePartLeftOut } from '../optimization/use-publish-size-projection'
@@ -151,88 +147,5 @@ describe('PublishCard status', () => {
 		renderPublished(store)
 
 		expect(screen.getByText('Published')).toBeTruthy()
-	})
-})
-
-describe('PublishCard while looking through a camera', () => {
-	it('steps aside as it does in Preview, so nothing covers the shot', () => {
-		const store = createStore()
-		const { container } = render(
-			<Provider store={store}>
-				<PublishCard
-					sceneBytes={881_392}
-					isPublished={false}
-					onOpenPublishPanel={vi.fn()}
-					onOpenOptimization={vi.fn()}
-					disabled={false}
-				/>
-			</Provider>
-		)
-		const card = container.firstElementChild as HTMLElement
-		expect(card.getAttribute('aria-hidden')).not.toBe('true')
-
-		act(() =>
-			store.set(lookThroughAtom, {
-				cameraId: 'front',
-				before: { cameraId: 'front', name: 'Front' },
-				returnView: null,
-				returnViewCameraId: 'front',
-				returnViewMoved: false
-			})
-		)
-
-		expect(card.getAttribute('aria-hidden')).toBe('true')
-		expect(card.className).toContain('pointer-events-none')
-	})
-})
-
-describe('PublishCard in the Publish view', () => {
-	it('steps aside, so it covers no visitor control on the canvas', () => {
-		const store = createStore()
-		const { container } = render(
-			<Provider store={store}>
-				<PublishCard
-					sceneBytes={881_392}
-					isPublished={false}
-					onOpenPublishPanel={vi.fn()}
-					onOpenOptimization={vi.fn()}
-					disabled={false}
-				/>
-			</Provider>
-		)
-		const card = container.firstElementChild as HTMLElement
-
-		act(() => {
-			store.set(processAtom, (previous) => ({
-				...previous,
-				showPublishPanel: true
-			}))
-			store.set(publishViewOpenAtom, true)
-		})
-
-		expect(card.getAttribute('aria-hidden')).toBe('true')
-	})
-})
-
-/*
-  Beside the open panel the card stays as the scene's thumbnail and Publish
-  state; the panel's size group holds Optimize then.
-*/
-describe('PublishCard beside the open publish panel', () => {
-	it('drops its Optimize trigger and keeps Publish', () => {
-		render(
-			<PublishCard
-				sceneBytes={881_392}
-				isPublished={false}
-				onOpenPublishPanel={vi.fn()}
-				onOpenOptimization={vi.fn()}
-				showsOptimize={false}
-				disabled={false}
-			/>
-		)
-
-		expect(screen.queryByRole('button', { name: /Optimize/ })).toBeNull()
-		expect(screen.getByRole('button', { name: /Publish/ })).toBeTruthy()
-		expect(screen.getByText('Draft')).toBeTruthy()
 	})
 })

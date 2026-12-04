@@ -648,6 +648,21 @@ describe('buildEmbedAgentPrompt', () => {
 		expect(prompt(['a.example.com'])).not.toContain('not on vectreal.com')
 	})
 
+	it('asks to keep a keyless URL as given, with no token or key to mention', () => {
+		const keylessStaging = buildEmbedUrl({
+			origin: 'https://staging.vectreal.com',
+			projectId: PROJECT_ID,
+			sceneId: SCENE_ID
+		})
+		const text = prompt(['a.example.com'], {
+			html: buildResponsiveEmbedSnippet({ src: keylessStaging }),
+			url: keylessStaging
+		})
+		expect(text).toContain('Keep the embed URL exactly as given.')
+		expect(text).toContain('keep its host, the scene lives there.')
+		expect(text).not.toMatch(/token included|key only works/)
+	})
+
 	it('says a local embed is for trying out, never for shipping', () => {
 		const localUrl = buildEmbedUrl({
 			origin: 'http://localhost:4200',

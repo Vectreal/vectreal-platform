@@ -48,15 +48,25 @@ describe('the Access hint', () => {
 })
 
 describe('the Embed code hint', () => {
-	it('says nothing before the keys answer', () => {
-		expect(embedCodeHint({ hasAnswer: false, token: '' })).toBeUndefined()
+	it('is ready without a key, before the keys answer', () => {
+		expect(embedCodeHint({ hasAnswer: false, token: '', useKey: false })).toBe(
+			'Ready to copy'
+		)
+	})
+
+	it('says nothing before the keys answer when a key is asked for', () => {
+		expect(
+			embedCodeHint({ hasAnswer: false, token: '', useKey: true })
+		).toBeUndefined()
 	})
 
 	it('is ready once there is a key, and says when there is none', () => {
-		expect(embedCodeHint({ hasAnswer: true, token: 'tok' })).toBe(
+		expect(embedCodeHint({ hasAnswer: true, token: 'tok', useKey: true })).toBe(
 			'Ready to copy'
 		)
-		expect(embedCodeHint({ hasAnswer: true, token: '' })).toBe('Needs a key')
+		expect(embedCodeHint({ hasAnswer: true, token: '', useKey: true })).toBe(
+			'Needs a key'
+		)
 	})
 })
 

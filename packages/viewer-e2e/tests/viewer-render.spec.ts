@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import sharp from 'sharp'
 
 // These assertions run against a throwaway Vite app that installed
@@ -199,6 +199,28 @@ test('the full screen button shows the viewer full screen and back', async ({
 })
 
 /*
+  Where the camera switcher sits, asked once it has arrived. It mounts only
+  when the loader has let go, which is after `viewer_ready`, and it opens from
+  a dot (`vctrl-camera-controls-in` scales and clips it), which an
+  IntersectionObserver counts. Under software GL a CI runner paints a frame
+  every few seconds, so a check made on mount read the dot, or no switcher yet.
+  A cancelled animation (an arrow's hover transition cut short) has ended too,
+  so its rejection counts as arrived; a switcher that went away fails the
+  check that follows.
+*/
+async function arrived(switcher: Locator) {
+	await switcher.waitFor()
+	await switcher.evaluate((element) =>
+		Promise.all(
+			element
+				.getAnimations({ subtree: true })
+				.map((animation) => animation.finished.catch(() => undefined))
+		)
+	)
+	return switcher
+}
+
+/*
   The viewer fills the box its host gives it and never sizes that box from
   its own canvas. Full screen draws the canvas at the screen's size; when
   that size counted as the viewer's content, a stage that grows to fit its
@@ -219,7 +241,7 @@ test('leaving full screen gives the stage back its size and its controls', async
 	const viewer = page.getByRole('application', { name: 'A sized box' })
 	const switcher = viewer.locator('.vctrl-viewer-camera-controls')
 	const before = await box.boundingBox()
-	await expect(switcher).toBeInViewport({ ratio: 1 })
+	await expect(await arrived(switcher)).toBeInViewport({ ratio: 1 })
 
 	await viewer.getByRole('button', { name: 'Full screen' }).click()
 	await expect
@@ -233,14 +255,14 @@ test('leaving full screen gives the stage back its size and its controls', async
 	await expect
 		.poll(async () => (await box.boundingBox())?.height)
 		.toBe(before?.height)
-	await expect(switcher).toBeInViewport({ ratio: 1 })
+	await expect(await arrived(switcher)).toBeInViewport({ ratio: 1 })
 
 	// A control the host turns off and on again comes back where it was.
 	const toggle = page.getByRole('button', { name: 'Toggle camera switcher' })
 	await toggle.click()
 	await expect(switcher).toHaveCount(0)
 	await toggle.click()
-	await expect(switcher).toBeInViewport({ ratio: 1 })
+	await expect(await arrived(switcher)).toBeInViewport({ ratio: 1 })
 })
 
 test('a host that gives no height still gets the default 300 by 150', async ({
