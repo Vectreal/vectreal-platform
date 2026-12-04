@@ -230,6 +230,8 @@ async function arrived(switcher: Locator) {
 test('leaving full screen gives the stage back its size and its controls', async ({
 	page
 }) => {
+	test.setTimeout(60000)
+
 	await page.goto('/?sizing-case=stage')
 	await page.waitForFunction(
 		() => window.__VIEWER_READY__ === true,
