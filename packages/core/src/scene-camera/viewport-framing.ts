@@ -110,6 +110,18 @@ export interface ViewportFraming {
 	 * the viewport (`widenedFov`). Its distance `scale` stays 1.
 	 */
 	lens?: { fov: number; scale: number }
+	/**
+	 * Set for a pose shown as stored on any viewport (`narrowScreens: 'keep'`,
+	 * or a camera that would widen but has no lens of its own): no refit moves
+	 * it, and the sides crop on a narrower viewport.
+	 */
+	fixed?: boolean
+	/**
+	 * Set when the camera's own `narrowScreens` chose the fit, not its place
+	 * (`narrowScreensOf`): a view stored from it is stored as shown
+	 * (`storedPose`).
+	 */
+	chosen?: boolean
 }
 
 /** The lens a fit with `lens` shows: its stored lens widened by its scale. */
@@ -195,6 +207,7 @@ function refitPose(
 	framing: ViewportFraming,
 	viewportAspect: number
 ): boolean {
+	if (framing.fixed) return false
 	const lens = framing.lens
 	if (!lens) {
 		return refitToViewport(pose.position, pose.target, framing, viewportAspect)
@@ -301,9 +314,15 @@ export class CameraFraming {
 		this.viewportAspect = viewportAspect
 		// A fit taken on a viewport with no area (a canvas measured before
 		// layout) had no aspect to be framed at: it takes this one, unmoved.
-		if (!isFramingAspect(this.view.aspect)) this.view = framedAt(viewportAspect)
+		// A fixed pose stays fixed, and a chosen fit stays chosen.
+		const reframed = ({ fixed, chosen }: ViewportFraming) => ({
+			...framedAt(viewportAspect),
+			fixed,
+			chosen
+		})
+		if (!isFramingAspect(this.view.aspect)) this.view = reframed(this.view)
 		if (this.destination && !isFramingAspect(this.destination.aspect)) {
-			this.destination = framedAt(viewportAspect)
+			this.destination = reframed(this.destination)
 		}
 		if (flight && this.destination) {
 			const from = refitPose(flight.from, this.view, viewportAspect)
@@ -324,9 +343,18 @@ export class CameraFraming {
 	 * width an author framed on a viewport wider than it, where the fit sits at
 	 * scale 1, and narrower viewports then cropped it.
 	 *
-	 * With `bounds`, the pose is stored the way `resolveCameraPose` will show
-	 * it again, decided by the same test (`isInteriorPosition`) on the stored
-	 * position. Inside the model nothing comes off the distance: a widened lens
+	 * A fit the camera's own `narrowScreens` chose (`chosen`) is stored as
+	 * shown, framed at the live aspect. The view may go into a camera that
+	 * chose differently (a new or hotspot camera, Move camera to this view),
+	 * and at the aspect it was saved on every choice shows it exactly, so
+	 * where it goes does not matter. Stored by the chosen fit instead, it came
+	 * back moved or widened in any camera that chose otherwise. The cost: a
+	 * view saved on a viewport narrower than the camera was framed for is
+	 * framed for that viewport from then on.
+	 *
+	 * Otherwise, with `bounds`, the pose is stored the way `resolveCameraPose`
+	 * will show it again, decided by the same test (`isInteriorPosition`) on
+	 * the stored position. Inside the model nothing comes off the distance: a widened lens
 	 * the fit still owns (see `refitPose`) is stored as the camera's own lens,
 	 * framed at the width the widened one shows, and any other lens as shown,
 	 * framed at the live aspect. Outside, the distance fit comes off; where that
@@ -349,13 +377,14 @@ export class CameraFraming {
 		framingAspect: number
 		insideModel: boolean
 	} {
-		const { scale, lens } = this.blendAt(progress)
+		const { scale, lens, chosen } = this.blendAt(progress)
 		const asShown = {
 			position: position.clone(),
 			fov,
 			framingAspect: viewportAspect,
 			insideModel: true
 		}
+		if (chosen) return asShown
 		if (bounds && isInteriorPosition(position, bounds)) {
 			if (!lens || fov !== fittedFov(lens)) return asShown
 			return {
@@ -402,17 +431,22 @@ export class CameraFraming {
 		const blend = (from: number, to: number) => from + (to - from) * t
 		const scale = blend(this.view.scale, this.destination.scale)
 		// Part-way through a flight the lens is the flight's, not a fit's. An
-		// end that widened carries no distance fit, so its distance counts as
-		// framed at the live aspect: its own aspect would read as unfitted,
-		// and the next refit would back the camera off.
+		// end that widened, or that is fixed, carries no distance fit, so its
+		// distance counts as framed at the live aspect: its own aspect would
+		// read as unfitted, and the next refit would back the camera off.
 		const distanceAspect = (end: ViewportFraming) =>
-			end.lens ? this.viewportAspect : end.aspect
+			end.lens || end.fixed ? this.viewportAspect : end.aspect
 		return {
 			aspect:
 				scale > 1 && isFramingAspect(this.viewportAspect)
 					? scale * this.viewportAspect
 					: blend(distanceAspect(this.view), distanceAspect(this.destination)),
-			scale
+			scale,
+			// An interrupted flight's blend becomes the view. A pose both ends
+			// hold fixed stays fixed, and with either end's fit chosen a view
+			// saved from it is stored as shown, which suits any camera.
+			...(this.view.fixed && this.destination.fixed && { fixed: true }),
+			...((this.view.chosen || this.destination.chosen) && { chosen: true })
 		}
 	}
 

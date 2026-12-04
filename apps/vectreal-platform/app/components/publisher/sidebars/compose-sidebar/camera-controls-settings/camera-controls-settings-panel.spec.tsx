@@ -10,7 +10,8 @@ import {
 	fireEvent,
 	render,
 	screen,
-	waitFor
+	waitFor,
+	within
 } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { useEffect } from 'react'
@@ -1447,5 +1448,104 @@ describe("the Camera tool, a camera's motion", () => {
 			}))
 		)
 		expect(rotationSpeed()).not.toHaveAttribute('data-disabled')
+	})
+})
+
+describe('CameraControlsSettingsPanel on narrow screens', () => {
+	const openAdvanced = async (store: ReturnType<typeof createStore>) => {
+		renderPanel(store)
+		fireEvent.click(await screen.findByRole('button', { name: /^Front/ }))
+		fireEvent.click(await screen.findByRole('button', { name: /^Advanced/ }))
+		await screen.findByRole('heading', { name: 'Advanced' })
+	}
+	const choice = (name: string) =>
+		within(
+			screen.getByRole('radiogroup', { name: 'On narrow screens' })
+		).getByRole('radio', { name })
+	const front = (store: ReturnType<typeof createStore>) =>
+		store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'front')
+
+	it('stores nothing for Automatic and says what it does', async () => {
+		const store = sceneWithTwoCameras()
+		await openAdvanced(store)
+
+		expect(choice('Automatic').getAttribute('aria-checked')).toBe('true')
+		expect(screen.getByText(/inside the model widens the view/)).toBeTruthy()
+		expect(front(store)).not.toHaveProperty('narrowScreens')
+	})
+
+	it("writes the camera's own choice, and Automatic takes it off again", async () => {
+		const store = sceneWithTwoCameras()
+		await openAdvanced(store)
+
+		fireEvent.click(choice('Widen the view'))
+		expect(front(store)?.narrowScreens).toBe('widen')
+		expect(choice('Widen the view').getAttribute('aria-checked')).toBe('true')
+		expect(screen.getByText(/stays where it is and widens/)).toBeTruthy()
+
+		fireEvent.click(choice('Keep exactly'))
+		expect(front(store)?.narrowScreens).toBe('keep')
+
+		fireEvent.click(choice('Automatic'))
+		expect(front(store)).not.toHaveProperty('narrowScreens')
+		// The other camera was never touched.
+		expect(
+			store.get(cameraAtom).cameras?.find((c) => c.cameraId !== 'front')
+		).not.toHaveProperty('narrowScreens')
+	})
+
+	it('reads a value it does not know as Automatic, as the viewer does', async () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [{ cameraId: 'front', name: 'Front', narrowScreens: 'stretch' }]
+		} as never)
+		await openAdvanced(store)
+
+		expect(choice('Automatic').getAttribute('aria-checked')).toBe('true')
+		expect(screen.getByText(/inside the model widens the view/)).toBeTruthy()
+	})
+
+	it('keeps the choice when the selected one is pressed again', async () => {
+		const store = sceneWithTwoCameras()
+		await openAdvanced(store)
+
+		fireEvent.click(choice('Move back'))
+		fireEvent.click(choice('Move back'))
+		expect(front(store)?.narrowScreens).toBe('move-back')
+	})
+})
+
+describe('CameraControlsSettingsPanel keep outside the model', () => {
+	const openAdvanced = async (store: ReturnType<typeof createStore>) => {
+		renderPanel(store)
+		fireEvent.click(await screen.findByRole('button', { name: /^Front/ }))
+		fireEvent.click(await screen.findByRole('button', { name: /^Advanced/ }))
+		await screen.findByRole('heading', { name: 'Advanced' })
+	}
+	const group = () =>
+		within(screen.getByRole('radiogroup', { name: 'Keep outside the model' }))
+	const front = (store: ReturnType<typeof createStore>) =>
+		store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'front')
+
+	it('stores nothing for Automatic, true for On and false for Off', async () => {
+		const store = sceneWithTwoCameras()
+		await openAdvanced(store)
+
+		expect(
+			group()
+				.getByRole('radio', { name: 'Automatic' })
+				.getAttribute('aria-checked')
+		).toBe('true')
+		expect(front(store)).not.toHaveProperty('keepOutside')
+
+		fireEvent.click(group().getByRole('radio', { name: 'Off' }))
+		expect(front(store)?.keepOutside).toBe(false)
+		expect(screen.getByText(/can move the view into the model/)).toBeTruthy()
+
+		fireEvent.click(group().getByRole('radio', { name: 'On' }))
+		expect(front(store)?.keepOutside).toBe(true)
+
+		fireEvent.click(group().getByRole('radio', { name: 'Automatic' }))
+		expect(front(store)).not.toHaveProperty('keepOutside')
 	})
 })

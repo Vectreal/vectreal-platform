@@ -330,7 +330,7 @@ A camera's `autoRotate` and `focusOnDoubleClick` say whether the view turns by i
 
 A camera with `constraints` owns all of its limits, and a kind it leaves out is not limited. A camera without them, which includes every camera saved before they existed, is held to `controlsOptions` as before: `enableZoom`, `enablePan`, the distance limits and the polar and azimuth angles. `enableRotate` always comes from `controlsOptions`. The limits apply when a camera is landed on; while the view flies between cameras they are open.
 
-Whatever the limits, a visitor's move never takes the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free.
+Whatever the limits, a visitor's move does not take the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free. A camera's own `keepOutside` replaces that choice: `true` keeps it out wherever it was saved (a view that starts inside the box moves freely until it leaves it), `false` leaves it free (`keepsOutside` in `@vctrl/core/scene-camera`). The viewer reads it on every move, so a change applies without selecting the camera again.
 
 `freeCamera` is for a host's own editing view: each camera's own limits, the pan clamp and the guard are off, and `controlsOptions` still applies. The Publisher's editor uses it, and turns it off in Preview.
 
@@ -518,7 +518,7 @@ whatever shape the canvas it was taken from has.
 
 `onCameraSnapshotCaptureReady(capture)` gives you a function that captures the current viewer camera pose as `{ position, rotation, target, fov, framingAspect }`.
 
-`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9. A camera saved inside the model (an interior shot) is the exception: backing it off would put it through the model's walls, so it keeps its position and widens its field of view instead, up to 110° (or its own field of view, if wider). Past that the sides are cropped, centered.
+`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9. A camera saved inside the model (an interior shot) is the exception: backing it off would put it through the model's walls, so it keeps its position and widens its field of view instead, up to 110° (or its own field of view, if wider). Past that the sides are cropped, centered. A camera's own `narrowScreens` replaces that choice: `'move-back'`, `'widen'` or `'keep'` (shown as stored, the sides cropped). Left out, the viewer decides as above.
 
 This is useful when building camera authoring tools or when you need to persist the current camera framing from surrounding UI.
 

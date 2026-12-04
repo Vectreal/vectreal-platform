@@ -91,7 +91,7 @@ While the **Camera** tool is open, every camera is drawn small where it stands, 
 The camera you opened is drawn larger and in orange once your view is off it. It has handles you can drag:
 
 - **The camera itself** moves it around the point it looks at, keeping its distance. Its height catches at level, and Shift moves it in 15° steps.
-- **Distance**, the small grip just under it, moves the camera along its line to the point it looks at: drag toward that point to bring it closer, away to move it farther. It stops outside the model, unless you saved the camera inside it.
+- **Distance**, the small grip just under it, moves the camera along its line to the point it looks at: drag toward that point to bring it closer, away to move it farther. It goes inside the model too: you can place a camera anywhere, and only visitors are kept outside.
 - **Looks at**, the dot where it looks, slides over the model's surface, or off it across the level floor through that point. It catches on hotspots and names the one it caught.
 
 Short orange arcs from the camera show the orbit it moves on, and a short grey line shows where it looks. Each starts at the camera and fades out after a quarter of its length, and they grow a little while you point at a handle. While you drag one, what it changes is drawn whole: the camera itself shows its full orbit circle and the full arc it climbs, and **Distance** and **Looks at** show the whole line to the point it looks at. A faint copy of the handle marks where you started, until you let go.
@@ -113,7 +113,7 @@ Each camera sets how far visitors can move away from its view. Open a camera in 
 
 A new scene's first camera starts at 2× closer and farther, with angles from level to 85°. A scene saved before cameras had limits keeps what its scene-wide controls gave it, until you change a camera's limits.
 
-The editor itself always moves freely, so you can frame a view from anywhere. Visitors get the limits of the camera in view, and so does **Preview**; while the view flies between cameras, the limits open and close again on arrival. Whatever the limits, a visitor's move never takes the camera inside the model: it stops at the model's edge. A camera you saved inside the model, an interior shot, is left free. On a narrower screen, such as a phone held upright, an interior camera also keeps its place and shows a wider view, where a camera outside the model moves back to keep what you framed in view.
+The editor itself always moves freely, so you can frame a view from anywhere. Visitors get the limits of the camera in view, and so does **Preview**; while the view flies between cameras, the limits open and close again on arrival. Whatever the limits, a visitor's move does not take the camera inside the model: it stops at the model's outer box, drawn dashed in **Limits**. A camera you saved inside the model, an interior shot, is left free. **Keep outside the model** in the camera's **Advanced** view chooses for that camera instead: **On** or **Off**, with **Automatic** deciding by where it was saved. On a narrower screen, such as a phone held upright, an interior camera also keeps its place and shows a wider view, where a camera outside the model moves back to keep what you framed in view. A camera's **Advanced** view chooses for that camera instead: **On narrow screens** can be **Move back**, **Widen the view** or **Keep exactly**, which shows the same view with the sides cropped. **Automatic** decides by where the camera stands. Turn on the phone frame in the tool bar to see it. With a choice set, a view you save from that camera on a narrower screen, such as in the phone frame, is saved as it shows there.
 
 ### Auto Rotate
 
@@ -154,7 +154,7 @@ present packages/core/src/scene-camera/camera-constraints.ts export const DEFAUL
 present apps/vectreal-platform/app/constants/viewer-defaults.ts constraints: defaultCameraConstraints(0)
 present packages/viewer/src/vectreal-viewer.tsx !activeConstraints.azimuth.relative
 present packages/core/src/scene-camera/viewport-framing.ts export function isInteriorPosition
-present packages/core/src/scene-camera/camera-pose.ts live.modelBounds && isInteriorPosition(position, live.modelBounds)
+present packages/core/src/scene-camera/camera-pose.ts modelBounds && isInteriorPosition(position, modelBounds)
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-state.ts { value: 'object_avoidance', label: 'Smart' }
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-state.ts { value: 'ease_in_out', label: 'Smooth' }
 present packages/core/src/scene-camera/camera-settings.ts type: 'object_avoidance',

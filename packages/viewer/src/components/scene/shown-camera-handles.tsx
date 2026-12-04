@@ -71,8 +71,6 @@ interface ShownCameraHandlesProps {
 	scale: number
 	/** The model's bounds on stage. */
 	bounds: Box3
-	/** Whether the camera stays outside the model's guard box. */
-	guard: boolean
 	/** Where a drag puts the camera, in its stored distance. */
 	onOrbit: (anchor: OrbitAnchor) => void
 	/** The model, which the look-at point slides over. */
@@ -108,8 +106,9 @@ interface ShownCameraHandlesProps {
  *   their orbit arcs: `OrbitKnobHandles`, around the point the camera looks
  *   at.
  * - **Distance**: the grip under the camera (`DistanceGrip`); drag toward
- *   the point it looks at for closer, away for farther, kept outside the
- *   model's guard box unless the camera was saved inside.
+ *   the point it looks at for closer, away for farther. It goes inside the
+ *   model too: the author places cameras freely, and only visitors' moves
+ *   are kept outside (`keepsOutside`).
  * - **Looks at**: the dot at the point it looks at; drag it over the model's
  *   surface, or off the model across the level plane through it, catching
  *   on hotspots, which its label then names.
@@ -123,7 +122,6 @@ export function ShownCameraHandles({
 	target,
 	scale,
 	bounds,
-	guard,
 	onOrbit,
 	model,
 	onAim,
@@ -147,10 +145,7 @@ export function ShownCameraHandles({
 	})
 	const distance = formatDistance(anchor.distance / fit / modelSize)
 
-	const limits = useMemo(
-		() => distanceLimits(target, position, { bounds, guard, fit }),
-		[bounds, fit, guard, position, target]
-	)
+	const limits = useMemo(() => distanceLimits({ bounds, fit }), [bounds, fit])
 
 	const { lit, report, dragged, reportDrag } = useLitHandles()
 	const onActive = useRef(onActiveChange)

@@ -11,8 +11,8 @@ import {
 	DEFAULT_CAMERA,
 	DEFAULT_SCENE_TRANSITION,
 	fittedFov,
-	isInteriorPosition,
 	isLensOnlyEdit,
+	keepsOutside,
 	orbitAnchor,
 	orbitLimitsFor,
 	resolveCameraPose,
@@ -332,6 +332,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 	constraintsForRef.current = constraintsFor
 	const freeCameraRef = useRef(freeCamera)
 	freeCameraRef.current = freeCamera
+	// Read by the model guard on every move, so an edit to a camera's
+	// `keepOutside` applies without selecting it again.
+	const camerasRef = useRef(cameras)
+	camerasRef.current = cameras
 	// Read by the selection effect, which an edit runs, not a move.
 	const viewMovedRef = useRef(viewMoved)
 	viewMovedRef.current = viewMoved
@@ -350,9 +354,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		anchor: { distance: number; azimuth: number }
 		keepInside: null | Vector3
 		/**
-		 * Where the camera was saved, if it was: one saved inside the model (an
-		 * interior shot) is not kept out of it (`isInteriorPosition`). Measured
-		 * against the model as it is now, without the fit on screen.
+		 * Where the camera was saved, if it was: unless its own `keepOutside`
+		 * says otherwise, one saved inside the model (an interior shot) is not
+		 * kept out of it (`keepsOutside`). Measured against the model as it is
+		 * now, without the fit on screen.
 		 */
 		stored: null | Vector3
 	}>(null)
@@ -1027,10 +1032,11 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 	    model (and the camera's own target), so a visitor cannot pan the
 	    subject off screen. Panning moves the camera and its target together,
 	    so the camera moves back with the target and the pan stops at the box.
-	  - For every camera but one saved inside the model, a move that would
-	    take the camera into the model, or through it, is put back to the last
-	    pose outside it (`entersModel`, `safePose`): zoom stops at the surface
-	    and an orbit at the model's edge.
+	  - For a camera kept outside the model (`keepsOutside`: its own
+	    `keepOutside`, else every camera but one saved inside the model), a
+	    move that would take the camera into the model, or through it, is put
+	    back to the last pose outside it (`entersModel`, `safePose`): zoom
+	    stops at the surface and an orbit at the model's edge.
 	*/
 	useEffect(() => {
 		const orbit = controls as
@@ -1058,7 +1064,16 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				sceneCamera.position.add(panDelta)
 			}
 			const box = worldBounds(shown, insideBox)
-			if (hold.stored && isInteriorPosition(hold.stored, box)) return
+			const camera = camerasRef.current?.find(
+				(entry) => entry.cameraId === hold.cameraId
+			)
+			if (!keepsOutside(camera, hold.stored, box)) {
+				// A pose kept while free could be one the view has since left by
+				// moving through the model: turned on again, the guard starts from
+				// the next pose outside, not that one.
+				safePose.current.known = false
+				return
+			}
 			const safe = safePose.current
 			if (safe.known && entersModel(safe.position, sceneCamera.position, box)) {
 				sceneCamera.position.copy(safe.position)

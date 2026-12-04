@@ -1,6 +1,6 @@
 import { useThree } from '@react-three/fiber'
 import {
-	isInteriorPosition,
+	keepsOutside,
 	resolveCameraConstraints,
 	resolveCameraPose,
 	type LegacyCameraControls,
@@ -15,14 +15,7 @@ import {
 	useState,
 	type RefObject
 } from 'react'
-import {
-	Box3,
-	Group,
-	Object3D,
-	PerspectiveCamera,
-	Sphere,
-	Vector3
-} from 'three'
+import { Group, Object3D, PerspectiveCamera, Sphere, Vector3 } from 'three'
 
 import { orbitRingPoints } from './camera-handles-geometry'
 import {
@@ -95,16 +88,11 @@ function withFitDistances(
 			}
 }
 
-/** Whether a camera was saved inside the model, where the guard stays off. */
-function isStoredInside(position: unknown, bounds: Box3): boolean {
-	return (
-		Array.isArray(position) &&
-		position.length >= 3 &&
-		isInteriorPosition(
-			new Vector3(...(position as [number, number, number])),
-			bounds
-		)
-	)
+/** A camera's own saved position, if it has one. */
+function storedVector(position: unknown): null | Vector3 {
+	return Array.isArray(position) && position.length === 3
+		? new Vector3(...(position as [number, number, number]))
+		: null
 }
 
 /** How many drawings each camera is showing the layer for. */
@@ -204,7 +192,7 @@ export function CameraLimitsDrawing({
 			bounds,
 			{
 				pan: entry.constraints !== undefined,
-				guard: !isStoredInside(entry.position, bounds)
+				guard: keepsOutside(entry, storedVector(entry.position), bounds)
 			}
 		)
 		// Dashes scaled to the model, so a box reads as dashed at any size.
@@ -388,8 +376,7 @@ export function ShownCameraDrawing({
 			// A target of its own, or its hotspot's: a camera aimed only by a
 			// rotation has no fixed point to move around.
 			hasAim:
-				(entry.target ?? (entry as { lookAt?: unknown }).lookAt) !== undefined,
-			storedPosition: entry.position
+				(entry.target ?? (entry as { lookAt?: unknown }).lookAt) !== undefined
 		}
 		// `size` changes with the camera's aspect, which is read in place.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -416,8 +403,6 @@ export function ShownCameraDrawing({
 		const bounds = worldBounds(model)
 		return {
 			bounds,
-			// The guard stays off for a camera saved inside the model.
-			guard: !isStoredInside(shown.storedPosition, bounds),
 			ring: orbitRingPoints(shown.pose.target, shown.pose.position),
 			// The orbit sphere's extremes, which its guide may draw out to.
 			sphere: [

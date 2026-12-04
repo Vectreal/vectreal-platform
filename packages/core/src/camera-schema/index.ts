@@ -20,6 +20,7 @@ import {
 	CAMERA_TILT_MAX,
 	CAMERA_TILT_MIN,
 	CAMERA_TRANSITION_EASINGS,
+	CAMERA_NARROW_SCREENS,
 	CAMERA_TRANSITION_TYPES,
 	CAMERA_VECTOR_FIELDS
 } from './camera-rules'
@@ -185,8 +186,14 @@ export const cameraEntrySchema = z.looseObject(
 			.number({ error: 'must be a positive finite number' })
 			.gt(0, { error: 'must be a positive finite number' })
 			.optional(),
+		narrowScreens: z
+			.enum(CAMERA_NARROW_SCREENS, {
+				error: `must be one of ${CAMERA_NARROW_SCREENS.join(', ')}`
+			})
+			.optional(),
 		transition: cameraTransitionSchema.optional(),
 		constraints: cameraConstraintsSchema.optional(),
+		keepOutside: z.boolean({ error: 'must be a boolean' }).optional(),
 		autoRotate: z.boolean({ error: 'must be a boolean' }).optional(),
 		focusOnDoubleClick: z.boolean({ error: 'must be a boolean' }).optional(),
 		position: vector,
