@@ -29,11 +29,12 @@ const ARC_STEPS = 24
 
 /**
  * The orbit arcs through a knob at `azimuth` (radians) and `elevation`
- * (degrees) on the sphere of `radius` around `center`: four paths that
- * start at the knob, two along its turn and two along its height, each
- * `span` degrees of the sphere long. The height ones stop at `range`, and
- * one already there is left out. Drawn fading from the knob, they say
- * where it can go without the whole circle.
+ * (degrees) on the sphere of `radius` around `center`: paths that start at
+ * the knob, two along its turn and up to two along its height, each `span`
+ * degrees of the sphere long. The height ones stop at `range`, and one
+ * already there is left out. Drawn fading from the knob, they say where it
+ * can go without the whole circle; kept per axis, so a handle that moves
+ * one axis lights only its own.
  */
 export function orbitArcPaths(
 	center: Vector3,
@@ -42,7 +43,7 @@ export function orbitArcPaths(
 	elevation: number,
 	span: number,
 	range: ElevationRange
-): Vector3[][] {
+): { turn: Vector3[][]; height: Vector3[][] } {
 	const path = (at: (share: number) => Vector3) =>
 		Array.from({ length: ARC_STEPS + 1 }, (_, step) => at(step / ARC_STEPS))
 	// Along the level circle, a turn covers less of the sphere the higher
@@ -73,9 +74,10 @@ export function orbitArcPaths(
 					)
 				)
 	}
-	return [turn(1), turn(-1), height(1), height(-1)].filter(
-		(line) => line.length > 1
-	)
+	return {
+		turn: [turn(1), turn(-1)],
+		height: [height(1), height(-1)].filter((line) => line.length > 1)
+	}
 }
 
 /**

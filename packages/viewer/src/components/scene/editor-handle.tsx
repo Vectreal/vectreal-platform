@@ -41,6 +41,8 @@ export const TOUCH_TARGET_RADIUS_PX = 22
 export const POINTER_TARGET_RADIUS_PX = 11
 /** The same for a secondary handle's 16 px disc. */
 export const SECONDARY_POINTER_TARGET_RADIUS_PX = 8
+/** The same for a bare handle: the 34 px drawing it is pressed on. */
+export const BARE_POINTER_TARGET_RADIUS_PX = 17
 /** How often the occlusion test runs while frames are drawn, in seconds. */
 const OCCLUSION_RETEST_SECONDS = 1 / 15
 /**
@@ -101,7 +103,8 @@ export interface EditorHandleProps {
 	label: string
 	/** Called on every move of a drag; the caller decides where it goes. */
 	onDrag: (drag: EditorHandleDrag) => void
-	onDragStart?: () => void
+	/** Called on the press that starts a drag, with the press's ray. */
+	onDragStart?: (press: EditorHandleDrag) => void
 	onDragEnd?: () => void
 	/**
 	 * Told when the handle becomes active (under the pointer, or dragged)
@@ -127,6 +130,12 @@ export interface EditorHandleProps {
 	 * from the round knobs of what orbits the model.
 	 */
 	square?: boolean
+	/**
+	 * No disc at all: the handle is pressed on what the scene already draws
+	 * there (a camera's body), 34 px across, and shows only its label and the
+	 * grab cursor. No ghost either: nothing of it was drawn to leave one.
+	 */
+	bare?: boolean
 	/**
 	 * The model, for a knob that travels around it: where the model is in
 	 * front of it, its disc goes faint and dashed, still there to grab.
@@ -191,14 +200,17 @@ export const isCoarsePointer = () =>
 
 /**
  * How far a handle's target reaches for this device's pointer, in px: its
- * disc for a mouse or pen, 44 px across for a finger.
+ * disc (or a bare handle's drawing) for a mouse or pen, 44 px across for a
+ * finger.
  */
-export const handleTargetRadiusPx = (secondary = false) =>
+export const handleTargetRadiusPx = (secondary = false, bare = false) =>
 	isCoarsePointer()
 		? TOUCH_TARGET_RADIUS_PX
-		: secondary
-			? SECONDARY_POINTER_TARGET_RADIUS_PX
-			: POINTER_TARGET_RADIUS_PX
+		: bare
+			? BARE_POINTER_TARGET_RADIUS_PX
+			: secondary
+				? SECONDARY_POINTER_TARGET_RADIUS_PX
+				: POINTER_TARGET_RADIUS_PX
 
 /**
  * Where `ray` passes the handle within `radiusPx` on screen, or null: the hit
@@ -377,6 +389,7 @@ export function EditorHandle({
 	icon: Icon,
 	secondary = false,
 	square = false,
+	bare = false,
 	occluder,
 	onActiveChange,
 	onDraggingChange,
@@ -394,7 +407,10 @@ export function EditorHandle({
 	const dragging = dragFrom !== null
 	const hitMesh = useRef<Mesh>(null)
 	const isDragging = useRef(false)
-	const radiusPx = useMemo(() => handleTargetRadiusPx(secondary), [secondary])
+	const radiusPx = useMemo(
+		() => handleTargetRadiusPx(secondary, bare),
+		[bare, secondary]
+	)
 
 	useEditorLayerEvents()
 
@@ -472,7 +488,11 @@ export function EditorHandle({
 		}
 		controlsWereEnabled.current = controls?.enabled
 		if (controls) controls.enabled = false
-		onDragStart?.()
+		onDragStart?.({
+			ray: event.ray,
+			shiftKey: event.shiftKey,
+			altKey: event.altKey
+		})
 	}
 	const handlePointerMove = (event: ThreeEvent<PointerEvent>) => {
 		if (!isDragging.current || event.pointerId !== pointerId.current) return
@@ -553,15 +573,17 @@ export function EditorHandle({
 				}}
 				onPointerOut={() => setHovered(false)}
 			/>
-			<Html
-				position={position}
-				center
-				zIndexRange={HANDLE_Z_INDEX_RANGE}
-				style={{ pointerEvents: 'none' }}
-			>
-				{disc(true)}
-			</Html>
-			{dragFrom && (
+			{!bare && (
+				<Html
+					position={position}
+					center
+					zIndexRange={HANDLE_Z_INDEX_RANGE}
+					style={{ pointerEvents: 'none' }}
+				>
+					{disc(true)}
+				</Html>
+			)}
+			{dragFrom && !bare && (
 				// The ghost: the disc as it was where the drag started, faint.
 				<Html
 					position={dragFrom}

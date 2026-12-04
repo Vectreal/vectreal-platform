@@ -63,8 +63,6 @@ export interface SnapPoint {
 }
 
 interface ShownCameraHandlesProps {
-	/** What the camera is called, which its knob's label reads. */
-	name: string
 	/** Where the camera stands on this viewport, after the fit. */
 	position: Vector3
 	/** The point it looks at, the center of its sphere. */
@@ -96,8 +94,9 @@ interface ShownCameraHandlesProps {
 	 */
 	onActiveChange?: (active: boolean) => void
 	/**
-	 * Told which handle a drag is on (`'knob'`, `'distance'`, `'aim'`) and
-	 * null once it lets go: whose guide is drawn whole meanwhile.
+	 * Told which handle a drag is on (`'knob'` for Turn, Height or the free
+	 * move, `'distance'`, `'aim'`) and null once it lets go: whose guide is
+	 * drawn whole meanwhile.
 	 */
 	onDraggedChange?: (dragged: string | null) => void
 }
@@ -105,9 +104,10 @@ interface ShownCameraHandlesProps {
 /**
  * The shown camera in the orbit language every knob in the scene shares:
  *
- * - **Knob** and its orbit arcs: `OrbitKnobHandles`, around the point the
- *   camera looks at.
- * - **Distance**: the grip under the knob (`DistanceGrip`); drag toward
+ * - **Turn**, **Height** and the free move on the camera's body, with
+ *   their orbit arcs: `OrbitKnobHandles`, around the point the camera looks
+ *   at.
+ * - **Distance**: the grip under the camera (`DistanceGrip`); drag toward
  *   the point it looks at for closer, away for farther, kept outside the
  *   model's guard box unless the camera was saved inside.
  * - **Looks at**: the dot at the point it looks at; drag it over the model's
@@ -119,7 +119,6 @@ interface ShownCameraHandlesProps {
  * same way.
  */
 export function ShownCameraHandles({
-	name,
 	position,
 	target,
 	scale,
@@ -221,7 +220,6 @@ export function ShownCameraHandles({
 			<OrbitKnobHandles
 				center={target}
 				position={position}
-				label={name}
 				occluder={model}
 				onAnchor={(next) => onOrbit(stored(next))}
 				lit={lit}

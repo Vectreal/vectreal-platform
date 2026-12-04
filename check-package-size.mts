@@ -140,9 +140,14 @@ const BUDGETS: Record<string, Budget> = {
 	// model's bounds and applies the lens, and a snapshot says which fit it
 	// carries): files 363.5 -> 364.6, embed path 61.4 -> 61.6, over its budget,
 	// editor 18.2 unchanged; so files 364 -> 366 and embed 61.5 -> 62.
+	// 4 Dec, the shown camera's separate Turn and Height handles beside it,
+	// placed on screen clear of the Distance grip, with the free move on its
+	// body (#1627 took the orbit hint out first): editor 17.6 -> 18.7, over
+	// its budget, files 362.2 -> 365.2 within its budget, embed path 61.5
+	// unchanged; so editor 18.6 -> 18.8.
 	viewer: {
 		embedKB: 62,
-		editorKB: 18.6,
+		editorKB: 18.8,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId` and `sceneLightsShown`, `lightBalloon` and
 		// `shadowLightEditable`.
