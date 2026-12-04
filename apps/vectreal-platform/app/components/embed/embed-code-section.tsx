@@ -123,9 +123,18 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 				projectId: projectId,
 				sceneId: sceneId,
 				allowedDomains: keysApi.allowedDomains,
-				embedRestricted: keysApi.embedRestricted
+				// Unread until the keys answer: the keyless snippet is offered
+				// before they do, and a fallback `false` would say "any site".
+				embedRestricted: keysApi.hasAnswer ? keysApi.embedRestricted : null
 			}),
-		[code, projectId, sceneId, keysApi.allowedDomains, keysApi.embedRestricted]
+		[
+			code,
+			projectId,
+			sceneId,
+			keysApi.allowedDomains,
+			keysApi.embedRestricted,
+			keysApi.hasAnswer
+		]
 	)
 
 	/*

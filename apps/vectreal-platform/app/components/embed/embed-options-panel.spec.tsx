@@ -235,6 +235,29 @@ describe('the snippet by default', () => {
 		)
 	})
 
+	it.each([
+		['while the keys load', () => (hasAnswer = false)],
+		[
+			'when they fail to load',
+			() => (loadError = 'You do not have permission to view API keys')
+		]
+	])('claims nothing about where it shows %s', async (_case, arrange) => {
+		arrange()
+		allowedDomains = []
+		embedRestricted = false
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole('button', { name: EMBED_COPY.copyAgentPrompt })
+			)
+		})
+		const prompt = writeText.mock.calls.at(-1)?.[0] ?? ''
+
+		expect(prompt).not.toContain('It loads on any site.')
+		expect(prompt).toContain('Where it may show is set in the project settings')
+	})
+
 	it('copies a prompt that keeps the URL as given, with no token to keep', async () => {
 		renderPanel()
 
@@ -875,6 +898,22 @@ describe('the place held while the keys load', () => {
 	  The keyless snippet needs no key, so Embed code has its answer before the
 	  keys do, and whether or not they load at all.
 	*/
+	it('holds the keyed hint once a key is asked for, until the keys answer', () => {
+		hasAnswer = false
+		render(<ClosedItems />)
+
+		const trigger = () =>
+			screen.getByRole('button', {
+				name: new RegExp(EMBED_COPY.embedCodeLabel)
+			})
+		fireEvent.click(trigger())
+		fireEvent.click(keyOption())
+		fireEvent.click(trigger())
+
+		expect(trigger().textContent).not.toContain('Ready to copy')
+		expect(trigger().querySelector('[data-slot="skeleton"]')).not.toBeNull()
+	})
+
 	it.each([
 		['while the keys load', () => (hasAnswer = false)],
 		[
