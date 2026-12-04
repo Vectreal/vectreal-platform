@@ -7,7 +7,9 @@
  *
  * Both need `embed:manage` and answer `{ allowedDomains }`, as stored: exact
  * hosts or a leading wildcard such as `*.myshopify.com`, normalized and
- * without duplicates. An empty list refuses the embed on every customer site.
+ * without duplicates. A PUT also hands the project's restriction back to the
+ * list, so a project that lists sites only shows its embeds there and one
+ * that lists none shows them anywhere, whatever the dashboard switch said.
  */
 
 import { ApiResponse } from '@shared/utils'
@@ -88,7 +90,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 			await updateProject(
 				projectId,
 				{
-					allowedEmbedDomains: patterns.length > 0 ? patterns.join('\n') : null
+					allowedEmbedDomains: patterns.length > 0 ? patterns.join('\n') : null,
+					// What this endpoint has always meant: listing sites is the
+					// lock. Null reads the restriction from the list again.
+					embedRestricted: null
 				},
 				actor.userId,
 				tx

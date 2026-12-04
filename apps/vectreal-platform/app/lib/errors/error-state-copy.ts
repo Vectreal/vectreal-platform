@@ -93,15 +93,15 @@ export const EMBED_ALLOWED_DOMAINS_GUIDE =
  *
  * With no host, the page sent neither `Referer` nor `Origin`. Notion and some
  * site builders never do, and no entry on the list can match a request that
- * names no host, so adding one is no fix. Clearing the list is: it lets the
- * scene show anywhere, Notion included.
+ * names no host, so adding one is no fix. Turning the restriction off is: it
+ * lets the scene show anywhere, Notion included.
  */
 export function domainNotAllowedDescription(host: string | null): string {
 	const guide = `The guide covers it at ${EMBED_ALLOWED_DOMAINS_GUIDE}.`
 	if (host === null) {
-		return `This scene only shows on certain sites, and this page does not say which site it is on. Some places, like Notion and some site builders, never say, so the scene cannot show there. If you own the project, clear Allowed embed domains in the project's settings on the Vectreal dashboard to let it show anywhere. ${guide}`
+		return `This scene only shows on certain sites, and this page does not say which site it is on. Some places, like Notion and some site builders, never say, so the scene cannot show there. If you own the project, turn off Only show on my sites in the project's settings on the Vectreal dashboard to let it show anywhere. ${guide}`
 	}
-	return `${host} is not one of the sites this scene may show on. If you own the project, add ${host} to Allowed embed domains in the project's settings on the Vectreal dashboard, or clear the list to let it show anywhere. ${guide}`
+	return `${host} is not one of the sites this scene may show on. If you own the project, add ${host} to Allowed embed domains in the project's settings on the Vectreal dashboard, or turn off Only show on my sites to let it show anywhere. ${guide}`
 }
 
 export type EmbedErrorKind =

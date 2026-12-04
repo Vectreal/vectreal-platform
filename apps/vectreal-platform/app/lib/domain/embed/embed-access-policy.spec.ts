@@ -39,6 +39,7 @@ function keyMatch(overrides: Partial<EmbedKeyMatch> = {}): EmbedKeyMatch {
 		apiKeyOrganizationId: ORG,
 		projectOrganizationId: ORG,
 		allowedEmbedDomains: 'store.example.com',
+		embedRestricted: null,
 		lastUsedAt: null,
 		...overrides
 	}
@@ -127,7 +128,8 @@ describe('isEmbedRequestHostAllowed', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({ referer: 'https://store.example.com/p/1' }),
-				allowedEmbedDomains: 'store.example.com'
+				allowedEmbedDomains: 'store.example.com',
+				embedRestricted: null
 			})
 		).toBe(true)
 	})
@@ -136,7 +138,8 @@ describe('isEmbedRequestHostAllowed', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({ referer: 'https://evil.example.com/' }),
-				allowedEmbedDomains: 'store.example.com'
+				allowedEmbedDomains: 'store.example.com',
+				embedRestricted: null
 			})
 		).toBe(false)
 	})
@@ -153,7 +156,8 @@ describe('isEmbedRequestHostAllowed', () => {
 				request: embedRequest({
 					referer: 'https://my-store.myshopify.com/products/shoe'
 				}),
-				allowedEmbedDomains: '*.myshopify.com'
+				allowedEmbedDomains: '*.myshopify.com',
+				embedRestricted: null
 			})
 		).toBe(true)
 	})
@@ -162,7 +166,8 @@ describe('isEmbedRequestHostAllowed', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({ referer: 'https://evilmyshopify.com/' }),
-				allowedEmbedDomains: '*.myshopify.com'
+				allowedEmbedDomains: '*.myshopify.com',
+				embedRestricted: null
 			})
 		).toBe(false)
 	})
@@ -175,7 +180,8 @@ describe('isEmbedRequestHostAllowed', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({ referer: 'https://evil.example/' }),
-				allowedEmbedDomains: 'shop_store.example.com'
+				allowedEmbedDomains: 'shop_store.example.com',
+				embedRestricted: null
 			})
 		).toBe(false)
 	})
@@ -186,7 +192,8 @@ describe('isEmbedRequestHostAllowed', () => {
 			expect(
 				isEmbedRequestHostAllowed({
 					request: embedRequest({ referer: 'https://store.example.com/' }),
-					allowedEmbedDomains
+					allowedEmbedDomains,
+					embedRestricted: null
 				})
 			).toBe(true)
 		}
@@ -200,7 +207,8 @@ describe('isEmbedRequestHostAllowed', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({ appHost: 'vectreal.com' }),
-				allowedEmbedDomains: null
+				allowedEmbedDomains: null,
+				embedRestricted: null
 			})
 		).toBe(true)
 	})
@@ -217,7 +225,8 @@ describe('isEmbedRequestHostAllowed', () => {
 					appHost: 'vectreal.com',
 					referer: 'https://vectreal.com/publisher/scene-1'
 				}),
-				allowedEmbedDomains: 'store.example.com'
+				allowedEmbedDomains: 'store.example.com',
+				embedRestricted: null
 			})
 		).toBe(true)
 	})
@@ -231,7 +240,8 @@ describe('isEmbedRequestHostAllowed', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({ appHost: 'vectreal.com' }),
-				allowedEmbedDomains: 'store.example.com'
+				allowedEmbedDomains: 'store.example.com',
+				embedRestricted: null
 			})
 		).toBe(false)
 	})
@@ -240,7 +250,8 @@ describe('isEmbedRequestHostAllowed', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({ appHost: 'localhost' }),
-				allowedEmbedDomains: 'store.example.com'
+				allowedEmbedDomains: 'store.example.com',
+				embedRestricted: null
 			})
 		).toBe(true)
 	})
@@ -332,6 +343,28 @@ describe('decideEmbedAccess', () => {
 	})
 })
 
+describe('the owner switch', () => {
+	it('opens a project that lists sites once its owner turns the lock off', () => {
+		expect(
+			isEmbedRequestHostAllowed({
+				request: embedRequest({ referer: 'https://www.notion.so/page' }),
+				allowedEmbedDomains: 'store.example.com',
+				embedRestricted: false
+			})
+		).toBe(true)
+	})
+
+	it('locks a project that lists nothing when its owner turns the lock on', () => {
+		expect(
+			isEmbedRequestHostAllowed({
+				request: embedRequest({ referer: 'https://store.example.com/' }),
+				allowedEmbedDomains: null,
+				embedRestricted: true
+			})
+		).toBe(false)
+	})
+})
+
 describe('decidePublicEmbedAccess', () => {
 	function publishedProject(
 		overrides: Partial<PublishedEmbedProject> = {}
@@ -340,6 +373,7 @@ describe('decidePublicEmbedAccess', () => {
 			projectId: 'project-1',
 			organizationId: ORG,
 			allowedEmbedDomains: null,
+			embedRestricted: null,
 			...overrides
 		}
 	}

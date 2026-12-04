@@ -73,6 +73,7 @@ async function findLiveKeyForProject(
 			apiKeyOrganizationId: apiKeys.organizationId,
 			projectOrganizationId: projects.organizationId,
 			allowedEmbedDomains: projects.allowedEmbedDomains,
+			embedRestricted: projects.embedRestricted,
 			lastUsedAt: apiKeys.lastUsedAt
 		})
 		.from(apiKeys)
@@ -164,7 +165,8 @@ async function findPublishedEmbedProject(
 		.select({
 			projectId: projects.id,
 			organizationId: projects.organizationId,
-			allowedEmbedDomains: projects.allowedEmbedDomains
+			allowedEmbedDomains: projects.allowedEmbedDomains,
+			embedRestricted: projects.embedRestricted
 		})
 		.from(scenes)
 		.innerJoin(scenePublished, eq(scenePublished.sceneId, scenes.id))

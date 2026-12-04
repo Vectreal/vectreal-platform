@@ -122,7 +122,10 @@ describe('PUT /api/v1/projects/:projectId/allowed-domains', () => {
 		)
 		expect(mocks.updateProject).toHaveBeenCalledWith(
 			PROJECT,
-			{ allowedEmbedDomains: 'example.com\n*.myshopify.com' },
+			{
+				allowedEmbedDomains: 'example.com\n*.myshopify.com',
+				embedRestricted: null
+			},
 			'user-1',
 			tx
 		)
@@ -145,7 +148,7 @@ describe('PUT /api/v1/projects/:projectId/allowed-domains', () => {
 
 		expect(mocks.updateProject).toHaveBeenCalledWith(
 			PROJECT,
-			{ allowedEmbedDomains: null },
+			{ allowedEmbedDomains: null, embedRestricted: null },
 			'user-1',
 			tx
 		)
