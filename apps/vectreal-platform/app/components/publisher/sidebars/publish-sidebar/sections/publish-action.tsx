@@ -28,6 +28,8 @@ interface PublishActionProps {
 	publish: PublishSceneController
 	/** Passed to the status line's row: the island's way into the Publish view. */
 	statusAction?: ReactNode
+	/** The save or publish run, in the note's place while it shows. */
+	progress?: ReactNode
 }
 
 /**
@@ -42,7 +44,8 @@ interface PublishActionProps {
 export const PublishAction: FC<PublishActionProps> = ({
 	publishState,
 	publish,
-	statusAction
+	statusAction,
+	progress
 }) => {
 	const { optimizer } = useModelContext(true)
 	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
@@ -113,7 +116,8 @@ export const PublishAction: FC<PublishActionProps> = ({
 						: isSaveRunning
 							? 'Saving. Publish once the save finishes.'
 							: undefined,
-				note
+				note,
+				progress
 			}}
 			onStateChange={handlePublishStateChange}
 			statusAction={statusAction}
