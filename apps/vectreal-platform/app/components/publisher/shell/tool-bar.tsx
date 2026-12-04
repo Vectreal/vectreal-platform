@@ -6,8 +6,8 @@ import {
 } from '@shared/components/ui/tooltip'
 import { cn } from '@shared/utils'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { useAtomValue, useSetAtom } from 'jotai/react'
-import { ExternalLink, Eye, EyeOff } from 'lucide-react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
+import { ExternalLink, Eye, EyeOff, Smartphone } from 'lucide-react'
 import { memo, useCallback, useId } from 'react'
 import { useParams } from 'react-router'
 
@@ -18,6 +18,7 @@ import {
 	isPreviewModeAtom,
 	lastSavedSceneIdAtom,
 	openComposeToolAtom,
+	phoneFrameAtom,
 	processAtom
 } from '../../../lib/stores/publisher-config-store'
 import {
@@ -63,6 +64,7 @@ export const PREVIEW_TOGGLE_ID = 'publisher-preview-toggle'
 export const ToolBar = memo(() => {
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const [isPhoneFrame, setPhoneFrame] = useAtom(phoneFrameAtom)
 	const lookThrough = useAtomValue(lookThroughAtom)
 	const lookedThrough = useAtomValue(cameraAtom).cameras?.find(
 		(entry) => entry.cameraId === lookThrough?.cameraId
@@ -197,6 +199,32 @@ export const ToolBar = memo(() => {
 						{isPreviewMode ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
 						{isPreviewMode ? 'Exit preview' : 'Preview'}
 					</button>
+
+					{/*
+					  Beside Preview, in editing and in Preview: both are where an
+					  author checks what visitors get. Not on a phone, whose stage
+					  already is one.
+					*/}
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<button
+								type="button"
+								aria-pressed={isPhoneFrame}
+								aria-label="Phone frame"
+								onClick={() => setPhoneFrame(!isPhoneFrame)}
+								className={cn(
+									triggerClassName,
+									isPhoneFrame ? activeClassName : restingClassName,
+									'px-2.5 max-md:hidden'
+								)}
+							>
+								<Smartphone aria-hidden />
+							</button>
+						</TooltipTrigger>
+						<TooltipContent side="bottom">
+							Show the stage at a phone's shape
+						</TooltipContent>
+					</Tooltip>
 
 					<Tooltip>
 						<TooltipTrigger asChild>

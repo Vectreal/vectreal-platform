@@ -78,8 +78,9 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 	})
 
 	it('keeps the canvas its size under the panel and insets the controls instead', () => {
+		// Except in the phone frame, which the stage keeps clear of the panel.
 		expect(source).toMatch(
-			/isPublishViewShowing &&\s*'md:\[--vctrl-viewer-chrome-inset-right:calc\(var\(--container-detail-panel\)\+1rem\)\]'/
+			/isPublishViewShowing &&\s*!isPhoneFrame &&\s*'md:\[--vctrl-viewer-chrome-inset-right:calc\(var\(--container-detail-panel\)\+1rem\)\]'/
 		)
 		// The stage never pads: a narrower stage is a resized canvas.
 		expect(source).not.toMatch(

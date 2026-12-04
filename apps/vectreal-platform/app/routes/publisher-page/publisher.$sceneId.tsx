@@ -10,6 +10,10 @@ import { EnvironmentLoadingLabel } from '../../components/publisher/environment-
 import { LookThroughFrame } from '../../components/publisher/look-through/look-through-frame'
 import { PublisherEditorScene } from '../../components/publisher/publisher-editor-scene'
 import { usePublisherViewerCapture } from '../../components/publisher/publisher-viewer-capture-context'
+import {
+	PhoneFrame,
+	usePhoneFrameStage
+} from '../../components/publisher/shell/phone-frame'
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
 import { useAutomaticOpeningView } from '../../components/publisher/shell/use-opening-view'
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
@@ -153,6 +157,12 @@ const PublisherPage = () => {
 	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
 	const litVisitorControl = useAtomValue(litVisitorControlAtom)
 	const isPublishViewShowing = useAtomValue(publishViewShowingAtom)
+	const {
+		isPhoneFrame,
+		stageClassName,
+		stageStyle,
+		insetClassName: frameInsetClassName
+	} = usePhoneFrameStage()
 	const viewportControls = useAtomValue(viewportControlsAtom)
 	const viewArrived = useSetAtom(viewArrivedAtom)
 	const openHotspotInHotspotTool = useSetAtom(openHotspotInHotspotToolAtom)
@@ -347,163 +357,171 @@ const PublisherPage = () => {
 					  They arrive with the Publish view, so they never slide.
 					*/
 					isPublishViewShowing &&
+						!isPhoneFrame &&
 						'md:[--vctrl-viewer-chrome-inset-right:calc(var(--container-detail-panel)+1rem)]',
+					stageClassName,
 					// The control a row in What visitors see points at.
 					showsVisitorChrome &&
 						litVisitorControl &&
 						VISITOR_CONTROLS[litVisitorControl].outline
 				)}
+				style={stageStyle}
 			>
-				<ClientVectrealViewer
-					// Its own box anchors its controls.
-					className="relative"
-					model={file?.model}
-					modelKey={modelKey}
-					/*
-					  Holding to compare an optimization wins over a bake preview: it
-					  is the more deliberate, shorter act.
-					*/
-					displayedModel={comparedModel?.model ?? shownBake.model}
-					onViewChange={setViewDirection}
-					animations={file?.animations}
-					animationOptions={animation}
-					/*
-					  The built-in controls are the published scene's, set by the
-					  author's "Visitor controls" choice, so they show in preview. The
-					  editor draws its own bar below, clear of the publish card.
-					*/
-					showAnimationControls={showsVisitorChrome}
-					cameraOptions={cameraOptions}
-					controlsOptions={viewportControls}
-					// The editor moves freely; each camera's limits apply in Preview.
-					freeCamera={!isPreviewMode}
-					viewMoved={isViewMoved}
-					// And the editor draws the limit being set, which Preview enforces.
-					cameraLimitsFocus={cameraLimitsFocus}
-					// Thumbnails and opening views are what a visitor opens on.
-					captureControlsOptions={controls}
-					lighting={lighting}
-					envOptions={environment}
-					shadowsOptions={shadows}
-					bakedShadow={bakedShadow}
-					onShadowBakeReady={registerShadowBakeCapture}
-					hotspots={hotspots}
-					/*
-					  The publisher is the surface those two flags exist for: it is where
-					  `internalOnly` hotspots are authored, and where a hidden one has to
-					  stay findable so it can be switched back on. Neither changes a step
-					  number - the viewer ranks those over the published set - so the
-					  numbers here are the numbers a visitor gets.
-					*/
-					showInternalHotspots
-					showHiddenHotspots
-					/*
-					  Gated on the tool, like `onHotspotSelect` below it. Left ungated
-					  the ring stayed on after switching to the lighting or camera tool,
-					  where there is no gizmo and no way to clear it from the canvas.
-					*/
-					selectedHotspotId={
-						openComposeTool === 'hotspots' ? activeHotspotId : null
-					}
-					onHotspotSelect={handleHotspotSelect}
-					/*
-					  Preview leaves the cards to clicks, as a visitor gets them. The
-					  editor holds the card of the hotspot whose content is being
-					  written, and every other card closed, so a card opened in
-					  preview does not outlive it and none stays up under another
-					  tool. Gated on the tool like the selection above, for the
-					  frame the panel's unmount has not yet cleared the atom.
-					*/
-					revealedHotspotId={
-						isPreviewMode
-							? undefined
-							: openComposeTool === 'hotspots'
-								? heldHotspotCardId
-								: null
-					}
-					/*
-					  A visitor's way back from a hotspot's camera, so only where the
-					  author is looking as a visitor, and only if the author left it
-					  on, so preview shows what ships. In the editor the way back is
-					  leaving a hotspot camera's view in the Camera tool.
-					*/
-					showSceneViewReturn={
-						showsVisitorChrome && shouldShowSceneViewReturn(presentation)
-					}
-					/*
-					  The visitor's camera switcher, so preview shows what ships. The
-					  editor switches cameras in the Camera tool, and the selection
-					  follows the viewer either way through `camera_changed` above.
-					*/
-					showCameraControls={showsVisitorChrome}
-					/*
-					  The rest of what a visitor gets, so the canvas shows what ships
-					  wherever the author looks as a visitor.
-					*/
-					popover={
-						showsVisitorChrome && shouldShowInfoPopover(presentation) ? (
-							<SceneEmbedInfoPopover
-								title={sceneMeta.name}
-								description={sceneMeta.description}
+				<PhoneFrame active={isPhoneFrame}>
+					<ClientVectrealViewer
+						// Its own box anchors its controls.
+						className="relative"
+						model={file?.model}
+						modelKey={modelKey}
+						/*
+						  Holding to compare an optimization wins over a bake preview: it
+						  is the more deliberate, shorter act.
+						*/
+						displayedModel={comparedModel?.model ?? shownBake.model}
+						onViewChange={setViewDirection}
+						animations={file?.animations}
+						animationOptions={animation}
+						/*
+						  The built-in controls are the published scene's, set by the
+						  author's "Visitor controls" choice, so they show in preview. The
+						  editor draws its own bar below, clear of the publish card.
+						*/
+						showAnimationControls={showsVisitorChrome}
+						cameraOptions={cameraOptions}
+						controlsOptions={viewportControls}
+						// The editor moves freely; each camera's limits apply in Preview.
+						freeCamera={!isPreviewMode}
+						viewMoved={isViewMoved}
+						// And the editor draws the limit being set, which Preview enforces.
+						cameraLimitsFocus={cameraLimitsFocus}
+						// Thumbnails and opening views are what a visitor opens on.
+						captureControlsOptions={controls}
+						lighting={lighting}
+						envOptions={environment}
+						shadowsOptions={shadows}
+						bakedShadow={bakedShadow}
+						onShadowBakeReady={registerShadowBakeCapture}
+						hotspots={hotspots}
+						/*
+						  The publisher is the surface those two flags exist for: it is where
+						  `internalOnly` hotspots are authored, and where a hidden one has to
+						  stay findable so it can be switched back on. Neither changes a step
+						  number - the viewer ranks those over the published set - so the
+						  numbers here are the numbers a visitor gets.
+						*/
+						showInternalHotspots
+						showHiddenHotspots
+						/*
+						  Gated on the tool, like `onHotspotSelect` below it. Left ungated
+						  the ring stayed on after switching to the lighting or camera tool,
+						  where there is no gizmo and no way to clear it from the canvas.
+						*/
+						selectedHotspotId={
+							openComposeTool === 'hotspots' ? activeHotspotId : null
+						}
+						onHotspotSelect={handleHotspotSelect}
+						/*
+						  Preview leaves the cards to clicks, as a visitor gets them. The
+						  editor holds the card of the hotspot whose content is being
+						  written, and every other card closed, so a card opened in
+						  preview does not outlive it and none stays up under another
+						  tool. Gated on the tool like the selection above, for the
+						  frame the panel's unmount has not yet cleared the atom.
+						*/
+						revealedHotspotId={
+							isPreviewMode
+								? undefined
+								: openComposeTool === 'hotspots'
+									? heldHotspotCardId
+									: null
+						}
+						/*
+						  A visitor's way back from a hotspot's camera, so only where the
+						  author is looking as a visitor, and only if the author left it
+						  on, so preview shows what ships. In the editor the way back is
+						  leaving a hotspot camera's view in the Camera tool.
+						*/
+						showSceneViewReturn={
+							showsVisitorChrome && shouldShowSceneViewReturn(presentation)
+						}
+						/*
+						  The visitor's camera switcher, so preview shows what ships. The
+						  editor switches cameras in the Camera tool, and the selection
+						  follows the viewer either way through `camera_changed` above.
+						*/
+						showCameraControls={showsVisitorChrome}
+						/*
+						  The rest of what a visitor gets, so the canvas shows what ships
+						  wherever the author looks as a visitor.
+						*/
+						popover={
+							showsVisitorChrome && shouldShowInfoPopover(presentation) ? (
+								<SceneEmbedInfoPopover
+									title={sceneMeta.name}
+									description={sceneMeta.description}
+								/>
+							) : undefined
+						}
+						showFullscreenButton={
+							showsVisitorChrome && shouldShowFullscreenButton(presentation)
+						}
+						showInteractionHint={
+							showsVisitorChrome && shouldShowInteractionHint(presentation)
+						}
+						// A preview: the author's own presses never use the hint up.
+						interactionHintMode="whileEnabled"
+						label={resolveSceneAltText(presentation, sceneMeta)}
+						onHotspotPositionSetterReady={registerHotspotPositionSetter}
+						normalizationOptions={normalization}
+						boundsOptions={bounds}
+						loadingThumbnail={loadingThumbnail}
+						/*
+						  How a scene is delivered stays the embed's: Preview loads at once
+						  and keeps its canvas. Unloading off-screen would unmount the
+						  editor's canvas, and with it the camera, controls and captures
+						  the tools hold, if the stage ever scrolled out of view.
+						*/
+						unloadWhenOffscreen={false}
+						onScreenshotCaptureReady={registerSceneScreenshotCapture}
+						onCameraSnapshotCaptureReady={registerSceneCameraSnapshotCapture}
+						onCameraSnapshotRestoreReady={registerSceneCameraSnapshotRestore}
+						onCameraShowReady={registerCameraShow}
+						// The camera the Camera tool edits, where it stands.
+						cameraGizmos={cameraGizmos}
+						onCameraSelect={selectCameraInScene}
+						shownCameraId={shownCameraId}
+						onShownCameraOrbit={orbitCamera}
+						onShownCameraAim={aimCamera}
+						activeCameraProperty={activeCameraProperty}
+						showOrbitHint={orbitHint.show}
+						onOrbitHintDone={orbitHint.done}
+						shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
+						sceneLightsShown={sceneLightsShown}
+						onShownLocalLightMove={moveLocalLight}
+						onSceneLightOpen={openSceneLight}
+						lightBalloon={lightBalloon}
+						onBalloonLightTurn={onBalloonLightTurn}
+						onBalloonLightOpen={onBalloonLightOpen}
+						onBalloonTurn={onBalloonTurn}
+						onCommandExecutorReady={registerCommandExecutor}
+						onRawDiagonalComputed={setRawDiagonal}
+						onInteractionEvent={handleInteractionEvent}
+						/*
+						  While the viewer's code arrives the model is already here, so
+						  this is preparing; at once, since the stage's own indicator
+						  was on screen until a moment ago.
+						*/
+						fallback={
+							<LoadProgressIndicator
+								progress={PREPARING_PROGRESS}
+								delayMs={0}
 							/>
-						) : undefined
-					}
-					showFullscreenButton={
-						showsVisitorChrome && shouldShowFullscreenButton(presentation)
-					}
-					showInteractionHint={
-						showsVisitorChrome && shouldShowInteractionHint(presentation)
-					}
-					// A preview: the author's own presses never use the hint up.
-					interactionHintMode="whileEnabled"
-					label={resolveSceneAltText(presentation, sceneMeta)}
-					onHotspotPositionSetterReady={registerHotspotPositionSetter}
-					normalizationOptions={normalization}
-					boundsOptions={bounds}
-					loadingThumbnail={loadingThumbnail}
-					/*
-					  How a scene is delivered stays the embed's: Preview loads at once
-					  and keeps its canvas. Unloading off-screen would unmount the
-					  editor's canvas, and with it the camera, controls and captures
-					  the tools hold, if the stage ever scrolled out of view.
-					*/
-					unloadWhenOffscreen={false}
-					onScreenshotCaptureReady={registerSceneScreenshotCapture}
-					onCameraSnapshotCaptureReady={registerSceneCameraSnapshotCapture}
-					onCameraSnapshotRestoreReady={registerSceneCameraSnapshotRestore}
-					onCameraShowReady={registerCameraShow}
-					// The camera the Camera tool edits, where it stands.
-					cameraGizmos={cameraGizmos}
-					onCameraSelect={selectCameraInScene}
-					shownCameraId={shownCameraId}
-					onShownCameraOrbit={orbitCamera}
-					onShownCameraAim={aimCamera}
-					activeCameraProperty={activeCameraProperty}
-					showOrbitHint={orbitHint.show}
-					onOrbitHintDone={orbitHint.done}
-					shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
-					sceneLightsShown={sceneLightsShown}
-					onShownLocalLightMove={moveLocalLight}
-					onSceneLightOpen={openSceneLight}
-					lightBalloon={lightBalloon}
-					onBalloonLightTurn={onBalloonLightTurn}
-					onBalloonLightOpen={onBalloonLightOpen}
-					onBalloonTurn={onBalloonTurn}
-					onCommandExecutorReady={registerCommandExecutor}
-					onRawDiagonalComputed={setRawDiagonal}
-					onInteractionEvent={handleInteractionEvent}
-					/*
-					  While the viewer's code arrives the model is already here, so
-					  this is preparing; at once, since the stage's own indicator
-					  was on screen until a moment ago.
-					*/
-					fallback={
-						<LoadProgressIndicator progress={PREPARING_PROGRESS} delayMs={0} />
-					}
-				>
-					{file?.model && <PublisherEditorScene />}
-				</ClientVectrealViewer>
-				<LookThroughFrame />
+						}
+					>
+						{file?.model && <PublisherEditorScene />}
+					</ClientVectrealViewer>
+					<LookThroughFrame />
+				</PhoneFrame>
 				<AnimationPlaybackBar
 					visible={isAnimationBarShown}
 					playing={animationStatus.playing}
@@ -531,6 +549,8 @@ const PublisherPage = () => {
 							// Centered on the canvas the Publish view narrows, not under its panel.
 							isPublishViewShowing &&
 								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
+							// Centered on the phone frame while it shows.
+							frameInsetClassName,
 							// Above the playback bar and its note, which share the bottom
 							// center except on a phone, where they move to the top.
 							isPlaybackNoteShown
@@ -556,6 +576,8 @@ const PublisherPage = () => {
 								// Centered on the canvas the Publish view narrows, not under its panel.
 								isPublishViewShowing &&
 									'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
+								// Centered on the phone frame while it shows.
+								frameInsetClassName,
 								PUBLISHER_LAYER.compareLabel
 							)}
 						>
@@ -571,6 +593,8 @@ const PublisherPage = () => {
 							// Centered on the canvas the Publish view narrows, not under its panel.
 							isPublishViewShowing &&
 								'md:pr-[calc(var(--container-detail-panel)+1.75rem)]',
+							// Centered on the phone frame while it shows.
+							frameInsetClassName,
 							PUBLISHER_LAYER.compareLabel
 						)}
 					>

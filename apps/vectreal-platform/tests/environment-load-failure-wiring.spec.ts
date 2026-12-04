@@ -72,7 +72,7 @@ describe('environment_load_failed', () => {
 			'const environmentLoading = useAtomValue(environmentLoadingAtom)'
 		)
 		expect(publisher).toMatch(
-			/\{environmentLoading && !comparedModel && \([\s\S]{0,600}<EnvironmentLoadingLabel \/>/
+			/\{environmentLoading && !comparedModel && \([\s\S]{0,800}<EnvironmentLoadingLabel \/>/
 		)
 	})
 
