@@ -440,6 +440,7 @@ const OverlayControls = ({
 							title="Scene Info & Publish"
 							description="Save, publish, and embed your latest scene."
 							showDesktopHeader
+							mobileSheet="task"
 							morph={{
 								collapsed: (
 									<PublishCard

@@ -60,11 +60,13 @@ vi.mock('./sidebars/dynamic-sidebar', () => ({
 	DynamicSidebar: ({
 		open,
 		isMobile,
+		mobileSheet,
 		morph,
 		children
 	}: {
 		open: boolean
 		isMobile: boolean
+		mobileSheet?: string
 		morph?: { collapsed: ReactNode; above?: ReactNode; hidden?: boolean }
 		children: ReactNode
 	}) => (
@@ -72,6 +74,7 @@ vi.mock('./sidebars/dynamic-sidebar', () => ({
 			data-testid="publish-sidebar"
 			data-open={String(open)}
 			data-mobile={String(isMobile)}
+			data-mobile-sheet={mobileSheet}
 			data-collapsed-hidden={String(Boolean(morph?.hidden))}
 		>
 			{morph?.above}
@@ -531,6 +534,14 @@ describe('the publish card and the publish panel', () => {
 
 		const content = await screen.findByTestId('publish-sidebar-content')
 		expect(content.dataset.footerLayoutId).toBe('publish-footer')
+	})
+
+	// A task, not a live adjustment: its footer and settings need the room.
+	it('opens the publish panel as a task sheet on a phone', async () => {
+		renderShell()
+
+		const sidebar = await screen.findByTestId('publish-sidebar')
+		expect(sidebar.dataset.mobileSheet).toBe('task')
 	})
 
 	it('keeps the footer in place in the phone sheet', async () => {
