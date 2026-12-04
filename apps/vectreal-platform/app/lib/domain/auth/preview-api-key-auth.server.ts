@@ -41,7 +41,7 @@ const db = getDbClient()
   page it is meant to protect. Counting refusals is what actually distinguishes
   a visitor from something probing tokens.
 */
-export const EMBED_RATE_LIMIT = {
+const EMBED_RATE_LIMIT = {
 	bucket: 'embed-auth',
 	maxRequests: 60,
 	windowMs: 60_000

@@ -8,19 +8,29 @@ import { isEmbedRestricted } from './embed-domain-policy'
 
 const db = getDbClient()
 
+export type OEmbedScene =
+	| { found: true; title: string }
+	/**
+	 * `unknown` matches no published scene in that project (unknown,
+	 * unpublished or in another project); `restricted` is a published scene
+	 * whose project only shows its embeds on its own sites. The endpoint
+	 * answers both with the same 404, so it tells nobody which ids exist; the
+	 * difference is only for its limiter.
+	 */
+	| { found: false; reason: 'unknown' | 'restricted' }
+
 /**
- * The name of a published scene an oEmbed consumer may show, or null.
+ * A published scene an oEmbed consumer may show.
  *
- * Null for an unknown scene, an unpublished one, one in another project, and
- * one whose project only shows its embeds on its own sites: a consumer such
- * as Notion or Slack is none of those sites, and Iframely renders the frame
- * on its own host, so the embed would be refused there anyway. One answer for
- * all four, so the endpoint tells nobody which ids exist.
+ * Refused when its project only shows its embeds on its own sites: a
+ * consumer such as Notion or Slack is none of those sites, and Iframely
+ * renders the frame on its own host, so the embed would be refused there
+ * anyway.
  */
-export async function findOEmbedSceneTitle(
+export async function findOEmbedScene(
 	projectId: string,
 	sceneId: string
-): Promise<string | null> {
+): Promise<OEmbedScene> {
 	const [row] = await db
 		.select({
 			name: scenes.name,
@@ -39,6 +49,7 @@ export async function findOEmbedSceneTitle(
 		)
 		.limit(1)
 
-	if (!row || isEmbedRestricted(row)) return null
-	return row.name
+	if (!row) return { found: false, reason: 'unknown' }
+	if (isEmbedRestricted(row)) return { found: false, reason: 'restricted' }
+	return { found: true, title: row.name }
 }
