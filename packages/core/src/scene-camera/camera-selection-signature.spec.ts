@@ -52,6 +52,14 @@ describe('cameraSelectionSignature', () => {
 		)
 	})
 
+	it('changes when the author picks what it does on narrow screens', () => {
+		// The pose is shown again with the new fit, as for another aspect.
+		const pose = { position: [0, 1, 2] as [number, number, number] }
+		expect(sign([camera(pose)])).not.toBe(
+			sign([camera({ ...pose, narrowScreens: 'keep' })])
+		)
+	})
+
 	it('changes when the author re-aims it', () => {
 		expect(sign([camera({ target: [0, 0, 0] })])).not.toBe(
 			sign([camera({ target: [1, 2, 3] })])

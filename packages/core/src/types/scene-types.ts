@@ -50,6 +50,15 @@ export type CameraKind = 'scene' | 'hotspot'
 export type CameraTransitionType = 'linear' | 'object_avoidance' | 'none'
 
 /**
+ * What a camera does on a viewport narrower than it was framed for:
+ * `move-back` backs off its target until the framed width fits, `widen`
+ * keeps its place and widens its field of view (`widenedFov`), `keep` shows
+ * the stored pose exactly and crops the sides. A camera with no `fov` of its
+ * own has no lens to widen, so `widen` keeps it as `keep` does.
+ */
+export type CameraNarrowScreens = 'move-back' | 'widen' | 'keep'
+
+/**
  * Optional easing presets for serializable transition definitions.
  */
 export type CameraTransitionEasing =
@@ -105,6 +114,12 @@ export type CameraConfig = PerspectiveCameraProps & {
 	 * a finite positive number reads as absent (`isFramingAspect`).
 	 */
 	framingAspect?: number
+	/**
+	 * What this camera does on a viewport narrower than `framingAspect`.
+	 * Absent means automatic: `widen` for a camera saved inside the model (an
+	 * interior shot, `isInteriorPosition`), `move-back` for any other.
+	 */
+	narrowScreens?: CameraNarrowScreens
 	/**
 	 * How far a visitor may move away from this view. A camera that has them
 	 * owns all of its limits, and a kind left out is not limited. A camera

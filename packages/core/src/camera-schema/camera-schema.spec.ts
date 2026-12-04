@@ -210,6 +210,35 @@ describe("a camera's own motion", () => {
 	)
 })
 
+describe("a camera's narrowScreens", () => {
+	it('writes one of move-back, widen or keep only', () => {
+		const write = (value: unknown) =>
+			cameraSettingsSchema.safeParse({
+				cameras: [{ ...scene, narrowScreens: value }]
+			})
+		for (const value of ['move-back', 'widen', 'keep']) {
+			expect(write(value).success).toBe(true)
+		}
+		expect(write('stretch').error?.issues[0]?.path).toEqual([
+			'cameras',
+			0,
+			'narrowScreens'
+		])
+	})
+
+	it('drops a stored choice it does not know, so the camera is automatic', () => {
+		const { entry, repairs } = repairCameraEntry(
+			{ ...scene, narrowScreens: 'stretch' },
+			0
+		)
+		expect(entry).not.toHaveProperty('narrowScreens')
+		expect(repairs).toEqual([{ cameraIndex: 0, field: 'narrowScreens' }])
+		expect(
+			repairCameraEntry({ ...scene, narrowScreens: 'keep' }, 0).repairs
+		).toEqual([])
+	})
+})
+
 describe('cameraTransitionSchema', () => {
 	it('reads avoidance settings only for the type that uses them', () => {
 		const malformed = { samples: 1 }

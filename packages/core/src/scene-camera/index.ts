@@ -23,6 +23,7 @@ export {
 export { withOpeningPose, type OpeningPose } from './opening-pose'
 export { resolveHotspotCameraTargets } from './resolve-hotspot-camera-targets'
 export {
+	narrowScreensOf,
 	resolveCameraPose,
 	selectCamera,
 	type LiveCameraState,
@@ -69,3 +70,6 @@ export {
 	type OrbitPose,
 	type ViewportFraming
 } from './viewport-framing'
+
+/** Whether a value is a choice `narrowScreens` can hold. */
+export { isCameraNarrowScreens } from '../camera-schema/camera-rules'

@@ -50,7 +50,7 @@ import {
 import { defaultCameraOptions } from './constants'
 import { publishedSceneViewCameras } from './use-camera-switcher-setting'
 
-import type { CameraConstraints } from '@vctrl/core'
+import type { CameraConstraints, CameraNarrowScreens } from '@vctrl/core'
 import type { CameraMotion, OrbitAnchor } from '@vctrl/core/scene-camera'
 
 /**
@@ -185,6 +185,18 @@ export function useSceneCameras() {
 	const setMotion = useCallback(
 		(next: Partial<CameraMotion>) =>
 			updateSelected((entry) => ({ ...entry, ...next })),
+		[updateSelected]
+	)
+
+	/**
+	 * Writes how the selected camera fits a screen narrower than it was
+	 * framed for; undefined goes back to automatic (`narrowScreensOf`).
+	 */
+	const setNarrowScreens = useCallback(
+		(next: CameraNarrowScreens | undefined) =>
+			updateSelected(({ narrowScreens: _previous, ...entry }) =>
+				next ? { ...entry, narrowScreens: next } : entry
+			),
 		[updateSelected]
 	)
 
@@ -488,6 +500,7 @@ export function useSceneCameras() {
 		applyLimitsToAll,
 		motion,
 		setMotion,
+		setNarrowScreens,
 		isViewOffCamera,
 		show
 	}

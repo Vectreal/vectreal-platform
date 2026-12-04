@@ -37,6 +37,7 @@ import {
 	useReorderDraft,
 	type ReorderOutcome
 } from '../reorder-list'
+import { CAMERA_ADVANCED_VIEW } from './camera-advanced-view'
 import { CameraPositionControls } from './camera-position-controls'
 
 import type { SceneCameras } from './use-scene-cameras'
@@ -414,6 +415,8 @@ export function CameraDetail({
 					/>
 				</div>
 			)}
+
+			<DrillDownTrigger to={CAMERA_ADVANCED_VIEW} label="Advanced" />
 
 			<div className="grid grid-cols-2 gap-2">
 				{/*

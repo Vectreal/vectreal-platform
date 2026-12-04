@@ -6,6 +6,8 @@
  */
 import { isFramingAspect } from '../scene-camera/viewport-framing'
 
+import type { CameraNarrowScreens } from '../types'
+
 /**
  * Scene cameras are the ones a viewer can open on and switch between. Entries
  * with another `kind` (a hotspot's close-up) are reached through their marker.
@@ -48,6 +50,19 @@ export const CAMERA_TRANSITION_EASINGS = [
 	'ease_out',
 	'ease_in_out'
 ] as const
+
+/** What a camera may do on a narrower viewport (`CameraNarrowScreens`). */
+export const CAMERA_NARROW_SCREENS = [
+	'move-back',
+	'widen',
+	'keep'
+] as const satisfies readonly CameraNarrowScreens[]
+
+/** Whether `value` is a `narrowScreens` choice the viewer knows. */
+export const isCameraNarrowScreens = (
+	value: unknown
+): value is CameraNarrowScreens =>
+	(CAMERA_NARROW_SCREENS as readonly unknown[]).includes(value)
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -189,7 +204,9 @@ const READ_RULES: Record<string, (value: unknown) => boolean> = {
 	constraints: isCameraConstraints,
 	// Anything but a boolean: the camera falls back to the scene-wide choice.
 	autoRotate: isBoolean,
-	focusOnDoubleClick: isBoolean
+	focusOnDoubleClick: isBoolean,
+	// An unknown choice: the camera falls back to automatic.
+	narrowScreens: isCameraNarrowScreens
 }
 
 /**

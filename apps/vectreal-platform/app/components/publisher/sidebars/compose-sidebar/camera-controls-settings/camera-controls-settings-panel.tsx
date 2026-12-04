@@ -14,6 +14,10 @@ import {
 } from '../../drill-down'
 import { SidebarSection } from '../../sidebar-section'
 import { useAnnouncer } from '../reorder-list'
+import {
+	CAMERA_ADVANCED_VIEW,
+	CameraAdvancedView
+} from './camera-advanced-view'
 import { CameraLimitsView } from './camera-limits-view'
 import {
 	FeelSetting,
@@ -158,6 +162,10 @@ const CameraControlsSettingsPanel = memo(() => {
 					caption="How far visitors can move from this camera's view, in Preview and once published. The editor always moves freely."
 				>
 					<CameraLimitsView cameras={cameras} />
+				</DrillDownView>
+
+				<DrillDownView id={CAMERA_ADVANCED_VIEW} title="Advanced">
+					<CameraAdvancedView cameras={cameras} />
 				</DrillDownView>
 			</DrillDown>
 		</>
