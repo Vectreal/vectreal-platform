@@ -1,4 +1,5 @@
 import { formatFileSize } from '@shared/utils'
+import { ArrowUpRight, Sparkles } from 'lucide-react'
 
 import {
 	DELIVERY_ESTIMATE_EXPLANATION,
@@ -11,11 +12,13 @@ import {
 	type DownloadExtras
 } from '../../../../../lib/domain/scene/scene-environment-bytes'
 import { InfoTooltip } from '../../../../info-tooltip'
+import { useOptimizationSummary } from '../../../optimization/use-optimization-summary'
 import {
 	leftOutExplanation,
 	leftOutSuffix,
 	type SizePartLeftOut
 } from '../../../optimization/use-publish-size-projection'
+import { PanelRowButton } from '../../panel-row-button'
 
 import type { FC } from 'react'
 
@@ -35,15 +38,15 @@ interface DeliverySummaryProps {
 	originalBytes?: null | number
 	/** What the size leaves out, which only publishing or a bake measures. */
 	sizeLeavesOut?: readonly SizePartLeftOut[]
+	onOpenOptimization: () => void
 }
 
 /**
- * What the scene costs a viewer: the download size and its load time.
- *
- * Sits under the panel's header, the publish card, whose Optimize trigger is
- * the way to reduce it. This section used to carry an Optimize call to action
- * of its own, a third way into the same drawer beside the card's and the
- * Optimization row's, and the panel keeps one.
+ * What the scene costs a viewer: the download size and its load time, and
+ * the way to reduce it. Optimize is a row of this group rather than a card of
+ * its own, since what it changes is the size above it; it is the panel's one
+ * way into the optimization drawer, and the stage card's Optimize steps aside
+ * while the panel is open.
  */
 export const DeliverySummary: FC<DeliverySummaryProps> = ({
 	modelBytes,
@@ -51,8 +54,10 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 	liveBytes = null,
 	sizeReductionPercent,
 	originalBytes = null,
-	sizeLeavesOut = []
+	sizeLeavesOut = [],
+	onOpenOptimization
 }) => {
+	const optimizationSummary = useOptimizationSummary()
 	const nextBytes = sceneDownloadBytes(modelBytes, downloadExtras)
 	// The live file leads while there is one that differs: visitors get it
 	// until the next publish, and it is measured, so its load time is exact.
@@ -109,6 +114,27 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 					{leftOutSuffix(sizeLeavesOut)}
 				</p>
 			) : null}
+
+			<PanelRowButton
+				onClick={onOpenOptimization}
+				icon={<Sparkles aria-hidden />}
+				label="Optimize"
+				summary={
+					<span className="flex items-center gap-1.5">
+						{estimate?.isSlow && (
+							<span
+								className="size-1.5 shrink-0 rounded-full bg-amber-500"
+								aria-hidden
+							/>
+						)}
+						<span className="truncate">{optimizationSummary}</span>
+						{estimate?.isSlow && (
+							<span className="sr-only">, slow to load</span>
+						)}
+					</span>
+				}
+				trailingIcon={<ArrowUpRight aria-hidden />}
+			/>
 		</div>
 	)
 }

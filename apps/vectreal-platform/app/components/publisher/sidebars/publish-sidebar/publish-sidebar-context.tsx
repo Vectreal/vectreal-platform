@@ -21,6 +21,8 @@ export interface PublishSidebarContextValue {
 	publish: PublishSceneController
 	saveAvailability: SaveAvailabilityState
 	viewModel: PublishSidebarViewModel
+	/** Opens the optimization drawer, from the size group's Optimize row. */
+	onOpenOptimizationDrawer: () => void
 }
 
 const PublishSidebarContext = createContext<PublishSidebarContextValue | null>(

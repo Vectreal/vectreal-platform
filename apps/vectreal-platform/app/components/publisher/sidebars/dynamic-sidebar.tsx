@@ -29,17 +29,6 @@ const rightVariants: Variants = {
 	exit: { opacity: 0, x: '100%' }
 }
 
-/*
-  In place, for a panel that something on the stage moves into. A slide moves
-  the panel under that element's own move, which framer does not correct for:
-  the publish card swung out past the stage edge and back on its way in.
-*/
-const fadeVariants: Variants = {
-	hidden: { opacity: 0 },
-	visible: { opacity: 1 },
-	exit: { opacity: 0 }
-}
-
 // ---------------------------------------------------------------------------
 // Canvas reach
 // ---------------------------------------------------------------------------
@@ -71,11 +60,6 @@ export interface DynamicSidebarProps {
 	isMobile: boolean
 	/** Which edge the panel slides from. Defaults to 'left'. */
 	direction?: 'left' | 'right'
-	/**
-	 * How the desktop panel arrives: sliding from its edge, or fading in place
-	 * where stage chrome moves into it (the publish card into its header).
-	 */
-	entrance?: 'slide' | 'fade'
 	/** Used as DrawerTitle on mobile (required for accessibility). Also shown when showDesktopHeader is true. */
 	title: string
 	description?: string
@@ -107,7 +91,6 @@ export const DynamicSidebar = ({
 	onOpenChange,
 	isMobile,
 	direction = 'left',
-	entrance = 'slide',
 	title,
 	description,
 	closeDisabled = false,
@@ -191,12 +174,7 @@ export const DynamicSidebar = ({
 	}
 
 	// ---- Desktop: panel inside the canvas stage, framer-motion slide --------
-	const variants =
-		entrance === 'fade'
-			? fadeVariants
-			: direction === 'left'
-				? leftVariants
-				: rightVariants
+	const variants = direction === 'left' ? leftVariants : rightVariants
 	const positionClass = direction === 'left' ? 'left-0' : 'right-0'
 
 	/*

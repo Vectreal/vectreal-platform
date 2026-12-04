@@ -9,7 +9,7 @@
  * Every child is a probe, so this reads the shell's own decisions and nothing
  * the children decide for themselves.
  */
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { getDefaultStore } from 'jotai'
 import { createRoutesStub } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,15 +21,17 @@ import OverlayControls from './controls-overlay'
 import type { PublisherLoaderData } from '../../types/api'
 import type { ReactNode } from 'react'
 
-const { model, probe, drawerFlow, sizeLabel, viewport } = vi.hoisted(() => ({
+const { model, probe, drawerFlow, sizeLabel } = vi.hoisted(() => ({
 	model: { status: 'empty' },
-	viewport: { isMobile: false },
 	sizeLabel: {
 		leavesOut: [] as string[],
 		environmentBytes: null as null | number,
 		liveBytes: null as null | number
 	},
-	drawerFlow: { args: [] as { isOverSizeLimit: boolean }[] },
+	drawerFlow: {
+		args: [] as { isOverSizeLimit: boolean }[],
+		open: vi.fn()
+	},
 	probe: (name: string) => () => <div data-testid={name} />
 }))
 
@@ -43,7 +45,7 @@ vi.mock('@vctrl/hooks/use-load-model', () => ({
 	})
 }))
 vi.mock('@shared/components/hooks/use-mobile', () => ({
-	useIsMobile: () => viewport.isMobile
+	useIsMobile: () => false
 }))
 vi.mock('remix-utils/csrf/react', () => ({
 	useAuthenticityToken: () => 'csrf-token'
@@ -61,11 +63,21 @@ vi.mock('./sidebars/dynamic-sidebar', () => ({
 		children: ReactNode
 	}) => <div data-testid="publish-sidebar">{open && children}</div>
 }))
-vi.mock('./sidebars/publish-sidebar/publish-sidebar-content', () => ({
-	default: ({ header }: { header?: ReactNode }) => (
-		<div data-testid="publish-sidebar-content">{header}</div>
-	)
-}))
+vi.mock('./sidebars/publish-sidebar/publish-sidebar-content', async () => {
+	const { usePublishSidebarContext } =
+		await import('./sidebars/publish-sidebar/publish-sidebar-context')
+	const PublishSidebarContent = () => {
+		const { onOpenOptimizationDrawer } = usePublishSidebarContext()
+		return (
+			<div data-testid="publish-sidebar-content">
+				<button type="button" onClick={onOpenOptimizationDrawer}>
+					Optimize
+				</button>
+			</div>
+		)
+	}
+	return { default: PublishSidebarContent }
+})
 vi.mock('./optimization/optimization-drawer', () => ({
 	default: probe('optimization-drawer')
 }))
@@ -91,20 +103,17 @@ vi.mock('./shell/publish-card', () => ({
 		liveBytes,
 		isSceneSizeLoading,
 		sizeLeavesOut = [],
-		placement = 'stage',
-		morphs
+		showsOptimize = true
 	}: {
 		sceneBytes: null | number
 		liveBytes?: null | number
 		isSceneSizeLoading: boolean
 		sizeLeavesOut?: string[]
-		placement?: string
-		morphs?: boolean
+		showsOptimize?: boolean
 	}) => (
 		<div
 			data-testid="publish-card"
-			data-placement={placement}
-			data-morphs={String(morphs)}
+			data-shows-optimize={String(showsOptimize)}
 			data-bytes={String(sceneBytes)}
 			data-live-bytes={String(liveBytes ?? null)}
 			data-loading={String(isSceneSizeLoading)}
@@ -166,7 +175,7 @@ vi.mock('../../hooks/use-optimization-drawer-flow', () => ({
 			effectiveSaveAvailability: { canSave: false, reason: 'no-model' },
 			isOptimizationDrawerOpen: false,
 			handleOptimizationDrawerChange: vi.fn(),
-			handleOpenOptimizationDrawer: vi.fn()
+			handleOpenOptimizationDrawer: drawerFlow.open
 		}
 	}
 }))
@@ -452,19 +461,15 @@ describe('the publisher shell', () => {
 })
 
 /*
-  Moritz, 3 Dec: the card stayed on the stage beside the open panel, so the
-  thumbnail showed twice. It moves into the panel's header instead.
+  Moritz, 4 Dec: the card moving into the panel's header was one card fading
+  out and another fading in. It stays beside the open panel as the scene's one
+  thumbnail, and the panel's size group is the one way into Optimize.
 */
 describe('the publish card and the publish panel', () => {
 	beforeEach(() => {
 		model.status = 'ready'
-		getDefaultStore().set(processAtom, (prev) => ({
-			...prev,
-			showPublishPanel: true
-		}))
 	})
 	afterEach(() => {
-		viewport.isMobile = false
 		act(() => {
 			getDefaultStore().set(processAtom, (prev) => ({
 				...prev,
@@ -473,28 +478,36 @@ describe('the publish card and the publish panel', () => {
 		})
 	})
 
-	it("is the open panel's header on desktop, and leaves the stage", async () => {
+	it('offers Optimize on the card while the panel is closed', async () => {
 		renderShell()
 
-		const header = await screen.findByTestId('publish-sidebar-content')
-		const cards = screen.getAllByTestId('publish-card')
-		expect(cards).toHaveLength(1)
-		expect(header.contains(cards[0])).toBe(true)
-		expect(cards[0].dataset.placement).toBe('sidebar')
-		expect(cards[0].dataset.morphs).toBe('true')
+		const card = await screen.findByTestId('publish-card')
+		expect(card.dataset.showsOptimize).toBe('true')
 	})
 
-	it("stays on the stage under the phone's sheet, and moves nowhere", async () => {
-		viewport.isMobile = true
+	it('stays on the stage beside the open panel, without its own Optimize', async () => {
+		getDefaultStore().set(processAtom, (prev) => ({
+			...prev,
+			showPublishPanel: true
+		}))
 		renderShell()
 
 		await screen.findByTestId('publish-sidebar-content')
-		const placements = screen
-			.getAllByTestId('publish-card')
-			.map((card) => [card.dataset.placement, card.dataset.morphs])
-		expect(placements).toEqual([
-			['stage', 'false'],
-			['sidebar', 'false']
-		])
+		const cards = screen.getAllByTestId('publish-card')
+		expect(cards).toHaveLength(1)
+		expect(cards[0].dataset.showsOptimize).toBe('false')
+	})
+
+	it("opens the optimization drawer from the panel's Optimize", async () => {
+		drawerFlow.open.mockClear()
+		getDefaultStore().set(processAtom, (prev) => ({
+			...prev,
+			showPublishPanel: true
+		}))
+		renderShell()
+
+		const panel = await screen.findByTestId('publish-sidebar-content')
+		within(panel).getByRole('button', { name: 'Optimize' }).click()
+		expect(drawerFlow.open).toHaveBeenCalledOnce()
 	})
 })
