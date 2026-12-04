@@ -39,7 +39,7 @@ The origin is `--origin`, then `VECTREAL_ORIGIN`, then the last one signed in to
 | `describe_model` | A local GLB's size, meshes, materials and animation clips, and where the viewer places it, without rendering it. |
 | `get_scene_settings`, `update_scene_settings` | Read every settings section; change lighting, environment, controls, bounds, shadows, presentation, cameras and hotspots. Lighting supersedes environment and shadows once a scene has it. |
 | `publish_scene`, `unpublish_scene` | Compress a local GLB as the publisher does (Draco, KTX2) and publish it; take a scene offline. |
-| `get_embed_snippet` | The snippet and preview URL for a published scene, creating an embed key and allowing domains when asked. |
+| `get_embed_snippet` | The keyless snippet and preview URL for a published scene. Domains given restrict every embed in the project to the listed sites. |
 
 Tools that take `projectId` default to the project `vectreal init` linked. The server finds that project in `CLAUDE_PROJECT_DIR` when the agent sets it, else in the directory it was started from. It signs in with the stored session, so run `vectreal login` first; a tool called without one says so.
 

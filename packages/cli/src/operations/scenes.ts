@@ -4,8 +4,7 @@ import { litLights, resolveLighting } from '@vctrl/core'
 import {
 	createProjectInputSchema,
 	createSceneInputSchema,
-	updateSceneSettingsInputSchema,
-	VectrealApiError
+	updateSceneSettingsInputSchema
 } from '@vctrl/sdk'
 import { z } from 'zod'
 
@@ -236,7 +235,7 @@ export const getEmbedSnippet = defineOperation({
 	name: 'get_embed_snippet',
 	title: 'Get the embed snippet',
 	description:
-		"The iframe and SDK snippets for a published scene, plus its preview URL. Creates an embed key when the scene's project has none that works, and adds any domains given to the sites allowed to show that project's embeds (with none, the embed shows on no customer site).",
+		"The iframe and SDK snippets for a published scene, plus its preview URL. They need no key and show on any site unless the project only shows on its listed sites (`restricted`). Domains given that are not on the project's list yet are added to it, which switches that restriction on: every embed in the project, from any scene and with or without a key, then shows only on the listed sites. Domains already listed change nothing; leave them out to change nothing.",
 	input: z.object({
 		sceneId,
 		domains: z
@@ -245,22 +244,13 @@ export const getEmbedSnippet = defineOperation({
 			.describe('Sites to allow, such as example.com or *.myshopify.com.')
 	}),
 	readOnly: false,
-	destructive: false,
-	// Keys and domains belong to the scene's project, which the server names;
-	// the linked project may be another one.
+	// Adding a site can stop the project's other embeds showing elsewhere.
+	destructive: true,
+	// Domains belong to the scene's project, which the server names; the
+	// linked project may be another one.
 	run: async ({ sceneId, domains = [] }, context) => {
 		const { client } = context
-		let { embed } = await client.getSceneEmbed(sceneId).catch(async (error) => {
-			const projectId =
-				error instanceof VectrealApiError && error.code === 'embed_key_required'
-					? error.body?.projectId
-					: undefined
-			if (typeof projectId !== 'string') throw error
-			const { embedKey } = await client.createEmbedKey(projectId, {
-				name: 'Vectreal MCP'
-			})
-			return client.getSceneEmbed(sceneId, { keyId: embedKey.id })
-		})
+		let { embed } = await client.getSceneEmbed(sceneId, { keyless: true })
 
 		const added = domains.filter(
 			(domain) => !embed.allowedDomains.includes(domain)

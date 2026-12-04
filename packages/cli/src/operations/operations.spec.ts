@@ -13,7 +13,7 @@ const EXPORTED = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 9])
 const embed = {
 	embed: {
 		projectId: 'p-scene',
-		keyId: 'k1',
+		keyId: null,
 		url: 'https://x.test/embed',
 		allowedDomains: ['a.test'],
 		restricted: false
@@ -29,7 +29,7 @@ function fakeContext(overrides: Partial<OperationContext> = {}) {
 		getSceneSettings: vi.fn(async () => ({
 			settings: { normalization: { enabled: true, minSize: 0.5, maxSize: 5 } }
 		})),
-		createEmbedKey: vi.fn(async () => ({ embedKey: { id: 'k-new' } })),
+		createEmbedKey: vi.fn(),
 		setAllowedDomains: vi.fn(
 			async (_project: string, { domains }: { domains: string[] }) => ({
 				allowedDomains: domains,
@@ -69,14 +69,14 @@ const call = (name: string, input: unknown, context: OperationContext) => {
 }
 
 describe('operations', () => {
-	it('have unique names, and only unpublish is destructive', () => {
+	it('have unique names, and only unpublishing and the embed snippet (which can restrict a project) are destructive', () => {
 		const names = OPERATIONS.map(({ name }) => name)
 		expect(new Set(names).size).toBe(names.length)
 		expect(
 			OPERATIONS.filter(({ destructive }) => destructive).map(
 				({ name }) => name
 			)
-		).toEqual(['unpublish_scene'])
+		).toEqual(['unpublish_scene', 'get_embed_snippet'])
 	})
 
 	it('use the linked project when a call names none, and say how to link one', async () => {
@@ -247,46 +247,27 @@ describe('publish_scene', () => {
 })
 
 describe('get_embed_snippet', () => {
-	const refusal = (code: string, message: string, extra = {}) =>
-		new VectrealApiError(409, message, {
-			success: false,
-			error: message,
-			code,
-			...extra
-		})
+	const refusal = (code: string, message: string) =>
+		new VectrealApiError(409, message, { success: false, error: message, code })
 
-	it("creates a key in the scene's project, which the server names, when it has none that works", async () => {
+	it('asks for the keyless embed and creates no key', async () => {
 		const { context, client } = fakeContext()
-		client.getSceneEmbed.mockRejectedValueOnce(
-			refusal('embed_key_required', 'No key works.', { projectId: 'p-scene' })
-		)
 
 		expect(await call('get_embed_snippet', { sceneId: 's1' }, context)).toEqual(
 			embed
 		)
-		expect(client.createEmbedKey).toHaveBeenCalledWith('p-scene', {
-			name: 'Vectreal MCP'
-		})
-		expect(client.getSceneEmbed.mock.calls).toEqual([
-			['s1'],
-			['s1', { keyId: 'k-new' }]
-		])
+		expect(client.getSceneEmbed.mock.calls).toEqual([['s1', { keyless: true }]])
+		expect(client.createEmbedKey).not.toHaveBeenCalled()
 	})
 
-	it('passes any other refusal on, creating nothing', async () => {
+	it('passes a refusal on, creating nothing', async () => {
 		const { context, client } = fakeContext()
 		const draft = refusal('scene_not_published', 'The scene is a draft.')
-		const unnamed = refusal('embed_key_required', 'No key works.')
-		client.getSceneEmbed
-			.mockRejectedValueOnce(draft)
-			.mockRejectedValueOnce(unnamed)
+		client.getSceneEmbed.mockRejectedValueOnce(draft)
 
 		await expect(
 			call('get_embed_snippet', { sceneId: 's1' }, context)
 		).rejects.toBe(draft)
-		await expect(
-			call('get_embed_snippet', { sceneId: 's1' }, context)
-		).rejects.toBe(unnamed)
 		expect(client.createEmbedKey).not.toHaveBeenCalled()
 	})
 
