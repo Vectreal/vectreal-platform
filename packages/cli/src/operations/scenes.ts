@@ -235,7 +235,7 @@ export const getEmbedSnippet = defineOperation({
 	name: 'get_embed_snippet',
 	title: 'Get the embed snippet',
 	description:
-		"The iframe and SDK snippets for a published scene, plus its preview URL. They need no key and show on any site unless the project only shows on its listed sites (`restricted`). Domains given are added to the project's list and switch that restriction on: every embed in the project, from any scene and with or without a key, then shows only on the listed sites. Leave them out to change nothing.",
+		"The iframe and SDK snippets for a published scene, plus its preview URL. They need no key and show on any site unless the project only shows on its listed sites (`restricted`). Domains given that are not on the project's list yet are added to it, which switches that restriction on: every embed in the project, from any scene and with or without a key, then shows only on the listed sites. Domains already listed change nothing; leave them out to change nothing.",
 	input: z.object({
 		sceneId,
 		domains: z
