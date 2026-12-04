@@ -40,11 +40,7 @@ import {
 } from './optimization/use-publish-size-projection'
 import { SaveProgressPanel } from './save-progress/save-progress-panel'
 import { EmptyStage } from './shell/empty-stage'
-import {
-	PUBLISH_MORPH_IDS,
-	PublishCard,
-	PublishPanelThumbnail
-} from './shell/publish-card'
+import { PublishCard, PublishPanelThumbnail } from './shell/publish-card'
 import { PublisherHeader } from './shell/publisher-header'
 import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
 import {
@@ -499,11 +495,7 @@ const OverlayControls = ({
 							}}
 						>
 							<PublishSidebarProvider value={publishSidebarValue}>
-								<PublishSidebarContent
-									footerLayoutId={
-										isMobile ? undefined : PUBLISH_MORPH_IDS.footer
-									}
-								/>
+								<PublishSidebarContent />
 							</PublishSidebarProvider>
 						</DynamicSidebar>
 

@@ -71,8 +71,7 @@ vi.mock('./sections/publish-options', () => ({
 }))
 const sheet = vi.hoisted(() => ({ coversCanvas: false }))
 vi.mock('../dynamic-sidebar', () => ({
-	useSidebarCoversCanvas: () => sheet.coversCanvas,
-	useSidebarMorphTransition: () => undefined
+	useSidebarCoversCanvas: () => sheet.coversCanvas
 }))
 vi.mock('./sections/save-options', () => ({ SaveOptions: probe('download') }))
 vi.mock('./sections/opening-view-setting', () => ({

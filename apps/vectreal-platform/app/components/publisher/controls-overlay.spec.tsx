@@ -93,17 +93,10 @@ vi.mock('./sidebars/dynamic-sidebar', () => ({
 vi.mock('./sidebars/publish-sidebar/publish-sidebar-content', async () => {
 	const { usePublishSidebarContext } =
 		await import('./sidebars/publish-sidebar/publish-sidebar-context')
-	const PublishSidebarContent = ({
-		footerLayoutId
-	}: {
-		footerLayoutId?: string
-	}) => {
+	const PublishSidebarContent = () => {
 		const { onOpenOptimizationDrawer } = usePublishSidebarContext()
 		return (
-			<div
-				data-testid="publish-sidebar-content"
-				data-footer-layout-id={String(footerLayoutId ?? null)}
-			>
+			<div data-testid="publish-sidebar-content">
 				<button type="button" onClick={onOpenOptimizationDrawer}>
 					Optimize
 				</button>
@@ -137,10 +130,7 @@ vi.mock('./save-progress/save-progress-panel', () => ({
 	)
 }))
 vi.mock('./shell/publish-card', () => ({
-	PUBLISH_MORPH_IDS: {
-		thumbnail: 'publish-thumbnail',
-		footer: 'publish-footer'
-	},
+	PUBLISH_MORPH_IDS: { thumbnail: 'publish-thumbnail' },
 	PublishPanelThumbnail: () => <div data-testid="panel-thumbnail" />,
 	PublishCard: ({
 		sceneBytes,
@@ -550,14 +540,6 @@ describe('the publish card and the publish panel', () => {
 		)
 	})
 
-	it('lets the footer travel from the card on a desktop only', async () => {
-		openPanel()
-		renderShell()
-
-		const content = await screen.findByTestId('publish-sidebar-content')
-		expect(content.dataset.footerLayoutId).toBe('publish-footer')
-	})
-
 	// A task, not a live adjustment: its footer and settings need the room.
 	it('opens the publish panel as a task sheet on a phone', async () => {
 		renderShell()
@@ -566,13 +548,12 @@ describe('the publish card and the publish panel', () => {
 		expect(sidebar.dataset.mobileSheet).toBe('task')
 	})
 
-	it('keeps the footer in place in the phone sheet', async () => {
+	it('opens the bottom sheet on a phone', async () => {
 		viewport.isMobile = true
 		openPanel()
 		renderShell()
 
-		const content = await screen.findByTestId('publish-sidebar-content')
-		expect(content.dataset.footerLayoutId).toBe('null')
+		await screen.findByTestId('publish-sidebar-content')
 		expect(screen.getByTestId('publish-sidebar').dataset.mobile).toBe('true')
 	})
 

@@ -25,10 +25,7 @@ import { SaveProgressLine } from '../../save-progress/save-progress-panel'
 import { sidebarContentVariants } from '../animation'
 import { useSizeLeavesOut } from '../compose-sidebar/lighting-settings/use-bake-preview'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
-import {
-	useSidebarCoversCanvas,
-	useSidebarMorphTransition
-} from '../dynamic-sidebar'
+import { useSidebarCoversCanvas } from '../dynamic-sidebar'
 import { KeepOriginalToggle } from './keep-original-toggle'
 import { usePublishSidebarContext } from './publish-sidebar-context'
 import { DeliverySummary } from './sections/delivery-summary'
@@ -40,14 +37,6 @@ import { SaveOptions } from './sections/save-options'
 import type { DrillDownController } from '../drill-down'
 import type { FC } from 'react'
 
-interface PublishSidebarContentProps {
-	/**
-	 * Set on the desktop, where the publish card's Publish row grows into this
-	 * footer: the card's row carries the same id.
-	 */
-	footerLayoutId?: string
-}
-
 /**
  * The publish sidebar's body. The root prepares the model: the delivery
  * summary, preview, optimization, keeping the original, and Download. The
@@ -56,9 +45,7 @@ interface PublishSidebarContentProps {
  * advanced, everything about the published scene. It reads everything from
  * `PublishSidebarContext`; the panel header is `DynamicSidebar`'s.
  */
-const PublishSidebarContent: FC<PublishSidebarContentProps> = ({
-	footerLayoutId
-}) => {
+const PublishSidebarContent: FC = () => {
 	const {
 		sceneId,
 		projectId,
@@ -79,8 +66,6 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({
 	const publishViewOpen = path[0] === 'publish'
 	// The phone's sheet covers the canvas, so there the view leaves it as is.
 	const coversCanvas = useSidebarCoversCanvas()
-	// The footer grows out of the card's Publish row with the panel's box.
-	const morphTransition = useSidebarMorphTransition()
 
 	// The canvas draws the visitor controls while the Publish view is open, and
 	// stops when the view or the whole panel closes, with nothing left lit.
@@ -191,16 +176,8 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({
 		  then publish.
 		*/}
 			{/* Below the home indicator on a phone, where the sheet meets it. */}
-			<motion.div
-				layoutId={footerLayoutId}
-				transition={morphTransition}
-				className="shell-nested mx-4 mb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 rounded-xl p-3"
-			>
+			<div className="shell-nested mx-4 mb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 rounded-xl p-3">
 				<motion.div
-					// Keeps the footer's contents from stretching while its box grows.
-					layout={Boolean(footerLayoutId)}
-					// Corrects with the box's timing, not the fade's.
-					transition={{ layout: morphTransition }}
 					variants={sidebarContentVariants}
 					initial={reduceMotion ? false : 'initial'}
 					animate="animate"
@@ -275,7 +252,7 @@ const PublishSidebarContent: FC<PublishSidebarContentProps> = ({
 						/>
 					)}
 				</motion.div>
-			</motion.div>
+			</div>
 		</div>
 	)
 }
