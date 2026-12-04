@@ -177,7 +177,7 @@ export const PLATFORM_FEATURE_LIST = [
 	'Viewer customization: environment lighting, shadows, and camera presets',
 	'JavaScript embed SDK for camera control, scroll interactions, and events',
 	'Embeds that show on any site, or only on the sites you list',
-	'Optional API keys to switch off a single embed code',
+	'Optional API keys to switch off the embed codes that carry them',
 	'Team collaboration with role-based access',
 	'MCP server and CLI for AI agents to upload, publish and embed scenes'
 ] as const

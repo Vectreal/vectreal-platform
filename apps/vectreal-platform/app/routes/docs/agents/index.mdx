@@ -93,7 +93,7 @@ Run `npx -y @vctrl/cli mcp` as a stdio server. The server is also listed in the 
 | `get_scene_settings`, `update_scene_settings` | Read every settings section; change the lighting, environment, controls, bounds, shadows, presentation, cameras and hotspots. Lighting supersedes environment and shadows once a scene has it. Its rotation turns the environment lights but not the scene lights (`localLights`), which stay where they were placed, as in the Publisher. Cameras and hotspots are checked the way a publisher save checks them. |
 | `publish_scene` | Compresses the GLB as the publisher does (Draco geometry, KTX2 textures) and publishes it. It cannot draw a studio finish (baked ambient occlusion or environment lights): when the scene's lighting asks for one, the result carries a warning. |
 | `unpublish_scene` | Takes a scene offline. |
-| `get_embed_snippet` | The iframe snippet and preview URL for a published scene. It needs no key and shows on any site unless the project only shows on its own (`restricted`). Domains you name are added to the project's list and switch that restriction on for every embed in the project. |
+| `get_embed_snippet` | The iframe snippet and preview URL for a published scene. It needs no key and shows on any site unless the project only shows on its own (`restricted`). Domains you name that are not listed yet are added to the project's list, which switches that restriction on for every embed in the project; domains already listed change nothing. |
 
 Tools that take a `projectId` use the linked project when the call names none.
 

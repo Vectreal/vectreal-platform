@@ -211,7 +211,7 @@ A published scene embeds on any site, with no key. Copy the snippet from **Embed
 Two settings narrow that, and both are optional:
 
 - **Only show on my sites**, per project, keeps every embed in the project to the sites you list. See [Allowed embed domains](#allowed-embed-domains).
-- **Use an API key**, in **Embed Code**, puts a key in the snippet, so that one embed code can be switched off on its own by revoking its key. See [API keys](#api-keys).
+- **Use an API key**, in **Embed Code**, puts a key in the snippet, so the embed codes carrying that key can be switched off by revoking it. See [API keys](#api-keys).
 
 A key never widens where an embed shows: with **Only show on my sites** on, an embed with a key is held to the same list as one without.
 
@@ -267,7 +267,7 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts createKey: 
 
 ## API keys
 
-A key is optional. Turn on **Use an API key** in **Embed Code** when you want an embed code you can switch off on its own: revoking its key refuses that code without touching the scene or your other embeds.
+A key is optional. Turn on **Use an API key** in **Embed Code** when you want embed codes you can switch off apart from the scene: revoking a key refuses every embed code that carries it, in every scene and project it is scoped to, and leaves the scene and embeds without it showing. Give an embed its own key when it should be switched off on its own.
 
 ### Creating a key
 
@@ -670,7 +670,7 @@ existing embeds keep their token and camera parameters.
 
 ### Link previews (oEmbed)
 
-Every embed page names an [oEmbed](https://oembed.com) endpoint, in a
+Every embed page that shows its scene names an [oEmbed](https://oembed.com) endpoint, in a
 `<link rel="alternate" type="application/json+oembed">` and in a `Link` header,
 so tools that read oEmbed can turn a pasted embed URL into the scene:
 
@@ -681,8 +681,10 @@ GET /oembed?url=https://vectreal.com/embed/<projectId>/<sceneId>&format=json
 It answers a `rich` response with the scene's name and an iframe of the keyless
 embed URL, 640 by 400 unless `maxwidth` or `maxheight` ask for less. A `?token=`
 in the pasted URL is ignored and never reaches the answer. Only a published
-scene whose project does not have **Only show on my sites** on is answered;
-every other URL gets `404`. Whether a given tool shows the scene inline is up to
+scene whose project does not have **Only show on my sites** on is answered.
+Every other embed URL gets `404`; a request with no `url` gets `400`, one asking
+for a format other than JSON `501`, and too many refused requests from one
+address `429`. Whether a given tool shows the scene inline is up to
 that tool.
 
 {/* claims
