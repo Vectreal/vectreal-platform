@@ -76,10 +76,18 @@ const LoadingThumbnailBackdrop = ({
 		thumbnail.className
 	)
 
+	/*
+	  A compositing layer of its own (`will-change`), so the blurred layers are
+	  never repainted for what changes above them, the loader's words or a
+	  host's own loader. iOS Safari showed a hard-edged box behind the loader
+	  in which the image was blurred from that box's pixels alone, which is
+	  what re-running the blur on a repainted rect would draw. Desktop
+	  WebKit does not show it, so the mechanism is inferred, not observed.
+	*/
 	return (
 		<div
 			className={cn(
-				'vv:absolute vv:inset-0 vv:overflow-hidden vv:transition-opacity vv:duration-700 vv:ease-out',
+				'vv:absolute vv:inset-0 vv:overflow-hidden vv:transition-opacity vv:duration-700 vv:ease-out vv:will-change-[opacity]',
 				isLoaded
 					? 'vv:opacity-0'
 					: isEntered
