@@ -18,6 +18,7 @@ import { processAtom } from '../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../lib/stores/scene-optimization-store'
 import { lookThroughAtom } from '../../lib/stores/scene-settings-store'
 import OverlayControls from './controls-overlay'
+import { PUBLISHER_BELOW_TOOL_BAR_RIGHT } from './shell/shell-layout'
 
 import type { PublisherLoaderData } from '../../types/api'
 import type { ReactNode } from 'react'
@@ -65,7 +66,12 @@ vi.mock('./sidebars/dynamic-sidebar', () => ({
 	}: {
 		open: boolean
 		isMobile: boolean
-		morph?: { collapsed: ReactNode; above?: ReactNode; hidden?: boolean }
+		morph?: {
+			collapsed: ReactNode
+			collapsedClassName: string
+			above?: ReactNode
+			hidden?: boolean
+		}
 		children: ReactNode
 	}) => (
 		<div
@@ -73,6 +79,7 @@ vi.mock('./sidebars/dynamic-sidebar', () => ({
 			data-open={String(open)}
 			data-mobile={String(isMobile)}
 			data-collapsed-hidden={String(Boolean(morph?.hidden))}
+			data-collapsed-class={morph?.collapsedClassName}
 		>
 			{morph?.above}
 			<div data-testid="collapsed">{morph?.collapsed}</div>
@@ -523,6 +530,21 @@ describe('the publish card and the publish panel', () => {
 		within(within(sidebar).getByTestId('collapsed')).getByTestId('publish-card')
 		expect(sidebar.dataset.open).toBe('false')
 		expect(screen.getByTestId('save-progress').dataset.docked).toBe('false')
+	})
+
+	/*
+	  Moritz, 4 Dec, on an iPhone: the save progress grows up the card's column,
+	  and with the step list open its header, collapse and close included, slid
+	  under the tool bar, which spans a phone. The column now starts below the
+	  bar, so the panel caps there and scrolls its list inside.
+	*/
+	it('starts the card column below the tool bar', async () => {
+		renderShell()
+
+		const sidebar = await screen.findByTestId('publish-sidebar')
+		expect(sidebar.dataset.collapsedClass?.split(' ')).toEqual(
+			expect.arrayContaining(PUBLISHER_BELOW_TOOL_BAR_RIGHT.split(' '))
+		)
 	})
 
 	it('lets the footer travel from the card on a desktop only', async () => {
