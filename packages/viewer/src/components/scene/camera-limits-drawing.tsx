@@ -40,7 +40,6 @@ import {
 import { FADE_LIT, FADE_REST, FadingLine } from './fading-line'
 import { GuideLine } from './guide-line'
 import { worldBounds } from './model-measurement'
-import { OrbitHint } from './orbit-hint'
 import { ShownCameraHandles } from './shown-camera-handles'
 import { viewportAspectOf } from './viewport-aspect'
 
@@ -312,10 +311,6 @@ interface ShownCameraDrawingProps {
 	onAim?: (target: [number, number, number]) => void
 	/** The scene's hotspots, which the look-at point snaps to. */
 	hotspots?: readonly HotspotDefinition[]
-	/** Whether to show the one-time hint beside the knob (`OrbitHint`). */
-	showHint?: boolean
-	/** Told once the hint has gone, by a drag or by time. */
-	onHintDone?: () => void
 	/**
 	 * Whether the host is changing the camera's field of view right now:
 	 * its view is drawn whole, out to the point it looks at, until it stops.
@@ -344,27 +339,14 @@ export function ShownCameraDrawing({
 	onOrbit,
 	onAim,
 	hotspots,
-	showHint = false,
-	onHintDone,
 	fovActive = false
 }: ShownCameraDrawingProps) {
-	// A drag ends the hint: the camera moved, so it was understood.
-	const [moved, setMoved] = useState(false)
 	// Whether one of its handles is active, which lengthens its guides, and
 	// which one is dragged: Distance and Looks at draw the line to the
 	// look-at point whole until they let go.
 	const [lit, setLit] = useState(false)
 	const [dragged, setDragged] = useState<string | null>(null)
 	const lookWhole = dragged === 'distance' || dragged === 'aim'
-	const orbit = useMemo(
-		() =>
-			onOrbit &&
-			((anchor: OrbitAnchor) => {
-				setMoved(true)
-				onOrbit(anchor)
-			}),
-		[onOrbit]
-	)
 	const camera = useThree((state) => state.camera) as PerspectiveCamera
 	const controls = useThree(
 		(state) => state.controls as { target?: Vector3 } | null
@@ -505,19 +487,11 @@ export function ShownCameraDrawing({
 						{...OVERLAY}
 					/>
 				))}
-			{shown && handles && orbit && model && showHint && onHintDone && (
-				<OrbitHint
-					center={shown.pose.target}
-					knob={shown.pose.position}
-					moved={moved}
-					onDone={onHintDone}
-				/>
-			)}
-			{shown && handles && orbit && model && (
+			{shown && handles && onOrbit && model && (
 				<ShownCameraHandles
 					{...shown.pose}
 					{...handles}
-					onOrbit={orbit}
+					onOrbit={onOrbit}
 					model={model}
 					name={shown.name}
 					onAim={onAim}

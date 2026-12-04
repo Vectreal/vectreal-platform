@@ -383,17 +383,6 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	) => void
 
 	/**
-	 * Shows, beside the shown camera's knob, the one-time hint "Drag the dot
-	 * to move it around the model". The host decides it is the first time
-	 * (the viewer remembers nothing) and hears `onOrbitHintDone` once it has
-	 * gone, after a drag or six seconds.
-	 */
-	showOrbitHint?: boolean
-
-	/** Told once the orbit hint has gone; see `showOrbitHint`. */
-	onOrbitHintDone?: () => void
-
-	/**
 	 * A local light (`lighting.localLights`) a host has open: a square chip
 	 * where it stands, dragged across the floor at its height, a drop line to
 	 * the ground, a Height grip under the chip, a Spot's aim point, and a
@@ -936,8 +925,6 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onShownCameraAim,
 		cameraGizmos = null,
 		onCameraSelect,
-		showOrbitHint = false,
-		onOrbitHintDone,
 		shownLocalLightId = null,
 		sceneLightsShown = false,
 		onShownLocalLightMove,
@@ -1999,8 +1986,6 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														onOrbit={orbitShownCamera}
 														onAim={aimShownCamera}
 														hotspots={hotspots}
-														showHint={showOrbitHint}
-														onHintDone={onOrbitHintDone}
 														fovActive={activeCameraProperty === 'fov'}
 													/>
 												</Suspense>
