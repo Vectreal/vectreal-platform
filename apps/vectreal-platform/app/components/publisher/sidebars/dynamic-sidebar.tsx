@@ -179,6 +179,32 @@ export interface SidebarMorph {
 	media?: ReactNode
 }
 
+/**
+ * The phone sheet's two resting heights, by what the sheet is for.
+ *
+ * - `compose`: a tool whose effect you watch on the model while you change
+ *   it (Lighting, Camera and the rest), so the model stays in view above.
+ * - `task`: work on the scene rather than a live adjustment (Publish,
+ *   Optimize), whose controls need the room more than the model does. It
+ *   still leaves the model peeking above.
+ *
+ * Each is a fixed height rather than the content's. Drill-down views differ a
+ * lot in length, and a sheet sized to each one moved its top edge on every
+ * step, uncovering and covering the model. Platform sheets do the same: they
+ * rest at set heights and scroll what does not fit, which every publisher
+ * sheet already does inside its body.
+ *
+ * The shared drawer caps a bottom sheet at 80vh, under the task height, so the
+ * task height lifts that cap with the same variant, which \`cn\` merges over
+ * the shared one, instead of being quietly cut to 80vh.
+ */
+const MOBILE_SHEET_HEIGHT = {
+	compose: 'h-[60svh]',
+	task: 'h-[85svh] data-[vaul-drawer-direction=bottom]:max-h-[85svh]'
+} as const
+
+type MobileSheet = keyof typeof MOBILE_SHEET_HEIGHT
+
 export interface DynamicSidebarProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
@@ -195,6 +221,11 @@ export interface DynamicSidebarProps {
 	description?: string
 	/** Whether to render the built-in mobile drawer header. */
 	showMobileHeader?: boolean
+	/**
+	 * How far the phone's sheet opens; see `MOBILE_SHEET_HEIGHT`. A compose
+	 * tool by default.
+	 */
+	mobileSheet?: MobileSheet
 	/**
 	 * When true, the desktop panel renders a built-in header bar with title and
 	 * description, and its close button sits in that bar. Use for sidebars that
@@ -231,6 +262,7 @@ export const DynamicSidebar = ({
 	closeDisabled = false,
 	zIndexClassName = 'z-40',
 	showMobileHeader = true,
+	mobileSheet = 'compose',
 	showDesktopHeader = false,
 	children,
 	className,
@@ -284,15 +316,12 @@ export const DynamicSidebar = ({
 				>
 					<DrawerContent
 						showCloseButton={!closeDisabled}
-						/*
-					  A fixed height rather than the content's. Drill-down views differ a
-					  lot in length, and a sheet sized to each one moved its top edge on
-					  every step, uncovering and covering the model. Platform sheets do
-					  the same: they rest at set heights and scroll what does not fit,
-					  which every publisher sheet already does inside its body. The sheet is
-					  opaque, so a drill-down's sticky back link takes its surface.
-					*/
-						className="group/sidebar flex h-[60svh] flex-col [--drill-down-surface:var(--background)]"
+						// The sheet is opaque, so a drill-down's sticky back link takes
+						// its surface.
+						className={cn(
+							'group/sidebar flex flex-col [--drill-down-surface:var(--background)]',
+							MOBILE_SHEET_HEIGHT[mobileSheet]
+						)}
 						onOpenAutoFocus={(event) => {
 							// Focus the sheet itself, which announces it by its title. The
 							// first control inside can be a tooltip trigger, and a tooltip
@@ -317,7 +346,11 @@ export const DynamicSidebar = ({
 							>
 								<DrawerTitle>{title}</DrawerTitle>
 								{description && (
-									<DrawerDescription>{description}</DrawerDescription>
+									// One line on a phone: a long one wrapped to three and
+									// took a third of the sheet from the controls.
+									<DrawerDescription className="line-clamp-1">
+										{description}
+									</DrawerDescription>
 								)}
 							</DrawerHeader>
 						)}
