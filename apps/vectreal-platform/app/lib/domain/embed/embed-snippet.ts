@@ -83,6 +83,9 @@ export const EMBED_COPY = {
 		'Only shows on your sites, and none are listed yet, so every other site is refused. Add the site you are embedding on in project settings before you ship.',
 	embedAnywhere: 'Shows on any site. Project settings can keep it to your own.',
 	embedOnlyListed: 'Only shows on these sites.',
+	useKeyLabel: 'Use an API key',
+	useKeyDescription:
+		'For an embed code you can switch off on its own by revoking its key.',
 	allowedDomainsLoading: 'Loading the allowed domains...',
 	allowedDomainsUnavailable:
 		'The allowed domains could not be loaded. Try again from the key picker.',
@@ -383,11 +386,15 @@ export function buildEmbedAgentPrompt(params: {
 	  can reach it, so the embed is for trying out and never for shipping.
 	  Compared as strings rather than parsed, so no URL shape can throw here.
 	*/
+	// Compared as a string, like the origin below, so no URL shape can throw.
+	const keyed = /[?&]token=/.test(code.url)
 	const originNote = code.url.startsWith(`${SITE_URL}/`)
 		? ''
 		: LOCAL_ORIGIN.test(code.url)
 			? ' This embed URL is on a local development instance that visitors cannot reach: use it to try the integration, and tell me to swap in a production embed before it ships.'
-			: ' It is not on vectreal.com: keep its host, the key only works there.'
+			: keyed
+				? ' It is not on vectreal.com: keep its host, the key only works there.'
+				: ' It is not on vectreal.com: keep its host, the scene lives there.'
 
 	const task =
 		kind === 'agent'
@@ -402,7 +409,7 @@ Embed URL: ${code.url}
 
 ${domains}
 
-Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given, token included.${originNote}
+Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given${keyed ? ', token included' : ''}.${originNote}
 
 Iframe snippet:
 
