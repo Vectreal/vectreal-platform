@@ -22,12 +22,14 @@ import { resolvePublisherSurface } from '../../lib/publisher/publisher-surface'
 import {
 	arePublisherActionsDisabledAtom,
 	isPreviewModeAtom,
+	showsVisitorChromeAtom,
 	lastSavedSceneIdAtom,
 	processAtom,
 	saveLocationAtom,
 	showPublishPanelAtom
 } from '../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../lib/stores/scene-optimization-store'
+import { lookThroughAtom } from '../../lib/stores/scene-settings-store'
 import { PublisherLoaderData } from '../../types/api'
 import OptimizationDrawer from './optimization/optimization-drawer'
 import {
@@ -38,7 +40,11 @@ import {
 } from './optimization/use-publish-size-projection'
 import { SaveProgressPanel } from './save-progress/save-progress-panel'
 import { EmptyStage } from './shell/empty-stage'
-import { PublishCard } from './shell/publish-card'
+import {
+	PUBLISH_MORPH_IDS,
+	PublishCard,
+	PublishPanelThumbnail
+} from './shell/publish-card'
 import { PublisherHeader } from './shell/publisher-header'
 import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
 import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell/shell-layout'
@@ -90,6 +96,8 @@ const OverlayControls = ({
 		arePublisherActionsDisabledAtom
 	)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 	const setProcessState = useSetAtom(processAtom)
 	const {
 		latestSceneStats,
@@ -418,56 +426,11 @@ const OverlayControls = ({
 
 						<ToolSidebar isMobile={isMobile} />
 
-						<div
-							className={cn(
-								// Only the surfaces in the column take the pointer: the card
-								// keeps its space while preview hides it, and the canvas
-								// under that space must stay draggable.
-								'pointer-events-none absolute top-0 right-0 bottom-0 flex w-60 flex-col justify-end gap-2',
-								PUBLISHER_EDGE_INSET,
-								PUBLISHER_LAYER.card,
-								// Beside the publish panel while it is open, so a publish
-								// started there shows its progress. It slides as the panel
-								// does (`DynamicSidebar`: 0.3 s, ease in and out).
-								'transition-[right] duration-300 ease-in-out motion-reduce:transition-none',
-								showPublishPanel &&
-									!isMobile &&
-									'right-[calc(var(--container-detail-panel)+1rem)]'
-							)}
-						>
-							<SaveProgressPanel
-								onRetry={() => void handleSaveScene()}
-								// Only the open scene's own failure: retrying publishes what is open.
-								onRetryPublish={
-									publish.error ? () => void publish.publish() : undefined
-								}
-							/>
-							{/*
-							  Stays beside the open panel as the scene's one thumbnail.
-							  The panel's size group holds Optimize then, so the card's
-							  own trigger steps aside.
-							*/}
-							<PublishCard
-								sceneBytes={sceneDownloadBytes(
-									nextPublishModelBytes(
-										liveDownloadBytes,
-										currentSceneBytes,
-										optimizedSceneBytes
-									),
-									downloadExtras
-								)}
-								liveBytes={liveDownloadBytes}
-								isSceneSizeLoading={isSceneSizeComputing}
-								sizeLeavesOut={sizeLeavesOut}
-								statusText={optimizerStatusText}
-								isPublished={Boolean(publishedAt)}
-								onOpenPublishPanel={handleOpenPublishPanel}
-								onOpenOptimization={handleOpenOptimizationDrawer}
-								showsOptimize={!showPublishPanel}
-								disabled={arePublisherActionsDisabled}
-							/>
-						</div>
-
+						{/*
+						  On a desktop the publish card is the panel's collapsed state:
+						  opening grows the card's own box into the panel. On a phone
+						  the panel is the bottom sheet and the card stays under it.
+						*/}
 						<DynamicSidebar
 							open={showPublishPanel}
 							onOpenChange={handlePublishPanelChange}
@@ -477,9 +440,62 @@ const OverlayControls = ({
 							title="Scene Info & Publish"
 							description="Save, publish, and embed your latest scene."
 							showDesktopHeader
+							morph={{
+								collapsed: (
+									<PublishCard
+										sceneBytes={sceneDownloadBytes(
+											nextPublishModelBytes(
+												liveDownloadBytes,
+												currentSceneBytes,
+												optimizedSceneBytes
+											),
+											downloadExtras
+										)}
+										liveBytes={liveDownloadBytes}
+										isSceneSizeLoading={isSceneSizeComputing}
+										sizeLeavesOut={sizeLeavesOut}
+										statusText={optimizerStatusText}
+										isPublished={Boolean(publishedAt)}
+										onOpenPublishPanel={handleOpenPublishPanel}
+										onOpenOptimization={handleOpenOptimizationDrawer}
+										disabled={arePublisherActionsDisabled}
+									/>
+								),
+								// Only the surfaces in the column take the pointer: the
+								// canvas under its empty space must stay draggable.
+								collapsedClassName: cn(
+									'top-0 right-0 bottom-0 w-60 justify-end gap-2',
+									PUBLISHER_EDGE_INSET
+								),
+								collapsedBoxClassName: cn(
+									'gap-2 p-2',
+									arePublisherActionsDisabled &&
+										'pointer-events-none opacity-45 saturate-50'
+								),
+								collapsedLayer: PUBLISHER_LAYER.card,
+								// Preview, the Publish view and looking through a camera
+								// are about seeing the shot.
+								hidden: showsVisitorChrome || isLookingThrough,
+								above: (
+									<SaveProgressPanel
+										onRetry={() => void handleSaveScene()}
+										// Only the open scene's own failure: retrying publishes what is open.
+										onRetryPublish={
+											publish.error ? () => void publish.publish() : undefined
+										}
+										// The publish panel's footer shows the run while it is open.
+										docked={showPublishPanel}
+									/>
+								),
+								media: <PublishPanelThumbnail />
+							}}
 						>
 							<PublishSidebarProvider value={publishSidebarValue}>
-								<PublishSidebarContent />
+								<PublishSidebarContent
+									footerLayoutId={
+										isMobile ? undefined : PUBLISH_MORPH_IDS.footer
+									}
+								/>
 							</PublishSidebarProvider>
 						</DynamicSidebar>
 

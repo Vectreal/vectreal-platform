@@ -38,7 +38,8 @@ const uploading: SavePanelState = {
 const renderPanel = (
 	state: SavePanelState | null,
 	onRetry = vi.fn(),
-	onRetryPublish: (() => void) | null = vi.fn()
+	onRetryPublish: (() => void) | null = vi.fn(),
+	docked = false
 ) => {
 	const store = createStore()
 	store.set(savePanelAtom, state)
@@ -47,6 +48,7 @@ const renderPanel = (
 			<SaveProgressPanel
 				onRetry={onRetry}
 				onRetryPublish={onRetryPublish ?? undefined}
+				docked={docked}
 			/>
 		</Provider>
 	)
@@ -183,6 +185,54 @@ describe('SaveProgressPanel', () => {
 		)
 
 		expect(screen.queryByRole('region', { name: 'Save progress' })).toBeNull()
+	})
+
+	/*
+	  While the publish panel is open its footer shows the run. The panel
+	  stands down there but keeps the rest of its job: the announcement, and
+	  clearing a finished run.
+	*/
+	describe('docked in the publish panel', () => {
+		it('shows nothing of its own', () => {
+			renderPanel(uploading, vi.fn(), vi.fn(), true)
+
+			expect(screen.queryByRole('region', { name: 'Save progress' })).toBeNull()
+		})
+
+		it('still announces the run', () => {
+			renderPanel(uploading, vi.fn(), vi.fn(), true)
+
+			expect(document.querySelector('[aria-live]')?.textContent).toBe(
+				'Saving scene'
+			)
+		})
+
+		it('lets go of a run it was holding open as it docks', () => {
+			const { store, view } = renderPanel({ ...uploading, status: 'saved' })
+			fireEvent.click(screen.getByRole('button', { name: 'Show save details' }))
+
+			view.rerender(
+				<Provider store={store}>
+					<SaveProgressPanel onRetry={vi.fn()} docked />
+				</Provider>
+			)
+			act(() => vi.advanceTimersByTime(4000))
+
+			expect(store.get(savePanelAtom)).toBeNull()
+		})
+
+		it('still clears a finished run', () => {
+			const { store } = renderPanel(
+				{ ...uploading, status: 'saved' },
+				vi.fn(),
+				vi.fn(),
+				true
+			)
+
+			act(() => vi.advanceTimersByTime(4000))
+
+			expect(store.get(savePanelAtom)).toBeNull()
+		})
 	})
 
 	it('frees its previews when the publisher goes away', () => {

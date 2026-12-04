@@ -133,6 +133,11 @@ export type PublishingAction =
 			disabledReason?: string
 			/** Under the button while it can run: what it does first, or why it failed. */
 			note?: string
+			/**
+			 * The host's save or publish run, shown in the note's place while it
+			 * is on screen. The note stays for screen readers.
+			 */
+			progress?: ReactNode
 	  }
 	| {
 			/** Scene detail: no model loaded, so it sends the author to the Publisher. */
@@ -230,6 +235,7 @@ export function PublishingSection({
 		action.kind === 'publish' ? action.disabledReason : undefined
 	const note =
 		disabledReason ?? (action.kind === 'publish' ? action.note : undefined)
+	const progress = action.kind === 'publish' ? action.progress : undefined
 	const canPublish = !disabledReason && !isMutationBusy
 	const onPublish = action.kind === 'publish' ? action.onPublish : undefined
 
@@ -325,7 +331,14 @@ export function PublishingSection({
 					)}
 				</div>
 
-				{note && <p className="text-muted-foreground text-xs">{note}</p>}
+				{progress ? (
+					<>
+						{progress}
+						{note && <p className="sr-only">{note}</p>}
+					</>
+				) : (
+					note && <p className="text-muted-foreground text-xs">{note}</p>
+				)}
 			</div>
 
 			{action.kind === 'publish' && (

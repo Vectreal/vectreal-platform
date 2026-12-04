@@ -49,7 +49,46 @@ function Harness({
 	)
 }
 
+/** A host that re-renders on demand, as a panel does for any atom it reads. */
+function RerenderingHarness() {
+	const [path, setPath] = useState(['content'])
+	const [, setTick] = useState(0)
+	return (
+		<>
+			<button type="button" onClick={() => setTick((tick) => tick + 1)}>
+				Re-render
+			</button>
+			<DrillDown path={path} rootTitle="Hotspots" onPathChange={setPath}>
+				<DrillDownView id="root">
+					<p>root view</p>
+				</DrillDownView>
+				<DrillDownView id="content" title="Content">
+					<p>content view</p>
+				</DrillDownView>
+			</DrillDown>
+		</>
+	)
+}
+
 describe('DrillDown', () => {
+	/*
+	  The incoming view mounts only once the outgoing one has left. A render
+	  of the host in between used to read the depth it had just stored and
+	  slide the root in as if going forward: Back from Publish settings did,
+	  once leaving that view re-rendered the panel.
+	*/
+	it('slides the root in from the left on Back, whatever renders meanwhile', async () => {
+		render(<RerenderingHarness />)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Back to Hotspots' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+		const root = (await screen.findByText('root view')).closest(
+			'[style]'
+		) as HTMLElement
+		expect(root.style.transform).toContain('translateX(-24px)')
+	})
+
 	it('opens a group and moves focus to its heading', async () => {
 		render(<Harness />)
 
