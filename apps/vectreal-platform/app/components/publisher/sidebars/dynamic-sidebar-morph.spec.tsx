@@ -111,6 +111,26 @@ describe('a panel with morph', () => {
 		expect(screen.getByTestId('above')).toBeTruthy()
 	})
 
+	/*
+	  Moritz, 4 Dec: the header leads, as in every other panel, and what
+	  travelled in sits directly under it.
+	*/
+	it('puts its header first and the travelled media directly under it', () => {
+		renderSidebar({ open: true })
+
+		const heading = screen.getByRole('heading', {
+			name: 'Scene Info & Publish'
+		})
+		const media = screen.getByTestId('media')
+		const body = screen.getByTestId('body')
+		expect(
+			heading.compareDocumentPosition(media) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+		expect(
+			media.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+	})
+
 	it('closes from its header', () => {
 		const { onOpenChange } = renderSidebar({ open: true })
 

@@ -1,7 +1,7 @@
 import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { Skeleton } from '@shared/components/ui/skeleton'
 import { cn, formatFileSize } from '@shared/utils'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
 import { ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 
@@ -29,12 +29,11 @@ import type { FC, ReactNode } from 'react'
 const INNER_RADIUS = 'rounded-[calc(var(--radius-xl)-0.5rem)]'
 
 /**
- * The two pieces that travel as the card grows into the publish panel: the
- * thumbnail to the panel's top, the Publish trigger into its footer.
+ * What travels as the card grows into the publish panel: the thumbnail, to
+ * the panel's top under its header. Everything else fades.
  */
 export const PUBLISH_MORPH_IDS = {
-	thumbnail: 'publish-thumbnail',
-	footer: 'publish-footer'
+	thumbnail: 'publish-thumbnail'
 } as const
 
 /** One of the card's two doors: what it opens, and the scene's state there. */
@@ -43,43 +42,35 @@ const CardTrigger = ({
 	status,
 	onClick,
 	disabled,
-	layoutId,
 	isMorphReturn = false
 }: {
 	title: string
 	status: ReactNode
 	onClick: () => void
 	disabled: boolean
-	/** The box it grows from into the publish panel's footer. */
-	layoutId?: string
 	/** Where focus returns as the panel closes back into the card. */
 	isMorphReturn?: boolean
-}) => {
-	const transition = useSidebarMorphTransition()
-	return (
-		<motion.button
-			layoutId={layoutId}
-			transition={transition}
-			data-morph-return={isMorphReturn || undefined}
-			type="button"
-			onClick={onClick}
-			disabled={disabled}
-			className={cn(
-				'shell-focus ds-field-interactive flex w-full items-center gap-2 px-3 py-2 text-left',
-				INNER_RADIUS
-			)}
-		>
-			<span className="min-w-0 flex-1">
-				<span className="block text-sm font-medium">{title}</span>
-				{status}
-			</span>
-			<ArrowUpRight
-				aria-hidden
-				className="text-muted-foreground size-3.5 shrink-0"
-			/>
-		</motion.button>
-	)
-}
+}) => (
+	<button
+		data-morph-return={isMorphReturn || undefined}
+		type="button"
+		onClick={onClick}
+		disabled={disabled}
+		className={cn(
+			'shell-focus ds-field-interactive flex w-full items-center gap-2 px-3 py-2 text-left',
+			INNER_RADIUS
+		)}
+	>
+		<span className="min-w-0 flex-1">
+			<span className="block text-sm font-medium">{title}</span>
+			{status}
+		</span>
+		<ArrowUpRight
+			aria-hidden
+			className="text-muted-foreground size-3.5 shrink-0"
+		/>
+	</button>
+)
 
 /**
  * The scene's thumbnail. The card's, and the publish panel's top once the
@@ -143,7 +134,7 @@ interface PublishCardProps {
 }
 
 /**
- * The thumbnail at the top of the open publish panel, where the card's own
+ * The thumbnail under the open publish panel's header, where the card's own
  * travels to. On a short stage it keeps the card's width, so the panel's body
  * still has room to scroll and its footer stays in view.
  */
@@ -184,6 +175,7 @@ export const PublishCard: FC<PublishCardProps> = ({
 }) => {
 	const publishedFile = usePublishedFileState()
 	const morphTransition = useSidebarMorphTransition()
+	const reduceMotion = useReducedMotion()
 
 	// The live file leads while there is one that differs: visitors get it
 	// until the next publish, and it is measured, so its load time is exact.
@@ -203,39 +195,41 @@ export const PublishCard: FC<PublishCardProps> = ({
 		<>
 			<SceneThumbnail layoutId={PUBLISH_MORPH_IDS.thumbnail} />
 
-			<CardTrigger
-				title="Publish"
-				layoutId={PUBLISH_MORPH_IDS.footer}
-				isMorphReturn
-				onClick={onOpenPublishPanel}
-				disabled={disabled}
-				status={
-					<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-						{isPublished && publishedFile !== 'changed' && (
-							<span
-								aria-hidden
-								className="bg-foreground size-1.5 shrink-0 rounded-full"
-							/>
-						)}
-						{statusLabel}
-					</span>
-				}
-			/>
-
 			{/*
-			  Fades in once the box is a card again: it has nowhere to travel from
-			  in the panel. `layout` keeps it from stretching with the box.
+			  Both doors fade in together once the box is a card again; only the
+			  thumbnail travels. `layout` keeps them from stretching with the
+			  box, on the box's own timing. Under reduced motion they are simply
+			  there, since closing hands focus to Publish at once.
 			*/}
 			<motion.div
 				layout
-				initial={{ opacity: 0 }}
+				initial={reduceMotion ? false : { opacity: 0 }}
 				animate={{ opacity: 1 }}
 				transition={{
 					duration: duration.base,
 					delay: duration.base,
 					layout: morphTransition
 				}}
+				className="flex flex-col gap-2"
 			>
+				<CardTrigger
+					title="Publish"
+					isMorphReturn
+					onClick={onOpenPublishPanel}
+					disabled={disabled}
+					status={
+						<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+							{isPublished && publishedFile !== 'changed' && (
+								<span
+									aria-hidden
+									className="bg-foreground size-1.5 shrink-0 rounded-full"
+								/>
+							)}
+							{statusLabel}
+						</span>
+					}
+				/>
+
 				<CardTrigger
 					title="Optimize"
 					onClick={onOpenOptimization}

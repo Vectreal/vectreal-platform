@@ -172,8 +172,9 @@ export interface SidebarMorph {
 	/** Floats over the collapsed box in its column, such as a progress panel. */
 	above?: ReactNode
 	/**
-	 * Drawn at the top of the open panel, above its header: what travels in
-	 * from the collapsed state, matched by a framer `layoutId`.
+	 * Drawn in the open panel directly under its header, above the body: what
+	 * travels in from the collapsed state, matched by a framer `layoutId`. The
+	 * header stays first, as in every other panel.
 	 */
 	media?: ReactNode
 }
@@ -560,7 +561,6 @@ const MorphPanel = ({
 					>
 						{open ? (
 							<>
-								{morph.media}
 								{showDesktopHeader && (
 									// `layout` keeps what fades in from stretching with the box.
 									<motion.div
@@ -578,6 +578,7 @@ const MorphPanel = ({
 										/>
 									</motion.div>
 								)}
+								{morph.media}
 								<motion.div
 									layout
 									layoutDependency={open}

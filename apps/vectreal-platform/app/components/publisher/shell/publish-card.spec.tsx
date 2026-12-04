@@ -19,6 +19,12 @@ vi.mock('@vctrl/hooks/use-load-model', () => ({
 	useModelContext: () => ({ optimizer: { report: null } })
 }))
 
+const reducedMotion = vi.hoisted(() => ({ value: false }))
+vi.mock('framer-motion', async (importOriginal) => ({
+	...(await importOriginal<typeof import('framer-motion')>()),
+	useReducedMotion: () => reducedMotion.value
+}))
+
 const renderCard = (sizeLeavesOut: SizePartLeftOut[] = []) =>
 	render(
 		<PublishCard
@@ -147,5 +153,28 @@ describe('PublishCard status', () => {
 		renderPublished(store)
 
 		expect(screen.getByText('Published')).toBeTruthy()
+	})
+})
+
+/*
+  Closing the publish panel hands focus to the card's Publish button, so the
+  buttons fade in only where motion is wanted.
+*/
+describe('PublishCard buttons', () => {
+	const doors = () =>
+		screen.getByRole('button', { name: /Publish/ }).parentElement as HTMLElement
+
+	it('fade in as the card returns', () => {
+		renderCard()
+
+		expect(doors().style.opacity).toBe('0')
+	})
+
+	it('are simply there under reduced motion', () => {
+		reducedMotion.value = true
+		renderCard()
+		reducedMotion.value = false
+
+		expect(doors().style.opacity).not.toBe('0')
 	})
 })
