@@ -271,6 +271,9 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 			title="Optimize Scene"
 			description={drawerDescription}
 			showMobileHeader={false}
+			// Its presets are the controls; at the compose height they sat below
+			// the fold, under the pinned Continue.
+			mobileSheet="task"
 			className="w-[min(34rem,calc(100vw-1rem))]"
 		>
 			{/* No background of its own — DynamicSidebar's panel supplies the surface. */}
