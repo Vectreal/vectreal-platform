@@ -1,6 +1,7 @@
-import { data, Outlet, useRouteError, type MetaFunction } from 'react-router'
+import { data, Outlet, useRouteError } from 'react-router'
 
 import { EmbedErrorState } from '../../components/scene-embed/embed-error-state'
+import { resolveDeploymentOrigin } from '../../lib/deployment-origin'
 import { authorizeEmbedAccess } from '../../lib/domain/auth/preview-api-key-auth.server'
 import { hasEntitlement } from '../../lib/domain/billing/entitlement-service.server'
 import { resolveRequestHostContext } from '../../lib/domain/embed/embed-access-policy'
@@ -20,6 +21,7 @@ import {
 	buildInlineEmbedManifest,
 	EmbedSettingsReadFailure
 } from '../../lib/domain/embed/inline-embed-manifest.server'
+import { buildOEmbedDiscoveryUrl } from '../../lib/domain/embed/oembed'
 import { parseSceneRouteParams } from '../../lib/domain/scene/scene-route-params'
 import { readEmbedSceneSettings } from '../../lib/domain/scene/server/scene-manifest.server'
 import { getPublishedScenePreview } from '../../lib/domain/scene/server/scene-preview-repository.server'
@@ -33,15 +35,34 @@ import { Route } from './+types/embed-layout'
 
 import type { SceneEmbedManifestResponse } from '../../types/api'
 
-export const meta: MetaFunction = () =>
-	buildMeta(
-		[
-			{ title: 'Embed - Vectreal' },
-			{ property: 'og:title', content: 'Embed - Vectreal' }
-		],
-		undefined,
-		{ private: true }
-	)
+/**
+ * Private as before (`noindex`), but named for the scene, and pointing oEmbed
+ * consumers at the scene's oEmbed: Iframely (Notion) and Slack read a pasted
+ * link's page for exactly this `<link>`.
+ */
+export const meta: Route.MetaFunction = ({ loaderData }) => {
+	const sceneName = loaderData?.manifest?.meta?.name?.trim()
+	const title = sceneName ? `${sceneName} - Vectreal` : 'Embed - Vectreal'
+
+	return [
+		...buildMeta(
+			[{ title }, { property: 'og:title', content: title }],
+			undefined,
+			{ private: true }
+		),
+		...(loaderData
+			? [
+					{
+						tagName: 'link',
+						rel: 'alternate',
+						type: 'application/json+oembed',
+						href: loaderData.oembedUrl,
+						title
+					}
+				]
+			: [])
+	]
+}
 
 /**
  * External embeds show published scenes, with or without a key, and never
@@ -127,6 +148,18 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	  marked `no-store` - while being the only one whose body embeds the token
 	  and the id of the key that authorized it.
 	*/
+	/*
+	  Built from the keyless embed URL, never the one requested, so a key in
+	  the request never reaches the consumer that follows the link. Also sent
+	  as a `Link` header, which a consumer reading only part of the page
+	  still sees.
+	*/
+	const oembedUrl = buildOEmbedDiscoveryUrl({
+		origin: resolveDeploymentOrigin(),
+		projectId,
+		sceneId
+	})
+
 	return data(
 		{
 			projectId,
@@ -134,9 +167,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			tokenFromQuery,
 			authenticatedByApiKeyId: authResult.apiKeyId,
 			showsVectrealBranding: shouldShowVectrealBranding(brandingRemoval),
-			manifest
+			manifest,
+			oembedUrl
 		},
-		{ headers: EMBED_RESPONSE_HEADERS }
+		{
+			headers: {
+				...EMBED_RESPONSE_HEADERS,
+				Link: `<${oembedUrl}>; rel="alternate"; type="application/json+oembed"`
+			}
+		}
 	)
 }
 
