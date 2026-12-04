@@ -348,6 +348,93 @@ const headline = (
 	}
 }
 
+interface SaveProgressLineProps {
+	state: SavePanelState
+	className?: string
+}
+
+/**
+ * The run in one line: a ring that settles into how it ended, what is
+ * happening, and how far it has come. The floating panel's header, and the
+ * publish panel's footer while that panel is open and the floating one
+ * stands down.
+ */
+export const SaveProgressLine: FC<SaveProgressLineProps> = ({
+	state,
+	className
+}) => {
+	const { name: sceneName } = useAtomValue(sceneMetaAtom)
+	const transition = useStateChange()
+	const summary = summarizeSaveProgress(state)
+	const title = headline(state, sceneName, summary.activeStep)
+
+	return (
+		<span className={cn('flex min-w-0 flex-1 items-center gap-2', className)}>
+			<MarkSwap
+				mark={
+					state.status === 'failed'
+						? 'failed'
+						: isFinished(state.status)
+							? 'done'
+							: 'progress'
+				}
+				className="size-5"
+			>
+				{state.status === 'failed' ? (
+					<FailedMark />
+				) : isFinished(state.status) ? (
+					<DoneMark />
+				) : (
+					<span
+						role="progressbar"
+						aria-label={state.publish ? 'Published so far' : 'Saved so far'}
+						aria-valuemin={0}
+						aria-valuemax={100}
+						aria-valuenow={
+							state.status === 'preparing' || summary.percent === null
+								? undefined
+								: Math.round(summary.percent)
+						}
+					>
+						<ProgressRing
+							value={state.status === 'preparing' ? null : summary.percent}
+							className="text-orange"
+						/>
+					</span>
+				)}
+			</MarkSwap>
+			<span className="grid min-w-0 flex-1">
+				<AnimatePresence initial={false}>
+					<motion.span
+						key={title}
+						initial={{ opacity: 0, y: 4 }}
+						animate={{ opacity: 1, y: 0 }}
+						exit={{ opacity: 0, y: -4 }}
+						transition={transition}
+						aria-hidden
+						className="col-start-1 row-start-1 truncate text-sm font-medium"
+					>
+						{title}
+					</motion.span>
+				</AnimatePresence>
+				<span className="text-muted-foreground truncate text-[11px] tabular-nums">
+					{state.status === 'failed'
+						? state.message
+						: state.status === 'preparing'
+							? 'Exporting the model and its preview'
+							: summary.activeStep
+								? describeRunningStep(summary.activeStep)
+								: state.status === 'published'
+									? 'Live for every embed'
+									: isFinished(state.status)
+										? formatFileSize(summary.bytes)
+										: `${formatFileSize(summary.sent)} of ${formatFileSize(summary.bytes)}`}
+				</span>
+			</span>
+		</span>
+	)
+}
+
 interface SaveProgressPanelProps {
 	/** Runs the same save again. Files already stored come back as saved. */
 	onRetry: () => void
@@ -356,6 +443,12 @@ interface SaveProgressPanelProps {
 	 * out while the failed publish was another scene's, which has no Retry.
 	 */
 	onRetryPublish?: () => void
+	/**
+	 * While the publish panel is open its footer shows the run, so the floating
+	 * panel stands down. It stays mounted: it owns the announcement, the
+	 * auto-hide and freeing the previews on leaving.
+	 */
+	docked?: boolean
 }
 
 /**
@@ -369,7 +462,8 @@ interface SaveProgressPanelProps {
  */
 export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
 	onRetry,
-	onRetryPublish
+	onRetryPublish,
+	docked = false
 }) => {
 	const state = useAtomValue(savePanelAtom)
 	const dismiss = useSetAtom(dismissSavePanelAtom)
@@ -390,6 +484,15 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
 	// A finished save leaves on its own unless the reader is looking at it:
 	// opened, pointed at, or holding focus inside it.
 	const isHeld = isExpanded || isHovered || hasFocus
+
+	// Unmounting the section fires no pointerleave or blur, so standing down
+	// lets go of whatever held it, and it comes back collapsed.
+	useEffect(() => {
+		if (!docked) return
+		setIsExpanded(false)
+		setIsHovered(false)
+		setHasFocus(false)
+	}, [docked])
 	useEffect(() => {
 		if (!status || !isFinished(status) || isHeld) return
 		const timer = setTimeout(dismiss, HIDE_AFTER_SAVED_MS)
@@ -453,7 +556,7 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
 				{state && !isPreviewMode ? title : ''}
 			</span>
 			<AnimatePresence>
-				{state && summary && !isPreviewMode && (
+				{state && summary && !isPreviewMode && !docked && (
 					<motion.section
 						key="save-progress"
 						aria-label={state.publish ? 'Publish progress' : 'Save progress'}
@@ -468,71 +571,7 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
 						className="shell-panel pointer-events-auto flex min-h-0 w-full flex-col overflow-hidden p-2"
 					>
 						<div className="flex items-center gap-2 px-1">
-							<MarkSwap
-								mark={
-									state.status === 'failed'
-										? 'failed'
-										: isFinished(state.status)
-											? 'done'
-											: 'progress'
-								}
-								className="size-5"
-							>
-								{state.status === 'failed' ? (
-									<FailedMark />
-								) : isFinished(state.status) ? (
-									<DoneMark />
-								) : (
-									<span
-										role="progressbar"
-										aria-label={
-											state.publish ? 'Published so far' : 'Saved so far'
-										}
-										aria-valuemin={0}
-										aria-valuemax={100}
-										aria-valuenow={
-											state.status === 'preparing' || summary.percent === null
-												? undefined
-												: Math.round(summary.percent)
-										}
-									>
-										<ProgressRing
-											value={
-												state.status === 'preparing' ? null : summary.percent
-											}
-											className="text-orange"
-										/>
-									</span>
-								)}
-							</MarkSwap>
-							<span className="grid min-w-0 flex-1">
-								<AnimatePresence initial={false}>
-									<motion.span
-										key={title}
-										initial={{ opacity: 0, y: 4 }}
-										animate={{ opacity: 1, y: 0 }}
-										exit={{ opacity: 0, y: -4 }}
-										transition={transition}
-										aria-hidden
-										className="col-start-1 row-start-1 truncate text-sm font-medium"
-									>
-										{title}
-									</motion.span>
-								</AnimatePresence>
-								<span className="text-muted-foreground truncate text-[11px] tabular-nums">
-									{state.status === 'failed'
-										? state.message
-										: state.status === 'preparing'
-											? 'Exporting the model and its preview'
-											: summary.activeStep
-												? describeRunningStep(summary.activeStep)
-												: state.status === 'published'
-													? 'Live for every embed'
-													: isFinished(state.status)
-														? formatFileSize(summary.bytes)
-														: `${formatFileSize(summary.sent)} of ${formatFileSize(summary.bytes)}`}
-								</span>
-							</span>
+							<SaveProgressLine state={state} />
 							<button
 								ref={toggleRef}
 								type="button"

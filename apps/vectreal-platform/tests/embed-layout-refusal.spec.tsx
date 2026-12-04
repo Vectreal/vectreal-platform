@@ -117,7 +117,7 @@ describe('a refused domain', () => {
 
 		const message = await screen.findByText(/does not say which site it is on/)
 		expect(message.textContent).toMatch(/like Notion/)
-		expect(message.textContent).toMatch(/clear Allowed embed domains/)
+		expect(message.textContent).toMatch(/turn off Only show on my sites/)
 	})
 
 	it('renders the host as text, never as markup', async () => {

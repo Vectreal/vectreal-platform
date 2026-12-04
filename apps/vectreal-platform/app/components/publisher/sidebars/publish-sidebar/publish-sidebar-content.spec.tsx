@@ -7,14 +7,15 @@
  * empty scene as a draft and failed with a toast. It reads the same rule as the
  * header's Save, so the two agree about a stage with no model on it.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { getDefaultStore } from 'jotai'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
 	litVisitorControlAtom,
 	publishViewOpenAtom
 } from '../../../../lib/stores/publisher-config-store'
+import { savePanelAtom } from '../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
 import PublishSidebarContent from './publish-sidebar-content'
 import { PublishSidebarProvider } from './publish-sidebar-context'
@@ -52,8 +53,17 @@ vi.mock('./keep-original-toggle', () => ({
 	KeepOriginalToggle: probe('keep-original')
 }))
 vi.mock('./sections/publish-action', () => ({
-	PublishAction: ({ statusAction }: { statusAction?: ReactNode }) => (
-		<div data-testid="publish-action">{statusAction}</div>
+	PublishAction: ({
+		statusAction,
+		progress
+	}: {
+		statusAction?: ReactNode
+		progress?: ReactNode
+	}) => (
+		<div data-testid="publish-action">
+			{statusAction}
+			<div data-testid="publish-note">{progress}</div>
+		</div>
 	)
 }))
 vi.mock('./sections/publish-options', () => ({
@@ -61,7 +71,8 @@ vi.mock('./sections/publish-options', () => ({
 }))
 const sheet = vi.hoisted(() => ({ coversCanvas: false }))
 vi.mock('../dynamic-sidebar', () => ({
-	useSidebarCoversCanvas: () => sheet.coversCanvas
+	useSidebarCoversCanvas: () => sheet.coversCanvas,
+	useSidebarMorphTransition: () => undefined
 }))
 vi.mock('./sections/save-options', () => ({ SaveOptions: probe('download') }))
 vi.mock('./sections/opening-view-setting', () => ({
@@ -145,6 +156,55 @@ describe('the footer', () => {
 		const signIn = renderSignedOut({ canSave: true, reason: 'ready' })
 
 		expect(scrollingColumn()?.contains(signIn)).toBe(false)
+	})
+
+	/*
+	  While this panel is open the floating save progress stands down, so the
+	  footer's note line shows the run.
+	*/
+	describe('during a save or publish', () => {
+		const run = {
+			status: 'uploading',
+			message: null,
+			files: [
+				{
+					key: 'scene.glb',
+					group: 'model',
+					name: 'scene.glb',
+					bytes: 1000,
+					sent: 500,
+					previewUrl: null,
+					state: 'uploading'
+				}
+			]
+		} as const
+		const startRun = () =>
+			getDefaultStore().set(savePanelAtom, structuredClone(run) as never)
+		afterEach(() => act(() => getDefaultStore().set(savePanelAtom, null)))
+
+		it("shows the run in the publish action's note line", () => {
+			startRun()
+			renderSignedIn('scene-1')
+
+			const note = screen.getByTestId('publish-note')
+			expect(note.querySelector('[role="progressbar"]')).not.toBeNull()
+		})
+
+		it('shows a first save under the Save button', () => {
+			startRun()
+			renderSignedIn()
+
+			const save = screen.getByRole('button', { name: 'Save Scene' })
+			expect(
+				save.parentElement?.querySelector('[role="progressbar"]')
+			).not.toBeNull()
+		})
+
+		it('leaves the note line alone with no run', () => {
+			renderSignedIn('scene-1')
+
+			expect(screen.getByTestId('publish-note').childElementCount).toBe(0)
+		})
 	})
 })
 

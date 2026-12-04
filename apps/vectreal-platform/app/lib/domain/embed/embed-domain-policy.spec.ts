@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	isAllowedEmbedHost,
+	isEmbedRestricted,
 	normalizeDomainPattern,
 	parseAllowedDomainPatterns,
 	validateAllowedDomainInput
@@ -122,5 +123,35 @@ describe('embed domain policy', () => {
 			'example.com, *.myshopify.com\nexample.com'
 		)
 		expect(stored).toEqual(['example.com', '*.myshopify.com'])
+	})
+})
+
+describe('isEmbedRestricted', () => {
+	it.each([
+		['the owner turned it on', true, null, true],
+		[
+			'the owner turned it off, whatever the list holds',
+			false,
+			'shop.example.com',
+			false
+		],
+		[
+			'unset, with a list: the lock projects had before the switch',
+			null,
+			'shop.example.com',
+			true
+		],
+		[
+			'unset, with a stored entry that no longer parses',
+			null,
+			'shop_store.example.com',
+			true
+		],
+		['unset, with no list', null, null, false],
+		['unset, with only separators and blanks', null, ' , \n ', false]
+	])('%s', (_case, embedRestricted, allowedEmbedDomains, expected) => {
+		expect(isEmbedRestricted({ embedRestricted, allowedEmbedDomains })).toBe(
+			expected
+		)
 	})
 })

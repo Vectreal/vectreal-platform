@@ -82,7 +82,8 @@ function authenticateAs(role: 'owner' | 'admin' | 'member' | null) {
 		// Exact hosts only: `parseAllowedDomainPatterns` silently discards every
 		// `*.` pattern today (filed separately), and encoding that here would
 		// make the eventual fix look like a regression in this spec.
-		allowedEmbedDomains: 'shop.example.com\nstore.example.com'
+		allowedEmbedDomains: 'shop.example.com\nstore.example.com',
+		embedRestricted: null
 	})
 }
 

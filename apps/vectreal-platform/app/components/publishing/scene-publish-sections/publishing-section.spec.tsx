@@ -230,6 +230,21 @@ describe('the Publisher action', () => {
 		).toBe(true)
 		expect(screen.getByText('Saving. Publish once it finishes.')).not.toBeNull()
 	})
+
+	it("shows the host's run in the note's place, and keeps the note for screen readers", () => {
+		renderSection(
+			PUBLISHED,
+			publish(vi.fn(), {
+				disabledReason: 'Publishing. You can keep editing.',
+				progress: <span data-testid="run">Drawing the depth</span>
+			})
+		)
+
+		expect(screen.getByTestId('run')).not.toBeNull()
+		expect(
+			screen.getByText('Publishing. You can keep editing.').className
+		).toContain('sr-only')
+	})
 })
 
 describe('scene detail', () => {

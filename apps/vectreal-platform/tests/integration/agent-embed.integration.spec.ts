@@ -477,6 +477,37 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 		})
 	})
 
+	it("follows the owner's switch, and a v1 PUT hands the restriction back to the list", async () => {
+		const keyless = () =>
+			previewAuth.validatePublicEmbedAccess({
+				request: new Request(`${ORIGIN}/embed/${projectId}/${sceneId}`, {
+					headers: { referer: 'https://www.notion.so/page' }
+				}),
+				projectId,
+				sceneId
+			})
+		const restriction = async () =>
+			(
+				await db
+					.select({ value: schema.projects.embedRestricted })
+					.from(schema.projects)
+					.where(eq(schema.projects.id, projectId))
+			)[0].value
+
+		await setDomains('switch-1', ['example.com'])
+		expect(await keyless()).toMatchObject({ ok: false })
+
+		await db
+			.update(schema.projects)
+			.set({ embedRestricted: false })
+			.where(eq(schema.projects.id, projectId))
+		expect(await keyless()).toMatchObject({ ok: true })
+
+		await setDomains('switch-2', ['example.com'])
+		expect(await restriction()).toBeNull()
+		expect(await keyless()).toMatchObject({ ok: false })
+	})
+
 	it('holds a URL that carries a key to that key, even where the scene is open', async () => {
 		const access = (query: string) =>
 			previewAuth.authorizeEmbedAccess({

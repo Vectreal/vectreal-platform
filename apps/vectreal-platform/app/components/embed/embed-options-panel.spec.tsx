@@ -80,6 +80,13 @@ let selectedKeyId = ''
 let hasAnswer = true
 let loadError: string | null = null
 let allowedDomains: string[] = ['shop.example.com']
+let embedRestricted = true
+/*
+  Most of this file is about the keyed snippet, so `renderPanel` turns on
+  "Use an API key" unless a test says otherwise. The keyless default has its
+  own block below.
+*/
+let withKeyOption = true
 // What the panel asked the hook for, one entry per call.
 const hookCalls: unknown[] = []
 
@@ -94,6 +101,8 @@ beforeEach(() => {
 	hasAnswer = true
 	loadError = null
 	allowedDomains = ['shop.example.com']
+	embedRestricted = true
+	withKeyOption = true
 	hookCalls.length = 0
 	writeText.mockClear()
 })
@@ -111,6 +120,7 @@ vi.mock('./use-embed-api-keys', () => ({
 		return {
 			keys,
 			allowedDomains,
+			embedRestricted,
 			canCreateKey: true,
 			loadError,
 			/*
@@ -184,9 +194,84 @@ function withLiveKey() {
 	selectedKeyId = LIVE_KEY.id
 }
 
+const keyOption = () =>
+	screen.getByRole('switch', { name: EMBED_COPY.useKeyLabel })
+
 function renderPanel() {
-	return render(<EmbedOptionsPanel projectId={PROJECT_ID} sceneId={SCENE_ID} />)
+	const result = render(
+		<EmbedOptionsPanel projectId={PROJECT_ID} sceneId={SCENE_ID} />
+	)
+	if (withKeyOption) fireEvent.click(keyOption())
+	return result
 }
+
+describe('the snippet by default', () => {
+	beforeEach(() => {
+		withKeyOption = false
+	})
+
+	it('carries no key and is ready before the keys answer', () => {
+		hasAnswer = false
+		const { container } = renderPanel()
+
+		const snippet = container.querySelector('pre')?.textContent ?? ''
+		expect(snippet).toContain(`/embed/${PROJECT_ID}/${SCENE_ID}`)
+		expect(snippet).not.toContain('token=')
+		expect(button(EMBED_COPY.copyHtml)).toHaveProperty('disabled', false)
+	})
+
+	it('hides the key picker until a key is asked for', () => {
+		withLiveKey()
+		renderPanel()
+
+		expect(keyOption().getAttribute('aria-checked')).toBe('false')
+		expect(screen.queryByText(EMBED_COPY.keyLabel)).toBeNull()
+
+		fireEvent.click(keyOption())
+
+		expect(screen.getByText(EMBED_COPY.keyLabel)).not.toBeNull()
+		expect(document.querySelector('pre')?.textContent).toContain(
+			`token=${LIVE_KEY.value}`
+		)
+	})
+
+	it.each([
+		['while the keys load', () => (hasAnswer = false)],
+		[
+			'when they fail to load',
+			() => (loadError = 'You do not have permission to view API keys')
+		]
+	])('claims nothing about where it shows %s', async (_case, arrange) => {
+		arrange()
+		allowedDomains = []
+		embedRestricted = false
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole('button', { name: EMBED_COPY.copyAgentPrompt })
+			)
+		})
+		const prompt = writeText.mock.calls.at(-1)?.[0] ?? ''
+
+		expect(prompt).not.toContain('It loads on any site.')
+		expect(prompt).toContain('Where it may show is set in the project settings')
+	})
+
+	it('copies a prompt that keeps the URL as given, with no token to keep', async () => {
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole('button', { name: EMBED_COPY.copyAgentPrompt })
+			)
+		})
+		const prompt = writeText.mock.calls.at(-1)?.[0] ?? ''
+
+		expect(prompt).toContain('Keep the embed URL exactly as given.')
+		expect(prompt).not.toContain('token')
+	})
+})
 
 describe('the copy actions wait for a key', () => {
 	it('offers nothing to copy while no key is selected', () => {
@@ -640,6 +725,15 @@ describe('the allowed-domains readout', () => {
 	const chipList = () =>
 		screen.queryByRole('list', { name: EMBED_COPY.allowedDomainsLabel })
 
+	it('says an open project shows on any site, and lists no sites', () => {
+		embedRestricted = false
+		renderPanel()
+
+		expect(screen.getByText(EMBED_COPY.embedAnywhere)).not.toBeNull()
+		expect(chipList()).toBeNull()
+		expect(screen.queryByText(EMBED_COPY.allowedDomainsEmpty)).toBeNull()
+	})
+
 	it('says the project allows none only when it actually knows that', () => {
 		allowedDomains = []
 		renderPanel()
@@ -780,28 +874,61 @@ describe('the place held while the keys load', () => {
 			</Accordion>
 		)
 	}
-	it('holds each closed row its hint line while loading', () => {
+	it('holds Access its hint line while loading', () => {
 		hasAnswer = false
 		render(<ClosedItems />)
 
-		for (const name of [EMBED_COPY.accessTitle, EMBED_COPY.embedCodeLabel]) {
-			const trigger = screen.getByRole('button', { name })
-			// A span: a button may only hold phrasing content.
-			expect(trigger.querySelector('[data-slot="skeleton"]')?.tagName).toBe(
-				'SPAN'
-			)
-		}
+		const trigger = screen.getByRole('button', { name: EMBED_COPY.accessTitle })
+		// A span: a button may only hold phrasing content.
+		expect(trigger.querySelector('[data-slot="skeleton"]')?.tagName).toBe(
+			'SPAN'
+		)
 	})
 
-	it('holds no hint line for a load that failed', () => {
+	it('holds Access no hint line for a load that failed', () => {
 		loadError = 'You do not have permission to view API keys'
 		render(<ClosedItems />)
 
-		for (const name of [EMBED_COPY.accessTitle, EMBED_COPY.embedCodeLabel]) {
-			const trigger = screen.getByRole('button', { name })
-			expect(trigger.querySelector('[data-slot="skeleton"]')).toBeNull()
-			expect(trigger.hasAttribute('aria-describedby')).toBe(false)
-		}
+		const trigger = screen.getByRole('button', { name: EMBED_COPY.accessTitle })
+		expect(trigger.querySelector('[data-slot="skeleton"]')).toBeNull()
+		expect(trigger.hasAttribute('aria-describedby')).toBe(false)
+	})
+
+	/*
+	  The keyless snippet needs no key, so Embed code has its answer before the
+	  keys do, and whether or not they load at all.
+	*/
+	it('holds the keyed hint once a key is asked for, until the keys answer', () => {
+		hasAnswer = false
+		render(<ClosedItems />)
+
+		const trigger = () =>
+			screen.getByRole('button', {
+				name: new RegExp(EMBED_COPY.embedCodeLabel)
+			})
+		fireEvent.click(trigger())
+		fireEvent.click(keyOption())
+		fireEvent.click(trigger())
+
+		expect(trigger().textContent).not.toContain('Ready to copy')
+		expect(trigger().querySelector('[data-slot="skeleton"]')).not.toBeNull()
+	})
+
+	it.each([
+		['while the keys load', () => (hasAnswer = false)],
+		[
+			'when they fail to load',
+			() => (loadError = 'You do not have permission to view API keys')
+		]
+	])('says Embed code is ready to copy %s', (_case, arrange) => {
+		arrange()
+		render(<ClosedItems />)
+
+		const trigger = screen.getByRole('button', {
+			name: new RegExp(EMBED_COPY.embedCodeLabel)
+		})
+		expect(trigger.querySelector('[data-slot="skeleton"]')).toBeNull()
+		expect(trigger.textContent).toContain('Ready to copy')
 	})
 })
 
@@ -878,7 +1005,21 @@ describe('the coding agent prompt', () => {
 			fireEvent.click(agentPromptButton())
 		})
 
-		expect(writeText.mock.calls.at(-1)?.[0]).toMatch(/allows no domains yet/)
+		expect(writeText.mock.calls.at(-1)?.[0]).toMatch(
+			/lists none yet, so the embed will be refused on every site/
+		)
+	})
+
+	it('tells the agent an open project loads on any site', async () => {
+		withLiveKey()
+		embedRestricted = false
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(agentPromptButton())
+		})
+
+		expect(writeText.mock.calls.at(-1)?.[0]).toContain('It loads on any site.')
 	})
 
 	it('is not offered while there is no key to put in it', () => {

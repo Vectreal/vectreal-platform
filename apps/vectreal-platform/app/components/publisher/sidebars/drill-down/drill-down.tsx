@@ -7,11 +7,11 @@ import {
 	isValidElement,
 	useCallback,
 	useContext,
-	useEffect,
 	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
+	useState,
 	type KeyboardEvent,
 	type ReactElement,
 	type ReactNode,
@@ -185,12 +185,31 @@ function DrillDown({
 		views.find((view) => view.props.id === activeId) ??
 		views.find((view) => view.props.id === ROOT_VIEW_ID)
 
-	// Which way the last navigation went, for the slide.
-	const previousDepthRef = useRef(path.length)
-	const direction = path.length >= previousDepthRef.current ? 1 : -1
-	useEffect(() => {
-		previousDepthRef.current = path.length
-	}, [path.length])
+	/*
+	  Which way the last navigation went, for the slide. Held until the path
+	  changes again: the incoming view mounts only once the outgoing one has
+	  left, and a render in between (the host's, for anything) must not turn a
+	  Back into a forward slide.
+	*/
+	const pathKey = path.join(PATH_SEPARATOR)
+	const [navigation, setNavigation] = useState({
+		pathKey,
+		depth: path.length,
+		direction: 1
+	})
+	if (navigation.pathKey !== pathKey) {
+		setNavigation({
+			pathKey,
+			depth: path.length,
+			direction: path.length >= navigation.depth ? 1 : -1
+		})
+	}
+	const direction =
+		navigation.pathKey === pathKey
+			? navigation.direction
+			: path.length >= navigation.depth
+				? 1
+				: -1
 
 	/*
 	  Where focus goes once the next view is on screen. It cannot be done when
@@ -225,7 +244,6 @@ function DrillDown({
 	const openedFromRef = useRef<string[]>([])
 	const requestedPathKeyRef = useRef<null | string>(null)
 	const previousPathRef = useRef(path)
-	const pathKey = path.join(PATH_SEPARATOR)
 
 	useLayoutEffect(() => {
 		hadFocusAtPathChangeRef.current =

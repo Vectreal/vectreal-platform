@@ -1,5 +1,6 @@
 import { Button } from '@shared/components/ui/button'
 import { Skeleton } from '@shared/components/ui/skeleton'
+import { Toggle } from '@shared/components/ui/toggle'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ExternalLink, MessageSquareCode } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FC } from 'react'
@@ -34,24 +35,32 @@ interface EmbedCodeSectionProps {
 
 /**
  * Whether there is a snippet to take, in the words its closed accordion item
- * shows. The hook picks the first usable key itself, so no token after an
- * answer means the project has none to use. Silent until the keys answer.
+ * shows. Without a key it always is. With one, the hook picks the first usable
+ * key itself, so no token after an answer means the project has none to use,
+ * and the hint is silent until the keys answer.
  */
 export function embedCodeHint({
 	hasAnswer,
-	token
-}: Pick<EmbedApiKeysApi, 'hasAnswer' | 'token'>): string | undefined {
+	token,
+	useKey
+}: Pick<EmbedApiKeysApi, 'hasAnswer' | 'token'> & {
+	useKey: boolean
+}): string | undefined {
+	if (!useKey) return 'Ready to copy'
 	if (!hasAnswer) return undefined
 	return token ? 'Ready to copy' : 'Needs a key'
 }
 
 /**
- * The snippet to take away, and the key it carries.
+ * The snippet to take away.
  *
- * The key picker sits here, beside the code it goes into: choosing a key is
- * choosing which snippet you get. It also says the three things that stand
- * between a project and a snippet - no key yet, a refused load, every key
- * unusable - so this section is never a heading over nothing.
+ * Keyless by default: a published scene embeds without a key, and the key in
+ * a snippet is public in the page source anyway, so it protects nothing on its
+ * own. "Use an API key" is for an embed code that can be switched off on its
+ * own by revoking its key. With it on, the key picker sits here, beside the
+ * code it goes into, and says the three things that stand between a project
+ * and a keyed snippet - no key yet, a refused load, every key unusable - so
+ * this section is never a heading over nothing.
  */
 export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 	sceneId,
@@ -67,9 +76,12 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 	const [origin, setOrigin] = useState('')
 	useEffect(() => setOrigin(window.location.origin), [])
 	const reduceMotion = useReducedMotion()
+	const [useKey, setUseKey] = useState(false)
 
 	const embedUrl = useMemo(() => {
-		if (!origin || !keysApi.token) return ''
+		if (!origin) return ''
+		if (!useKey) return buildEmbedUrl({ origin, projectId, sceneId })
+		if (!keysApi.token) return ''
 
 		return buildEmbedUrl({
 			origin,
@@ -77,13 +89,14 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 			sceneId: sceneId,
 			token: keysApi.token
 		})
-	}, [origin, projectId, sceneId, keysApi.token])
+	}, [origin, projectId, sceneId, useKey, keysApi.token])
 
 	/*
-	  A snippet without a key is not a partial snippet, it is a broken one:
-	  `buildEmbedUrl` omits the parameter rather than failing, so the result
-	  looks finished and 404s on every site. Nothing is offered to copy until
-	  there is a key behind it.
+	  With "Use an API key" on, a snippet without a key is not a keyless one,
+	  it is not what was asked for: `buildEmbedUrl` omits the parameter rather
+	  than failing, so the result would look finished while carrying no key the
+	  owner could revoke. Nothing is offered to copy until there is a key
+	  behind it.
 
 	  That rule used to be enforced only *inside* `EmbedSnippetCard`, by disabling
 	  its controls - so the section still rendered its heading, its tabs, a
@@ -109,9 +122,19 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 				code,
 				projectId: projectId,
 				sceneId: sceneId,
-				allowedDomains: keysApi.allowedDomains
+				allowedDomains: keysApi.allowedDomains,
+				// Unread until the keys answer: the keyless snippet is offered
+				// before they do, and a fallback `false` would say "any site".
+				embedRestricted: keysApi.hasAnswer ? keysApi.embedRestricted : null
 			}),
-		[code, projectId, sceneId, keysApi.allowedDomains]
+		[
+			code,
+			projectId,
+			sceneId,
+			keysApi.allowedDomains,
+			keysApi.embedRestricted,
+			keysApi.hasAnswer
+		]
 	)
 
 	/*
@@ -147,7 +170,7 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 				collapsible && {
 					...collapsible,
 					hint:
-						embedCodeHint(keysApi) ??
+						embedCodeHint({ ...keysApi, useKey }) ??
 						// As Access: the hint's line, held while the keys load.
 						(!keysApi.loadError && (
 							<Skeleton className="my-1 h-3 w-20 rounded-sm" />
@@ -173,7 +196,13 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 				</Button>
 			}
 		>
-			<EmbedKeySelect api={keysApi} />
+			<Toggle
+				checked={useKey}
+				onCheckedChange={setUseKey}
+				label={EMBED_COPY.useKeyLabel}
+				description={EMBED_COPY.useKeyDescription}
+			/>
+			{useKey && <EmbedKeySelect api={keysApi} />}
 
 			{/*
 			  The snippet only once a key can build one, rather than present and
@@ -188,8 +217,9 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 			  an answer that has no usable key, since the snippet never comes.
 			*/}
 			{!ready &&
-				!keysApi.loadError &&
-				(!keysApi.hasAnswer || Boolean(keysApi.token)) && (
+				(!useKey ||
+					(!keysApi.loadError &&
+						(!keysApi.hasAnswer || Boolean(keysApi.token)))) && (
 					<div aria-hidden className="space-y-3">
 						<div className="space-y-2">
 							<Skeleton className="h-9 w-full" />
@@ -217,7 +247,7 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 					{/*
 						  The same snippet, handed to an agent that wires it into the
 						  user's codebase. Inside the `ready` gate, so it never carries a
-						  snippet without a key behind it.
+						  snippet the section would not offer itself.
 						*/}
 					<AiHandoffMenu
 						surface="embed-panel"

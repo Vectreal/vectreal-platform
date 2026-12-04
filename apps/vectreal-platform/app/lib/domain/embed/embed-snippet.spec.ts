@@ -587,14 +587,16 @@ describe('buildEmbedAgentPrompt', () => {
 	const prompt = (
 		allowedDomains: string[],
 		code = { html, url },
-		kind: 'agent' | 'chat' = 'agent'
+		kind: 'agent' | 'chat' = 'agent',
+		embedRestricted = allowedDomains.length > 0
 	) =>
 		buildEmbedAgentPrompt({
 			kind,
 			code,
 			projectId: PROJECT_ID,
 			sceneId: SCENE_ID,
-			allowedDomains
+			allowedDomains,
+			embedRestricted
 		})
 
 	it('hands over the snippet it is given, not one of its own', () => {
@@ -609,12 +611,21 @@ describe('buildEmbedAgentPrompt', () => {
 		expect(text).toContain(`Scene id: ${SCENE_ID}`)
 	})
 
-	it('names the allowed domains, or warns that there are none', () => {
+	it('says where the embed shows: any site, the listed domains, or nowhere yet', () => {
 		expect(prompt(['a.example.com', 'b.example.com'])).toContain(
 			'only on these domains: a.example.com, b.example.com.'
 		)
-		expect(prompt(['a.example.com'])).not.toMatch(/allows no domains/)
-		expect(prompt([])).toMatch(/allows no domains yet/)
+		expect(prompt([])).toContain('It loads on any site.')
+		// Off with a list kept: the list applies to nothing.
+		expect(prompt(['a.example.com'], { html, url }, 'agent', false)).toContain(
+			'It loads on any site.'
+		)
+		expect(
+			prompt(['a.example.com'], { html, url }, 'agent', false)
+		).not.toContain('a.example.com,')
+		expect(prompt([], { html, url }, 'agent', true)).toMatch(
+			/lists none yet, so the embed will be refused on every site/
+		)
 	})
 
 	it('says a wildcard never covers the bare domain, only when there is one', () => {
@@ -635,6 +646,21 @@ describe('buildEmbedAgentPrompt', () => {
 			'It is not on vectreal.com: keep its host'
 		)
 		expect(prompt(['a.example.com'])).not.toContain('not on vectreal.com')
+	})
+
+	it('asks to keep a keyless URL as given, with no token or key to mention', () => {
+		const keylessStaging = buildEmbedUrl({
+			origin: 'https://staging.vectreal.com',
+			projectId: PROJECT_ID,
+			sceneId: SCENE_ID
+		})
+		const text = prompt(['a.example.com'], {
+			html: buildResponsiveEmbedSnippet({ src: keylessStaging }),
+			url: keylessStaging
+		})
+		expect(text).toContain('Keep the embed URL exactly as given.')
+		expect(text).toContain('keep its host, the scene lives there.')
+		expect(text).not.toMatch(/token included|key only works/)
 	})
 
 	it('says a local embed is for trying out, never for shipping', () => {

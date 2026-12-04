@@ -80,7 +80,12 @@ export const EMBED_COPY = {
 	retryPending: 'Trying...',
 	allowedDomainsLabel: 'Allowed domains',
 	allowedDomainsEmpty:
-		'This project allows no domains, so every third-party site is refused - even with a valid key. Add the site you are embedding on before you ship.',
+		'Only shows on your sites, and none are listed yet, so every other site is refused. Add the site you are embedding on in project settings before you ship.',
+	embedAnywhere: 'Shows on any site. Project settings can keep it to your own.',
+	embedOnlyListed: 'Only shows on these sites.',
+	useKeyLabel: 'Use an API key',
+	useKeyDescription:
+		'For an embed code you can switch off on its own by revoking its key.',
 	allowedDomainsLoading: 'Loading the allowed domains...',
 	allowedDomainsUnavailable:
 		'The allowed domains could not be loaded. Try again from the key picker.',
@@ -338,9 +343,9 @@ export const EMBED_SDK_DOCS_PATH = '/docs/guides/embed-sdk'
  *
  * It carries the snippets the card copies rather than building its own, so the
  * agent pastes exactly what the user would have. The token stays in: it is
- * already in the markup the user publishes, and the key only works on the
- * project's allowed domains, which the prompt states (or warns there are none,
- * which is the embed failing on every site).
+ * already in the markup the user publishes. The prompt says where the embed
+ * shows: any site, or only the project's listed domains (or warns there are
+ * none, which is the embed failing on every site).
  *
  * Docs go by URL, as markdown twins on vectreal.com, so the prompt stays a few
  * thousand characters and fits every target's link.
@@ -352,8 +357,15 @@ export function buildEmbedAgentPrompt(params: {
 	projectId: string
 	sceneId: string
 	allowedDomains: readonly string[]
+	/**
+	 * Whether the embed only shows on `allowedDomains`; else on any site. Null
+	 * when the project's settings have not been read (still loading, or
+	 * refused), so the prompt claims nothing about where it shows.
+	 */
+	embedRestricted: boolean | null
 }): string {
-	const { kind, code, projectId, sceneId, allowedDomains } = params
+	const { kind, code, projectId, sceneId, allowedDomains, embedRestricted } =
+		params
 	const docs = (path: string) => `${SITE_URL}${markdownTwinPath(path)}`
 
 	/*
@@ -365,9 +377,13 @@ export function buildEmbedAgentPrompt(params: {
 		? ' A *. pattern covers subdomains only, never the bare domain.'
 		: ''
 	const domains =
-		allowedDomains.length > 0
-			? `It loads only on these domains: ${allowedDomains.join(', ')}.${wildcardNote} If the site runs anywhere else, tell me which domain to allow before anything else.`
-			: "The project allows no domains yet, so the embed will be refused on every site. Tell me to add the site's domain in the project settings on Vectreal before you finish."
+		embedRestricted === null
+			? 'Where it may show is set in the project settings on Vectreal. If the site refuses it, tell me to check them.'
+			: !embedRestricted
+				? 'It loads on any site.'
+				: allowedDomains.length > 0
+					? `It loads only on these domains: ${allowedDomains.join(', ')}.${wildcardNote} If the site runs anywhere else, tell me which domain to allow before anything else.`
+					: "The project only shows its embeds on its own sites and lists none yet, so the embed will be refused on every site. Tell me to add the site's domain in the project settings on Vectreal before you finish."
 
 	/*
 	  The snippet is built on the origin the panel was opened from, which on
@@ -377,11 +393,15 @@ export function buildEmbedAgentPrompt(params: {
 	  can reach it, so the embed is for trying out and never for shipping.
 	  Compared as strings rather than parsed, so no URL shape can throw here.
 	*/
+	// Compared as a string, like the origin below, so no URL shape can throw.
+	const keyed = /[?&]token=/.test(code.url)
 	const originNote = code.url.startsWith(`${SITE_URL}/`)
 		? ''
 		: LOCAL_ORIGIN.test(code.url)
 			? ' This embed URL is on a local development instance that visitors cannot reach: use it to try the integration, and tell me to swap in a production embed before it ships.'
-			: ' It is not on vectreal.com: keep its host, the key only works there.'
+			: keyed
+				? ' It is not on vectreal.com: keep its host, the key only works there.'
+				: ' It is not on vectreal.com: keep its host, the scene lives there.'
 
 	const task =
 		kind === 'agent'
@@ -396,7 +416,7 @@ Embed URL: ${code.url}
 
 ${domains}
 
-Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given, token included.${originNote}
+Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given${keyed ? ', token included' : ''}.${originNote}
 
 Iframe snippet:
 

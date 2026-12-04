@@ -16,13 +16,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { processAtom } from '../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../lib/stores/scene-optimization-store'
+import { lookThroughAtom } from '../../lib/stores/scene-settings-store'
 import OverlayControls from './controls-overlay'
+import { PUBLISHER_BELOW_TOOL_BAR_RIGHT } from './shell/shell-layout'
 
 import type { PublisherLoaderData } from '../../types/api'
 import type { ReactNode } from 'react'
 
-const { model, probe, drawerFlow, sizeLabel } = vi.hoisted(() => ({
+const { model, viewport, probe, drawerFlow, sizeLabel } = vi.hoisted(() => ({
 	model: { status: 'empty' },
+	viewport: { isMobile: false },
 	sizeLabel: {
 		leavesOut: [] as string[],
 		environmentBytes: null as null | number,
@@ -45,7 +48,7 @@ vi.mock('@vctrl/hooks/use-load-model', () => ({
 	})
 }))
 vi.mock('@shared/components/hooks/use-mobile', () => ({
-	useIsMobile: () => false
+	useIsMobile: () => viewport.isMobile
 }))
 vi.mock('remix-utils/csrf/react', () => ({
 	useAuthenticityToken: () => 'csrf-token'
@@ -57,19 +60,50 @@ vi.mock('./sidebars/tool-sidebar', () => ({
 vi.mock('./sidebars/dynamic-sidebar', () => ({
 	DynamicSidebar: ({
 		open,
+		isMobile,
+		mobileSheet,
+		morph,
 		children
 	}: {
 		open: boolean
+		isMobile: boolean
+		mobileSheet?: string
+		morph?: {
+			collapsed: ReactNode
+			collapsedClassName: string
+			above?: ReactNode
+			hidden?: boolean
+		}
 		children: ReactNode
-	}) => <div data-testid="publish-sidebar">{open && children}</div>
+	}) => (
+		<div
+			data-testid="publish-sidebar"
+			data-open={String(open)}
+			data-mobile={String(isMobile)}
+			data-mobile-sheet={mobileSheet}
+			data-collapsed-hidden={String(Boolean(morph?.hidden))}
+			data-collapsed-class={morph?.collapsedClassName}
+		>
+			{morph?.above}
+			<div data-testid="collapsed">{morph?.collapsed}</div>
+			{open && children}
+		</div>
+	)
 }))
 vi.mock('./sidebars/publish-sidebar/publish-sidebar-content', async () => {
 	const { usePublishSidebarContext } =
 		await import('./sidebars/publish-sidebar/publish-sidebar-context')
-	const PublishSidebarContent = () => {
+	const PublishSidebarContent = ({
+		footerLayoutId
+	}: {
+		footerLayoutId?: string
+	}) => {
 		const { onOpenOptimizationDrawer } = usePublishSidebarContext()
 		return (
-			<div data-testid="publish-sidebar-content">
+			<div
+				data-testid="publish-sidebar-content"
+				data-footer-layout-id={String(footerLayoutId ?? null)}
+			>
 				<button type="button" onClick={onOpenOptimizationDrawer}>
 					Optimize
 				</button>
@@ -97,23 +131,30 @@ vi.mock('./shell/empty-stage', () => ({
 	)
 }))
 vi.mock('./shell/tool-bar', () => ({ ToolBar: probe('tool-bar') }))
+vi.mock('./save-progress/save-progress-panel', () => ({
+	SaveProgressPanel: ({ docked }: { docked?: boolean }) => (
+		<div data-testid="save-progress" data-docked={String(Boolean(docked))} />
+	)
+}))
 vi.mock('./shell/publish-card', () => ({
+	PUBLISH_MORPH_IDS: {
+		thumbnail: 'publish-thumbnail',
+		footer: 'publish-footer'
+	},
+	PublishPanelThumbnail: () => <div data-testid="panel-thumbnail" />,
 	PublishCard: ({
 		sceneBytes,
 		liveBytes,
 		isSceneSizeLoading,
-		sizeLeavesOut = [],
-		showsOptimize = true
+		sizeLeavesOut = []
 	}: {
 		sceneBytes: null | number
 		liveBytes?: null | number
 		isSceneSizeLoading: boolean
 		sizeLeavesOut?: string[]
-		showsOptimize?: boolean
 	}) => (
 		<div
 			data-testid="publish-card"
-			data-shows-optimize={String(showsOptimize)}
 			data-bytes={String(sceneBytes)}
 			data-live-bytes={String(liveBytes ?? null)}
 			data-loading={String(isSceneSizeLoading)}
@@ -461,49 +502,116 @@ describe('the publisher shell', () => {
 })
 
 /*
-  Moritz, 4 Dec: the card moving into the panel's header was one card fading
-  out and another fading in. It stays beside the open panel as the scene's one
-  thumbnail, and the panel's size group is the one way into Optimize.
+  Moritz, 4 Dec: the card's own box grows into the panel. The shared sidebar
+  does the growing (its `morph`); the shell hands it the card as the panel's
+  collapsed state. On a phone the panel is the bottom sheet and the card stays
+  a card under it.
 */
 describe('the publish card and the publish panel', () => {
 	beforeEach(() => {
 		model.status = 'ready'
 	})
 	afterEach(() => {
+		viewport.isMobile = false
 		act(() => {
-			getDefaultStore().set(processAtom, (prev) => ({
-				...prev,
-				showPublishPanel: false
-			}))
+			const store = getDefaultStore()
+			store.set(processAtom, (prev) => ({ ...prev, showPublishPanel: false }))
+			store.set(lookThroughAtom, null)
 		})
 	})
 
-	it('offers Optimize on the card while the panel is closed', async () => {
-		renderShell()
-
-		const card = await screen.findByTestId('publish-card')
-		expect(card.dataset.showsOptimize).toBe('true')
-	})
-
-	it('stays on the stage beside the open panel, without its own Optimize', async () => {
+	const openPanel = () =>
 		getDefaultStore().set(processAtom, (prev) => ({
 			...prev,
 			showPublishPanel: true
 		}))
+
+	it('hands the card to the publish panel as its collapsed state', async () => {
 		renderShell()
 
-		await screen.findByTestId('publish-sidebar-content')
-		const cards = screen.getAllByTestId('publish-card')
-		expect(cards).toHaveLength(1)
-		expect(cards[0].dataset.showsOptimize).toBe('false')
+		const sidebar = await screen.findByTestId('publish-sidebar')
+		within(within(sidebar).getByTestId('collapsed')).getByTestId('publish-card')
+		expect(sidebar.dataset.open).toBe('false')
+		expect(screen.getByTestId('save-progress').dataset.docked).toBe('false')
+	})
+
+	/*
+	  Moritz, 4 Dec, on an iPhone: the save progress grows up the card's column,
+	  and with the step list open its header, collapse and close included, slid
+	  under the tool bar, which spans a phone. The column now starts below the
+	  bar, so the panel caps there and scrolls its list inside.
+	*/
+	it('starts the card column below the tool bar', async () => {
+		renderShell()
+
+		const sidebar = await screen.findByTestId('publish-sidebar')
+		expect(sidebar.dataset.collapsedClass?.split(' ')).toEqual(
+			expect.arrayContaining(PUBLISHER_BELOW_TOOL_BAR_RIGHT.split(' '))
+		)
+	})
+
+	it('lets the footer travel from the card on a desktop only', async () => {
+		openPanel()
+		renderShell()
+
+		const content = await screen.findByTestId('publish-sidebar-content')
+		expect(content.dataset.footerLayoutId).toBe('publish-footer')
+	})
+
+	// A task, not a live adjustment: its footer and settings need the room.
+	it('opens the publish panel as a task sheet on a phone', async () => {
+		renderShell()
+
+		const sidebar = await screen.findByTestId('publish-sidebar')
+		expect(sidebar.dataset.mobileSheet).toBe('task')
+	})
+
+	it('keeps the footer in place in the phone sheet', async () => {
+		viewport.isMobile = true
+		openPanel()
+		renderShell()
+
+		const content = await screen.findByTestId('publish-sidebar-content')
+		expect(content.dataset.footerLayoutId).toBe('null')
+		expect(screen.getByTestId('publish-sidebar').dataset.mobile).toBe('true')
+	})
+
+	it.each([
+		['desktop', false],
+		['phone', true]
+	])(
+		"hands the save progress to the panel's footer while it is open (%s)",
+		async (_, isMobile) => {
+			viewport.isMobile = isMobile
+			openPanel()
+			renderShell()
+
+			await screen.findByTestId('publish-sidebar-content')
+			expect(screen.getByTestId('save-progress').dataset.docked).toBe('true')
+		}
+	)
+
+	it('steps the card aside while looking through a camera', async () => {
+		renderShell()
+		const sidebar = await screen.findByTestId('publish-sidebar')
+		expect(sidebar.dataset.collapsedHidden).toBe('false')
+
+		act(() =>
+			getDefaultStore().set(lookThroughAtom, {
+				cameraId: 'front',
+				before: { cameraId: 'front', name: 'Front' },
+				returnView: null,
+				returnViewCameraId: 'front',
+				returnViewMoved: false
+			})
+		)
+
+		expect(sidebar.dataset.collapsedHidden).toBe('true')
 	})
 
 	it("opens the optimization drawer from the panel's Optimize", async () => {
 		drawerFlow.open.mockClear()
-		getDefaultStore().set(processAtom, (prev) => ({
-			...prev,
-			showPublishPanel: true
-		}))
+		openPanel()
 		renderShell()
 
 		const panel = await screen.findByTestId('publish-sidebar-content')

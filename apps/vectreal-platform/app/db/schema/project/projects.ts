@@ -1,5 +1,12 @@
 import { sql } from 'drizzle-orm'
-import { index, pgPolicy, pgTable, text, uuid } from 'drizzle-orm/pg-core'
+import {
+	boolean,
+	index,
+	pgPolicy,
+	pgTable,
+	text,
+	uuid
+} from 'drizzle-orm/pg-core'
 import { authenticatedRole } from 'drizzle-orm/supabase'
 
 import { organizations } from '../core/organizations'
@@ -23,7 +30,15 @@ export const projects = pgTable(
 			.notNull()
 			.unique()
 			.default(sql`gen_random_uuid()::text`),
-		allowedEmbedDomains: text('allowed_embed_domains')
+		allowedEmbedDomains: text('allowed_embed_domains'),
+		/*
+		  Whether embeds only show on `allowed_embed_domains`. Null until the
+		  owner sets it, and null reads from the list: a project that lists
+		  sites is restricted, one that lists none is open. That is how the
+		  projects that had a list before this column existed keep their lock
+		  with no write. `isEmbedRestricted` is the one reader.
+		*/
+		embedRestricted: boolean('embed_restricted')
 	},
 	(table) => [
 		index('projects_organization_id_idx').on(table.organizationId),
