@@ -1,12 +1,9 @@
 import { data, Outlet, useRouteError, type MetaFunction } from 'react-router'
 
 import { EmbedErrorState } from '../../components/scene-embed/embed-error-state'
-import { validatePreviewApiKeyForProject } from '../../lib/domain/auth/preview-api-key-auth.server'
+import { authorizeEmbedAccess } from '../../lib/domain/auth/preview-api-key-auth.server'
 import { hasEntitlement } from '../../lib/domain/billing/entitlement-service.server'
-import {
-	hasPreviewTokenCredential,
-	resolveRequestHostContext
-} from '../../lib/domain/embed/embed-access-policy'
+import { resolveRequestHostContext } from '../../lib/domain/embed/embed-access-policy'
 import {
 	resolveEmbedBranding,
 	shouldShowVectrealBranding
@@ -47,11 +44,12 @@ export const meta: MetaFunction = () =>
 	)
 
 /**
- * External embeds authenticate by preview API key and nothing else.
+ * External embeds show published scenes, with or without a key, and never
+ * read the session.
  *
- * A request without a token gets 404 rather than falling back to session auth,
- * so a signed-in user opening an embed URL sees exactly what an anonymous
- * visitor sees. The internal, session-authenticated view lives at `/preview`.
+ * A signed-in user opening an embed URL sees exactly what an anonymous
+ * visitor sees: a draft is a 404 here even to its owner. The internal,
+ * session-authenticated view lives at `/preview`.
  */
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const parsedParams = parseSceneRouteParams(params)
@@ -62,15 +60,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	const { projectId, sceneId } = parsedParams.value
 	const url = new URL(request.url)
 	const tokenFromQuery = url.searchParams.get('token')?.trim() || null
-	const hasTokenCredential = hasPreviewTokenCredential(request)
 
-	if (!hasTokenCredential) {
-		throw embedRefusal('not_available')
-	}
-
-	const authResult = await validatePreviewApiKeyForProject({
+	const authResult = await authorizeEmbedAccess({
 		request,
-		projectId
+		projectId,
+		sceneId
 	})
 
 	if (!authResult.ok) {
@@ -93,15 +87,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	}
 
 	/*
-	  Read together rather than in turn: each depends only on what the key
+	  Read together rather than in turn: each depends only on what the access
 	  check already established. The settings are read before the scene is
 	  known to be published and dropped unread if it is not, so a refusal
 	  costs one query and discloses nothing.
 
 	  The branding answer stays here rather than in the manifest, because this
 	  is the only response on the embed path that already knows the owning
-	  organization - the key lookup selects it and `decideEmbedAccess` compares
-	  it - and because these headers are `no-store`, while the manifest is
+	  organization - both access lookups select it - and because these headers are `no-store`, while the manifest is
 	  cached against an ETag keyed on the scene; putting a plan answer behind
 	  that tag would leave an org that upgrades serving the old one until it
 	  next edited the scene.
@@ -123,7 +116,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		previewScene,
 		settingsData,
 		token: tokenFromQuery,
-		allowUnsignedWithoutToken: false
+		// A keyless embed's unsigned asset URLs authenticate as a published
+		// scene's, so there is always a credential to serve them with.
+		allowUnsignedWithoutToken: true
 	})
 
 	/*

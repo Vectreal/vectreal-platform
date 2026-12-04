@@ -2,7 +2,7 @@ import { LoaderFunctionArgs } from 'react-router'
 
 import { UUID_REGEX } from '../../constants/utility-constants'
 import { downloadAsset } from '../../lib/domain/asset/asset-storage.server'
-import { validatePreviewApiKeyForProject } from '../../lib/domain/auth/preview-api-key-auth.server'
+import { authorizeEmbedAccess } from '../../lib/domain/auth/preview-api-key-auth.server'
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { hasPreviewTokenCredential } from '../../lib/domain/embed/embed-access-policy'
 import {
@@ -46,52 +46,28 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 
 	const isPreviewRequest = url.searchParams.get('preview') === '1'
 
-	// Token credential present means the caller is using an API key (embedded
-	// player, public preview). No token means the caller is a cookie-authenticated
-	// session - fall through to the session branch in both preview and non-preview.
-	const hasTokenCredential = hasPreviewTokenCredential(request)
-
-	if (isPreviewRequest && hasTokenCredential) {
-		const projectId = url.searchParams.get('projectId')?.trim()
-		if (!projectId) {
-			return new Response('Project ID is required', {
-				status: 400,
-				headers: noStoreHeaders()
-			})
-		}
-
-		const validation = await validatePreviewApiKeyForProject({
-			request,
-			projectId
-		})
-
-		if (!validation.ok) {
-			const status =
-				validation.error === 'rate_limited'
-					? 429
-					: validation.error === 'domain_not_allowed'
-						? 403
-						: 404
-			return new Response('Asset not found', {
-				status,
-				headers: noStoreHeaders()
-			})
-		}
-
-		const previewScene = await getPublishedScenePreview(projectId, sceneId)
-		if (!previewScene) {
-			return new Response('Asset not found', {
-				status: 404,
-				headers: noStoreHeaders()
-			})
-		}
-
-		return servePublishedEmbedAsset(request, { sceneId, assetId }, previewScene)
+	/*
+	  A preview request is a published scene's asset, fetched by an embed: with
+	  a key, held to that key; without one, open to anyone a published scene is
+	  open to. A signed-in member still gets the session branch below, which
+	  also serves the draft's assets to the editor. A plain request is session
+	  only.
+	*/
+	if (isPreviewRequest && hasPreviewTokenCredential(request)) {
+		return servePreviewAsset(request, url, { sceneId, assetId })
 	}
 
-	// Session branch: handles both plain authenticated requests and cookie-
-	// authenticated preview requests (preview=1 without a token credential).
+	// Session branch: a member, or a keyless preview request falling through.
 	const auth = await getAuthUser(request)
+	const membership =
+		auth instanceof Response
+			? null
+			: await resolveSceneMembership(sceneId, auth.user.id)
+
+	if (isPreviewRequest && !membership) {
+		return servePreviewAsset(request, url, { sceneId, assetId })
+	}
+
 	if (auth instanceof Response) {
 		return auth
 	}
@@ -100,7 +76,6 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 	  Authorization gate first: a non-member gets the same 404 whether or not
 	  the asset exists, so the route is no existence oracle.
 	*/
-	const membership = await resolveSceneMembership(sceneId, auth.user.id)
 	if (!membership) {
 		return new Response('Asset not found', {
 			status: 404,
@@ -150,4 +125,52 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 			headers: noStoreHeaders()
 		})
 	}
+}
+
+/**
+ * A published scene's asset for an embed, keyed or keyless. Refusals keep the
+ * one body: a domain refusal answers 403 and a busy limiter 429, but nothing
+ * tells an unknown scene from an unpublished one.
+ */
+async function servePreviewAsset(
+	request: Request,
+	url: URL,
+	target: { sceneId: string; assetId: string }
+) {
+	const projectId = url.searchParams.get('projectId')?.trim()
+	if (!projectId) {
+		return new Response('Project ID is required', {
+			status: 400,
+			headers: noStoreHeaders()
+		})
+	}
+
+	const validation = await authorizeEmbedAccess({
+		request,
+		projectId,
+		sceneId: target.sceneId
+	})
+
+	if (!validation.ok) {
+		const status =
+			validation.error === 'rate_limited'
+				? 429
+				: validation.error === 'domain_not_allowed'
+					? 403
+					: 404
+		return new Response('Asset not found', {
+			status,
+			headers: noStoreHeaders()
+		})
+	}
+
+	const previewScene = await getPublishedScenePreview(projectId, target.sceneId)
+	if (!previewScene) {
+		return new Response('Asset not found', {
+			status: 404,
+			headers: noStoreHeaders()
+		})
+	}
+
+	return servePublishedEmbedAsset(request, target, previewScene)
 }

@@ -25,7 +25,11 @@ import {
  */
 
 export type EmbedAccessFailure =
-	'missing_token' | 'invalid_token' | 'rate_limited' | 'domain_not_allowed'
+	| 'missing_token'
+	| 'invalid_token'
+	| 'not_published'
+	| 'rate_limited'
+	| 'domain_not_allowed'
 
 /** The row the key lookup returns, or null when no live key matched. */
 export type EmbedKeyMatch = {
@@ -56,12 +60,25 @@ export function shouldRecordKeyUse(
 	return now.getTime() - lastUsedAt.getTime() >= KEY_USE_RECORD_INTERVAL_MS
 }
 
+/**
+ * The row the keyless lookup returns: the project of a scene that is
+ * published, or null when the scene is unknown, unpublished or in another
+ * project. Null for all three, so a refusal cannot tell them apart.
+ */
+export type PublishedEmbedProject = {
+	projectId: string
+	organizationId: string
+	allowedEmbedDomains: string | null
+}
+
 export type EmbedAccessDecision =
 	| {
 			ok: true
-			apiKeyId: string
+			/** The key that authorized the request; null for a keyless embed. */
+			apiKeyId: string | null
 			projectId: string
-			userId: string
+			/** The key's owner; null for a keyless embed. */
+			userId: string | null
 			/**
 			 * The organization that owns the project, not the one that owns the
 			 * key. They are checked to be the same above, so either would do; this
@@ -134,19 +151,38 @@ export function resolveRequestHostContext(
 }
 
 /**
- * The host half of the decision, kept as three named conditions because each one
- * is a separate product rule and reviewers need to see them individually.
+ * The host half of the decision, kept as named conditions because each one is
+ * a separate product rule and reviewers need to see them individually.
  *
- * The localhost fallback is why a request with no `Referer` succeeds in local
- * development and fails in production. The internal-host rule is why opening an
- * embed URL from Vectreal itself always works and therefore proves nothing about
- * a customer's allowlist.
+ * An empty list allows every host, including none at all. It used to refuse
+ * every third-party site, which made "no domains" mean "embeds nowhere" and
+ * broke every host that drops the `Referer`, Notion first among them.
+ * Published scenes now embed anywhere by default, and listing a site is how an
+ * owner opts into the restriction, so a project that had a list keeps exactly
+ * the rule it had.
+ *
+ * For a restricted project, the localhost fallback is why a request with no `Referer`
+ * succeeds in local development and fails in production, and the
+ * internal-host rule is why opening an embed URL from Vectreal itself always
+ * works and therefore proves nothing about a customer's list.
  */
 export function isEmbedRequestHostAllowed(params: {
 	request: Request
 	allowedEmbedDomains: string | null
 }): boolean {
+	/*
+	  Restricted is read from what is stored, not from what parses. A stored
+	  entry the parser rejects (one written before validation, or by hand)
+	  parses to nothing, and reading that as "no list" would open a project
+	  the owner had locked. It stays locked, matching nothing, as before.
+	*/
+	const hasStoredEntry = (params.allowedEmbedDomains ?? '')
+		.split(/\r?\n|,/)
+		.some((entry) => entry.trim().length > 0)
+	if (!hasStoredEntry) return true
+
 	const allowedDomains = parseAllowedDomainPatterns(params.allowedEmbedDomains)
+
 	const { host: requesterHost, source: requesterHostSource } =
 		resolveRequestHostContext(params.request)
 	const applicationHost = normalizeHost(new URL(params.request.url).hostname)
@@ -203,5 +239,42 @@ export function decideEmbedAccess(params: {
 		projectId: match.projectId,
 		userId: match.userId,
 		organizationId: match.projectOrganizationId
+	}
+}
+
+/**
+ * The decision for an embed that carries no key: any published scene, on any
+ * site unless its project is restricted.
+ *
+ * The lookup has already required the scene to be published, so a domain
+ * refusal here is reached only for a scene anyone holding its URL could see
+ * on an unrestricted site, and it names nothing but the requesting page's own
+ * host. Unknown, unpublished and mismatched scenes all arrive as `null` and
+ * share one answer.
+ */
+export function decidePublicEmbedAccess(params: {
+	request: Request
+	project: PublishedEmbedProject | null
+}): EmbedAccessDecision {
+	const project = params.project
+	if (!project) {
+		return { ok: false, error: 'not_published' }
+	}
+
+	if (
+		!isEmbedRequestHostAllowed({
+			request: params.request,
+			allowedEmbedDomains: project.allowedEmbedDomains
+		})
+	) {
+		return { ok: false, error: 'domain_not_allowed' }
+	}
+
+	return {
+		ok: true,
+		apiKeyId: null,
+		projectId: project.projectId,
+		userId: null,
+		organizationId: project.organizationId
 	}
 }

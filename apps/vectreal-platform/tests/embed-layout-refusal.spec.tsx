@@ -3,9 +3,9 @@
  * What the `/embed` loader answers when it refuses, and what the frame shows.
  *
  * A refused domain is the one refusal that explains itself: it names the
- * requesting page's own host and points at the fix. A missing token stays the
- * flat 404 every other refusal gives, so a signed-in visitor sees exactly what
- * an anonymous one sees.
+ * requesting page's own host and points at the fix. A scene that is not
+ * published stays the flat 404 every other refusal gives, so a signed-in
+ * visitor sees exactly what an anonymous one sees.
  */
 import { render, screen } from '@testing-library/react'
 import { createRoutesStub } from 'react-router'
@@ -14,10 +14,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../app/db/client', () => ({ getDbClient: () => ({}) }))
 
 vi.mock('../app/lib/domain/auth/preview-api-key-auth.server', () => ({
-	validatePreviewApiKeyForProject: vi.fn()
+	authorizeEmbedAccess: vi.fn()
 }))
 
-import { validatePreviewApiKeyForProject } from '../app/lib/domain/auth/preview-api-key-auth.server'
+import { authorizeEmbedAccess } from '../app/lib/domain/auth/preview-api-key-auth.server'
 import { EMBED_ALLOWED_DOMAINS_GUIDE } from '../app/lib/errors/error-state-copy'
 import { ErrorBoundary, loader } from '../app/routes/layouts/embed-layout'
 
@@ -64,12 +64,12 @@ function renderBoundary(thrown: ThrownRefusal) {
 }
 
 beforeEach(() => {
-	vi.mocked(validatePreviewApiKeyForProject).mockReset()
+	vi.mocked(authorizeEmbedAccess).mockReset()
 })
 
 describe('a refused domain', () => {
 	beforeEach(() => {
-		vi.mocked(validatePreviewApiKeyForProject).mockResolvedValue({
+		vi.mocked(authorizeEmbedAccess).mockResolvedValue({
 			ok: false,
 			error: 'domain_not_allowed'
 		})
@@ -124,7 +124,14 @@ describe('a refused domain', () => {
 	})
 })
 
-describe('a missing token', () => {
+describe('a scene that is not published', () => {
+	beforeEach(() => {
+		vi.mocked(authorizeEmbedAccess).mockResolvedValue({
+			ok: false,
+			error: 'not_published'
+		})
+	})
+
 	it('stays the flat 404 that names nothing', async () => {
 		const refusal = await refusalFor('', {
 			referer: 'https://shop.example.com/'
@@ -133,7 +140,11 @@ describe('a missing token', () => {
 		expect(refusal.init.status).toBe(404)
 		expect(refusal.init.headers['Cache-Control']).toBe('no-store')
 		expect(refusal.data).toEqual({ reason: 'not_available' })
-		expect(validatePreviewApiKeyForProject).not.toHaveBeenCalled()
+		expect(authorizeEmbedAccess).toHaveBeenCalledWith({
+			request: expect.any(Request),
+			projectId: PROJECT_ID,
+			sceneId: SCENE_ID
+		})
 	})
 
 	it('shows no host, even when the page sent one', async () => {

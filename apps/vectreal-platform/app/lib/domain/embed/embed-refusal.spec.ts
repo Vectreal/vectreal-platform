@@ -78,7 +78,7 @@ describe('the embed loader', () => {
 
 	it('throws every refusal and returns none', () => {
 		expect(layout).not.toMatch(/return\s+embed(Domain)?Refusal/)
-		expect(layout.match(/throw embedRefusal\(/g)?.length).toBeGreaterThan(4)
+		expect(layout.match(/throw embedRefusal\(/g)?.length).toBeGreaterThan(3)
 	})
 
 	/*

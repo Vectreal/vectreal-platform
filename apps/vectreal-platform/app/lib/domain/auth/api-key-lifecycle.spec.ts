@@ -168,7 +168,7 @@ describe('api key lifecycle', () => {
 
 		expect(
 			normalized.includes(
-				'.set({lastUsedAt:now}).where(and(eq(apiKeys.id,decision.apiKeyId),eq(apiKeys.hashedKey,hashedToken)))'
+				'.set({lastUsedAt:now}).where(and(eq(apiKeys.id,match.apiKeyId),eq(apiKeys.hashedKey,hashedToken)))'
 			),
 			'The lastUsedAt write is no longer predicated on the hash that authenticated the request. A stale write from a superseded key can now overwrite a newer one, which is what "Unused since rotating" reads.'
 		).toBe(true)
