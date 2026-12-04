@@ -29,7 +29,7 @@ function fakeContext(overrides: Partial<OperationContext> = {}) {
 		getSceneSettings: vi.fn(async () => ({
 			settings: { normalization: { enabled: true, minSize: 0.5, maxSize: 5 } }
 		})),
-		createEmbedKey: vi.fn(async () => ({ embedKey: { id: 'k-new' } })),
+		createEmbedKey: vi.fn(),
 		setAllowedDomains: vi.fn(
 			async (_project: string, { domains }: { domains: string[] }) => ({
 				allowedDomains: domains,
@@ -69,14 +69,14 @@ const call = (name: string, input: unknown, context: OperationContext) => {
 }
 
 describe('operations', () => {
-	it('have unique names, and only unpublish is destructive', () => {
+	it('have unique names, and only unpublishing and the embed snippet (which can restrict a project) are destructive', () => {
 		const names = OPERATIONS.map(({ name }) => name)
 		expect(new Set(names).size).toBe(names.length)
 		expect(
 			OPERATIONS.filter(({ destructive }) => destructive).map(
 				({ name }) => name
 			)
-		).toEqual(['unpublish_scene'])
+		).toEqual(['unpublish_scene', 'get_embed_snippet'])
 	})
 
 	it('use the linked project when a call names none, and say how to link one', async () => {
@@ -247,13 +247,8 @@ describe('publish_scene', () => {
 })
 
 describe('get_embed_snippet', () => {
-	const refusal = (code: string, message: string, extra = {}) =>
-		new VectrealApiError(409, message, {
-			success: false,
-			error: message,
-			code,
-			...extra
-		})
+	const refusal = (code: string, message: string) =>
+		new VectrealApiError(409, message, { success: false, error: message, code })
 
 	it('asks for the keyless embed and creates no key', async () => {
 		const { context, client } = fakeContext()

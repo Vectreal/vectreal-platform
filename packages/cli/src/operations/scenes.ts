@@ -235,7 +235,7 @@ export const getEmbedSnippet = defineOperation({
 	name: 'get_embed_snippet',
 	title: 'Get the embed snippet',
 	description:
-		'The iframe and SDK snippets for a published scene, plus its preview URL. They need no key and show on any site unless the project only shows on its listed sites (`restricted`). Domains given are added to that list, which limits the embed to the listed sites.',
+		"The iframe and SDK snippets for a published scene, plus its preview URL. They need no key and show on any site unless the project only shows on its listed sites (`restricted`). Domains given are added to the project's list and switch that restriction on: every embed in the project, from any scene and with or without a key, then shows only on the listed sites. Leave them out to change nothing.",
 	input: z.object({
 		sceneId,
 		domains: z
@@ -244,7 +244,8 @@ export const getEmbedSnippet = defineOperation({
 			.describe('Sites to allow, such as example.com or *.myshopify.com.')
 	}),
 	readOnly: false,
-	destructive: false,
+	// Adding a site can stop the project's other embeds showing elsewhere.
+	destructive: true,
 	// Domains belong to the scene's project, which the server names; the
 	// linked project may be another one.
 	run: async ({ sceneId, domains = [] }, context) => {
