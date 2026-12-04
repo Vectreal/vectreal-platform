@@ -683,8 +683,8 @@ embed URL, 640 by 400 unless `maxwidth` or `maxheight` ask for less. A `?token=`
 in the pasted URL is ignored and never reaches the answer. Only a published
 scene whose project does not have **Only show on my sites** on is answered.
 Every other embed URL gets `404`; a request with no `url` gets `400`, one asking
-for a format other than JSON `501`, and an address that keeps asking about
-URLs that name no published scene `429`. Whether a given tool shows the scene inline is up to
+for a format other than JSON `501`, and an address that keeps sending requests
+refused for any reason other than a restricted scene `429`. Whether a given tool shows the scene inline is up to
 that tool.
 
 {/* claims
@@ -702,7 +702,7 @@ present apps/vectreal-platform/app/routes/layouts/embed-layout.tsx type: 'applic
 | -------------------------------------------------------------- | ----------------------- |
 | Missing `projectId` or `sceneId`                               | `400 Bad Request`       |
 | Legacy `/preview/fullscreen/...` URL                           | `301 Moved Permanently` |
-| Too many refused requests from one address                     | `429 Too Many Requests` |
+| Too many failed access checks from one address (a bad key, a scene not published, a site not allowed) | `429 Too Many Requests` |
 | Site not listed while **Only show on my sites** is on          | `403 Forbidden`         |
 | Draft or non-existent scene (external access)                  | `404 Not Found`         |
 | Invalid, revoked, expired, or cross-project API key            | `404 Not Found`         |
