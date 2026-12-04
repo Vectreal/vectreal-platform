@@ -63,6 +63,14 @@ export const PUBLISHER_EDGE_INSET = 'm-3'
 export const PUBLISHER_BELOW_TOOL_BAR = 'pt-17.5 pb-3 pl-3'
 
 /**
+ * The same insets for the column on the right of the stage, the publish card
+ * and the save progress above it. Its top is the bar's too, though the bar
+ * sits on the left: on a phone, or a narrow desktop window, the bar reaches
+ * across, and anything growing up the column would end under it.
+ */
+export const PUBLISHER_BELOW_TOOL_BAR_RIGHT = 'pt-17.5 pb-3 pr-3'
+
+/**
  * Left inset that keeps a bottom-center stage control clear of the tool
  * panel while it is open on a desktop: the panel's 21rem (`ToolSidebar`),
  * its 12px inset and a 12px gap, so 360px. From `md`, where `useIsMobile`

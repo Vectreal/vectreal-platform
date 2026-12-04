@@ -47,7 +47,10 @@ import {
 } from './shell/publish-card'
 import { PublisherHeader } from './shell/publisher-header'
 import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
-import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell/shell-layout'
+import {
+	PUBLISHER_BELOW_TOOL_BAR_RIGHT,
+	PUBLISHER_LAYER
+} from './shell/shell-layout'
 import { ToolBar } from './shell/tool-bar'
 import {
 	useNextPublishFinish,
@@ -464,9 +467,13 @@ const OverlayControls = ({
 								),
 								// Only the surfaces in the column take the pointer: the
 								// canvas under its empty space must stay draggable.
+								// Below the tool bar, so the save progress, which grows up
+								// this column, caps there and scrolls inside rather than
+								// sliding its controls under the bar. 63 is the card's 60
+								// plus the 3 the inset takes inside the column.
 								collapsedClassName: cn(
-									'top-0 right-0 bottom-0 w-60 justify-end gap-2',
-									PUBLISHER_EDGE_INSET
+									'inset-y-0 right-0 w-63 justify-end gap-2',
+									PUBLISHER_BELOW_TOOL_BAR_RIGHT
 								),
 								collapsedBoxClassName: cn(
 									'gap-2 p-2',
