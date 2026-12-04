@@ -109,9 +109,10 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 				code,
 				projectId: projectId,
 				sceneId: sceneId,
-				allowedDomains: keysApi.allowedDomains
+				allowedDomains: keysApi.allowedDomains,
+				embedRestricted: keysApi.embedRestricted
 			}),
-		[code, projectId, sceneId, keysApi.allowedDomains]
+		[code, projectId, sceneId, keysApi.allowedDomains, keysApi.embedRestricted]
 	)
 
 	/*

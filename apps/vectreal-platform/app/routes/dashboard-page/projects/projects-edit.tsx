@@ -27,6 +27,7 @@ import {
 	SelectValue
 } from '@shared/components/ui/select'
 import { Textarea } from '@shared/components/ui/textarea'
+import { Toggle } from '@shared/components/ui/toggle'
 import { Save } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -58,7 +59,10 @@ import {
 	toProjectRef
 } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import { describeDashboardOperationRequirement } from '../../../lib/domain/dashboard/dashboard-operations'
-import { validateAllowedDomainInput } from '../../../lib/domain/embed/embed-domain-policy'
+import {
+	isEmbedRestricted,
+	validateAllowedDomainInput
+} from '../../../lib/domain/embed/embed-domain-policy'
 import {
 	getProject,
 	updateProject
@@ -73,8 +77,13 @@ const projectEditSchema = z.object({
 		.min(1, 'Project name is required')
 		.min(3, 'Project name must be at least 3 characters')
 		.max(100, 'Project name must be less than 100 characters'),
-	allowedEmbedDomains: z.string().optional()
+	allowedEmbedDomains: z.string().optional(),
+	embedRestricted: z.boolean()
 })
+
+/** What the switch asks of the list, said where the list is. */
+const RESTRICTED_NEEDS_A_SITE =
+	'Add at least one site, or turn off Only show on my sites.'
 
 type ProjectEditFormValues = z.infer<typeof projectEditSchema>
 
@@ -157,11 +166,26 @@ export async function action({ request, params }: Route.ActionArgs) {
 	const name = formData.get('name') as string
 	const allowedEmbedDomainsRaw =
 		(formData.get('allowedEmbedDomains') as string | null) ?? ''
+	/*
+	  Absent from a form an older page posts during a deploy. That page means
+	  what the list always meant, listing sites is the lock, so absent saves
+	  null, which reads the restriction from the list again. Reading it as off
+	  would open a locked project.
+	*/
+	const embedRestrictedRaw = formData.get('embedRestricted')
+	const embedRestricted =
+		embedRestrictedRaw === null ? null : embedRestrictedRaw === 'on'
 
 	try {
-		const validatedData = projectEditSchema.parse({ name })
+		const validatedData = projectEditSchema.pick({ name: true }).parse({ name })
 		const domainValidation = validateAllowedDomainInput(allowedEmbedDomainsRaw)
-		if (!domainValidation.ok) {
+
+		/*
+		  With the switch off, the list is hidden and applies to nothing, so a
+		  list that no longer validates must not block the save: its error
+		  would land on a field the owner cannot see. It is kept as stored.
+		*/
+		if (!domainValidation.ok && embedRestricted !== false) {
 			return data({
 				error: 'Validation failed',
 				fieldErrors: {
@@ -169,15 +193,31 @@ export async function action({ request, params }: Route.ActionArgs) {
 				}
 			})
 		}
+		// Restricted with no site would show the embed nowhere but Vectreal.
+		if (
+			embedRestricted === true &&
+			domainValidation.ok &&
+			domainValidation.patterns.length === 0
+		) {
+			return data({
+				error: 'Validation failed',
+				fieldErrors: { allowedEmbedDomains: RESTRICTED_NEEDS_A_SITE }
+			})
+		}
 
 		await updateProject(
 			projectId,
 			{
 				name: validatedData.name,
-				allowedEmbedDomains:
-					domainValidation.patterns.length > 0
-						? domainValidation.patterns.join('\n')
-						: null
+				...(domainValidation.ok
+					? {
+							allowedEmbedDomains:
+								domainValidation.patterns.length > 0
+									? domainValidation.patterns.join('\n')
+									: null
+						}
+					: {}),
+				embedRestricted
 			},
 			user.id
 		)
@@ -253,9 +293,11 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 		reValidateMode: 'onChange',
 		defaultValues: {
 			name: project.name,
-			allowedEmbedDomains: project.allowedEmbedDomains ?? ''
+			allowedEmbedDomains: project.allowedEmbedDomains ?? '',
+			embedRestricted: isEmbedRestricted(project)
 		}
 	})
+	const restricted = form.watch('embedRestricted')
 
 	useEffect(() => {
 		if (actionData && 'fieldErrors' in actionData && actionData.fieldErrors) {
@@ -352,10 +394,39 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 
 							<FormField
 								control={form.control}
+								name="embedRestricted"
+								render={({ field }) => (
+									<FormItem>
+										<input
+											type="hidden"
+											name="embedRestricted"
+											value={field.value ? 'on' : 'off'}
+										/>
+										<Toggle
+											checked={field.value}
+											onCheckedChange={(on) => {
+												form.clearErrors('allowedEmbedDomains')
+												field.onChange(on)
+											}}
+											label="Only show on my sites"
+											description="Off, the embed shows on any site. On, it only shows on the sites you list. Some places, like Notion and some site builders, don't say which site they're on, so the embed won't show there while this is on."
+										/>
+									</FormItem>
+								)}
+							/>
+
+							{/*
+							  Hidden rather than unmounted while the switch is off, so the
+							  list is still submitted and turning the switch back on finds
+							  it as it was. A class, not the `hidden` attribute, which the
+							  item's own `grid` would override.
+							*/}
+							<FormField
+								control={form.control}
 								name="allowedEmbedDomains"
 								render={({ field, fieldState }) => (
-									<FormItem>
-										<FormLabel>Allowed Embed Domains</FormLabel>
+									<FormItem className={restricted ? undefined : 'hidden'}>
+										<FormLabel>Allowed embed domains</FormLabel>
 										<FormControl>
 											<Textarea
 												{...field}
@@ -372,9 +443,8 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 											<FormMessage />
 										) : (
 											<FormDescription>
-												One domain pattern per line. Allowed formats are exact
-												hosts (example.com) or leading wildcard subdomains
-												(*.example.com).
+												One site per line: an exact host (example.com) or every
+												subdomain of one (*.example.com).
 											</FormDescription>
 										)}
 									</FormItem>

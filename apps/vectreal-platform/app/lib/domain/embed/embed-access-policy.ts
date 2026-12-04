@@ -1,6 +1,7 @@
 import {
 	extractHostFromHeader,
 	isAllowedEmbedHost,
+	isEmbedRestricted,
 	isLocalhostLike,
 	normalizeHost,
 	parseAllowedDomainPatterns
@@ -39,6 +40,7 @@ export type EmbedKeyMatch = {
 	apiKeyOrganizationId: string
 	projectOrganizationId: string
 	allowedEmbedDomains: string | null
+	embedRestricted: boolean | null
 	lastUsedAt: Date | null
 }
 
@@ -69,6 +71,7 @@ export type PublishedEmbedProject = {
 	projectId: string
 	organizationId: string
 	allowedEmbedDomains: string | null
+	embedRestricted: boolean | null
 }
 
 export type EmbedAccessDecision =
@@ -154,35 +157,23 @@ export function resolveRequestHostContext(
  * The host half of the decision, kept as named conditions because each one is
  * a separate product rule and reviewers need to see them individually.
  *
- * An empty list allows every host, including none at all. It used to refuse
- * every third-party site, which made "no domains" mean "embeds nowhere" and
- * broke every host that drops the `Referer`, Notion first among them.
- * Published scenes now embed anywhere by default, and listing a site is how an
- * owner opts into the restriction, so a project that had a list keeps exactly
- * the rule it had.
+ * An unrestricted project allows every host, including none at all: Notion
+ * and some site builders never say which site they are on. `isEmbedRestricted`
+ * decides which projects those are.
  *
- * For a restricted project, the localhost fallback is why a request with no `Referer`
- * succeeds in local development and fails in production, and the
+ * For a restricted project, the localhost fallback is why a request with no
+ * `Referer` succeeds in local development and fails in production, and the
  * internal-host rule is why opening an embed URL from Vectreal itself always
  * works and therefore proves nothing about a customer's list.
  */
 export function isEmbedRequestHostAllowed(params: {
 	request: Request
 	allowedEmbedDomains: string | null
+	embedRestricted: boolean | null
 }): boolean {
-	/*
-	  Restricted is read from what is stored, not from what parses. A stored
-	  entry the parser rejects (one written before validation, or by hand)
-	  parses to nothing, and reading that as "no list" would open a project
-	  the owner had locked. It stays locked, matching nothing, as before.
-	*/
-	const hasStoredEntry = (params.allowedEmbedDomains ?? '')
-		.split(/\r?\n|,/)
-		.some((entry) => entry.trim().length > 0)
-	if (!hasStoredEntry) return true
+	if (!isEmbedRestricted(params)) return true
 
 	const allowedDomains = parseAllowedDomainPatterns(params.allowedEmbedDomains)
-
 	const { host: requesterHost, source: requesterHostSource } =
 		resolveRequestHostContext(params.request)
 	const applicationHost = normalizeHost(new URL(params.request.url).hostname)
@@ -227,7 +218,8 @@ export function decideEmbedAccess(params: {
 	if (
 		!isEmbedRequestHostAllowed({
 			request: params.request,
-			allowedEmbedDomains: match.allowedEmbedDomains
+			allowedEmbedDomains: match.allowedEmbedDomains,
+			embedRestricted: match.embedRestricted
 		})
 	) {
 		return { ok: false, error: 'domain_not_allowed' }
@@ -264,7 +256,8 @@ export function decidePublicEmbedAccess(params: {
 	if (
 		!isEmbedRequestHostAllowed({
 			request: params.request,
-			allowedEmbedDomains: project.allowedEmbedDomains
+			allowedEmbedDomains: project.allowedEmbedDomains,
+			embedRestricted: project.embedRestricted
 		})
 	) {
 		return { ok: false, error: 'domain_not_allowed' }

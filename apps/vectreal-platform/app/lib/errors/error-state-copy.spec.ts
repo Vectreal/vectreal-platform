@@ -143,11 +143,11 @@ describe('embed copy', () => {
 			/*
 			  No list entry can match a request that names no host, so telling
 			  the owner to add one would send them to a fix that cannot work.
-			  Clearing the list does work.
+			  Turning the restriction off does work.
 			*/
 			expect(description).toMatch(/Notion/)
 			expect(description).not.toMatch(/\badd\b/i)
-			expect(description).toMatch(/clear Allowed embed domains/)
+			expect(description).toMatch(/turn off Only show on my sites/)
 		})
 
 		it('names the refused host when there is one', () => {

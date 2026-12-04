@@ -184,3 +184,23 @@ export function extractHostFromHeader(value: string | null): string | null {
 		return null
 	}
 }
+
+/**
+ * Whether a project's embeds only show on the sites it lists.
+ *
+ * The owner's switch when they have set it. Until then, read from the list,
+ * which is how the projects that had one before the switch existed keep their
+ * lock with no write: any stored entry is the lock. Read from what is stored,
+ * not from what parses, so an entry the parser rejects (written before
+ * validation, or by hand) keeps the project locked, matching nothing, rather
+ * than opening it.
+ */
+export function isEmbedRestricted(project: {
+	embedRestricted: boolean | null
+	allowedEmbedDomains: string | null
+}): boolean {
+	if (project.embedRestricted !== null) return project.embedRestricted
+	return (project.allowedEmbedDomains ?? '')
+		.split(/\r?\n|,/)
+		.some((entry) => entry.trim().length > 0)
+}
