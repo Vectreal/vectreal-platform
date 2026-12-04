@@ -127,8 +127,9 @@ describe('embed copy', () => {
 			expect(heading).toMatch(/not allowed to show this embed/i)
 		})
 
-		it('says the key is valid, so nobody rotates a working key', () => {
-			expect(description).toMatch(/key is valid/i)
+		it('mentions no key, which a keyless embed does not have', () => {
+			expect(description).not.toMatch(/\bkey\b/i)
+			expect(domainNotAllowedDescription('shop.test')).not.toMatch(/\bkey\b/i)
 		})
 
 		it('points the guide out either way', () => {
@@ -138,18 +139,20 @@ describe('embed copy', () => {
 			)
 		})
 
-		it('sends a host-less refusal to the referrer policy, not the list', () => {
+		it('explains a host that never names itself, and offers the fix that works', () => {
 			/*
 			  No list entry can match a request that names no host, so telling
 			  the owner to add one would send them to a fix that cannot work.
+			  Clearing the list does work.
 			*/
-			expect(description).not.toMatch(/Allowed embed domains in/)
-			expect(description).toMatch(/no-referrer/)
+			expect(description).toMatch(/Notion/)
+			expect(description).not.toMatch(/\badd\b/i)
+			expect(description).toMatch(/clear Allowed embed domains/)
 		})
 
 		it('names the refused host when there is one', () => {
 			const named = domainNotAllowedDescription('shop.example.com')
-			expect(named).toMatch(/^shop\.example\.com is not on/)
+			expect(named).toMatch(/^shop\.example\.com is not one of the sites/)
 			expect(named).toMatch(/add shop\.example\.com to Allowed embed domains/)
 		})
 

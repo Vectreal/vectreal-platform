@@ -83,20 +83,25 @@ export const EMBED_ALLOWED_DOMAINS_GUIDE =
 
 /**
  * What a refused domain tells the person looking at the frame: which host was
- * refused, that the key is fine, and where the owner adds the host. The host is
- * the requesting page's own, so it discloses nothing that page did not know.
- * It reaches the page as React text, which escapes it.
+ * refused and what the owner can do about it. The host is the requesting
+ * page's own, so it discloses nothing that page did not know. It reaches the
+ * page as React text, which escapes it.
  *
- * With no host, the page sent neither `Referer` nor `Origin`, and no entry on
- * the list can match a request that names no host. So that copy sends the
- * owner to the page's referrer policy instead of the list.
+ * Neither form mentions a key. A published scene embeds with or without one,
+ * and both are refused the same way on a site the project does not allow, so
+ * "the key is valid" would be false for every keyless embed.
+ *
+ * With no host, the page sent neither `Referer` nor `Origin`. Notion and some
+ * site builders never do, and no entry on the list can match a request that
+ * names no host, so adding one is no fix. Clearing the list is: it lets the
+ * scene show anywhere, Notion included.
  */
 export function domainNotAllowedDescription(host: string | null): string {
 	const guide = `The guide covers it at ${EMBED_ALLOWED_DOMAINS_GUIDE}.`
 	if (host === null) {
-		return `This page did not say which site it is on, so it cannot be matched against this project's allowed embed domains. The key is valid. If you own the page, let it send its address: a no-referrer policy on the page or on the iframe blocks it. ${guide}`
+		return `This scene only shows on certain sites, and this page does not say which site it is on. Some places, like Notion and some site builders, never say, so the scene cannot show there. If you own the project, clear Allowed embed domains in the project's settings on the Vectreal dashboard to let it show anywhere. ${guide}`
 	}
-	return `${host} is not on this project's allowed embed domains. The key is valid. If you own the project, add ${host} to Allowed embed domains in the project's settings on the Vectreal dashboard. ${guide}`
+	return `${host} is not one of the sites this scene may show on. If you own the project, add ${host} to Allowed embed domains in the project's settings on the Vectreal dashboard, or clear the list to let it show anywhere. ${guide}`
 }
 
 export type EmbedErrorKind =
@@ -117,9 +122,8 @@ export const EMBED_ERROR_COPY: Record<EmbedErrorKind, EmbedErrorCopy> = {
 		heading: 'This site is not allowed to show this embed',
 		/*
 		  The host-less form, for a request that sent no `Referer` or `Origin`;
-		  `domainNotAllowedDescription` names the host when there is one. Both
-		  say the key is valid so nobody rotates a working key, and neither
-		  names the list: echoing the allowed domains would hand an
+		  `domainNotAllowedDescription` names the host when there is one.
+		  Neither names the list: echoing the allowed domains would hand an
 		  unknown visitor the inventory of every site the owner embeds on.
 		*/
 		description: domainNotAllowedDescription(null),
