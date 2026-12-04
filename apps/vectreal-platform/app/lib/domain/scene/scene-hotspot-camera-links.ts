@@ -98,6 +98,9 @@ export interface HotspotCameraPose {
  * point and stand it somewhere the editor never was. The fit comes off where
  * it went on, and the camera is framed at the viewport it was taken on, so it
  * stands exactly where the editor stood there.
+ *
+ * A pose inside the model has no distance fit to take off: its fit widens
+ * the lens, about no point, so the hotspot camera takes it as stored.
  */
 export function hotspotCameraPoseFromSnapshot(snapshot: {
 	position: [number, number, number]
@@ -105,8 +108,16 @@ export function hotspotCameraPoseFromSnapshot(snapshot: {
 	fov: number
 	framingAspect: number
 	viewportAspect: number
+	insideModel?: boolean
 }): HotspotCameraPose {
 	const { position, target } = snapshot
+	if (snapshot.insideModel) {
+		return {
+			position,
+			fov: snapshot.fov,
+			framingAspect: snapshot.framingAspect
+		}
+	}
 	const fit = framingScale(snapshot.framingAspect, snapshot.viewportAspect)
 	return {
 		position: [

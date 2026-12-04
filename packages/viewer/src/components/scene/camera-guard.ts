@@ -28,7 +28,7 @@ export function guardBox(bounds: Box3, target = new Box3()): Box3 {
  * never swings off its line and never comes out the far side. A box, not the
  * mesh: it also keeps the camera out of a deep recess (an open car door), where
  * the near plane could still cut the surface. A camera the author saved inside
- * the box is not guarded at all (`isInsideGuard`).
+ * the box is not guarded at all (`isInteriorPosition` in `@vctrl/core`).
  */
 export function entersModel(from: Vector3, to: Vector3, bounds: Box3): boolean {
 	guardBox(bounds, guarded)
@@ -43,9 +43,4 @@ export function entersModel(from: Vector3, to: Vector3, bounds: Box3): boolean {
 	ray.direction.copy(to).sub(from).divideScalar(length)
 	const entry = ray.intersectBox(box, hit)
 	return entry !== null && entry.distanceTo(from) <= length
-}
-
-/** Whether a stored camera stands inside the model, where the guard stays off. */
-export function isInsideGuard(position: Vector3, bounds: Box3): boolean {
-	return !bounds.isEmpty() && bounds.containsPoint(position)
 }

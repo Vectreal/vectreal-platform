@@ -113,7 +113,7 @@ Each camera sets how far visitors can move away from its view. Open a camera in 
 
 A new scene's first camera starts at 2× closer and farther, with angles from level to 85°. A scene saved before cameras had limits keeps what its scene-wide controls gave it, until you change a camera's limits.
 
-The editor itself always moves freely, so you can frame a view from anywhere. Visitors get the limits of the camera in view, and so does **Preview**; while the view flies between cameras, the limits open and close again on arrival. Whatever the limits, a visitor's move never takes the camera inside the model: it stops at the model's edge. A camera you saved inside the model, an interior shot, is left free.
+The editor itself always moves freely, so you can frame a view from anywhere. Visitors get the limits of the camera in view, and so does **Preview**; while the view flies between cameras, the limits open and close again on arrival. Whatever the limits, a visitor's move never takes the camera inside the model: it stops at the model's edge. A camera you saved inside the model, an interior shot, is left free. On a narrower screen, such as a phone held upright, an interior camera also keeps its place and shows a wider view, where a camera outside the model moves back to keep what you framed in view.
 
 ### Auto Rotate
 
@@ -153,7 +153,8 @@ present packages/core/src/scene-camera/camera-constraints.ts export const DEFAUL
 present packages/core/src/scene-camera/camera-constraints.ts export const DEFAULT_HIGHEST_TILT = 85
 present apps/vectreal-platform/app/constants/viewer-defaults.ts constraints: defaultCameraConstraints(0)
 present packages/viewer/src/vectreal-viewer.tsx !activeConstraints.azimuth.relative
-present packages/viewer/src/components/scene/camera-guard.ts export function isInsideGuard
+present packages/core/src/scene-camera/viewport-framing.ts export function isInteriorPosition
+present packages/core/src/scene-camera/camera-pose.ts live.modelBounds && isInteriorPosition(position, live.modelBounds)
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-state.ts { value: 'object_avoidance', label: 'Smart' }
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-state.ts { value: 'ease_in_out', label: 'Smooth' }
 present packages/core/src/scene-camera/camera-settings.ts type: 'object_avoidance',

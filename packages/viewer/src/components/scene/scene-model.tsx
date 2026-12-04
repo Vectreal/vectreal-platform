@@ -390,7 +390,9 @@ const SceneModel = memo((props: ModelProps) => {
 			const live = {
 				position: activeCamera.position,
 				target: controls?.target?.clone() ?? new Vector3(),
-				fov: activeCamera.fov
+				fov: activeCamera.fov,
+				// A camera inside the model widens its lens for the output.
+				modelBounds: worldBounds(object)
 			}
 			// A capture is the view a visitor opens on, so it clamps to the
 			// visitor's limits, filled from the defaults `SceneControls` gives a

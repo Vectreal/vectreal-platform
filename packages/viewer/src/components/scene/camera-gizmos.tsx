@@ -149,7 +149,8 @@ export function CameraGizmoDrawing({
 					cameraId,
 					camera,
 					controls,
-					openingPose.current
+					openingPose.current,
+					model
 				)
 				const entry = cameras?.find((item) => item.cameraId === cameraId)
 				return pose && entry
@@ -168,7 +169,16 @@ export function CameraGizmoDrawing({
 		// `size` changes with the camera's aspect, and `poseInputs` with the
 		// opening pose and the orbit point, all read in place.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[camera, cameras, controls, gizmos.cameraIds, openingPose, size, poseInputs]
+		[
+			camera,
+			cameras,
+			controls,
+			gizmos.cameraIds,
+			model,
+			openingPose,
+			size,
+			poseInputs
+		]
 	)
 	const points = useMemo(() => posed.map((entry) => entry.position), [posed])
 	useEditorOverlay(group, camera, points, clipExtents)

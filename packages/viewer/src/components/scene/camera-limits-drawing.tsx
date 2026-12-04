@@ -1,5 +1,6 @@
 import { useThree } from '@react-three/fiber'
 import {
+	isInteriorPosition,
 	resolveCameraConstraints,
 	resolveCameraPose,
 	type LegacyCameraControls,
@@ -23,7 +24,6 @@ import {
 	Vector3
 } from 'three'
 
-import { isInsideGuard } from './camera-guard'
 import { orbitRingPoints } from './camera-handles-geometry'
 import {
 	cameraDrawing,
@@ -101,7 +101,7 @@ function isStoredInside(position: unknown, bounds: Box3): boolean {
 	return (
 		Array.isArray(position) &&
 		position.length >= 3 &&
-		isInsideGuard(
+		isInteriorPosition(
 			new Vector3(...(position as [number, number, number])),
 			bounds
 		)
@@ -184,7 +184,8 @@ export function CameraLimitsDrawing({
 				position: camera.position,
 				target: controls?.target ?? new Vector3(),
 				fov: camera.fov,
-				viewportAspect: viewportAspectOf(camera)
+				viewportAspect: viewportAspectOf(camera),
+				modelBounds: bounds
 			},
 			openingPose.current
 		)
@@ -271,14 +272,16 @@ export function CameraLimitsDrawing({
 
 /**
  * Where the viewer would put a saved camera on this viewport, or null for a
- * camera with no pose of its own, which would stand at your eye.
+ * camera with no pose of its own, which would stand at your eye. Inside
+ * `model` a camera widens its lens to fit, as the viewer does.
  */
 export function posedOnViewport(
 	cameras: CameraProps['cameras'],
 	cameraId: string,
 	camera: PerspectiveCamera,
 	controls: { target?: Vector3 } | null,
-	openingPose: OpeningPose | null
+	openingPose: OpeningPose | null,
+	model: Object3D | null | undefined
 ) {
 	const pose = resolveCameraPose(
 		cameras,
@@ -287,7 +290,8 @@ export function posedOnViewport(
 			position: camera.position,
 			target: controls?.target ?? new Vector3(),
 			fov: camera.fov,
-			viewportAspect: viewportAspectOf(camera) ?? camera.aspect
+			viewportAspect: viewportAspectOf(camera) ?? camera.aspect,
+			modelBounds: model ? worldBounds(model) : undefined
 		},
 		openingPose
 	)
@@ -382,7 +386,8 @@ export function ShownCameraDrawing({
 			cameraId,
 			camera,
 			controls,
-			openingPose.current
+			openingPose.current,
+			model
 		)
 		if (!pose?.framing) return null
 		return {
@@ -407,7 +412,7 @@ export function ShownCameraDrawing({
 		}
 		// `size` changes with the camera's aspect, which is read in place.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [camera, cameraId, cameras, controls, openingPose, size])
+	}, [camera, cameraId, cameras, controls, model, openingPose, size])
 	const drawing = shown?.drawing ?? null
 
 	const snapPoints = useMemo(

@@ -1,12 +1,7 @@
 import { Box3, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import {
-	CAMERA_GUARD_MARGIN,
-	entersModel,
-	guardBox,
-	isInsideGuard
-} from './camera-guard'
+import { CAMERA_GUARD_MARGIN, entersModel, guardBox } from './camera-guard'
 
 const model = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1))
 const margin = Math.sqrt(12) * CAMERA_GUARD_MARGIN
@@ -62,13 +57,5 @@ describe('entersModel', () => {
 describe('guardBox', () => {
 	it('grows the model by the margin', () => {
 		expect(guardBox(model).max.z).toBeCloseTo(1 + margin)
-	})
-})
-
-describe('isInsideGuard', () => {
-	it('is true only for a pose inside the model itself', () => {
-		expect(isInsideGuard(new Vector3(0, 0, 0.5), model)).toBe(true)
-		expect(isInsideGuard(new Vector3(0, 0, 1 + margin / 2), model)).toBe(false)
-		expect(isInsideGuard(new Vector3(), new Box3())).toBe(false)
 	})
 })

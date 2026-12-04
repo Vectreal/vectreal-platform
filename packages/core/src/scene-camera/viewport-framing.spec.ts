@@ -401,7 +401,12 @@ describe('CameraFraming', () => {
 		const framing = new CameraFraming(0.4625)
 		framing.show(phone.framing)
 
-		const captured = framing.storedPose(phone.position, phone.target, 0.4625)
+		const captured = framing.storedPose(
+			phone.position,
+			phone.target,
+			phone.fov,
+			0.4625
+		)
 		const desktop = resolveCameraPose(
 			[
 				{
@@ -423,9 +428,11 @@ describe('CameraFraming', () => {
 	it('stores a view nothing fitted at the live aspect, as it stands', () => {
 		const framing = new CameraFraming(1.2)
 		const view = at(7)
-		expect(framing.storedPose(view.position, view.target, 1.2)).toEqual({
+		expect(framing.storedPose(view.position, view.target, 50, 1.2)).toEqual({
 			position: new Vector3(0, 0, 7),
-			framingAspect: 1.2
+			fov: 50,
+			framingAspect: 1.2,
+			insideModel: false
 		})
 		expect(view.position.z).toBe(7)
 	})
@@ -437,9 +444,11 @@ describe('CameraFraming', () => {
 		framing.show({ aspect: 16 / 9, scale: 1 })
 		const view = at(8)
 
-		expect(framing.storedPose(view.position, view.target, 2)).toEqual({
+		expect(framing.storedPose(view.position, view.target, 50, 2)).toEqual({
 			position: new Vector3(0, 0, 8),
-			framingAspect: 2
+			fov: 50,
+			framingAspect: 2,
+			insideModel: false
 		})
 	})
 
@@ -448,7 +457,7 @@ describe('CameraFraming', () => {
 		framing.fly({ aspect: 4, scale: 4 })
 		const view = at(25)
 
-		const stored = framing.storedPose(view.position, view.target, 1, 0.5)
+		const stored = framing.storedPose(view.position, view.target, 50, 1, 0.5)
 
 		// Half-way between fits of 1 and 4 is 2.5.
 		expect(stored.position.z).toBeCloseTo(10)
