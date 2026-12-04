@@ -476,14 +476,32 @@ describe('embed asset authorization', () => {
 			expect(await response.text()).toBe(`smoke/${bufferAssetId}.bin`)
 		})
 
-		it('answers a non-member 404 for the published GLB', async () => {
+		/*
+		  A published scene embeds without a key, so a preview request from a
+		  non-member gets what any visitor gets: the published GLB, and none of
+		  the draft's assets.
+		*/
+		it('serves a non-member the published GLB, as any visitor gets it', async () => {
 			const response = await fetchAsset(outsiderId, publishedAssetId)
+
+			expect(response.status).toBe(200)
+			expect(await response.text()).toBe(`smoke/${publishedAssetId}.glb`)
+		})
+
+		it("answers a non-member 404 for the draft's linked buffer", async () => {
+			const response = await fetchAsset(outsiderId, bufferAssetId)
 
 			expect(response.status).toBe(404)
 		})
 
-		it('answers a non-member 404 for a linked asset too', async () => {
-			const response = await fetchAsset(outsiderId, bufferAssetId)
+		it('answers a non-member 404 for the published GLB outside a preview request', async () => {
+			sessionUser.id = outsiderId
+			const response = (await assetLoader({
+				request: new Request(
+					`https://vectreal.test/api/scenes/${sceneId}/assets/${publishedAssetId}`
+				),
+				params: { sceneId, assetId: publishedAssetId }
+			} as never)) as Response
 
 			expect(response.status).toBe(404)
 		})
