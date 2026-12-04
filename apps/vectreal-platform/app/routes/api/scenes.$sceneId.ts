@@ -247,22 +247,23 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		const authContext = await authorizePreviewRequest(
 			request,
 			previewProjectId,
-			routeSceneId
+			routeSceneId,
+			{ keyless: false }
 		)
 		if (authContext instanceof Response) {
 			return authContext
 		}
 
 		/*
-		  Token and keyless callers get the GET manifest and nothing else.
+		  Token callers get the GET manifest and nothing else, and keyless
+		  callers are refused above without a lookup.
 
 		  `getSceneSettings` returns every editor asset base64-inlined plus the
 		  full glTF document, which is exactly what the embed manifest is built
 		  to withhold. The client's `fetchManifestPayload` falls back to this
 		  POST whenever a manifest fails its shape check, so leaving it open to
-		  an API key, or to nobody at all, would let the embed quietly
-		  re-acquire the editor payload the moment the manifest stopped
-		  carrying it.
+		  an API key would let the embed quietly re-acquire the editor payload
+		  the moment the manifest stopped carrying it.
 		*/
 		if (authContext.mode !== 'session') {
 			return withNoStore(ApiResponse.forbidden('Forbidden'))

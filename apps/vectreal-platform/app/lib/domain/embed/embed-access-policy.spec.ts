@@ -171,7 +171,16 @@ describe('isEmbedRequestHostAllowed', () => {
 	  An empty list is no restriction. It used to refuse every third-party site,
 	  so "no domains" meant "embeds nowhere".
 	*/
-	it.each([null, '', '  \n '])(
+	it('keeps a project locked whose stored entries no longer parse', () => {
+		expect(
+			isEmbedRequestHostAllowed({
+				request: embedRequest({ referer: 'https://evil.example/' }),
+				allowedEmbedDomains: 'shop_store.example.com'
+			})
+		).toBe(false)
+	})
+
+	it.each([null, '', '  \n ', ' , '])(
 		'allows every third-party host when the list is %j',
 		(allowedEmbedDomains) => {
 			expect(

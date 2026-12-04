@@ -122,6 +122,21 @@ describe('authorizePreviewRequest', () => {
 		expect(response.headers.get('Cache-Control')).toBe('no-store')
 	})
 
+	it('refuses a non-member 404 without a lookup when keyless access is off', async () => {
+		deps.getAuthUser.mockResolvedValue(new Response(null, { status: 401 }))
+
+		const response = (await authorizePreviewRequest(
+			withSession(),
+			PROJECT_ID,
+			SCENE_ID,
+			{ keyless: false }
+		)) as Response
+
+		expect(response.status).toBe(404)
+		expect(response.headers.get('Cache-Control')).toBe('no-store')
+		expect(deps.validatePublicEmbedAccess).not.toHaveBeenCalled()
+	})
+
 	it('never reads a refused key as a keyless request', async () => {
 		deps.validatePreviewApiKeyForProject.mockResolvedValue({
 			ok: false,

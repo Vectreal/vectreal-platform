@@ -170,8 +170,18 @@ export function isEmbedRequestHostAllowed(params: {
 	request: Request
 	allowedEmbedDomains: string | null
 }): boolean {
+	/*
+	  Restricted is read from what is stored, not from what parses. A stored
+	  entry the parser rejects (one written before validation, or by hand)
+	  parses to nothing, and reading that as "no list" would open a project
+	  the owner had locked. It stays locked, matching nothing, as before.
+	*/
+	const hasStoredEntry = (params.allowedEmbedDomains ?? '')
+		.split(/\r?\n|,/)
+		.some((entry) => entry.trim().length > 0)
+	if (!hasStoredEntry) return true
+
 	const allowedDomains = parseAllowedDomainPatterns(params.allowedEmbedDomains)
-	if (allowedDomains.length === 0) return true
 
 	const { host: requesterHost, source: requesterHostSource } =
 		resolveRequestHostContext(params.request)

@@ -35,12 +35,15 @@ function refusalResponse(
  *
  * A key holder is held to the key: a revoked or unknown one is refused rather
  * than read as a keyless request. A signed-in user who is not a member falls
- * through to the keyless rule and sees what a visitor sees.
+ * through to the keyless rule and sees what a visitor sees, unless the caller
+ * serves nothing a keyless request may have (`keyless: false`), when they are
+ * told the scene does not exist without a lookup.
  */
 export async function authorizePreviewRequest(
 	request: Request,
 	projectId: string,
-	sceneId: string
+	sceneId: string,
+	{ keyless = true }: { keyless?: boolean } = {}
 ) {
 	// Checked before every mode: the key lookup and `getProject` both compare
 	// it to a uuid column, which Postgres rejects rather than matching nothing.
@@ -64,6 +67,10 @@ export async function authorizePreviewRequest(
 		if (project) {
 			return { mode: 'session' as const, userId: sessionAuth.user.id }
 		}
+	}
+
+	if (!keyless) {
+		return withNoStore(ApiResponse.notFound('Scene not found'))
 	}
 
 	const validation = await validatePublicEmbedAccess({

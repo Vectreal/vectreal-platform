@@ -159,6 +159,12 @@ describe('the preview POST', () => {
 	  and it returns the working scene, so it has to ask the same rule as the
 	  GET or a published scene's draft leaks onto /preview on that path.
 	*/
+	it('never takes the keyless path, which would only cost a lookup to refuse', () => {
+		expect(preview).toMatch(
+			/authorizePreviewRequest\(\s*request,\s*previewProjectId,\s*routeSceneId,\s*\{ keyless: false \}\s*\)/
+		)
+	})
+
 	it('lets the manifest rule refuse a published scene before reading the draft', () => {
 		expect(preview).toMatch(
 			/const previewScene = await getPublishedScenePreview\(\s*previewProjectId,\s*routeSceneId\s*\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode\s*\}\)\s*if \(manifestKind !== 'working'\) \{\s*return withNoStore\(/
