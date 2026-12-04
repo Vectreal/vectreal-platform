@@ -15,7 +15,8 @@ const embed = {
 		projectId: 'p-scene',
 		keyId: 'k1',
 		url: 'https://x.test/embed',
-		allowedDomains: ['a.test']
+		allowedDomains: ['a.test'],
+		restricted: false
 	}
 }
 
@@ -31,7 +32,8 @@ function fakeContext(overrides: Partial<OperationContext> = {}) {
 		createEmbedKey: vi.fn(async () => ({ embedKey: { id: 'k-new' } })),
 		setAllowedDomains: vi.fn(
 			async (_project: string, { domains }: { domains: string[] }) => ({
-				allowedDomains: domains
+				allowedDomains: domains,
+				restricted: domains.length > 0
 			})
 		)
 	}
@@ -306,7 +308,7 @@ describe('get_embed_snippet', () => {
 			['p-scene', { domains: ['a.test', 'b.test'] }]
 		])
 		expect(result).toMatchObject({
-			embed: { allowedDomains: ['a.test', 'b.test'] }
+			embed: { allowedDomains: ['a.test', 'b.test'], restricted: true }
 		})
 	})
 })

@@ -140,10 +140,10 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 		)
 	}
 
-	function getEmbed(scene = sceneId) {
+	function getEmbed(scene = sceneId, query = '') {
 		return answer(
 			embedRoute.loader({
-				request: new Request(`${ORIGIN}/api/v1/scenes/${scene}/embed`),
+				request: new Request(`${ORIGIN}/api/v1/scenes/${scene}/embed${query}`),
 				params: { sceneId: scene },
 				context: contextFor(actor)
 			} as never)
@@ -405,6 +405,41 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 			ok: false,
 			error: 'domain_not_allowed'
 		})
+	})
+
+	it('hands out a keyless embed URL with no key in the project, and says when it is limited to listed sites', async () => {
+		const embed = await getEmbed(sceneId, '?keyless=1')
+
+		expect(embed.status).toBe(200)
+		const { url, keyId, restricted } = json(embed).data.embed
+		expect(url).toBe(`${ORIGIN}/embed/${projectId}/${sceneId}`)
+		expect(keyId).toBeNull()
+		expect(restricted).toBe(false)
+		expect(await projectKeys()).toEqual([])
+
+		const fromSite = (referer: string) =>
+			previewAuth.authorizeEmbedAccess({
+				request: new Request(url, { headers: { referer } }),
+				projectId,
+				sceneId
+			})
+		expect(await fromSite('https://www.notion.so/page')).toMatchObject({
+			ok: true
+		})
+
+		const set = await setDomains('keyless-v1-1', ['example.com'])
+		expect(json(set).data.restricted).toBe(true)
+		expect(json(await getDomains()).data.restricted).toBe(true)
+		expect(
+			json(await getEmbed(sceneId, '?keyless=1')).data.embed.restricted
+		).toBe(true)
+		expect(await fromSite('https://other.test/product')).toEqual({
+			ok: false,
+			error: 'domain_not_allowed'
+		})
+
+		await setDomains('keyless-v1-2', [])
+		expect(json(await getDomains()).data.restricted).toBe(false)
 	})
 
 	it('embeds a published scene without a key on any site, until the project lists sites', async () => {
