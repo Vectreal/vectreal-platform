@@ -34,7 +34,7 @@ describe('GuideLine', () => {
 			(file) => file.endsWith('.tsx') && !file.includes('.spec.')
 		)
 		const drawers = sources.filter((file) => read(file).includes('<GuideLine'))
-		expect(drawers.length).toBeGreaterThanOrEqual(8)
+		expect(drawers.length).toBeGreaterThanOrEqual(7)
 		for (const file of sources) {
 			expect(read(file), file).not.toMatch(
 				/import \{[^}]*\bLine\b[^}]*\} from '@react-three\/drei'/

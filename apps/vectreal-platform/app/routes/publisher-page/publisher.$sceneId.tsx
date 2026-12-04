@@ -24,7 +24,6 @@ import {
 import { useLightBalloon } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/light-balloon-state'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
-import { useOrbitHint } from '../../components/publisher/use-orbit-hint'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
 import { VISITOR_CONTROLS } from '../../components/publisher/visitor-controls'
 import SceneEmbedInfoPopover from '../../components/scene-embed/scene-embed-info-popover'
@@ -307,8 +306,6 @@ const PublisherPage = () => {
 	// Its handles' drags, stored as the Position controls store them.
 	const orbitCamera = useOrbitCamera()
 	const aimCamera = useAimCamera()
-	// The first knob a browser sees says how to drag it, once.
-	const orbitHint = useOrbitHint()
 	// The studio lights on a balloon, while the Lighting tool is open.
 	const {
 		lightBalloon,
@@ -493,8 +490,6 @@ const PublisherPage = () => {
 						onShownCameraOrbit={orbitCamera}
 						onShownCameraAim={aimCamera}
 						activeCameraProperty={activeCameraProperty}
-						showOrbitHint={orbitHint.show}
-						onOrbitHintDone={orbitHint.done}
 						shownLocalLightId={isPreviewMode ? null : shownLocalLightId}
 						sceneLightsShown={sceneLightsShown}
 						onShownLocalLightMove={moveLocalLight}
