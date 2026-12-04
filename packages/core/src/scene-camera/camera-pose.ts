@@ -1,6 +1,9 @@
 import { Euler, Vector3, type Box3, type Vector3Tuple } from 'three'
 
-import { isCameraFov } from '../camera-schema/camera-rules'
+import {
+	isCameraFov,
+	isCameraNarrowScreens
+} from '../camera-schema/camera-rules'
 import { DEFAULT_CAMERA, isSceneCamera } from './camera-settings'
 import { withOpeningPose } from './opening-pose'
 import {
@@ -11,7 +14,7 @@ import {
 	scaleOrbitOffset
 } from './viewport-framing'
 
-import type { CameraConfig, CameraProps } from '../types'
+import type { CameraConfig, CameraNarrowScreens, CameraProps } from '../types'
 import type { OpeningPose } from './opening-pose'
 import type { ViewportFraming } from './viewport-framing'
 
@@ -152,6 +155,23 @@ export function selectCamera(
 }
 
 /**
+ * What a stored camera does on a narrower viewport: its own `narrowScreens`,
+ * or automatically `widen` inside the model (`isInteriorPosition` on its
+ * stored position) and `move-back` anywhere else, or without the model's
+ * bounds.
+ */
+export function narrowScreensOf(
+	camera: CameraConfig,
+	position: Vector3,
+	modelBounds: Box3 | undefined
+): CameraNarrowScreens {
+	if (isCameraNarrowScreens(camera.narrowScreens)) return camera.narrowScreens
+	return modelBounds && isInteriorPosition(position, modelBounds)
+		? 'widen'
+		: 'move-back'
+}
+
+/**
  * The pose `cameraId` resolves to.
  *
  * The camera is the one asked for, else the scene's initial camera, else its
@@ -212,16 +232,23 @@ export function resolveCameraPose(
 	// A stored fov the lens cannot take keeps the live one.
 	const storedFov = isCameraFov(selectedCamera.fov) ? selectedCamera.fov : null
 	let fov = storedFov ?? live.fov
-	if (framing && live.viewportAspect !== undefined) {
-		const scale = framingScale(framing.aspect, live.viewportAspect)
-		// Inside the model the camera keeps its place and widens its own lens.
-		// Without a lens of its own it has none to widen (the live one may
-		// already be widened), so it stays as stored.
-		if (live.modelBounds && isInteriorPosition(position, live.modelBounds)) {
-			if (storedFov !== null) {
-				framing.lens = { fov: storedFov, scale }
-				fov = fittedFov(framing.lens)
-			}
+	if (framing) {
+		const scale =
+			live.viewportAspect === undefined
+				? 1
+				: framingScale(framing.aspect, live.viewportAspect)
+		const narrow = narrowScreensOf(selectedCamera, position, live.modelBounds)
+		if (isCameraNarrowScreens(selectedCamera.narrowScreens)) {
+			framing.chosen = true
+		}
+		// Widening keeps the camera's place and widens its own lens. Without a
+		// lens of its own it has none to widen (the live one may already be
+		// widened), so it stays as stored, as `keep` does.
+		if (narrow === 'keep' || (narrow === 'widen' && storedFov === null)) {
+			framing.fixed = true
+		} else if (narrow === 'widen' && storedFov !== null) {
+			framing.lens = { fov: storedFov, scale }
+			fov = fittedFov(framing.lens)
 		} else {
 			framing.scale = scale
 			scaleOrbitOffset(position, target, scale)

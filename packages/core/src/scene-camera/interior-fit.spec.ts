@@ -132,7 +132,171 @@ describe('resolveCameraPose on a narrower viewport', () => {
 		})
 		expect(pose.position.toArray()).toEqual([0.3, 1.1, 0.2])
 		expect(pose.fov).toBe(80)
-		expect(pose.framing).toEqual({ aspect: DESKTOP, scale: 1 })
+		expect(pose.framing).toEqual({ aspect: DESKTOP, scale: 1, fixed: true })
+		// And stays so: a resize backed it off through the model before.
+		const framing = new CameraFraming(4 / 3)
+		framing.show(pose.framing)
+		const view = { position: pose.position, target: pose.target, fov: 80 }
+		expect(framing.refit(PHONE, view)).toBe(false)
+		expect(view.position.toArray()).toEqual([0.3, 1.1, 0.2])
+	})
+})
+
+describe("a camera's own narrowScreens", () => {
+	const on = (camera: CameraConfig, aspect: number) =>
+		resolveCameraPose([camera], camera.cameraId, {
+			...live,
+			viewportAspect: aspect,
+			modelBounds: car
+		})
+	const offset = (pose: ReturnType<typeof on>) =>
+		pose.position.distanceTo(pose.target)
+	const storedOffset = (camera: CameraConfig) =>
+		new Vector3(...(camera.position as [number, number, number])).distanceTo(
+			new Vector3(...(camera.target as [number, number, number]))
+		)
+
+	it('moves back on request, inside the model too', () => {
+		const pose = on({ ...inside, narrowScreens: 'move-back' }, 4 / 3)
+		expect(pose.fov).toBe(60)
+		expect(offset(pose)).toBeCloseTo(storedOffset(inside) * (DESKTOP / (4 / 3)))
+		expect(pose.framing?.lens).toBeUndefined()
+	})
+
+	it('widens on request, outside the model too', () => {
+		const pose = on({ ...outside, narrowScreens: 'widen' }, 4 / 3)
+		expect(offset(pose)).toBeCloseTo(storedOffset(outside))
+		expect(pose.fov).toBeCloseTo(widenedFov(40, DESKTOP / (4 / 3)))
+	})
+
+	it('keeps the stored pose exactly, through any resize', () => {
+		for (const camera of [inside, outside]) {
+			const pose = on({ ...camera, narrowScreens: 'keep' }, PHONE)
+			expect(offset(pose)).toBeCloseTo(storedOffset(camera))
+			expect(pose.fov).toBe(camera.fov)
+			const framing = new CameraFraming(PHONE)
+			framing.show(pose.framing)
+			const view = {
+				position: pose.position,
+				target: pose.target,
+				fov: pose.fov
+			}
+			expect(framing.refit(0.3, view)).toBe(false)
+			expect(
+				framing.distanceLimits({ minDistance: 1, maxDistance: 5 })
+			).toEqual({ minDistance: 1, maxDistance: 5 })
+		}
+	})
+
+	const stored = (camera: CameraConfig, aspect: number) => {
+		const pose = on(camera, aspect)
+		const framing = new CameraFraming(aspect)
+		framing.show(pose.framing)
+		return framing.storedPose(
+			pose.position,
+			pose.target,
+			pose.fov,
+			aspect,
+			null,
+			car
+		)
+	}
+
+	it('stores a view its own choice fitted as shown, whatever the choice', () => {
+		for (const [camera, aspect] of [
+			[{ ...inside, narrowScreens: 'move-back' }, 4 / 3],
+			[{ ...outside, narrowScreens: 'widen' }, 4 / 3],
+			[{ ...outside, narrowScreens: 'keep' }, PHONE]
+		] as const) {
+			const pose = on(camera, aspect)
+			const saved = stored(camera, aspect)
+			expect(saved.position.toArray()).toEqual(pose.position.toArray())
+			expect(saved.fov).toBe(pose.fov)
+			expect(saved.framingAspect).toBe(aspect)
+			expect(saved.insideModel).toBe(true)
+
+			// Back in any camera, whatever it chose, it shows as saved there,
+			// so saving it again changes nothing.
+			for (const narrowScreens of [
+				undefined,
+				'move-back',
+				'widen',
+				'keep'
+			] as const) {
+				const again = on(
+					{
+						...camera,
+						narrowScreens,
+						position: saved.position.toArray(),
+						fov: saved.fov,
+						framingAspect: saved.framingAspect
+					},
+					aspect
+				)
+				again.position
+					.toArray()
+					.forEach((value, k) =>
+						expect(value).toBeCloseTo(pose.position.getComponent(k))
+					)
+				expect(again.fov).toBeCloseTo(pose.fov)
+			}
+		}
+	})
+
+	const backedOff = (framing: CameraFraming) => {
+		// Outside the car, backed off by a narrower viewport: stored by
+		// position, the fit would come off (z 3).
+		const view = {
+			position: new Vector3(0, 0.5, 3),
+			target: new Vector3(0, 0.5, 0),
+			fov: 40
+		}
+		framing.refit(PHONE, view)
+		framing.refit(PHONE / 1.5, view)
+		return framing.storedPose(
+			view.position,
+			view.target,
+			view.fov,
+			PHONE / 1.5,
+			null,
+			car
+		)
+	}
+
+	it('stays chosen when a refit gives it the viewport’s aspect', () => {
+		const framing = new CameraFraming(PHONE)
+		framing.show({ aspect: Number.NaN, scale: 1, chosen: true })
+		expect(backedOff(framing).position.z).toBeCloseTo(4.5)
+	})
+
+	it('stays chosen through a flight interrupted on its way to a chosen fit', () => {
+		const framing = new CameraFraming(PHONE)
+		framing.show({ aspect: PHONE, scale: 1 })
+		framing.fly({ aspect: PHONE, scale: 1, chosen: true })
+		framing.show(null, 0.5)
+		expect(backedOff(framing).position.z).toBeCloseTo(4.5)
+	})
+
+	it('stays fixed when a refit gives it the viewport’s aspect', () => {
+		const framing = new CameraFraming(PHONE)
+		framing.show({ aspect: Number.NaN, scale: 1, fixed: true, chosen: true })
+		const view = {
+			position: new Vector3(0, 0, 5),
+			target: new Vector3(),
+			fov: 40
+		}
+		framing.refit(PHONE, view)
+		expect(framing.refit(0.3, view)).toBe(false)
+		expect(view.position.toArray()).toEqual([0, 0, 5])
+	})
+
+	it('is automatic when absent or unknown', () => {
+		const unknown = {
+			...outside,
+			narrowScreens: 'stretch'
+		} as unknown as CameraConfig
+		expect(on(unknown, 4 / 3).framing?.scale).toBeCloseTo(DESKTOP / (4 / 3))
+		expect(on(inside, 4 / 3).framing?.lens).toBeDefined()
 	})
 })
 

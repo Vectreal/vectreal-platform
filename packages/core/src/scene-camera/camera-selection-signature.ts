@@ -1,3 +1,4 @@
+import { isCameraNarrowScreens } from '../camera-schema/camera-rules'
 import { isFramingAspect } from './viewport-framing'
 
 import type { CameraProps } from '../types'
@@ -58,6 +59,9 @@ export function cameraSelectionSignature(
 		fov: typeof camera?.fov === 'number' ? camera.fov : null,
 		framingAspect: isFramingAspect(camera?.framingAspect)
 			? camera.framingAspect
+			: null,
+		narrowScreens: isCameraNarrowScreens(camera?.narrowScreens)
+			? camera.narrowScreens
 			: null
 	}) as CameraSelectionSignature
 }
