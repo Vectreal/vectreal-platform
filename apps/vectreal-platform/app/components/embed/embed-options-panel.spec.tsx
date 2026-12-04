@@ -80,6 +80,7 @@ let selectedKeyId = ''
 let hasAnswer = true
 let loadError: string | null = null
 let allowedDomains: string[] = ['shop.example.com']
+let embedRestricted = true
 // What the panel asked the hook for, one entry per call.
 const hookCalls: unknown[] = []
 
@@ -94,6 +95,7 @@ beforeEach(() => {
 	hasAnswer = true
 	loadError = null
 	allowedDomains = ['shop.example.com']
+	embedRestricted = true
 	hookCalls.length = 0
 	writeText.mockClear()
 })
@@ -111,6 +113,7 @@ vi.mock('./use-embed-api-keys', () => ({
 		return {
 			keys,
 			allowedDomains,
+			embedRestricted,
 			canCreateKey: true,
 			loadError,
 			/*
@@ -640,6 +643,15 @@ describe('the allowed-domains readout', () => {
 	const chipList = () =>
 		screen.queryByRole('list', { name: EMBED_COPY.allowedDomainsLabel })
 
+	it('says an open project shows on any site, and lists no sites', () => {
+		embedRestricted = false
+		renderPanel()
+
+		expect(screen.getByText(EMBED_COPY.embedAnywhere)).not.toBeNull()
+		expect(chipList()).toBeNull()
+		expect(screen.queryByText(EMBED_COPY.allowedDomainsEmpty)).toBeNull()
+	})
+
 	it('says the project allows none only when it actually knows that', () => {
 		allowedDomains = []
 		renderPanel()
@@ -878,7 +890,21 @@ describe('the coding agent prompt', () => {
 			fireEvent.click(agentPromptButton())
 		})
 
-		expect(writeText.mock.calls.at(-1)?.[0]).toMatch(/allows no domains yet/)
+		expect(writeText.mock.calls.at(-1)?.[0]).toMatch(
+			/lists none yet, so the embed will be refused on every site/
+		)
+	})
+
+	it('tells the agent an open project loads on any site', async () => {
+		withLiveKey()
+		embedRestricted = false
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(agentPromptButton())
+		})
+
+		expect(writeText.mock.calls.at(-1)?.[0]).toContain('It loads on any site.')
 	})
 
 	it('is not offered while there is no key to put in it', () => {

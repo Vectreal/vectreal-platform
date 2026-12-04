@@ -13,6 +13,7 @@ const noop = () => undefined
 const LOADING: EmbedApiKeysApi = {
 	keys: [],
 	allowedDomains: [],
+	embedRestricted: false,
 	canCreateKey: true,
 	loadError: null,
 	hasAnswer: false,
@@ -41,6 +42,7 @@ const READY: EmbedApiKeysApi = {
 		}
 	],
 	allowedDomains: ['shop.example.com', 'staging.example.com'],
+	embedRestricted: true,
 	hasAnswer: true,
 	token: 'vctrl_realkeyab3x',
 	selectedKeyId: 'key-live',

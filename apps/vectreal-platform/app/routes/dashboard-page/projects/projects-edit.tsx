@@ -167,17 +167,25 @@ export async function action({ request, params }: Route.ActionArgs) {
 	const allowedEmbedDomainsRaw =
 		(formData.get('allowedEmbedDomains') as string | null) ?? ''
 	/*
-	  Absent from a form an older page posts, during a deploy. Absent leaves
-	  the stored value alone: reading it as off would open a locked project.
+	  Absent from a form an older page posts during a deploy. That page means
+	  what the list always meant, listing sites is the lock, so absent saves
+	  null, which reads the restriction from the list again. Reading it as off
+	  would open a locked project.
 	*/
 	const embedRestrictedRaw = formData.get('embedRestricted')
 	const embedRestricted =
-		embedRestrictedRaw === null ? undefined : embedRestrictedRaw === 'on'
+		embedRestrictedRaw === null ? null : embedRestrictedRaw === 'on'
 
 	try {
 		const validatedData = projectEditSchema.pick({ name: true }).parse({ name })
 		const domainValidation = validateAllowedDomainInput(allowedEmbedDomainsRaw)
-		if (!domainValidation.ok) {
+
+		/*
+		  With the switch off, the list is hidden and applies to nothing, so a
+		  list that no longer validates must not block the save: its error
+		  would land on a field the owner cannot see. It is kept as stored.
+		*/
+		if (!domainValidation.ok && embedRestricted !== false) {
 			return data({
 				error: 'Validation failed',
 				fieldErrors: {
@@ -186,7 +194,11 @@ export async function action({ request, params }: Route.ActionArgs) {
 			})
 		}
 		// Restricted with no site would show the embed nowhere but Vectreal.
-		if (embedRestricted && domainValidation.patterns.length === 0) {
+		if (
+			embedRestricted === true &&
+			domainValidation.ok &&
+			domainValidation.patterns.length === 0
+		) {
 			return data({
 				error: 'Validation failed',
 				fieldErrors: { allowedEmbedDomains: RESTRICTED_NEEDS_A_SITE }
@@ -197,11 +209,15 @@ export async function action({ request, params }: Route.ActionArgs) {
 			projectId,
 			{
 				name: validatedData.name,
-				allowedEmbedDomains:
-					domainValidation.patterns.length > 0
-						? domainValidation.patterns.join('\n')
-						: null,
-				...(embedRestricted === undefined ? {} : { embedRestricted })
+				...(domainValidation.ok
+					? {
+							allowedEmbedDomains:
+								domainValidation.patterns.length > 0
+									? domainValidation.patterns.join('\n')
+									: null
+						}
+					: {}),
+				embedRestricted
 			},
 			user.id
 		)

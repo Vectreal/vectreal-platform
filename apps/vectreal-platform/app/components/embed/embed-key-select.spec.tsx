@@ -89,6 +89,7 @@ beforeEach(() => {
 	api = {
 		keys: [],
 		allowedDomains: [],
+		embedRestricted: false,
 		canCreateKey: true,
 		loadError: null,
 		hasAnswer: true,

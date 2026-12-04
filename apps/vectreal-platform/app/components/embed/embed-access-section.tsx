@@ -24,9 +24,12 @@ interface EmbedAccessSectionProps {
  */
 export function embedAccessHint({
 	hasAnswer,
-	allowedDomains
-}: Pick<EmbedApiKeysApi, 'hasAnswer' | 'allowedDomains'>): string | undefined {
+	allowedDomains,
+	embedRestricted
+}: Pick<EmbedApiKeysApi, 'hasAnswer' | 'allowedDomains' | 'embedRestricted'>):
+	string | undefined {
 	if (!hasAnswer) return undefined
+	if (!embedRestricted) return 'Any site'
 	if (allowedDomains.length === 0) return 'No sites allowed yet'
 	return allowedDomains.length === 1
 		? '1 site allowed'
@@ -34,8 +37,8 @@ export function embedAccessHint({
 }
 
 /**
- * Where a scene may be embedded: the domains its project allows. They are
- * set in project settings, which the section links to.
+ * Where a scene may be embedded: any site, or only the domains its project
+ * lists. Both are set in project settings, which the section links to.
  *
  * The key is not here. It is chosen beside the snippet it goes into, in
  * `EmbedCodeSection`; this section is the rule a site has to meet.
@@ -116,16 +119,24 @@ export const EmbedAccessSection: FC<EmbedAccessSectionProps> = ({
 				</div>
 			)
 		)}
+		{keysApi.hasAnswer && !keysApi.embedRestricted && (
+			<InlineNotice tone="neutral">{EMBED_COPY.embedAnywhere}</InlineNotice>
+		)}
 		{keysApi.hasAnswer &&
+			keysApi.embedRestricted &&
 			(keysApi.allowedDomains.length === 0 ? (
 				<InlineNotice>{EMBED_COPY.allowedDomainsEmpty}</InlineNotice>
 			) : (
-				<ul
-					aria-label={EMBED_COPY.allowedDomainsLabel}
-					className="flex flex-wrap gap-1"
-				>
-					{keysApi.allowedDomains.map((domain) => (
-						/*
+				<>
+					<InlineNotice tone="neutral">
+						{EMBED_COPY.embedOnlyListed}
+					</InlineNotice>
+					<ul
+						aria-label={EMBED_COPY.allowedDomainsLabel}
+						className="flex flex-wrap gap-1"
+					>
+						{keysApi.allowedDomains.map((domain) => (
+							/*
 						  `min-w-0` and `break-all`, because a domain is the one
 						  unbounded user string on this surface and a dot is not a
 						  soft-wrap opportunity. `staging.customer-portal.example.co.uk`
@@ -141,14 +152,15 @@ export const EmbedAccessSection: FC<EmbedAccessSectionProps> = ({
 						  reason `EmbedSnippetCard` records: the `ds-*` ladder mixes
 						  against `--background`, which is not what either host is.
 						*/
-						<li
-							key={domain}
-							className="shell-nested min-w-0 rounded-full px-2 py-0.5"
-						>
-							<code className="font-mono text-xs break-all">{domain}</code>
-						</li>
-					))}
-				</ul>
+							<li
+								key={domain}
+								className="shell-nested min-w-0 rounded-full px-2 py-0.5"
+							>
+								<code className="font-mono text-xs break-all">{domain}</code>
+							</li>
+						))}
+					</ul>
+				</>
 			))}
 	</DetailPanelSection>
 )
