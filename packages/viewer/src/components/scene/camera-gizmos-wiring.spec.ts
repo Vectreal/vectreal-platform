@@ -38,7 +38,7 @@ describe('the cameras drawn small', () => {
 
 	it('stand where the viewer would put each camera, and draw none without a pose', () => {
 		expect(gizmos).toMatch(
-			/const pose = posedOnViewport\(\s*cameras,\s*cameraId,\s*camera,\s*controls,\s*openingPose\.current\s*\)/
+			/const pose = posedOnViewport\(\s*cameras,\s*cameraId,\s*camera,\s*controls,\s*openingPose\.current,\s*model\s*\)/
 		)
 		expect(gizmos).toMatch(/return pose && entry/)
 	})

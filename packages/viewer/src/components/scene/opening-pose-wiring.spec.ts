@@ -45,7 +45,7 @@ describe('the opening pose is wired into SceneCamera', () => {
 		// before any framing, so it has none to pass.
 		expect(
 			source.match(
-				/sceneTransition(?:Ref\.current)?,\s*openingPose\.current\s*\)/g
+				/sceneTransition(?:Ref\.current)?,\s*openingPose\.current,\s*boundsOf\(modelRef\.current\)\s*\)/g
 			)
 		).toHaveLength(3)
 	})

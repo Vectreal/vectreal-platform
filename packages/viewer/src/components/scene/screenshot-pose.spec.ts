@@ -289,7 +289,12 @@ describe('a capture frames a camera as the viewer does at its aspect', () => {
 				scale: framingScale(framedAt, canvasAspect)
 			})
 			const target = new Vector3(0, 0.4, 0)
-			const stored = framing.storedPose(live.position, target, canvasAspect)
+			const stored = framing.storedPose(
+				live.position,
+				target,
+				live.fov,
+				canvasAspect
+			)
 			const snapshot = {
 				position: stored.position.toArray(),
 				rotation: [live.rotation.x, live.rotation.y, live.rotation.z],

@@ -414,9 +414,10 @@ describe('SceneCamera frames the first view through applyInitialFraming', () => 
 	it('calls it right after applying the selection, with live controls', () => {
 		// Comment lines between the two calls are skipped only whole, so a
 		// commented-out call cannot satisfy the match. The one statement allowed
-		// between them is the fit's reset ahead of a bounds fit.
+		// between them is the fit's reset ahead of a bounds fit, with the
+		// camera's own lens put back for it.
 		expect(source).toMatch(
-			/applyCameraInstantly\(selection\)\s*(?:\/\/[^\n]*\n\s*)*(?:const anchorsOnFit = [^\n]*\n\s*)?(?:if \(boundsEnabled\) \{\s*framing\.current\.reset\([^)]*\) \?\? 1\)\s*syncConstraints\(anchorsOnFit\)\s*\}\s*)?(?:\/\/[^\n]*\n\s*)*applyInitialFraming\(\s*bounds,\s*model,\s*sceneCamera,\s*getThreeState\(\)\.controls as InitialFramingControls \| null,\s*boundsEnabled,\s*!hasOwnPose\(cameras, selection\)\s*\)/
+			/applyCameraInstantly\(selection\)\s*(?:\/\/[^\n]*\n\s*)*(?:const anchorsOnFit = [^\n]*\n\s*)?(?:if \(boundsEnabled\) \{\s*framing\.current\.reset\([^)]*\) \?\? 1\)\s*(?:\/\/[^\n]*\n\s*)*(?:const lens = selection\.framing\?\.lens\s*if \(lens\) \{\s*sceneCamera\.fov = lens\.fov\s*sceneCamera\.updateProjectionMatrix\(\)\s*\}\s*)?syncConstraints\(anchorsOnFit\)\s*\}\s*)?(?:\/\/[^\n]*\n\s*)*applyInitialFraming\(\s*bounds,\s*model,\s*sceneCamera,\s*getThreeState\(\)\.controls as InitialFramingControls \| null,\s*boundsEnabled,\s*!hasOwnPose\(cameras, selection\)\s*\)/
 		)
 		// `get` reads the store when called; a selector returning the state
 		// would hand back this render's snapshot instead.

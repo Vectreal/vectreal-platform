@@ -329,7 +329,7 @@ The option it adds:
 
 `onCameraSnapshotCaptureReady(capture)` gives you a function that captures the current viewer camera pose as `{ position, rotation, target, fov, framingAspect }`.
 
-`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9.
+`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9. A camera saved inside the model (an interior shot) is the exception: backing it off would put it through the model's walls, so it keeps its position and widens its field of view instead, up to 110° (or its own field of view, if wider). Past that the sides are cropped, centered.
 
 ---
 

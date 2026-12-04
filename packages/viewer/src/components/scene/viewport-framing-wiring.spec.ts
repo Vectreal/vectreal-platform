@@ -155,7 +155,11 @@ describe('the camera layer fits what it shows', () => {
 			'useFrame('
 		)
 		expect(resize).toMatch(
-			/framing\.current\.refit\(\s*aspect,\s*\{ position: sceneCamera\.position, target \},\s*flight\.ends\(\)\s*\)/
+			/const view = \{ position: camera\.position, target, fov: camera\.fov \}\s*const moved = framing\.current\.refit\(aspect, view, flight\.ends\(\)\)/
+		)
+		// A camera inside the model refits by its lens.
+		expect(resize).toMatch(
+			/if \(view\.fov !== camera\.fov\) \{\s*camera\.fov = view\.fov\s*camera\.updateProjectionMatrix\(\)/
 		)
 		expect(resize).toContain('size.width')
 		expect(resize).toContain('size.height')
@@ -183,13 +187,17 @@ describe('the camera layer fits what it shows', () => {
 		)
 		expect(snapshot).toMatch(/storedView\.current = readStoredView/)
 		expect(snapshot).toMatch(
-			/framing\.current\?\.storedPose\(\s*activeCamera\.position,\s*controlsTarget,\s*activeCamera\.aspect,\s*flight\.progress\(\)\s*\)/
+			/framing\.current\?\.storedPose\(\s*activeCamera\.position,\s*controlsTarget,\s*activeCamera\.fov,\s*activeCamera\.aspect,\s*flight\.progress\(\),\s*boundsOf\(modelRef\.current\)\s*\)/
 		)
 		expect(snapshot).toContain('viewportAspect: activeCamera.aspect')
 		expect(snapshot).toMatch(
 			/position: \[stored\.position\.x, stored\.position\.y, stored\.position\.z\]/
 		)
 		expect(snapshot).toContain('framingAspect: stored.framingAspect')
+		// The camera's own lens, not one widened for this viewport.
+		expect(snapshot).toContain('fov: stored.fov,')
+		// Which fit it carries, for a hotspot camera made from it.
+		expect(snapshot).toContain('insideModel: stored.insideModel')
 
 		const opening = slice(
 			camera,
@@ -197,7 +205,7 @@ describe('the camera layer fits what it shows', () => {
 			"type: 'initial_framing_completed'"
 		)
 		expect(opening).toMatch(
-			/framing\.current\.storedPose\(\s*cameraPosition,\s*target,\s*\(sceneCamera as PerspectiveCamera\)\.aspect\s*\)/
+			/framing\.current\.storedPose\(\s*cameraPosition,\s*target,\s*\(sceneCamera as PerspectiveCamera\)\.fov,\s*\(sceneCamera as PerspectiveCamera\)\.aspect,\s*null,\s*boundsOf\(modelRef\.current\)\s*\)/
 		)
 		expect(opening).toContain('framingAspect: stored.framingAspect')
 	})
@@ -234,5 +242,51 @@ describe('captures render the pose the viewer shows at their aspect', () => {
 		expect(capture).toContain(
 			'captureOrbitLimits(limits, captureDistanceLimits, 1)'
 		)
+	})
+})
+
+describe('a camera inside the model widens its lens rather than backing off', () => {
+	it('is resolved against the model at every selection', () => {
+		expect(camera).toMatch(
+			/const boundsOf = \(model: null \| Object3D \| undefined\) =>\s*model \? worldBounds\(model, fitBox\) : undefined/
+		)
+		expect(camera.match(/resolveCameraSelection\(/g)).toHaveLength(7)
+		// Six selections, and the two stored poses (snapshot, opening pose).
+		expect(camera.match(/boundsOf\(modelRef\.current\)\s*\)/g)).toHaveLength(8)
+		expect(camera).toMatch(
+			/viewportAspect: viewportAspectOf\(sceneCamera\),\s*modelBounds\s*\}/
+		)
+	})
+
+	it('keeps the fit owning a widened lens through a lens-only edit', () => {
+		const edit = slice(camera, 'if (isLensEdit) {', '} else if (inView')
+		// A lens the fit owns takes the new one and widens it, orbited or not.
+		expect(edit).toMatch(
+			/if \(lens && shown\?\.lens && activeCamera\.fov === fittedFov\(shown\.lens\)\) \{\s*shown\.lens\.fov = lens\.fov\s*activeCamera\.fov = fittedFov\(shown\.lens\)/
+		)
+		// The camera's own pose, without a lens yet, gets the whole fit.
+		expect(edit).toMatch(
+			/activeCamera\.position\.distanceTo\(selection\.targetPosition\) <\s*POSE_EPSILON\s*\) \{\s*framing\.current\.view = \{ \.\.\.selection\.framing!, lens: \{ \.\.\.lens \} \}\s*activeCamera\.fov = selection\.targetFov/
+		)
+		// Anywhere else, the stored lens.
+		expect(edit).toMatch(
+			/\} else \{\s*activeCamera\.fov = lens \? lens\.fov : selection\.targetFov\s*\}/
+		)
+	})
+
+	it('frames the opening bounds fit with the camera’s own lens', () => {
+		const init = slice(camera, 'const initializeCamera', 'applyInitialFraming(')
+		expect(init).toMatch(
+			/framing\.current\.reset\([^)]*\)[\s\S]*const lens = selection\.framing\?\.lens\s*if \(lens\) \{\s*sceneCamera\.fov = lens\.fov\s*sceneCamera\.updateProjectionMatrix\(\)/
+		)
+	})
+
+	it('and so are captures and the editor’s camera drawings', () => {
+		expect(model).toMatch(/modelBounds: worldBounds\(object\)/)
+		const drawing = read('camera-limits-drawing.tsx')
+		expect(drawing).toMatch(
+			/modelBounds: model \? worldBounds\(model\) : undefined/
+		)
+		expect(drawing).toMatch(/modelBounds: bounds\s*\}/)
 	})
 })

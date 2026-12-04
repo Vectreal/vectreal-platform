@@ -80,9 +80,12 @@ const BUDGETS_KB: Record<string, number> = {
  * to 859 on 3 Dec 2026 at 858.5 KB (857.5 before), for the ground shadow
  * following a lighting change from the shadow it shows instead of fading out
  * and in: the bake ships in the embed, and the live shadow is part of it.
+ * Raised from 859 to 860 on 4 Dec 2026 at 859.4 KB (858.9 before), for
+ * cameras inside the model widening their lens on a narrower screen instead
+ * of backing off through it.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 859
+const EMBED_BUDGET_KB = 860
 
 /**
  * The share of its budget at which a route starts to warn: 3% is about 12 KB on

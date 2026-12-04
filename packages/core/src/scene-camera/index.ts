@@ -53,14 +53,18 @@ export {
 } from './camera-constraints'
 export {
 	CameraFraming,
+	fittedFov,
 	framingScale,
 	isFramingAspect,
+	isInteriorPosition,
 	LEGACY_FRAMING_ASPECT,
 	MAX_FRAMING_SCALE,
+	MAX_WIDENED_FOV,
 	refitToViewport,
 	resolveFramingAspect,
 	scaleOrbitDistanceLimits,
 	scaleOrbitOffset,
+	widenedFov,
 	type OrbitDistanceLimits,
 	type OrbitPose,
 	type ViewportFraming

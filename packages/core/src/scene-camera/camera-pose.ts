@@ -1,10 +1,12 @@
-import { Euler, Vector3, type Vector3Tuple } from 'three'
+import { Euler, Vector3, type Box3, type Vector3Tuple } from 'three'
 
 import { isCameraFov } from '../camera-schema/camera-rules'
 import { DEFAULT_CAMERA, isSceneCamera } from './camera-settings'
 import { withOpeningPose } from './opening-pose'
 import {
+	fittedFov,
 	framingScale,
+	isInteriorPosition,
 	resolveFramingAspect,
 	scaleOrbitOffset
 } from './viewport-framing'
@@ -35,6 +37,12 @@ export interface LiveCameraState {
 	 * it, the pose is returned as stored.
 	 */
 	viewportAspect?: number
+	/**
+	 * The model's bounds in world space. A camera stored inside them (an
+	 * interior shot, `isInteriorPosition`) is fitted by widening its lens
+	 * rather than by backing off; without them every camera backs off.
+	 */
+	modelBounds?: Box3
 }
 
 export interface ResolvedCameraPose {
@@ -192,7 +200,7 @@ export function resolveCameraPose(
 	// already carries the fit on screen, so that pose counts as framed at the
 	// live aspect: fitting it again compounded the fit on every switch.
 	const derivedTarget = hasPosition && !hasTarget && hasRotation
-	const framing = hasPosition
+	const framing: ViewportFraming | null = hasPosition
 		? {
 				aspect:
 					derivedTarget && live.viewportAspect !== undefined
@@ -201,9 +209,23 @@ export function resolveCameraPose(
 				scale: 1
 			}
 		: null
+	// A stored fov the lens cannot take keeps the live one.
+	const storedFov = isCameraFov(selectedCamera.fov) ? selectedCamera.fov : null
+	let fov = storedFov ?? live.fov
 	if (framing && live.viewportAspect !== undefined) {
-		framing.scale = framingScale(framing.aspect, live.viewportAspect)
-		scaleOrbitOffset(position, target, framing.scale)
+		const scale = framingScale(framing.aspect, live.viewportAspect)
+		// Inside the model the camera keeps its place and widens its own lens.
+		// Without a lens of its own it has none to widen (the live one may
+		// already be widened), so it stays as stored.
+		if (live.modelBounds && isInteriorPosition(position, live.modelBounds)) {
+			if (storedFov !== null) {
+				framing.lens = { fov: storedFov, scale }
+				fov = fittedFov(framing.lens)
+			}
+		} else {
+			framing.scale = scale
+			scaleOrbitOffset(position, target, scale)
+		}
 	}
 
 	return {
@@ -211,8 +233,7 @@ export function resolveCameraPose(
 		position,
 		rotation: rawRotation,
 		target,
-		// A stored fov the lens cannot take keeps the live one.
-		fov: isCameraFov(selectedCamera.fov) ? selectedCamera.fov : live.fov,
+		fov,
 		framing
 	}
 }

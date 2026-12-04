@@ -14,7 +14,10 @@ const DEFAULT_LOADING_THUMBNAIL_ALT = 'Scene loading thumbnail'
  * less the backdrop's own entry zoom (5% while loading, settling as it fades).
  * Parts nearer the camera load somewhat smaller on a narrow viewport, because
  * backing off flattens perspective and a flat image cannot; below about 0.44:1
- * the back-off hits its 4x cap and the loaded model is the larger.
+ * the back-off hits its 4x cap and the loaded model is the larger. A camera
+ * inside the model widens its lens instead (`widenedFov`), which keeps the
+ * framed width at every depth, so the image matches the loaded view until
+ * the lens reaches its cap; past it the loaded view is the larger.
  *
  * Cover crops the image to the viewport instead, which enlarged the model on
  * any other aspect (about 1.4x on the dashboard's scene panel), so it jumped

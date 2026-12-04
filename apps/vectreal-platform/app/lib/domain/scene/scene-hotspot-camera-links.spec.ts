@@ -84,6 +84,22 @@ describe('hotspotCameraPoseFromSnapshot', () => {
 			})
 		).toEqual({ position: [3, 1, 5], fov: 50, framingAspect: 1.6 })
 	})
+
+	it('takes a pose inside the model as stored: its fit widens the lens, about no point', () => {
+		// A widened interior view on a phone: stored with the camera's own lens
+		// and the wider width it showed. Backing it off would put the hotspot
+		// camera through the model's walls.
+		expect(
+			hotspotCameraPoseFromSnapshot({
+				position: [0.3, 1.1, 0.2],
+				target: [0.3, 1, -1],
+				fov: 60,
+				framingAspect: 16 / 9,
+				viewportAspect: 0.5,
+				insideModel: true
+			})
+		).toEqual({ position: [0.3, 1.1, 0.2], fov: 60, framingAspect: 16 / 9 })
+	})
 })
 
 describe('addHotspot', () => {

@@ -26,6 +26,12 @@ export interface SceneCameraSnapshot {
 	framingAspect: number
 	/** The viewport's width over its height at capture. */
 	viewportAspect: number
+	/**
+	 * Whether the pose stands inside the model, an interior shot: on a
+	 * narrower viewport it widens its lens rather than backing off, so its
+	 * position is stored as it stood, about any target.
+	 */
+	insideModel?: boolean
 }
 
 export type SceneCameraSnapshotCapture =

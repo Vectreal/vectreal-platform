@@ -135,8 +135,13 @@ const BUDGETS: Record<string, Budget> = {
 	// Then `interactionHintMode` (the Publisher's hint stays while Hints is
 	// on) and its README row: files 362.7 -> 363.0, at the edge of 363,
 	// embed path 61.3 within its budget; so files 363 -> 364.
+	// 4 Dec, cameras inside the model widen their lens on a narrower viewport
+	// instead of backing off (the rule is in core; the viewer passes the
+	// model's bounds and applies the lens, and a snapshot says which fit it
+	// carries): files 363.5 -> 364.6, embed path 61.4 -> 61.6, over its budget,
+	// editor 18.2 unchanged; so files 364 -> 366 and embed 61.5 -> 62.
 	viewer: {
-		embedKB: 61.5,
+		embedKB: 62,
 		editorKB: 18.6,
 		// Loaded by `cameraLimitsFocus` and `shownCameraId`, `cameraGizmos`,
 		// `shownLocalLightId` and `sceneLightsShown`, `lightBalloon` and
@@ -148,7 +153,7 @@ const BUDGETS: Record<string, Budget> = {
 			'local-light-drawing',
 			'shadow-light-gizmo'
 		],
-		filesKB: 364
+		filesKB: 366
 	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
