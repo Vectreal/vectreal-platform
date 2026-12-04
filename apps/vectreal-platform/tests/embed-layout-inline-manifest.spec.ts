@@ -45,7 +45,7 @@ vi.mock('../app/lib/observability/report-server-error.server', () => ({
 import { getPublishedScenePreview } from '../app/lib/domain/scene/server/scene-preview-repository.server'
 import { sceneSettingsService } from '../app/lib/domain/scene/server/scene-settings-service.server'
 import { reportServerError } from '../app/lib/observability/report-server-error.server'
-import { loader } from '../app/routes/layouts/embed-layout'
+import { loader, meta } from '../app/routes/layouts/embed-layout'
 
 import type { Route } from '../app/routes/layouts/+types/embed-layout'
 
@@ -88,6 +88,61 @@ beforeEach(() => {
 afterEach(() => {
 	vi.clearAllMocks()
 	vi.unstubAllEnvs()
+})
+
+describe('the oEmbed discovery', () => {
+	const loadResponse = async (query: string) =>
+		(await loader({
+			request: new Request(
+				`https://vectreal.test/embed/${PROJECT_ID}/${SCENE_ID}${query}`
+			),
+			params: { projectId: PROJECT_ID, sceneId: SCENE_ID }
+		} as unknown as Route.LoaderArgs)) as unknown as {
+			data: { oembedUrl: string }
+			init: { headers: Record<string, string> }
+		}
+
+	it('points at the keyless embed, even from a URL that carries a key', async () => {
+		vi.stubEnv('APPLICATION_URL', 'https://vectreal.com')
+		const { data: loaded, init } = await loadResponse('?token=vctrl_key')
+
+		const oembed = new URL(loaded.oembedUrl)
+		expect(oembed.origin + oembed.pathname).toBe('https://vectreal.com/oembed')
+		expect(oembed.searchParams.get('url')).toBe(
+			`https://vectreal.com/embed/${PROJECT_ID}/${SCENE_ID}`
+		)
+		expect(loaded.oembedUrl).not.toContain('vctrl_key')
+		expect(init.headers.Link).toBe(
+			`<${loaded.oembedUrl}>; rel="alternate"; type="application/json+oembed"`
+		)
+		// The embed header contract still holds alongside it.
+		expect(init.headers['Cache-Control']).toBe('no-store')
+	})
+
+	it('is advertised from the document head, named for the scene', () => {
+		const tags = meta({
+			loaderData: {
+				oembedUrl: 'https://vectreal.com/oembed?url=x&format=json',
+				manifest: { meta: { name: 'Chair' } }
+			}
+		} as unknown as Route.MetaArgs)
+
+		expect(tags).toContainEqual({
+			tagName: 'link',
+			rel: 'alternate',
+			type: 'application/json+oembed',
+			href: 'https://vectreal.com/oembed?url=x&format=json',
+			title: 'Chair - Vectreal'
+		})
+		expect(tags).toContainEqual({ title: 'Chair - Vectreal' })
+	})
+
+	it('is not advertised from a refusal, which has no scene to describe', () => {
+		const tags = meta({ loaderData: undefined } as unknown as Route.MetaArgs)
+
+		expect(tags.some((tag) => 'tagName' in tag)).toBe(false)
+		expect(tags).toContainEqual({ title: 'Embed - Vectreal' })
+	})
 })
 
 describe('the inline embed manifest', () => {

@@ -508,6 +508,22 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 		expect(await keyless()).toMatchObject({ ok: false })
 	})
 
+	it("hands oEmbed a published scene's name only while it shows on any site", async () => {
+		const { findOEmbedSceneTitle } =
+			await import('../../app/lib/domain/embed/oembed-scene.server')
+
+		expect(await findOEmbedSceneTitle(projectId, sceneId)).toBe('Rocket')
+
+		await setDomains('oembed-1', ['example.com'])
+		expect(await findOEmbedSceneTitle(projectId, sceneId)).toBeNull()
+
+		await setDomains('oembed-2', [])
+		await db
+			.delete(schema.scenePublished)
+			.where(eq(schema.scenePublished.sceneId, sceneId))
+		expect(await findOEmbedSceneTitle(projectId, sceneId)).toBeNull()
+	})
+
 	it('holds a URL that carries a key to that key, even where the scene is open', async () => {
 		const access = (query: string) =>
 			previewAuth.authorizeEmbedAccess({
