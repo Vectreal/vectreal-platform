@@ -407,6 +407,94 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 		})
 	})
 
+	it('embeds a published scene without a key on any site, until the project lists sites', async () => {
+		const keyless = (referer?: string) =>
+			previewAuth.validatePublicEmbedAccess({
+				request: new Request(`${ORIGIN}/embed/${projectId}/${sceneId}`, {
+					headers: referer ? { referer } : {}
+				}),
+				projectId,
+				sceneId
+			})
+
+		expect(await keyless('https://www.notion.so/page')).toEqual({
+			ok: true,
+			apiKeyId: null,
+			projectId,
+			userId: null,
+			organizationId: orgId
+		})
+		// Notion's case: a host that names no site at all.
+		expect(await keyless()).toMatchObject({ ok: true })
+
+		await setDomains('keyless-1', ['example.com'])
+
+		expect(await keyless('https://example.com/product')).toMatchObject({
+			ok: true
+		})
+		expect(await keyless('https://other.test/product')).toEqual({
+			ok: false,
+			error: 'domain_not_allowed'
+		})
+		expect(await keyless()).toEqual({
+			ok: false,
+			error: 'domain_not_allowed'
+		})
+
+		// The same answer for a scene named under another project, for one
+		// whose status went back to draft, and for one with no publication.
+		const [otherProject] = await db
+			.insert(schema.projects)
+			.values({ organizationId: orgId, name: `Other ${randomUUID()}` })
+			.returning({ id: schema.projects.id })
+		expect(
+			await previewAuth.validatePublicEmbedAccess({
+				request: new Request(`${ORIGIN}/embed/${otherProject.id}/${sceneId}`),
+				projectId: otherProject.id,
+				sceneId
+			})
+		).toEqual({ ok: false, error: 'not_published' })
+
+		await db
+			.update(schema.scenes)
+			.set({ status: 'draft' })
+			.where(eq(schema.scenes.id, sceneId))
+		expect(await keyless('https://example.com/product')).toEqual({
+			ok: false,
+			error: 'not_published'
+		})
+
+		await db
+			.update(schema.scenes)
+			.set({ status: 'published' })
+			.where(eq(schema.scenes.id, sceneId))
+		await db
+			.delete(schema.scenePublished)
+			.where(eq(schema.scenePublished.sceneId, sceneId))
+		expect(await keyless('https://example.com/product')).toEqual({
+			ok: false,
+			error: 'not_published'
+		})
+	})
+
+	it('holds a URL that carries a key to that key, even where the scene is open', async () => {
+		const access = (query: string) =>
+			previewAuth.authorizeEmbedAccess({
+				request: new Request(
+					`${ORIGIN}/embed/${projectId}/${sceneId}${query}`,
+					{ headers: { referer: 'https://www.notion.so/page' } }
+				),
+				projectId,
+				sceneId
+			})
+
+		expect(await access('')).toMatchObject({ ok: true, apiKeyId: null })
+		expect(await access(`?token=vctrl_${randomUUID()}`)).toEqual({
+			ok: false,
+			error: 'invalid_token'
+		})
+	})
+
 	it('answers 409 for a draft and for a project without a usable key', async () => {
 		const noKey = await getEmbed()
 		expect(noKey.status).toBe(409)

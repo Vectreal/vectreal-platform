@@ -7,28 +7,34 @@ import { getDbClient } from '../../../db/client'
 import { apiKeyProjects } from '../../../db/schema/auth/api-key-projects'
 import { apiKeys } from '../../../db/schema/auth/api-keys'
 import { projects } from '../../../db/schema/project/projects'
+import { scenePublished } from '../../../db/schema/project/scene-published'
+import { scenes } from '../../../db/schema/project/scenes'
 import {
 	checkRateLimit,
 	recordRateLimitAttempt
 } from '../../http/rate-limit.server'
 import {
 	decideEmbedAccess,
+	decidePublicEmbedAccess,
 	getPreviewTokenFromRequest,
+	hasPreviewTokenCredential,
 	shouldRecordKeyUse,
 	type EmbedAccessDecision,
-	type EmbedKeyMatch
+	type EmbedKeyMatch,
+	type PublishedEmbedProject
 } from '../embed/embed-access-policy'
 
 /**
- * Lookup and rate limiting for embed access. The decision itself lives in
- * `embed/embed-access-policy.ts`, which has no database import and is therefore
- * testable; this module exists to feed it a row and to record the outcome.
+ * Lookup and rate limiting for embed access, with or without a key. The
+ * decisions live in `embed/embed-access-policy.ts`, which has no database
+ * import and is therefore testable; this module exists to feed them a row and
+ * to record the outcome.
  */
 
 const db = getDbClient()
 
 /*
-  Failures only, and 60 in a minute.
+  Failures only, and 60 in a minute, shared by keyed and keyless requests.
 
   A storefront page with several embeds makes many legitimate successful
   requests, so counting every request against one per-IP limit would break the
@@ -131,17 +137,93 @@ export async function validatePreviewApiKeyForProject(params: {
 	// A decision can only be `ok` when a row matched, which can only happen when
 	// a token was present and hashed. The guard is here to say that in types
 	// rather than to handle a reachable case.
-	if (hashedToken && shouldRecordKeyUse(match?.lastUsedAt ?? null, now)) {
+	if (match && hashedToken && shouldRecordKeyUse(match.lastUsedAt, now)) {
 		await db
 			.update(apiKeys)
 			.set({ lastUsedAt: now })
 			.where(
-				and(
-					eq(apiKeys.id, decision.apiKeyId),
-					eq(apiKeys.hashedKey, hashedToken)
-				)
+				and(eq(apiKeys.id, match.apiKeyId), eq(apiKeys.hashedKey, hashedToken))
 			)
 	}
 
 	return decision
+}
+
+/**
+ * The project of a published scene, or null.
+ *
+ * One row or none for an unknown scene, an unpublished one and one in another
+ * project alike, so the keyless path cannot be walked to learn which ids
+ * exist.
+ */
+async function findPublishedEmbedProject(
+	projectId: string,
+	sceneId: string
+): Promise<PublishedEmbedProject | null> {
+	const rows = await db
+		.select({
+			projectId: projects.id,
+			organizationId: projects.organizationId,
+			allowedEmbedDomains: projects.allowedEmbedDomains
+		})
+		.from(scenes)
+		.innerJoin(scenePublished, eq(scenePublished.sceneId, scenes.id))
+		.innerJoin(projects, eq(projects.id, scenes.projectId))
+		.where(
+			and(
+				eq(scenes.id, sceneId),
+				eq(scenes.projectId, projectId),
+				eq(scenes.status, 'published')
+			)
+		)
+		.limit(1)
+
+	return rows[0] ?? null
+}
+
+/**
+ * Access for an embed that carries no key: a published scene, on any site
+ * unless its project lists the sites it may show on.
+ */
+export async function validatePublicEmbedAccess(params: {
+	request: Request
+	projectId: string
+	sceneId: string
+}): Promise<EmbedAccessDecision> {
+	const { request, projectId, sceneId } = params
+
+	if (checkRateLimit(request, EMBED_RATE_LIMIT).limited) {
+		return { ok: false, error: 'rate_limited' }
+	}
+
+	// A malformed id names no scene, and Postgres rejects it outright rather
+	// than matching nothing, so it never reaches the query.
+	const project =
+		UUID_REGEX.test(projectId) && UUID_REGEX.test(sceneId)
+			? await findPublishedEmbedProject(projectId, sceneId)
+			: null
+
+	const decision = decidePublicEmbedAccess({ request, project })
+	if (!decision.ok) {
+		recordRateLimitAttempt(request, EMBED_RATE_LIMIT)
+	}
+	return decision
+}
+
+/**
+ * Who may load a scene from outside Vectreal: a key holder, judged by the key
+ * as before, or anyone, for a published scene.
+ *
+ * A request that presents a key is held to it. A revoked, expired or unknown
+ * key is refused rather than falling through to the keyless path, so revoking
+ * a key still takes down every embed code that carries it.
+ */
+export function authorizeEmbedAccess(params: {
+	request: Request
+	projectId: string
+	sceneId: string
+}): Promise<EmbedAccessDecision> {
+	return hasPreviewTokenCredential(params.request)
+		? validatePreviewApiKeyForProject(params)
+		: validatePublicEmbedAccess(params)
 }

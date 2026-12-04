@@ -5,15 +5,14 @@
  * Null tells the client to fetch the manifest itself, so every case where an
  * inline manifest would be wrong must come back null rather than as a
  * manifest: one built from a failed settings read renders the published model
- * with default lighting and no shadow, and one whose unsigned asset URLs need
- * a key the client never sends fails every asset request.
+ * with default lighting and no shadow.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../app/db/client', () => ({ getDbClient: () => ({}) }))
 
 vi.mock('../app/lib/domain/auth/preview-api-key-auth.server', () => ({
-	validatePreviewApiKeyForProject: vi.fn(async () => ({
+	authorizeEmbedAccess: vi.fn(async () => ({
 		ok: true,
 		organizationId: 'org-1',
 		apiKeyId: 'key-1'
@@ -102,14 +101,21 @@ describe('the inline embed manifest', () => {
 		expect(reportServerError).toHaveBeenCalledOnce()
 	})
 
-	it('is left to the client when unsigned URLs would need a header-only key', async () => {
+	/*
+	  Keyless unsigned URLs authenticate as a published scene's, so an embed
+	  with no key in its URL, or one whose key came in a header the client
+	  never repeats, still gets its manifest inline.
+	*/
+	it.each([
+		['no key at all', {}],
+		['a header-only key', { headers: { authorization: 'Bearer vctrl_key' } }]
+	])('serves keyless unsigned asset URLs for %s', async (_case, init) => {
 		vi.stubEnv('EMBED_ASSET_SIGNING_SECRET', '')
 
-		const manifest = await loadEmbed('', {
-			headers: { authorization: 'Bearer vctrl_key' }
-		})
+		const manifest = await loadEmbed('', init)
 
-		expect(manifest).toBeNull()
+		expect(manifest?.publishedModel.url).toContain(`projectId=${PROJECT_ID}`)
+		expect(manifest?.publishedModel.url).not.toContain('token=')
 	})
 
 	it('carries the query key in unsigned asset URLs', async () => {

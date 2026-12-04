@@ -127,7 +127,11 @@ describe('embed loader refusals', () => {
 	}
 
 	const cases: [string, () => Promise<Thrown>, number][] = [
-		['no token', () => refusalFor({ projectId, sceneId }, ''), 404],
+		[
+			'no token, for a scene that is not published',
+			() => refusalFor({ projectId, sceneId }, ''),
+			404
+		],
 		[
 			'a key that matches nothing',
 			() => refusalFor({ projectId, sceneId }, `?token=vctrl_${randomUUID()}`),

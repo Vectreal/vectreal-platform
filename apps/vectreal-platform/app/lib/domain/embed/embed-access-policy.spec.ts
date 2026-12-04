@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	decideEmbedAccess,
+	decidePublicEmbedAccess,
 	getPreviewTokenFromRequest,
 	hasPreviewTokenCredential,
 	isEmbedRequestHostAllowed,
 	KEY_USE_RECORD_INTERVAL_MS,
 	resolveRequestHostContext,
 	shouldRecordKeyUse,
-	type EmbedKeyMatch
+	type EmbedKeyMatch,
+	type PublishedEmbedProject
 } from './embed-access-policy'
 
 /**
@@ -165,13 +167,33 @@ describe('isEmbedRequestHostAllowed', () => {
 		).toBe(false)
 	})
 
-	it('refuses every third-party host when the allowlist is empty', () => {
+	/*
+	  An empty list is no restriction. It used to refuse every third-party site,
+	  so "no domains" meant "embeds nowhere".
+	*/
+	it.each([null, '', '  \n '])(
+		'allows every third-party host when the list is %j',
+		(allowedEmbedDomains) => {
+			expect(
+				isEmbedRequestHostAllowed({
+					request: embedRequest({ referer: 'https://store.example.com/' }),
+					allowedEmbedDomains
+				})
+			).toBe(true)
+		}
+	)
+
+	/*
+	  The Notion case: a host that sends neither `Referer` nor `Origin`. Open
+	  when the project lists nothing, refused (below) when it lists sites.
+	*/
+	it('allows a request with no referer or origin when the list is empty', () => {
 		expect(
 			isEmbedRequestHostAllowed({
-				request: embedRequest({ referer: 'https://store.example.com/' }),
+				request: embedRequest({ appHost: 'vectreal.com' }),
 				allowedEmbedDomains: null
 			})
-		).toBe(false)
+		).toBe(true)
 	})
 
 	/*
@@ -179,14 +201,14 @@ describe('isEmbedRequestHostAllowed', () => {
 	  a request from Vectreal itself matches the application host and is allowed
 	  whatever the project says.
 	*/
-	it('allows a request from the application host itself, even with no allowlist', () => {
+	it('allows a request from the application host itself, whatever the list says', () => {
 		expect(
 			isEmbedRequestHostAllowed({
 				request: embedRequest({
 					appHost: 'vectreal.com',
 					referer: 'https://vectreal.com/publisher/scene-1'
 				}),
-				allowedEmbedDomains: null
+				allowedEmbedDomains: 'store.example.com'
 			})
 		).toBe(true)
 	})
@@ -298,6 +320,78 @@ describe('decideEmbedAccess', () => {
 			userId: 'user-1',
 			organizationId: ORG
 		})
+	})
+})
+
+describe('decidePublicEmbedAccess', () => {
+	function publishedProject(
+		overrides: Partial<PublishedEmbedProject> = {}
+	): PublishedEmbedProject {
+		return {
+			projectId: 'project-1',
+			organizationId: ORG,
+			allowedEmbedDomains: null,
+			...overrides
+		}
+	}
+
+	it('reports not_published when no published scene matched', () => {
+		expect(
+			decidePublicEmbedAccess({
+				request: embedRequest({ token: null }),
+				project: null
+			})
+		).toEqual({ ok: false, error: 'not_published' })
+	})
+
+	it('serves an unrestricted project on any site, with no key identity', () => {
+		expect(
+			decidePublicEmbedAccess({
+				request: embedRequest({
+					token: null,
+					referer: 'https://www.notion.so/page'
+				}),
+				project: publishedProject()
+			})
+		).toEqual({
+			ok: true,
+			apiKeyId: null,
+			projectId: 'project-1',
+			userId: null,
+			organizationId: ORG
+		})
+	})
+
+	it('holds a restricted project to its list', () => {
+		const project = publishedProject({ allowedEmbedDomains: '*.myshopify.com' })
+
+		expect(
+			decidePublicEmbedAccess({
+				request: embedRequest({
+					token: null,
+					referer: 'https://my-store.myshopify.com/products/shoe'
+				}),
+				project
+			}).ok
+		).toBe(true)
+		expect(
+			decidePublicEmbedAccess({
+				request: embedRequest({
+					token: null,
+					referer: 'https://elsewhere.example.com/'
+				}),
+				project
+			})
+		).toEqual({ ok: false, error: 'domain_not_allowed' })
+	})
+
+	it('refuses a restricted project on a host that names no site', () => {
+		expect(
+			decidePublicEmbedAccess({
+				request: embedRequest({ token: null }),
+				project: publishedProject({ allowedEmbedDomains: 'store.example.com' })
+			})
+		).toEqual({ ok: false, error: 'domain_not_allowed' })
 	})
 })
 
