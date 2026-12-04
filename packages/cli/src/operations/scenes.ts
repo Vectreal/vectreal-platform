@@ -266,11 +266,12 @@ export const getEmbedSnippet = defineOperation({
 			(domain) => !embed.allowedDomains.includes(domain)
 		)
 		if (added.length > 0) {
-			const { allowedDomains } = await client.setAllowedDomains(
-				embed.projectId,
-				{ domains: [...embed.allowedDomains, ...added] }
-			)
-			embed = { ...embed, allowedDomains }
+			// The whole answer: adding a site can also change whether the
+			// project only shows on its listed sites.
+			const stored = await client.setAllowedDomains(embed.projectId, {
+				domains: [...embed.allowedDomains, ...added]
+			})
+			embed = { ...embed, ...stored }
 		}
 		return { embed }
 	}
