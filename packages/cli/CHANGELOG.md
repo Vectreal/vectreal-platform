@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/cli-v3.5.0...cli-v3.6.0) (2026-12-05)
+
+
+### Features
+
+* **api:** the v1 scene embed answers with a keyless embed ([#1636](https://github.com/Vectreal/vectreal-platform/issues/1636)) ([022c559](https://github.com/Vectreal/vectreal-platform/commit/022c5599d7011f5d8a4667419e139a9ee13d5e3e))
+* **cli:** get_embed_snippet stops minting keys ([#1639](https://github.com/Vectreal/vectreal-platform/issues/1639)) ([db15f17](https://github.com/Vectreal/vectreal-platform/commit/db15f17285229a4f0c83b3e4120e7b68d60c5ceb))
+* **embed:** a scene set to load on click shows its poster and loads nothing until the click ([#1479](https://github.com/Vectreal/vectreal-platform/issues/1479)) ([1ffbcec](https://github.com/Vectreal/vectreal-platform/commit/1ffbcec1bbc5f5ff18e6d7b82087f223fa95a5e7))
+* **viewer:** a scene light can show its beam in the air ([#1584](https://github.com/Vectreal/vectreal-platform/issues/1584)) ([fd0f150](https://github.com/Vectreal/vectreal-platform/commit/fd0f150b2670e3e61d9c6a56195cdaa3e4b7474e))
+
+
+### Bug Fixes
+
+* **app:** the embed's info popover shows the scene's name and description only ([#1577](https://github.com/Vectreal/vectreal-platform/issues/1577)) ([f229c98](https://github.com/Vectreal/vectreal-platform/commit/f229c9878de46eaf6b0bb779871de39d8645981f))
+* **app:** Turn turns only the environment lights again ([#1575](https://github.com/Vectreal/vectreal-platform/issues/1575)) ([6d09a39](https://github.com/Vectreal/vectreal-platform/commit/6d09a3932ae2f3db9554ca5b94a017ebddd9445d))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.6.0
+    * @vctrl/sdk bumped to 3.6.0
+
 ## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/cli-v3.4.0...cli-v3.5.0) (2026-11-27)
 
 
