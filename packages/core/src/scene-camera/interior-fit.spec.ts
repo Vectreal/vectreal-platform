@@ -214,6 +214,8 @@ describe("a camera's own narrowScreens", () => {
 			expect(saved.fov).toBe(pose.fov)
 			expect(saved.framingAspect).toBe(aspect)
 			expect(saved.insideModel).toBe(true)
+			// With the choice, so the view put back fits as the camera did.
+			expect(saved.narrowScreens).toBe(camera.narrowScreens)
 
 			// Back in any camera, whatever it chose, it shows as saved there,
 			// so saving it again changes nothing.
@@ -263,23 +265,48 @@ describe("a camera's own narrowScreens", () => {
 		)
 	}
 
+	it('carries no choice for a fit the camera’s place made', () => {
+		const framing = new CameraFraming(PHONE)
+		framing.show({ aspect: PHONE, scale: 1 })
+		expect(backedOff(framing).narrowScreens).toBeUndefined()
+	})
+
+	it('carries no choice part-way to a camera that made none, as on landing', () => {
+		const framing = new CameraFraming(PHONE)
+		framing.show({ aspect: PHONE, scale: 1, chosen: 'widen' })
+		framing.fly({ aspect: PHONE, scale: 1 })
+		framing.show(null, 0.5)
+		const stored = backedOff(framing)
+		expect(stored.narrowScreens).toBeUndefined()
+		// Stored by position, as the camera it was flying to stores it.
+		expect(stored.position.z).toBeCloseTo(3)
+	})
+
+	it('carries the destination’s choice through an interrupted flight', () => {
+		const framing = new CameraFraming(PHONE)
+		framing.show({ aspect: PHONE, scale: 1, chosen: 'widen' })
+		framing.fly({ aspect: PHONE, scale: 1, chosen: 'keep' })
+		framing.show(null, 0.5)
+		expect(backedOff(framing).narrowScreens).toBe('keep')
+	})
+
 	it('stays chosen when a refit gives it the viewport’s aspect', () => {
 		const framing = new CameraFraming(PHONE)
-		framing.show({ aspect: Number.NaN, scale: 1, chosen: true })
+		framing.show({ aspect: Number.NaN, scale: 1, chosen: 'move-back' })
 		expect(backedOff(framing).position.z).toBeCloseTo(4.5)
 	})
 
 	it('stays chosen through a flight interrupted on its way to a chosen fit', () => {
 		const framing = new CameraFraming(PHONE)
 		framing.show({ aspect: PHONE, scale: 1 })
-		framing.fly({ aspect: PHONE, scale: 1, chosen: true })
+		framing.fly({ aspect: PHONE, scale: 1, chosen: 'move-back' })
 		framing.show(null, 0.5)
 		expect(backedOff(framing).position.z).toBeCloseTo(4.5)
 	})
 
 	it('stays fixed when a refit gives it the viewport’s aspect', () => {
 		const framing = new CameraFraming(PHONE)
-		framing.show({ aspect: Number.NaN, scale: 1, fixed: true, chosen: true })
+		framing.show({ aspect: Number.NaN, scale: 1, fixed: true, chosen: 'keep' })
 		const view = {
 			position: new Vector3(0, 0, 5),
 			target: new Vector3(),

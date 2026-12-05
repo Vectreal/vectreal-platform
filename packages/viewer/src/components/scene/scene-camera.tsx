@@ -475,7 +475,6 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			framingAspect: activeCamera.aspect,
 			insideModel: false
 		}
-
 		return {
 			position: [stored.position.x, stored.position.y, stored.position.z],
 			rotation: [
@@ -487,7 +486,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			fov: stored.fov,
 			framingAspect: stored.framingAspect,
 			viewportAspect: activeCamera.aspect,
-			insideModel: stored.insideModel
+			insideModel: stored.insideModel,
+			// The choice that fitted the view on screen, if a camera made one:
+			// put back, the view fits a narrower viewport the same way.
+			...(stored.narrowScreens && { narrowScreens: stored.narrowScreens })
 		}
 	}, [controls?.target, flight, sceneCamera])
 

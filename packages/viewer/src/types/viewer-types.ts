@@ -1,4 +1,4 @@
-import type { BakeBasis } from '@vctrl/core'
+import type { BakeBasis, CameraNarrowScreens } from '@vctrl/core'
 
 export interface SceneScreenshotOptions {
 	width?: number
@@ -32,6 +32,12 @@ export interface SceneCameraSnapshot {
 	 * position is stored as it stood, about any target.
 	 */
 	insideModel?: boolean
+	/**
+	 * The `narrowScreens` choice of the camera the view was on, if it made one.
+	 * Put back (after Look through, or leaving Preview), the view then fits a
+	 * narrower viewport as that camera does, not by the automatic rule.
+	 */
+	narrowScreens?: CameraNarrowScreens
 }
 
 export type SceneCameraSnapshotCapture =

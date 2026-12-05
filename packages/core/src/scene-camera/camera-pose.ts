@@ -254,7 +254,7 @@ export function resolveCameraPose(
 				: framingScale(framing.aspect, live.viewportAspect)
 		const narrow = narrowScreensOf(selectedCamera, position, live.modelBounds)
 		if (isCameraNarrowScreens(selectedCamera.narrowScreens)) {
-			framing.chosen = true
+			framing.chosen = selectedCamera.narrowScreens
 		}
 		// Widening keeps the camera's place and widens its own lens. Without a
 		// lens of its own it has none to widen (the live one may already be
