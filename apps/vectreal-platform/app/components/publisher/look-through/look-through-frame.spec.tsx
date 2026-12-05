@@ -383,9 +383,17 @@ describe('Look through', () => {
 		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
 
 		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
-		await waitFor(() =>
-			expect(store.get(cameraAtom).cameras?.[0]?.position).toEqual([2, 3, 4])
-		)
+		// Through the camera's own 50°, framing what the 40° view framed: its
+		// distance from the point it looks at times tan 20° / tan 25°.
+		const factor =
+			Math.tan((20 * Math.PI) / 180) / Math.tan((25 * Math.PI) / 180)
+		await waitFor(() => {
+			const position = store.get(cameraAtom).cameras?.[0]?.position as
+				number[] | undefined
+			;[2, 3, 4].forEach((value, i) =>
+				expect(position?.[i]).toBeCloseTo(value * factor)
+			)
+		})
 		expect(toasts.shown).toEqual([])
 	})
 

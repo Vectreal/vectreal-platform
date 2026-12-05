@@ -419,7 +419,14 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		const side = store
 			.get(cameraAtom)
 			.cameras?.find((c) => c.cameraId === 'side')
-		expect(side?.position).toEqual(snapshot.position)
+		// Along its line from [1, 1, 1], so its 50° frames what the 35° view
+		// did: the offset times tan 17.5° / tan 25°.
+		const factor =
+			Math.tan((17.5 * Math.PI) / 180) / Math.tan((25 * Math.PI) / 180)
+		;(side?.position as number[] | undefined)?.forEach((value) =>
+			expect(value).toBeCloseTo(1 + 3 * factor)
+		)
+		expect(side?.position).toHaveLength(3)
 		expect(side?.fov).toBe(50)
 	})
 
