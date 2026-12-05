@@ -25,6 +25,13 @@ import { usePreviewToggle } from './use-preview-toggle'
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
 import type { ReactNode } from 'react'
 
+// The lens step before a capture reads the model's box from the model on
+// stage; none is loaded here.
+vi.mock('@vctrl/hooks/use-load-model', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@vctrl/hooks/use-load-model')>()),
+	useModelContext: () => ({ file: null })
+}))
+
 const view: SceneCameraSnapshot = {
 	position: [4, -2, 4],
 	rotation: [0, 0, 0],

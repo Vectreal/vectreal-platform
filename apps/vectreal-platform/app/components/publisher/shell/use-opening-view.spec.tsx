@@ -6,6 +6,7 @@
  */
 import { act, renderHook } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
+import { Box3, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildThumbnailFrameSignature } from '../../../lib/domain/scene/client/scene-change-detection'
@@ -26,7 +27,8 @@ import {
 import { useSceneHistoryRecorder } from '../use-scene-history-recorder'
 import {
 	useAutomaticOpeningView,
-	useOpeningViewCapture
+	useOpeningViewCapture,
+	withLensFraming
 } from './use-opening-view'
 
 import type { ViewerInteractionEvent } from '@vctrl/viewer'
@@ -173,8 +175,10 @@ describe('setting the opening view', () => {
 			const { store, setOpeningView } = setup('cam-main')
 			await act(() => setOpeningView({ announce: false }))
 
+			// Moved back so the camera's 30° frames what your view's 60° did.
+			const factor = Math.tan(Math.PI / 6) / Math.tan(Math.PI / 12)
 			expect(store.get(cameraAtom).cameras?.[0]).toMatchObject({
-				position: snapshot.position,
+				position: snapshot.position.map((value) => value * factor),
 				fov: 30
 			})
 			expect(viewer.shotWith).toEqual([30])
@@ -206,6 +210,110 @@ describe('setting the opening view', () => {
 			expect(store.get(cameraAtom).cameras?.[0]?.fov).toBe(30)
 			expect(store.get(viewMovedAtom)).toBe(true)
 		})
+	})
+})
+
+describe('withLensFraming', () => {
+	// What a camera at 31° frames of a view seen through your view's 60°.
+	const view = {
+		...snapshot,
+		position: [0, 3, 4] as [number, number, number],
+		target: [0, 1, 0] as [number, number, number],
+		fov: 60,
+		framingAspect: 16 / 9,
+		viewportAspect: 16 / 9
+	}
+	const halfWidth = (pose: typeof view) => {
+		const [x, y, z] = pose.position
+		const [tx, ty, tz] = pose.target
+		const distance = Math.hypot(x - tx, y - ty, z - tz)
+		return distance * Math.tan((pose.fov * Math.PI) / 180 / 2)
+	}
+
+	it('moves a narrower lens back until it frames the same width at the point it looks at', () => {
+		const framed = withLensFraming(view, 31)
+
+		expect(framed.fov).toBe(31)
+		expect(halfWidth(framed)).toBeCloseTo(halfWidth(view))
+		// Along the same line, about twice as far (tan 30° / tan 15.5°).
+		expect(framed.target).toEqual(view.target)
+		expect(framed.position[0]).toBe(0)
+		expect((framed.position[2] - 0) / 4).toBeCloseTo(
+			Math.tan(Math.PI / 6) / Math.tan((15.5 * Math.PI) / 180)
+		)
+	})
+
+	it('brings a wider lens closer, and keeps the framing aspects', () => {
+		const framed = withLensFraming({ ...view, framingAspect: 0.5 }, 90)
+
+		expect(halfWidth(framed)).toBeCloseTo(halfWidth(view))
+		expect(framed.position[2]).toBeCloseTo(4 * Math.tan(Math.PI / 6))
+		expect(framed.framingAspect).toBe(0.5)
+		expect(framed.viewportAspect).toBe(view.viewportAspect)
+	})
+
+	it('changes nothing for the lens already on the view', () => {
+		expect(withLensFraming(view, 60).position).toEqual(view.position)
+	})
+
+	it('stops at the model’s box rather than leaving it through a wall', () => {
+		// An interior shot: the camera at z 4 inside a box reaching z 5.
+		const box = new Box3(new Vector3(-5, 0, -5), new Vector3(5, 5, 5))
+		const framed = withLensFraming(view, 31, box)
+
+		expect(framed.fov).toBe(31)
+		expect(framed.position[2]).toBeGreaterThan(4.9)
+		expect(framed.position[2]).toBeLessThanOrEqual(5)
+	})
+
+	it('stops short of a model it would pass through on the way', () => {
+		// Looking at a point past the model: a wider lens comes closer, through
+		// the model, toward a point beyond it.
+		// The line enters the box at z 2.4 and would end past it, at z 1.33.
+		const box = new Box3(new Vector3(-1, 1.5, 1.6), new Vector3(1, 2.5, 2.4))
+		const framed = withLensFraming(view, 120, box)
+		const at = new Vector3(...framed.position)
+
+		expect(box.containsPoint(at)).toBe(false)
+		// Stopped at the box's near face, not past it.
+		expect(at.z).toBeGreaterThan(2.39)
+	})
+
+	it('moves a camera standing on the box’s surface off it', () => {
+		// The camera at z 4 on the face of a box reaching z 4, moving back out.
+		const box = new Box3(new Vector3(-5, 0, -5), new Vector3(5, 5, 4))
+		const framed = withLensFraming(view, 31, box)
+
+		expect(framed.position[2]).toBeGreaterThan(8)
+	})
+
+	it('stays inside a wall it stands close to, and outside a box it stands close to', () => {
+		// Inside, a hair from the face it moves toward: it stops on the face.
+		const around = new Box3(new Vector3(-5, 0, -5), new Vector3(5, 5, 4.0001))
+		expect(withLensFraming(view, 31, around).position[2]).toBeLessThanOrEqual(
+			4.0001
+		)
+		// Outside, a hair from a box behind it: it stays put, outside.
+		const behind = new Box3(new Vector3(-5, 0, 4.0001), new Vector3(5, 10, 12))
+		expect(
+			behind.containsPoint(
+				new Vector3(...withLensFraming(view, 31, behind).position)
+			)
+		).toBe(false)
+	})
+
+	it('does not pass through a box of no depth on its way', () => {
+		const sheet = new Box3(new Vector3(-5, 0, 6), new Vector3(5, 10, 6))
+		expect(withLensFraming(view, 31, sheet).position[2]).toBeLessThan(6)
+	})
+
+	it('stops short of a box behind a camera outside it', () => {
+		// Looking away from the model: moving back would land in it.
+		const box = new Box3(new Vector3(-1, 0, 6), new Vector3(1, 10, 12))
+		const framed = withLensFraming(view, 31, box)
+
+		expect(framed.position[2]).toBeGreaterThan(5.9)
+		expect(framed.position[2]).toBeLessThan(6)
 	})
 })
 

@@ -1,7 +1,9 @@
+import { isInteriorPosition } from '@vctrl/core/scene-camera'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Box3, Vector3 } from 'three'
 
 import { buildThumbnailFrameSignature } from '../../../lib/domain/scene/client/scene-change-detection'
 import { resolveDefaultSceneCameraId } from '../../../lib/domain/scene/scene-camera'
@@ -25,7 +27,7 @@ import { applySnapshotToCamera } from '../sidebars/compose-sidebar/camera-contro
 
 import type { CameraProps } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
-import type { ViewerInteractionEvent } from '@vctrl/viewer'
+import type { SceneCameraSnapshot, ViewerInteractionEvent } from '@vctrl/viewer'
 
 /**
  * Capture settings for the opening view.
@@ -48,12 +50,106 @@ export const OPENING_VIEW_CAPTURE_OPTIONS = {
 	mode: 'viewport' as const
 }
 
+const DEG_TO_RAD = Math.PI / 180
+
 /**
- * Puts a camera's own lens on the view, where it stands, before the view is
- * captured into that camera: the lens on screen is your view's
- * (`EDITOR_VIEW_FOV`) or another camera's, neither one the author set on this
- * camera, so a capture keeps the camera's, and an image captured with it is
- * shot through it.
+ * Where the line from `origin` along `direction` (unit length) enters and
+ * leaves `box`, as distances along it (negative behind `origin`), or null when
+ * it misses: the slab test, exact for a point on the surface or a box of no
+ * depth.
+ */
+function boxSpan(
+	origin: Vector3,
+	direction: Vector3,
+	box: Box3
+): null | { entry: number; exit: number } {
+	let entry = -Infinity
+	let exit = Infinity
+	for (const axis of ['x', 'y', 'z'] as const) {
+		const start = origin[axis]
+		const step = direction[axis]
+		if (step === 0) {
+			if (start < box.min[axis] || start > box.max[axis]) return null
+			continue
+		}
+		const near = (box.min[axis] - start) / step
+		const far = (box.max[axis] - start) / step
+		entry = Math.max(entry, Math.min(near, far))
+		exit = Math.min(exit, Math.max(near, far))
+	}
+	return entry <= exit && exit >= 0 ? { entry, exit } : null
+}
+
+/**
+ * The view as `lens` frames it: the same direction and point looked at, moved
+ * along its line so the width the view showed at that point fills the frame
+ * again, `tan(view fov / 2) / tan(lens / 2)` times its distance. A narrower
+ * lens moves back, a wider one comes closer, and the same lens stays put.
+ *
+ * Putting the lens on where the view stood made what you framed through your
+ * view's 60° look twice as close through a camera's 30° (`tan 30° / tan 15°`),
+ * with every position control reading the same.
+ */
+export function withLensFraming(
+	view: SceneCameraSnapshot,
+	lens: number,
+	modelBounds?: Box3
+): SceneCameraSnapshot {
+	const target = new Vector3(...view.target)
+	const from = new Vector3(...view.position)
+	const factor =
+		Math.tan((view.fov * DEG_TO_RAD) / 2) / Math.tan((lens * DEG_TO_RAD) / 2)
+	let to = from.clone().sub(target).multiplyScalar(factor).add(target)
+	// The move stops where it first meets the model's box rather than crossing
+	// it: a camera inside the model (an interior shot) would leave through a
+	// wall, and one outside would land in it or pass through it. Either way
+	// its place decides its automatic narrow screens fit and whether visitors
+	// are kept out, so it stays on its side, as close to the framing as the
+	// box allows.
+	const box = modelBounds && !modelBounds.isEmpty() ? modelBounds : null
+	const length = from.distanceTo(to)
+	if (box && length > 0) {
+		const direction = to.clone().sub(from).divideScalar(length)
+		const span = boxSpan(from, direction, box)
+		if (span) {
+			if (isInteriorPosition(from, box)) {
+				// Inside, or on its surface: it may go as far as where the line
+				// leaves the box, which still counts as inside. On the surface
+				// heading away, that is behind it, and nothing holds it.
+				if (span.exit > 0 && span.exit < length) {
+					// Clamped, so rounding never leaves it a hair outside.
+					to = box.clampPoint(
+						from.clone().addScaledVector(direction, span.exit),
+						new Vector3()
+					)
+				}
+			} else if (span.entry <= length) {
+				// Outside: just short of where the line enters it.
+				to = from
+					.clone()
+					.addScaledVector(direction, Math.max(0, span.entry - length * 1e-4))
+			}
+		}
+	}
+	return {
+		...view,
+		position: to.toArray() as [number, number, number],
+		fov: lens
+	}
+}
+
+/**
+ * Puts a camera's own lens on the view before the view is captured into that
+ * camera, keeping what the view framed (`withLensFraming`): the lens on screen
+ * is your view's (`EDITOR_VIEW_FOV`) or another camera's, neither one the
+ * author set on this camera, so a capture keeps the camera's, and an image
+ * captured with it is shot through it.
+ *
+ * The camera's own limits need nothing: its zoom limits are factors of its
+ * own distance, and its angles do not change. (The absolute scene-wide
+ * distance limits an older camera without its own falls back to are never
+ * written by the Publisher, so there are none to widen.) The move stops at
+ * the model's box (`withLensFraming`).
  *
  * Resolves to an undo that makes the view moved again, for a capture that then
  * fails or a camera the view is not on, unless the view has since gone to a
@@ -64,6 +160,14 @@ export function useCameraLensOnView() {
 	const { requestSceneCameraSnapshot, restoreSceneCameraSnapshot } =
 		usePublisherViewerCapture()
 	const store = useStore()
+	const { file } = useModelContext()
+	const model = file?.model ?? null
+	// Read each time: centering and normalization move the model under it.
+	const modelBounds = useCallback(() => {
+		if (!model) return undefined
+		model.updateWorldMatrix(true, true)
+		return new Box3().setFromObject(model)
+	}, [model])
 
 	return useCallback(
 		async (cameraId: string | undefined): Promise<null | (() => void)> => {
@@ -80,7 +184,10 @@ export function useCameraLensOnView() {
 			// Before the restore, so your view's lens lets go of the view.
 			store.set(viewMovedAtom, false)
 			await new Promise<void>((resolve) =>
-				restoreSceneCameraSnapshot({ ...view, fov: lens }, resolve)
+				restoreSceneCameraSnapshot(
+					withLensFraming(view, lens, modelBounds()),
+					resolve
+				)
 			)
 			const arrivals = store.get(viewArrivalsAtom)
 			return () => {
@@ -89,7 +196,7 @@ export function useCameraLensOnView() {
 				}
 			}
 		},
-		[requestSceneCameraSnapshot, restoreSceneCameraSnapshot, store]
+		[modelBounds, requestSceneCameraSnapshot, restoreSceneCameraSnapshot, store]
 	)
 }
 

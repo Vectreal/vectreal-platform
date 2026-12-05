@@ -26,6 +26,13 @@ import {
 import { PublisherViewerCaptureProvider } from '../publisher-viewer-capture-context'
 import { ToolSidebar } from './tool-sidebar'
 
+// The lens step before a capture reads the model's box from the model on
+// stage; none is loaded here.
+vi.mock('@vctrl/hooks/use-load-model', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@vctrl/hooks/use-load-model')>()),
+	useModelContext: () => ({ file: null })
+}))
+
 // The open Camera panel's sliders measure themselves; jsdom has none.
 globalThis.ResizeObserver ??= class {
 	observe() {}
