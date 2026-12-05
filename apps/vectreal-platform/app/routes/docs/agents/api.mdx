@@ -1,6 +1,6 @@
 # API Reference
 
-The HTTP API behind the MCP tools, at `https://vectreal.com/api/v1`. It covers what an agent needs to put a model on a page: projects, scenes, settings, publishing, embed keys and allowed domains.
+The HTTP API behind the MCP tools, at `https://vectreal.com/api/v1`. It covers what an agent needs to put a model on a page: projects, scenes, settings, publishing, the embed and where it shows, and optional embed keys.
 
 ---
 
@@ -39,13 +39,13 @@ No scope can delete anything, or touch billing, members or organization settings
 | `POST` | `/api/v1/projects/{projectId}/scenes` | `projects:write` | Creates a draft scene from a GLB: multipart `file` and `name` |
 | `GET` | `/api/v1/projects/{projectId}/embed-keys` | `embed:manage` | The project's embed keys |
 | `POST` | `/api/v1/projects/{projectId}/embed-keys` | `embed:manage` | Creates an embed key |
-| `GET` | `/api/v1/projects/{projectId}/allowed-domains` | `embed:manage` | The domains the project's embeds work on |
-| `PUT` | `/api/v1/projects/{projectId}/allowed-domains` | `embed:manage` | Replaces that list: `{ "domains": ["..."] }` |
+| `GET` | `/api/v1/projects/{projectId}/allowed-domains` | `embed:manage` | `{ allowedDomains, restricted }`: the project's listed sites, and whether its embeds only show there |
+| `PUT` | `/api/v1/projects/{projectId}/allowed-domains` | `embed:manage` | Replaces that list: `{ "domains": ["..."] }`. A non-empty list restricts the project's embeds to it; an empty one lets them show on any site |
 | `GET` | `/api/v1/scenes/{sceneId}/settings` | `projects:read` | Every settings section, defaults filled in |
 | `PATCH` | `/api/v1/scenes/{sceneId}/settings` | `scenes:write` | Replaces the lighting, environment, controls, bounds, shadows, presentation, camera or hotspots sections sent |
 | `POST` | `/api/v1/scenes/{sceneId}/publication` | `scenes:publish` | Publishes the GLB sent as multipart `file`, stored as sent: compress it first, as `publish_scene` does |
 | `DELETE` | `/api/v1/scenes/{sceneId}/publication` | `scenes:publish` | Takes the scene offline |
-| `GET` | `/api/v1/scenes/{sceneId}/embed` | `embed:manage` | The iframe snippet and preview URL for a published scene |
+| `GET` | `/api/v1/scenes/{sceneId}/embed` | `embed:manage` | The iframe snippet and preview URL for a published scene, with `restricted`. `?keyless=1` for one without a key (`keyId` null); otherwise `?keyId=` or the project's best usable key. Both together answer `400` |
 | `DELETE` | `/api/v1/session` | any | Ends this session. The approval stays until the user revokes it |
 | `GET` | `/api/v1/cli/client` | none | The CLI's OAuth client and authorization server. Needs no token |
 
@@ -103,7 +103,7 @@ Each approval has a request budget. Past it, the API answers `429` with `rate_li
 | `payment_required` | The organization's billing needs attention before this works again. |
 | `scene_not_published` | The scene is a draft. Publish it before asking for its embed. |
 | `scene_busy` | Someone is saving the scene right now, in the publisher or another agent. Retry shortly. |
-| `embed_key_required` | The project has no embed key that works. Create one first. |
+| `embed_key_required` | A keyed embed was asked for and the project has no embed key that works. Ask for `keyless=1`, or create a key first. |
 | `embed_key_unusable` | The embed key asked for is revoked or expired. Pick or create another. |
 | `idempotency_key_reused` | This `Idempotency-Key` was first sent with a different request. Use a new one. |
 | `idempotency_in_progress` | The first request with this `Idempotency-Key` is still running. Retry shortly. |
@@ -175,6 +175,9 @@ present packages/sdk/src/errors.ts 'payment_required'
 present packages/sdk/src/errors.ts 'scene_not_published'
 present packages/sdk/src/errors.ts 'scene_busy'
 present packages/sdk/src/errors.ts 'embed_key_required'
+present apps/vectreal-platform/app/routes/api/v1/scenes.$sceneId.embed.ts query.get('keyless') === '1'
+present apps/vectreal-platform/app/routes/api/v1/scenes.$sceneId.embed.ts 'Ask for keyless=1 or a keyId, not both.'
+present apps/vectreal-platform/app/routes/api/v1/projects.$projectId.allowed-domains.ts restricted: isEmbedRestricted(project)
 present packages/sdk/src/errors.ts 'embed_key_unusable'
 present packages/sdk/src/errors.ts 'idempotency_key_reused'
 present packages/sdk/src/errors.ts 'idempotency_in_progress'

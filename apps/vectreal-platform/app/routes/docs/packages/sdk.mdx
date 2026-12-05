@@ -66,7 +66,7 @@ Every method sends one request and parses the answer with its schema. The scope 
 | `createEmbedKey(projectId, input, options?)` | `POST /api/v1/projects/{projectId}/embed-keys` |
 | `getAllowedDomains(projectId)` | `GET /api/v1/projects/{projectId}/allowed-domains` |
 | `setAllowedDomains(projectId, input, options?)` | `PUT /api/v1/projects/{projectId}/allowed-domains`: replaces the whole list |
-| `getSceneEmbed(sceneId, { keyId }?)` | `GET /api/v1/scenes/{sceneId}/embed`: the iframe URL and snippets, token included |
+| `getSceneEmbed(sceneId, { keyless: true } \| { keyId }?)` | `GET /api/v1/scenes/{sceneId}/embed`: the iframe URL and snippets. With `keyless: true` they carry no key and `keyId` is null; otherwise they carry `keyId`'s token, or the project's best usable key's |
 | `endSession()` | `DELETE /api/v1/session`: the token and its refresh token stop working |
 
 Neither `createScene` nor `publishScene` re-encodes the model on the server. Send the GLB already compressed if it should be smaller.
@@ -86,6 +86,7 @@ present packages/sdk/src/client.ts createEmbedKey: (
 present packages/sdk/src/client.ts getAllowedDomains: (projectId: string): Promise<AllowedDomains> =>
 present packages/sdk/src/client.ts setAllowedDomains: (
 present packages/sdk/src/client.ts getSceneEmbed: (
+present packages/sdk/src/client.ts { keyless: '1' }
 present packages/sdk/src/client.ts endSession: (): Promise<EndedSession> =>
 */}
 

@@ -182,7 +182,7 @@ export const docsPages: DocPage[] = [
 		slug: 'guides/publish-embed',
 		title: 'Publishing & Embedding',
 		description:
-			'Publish a scene, generate an embed snippet, configure preview API keys, and restrict allowed domains.',
+			'Publish a scene, copy its embed snippet, keep it to your own sites if you want, and add optional API keys.',
 		sourcePath:
 			'apps/vectreal-platform/app/routes/docs/guides/publish-embed.mdx',
 		category: 'guides',

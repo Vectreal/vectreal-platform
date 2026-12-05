@@ -98,7 +98,7 @@ The **Embed Code** item in **Publish settings** has the snippet. It looks like:
 </style>
 <div class="vctrl-embed" style="width: 100%; max-width: 100%; height: 400px;">
   <iframe
-    src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+    src="https://vectreal.com/embed/<projectId>/<sceneId>"
     style="width: 100%; height: 100%; border: 0;"
     allow="autoplay; xr-spatial-tracking"
     allowfullscreen
@@ -108,7 +108,7 @@ The **Embed Code** item in **Publish settings** has the snippet. It looks like:
 
 Paste all of it into any HTML page, the `<style>` block included. The embedded viewer loads your published model. [Publishing & Embedding](/docs/guides/publish-embed#why-the-snippet-ships-a-stylesheet) explains the stylesheet.
 
-> A **preview API key** is required for external iframe access, and the embedding site must be on the **owning project's** allowed domain list - the list belongs to the project, not to the key, so every key scoped to that project shares it. A project with an empty list rejects every external host. Create a key in [Dashboard → API Keys](/dashboard/api-keys) and set the domains in [Dashboard → Projects](/dashboard/projects).
+> The embed needs no key and shows on any site. To keep a project's embeds to your own sites, turn on **Only show on my sites** in [Dashboard → Projects](/dashboard/projects) and list them; [Publishing & Embedding](/docs/guides/publish-embed#who-can-show-an-embed) covers that and the optional API keys.
 
 ---
 
@@ -116,7 +116,7 @@ Paste all of it into any HTML page, the `<style>` block included. The embedded v
 
 - [Uploading Models](/docs/guides/upload) - format details and multi-file bundles
 - [Optimizing & Configuring](/docs/guides/optimize) - all publisher settings explained
-- [Publishing & Embedding](/docs/guides/publish-embed) - API keys, domain allowlists, embed options
+- [Publishing & Embedding](/docs/guides/publish-embed) - where embeds show, optional API keys, embed options
 - Building it into your own code? Start with the [Embed SDK](/docs/guides/embed-sdk) and the packages behind the Publisher.
 
 {/* claims
