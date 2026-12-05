@@ -212,6 +212,9 @@ function HintCase() {
 	)
 }
 
+const sizingHost = (name: string | null) =>
+	name === 'unsized' || name === 'flow' ? name : 'stage'
+
 export default function App() {
 	const search = new URLSearchParams(window.location.search)
 	if (search.has('src-case')) return <SrcCase />
@@ -219,11 +222,7 @@ export default function App() {
 	if (search.has('camera-echo')) return <CameraEchoCase />
 	if (search.has('hint-case')) return <HintCase />
 	if (search.has('sizing-case'))
-		return (
-			<SizingCase
-				host={search.get('sizing-case') === 'unsized' ? 'unsized' : 'stage'}
-			/>
-		)
+		return <SizingCase host={sizingHost(search.get('sizing-case'))} />
 	if (search.has('offscreen-case'))
 		return <OffscreenCase unload={search.get('offscreen-case') !== 'pause'} />
 	if (search.has('tap-case'))

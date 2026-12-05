@@ -267,6 +267,41 @@ test('leaving full screen gives the stage back its size and its controls', async
 	await expect(await arrived(switcher)).toBeInViewport({ ratio: 1 })
 })
 
+/*
+  The viewer anchors its own controls. Left static, its root handed them to
+  whatever box the host had positioned: in a page that positions none, the
+  whole page, so they sat at the bottom of the window, below the viewer.
+*/
+test('the controls sit inside the viewer in a host that positions nothing', async ({
+	page
+}) => {
+	test.setTimeout(60000)
+
+	await page.goto('/?sizing-case=flow')
+	await page.waitForFunction(
+		() => window.__VIEWER_READY__ === true,
+		undefined,
+		{ timeout: 30000 }
+	)
+
+	const viewer = page.getByRole('application', { name: 'A sized box' })
+	const switcher = await arrived(
+		viewer.locator('.vctrl-viewer-camera-controls')
+	)
+	const fullscreen = viewer.getByRole('button', { name: 'Full screen' })
+	const stage = await viewer.boundingBox()
+	expect(stage).not.toBeNull()
+	for (const control of [switcher, fullscreen]) {
+		const box = await control.boundingBox()
+		expect(box).not.toBeNull()
+		if (!stage || !box) return
+		expect(box.y).toBeGreaterThanOrEqual(stage.y)
+		expect(box.y + box.height).toBeLessThanOrEqual(stage.y + stage.height)
+		expect(box.x).toBeGreaterThanOrEqual(stage.x)
+		expect(box.x + box.width).toBeLessThanOrEqual(stage.x + stage.width)
+	}
+})
+
 test('a host that gives no height still gets the default 300 by 150', async ({
 	page
 }) => {
