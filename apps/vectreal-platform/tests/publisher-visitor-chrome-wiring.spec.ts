@@ -87,10 +87,6 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 			/md:pr-\[calc\(var\(--container-detail-panel\)\+1rem\)\]/
 		)
 	})
-
-	it("anchors the viewer's controls to the viewer", () => {
-		expect(source).toMatch(/<ClientVectrealViewer[^>]*?className="relative"/)
-	})
 })
 
 describe('the editor steps aside wherever the visitor controls show', () => {

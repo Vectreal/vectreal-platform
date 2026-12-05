@@ -366,8 +366,6 @@ const PublisherPage = () => {
 			>
 				<PhoneFrame active={isPhoneFrame}>
 					<ClientVectrealViewer
-						// Its own box anchors its controls.
-						className="relative"
 						model={file?.model}
 						modelKey={modelKey}
 						/*
