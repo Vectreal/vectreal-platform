@@ -5,7 +5,10 @@ import type { ComponentProps, ReactNode } from 'react'
 interface PanelRowButtonProps extends Omit<ComponentProps<'button'>, 'type'> {
 	label: string
 	icon?: ReactNode
-	/** The row's current state in a word or two, such as "Studio" or "3". */
+	/**
+	 * The row's current state in a word or two, such as "Studio" or "3". It
+	 * follows the label in the button's name, after a comma.
+	 */
 	summary?: ReactNode
 	/** Where the row leads: a chevron into a view, an arrow out to a drawer. */
 	trailingIcon: ReactNode
@@ -39,7 +42,11 @@ export function PanelRowButton({
 			<span className="min-w-0 flex-1 truncate">{label}</span>
 			{summary !== undefined && (
 				<span className="text-muted-foreground max-w-[45%] truncate text-xs font-normal">
-					{summary}
+					{/*
+					  Inline text joins without a space in the accessible name. The
+					  space sits at the line's start, so it takes no room on screen.
+					*/}
+					<span className="sr-only">,</span> {summary}
 				</span>
 			)}
 			{trailingIcon}
