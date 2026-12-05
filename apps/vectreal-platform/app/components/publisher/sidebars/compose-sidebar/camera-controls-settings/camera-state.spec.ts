@@ -90,6 +90,28 @@ describe('applySnapshotToCamera', () => {
 		)
 		expect(camera.constraints?.tilt?.lowest).toBe(-45)
 	})
+
+	it('keeps the camera’s own narrow screens choice, not the view’s', () => {
+		const view = {
+			position: [0, 0, 5] as [number, number, number],
+			rotation: [0, 0, 0] as [number, number, number],
+			target: [0, 0, 0] as [number, number, number],
+			fov: 50,
+			framingAspect: 0.5,
+			viewportAspect: 0.5,
+			// Stored as shown: it comes back the same under any choice.
+			narrowScreens: 'keep' as const
+		}
+		expect(
+			applySnapshotToCamera({ cameraId: 'a', name: 'A' }, view)
+		).not.toHaveProperty('narrowScreens')
+		expect(
+			applySnapshotToCamera(
+				{ cameraId: 'a', name: 'A', narrowScreens: 'widen' },
+				view
+			).narrowScreens
+		).toBe('widen')
+	})
 })
 
 describe('applyOrbitToCamera', () => {

@@ -66,7 +66,9 @@ export function viewCaptureCamera(view: SceneCameraSnapshot): CameraConfig {
 		rotation: view.rotation,
 		target: view.target,
 		fov: view.fov,
-		framingAspect: view.framingAspect
+		framingAspect: view.framingAspect,
+		// Fitted as the camera it was on, so a later resize does the same.
+		...(view.narrowScreens && { narrowScreens: view.narrowScreens })
 	}
 }
 

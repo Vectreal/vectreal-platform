@@ -1,3 +1,4 @@
+import type { CameraNarrowScreens } from '../types'
 import type { Box3, Vector3 } from 'three'
 
 /**
@@ -117,11 +118,11 @@ export interface ViewportFraming {
 	 */
 	fixed?: boolean
 	/**
-	 * Set when the camera's own `narrowScreens` chose the fit, not its place
-	 * (`narrowScreensOf`): a view stored from it is stored as shown
-	 * (`storedPose`).
+	 * The camera's own `narrowScreens`, when that chose the fit rather than its
+	 * place (`narrowScreensOf`): a view stored from it is stored as shown, and
+	 * carries the choice (`storedPose`).
 	 */
-	chosen?: boolean
+	chosen?: CameraNarrowScreens
 }
 
 /** The lens a fit with `lens` shows: its stored lens widened by its scale. */
@@ -376,6 +377,7 @@ export class CameraFraming {
 		fov: number
 		framingAspect: number
 		insideModel: boolean
+		narrowScreens?: CameraNarrowScreens
 	} {
 		const { scale, lens, chosen } = this.blendAt(progress)
 		const asShown = {
@@ -384,7 +386,7 @@ export class CameraFraming {
 			framingAspect: viewportAspect,
 			insideModel: true
 		}
-		if (chosen) return asShown
+		if (chosen) return { ...asShown, narrowScreens: chosen }
 		if (bounds && isInteriorPosition(position, bounds)) {
 			if (!lens || fov !== fittedFov(lens)) return asShown
 			return {
@@ -427,6 +429,9 @@ export class CameraFraming {
 	 */
 	private blendAt(progress: number | null): ViewportFraming {
 		if (!this.destination || progress === null) return this.view
+		// The destination's choice, which the flight is on its way to: the one
+		// the view carries once it lands, so a capture part-way carries the same.
+		const chosen = this.destination.chosen
 		const t = Math.min(1, Math.max(0, progress))
 		const blend = (from: number, to: number) => from + (to - from) * t
 		const scale = blend(this.view.scale, this.destination.scale)
@@ -443,10 +448,10 @@ export class CameraFraming {
 					: blend(distanceAspect(this.view), distanceAspect(this.destination)),
 			scale,
 			// An interrupted flight's blend becomes the view. A pose both ends
-			// hold fixed stays fixed, and with either end's fit chosen a view
-			// saved from it is stored as shown, which suits any camera.
+			// hold fixed stays fixed, and with the destination's fit chosen a
+			// view saved from it is stored as shown, carrying that choice.
 			...(this.view.fixed && this.destination.fixed && { fixed: true }),
-			...((this.view.chosen || this.destination.chosen) && { chosen: true })
+			...(chosen && { chosen })
 		}
 	}
 

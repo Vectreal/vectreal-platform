@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CameraFraming, framingScale } from '@vctrl/core/scene-camera'
+import {
+	CameraFraming,
+	framingScale,
+	resolveCameraPose
+} from '@vctrl/core/scene-camera'
 import { Euler, PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -477,5 +481,48 @@ describe('captureOrbitLimits', () => {
 			minDistance: 0,
 			maxDistance: Infinity
 		})
+	})
+})
+
+describe('a view put back keeps the narrow screens choice it was shown with', () => {
+	const snapshot = {
+		position: [0, 1, 6],
+		rotation: [0, 0, 0],
+		target: [0, 0.5, 0],
+		fov: 40,
+		framingAspect: 16 / 9,
+		viewportAspect: 16 / 9,
+		insideModel: true,
+		narrowScreens: 'keep'
+	} satisfies SceneCameraSnapshot
+
+	it('resolves as the camera it came from on a later, narrower viewport', () => {
+		const view = viewCaptureCamera(snapshot)
+		const pose = resolveCameraPose([view], view.cameraId, {
+			position: new Vector3(),
+			target: new Vector3(),
+			fov: 50,
+			viewportAspect: 0.5
+		})
+
+		// Kept, as the camera chose: not moved back by the automatic rule.
+		expect(pose.framing?.fixed).toBe(true)
+		expect(pose.position.toArray()).toEqual(snapshot.position)
+	})
+
+	it('is automatic when the camera made no choice', () => {
+		const { narrowScreens: _choice, ...automatic } = snapshot
+		expect(viewCaptureCamera(automatic)).not.toHaveProperty('narrowScreens')
+	})
+
+	it('takes the choice from the fit on screen, which stored the pose as shown', () => {
+		const source = readFileSync(
+			join(import.meta.dirname, 'scene-camera.tsx'),
+			'utf8'
+		)
+		const read = source.slice(source.indexOf('const readStoredView'))
+		expect(read).toMatch(
+			/\.\.\.\(stored\.narrowScreens && \{ narrowScreens: stored\.narrowScreens \}\)/
+		)
 	})
 })
