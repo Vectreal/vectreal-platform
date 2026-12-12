@@ -1,3 +1,4 @@
+import type { ViewerCommandExecutor } from './viewer-interactions'
 import type { BakeBasis, CameraNarrowScreens } from '@vctrl/core'
 
 export interface SceneScreenshotOptions {
@@ -155,6 +156,21 @@ export interface ViewerLoadingThumbnail extends ViewerImageSizes {
 	 * can override any of the options above.
 	 */
 	className?: string
+}
+
+/**
+ * What `VectrealViewer` hands its host through `onCommandExecutorReady`: the
+ * commands an embed can send too, and what only a host holding the scene
+ * graph can ask for.
+ */
+export interface ViewerHostExecutor extends ViewerCommandExecutor {
+	/**
+	 * Draws the next frame and converges again. A still viewer draws nothing
+	 * until something moves, so a host that changes the model it passed in
+	 * without re-rendering the viewer, a material swapped or a mesh hidden,
+	 * calls this to see the change.
+	 */
+	redraw: () => void
 }
 
 export type {

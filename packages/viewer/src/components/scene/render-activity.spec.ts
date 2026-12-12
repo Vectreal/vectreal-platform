@@ -148,6 +148,18 @@ describe('render activity', () => {
 		expect(activity.plan(inputs({ invalidated: true })).kind).toBe('motion')
 	})
 
+	it('restarts once when asked to redraw, then converges again', () => {
+		const { activity, settle } = setup()
+		settle()
+
+		activity.redraw()
+
+		const kinds = settle()
+		expect(kinds[0]).toBe('motion')
+		expect(kinds[1]).toBe('accumulate')
+		expect(kinds.at(-1)).toBe('converged')
+	})
+
 	it('stays in motion for as long as the caller says it is active', () => {
 		const { activity, inputs, settle } = setup()
 		settle()

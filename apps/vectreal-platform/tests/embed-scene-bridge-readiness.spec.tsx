@@ -17,7 +17,7 @@ import SceneEmbedPage from '../app/components/scene-embed/scene-embed-page'
 import type { ServerSceneData } from '@vctrl/hooks/use-load-model'
 import type { VectrealViewerProps } from '@vctrl/viewer'
 
-const executor = { execute: vi.fn() }
+const executor = { execute: vi.fn(), redraw: vi.fn() }
 const bridgeCalls: unknown[] = []
 /** What the page handed the bridge on each render. */
 const bridgeParams: Array<{ loadError?: unknown }> = []
