@@ -283,9 +283,16 @@ describe('ScenePick', () => {
 		await settle()
 		expect(second).not.toHaveBeenCalled()
 
-		click()
-		await vi.waitFor(() => expect(second).toHaveBeenCalledOnce())
+		// A press the host re-rendered under still picks, for the latest handler.
+		const third = vi.fn()
+		pointer('pointerdown', CENTER)
+		view.rerender(
+			<ScenePick model={root} onPick={third} doubleClickFocuses={false} />
+		)
+		pointer('pointerup', CENTER)
+		await vi.waitFor(() => expect(third).toHaveBeenCalledOnce())
 		expect(first).not.toHaveBeenCalled()
+		expect(second).not.toHaveBeenCalled()
 	})
 
 	it("builds a model's trees once, a frame at a time, asking for frames until done", async () => {
