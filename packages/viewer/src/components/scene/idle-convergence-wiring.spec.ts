@@ -47,6 +47,16 @@ describe('idle convergence is told about every change', () => {
 	it('restarts on every render of the viewer', () => {
 		expect(composer).toMatch(/useEffect\(\(\) => \{\s*invalidate\(\)\s*\}\)/)
 	})
+
+	it("restarts when the host asks for a redraw through the viewer's executor", () => {
+		expect(composer).toContain(
+			'redrawRequest.current = () => live.current?.activity.redraw()'
+		)
+		expect(viewer).toContain('redrawRequest={redrawRequest}')
+		expect(viewer).toMatch(
+			/onCommandExecutorReady\?\.\(\{\s*execute: executeViewerCommand,\s*redraw: \(\) => redrawRequest\.current\?\.\(\)\s*\}\)/
+		)
+	})
 })
 
 describe('AO held for rest runs only while the viewer is at rest', () => {

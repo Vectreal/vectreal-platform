@@ -32,10 +32,17 @@ interface UseHostedPreviewBridgeParams {
 	loadError?: null | Pick<StructuredLoadError, 'code' | 'recoverable'>
 }
 
+/*
+  The bridge needs only the commands an embed can send, so it takes the plain
+  executor rather than the viewer's host handle, whose `redraw` has no use
+  across an iframe.
+*/
 export type HostedPreviewBridgeProps = Pick<
 	VectrealViewerProps,
-	'onCommandExecutorReady' | 'onInteractionEvent'
->
+	'onInteractionEvent'
+> & {
+	onCommandExecutorReady?: (executor: null | ViewerCommandExecutor) => void
+}
 
 function getInteractionKey(
 	interaction: SceneInteractionDefinition,

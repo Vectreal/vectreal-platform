@@ -163,7 +163,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onScreenshotCaptureReady` | `(capture: SceneScreenshotCapture \| null) => void` | No | Receives capture function for on-demand screenshots |
 | `onCameraSnapshotCaptureReady` | `(capture: SceneCameraSnapshotCapture \| null) => void` | No | Receives a capture function for the current camera pose |
 | `onInteractionEvent` | `(event: ViewerInteractionEvent) => void` | No | Receives viewer lifecycle and runtime interaction events |
-| `onCommandExecutorReady` | `(executor: ViewerCommandExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor |
+| `onCommandExecutorReady` | `(executor: ViewerHostExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor, with `redraw()` for a host that changed the model |
 | `onShadowBakeReady` | `(capture: ShadowBakeCapture \| null) => void` | No | Receives a function that captures the settled shadow bake as a density PNG |
 | `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the scene's lights measure them. Turns under half a degree are not reported. Pass a stable function |
@@ -545,6 +545,15 @@ Current commands:
 | `set_auto_rotate` | `{ enabled: boolean; speed?: number }` | Toggles and configures auto-rotation |
 | `set_controls_options` | `{ zoom?: boolean; pan?: boolean }` | Enables or disables zoom/pan interaction at runtime |
 | `set_interaction_hint` | `{ enabled: boolean }` | Shows or withholds the first-time hint on how to move the scene |
+
+### Redrawing after a change to the model
+
+A still viewer draws nothing until something moves. A host that changes the model it passed in without re-rendering the viewer, a material swapped or a mesh hidden, calls `executor.redraw()` to see the change on the next frame. The executor is a `ViewerHostExecutor`: a `ViewerCommandExecutor` plus `redraw()`, which only a page holding the model can use, so the embed SDK has no equivalent.
+
+```tsx
+mesh.material = chrome
+executorRef.current?.redraw()
+```
 
 ### Events
 

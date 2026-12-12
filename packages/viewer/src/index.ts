@@ -13,6 +13,7 @@ export {
 	type ShadowBakeResult,
 	type ViewerCommandExecutor,
 	type ViewerCommand,
+	type ViewerHostExecutor,
 	type ViewerImageSizes,
 	type ViewerInteractionEvent,
 	type ViewerLoadingThumbnail,
