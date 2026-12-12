@@ -21,9 +21,14 @@ import {
 	Uint16BufferAttribute,
 	Vector3
 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { isRayBlocked, nearestHit } from './occlusion-raycast'
+import {
+	buildTrees,
+	isRayBlocked,
+	nearestHit,
+	nearestIntersection
+} from './occlusion-raycast'
 
 import type { Object3D } from 'three'
 
@@ -428,5 +433,125 @@ describe('nearestHit', () => {
 		// Both kinds of ray were exercised.
 		expect(hit).toBeGreaterThan(100)
 		expect(missed).toBeGreaterThan(100)
+	})
+})
+
+describe('nearestIntersection', () => {
+	it('names the object a brute-force raycast meets first', () => {
+		const root = model()
+		const raycaster = new Raycaster()
+		const next = random(13)
+		let hit = 0
+
+		for (let i = 0; i < 500; i++) {
+			const origin = new Vector3(
+				next() - 0.5,
+				next() - 0.5,
+				next() - 0.5
+			).setLength(4)
+			aim(raycaster, origin, new Vector3(next() - 0.5, next() - 0.5, 0))
+
+			const expected = raycaster.intersectObject(root, true)[0]?.object
+			const found = nearestIntersection(root, raycaster)?.object
+			expect(found, `ray ${i}`).toBe(expected)
+			if (expected) hit++
+		}
+		expect(hit).toBeGreaterThan(100)
+	})
+
+	describe('visibleOnly', () => {
+		const raycaster = new Raycaster()
+		const scene = () => {
+			const root = new Group()
+			const front = new Mesh(new PlaneGeometry(1, 1), material())
+			front.position.z = 1
+			const back = new Mesh(new PlaneGeometry(1, 1), material())
+			root.add(front, back)
+			root.updateMatrixWorld(true)
+			return { root, front, back }
+		}
+
+		it('passes through an object that is not drawn', () => {
+			const { root, front, back } = scene()
+			front.visible = false
+			aim(raycaster, new Vector3(0, 0, 3), new Vector3(0, 0, -3))
+
+			expect(nearestIntersection(root, raycaster)?.object).toBe(front)
+			expect(
+				nearestIntersection(root, raycaster, { visibleOnly: true })?.object
+			).toBe(back)
+		})
+
+		it('passes through everything under a hidden parent', () => {
+			const { root, front } = scene()
+			const parent = new Group()
+			parent.visible = false
+			root.add(parent)
+			parent.add(front)
+			root.updateMatrixWorld(true)
+			aim(raycaster, new Vector3(0, 0, 3), new Vector3(0, 0, -3))
+
+			expect(
+				nearestIntersection(root, raycaster, { visibleOnly: true })?.object
+			).not.toBe(front)
+		})
+	})
+})
+
+describe('buildTrees', () => {
+	const meshes = (count: number) => {
+		const root = new Group()
+		for (let i = 0; i < count; i++) {
+			root.add(new Mesh(new PlaneGeometry(1, 1, 4, 4), material()))
+		}
+		return root
+	}
+
+	it('stops once the budget is spent and finishes over later calls', () => {
+		const root = meshes(5)
+		// Each reading of the clock advances it 1ms: the first build starts at
+		// 0, and the budget of 2 is spent after two.
+		let clock = 0
+		const now = () => clock++
+
+		expect(buildTrees(root, 2, now)).toBe(false)
+		expect(buildTrees(root, 2, now)).toBe(false)
+		expect(buildTrees(root, 2, now)).toBe(true)
+	})
+
+	it('builds one tree a call even when one alone is over the budget', () => {
+		const root = meshes(2)
+		let clock = 0
+		const now = () => (clock += 100)
+
+		expect(buildTrees(root, 1, now)).toBe(false)
+		expect(buildTrees(root, 1, now)).toBe(true)
+	})
+
+	describe('and a query that builds nothing', () => {
+		afterEach(() => vi.restoreAllMocks())
+		const through = () => {
+			const raycaster = new Raycaster()
+			aim(raycaster, new Vector3(0, 0, 2), new Vector3(0, 0, -2))
+			return raycaster
+		}
+
+		it('asks three while the tree is missing, and builds none', () => {
+			const root = meshes(1)
+			const three = vi.spyOn(Mesh.prototype, 'raycast')
+
+			expect(isRayBlocked(root, through(), { buildMissing: false })).toBe(true)
+			expect(isRayBlocked(root, through(), { buildMissing: false })).toBe(true)
+			expect(three).toHaveBeenCalledTimes(2)
+		})
+
+		it('uses the tree once buildTrees has built it', () => {
+			const root = meshes(1)
+			expect(buildTrees(root, 100)).toBe(true)
+			const three = vi.spyOn(Mesh.prototype, 'raycast')
+
+			expect(isRayBlocked(root, through(), { buildMissing: false })).toBe(true)
+			expect(three).not.toHaveBeenCalled()
+		})
 	})
 })
