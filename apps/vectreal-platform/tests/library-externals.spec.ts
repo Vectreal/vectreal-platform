@@ -387,6 +387,50 @@ describe('prunedDeclarations', () => {
 	})
 })
 
+describe('prunedDeclarations, beyond names', () => {
+	const outDir = '/out'
+	const files = new Map([
+		['/out/index.d.ts', "export { type Kept, type Required } from './kept'"],
+		[
+			'/out/kept.d.ts',
+			[
+				'/// <reference types="vite/client" />',
+				'export declare const first: number',
+				"import { Aug } from './aug'",
+				"import X = require('./x')",
+				"import { Linked } from './linked'",
+				'export declare const dropped: Aug',
+				'/** Like {@link Linked}. */',
+				'export type Kept = number',
+				'export type Required = X.T'
+			].join('\n')
+		],
+		[
+			'/out/aug.d.ts',
+			"export type Aug = 1\ndeclare module 'three' { interface Object3D { aug: 1 } }"
+		],
+		['/out/x.d.ts', 'export type T = string'],
+		['/out/linked.d.ts', 'export type Linked = number']
+	])
+	const pruned = prunedDeclarations(files, ['index.d.ts'], outDir)
+
+	it('keeps the directives, augmentations, require imports and doc links a file carries', () => {
+		expect(pruned.get('/out/kept.d.ts')).toBe(
+			[
+				'/// <reference types="vite/client" />',
+				"\nimport './aug';",
+				"import X = require('./x')",
+				"import { Linked } from './linked'",
+				'/** Like {@link Linked}. */',
+				'export type Kept = number',
+				'export type Required = X.T'
+			].join('\n')
+		)
+		expect(pruned.has('/out/linked.d.ts')).toBe(false)
+		expect(pruned.has('/out/x.d.ts')).toBe(false)
+	})
+})
+
 const packageConfigs = readdirSync(PACKAGES, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => join(PACKAGES, entry.name, 'vite.config.ts'))

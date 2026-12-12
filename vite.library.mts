@@ -386,6 +386,12 @@ export function prunedDeclarations(
 				ts.isNamespaceImport(declaration)
 			)
 				usedImports.add(declaration)
+			// `import x = require('./x')` is a statement of its own.
+			else if (
+				ts.isImportEqualsDeclaration(declaration) ||
+				ts.isNamespaceExportDeclaration(declaration)
+			)
+				keep(declaration)
 		const target =
 			symbol.flags & ts.SymbolFlags.Alias
 				? checker.getAliasedSymbol(symbol)
@@ -416,6 +422,16 @@ export function prunedDeclarations(
 			)
 				keep(statement)
 
+	const visitDoc = (node: ts.Node) => {
+		if (
+			(ts.isJSDocLink(node) ||
+				ts.isJSDocLinkCode(node) ||
+				ts.isJSDocLinkPlain(node)) &&
+			node.name
+		)
+			keepSymbol(checker.getSymbolAtLocation(node.name))
+		ts.forEachChild(node, visitDoc)
+	}
 	const visit = (node: ts.Node) => {
 		if (ts.isIdentifier(node)) keepSymbol(checker.getSymbolAtLocation(node))
 		// `export { x }` names its own alias; the import it passes on is this.
@@ -429,12 +445,20 @@ export function prunedDeclarations(
 					!node.parent.parent.qualifier))
 		)
 			keepSymbol(checker.getSymbolAtLocation(node))
+		// A doc comment's `{@link x}` stays a link in the consumer's editor.
+		for (const doc of (node as { jsDoc?: ts.JSDoc[] }).jsDoc ?? [])
+			visitDoc(doc)
 		ts.forEachChild(node, visit)
 	}
 	while (pending.length > 0) visit(pending.pop() as ts.Node)
 
 	const pruned = new Map<string, string>()
 	for (const source of sources) {
+		// Triple-slash directives sit in the first statement's leading trivia.
+		const header = source.text.slice(
+			0,
+			source.statements[0]?.getStart() ?? source.text.length
+		)
 		let text = ''
 		let changed = false
 		for (const statement of source.statements) {
@@ -442,13 +466,31 @@ export function prunedDeclarations(
 			if (shipped !== statement.getFullText()) changed = true
 			text += shipped
 		}
-		if (changed)
-			pruned.set(
-				byPath.get(slashed(source.fileName)) as string,
-				text + source.text.slice(source.endOfFileToken.getFullStart())
-			)
+		if (!changed) continue
+		const directives = header.match(/^[ \t]*\/\/\/[ \t]*<reference\b.*$/gm)
+		if (directives && !text.startsWith(header))
+			text = `${directives.join('\n')}\n${text}`
+		pruned.set(
+			byPath.get(slashed(source.fileName)) as string,
+			text + source.text.slice(source.endOfFileToken.getFullStart())
+		)
 	}
 	return pruned
+
+	// Whether the module an import names declares `global` or another module.
+	function augments(specifier: ts.Expression): boolean {
+		const declaration = checker.getSymbolAtLocation(specifier)?.valueDeclaration
+		return (
+			declaration !== undefined &&
+			ts.isSourceFile(declaration) &&
+			declaration.statements.some(
+				(statement) =>
+					ts.isModuleDeclaration(statement) &&
+					(ts.isStringLiteral(statement.name) ||
+						(statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)
+			)
+		)
+	}
 
 	// The statement's text as it ships: whole, without the import names
 	// nothing uses, or nothing.
@@ -471,7 +513,11 @@ export function prunedDeclarations(
 				? `{ ${named.map((element) => element.getText()).join(', ')} }`
 				: undefined
 		].filter((part) => part !== undefined)
-		if (parts.length === 0) return ''
+		if (parts.length === 0)
+			// The file may still matter for what it adds to another module.
+			return augments(statement.moduleSpecifier)
+				? `${statement.getFullText().slice(0, statement.getStart() - statement.getFullStart())}import ${statement.moduleSpecifier.getText()};`
+				: ''
 		const all =
 			(!clause.name || usedImports.has(clause)) &&
 			(!bindings ||
@@ -561,8 +607,11 @@ export function publishedDeclarations(
 					const declaration = file.replace(/\.map$/, '')
 					if (!declaration.endsWith('.d.ts')) continue
 					if (!shipped.has(declaration)) removeFile(file, outDir)
-					else if (contents.get(file) !== emittedFiles.get(file))
-						writeFileSync(file, contents.get(file) ?? '')
+					// A rewritten declaration's map points at text it no longer has.
+					else if (contents.get(declaration) !== emittedFiles.get(declaration))
+						if (file === declaration)
+							writeFileSync(file, contents.get(file) ?? '')
+						else removeFile(file, outDir)
 				}
 
 				for (const file of shipped) {
