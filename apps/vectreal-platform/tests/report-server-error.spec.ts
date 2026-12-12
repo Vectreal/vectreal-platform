@@ -225,7 +225,7 @@ describe('reportServerError', () => {
 			serving('https://vectreal.io/embed/p/s?token=vk_live_secret')
 		)
 
-		const [error, , properties] = captureException.mock.calls[0]
+		const [error, { properties }] = captureException.mock.calls[0]
 		expect(
 			JSON.stringify([error.message, error.stack, properties])
 		).not.toContain('vk_live_secret')
