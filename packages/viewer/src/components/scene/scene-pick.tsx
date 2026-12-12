@@ -41,8 +41,13 @@ interface Gesture {
 	touches: Set<number>
 	/** A second finger joined; nothing picks until every finger is off. */
 	multiTouch: boolean
-	/** Where and when the last pick was, for telling a double-click. */
+	/** Where and when the last finger pick was, for telling a double-tap. */
 	lastPick: null | Tap
+	/**
+	 * A mouse or pen release that may pick, held for the `click` after it,
+	 * which carries the system's own click count.
+	 */
+	pendingClick: null | Tap
 }
 
 const pointer = new Vector2()
@@ -93,7 +98,8 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 		turned: false,
 		touches: new Set(),
 		multiTouch: false,
-		lastPick: null
+		lastPick: null,
+		pendingClick: null
 	})
 
 	const loading = useRef<Promise<Query> | null>(null)
@@ -120,6 +126,8 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 	}, [controls])
 
 	useEffect(() => {
+		// Off once picking is, so a pick still waiting on the query is dropped.
+		let alive = true
 		const load = () =>
 			(loading.current ??= import('./occlusion-raycast').then((module) => {
 				query.current = module
@@ -127,10 +135,13 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 				return module
 			}))
 
-		const pickAlong = (ray: Ray) =>
-			load().then(
+		const pickAlong = (ray: Ray) => {
+			const pressedOn = latest.current.model
+			return load().then(
 				({ nearestIntersection }) => {
 					const { model: root, onPick: report } = latest.current
+					// The model it was pressed on is no longer the one shown.
+					if (!alive || root !== pressedOn) return
 					raycaster.ray.copy(ray)
 					raycaster.near = 0
 					raycaster.far = Infinity
@@ -144,6 +155,17 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 				},
 				() => {}
 			)
+		}
+
+		const pickAt = (at: Tap) => {
+			const rect = canvas.getBoundingClientRect()
+			pointer.set(
+				((at.x - rect.left) / rect.width) * 2 - 1,
+				-((at.y - rect.top) / rect.height) * 2 + 1
+			)
+			raycaster.setFromCamera(pointer, camera)
+			pickAlong(raycaster.ray.clone())
+		}
 
 		const handlePointerDown = (event: PointerEvent) => {
 			const press = gesture.current
@@ -157,6 +179,7 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 					: null
 			press.moved = false
 			press.turned = false
+			press.pendingClick = null
 			load()
 		}
 		const handlePointerMove = (event: PointerEvent) => {
@@ -180,6 +203,16 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 			const moved = press.moved || up.x !== down.x || up.y !== down.y
 			if (press.turned && moved) return
 
+			/*
+			  A double-click focuses on the browser's `dblclick` for a mouse or
+			  a pen, and on `isDoubleTap` for a finger, as
+			  `SceneDoubleClickFocus` hears them: the second press of either is
+			  that gesture, not a second pick.
+			*/
+			if (event.pointerType !== 'touch') {
+				press.pendingClick = up
+				return
+			}
 			if (
 				latest.current.doubleClickFocuses &&
 				isDoubleTap(press.lastPick, up)
@@ -188,14 +221,14 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 				return
 			}
 			press.lastPick = up
-
-			const rect = canvas.getBoundingClientRect()
-			pointer.set(
-				((up.x - rect.left) / rect.width) * 2 - 1,
-				-((up.y - rect.top) / rect.height) * 2 + 1
-			)
-			raycaster.setFromCamera(pointer, camera)
-			pickAlong(raycaster.ray.clone())
+			pickAt(up)
+		}
+		const handleClick = (event: MouseEvent) => {
+			const up = gesture.current.pendingClick
+			gesture.current.pendingClick = null
+			if (!up) return
+			if (latest.current.doubleClickFocuses && event.detail >= 2) return
+			pickAt(up)
 		}
 		const handlePointerCancel = (event: PointerEvent) => {
 			const press = gesture.current
@@ -208,11 +241,14 @@ const ScenePick = ({ model, onPick, doubleClickFocuses }: ScenePickProps) => {
 		canvas.addEventListener('pointermove', handlePointerMove)
 		canvas.addEventListener('pointerup', handlePointerUp)
 		canvas.addEventListener('pointercancel', handlePointerCancel)
+		canvas.addEventListener('click', handleClick)
 		return () => {
+			alive = false
 			canvas.removeEventListener('pointerdown', handlePointerDown)
 			canvas.removeEventListener('pointermove', handlePointerMove)
 			canvas.removeEventListener('pointerup', handlePointerUp)
 			canvas.removeEventListener('pointercancel', handlePointerCancel)
+			canvas.removeEventListener('click', handleClick)
 		}
 	}, [camera, canvas, invalidate, raycaster])
 
