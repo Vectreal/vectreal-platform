@@ -35,6 +35,7 @@ present packages/viewer/package.json "type": "module"
 absent packages/viewer/package.json "require"
 present packages/viewer/src/vectreal-viewer.tsx type: 'hotspot_activated',
 present packages/viewer/src/vectreal-viewer.tsx type: 'shadow_bake_skipped',
+present packages/viewer/src/components/scene/pick.ts PICK_SLOP_PX = 4
 present packages/viewer/src/components/scene/live-bake-budget.ts LIVE_BAKE_DRAW_BUDGET = 30_000
 present packages/viewer/src/hooks/use-animation-runtime.ts type: 'animation_state_changed',
 present packages/viewer/src/components/scene/scene-animation.tsx type: 'animation_clip_finished',
@@ -163,6 +164,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onScreenshotCaptureReady` | `(capture: SceneScreenshotCapture \| null) => void` | No | Receives capture function for on-demand screenshots |
 | `onCameraSnapshotCaptureReady` | `(capture: SceneCameraSnapshotCapture \| null) => void` | No | Receives a capture function for the current camera pose |
 | `onInteractionEvent` | `(event: ViewerInteractionEvent) => void` | No | Receives viewer lifecycle and runtime interaction events |
+| `enablePicking` | `boolean` | No | Lets a click or tap on a part of the model emit `node_picked`. Default `false`. When on, the first press loads the raycast and builds the model's bounds trees |
 | `onCommandExecutorReady` | `(executor: ViewerCommandExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor |
 | `onShadowBakeReady` | `(capture: ShadowBakeCapture \| null) => void` | No | Receives a function that captures the settled shadow bake as a density PNG |
 | `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
@@ -557,6 +559,7 @@ Current commands:
 | `initial_framing_completed` | `{ cameraId: string \| null }` | Initial framing and stabilization completed |
 | `camera_changed` | `{ cameraId: string }` | Active camera changed |
 | `hotspot_activated` | `{ hotspotId: string; cameraId: string \| null }` | A visitor activated a hotspot |
+| `node_picked` | `{ node: string; path: string[]; point: [number, number, number] }` | With `enablePicking`, a visitor clicked or tapped a drawn part of the model. `node` is the mesh's name, `path` the names from the model's root down to it, `point` where it was hit, in model coordinates. A press that turned the view picks nothing, nor one that moved more than 4 px (a finger: more than a tap), the second click of a double-click that focuses, the background or a hidden part. Embeds do not turn picking on |
 | `animation_state_changed` | `{ playing: boolean; activeClipId: string \| null; complete: boolean; posed: boolean }` | Animation playback started, stopped or advanced. `posed` is true while a clip holds the model off its bind pose: playing, paused, scrubbed or held at its end |
 | `animation_clip_finished` | `{ clipId: string }` | One animation clip ran to its end |
 | `environment_load_failed` | `{ files: string[] }` | The environment map could not be loaded; the scene is lit by a neutral room instead |

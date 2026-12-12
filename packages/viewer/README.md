@@ -102,6 +102,7 @@ Or, with a model already hosted somewhere, give it the address:
 | `onCameraSnapshotCaptureReady` | `(capture: SceneCameraSnapshotCapture \| null) => void` | No       | Receives a capture function for the current camera pose                          |
 | `onInteractionEvent`           | `(event: ViewerInteractionEvent) => void`               | No       | Receives viewer lifecycle and runtime interaction events                         |
 | `onCommandExecutorReady`       | `(executor: ViewerCommandExecutor \| null) => void`     | No       | Receives a minimal imperative runtime command executor                           |
+| `enablePicking` | `boolean` | No | Lets a click or tap on a part of the model emit `node_picked`. Default `false` |
 | `onShadowBakeReady`            | `(capture: ShadowBakeCapture \| null) => void`          | No       | Receives a function that captures the settled shadow bake as a density PNG       |
 | `onShadowLightChange`          | `(position: [number, number, number]) => void`          | No       | Called with a new shadow light position, in model-size units, while the handle is dragged. Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the environment lights measure them. Turns under half a degree are not reported. Pass a stable function |
@@ -369,6 +370,7 @@ of them:
 | `initial_framing_completed` | `{ cameraId: string \| null }` | Initial framing and stabilization completed |
 | `camera_changed`            | `{ cameraId: string }`         | Active camera changed                       |
 | `hotspot_activated` | `{ hotspotId: string; cameraId: string \| null }` | A visitor activated a hotspot |
+| `node_picked` | `{ node: string; path: string[]; point: [number, number, number] }` | With `enablePicking`, a visitor clicked a drawn part of the model; a drag picks nothing |
 | `animation_state_changed` | `{ playing: boolean; activeClipId: string \| null; complete: boolean; posed: boolean }` | Animation playback started, stopped or advanced. `posed` is true while a clip holds the model off its bind pose: playing, paused, scrubbed or held at its end |
 | `animation_clip_finished` | `{ clipId: string }` | One animation clip ran to its end |
 

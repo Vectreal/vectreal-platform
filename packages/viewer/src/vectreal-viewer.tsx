@@ -109,6 +109,7 @@ import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
 import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
 import { litLights } from './components/scene/scene-lighting'
+import ScenePick from './components/scene/scene-pick'
 import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
@@ -802,6 +803,13 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
 
 	/**
+	 * Lets a click or tap on a part of the model emit `node_picked`. Off by
+	 * default: the first press then loads the raycast and builds the model's
+	 * bounds trees, which a viewer nobody picks in should not pay for.
+	 */
+	enablePicking?: boolean
+
+	/**
 	 * Called as the orbit camera moves, with where it looks from in the lights'
 	 * terms: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from
 	 * +X) and `elevation` above the horizon. Turns under half a degree are not
@@ -977,6 +985,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onCameraSnapshotRestoreReady,
 		onCameraShowReady,
 		onInteractionEvent,
+		enablePicking = false,
 		onCommandExecutorReady,
 		onRawDiagonalComputed,
 		onViewChange
@@ -1926,6 +1935,13 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													onBackground={returnHome}
 												/>
 											)}
+										{enablePicking && shownModel && !inputLocked && (
+											<ScenePick
+												model={shownModel}
+												onPick={handleInteractionEvent}
+												doubleClickFocuses={activeMotion.focusOnDoubleClick}
+											/>
+										)}
 										<SceneBounds {...boundsOptions} enable={boundsEnabled}>
 											<SceneCamera
 												{...cameraOptions}
