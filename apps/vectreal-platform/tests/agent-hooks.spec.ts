@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
+	assistantReplied,
 	planCarriesWorkItems,
+	reminderText,
 	skillsInvoked
 } from '../../../.agents/hooks/skills-invoked.mjs'
 
@@ -155,5 +157,69 @@ describe('skillsInvoked', () => {
 				'vectreal-extension-architecture'
 			])
 		)
+	})
+})
+
+describe('assistantReplied', () => {
+	it('cannot tell without a transcript', () => {
+		expect(assistantReplied(undefined)).toBeNull()
+	})
+
+	it('is false on the first prompt', () => {
+		expect(assistantReplied(transcript([record('user', 'Fix the bug')]))).toBe(
+			false
+		)
+	})
+
+	it('is true once the assistant has answered', () => {
+		const path = transcript([
+			record('user', 'Fix the bug'),
+			record('assistant', [{ type: 'text', text: 'Looking.' }]),
+			record('user', 'And the other one')
+		])
+		expect(assistantReplied(path)).toBe(true)
+	})
+
+	it('counts only assistant records, not "assistant" inside another record', () => {
+		const path = transcript([
+			JSON.stringify({
+				type: 'user',
+				message: { role: 'user', content: 'Fix the bug' },
+				origin: 'assistant'
+			})
+		])
+		expect(assistantReplied(path)).toBe(false)
+	})
+})
+
+describe('reminderText', () => {
+	const missing: [string, string][] = [
+		['vectreal-brand-ux-design', 'anything a user can see']
+	]
+
+	it('shows the skills table on the first prompt', () => {
+		const text = reminderText(missing, false)
+		expect(text).toContain(
+			'| vectreal-brand-ux-design | anything a user can see |'
+		)
+		expect(text).toContain('Now first')
+	})
+
+	it('shows the table when the transcript cannot be read', () => {
+		expect(reminderText(missing, null)).toContain(
+			'| Not yet used this session |'
+		)
+	})
+
+	it('shows one line on every later prompt', () => {
+		const text = reminderText(missing, true)
+		expect(text.split('\n')).toHaveLength(1)
+		expect(text).toContain('Now first')
+		expect(text).toContain('Skills not used yet: vectreal-brand-ux-design.')
+	})
+
+	it('still names the priorities once every skill has run', () => {
+		expect(reminderText([], true)).toMatch(/^Now first/)
+		expect(reminderText([], false)).toMatch(/^Now first/)
 	})
 })

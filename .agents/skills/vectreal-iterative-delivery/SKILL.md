@@ -74,10 +74,10 @@ sat filed and untouched from the day before. Narrow was right; deep was wrong.
 
 1. **One PR, one sentence, no "and".** If the description needs a conjunction it
    is two PRs. #735's needed five.
-2. **If the diff touches a file the scope line did not name**, stop. Either
-   rename the scope out loud, or file the finding and leave the file alone. A
-   fault this change itself caused is not drift: fix it and widen the scope line
-   to say where it reached.
+2. **If the diff touches a file the scope line did not name**, stop and apply
+   Fix or file (below). What this change caused or its scope promised is not
+   drift: fix it and widen the scope line to say where it reached. Anything else
+   is a row, and the file is left alone.
 
 ## The loop, which is never skipped
 
@@ -89,32 +89,13 @@ is the whole list. A comment that is merely less precise than it could be is not
 a finding - leave it. Reviewers asked to audit prose will always return
 something, so the loop only terminates if the bar is behavior.
 
-**A round fixes what the change caused and files what it merely found.** The test
-is authorship, not file membership. A fault this diff introduced is part of the
-change rather than growth, and it gets fixed wherever the fix has to land,
-including in a file the diff had not touched yet. A fault that predates the diff
-stays a catalogue row even when it sits in a file the diff already edits.
-
-| Finding | Round |
-| --- | --- |
-| This change introduced it, made it reachable, or its scope promised it and it is not done | Fix it. Which file the fix lands in does not matter |
-| It predates this change: an old gap, an untested branch, code already reviewed | Catalogue row |
-| It is a decision or a capability: a product call, a new format, behavior the scope never promised | Catalogue row, even when this change is what raised the question |
-
-Authorship still terminates. The set of faults one change introduced is finite
-and shrinks every round, so admitting them converges; pre-existing work and new
-capability are unbounded, and that is what the rule was always protecting
-against. A fix admitted this way is read by the next round like any other line.
-
-**A round that files more than a handful has misclassified.** Twenty-five filed
-items is the signature of file membership deciding again. Read the list back and
-ask of each row whether this change caused it: what it caused gets fixed now, in
-this diff, however small. A one-line fault of our own making is the cheapest edit
-that will ever exist, and filing it pays a row's overhead to keep a bug.
+**Every finding goes through Fix or file** (below): a round fixes what the
+change caused and files only the rest. A fix admitted this way is read by the
+next round like any other line.
 
 **Two consecutive rounds that produce only comment rewrites means stop.** That is
 the signature of reviewing your own writing rather than the code, and it does not
-converge. Ship, and file whatever is left.
+converge. Fix what the change caused, then ship.
 
 1. **Review** - several subagents in parallel, each on one distinct dimension.
    A bug fix always gets a **cause** dimension, given the PR's Root cause
@@ -224,16 +205,33 @@ the session that found it: it becomes a catalogue row naming the decision, and
 the symptom fix, if one ships at all, says in its PR that it is a stopgap and
 links that row.
 
-## Scope discipline
+## Fix or file
 
-Out-of-scope findings become a catalogue row (see Work items below) or a
-GitHub issue. They never become lines in the diff and never become a report
-handed back for triage. Say plainly in the PR what was filed rather than fixed,
-and why.
+This is the one rule for every finding, from a review round, a drift stop or a
+look around while working. Ask first: **would Moritz call this task done
+without it?** If not, it is the task. Fix it now, in this diff.
 
-Out of scope means the change did not cause it. A fault of our own making is in
-scope by definition, whatever file it turned up in, and a row filed for one is a
-bug shipped with paperwork attached.
+The test behind that question is authorship, not file membership and not size.
+
+| Finding | What happens |
+| --- | --- |
+| This change introduced it, made it reachable, or its scope promised it and it is not done | Fix it. Which file the fix lands in, and how big it is, does not matter |
+| It predates this change: an old gap, an untested branch, code already reviewed | Catalogue row, even when it sits in a file the diff already edits |
+| It is a decision or a capability: a product call, a new format, behavior the scope never promised | Catalogue row, even when this change is what raised the question |
+
+Authorship terminates. The set of faults one change introduced is finite and
+shrinks every round, so admitting them converges; pre-existing work and new
+capability are unbounded, and that is what filing protects against. A fault of
+our own making filed as a row is a bug shipped with paperwork attached, and a
+one-line fault of our own making is the cheapest edit that will ever exist.
+
+**More than a handful of filed items means misclassification.** Twenty-five
+filed items is the signature of file membership or size deciding again. Read the
+list back and ask of each whether this change caused it.
+
+What is filed becomes a catalogue row (Work items, below) or a GitHub issue,
+never lines in the diff and never a report handed back for triage. The PR says
+what was filed and why this change did not cause it.
 
 Deliver the whole scope that was asked for. If part is blocked, finish everything
 else in full and say what was left out. Scaling the work down is the user's call.
@@ -252,12 +250,14 @@ gets: the state lives in an artifact the loop already produces, the plan, and
 the gate that ends plan mode checks for it.
 
 **Plan.** Before presenting a plan, query the open rows and match them against
-the scope:
+the scope. Now comes first: work that is not in Now waits unless Moritz moved
+it there.
 
 ```
 SELECT url, Name, Status, Priority, Track, Link
 FROM "collection://0d587ec5-ca95-4bd0-91c4-2dc25560ec14"
 WHERE Status NOT IN ('Shipped', 'Dropped')
+ORDER BY Priority = 'Now' DESC, Rank
 ```
 
 Read every row the scope names or overlaps, and verify its claim against `main`
@@ -289,7 +289,7 @@ stays open, and its Evidence says what landed and what did not.
 The PR body carries the same table under "Work items" with the final state, so
 review reads rows and diff together.
 
-**File.** An out-of-scope finding becomes a new row with Surface, Track,
+**File.** A finding Fix or file sends here becomes a new row with Surface, Track,
 Priority and Effort set, and an Evidence sentence naming the PR it was found in
 and the file that shows it. Search the open rows first: the second row for one
 defect is the cost the plan step exists to avoid.
@@ -385,7 +385,7 @@ Any claim that a phase is done carries:
 1. Commands run, with their result.
 2. Surfaces validated, including the failure path exercised.
 3. What could not be verified, and what stands in for it.
-4. What was filed rather than fixed.
+4. What was filed, and why this change did not cause it.
 5. Residual risk.
 
 If the evidence is incomplete, report in progress. Report outcomes faithfully: if
@@ -399,7 +399,7 @@ tests fail, say so with the output; if a step was skipped, say that.
 | The loop run on a change with no behavior in question | The gate is the review; one pass, then ship |
 | A round's findings are rewrites of the previous round's comments | Stop. Prose has no clean state; only behavior does |
 | A round fixes a pre-existing gap it happened to notice | Catalogue row. The change did not cause it |
-| A fault the change caused, filed because the fix needs an untouched file | Fix it. Authorship decides, not file membership |
+| A fault the change caused, filed because the fix needs an untouched file or looks big | Fix it. Authorship decides, not file membership or size |
 | A round files twenty-five items | Re-read them asking what caused each; most are ours |
 | Test written after the guard, never mutated | Mutate the line, watch it go red |
 | Third patch of one symptom | Find the cause |

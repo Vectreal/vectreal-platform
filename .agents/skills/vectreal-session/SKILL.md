@@ -29,9 +29,10 @@ refusal text. Do not work around it.
 
 ## Scope
 
-One concern per PR. Something found outside the brief is reported, or filed as
-a Work Items row, never fixed in the same diff. If the brief turns out to need
-more than one PR, say so in the first report and list them.
+One concern per PR. Fix what this change caused or the brief promised, wherever
+it lands; file only the rest as a Work Items row, never as lines in the same
+diff (`vectreal-iterative-delivery`, Fix or file). If the brief turns out to
+need more than one PR, say so in the first report and list them.
 
 A bug follows Bug work in `vectreal-iterative-delivery`: survey, group by
 cause and report before code when there is more than one, and give each finding
@@ -60,7 +61,8 @@ outcome:
 1. First line: the PR link and its state (`all checks green`, `CI pending`,
    `CI failing: <check>`), or why there is no PR.
 2. Then at most ten lines: what changed, what was verified and how, what was
-   filed rather than fixed, and anything the lead must decide.
+   filed and why this change did not cause it, and anything the lead must
+   decide.
 3. Anything longer (plans, measurements, hand-over notes) goes in a
    file in the shared notes folder the brief names, and the report links it.
 
