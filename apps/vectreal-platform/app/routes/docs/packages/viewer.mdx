@@ -166,6 +166,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onInteractionEvent` | `(event: ViewerInteractionEvent) => void` | No | Receives viewer lifecycle and runtime interaction events |
 | `enablePicking` | `boolean` | No | Lets a click or tap on a part of the model emit `node_picked`. Default `false`. When on, the first press loads the raycast and builds the model's bounds trees |
 | `onCommandExecutorReady` | `(executor: ViewerCommandExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor |
+| `onScreenAnchorTrackerReady` | `(tracker: ScreenAnchorTracker \| null) => void` | No | Receives a tracker that follows a node or a model-space point on screen, with whether the model hides it. See [Screen anchors](#screen-anchors) |
 | `onShadowBakeReady` | `(capture: ShadowBakeCapture \| null) => void` | No | Receives a function that captures the settled shadow bake as a density PNG |
 | `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the scene's lights measure them. Turns under half a degree are not reported. Pass a stable function |
@@ -618,6 +619,47 @@ function ViewerRuntimeExample({ model }: { model: object }) {
   )
 }
 ```
+
+### Screen anchors
+
+`onScreenAnchorTrackerReady(tracker)` receives a `ScreenAnchorTracker`, for a label or a panel you draw over the scene that has to follow a part of the model. `tracker.track(target, listener)` follows one target and returns a function that stops following it:
+
+| Target | Follows |
+|---|---|
+| `{ node: string }` | The first node of that name in the model, at the center of its bounds |
+| `{ point: [number, number, number] }` | A point in the model's own coordinates, the space `node_picked` reports its `point` in |
+
+The listener is called from the viewer's frame loop, not through React, on each frame the anchor moved or its `occluded` changed, with a `ScreenAnchor`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `x`, `y` | `number` | CSS pixels from the viewer's top-left corner |
+| `onScreen` | `boolean` | In front of the camera and inside the viewer |
+| `occluded` | `boolean` | Another part of the model stands between the camera and the anchor. For a node, its own surface does not count; for a point, a small tolerance keeps the surface it sits on from hiding it. Hidden parts hide nothing |
+
+It is called with `null` while the model has no node of that name, and while there is no model at all. Positions follow every frame; `occluded` is tested up to 15 times a second, on the same bounds trees as the hotspot markers, and reads `false` until those trees are built. They are built in slices of up to 8 ms a frame, so a large model does not stall while they are. The viewer hands the tracker over once, and `null` when it unmounts, which ends everything it follows. A new function on a later render is not called until then, so an inline one is fine.
+
+```tsx
+const labelRef = useRef<HTMLDivElement>(null)
+const stopRef = useRef<() => void>(undefined)
+
+const followWheel = useCallback((tracker: ScreenAnchorTracker | null) => {
+  stopRef.current?.()
+  stopRef.current = tracker?.track({ node: 'Wheel_FL' }, (anchor) => {
+    const label = labelRef.current
+    if (!label) return
+    label.hidden = !anchor || !anchor.onScreen || anchor.occluded
+    if (anchor) label.style.transform = `translate(${anchor.x}px, ${anchor.y}px)`
+  })
+}, [])
+
+<VectrealViewer model={model} onScreenAnchorTrackerReady={followWheel} />
+```
+
+{/* claims
+present packages/viewer/src/components/scene/hotspot-occlusion.ts OCCLUSION_INTERVAL_SECONDS = 1 / 15
+present packages/viewer/src/components/scene/occlusion-raycast.ts TREE_BUILD_BUDGET_MS = 8
+*/}
 
 ## Scene components and defaults
 
