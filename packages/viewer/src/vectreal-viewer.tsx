@@ -109,7 +109,6 @@ import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
 import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
 import { litLights } from './components/scene/scene-lighting'
-import SceneScreenAnchors from './components/scene/scene-screen-anchors'
 import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
@@ -922,6 +921,10 @@ const InteractionHand = lazy(() =>
   loads it, and an embed never does.
 */
 const ScenePick = lazy(() => import('./components/scene/scene-pick'))
+// The same for `onScreenAnchorTrackerReady`.
+const SceneScreenAnchors = lazy(
+	() => import('./components/scene/scene-screen-anchors')
+)
 
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
@@ -1976,10 +1979,12 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											</Suspense>
 										)}
 										{onScreenAnchorTrackerReady && (
-											<SceneScreenAnchors
-												model={shownModel}
-												onTrackerReady={onScreenAnchorTrackerReady}
-											/>
+											<Suspense fallback={null}>
+												<SceneScreenAnchors
+													model={shownModel}
+													onTrackerReady={onScreenAnchorTrackerReady}
+												/>
+											</Suspense>
 										)}
 										<SceneBounds {...boundsOptions} enable={boundsEnabled}>
 											<SceneCamera
