@@ -164,7 +164,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onScreenshotCaptureReady` | `(capture: SceneScreenshotCapture \| null) => void` | No | Receives capture function for on-demand screenshots |
 | `onCameraSnapshotCaptureReady` | `(capture: SceneCameraSnapshotCapture \| null) => void` | No | Receives a capture function for the current camera pose |
 | `onInteractionEvent` | `(event: ViewerInteractionEvent) => void` | No | Receives viewer lifecycle and runtime interaction events |
-| `enablePicking` | `boolean` | No | Lets a click or tap on a part of the model emit `node_picked`. Default `false`: the first press then loads the raycast and builds the model's bounds trees |
+| `enablePicking` | `boolean` | No | Lets a click or tap on a part of the model emit `node_picked`. Default `false`. When on, the first press loads the raycast and builds the model's bounds trees |
 | `onCommandExecutorReady` | `(executor: ViewerCommandExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor |
 | `onShadowBakeReady` | `(capture: ShadowBakeCapture \| null) => void` | No | Receives a function that captures the settled shadow bake as a density PNG |
 | `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
