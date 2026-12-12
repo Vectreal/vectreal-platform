@@ -245,7 +245,7 @@ describe('the viewer', () => {
 	const occurrences = (source: string, needle: string) =>
 		source.split(needle).length - 1
 
-	it('walks a model only in the shared measurement, the screenshot fit and the live hotspot pose', () => {
+	it('walks a model only in the shared measurement, the screenshot fit and the live hotspot and anchor poses', () => {
 		const walks = Object.fromEntries(
 			sources(viewerSrc)
 				.map((path) => [
@@ -258,7 +258,8 @@ describe('the viewer', () => {
 		expect(walks).toEqual({
 			'components/scene/model-measurement.ts': 1,
 			'components/scene/scene-hotspots.tsx': 1,
-			'components/scene/scene-model.tsx': 1
+			'components/scene/scene-model.tsx': 1,
+			'components/scene/scene-screen-anchors.tsx': 1
 		})
 
 		const sceneModel = read('components/scene/scene-model.tsx')

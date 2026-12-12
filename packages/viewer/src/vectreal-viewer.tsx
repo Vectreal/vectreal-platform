@@ -109,6 +109,7 @@ import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
 import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
 import { litLights } from './components/scene/scene-lighting'
+import SceneScreenAnchors from './components/scene/scene-screen-anchors'
 import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
@@ -149,6 +150,7 @@ import type {
 	SceneCameraSnapshotCapture,
 	SceneCameraSnapshotRestore,
 	SceneScreenshotCapture,
+	ScreenAnchorTracker,
 	ShadowBakeCapture,
 	ViewerCommand,
 	ViewerHostExecutor,
@@ -164,6 +166,9 @@ export type {
 	SceneCameraSnapshotRestore,
 	SceneScreenshotCapture,
 	SceneScreenshotOptions,
+	ScreenAnchor,
+	ScreenAnchorTarget,
+	ScreenAnchorTracker,
 	ShadowBakeCapture,
 	ShadowBakeResult,
 	ViewerCommandExecutor,
@@ -798,6 +803,19 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	onCameraShowReady?: (show: null | ((cameraId: string) => boolean)) => void
 
 	/**
+	 * Receives a tracker that follows a node of the model, or a point in its
+	 * coordinates, on screen: where it is in the viewer and whether the model
+	 * hides it, each frame, for an overlay a host draws over the scene. `null`
+	 * on teardown, the same shape as `onCommandExecutorReady`. Pass a stable
+	 * function.
+	 *
+	 * A tracker rather than an event because a position changes every frame of
+	 * an orbit, and events go through React state; a listener hears it from
+	 * the frame loop, as `onHotspotPositionSetterReady`'s setter writes into it.
+	 */
+	onScreenAnchorTrackerReady?: (tracker: null | ScreenAnchorTracker) => void
+
+	/**
 	 * Callback invoked when the viewer emits runtime interaction events.
 	 */
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
@@ -990,6 +1008,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onCameraSnapshotCaptureReady,
 		onCameraSnapshotRestoreReady,
 		onCameraShowReady,
+		onScreenAnchorTrackerReady,
 		onInteractionEvent,
 		enablePicking = false,
 		onCommandExecutorReady,
@@ -1955,6 +1974,12 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													doubleClickFocuses={activeMotion.focusOnDoubleClick}
 												/>
 											</Suspense>
+										)}
+										{onScreenAnchorTrackerReady && (
+											<SceneScreenAnchors
+												model={shownModel}
+												onTrackerReady={onScreenAnchorTrackerReady}
+											/>
 										)}
 										<SceneBounds {...boundsOptions} enable={boundsEnabled}>
 											<SceneCamera
