@@ -109,7 +109,6 @@ import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
 import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
 import { litLights } from './components/scene/scene-lighting'
-import ScenePick from './components/scene/scene-pick'
 import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
@@ -899,6 +898,12 @@ const InteractionHand = lazy(() =>
 		default: module.InteractionHand
 	}))
 )
+
+/*
+  Picking, in a chunk of its own: only a host that passes `enablePicking`
+  loads it, and an embed never does.
+*/
+const ScenePick = lazy(() => import('./components/scene/scene-pick'))
 
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
@@ -1943,11 +1948,13 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												/>
 											)}
 										{enablePicking && shownModel && !inputLocked && (
-											<ScenePick
-												model={shownModel}
-												onPick={handleInteractionEvent}
-												doubleClickFocuses={activeMotion.focusOnDoubleClick}
-											/>
+											<Suspense fallback={null}>
+												<ScenePick
+													model={shownModel}
+													onPick={handleInteractionEvent}
+													doubleClickFocuses={activeMotion.focusOnDoubleClick}
+												/>
+											</Suspense>
 										)}
 										<SceneBounds {...boundsOptions} enable={boundsEnabled}>
 											<SceneCamera

@@ -19,8 +19,17 @@ const viewer = readFileSync(
 describe('picking is wired into the viewer', () => {
 	it('listens only for a host that turned picking on, on the model shown, once a tap let it', () => {
 		expect(viewer).toMatch(
-			/enablePicking && shownModel && !inputLocked && \(\s*<ScenePick\s*model=\{shownModel\}\s*onPick=\{handleInteractionEvent\}\s*doubleClickFocuses=\{activeMotion\.focusOnDoubleClick\}/
+			/enablePicking && shownModel && !inputLocked && \(\s*<Suspense fallback=\{null\}>\s*<ScenePick\s*model=\{shownModel\}\s*onPick=\{handleInteractionEvent\}\s*doubleClickFocuses=\{activeMotion\.focusOnDoubleClick\}/
 		)
 		expect(viewer).toContain('enablePicking = false,')
+	})
+
+	it('loads the pick code only for a host that turned picking on', () => {
+		// A static import puts it in the chunk every viewer, every embed
+		// included, downloads; picking is off unless a host asks.
+		expect(viewer).toContain(
+			"const ScenePick = lazy(() => import('./components/scene/scene-pick'))"
+		)
+		expect(viewer).not.toMatch(/^import(?!\s+type\b)[^\n]*scene-pick['"]/m)
 	})
 })
