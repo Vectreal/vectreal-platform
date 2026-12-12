@@ -49,7 +49,7 @@ import {
  * before its first `import()`; `filesKB` raw is the most the build output
  * carries. A promise is set by what a page can afford, rounded, not by last
  * week's measurement plus a margin; it moves only when that judgement does.
- * The measurement on 12 Dec 2026 is noted beside each.
+ * The measurement on 12 Dec 2026 (main at f7fc6f185) is noted beside each.
  */
 const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	// A browser host loads core's index beside the viewer, so it stays a
@@ -60,8 +60,8 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	hooks: { firstLoadKB: 12, filesKB: 90 },
 	// Every embed runs the viewer, on a merchant's page, on a phone, cold: a
 	// visitor downloads at most 60 KB gz of it before the first frame, however
-	// many editing features grow behind props. 55.4 (index and style.css),
-	// 335.9.
+	// many editing features grow behind props. 55.6 (index and style.css),
+	// 337.9.
 	viewer: { firstLoadKB: 60, filesKB: 350 },
 	// The script tag a merchant pastes, loaded before anything shows. 2.4, 41.0.
 	embed: { firstLoadKB: 3, filesKB: 44 },
