@@ -55,6 +55,44 @@ export type SceneCameraSnapshotRestore = (
 	onApplied?: () => void
 ) => void
 
+/**
+ * What a screen anchor follows: a node of the model, by name (the first of
+ * that name), or a point in the model's own coordinates. A node is followed
+ * at the center of its bounds.
+ */
+export type ScreenAnchorTarget =
+	{ node: string } | { point: [number, number, number] }
+
+/** Where a screen anchor is in the viewer, and whether the model hides it. */
+export interface ScreenAnchor {
+	/** CSS pixels from the viewer's left edge. */
+	x: number
+	/** CSS pixels from the viewer's top edge. */
+	y: number
+	/** In front of the camera and inside the viewer. */
+	onScreen: boolean
+	/**
+	 * Another part of the model stands between the camera and the anchor:
+	 * for a node, something that is not the node; for a point, anything.
+	 * Parts that are not drawn hide nothing. Tested up to 15 times a second,
+	 * and false until the model's bounds trees are built.
+	 */
+	occluded: boolean
+}
+
+/**
+ * Follows anchors from the frame loop, without a React render: `track`
+ * calls `listener` on each frame the anchor moved or its `occluded` changed,
+ * with `null` while the model has no node of that name. Returns a function
+ * that stops it. Tracking ends with the tracker.
+ */
+export interface ScreenAnchorTracker {
+	track: (
+		target: ScreenAnchorTarget,
+		listener: (anchor: null | ScreenAnchor) => void
+	) => () => void
+}
+
 export type SceneScreenshotCapture = (
 	options?: SceneScreenshotOptions
 ) => Promise<null | string>
