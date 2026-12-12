@@ -472,23 +472,32 @@ export function prunedDeclarations(
 			text = `${directives.join('\n')}\n${text}`
 		pruned.set(
 			byPath.get(slashed(source.fileName)) as string,
-			text + source.text.slice(source.endOfFileToken.getFullStart())
+			// Its map, if one was written, no longer matches and does not ship.
+			text +
+				source.text
+					.slice(source.endOfFileToken.getFullStart())
+					.replace(/^\/\/# sourceMappingURL=.*$/m, '')
 		)
 	}
 	return pruned
 
-	// Whether the module an import names declares `global` or another module.
+	// Whether the module an import names, or a module it reaches, declares
+	// `global` or another module: the import is what loads that.
 	function augments(specifier: ts.Expression): boolean {
-		const declaration = checker.getSymbolAtLocation(specifier)?.valueDeclaration
-		return (
-			declaration !== undefined &&
-			ts.isSourceFile(declaration) &&
-			declaration.statements.some(
-				(statement) =>
-					ts.isModuleDeclaration(statement) &&
-					(ts.isStringLiteral(statement.name) ||
-						(statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)
-			)
+		const target = checker.getSymbolAtLocation(specifier)?.valueDeclaration
+		if (target === undefined || !ts.isSourceFile(target)) return false
+		const file = byPath.get(slashed(target.fileName)) as string
+		return [
+			...reachableDeclarations(files, [slashed(relative(outDir, file))], outDir)
+		].some((reached) =>
+			program
+				.getSourceFile(slashed(reached))
+				?.statements.some(
+					(statement) =>
+						ts.isModuleDeclaration(statement) &&
+						(ts.isStringLiteral(statement.name) ||
+							(statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)
+				)
 		)
 	}
 

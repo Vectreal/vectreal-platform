@@ -396,19 +396,21 @@ describe('prunedDeclarations, beyond names', () => {
 			[
 				'/// <reference types="vite/client" />',
 				'export declare const first: number',
-				"import { Aug } from './aug'",
+				"import { Via } from './via'",
 				"import X = require('./x')",
 				"import { Linked } from './linked'",
-				'export declare const dropped: Aug',
+				'export declare const dropped: Via',
 				'/** Like {@link Linked}. */',
 				'export type Kept = number',
-				'export type Required = X.T'
+				'export type Required = X.T',
+				'//# sourceMappingURL=kept.d.ts.map'
 			].join('\n')
 		],
 		[
 			'/out/aug.d.ts',
 			"export type Aug = 1\ndeclare module 'three' { interface Object3D { aug: 1 } }"
 		],
+		['/out/via.d.ts', "import './aug'\nexport type Via = 1"],
 		['/out/x.d.ts', 'export type T = string'],
 		['/out/linked.d.ts', 'export type Linked = number']
 	])
@@ -418,12 +420,12 @@ describe('prunedDeclarations, beyond names', () => {
 		expect(pruned.get('/out/kept.d.ts')).toBe(
 			[
 				'/// <reference types="vite/client" />',
-				"\nimport './aug';",
+				"\nimport './via';",
 				"import X = require('./x')",
 				"import { Linked } from './linked'",
 				'/** Like {@link Linked}. */',
 				'export type Kept = number',
-				'export type Required = X.T'
+				'export type Required = X.T\n'
 			].join('\n')
 		)
 		expect(pruned.has('/out/linked.d.ts')).toBe(false)
