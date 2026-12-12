@@ -39,6 +39,20 @@ describe('the hotspot occlusion pass', () => {
 		)
 	})
 
+	it('casts only once the bounds trees are built, a slice a frame', () => {
+		// Left to the first cast, every tree of a large model is built in one
+		// frame: over a second on a 1.7M-triangle model.
+		expect(layer).toContain('buildTrees: () => loaded.buildTrees(model),')
+		expect(layer).toContain(
+			'anyOccludes: markers.some((marker) => marker.occlusionEnabled),'
+		)
+		expect(layer).toContain('modelChanged: model !== testedModel.current')
+		expect(layer).toMatch(
+			/start === 'clear-and-wait'\) \{\s*setOccludedIds\(\(previous\) =>\s*previous\.size === 0 \? previous : new Set\(\)/
+		)
+		expect(layer).toContain('testedModel.current = model')
+	})
+
 	it('loads the query on demand, never with the viewer', () => {
 		// three-mesh-bvh comes with it, and most scenes cast no rays at all.
 		expect(layer).toContain("import('./occlusion-raycast')")

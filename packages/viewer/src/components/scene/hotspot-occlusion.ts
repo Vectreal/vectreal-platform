@@ -75,3 +75,25 @@ export function occlusionRayFar(
 
 	return Math.max(distance - tolerance, 0)
 }
+
+/**
+ * Whether an occlusion pass may cast now, or waits for the model's bounds
+ * trees (`buildTrees`, asked only when a marker is occluded at all), and
+ * whether, waiting, it clears what it read before.
+ *
+ * A pass waiting on a model it has not tested yet clears: the occluded ids it
+ * holds are the previous model's, and unknown reads as visible. One waiting
+ * on the model it last tested, after a geometry edit, keeps its reading.
+ */
+export function startOcclusionPass({
+	anyOccludes,
+	buildTrees,
+	modelChanged
+}: {
+	anyOccludes: boolean
+	buildTrees: () => boolean
+	modelChanged: boolean
+}): 'cast' | 'wait' | 'clear-and-wait' {
+	if (!anyOccludes || buildTrees()) return 'cast'
+	return modelChanged ? 'clear-and-wait' : 'wait'
+}
