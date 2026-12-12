@@ -151,7 +151,7 @@ import type {
 	SceneScreenshotCapture,
 	ShadowBakeCapture,
 	ViewerCommand,
-	ViewerCommandExecutor,
+	ViewerHostExecutor,
 	ViewerInteractionEvent,
 	ViewerLoadingThumbnail
 } from './types/viewer-types'
@@ -168,6 +168,7 @@ export type {
 	ShadowBakeResult,
 	ViewerCommandExecutor,
 	ViewerCommand,
+	ViewerHostExecutor,
 	ViewerImageSizes,
 	ViewerInteractionEvent,
 	ViewerLoadingThumbnail
@@ -812,7 +813,7 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	/**
 	 * Callback that receives a command executor for imperative viewer actions.
 	 */
-	onCommandExecutorReady?: (executor: null | ViewerCommandExecutor) => void
+	onCommandExecutorReady?: (executor: null | ViewerHostExecutor) => void
 
 	/**
 	 * Called with the raw (pre-normalization) bounding-box diagonal whenever the loaded model changes.
@@ -1090,6 +1091,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	const storedView = useRef<(() => SceneCameraSnapshot) | null>(null)
 	/* Filled by `SceneCamera` with a move of the orbit point, for double-click. */
 	const focusRequest = useRef<((point: Vector3) => void) | null>(null)
+	/* Filled by the composer with a restart of its convergence, for `redraw`. */
+	const redrawRequest = useRef<(() => void) | null>(null)
 	// What a double-click can focus on: the model on screen. Content passed as
 	// children is the host's own, and is never focused.
 	const shownModel = displayedModel ?? model
@@ -1611,7 +1614,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	)
 
 	useEffect(() => {
-		onCommandExecutorReady?.({ execute: executeViewerCommand })
+		onCommandExecutorReady?.({
+			execute: executeViewerCommand,
+			redraw: () => redrawRequest.current?.()
+		})
 
 		return () => {
 			onCommandExecutorReady?.(null)
@@ -1881,6 +1887,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											model={model}
 											active={animation.status.active}
 											onShadersReady={handleShadersReady}
+											redrawRequest={redrawRequest}
 										/>
 										<SceneControls
 											{...controlsOptions}
