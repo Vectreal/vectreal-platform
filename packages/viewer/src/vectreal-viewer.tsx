@@ -806,8 +806,8 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * Receives a tracker that follows a node of the model, or a point in its
 	 * coordinates, on screen: where it is in the viewer and whether the model
 	 * hides it, each frame, for an overlay a host draws over the scene. `null`
-	 * on teardown, the same shape as `onCommandExecutorReady`. Pass a stable
-	 * function.
+	 * on teardown, the same shape as `onCommandExecutorReady`. Read when the
+	 * tracker is handed over and taken back, so an inline function is fine.
 	 *
 	 * A tracker rather than an event because a position changes every frame of
 	 * an orbit, and events go through React state; a listener hears it from

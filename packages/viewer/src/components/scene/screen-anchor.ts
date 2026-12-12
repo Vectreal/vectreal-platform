@@ -1,27 +1,38 @@
 import type { Camera, Object3D, Vector3 } from 'three'
 
+/** Where a point lands in the viewer. */
+export interface ViewerPoint {
+	x: number
+	y: number
+	onScreen: boolean
+}
+
 /**
  * Where `world` (projected in place: pass a copy to keep it) lands in a
  * viewer `width` by `height` CSS pixels, through `camera`, whose world
- * matrices must be current.
+ * matrices must be current. Written into `out`, which is returned, so a
+ * caller running every frame allocates nothing.
  */
 export function projectToViewer(
 	world: Vector3,
 	camera: Camera,
 	width: number,
-	height: number
-): { x: number; y: number; onScreen: boolean } {
+	height: number,
+	out: ViewerPoint
+): ViewerPoint {
 	const ndc = world.project(camera)
-	const x = ((ndc.x + 1) / 2) * width
-	const y = ((1 - ndc.y) / 2) * height
-	return {
-		x,
-		y,
-		// Past the far plane or behind the camera, z leaves [-1, 1], and x and
-		// y then mirror through the center rather than meaning anything.
-		onScreen:
-			ndc.z >= -1 && ndc.z <= 1 && x >= 0 && x <= width && y >= 0 && y <= height
-	}
+	out.x = ((ndc.x + 1) / 2) * width
+	out.y = ((1 - ndc.y) / 2) * height
+	// Past the far plane or behind the camera, z leaves [-1, 1], and x and y
+	// then mirror through the center rather than meaning anything.
+	out.onScreen =
+		ndc.z >= -1 &&
+		ndc.z <= 1 &&
+		out.x >= 0 &&
+		out.x <= width &&
+		out.y >= 0 &&
+		out.y <= height
+	return out
 }
 
 /**
