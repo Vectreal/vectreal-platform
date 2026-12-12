@@ -7,7 +7,8 @@ import { isInertWhileOccluded } from './hotspot-interaction'
 import HotspotMarker from './hotspot-marker'
 import {
 	OCCLUSION_INTERVAL_SECONDS,
-	occlusionRayFar
+	occlusionRayFar,
+	startOcclusionPass
 } from './hotspot-occlusion'
 import { resolveOpenHotspotId } from './open-hotspot'
 import { resolveHotspotMarkers } from './resolve-hotspot-markers'
@@ -15,7 +16,10 @@ import { resolveHotspotPopoverContent } from './resolve-hotspot-popover'
 import { leftOpenHotspotView } from './scene-view-return'
 
 import type { ViewerCommandExecutor } from '../../types/viewer-interactions'
-import type { isRayBlocked as IsRayBlocked } from './occlusion-raycast'
+import type {
+	buildTrees as BuildTrees,
+	isRayBlocked as IsRayBlocked
+} from './occlusion-raycast'
 import type { HotspotDefinition } from '@vctrl/core'
 import type { Group, Object3D } from 'three'
 
@@ -447,6 +451,8 @@ const SceneHotspots = ({
 	// changed hotspot list or a swapped model never renders against stale state.
 	const stale = useRef(true)
 	const lastOverrideId = useRef<string | null>(null)
+	// The model the last pass cast against, so a swap is told from an edit.
+	const testedModel = useRef<Object3D | null>(null)
 
 	/*
 	  The occlusion query, loaded the first time a drawn marker asks to be
@@ -464,14 +470,17 @@ const SceneHotspots = ({
 	  same reading, kept, and the useful one: a marker shown over geometry is
 	  a cosmetic fault, a marker that cannot be seen or clicked is a broken one.
 	*/
-	const rayBlocked = useRef<typeof IsRayBlocked | null>(null)
+	const query = useRef<{
+		isRayBlocked: typeof IsRayBlocked
+		buildTrees: typeof BuildTrees
+	} | null>(null)
 	const needsOcclusion =
 		showMarkers && markers.some((marker) => marker.occlusionEnabled)
 	useEffect(() => {
-		if (!needsOcclusion || rayBlocked.current) return
+		if (!needsOcclusion || query.current) return
 		import('./occlusion-raycast').then(
-			({ isRayBlocked }) => {
-				rayBlocked.current = isRayBlocked
+			({ isRayBlocked, buildTrees }) => {
+				query.current = { isRayBlocked, buildTrees }
 				stale.current = true
 				invalidate()
 			},
@@ -514,8 +523,32 @@ const SceneHotspots = ({
 		// Nothing is drawn, so nothing can be faded. The pass is one raycast per
 		// marker at 15Hz, and a host that suppressed the markers is paying for it
 		// on every visitor's machine for no visible result.
-		const isRayBlocked = rayBlocked.current
-		if (model && showMarkers && isRayBlocked) {
+		const loaded = query.current
+		if (model && showMarkers && loaded) {
+			/*
+			  The model's bounds trees are built a slice a frame before the first
+			  pass casts, rather than all at once by it: on a model of a million
+			  triangles that one pass held the frame for over a second. Until
+			  they are, the pass comes back on the next frame.
+			*/
+			const start = startOcclusionPass({
+				anyOccludes: markers.some((marker) => marker.occlusionEnabled),
+				buildTrees: () => loaded.buildTrees(model),
+				modelChanged: model !== testedModel.current
+			})
+			if (start !== 'cast') {
+				if (start === 'clear-and-wait') {
+					setOccludedIds((previous) =>
+						previous.size === 0 ? previous : new Set()
+					)
+				}
+				stale.current = true
+				invalidate()
+				return
+			}
+			testedModel.current = model
+			const { isRayBlocked } = loaded
+
 			// r3f updates world matrices after every useFrame subscriber has run, and
 			// `Center` writes its offset in a layout effect, so the pass forced by a
 			// model swap would otherwise test against the previous placement.
