@@ -60,10 +60,10 @@
 	"dependencies": {
 		"@react-three/drei": "catalog:",
 		"@vctrl/core": "workspace:^",
-		"n8ao": "^2.1.0",
+		"n8ao": "^2.1.1",
 		"postprocessing": "catalog:",
 		"clsx": "^2.1.1",
-		"tailwind-merge": "^3.7.1",
+		"tailwind-merge": "^3.7.3",
 		"three-mesh-bvh": "catalog:",
 		"three-stdlib": "^2.35.6"
 	},
