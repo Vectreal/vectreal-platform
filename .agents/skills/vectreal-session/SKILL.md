@@ -27,29 +27,17 @@ merges; Moritz deploys and releases.
 If a commit, push or PR is refused anyway, stop and send the lead the exact
 refusal text. Do not work around it.
 
-## Scope
+## Scope and done
 
-One concern per PR. Fix what this change caused or the brief promised, wherever
-it lands; file only the rest as a Work Items row, never as lines in the same
-diff (`vectreal-iterative-delivery`, Fix or file). If the brief turns out to
-need more than one PR, say so in the first report and list them.
-
-A bug follows Bug work in `vectreal-iterative-delivery`: survey, group by
-cause and report before code when there is more than one, and give each finding
-a cause tag.
-
-## Done
-
-Done means the PR exists and every GitHub check on its head commit passed,
-CodeQL included. Local tests passing is the step before pushing, not done.
+The `delivery` skill owns both: one concern per PR, Fix or file, done means every
+check on the head commit passed. If the brief needs more than one PR, say so in
+the first report and list them. A bug follows the Bugs section of
+`vectreal-iterative-delivery`.
 
 - In the desktop app, bind the PR with the `ccd_pr` tools and let CI events wake
-  you; do not poll. In a terminal, run `gh pr checks <n> --watch` in the
-  background.
+  you; in a terminal, run `gh pr checks <n> --watch` in the background.
 - A failing check is fixed and pushed before reporting, or reported as
-  `CI failing: <check>` with the cause.
-- A report sent before CI finishes says `CI pending` in its first line. The lead
-  reads that as not done and does not merge on it.
+  `CI failing: <check>` with the cause. The lead does not merge on `CI pending`.
 - Send the PR number only once every commit is pushed and no fix or review round
   is still coming.
 

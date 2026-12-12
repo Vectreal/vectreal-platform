@@ -8,25 +8,16 @@ owned.
 ## How to work here
 
 **Now first.** Work comes from the Now view of the Notion **Vectreal Work
-Items**; anything not in Now waits unless Moritz moves it there. Within a task,
-fix what the task needs to be whole instead of filing it
-(`vectreal-iterative-delivery`, Fix or file).
+Items**; anything not in Now waits unless Moritz moves it there.
 
 1. Work in your own git worktree. Use `git -C <path>` for git; never `cd`.
-2. Branch `feat/`, `fix/`, `chore/`, `docs/`, `ci/`, `refactor/`, `perf/` or
-   `test/` plus a topic. No attribution lines in commits, branch names or PRs.
-3. One concern per PR: its description is one sentence without "and".
-4. A bug: before editing, write why it exists and what else shares the cause;
-   fix it where the cause lives (`vectreal-iterative-delivery`, Bug work).
-5. Before pushing: `pnpm test:brief`, `npx prettier --check .`, and typecheck
-   and lint on the six projects (the delivery skill's Gates section).
-6. UI changes: the PR says where to see each state, on staging after merge or
+2. Scope, bugs, review, git, gates and done are owned by the skills below; no
+   attribution lines in commits, branch names or PRs.
+3. UI changes: the PR says where to see each state, on staging after merge or
    with the local command, and the steps to reach it. No screenshots for review.
-7. Never raise a budget, threshold or limit silently; name it in the PR.
-8. No secrets in code, logs, PR text or notes.
-9. Ask before adding an on-screen element nobody asked for.
-10. Done means the PR exists and every GitHub check on its head commit passed,
-    CodeQL included. Until then, report `CI pending` with the PR link.
+4. Never raise a budget, threshold or limit silently; name it in the PR.
+5. No secrets in code, logs, PR text or notes.
+6. Ask before adding an on-screen element nobody asked for.
 
 ## Skills
 
@@ -37,7 +28,10 @@ live in `.agents/skills/`.
 | --- | --- |
 | `vectreal-extension-architecture` | Adding or changing a route, loader, action, resource route, domain module, repository, service, permission, billing flow, package manifest, or the client/server boundary. |
 | `vectreal-brand-ux-design` | Any change a user can see: component styling, layout, tokens, type scale, elevation, stacking, viewport height, motion, empty/loading/error states, responsive or accessibility work. |
-| `vectreal-iterative-delivery` | Scoping ambiguous or cross-cutting work, any bug, and shipping any PR. It owns the root cause, the review loop, the gates and the git rules. |
+| `vectreal-iterative-delivery` | Scoping ambiguous or cross-cutting work, any bug, and shipping any PR: Vectreal's tiers, gates and Work Items database. |
+
+The general method behind it is the user-level `delivery` skill and the
+`work-items` skill, installed from Moritz's `claude-setup` repository.
 
 ## Commands
 
@@ -92,7 +86,7 @@ come from their types, so a missing case is a compile error:
 
 ## Conventions
 
-- **Commits:** Conventional Commits. Versioning is Release Please; never `nx release`.
+- **Versioning** is Release Please; never `nx release`.
 - **Server-only modules** end in `.server.ts`.
 - **Migrations** run before the new release starts, so a migration must work
   with the old release still running: add before you read, drop only once
