@@ -26,6 +26,7 @@ import {
 	declarationImports,
 	installedPackageName,
 	isDeclaredDependency,
+	prunedDeclarations,
 	reachableDeclarations,
 	unpublishableImport,
 	whitespaceMinified
@@ -296,6 +297,93 @@ describe('reachableDeclarations', () => {
 		expect(() =>
 			reachableDeclarations(files, ['missing/*.d.ts'], outDir)
 		).toThrow('missing/*.d.ts matches no declaration file')
+	})
+})
+
+describe('prunedDeclarations', () => {
+	const outDir = '/out'
+	const files = new Map([
+		[
+			'/out/index.d.ts',
+			"export * from './scene'\nexport * from './extra'\nexport { type Props } from './props'\nexport declare const version: string"
+		],
+		['/out/scene/index.d.ts', "export { Marker } from './marker'"],
+		['/out/extra.d.ts', 'export declare const extra: number'],
+		[
+			'/out/scene/marker.d.ts',
+			[
+				"import { Vec, Unused } from '../types/vec'",
+				"import type { Gone } from '../types/gone'",
+				'/** Kept: an entry exports it. */',
+				'export declare const Marker: (at: Vec) => Size',
+				'type Size = number',
+				'/** Gone: nothing names it. */',
+				'export declare const internal: Gone'
+			].join('\n')
+		],
+		[
+			'/out/types/vec.d.ts',
+			'export type Vec = [number, number]\nexport type Unused = string'
+		],
+		['/out/types/gone.d.ts', 'export type Gone = boolean'],
+		[
+			'/out/props.d.ts',
+			[
+				"import { Limit } from './limit'",
+				'export { Limit }',
+				'export type Props = { at: number }',
+				'export declare const helper: () => void',
+				"declare const _default: 'x'",
+				'export default _default'
+			].join('\n')
+		],
+		['/out/limit.d.ts', 'export type Limit = number\nexport type Spare = 1']
+	])
+	const pruned = prunedDeclarations(files, ['index.d.ts'], outDir)
+
+	it('keeps what an entry exports and what that names, across files', () => {
+		expect(pruned.get('/out/scene/marker.d.ts')).toBe(
+			[
+				"import { Vec } from '../types/vec';",
+				'/** Kept: an entry exports it. */',
+				'export declare const Marker: (at: Vec) => Size',
+				'type Size = number'
+			].join('\n')
+		)
+		expect(pruned.get('/out/types/vec.d.ts')).toBe(
+			'export type Vec = [number, number]'
+		)
+		expect(pruned.get('/out/types/gone.d.ts')).toBe('')
+	})
+
+	it('keeps an import a local re-export passes on, and default exports', () => {
+		expect(pruned.get('/out/props.d.ts')).toBe(
+			[
+				"import { Limit } from './limit'",
+				'export { Limit }',
+				'export type Props = { at: number }',
+				"declare const _default: 'x'",
+				'export default _default'
+			].join('\n')
+		)
+		expect(pruned.get('/out/limit.d.ts')).toBe('export type Limit = number')
+	})
+
+	it('keeps every export a star re-export passes on', () => {
+		expect(pruned.has('/out/extra.d.ts')).toBe(false)
+	})
+
+	it('leaves entries and re-exports whole', () => {
+		expect(pruned.has('/out/index.d.ts')).toBe(false)
+		expect(pruned.has('/out/scene/index.d.ts')).toBe(false)
+	})
+
+	it('drops a file only a pruned import reached', () => {
+		const contents = new Map(files)
+		for (const [file, source] of pruned) contents.set(file, source)
+		expect(
+			reachableDeclarations(contents, ['index.d.ts'], outDir)
+		).not.toContain('/out/types/gone.d.ts')
 	})
 })
 

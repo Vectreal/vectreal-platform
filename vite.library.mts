@@ -3,11 +3,13 @@ import {
 	readdirSync,
 	readFileSync,
 	rmdirSync,
-	rmSync
+	rmSync,
+	writeFileSync
 } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 import postcss, { type AtRule } from 'postcss'
+import ts from 'typescript'
 import type { Plugin } from 'vite'
 import dts, { type PluginOptions } from 'vite-plugin-dts'
 
@@ -249,27 +251,8 @@ export function reachableDeclarations(
 	entries: readonly string[],
 	outDir: string
 ): Set<string> {
-	const byPath = new Map(
-		[...files.keys()]
-			.filter((file) => file.endsWith('.d.ts'))
-			.map((file) => [slashed(file), file])
-	)
-	const pending: string[] = []
-	for (const entry of entries) {
-		const [prefix, suffix] = entry.split('*')
-		const matches = [...byPath.values()].filter((file) => {
-			const path = slashed(relative(outDir, file))
-			return suffix === undefined
-				? path === entry
-				: path.length > prefix.length + suffix.length &&
-						path.startsWith(prefix) &&
-						path.endsWith(suffix)
-		})
-		if (matches.length === 0) {
-			throw new Error(`The types entry ${entry} matches no declaration file.`)
-		}
-		pending.push(...matches)
-	}
+	const byPath = declarationsByPath(files)
+	const pending = entryDeclarations(byPath, entries, outDir)
 
 	const reached = new Set<string>()
 	while (pending.length > 0) {
@@ -288,6 +271,219 @@ export function reachableDeclarations(
 		}
 	}
 	return reached
+}
+
+/** The declaration files among `files`, keyed by their forward-slashed path. */
+function declarationsByPath(
+	files: ReadonlyMap<string, string>
+): Map<string, string> {
+	return new Map(
+		[...files.keys()]
+			.filter((file) => file.endsWith('.d.ts'))
+			.map((file) => [slashed(file), file])
+	)
+}
+
+/** The files the types entries name, a pattern entry matching every file it fits. */
+function entryDeclarations(
+	byPath: ReadonlyMap<string, string>,
+	entries: readonly string[],
+	outDir: string
+): string[] {
+	const matched: string[] = []
+	for (const entry of entries) {
+		const [prefix, suffix] = entry.split('*')
+		const matches = [...byPath.values()].filter((file) => {
+			const path = slashed(relative(outDir, file))
+			return suffix === undefined
+				? path === entry
+				: path.length > prefix.length + suffix.length &&
+						path.startsWith(prefix) &&
+						path.endsWith(suffix)
+		})
+		if (matches.length === 0) {
+			throw new Error(`The types entry ${entry} matches no declaration file.`)
+		}
+		matched.push(...matches)
+	}
+	return matched
+}
+
+/**
+ * The shipped declaration files with each statement no consumer can reach
+ * taken out, as the new text of every file that changed.
+ *
+ * `reachableDeclarations` keeps whole files, so a file an entry reaches for
+ * one type carried every other declaration in it, comments included: on
+ * 12 Dec 2026 30 KB of the viewer's 132 KB of declarations named things no
+ * export leads to.
+ *
+ * A statement stays when an entry exports it or a statement that stays names
+ * it, transitively, resolved the way TypeScript resolves the name. An import
+ * keeps the names a statement that stays uses. Everything in an entry file
+ * stays, and so do re-exports, `export default` and module augmentations,
+ * which name what they keep rather than being named.
+ */
+export function prunedDeclarations(
+	files: ReadonlyMap<string, string>,
+	entries: readonly string[],
+	outDir: string
+): Map<string, string> {
+	const byPath = declarationsByPath(files)
+	const entryFiles = new Set(
+		entryDeclarations(byPath, entries, outDir).map(slashed)
+	)
+	const sourceOf = (path: string) => {
+		const file = byPath.get(slashed(path))
+		return file === undefined ? undefined : files.get(file)
+	}
+	// Only the files given: a name from anywhere else resolves to nothing,
+	// which is all it can keep.
+	const host: ts.CompilerHost = {
+		fileExists: (path) => sourceOf(path) !== undefined,
+		directoryExists: (path) =>
+			[...byPath.keys()].some((file) => file.startsWith(`${slashed(path)}/`)),
+		readFile: sourceOf,
+		getSourceFile: (path, languageVersion) => {
+			const source = sourceOf(path)
+			return source === undefined
+				? undefined
+				: ts.createSourceFile(path, source, languageVersion, true)
+		},
+		getDefaultLibFileName: () => 'lib.d.ts',
+		writeFile: () => undefined,
+		getCurrentDirectory: () => slashed(outDir),
+		getCanonicalFileName: (path) => path,
+		useCaseSensitiveFileNames: () => true,
+		getNewLine: () => '\n'
+	}
+	const program = ts.createProgram({
+		rootNames: [...byPath.keys()],
+		options: {
+			noLib: true,
+			types: [],
+			module: ts.ModuleKind.ESNext,
+			moduleResolution: ts.ModuleResolutionKind.Bundler
+		},
+		host
+	})
+	const checker = program.getTypeChecker()
+
+	const kept = new Set<ts.Node>()
+	const usedImports = new Set<ts.Node>()
+	const pending: ts.Node[] = []
+	const keep = (statement: ts.Node) => {
+		if (kept.has(statement)) return
+		kept.add(statement)
+		pending.push(statement)
+	}
+	const keepSymbol = (symbol: ts.Symbol | undefined) => {
+		if (!symbol) return
+		for (const declaration of symbol.declarations ?? [])
+			if (
+				ts.isImportSpecifier(declaration) ||
+				ts.isImportClause(declaration) ||
+				ts.isNamespaceImport(declaration)
+			)
+				usedImports.add(declaration)
+		const target =
+			symbol.flags & ts.SymbolFlags.Alias
+				? checker.getAliasedSymbol(symbol)
+				: symbol
+		for (const declaration of target.declarations ?? []) {
+			if (!byPath.has(slashed(declaration.getSourceFile().fileName))) continue
+			// A whole module, from `export *` or `import('./x')`: its exports.
+			if (ts.isSourceFile(declaration)) {
+				checker.getExportsOfModule(target).forEach(keepSymbol)
+				continue
+			}
+			let statement: ts.Node = declaration
+			while (!ts.isSourceFile(statement.parent)) statement = statement.parent
+			keep(statement)
+		}
+	}
+
+	const sources = program
+		.getSourceFiles()
+		.filter((source) => byPath.has(slashed(source.fileName)))
+	for (const source of sources)
+		for (const statement of source.statements)
+			if (
+				entryFiles.has(slashed(source.fileName)) ||
+				ts.isExportDeclaration(statement) ||
+				ts.isExportAssignment(statement) ||
+				ts.isModuleDeclaration(statement)
+			)
+				keep(statement)
+
+	const visit = (node: ts.Node) => {
+		if (ts.isIdentifier(node)) keepSymbol(checker.getSymbolAtLocation(node))
+		// `export { x }` names its own alias; the import it passes on is this.
+		else if (ts.isExportSpecifier(node))
+			keepSymbol(checker.getExportSpecifierLocalTargetSymbol(node))
+		else if (
+			ts.isStringLiteral(node) &&
+			((ts.isExportDeclaration(node.parent) && !node.parent.exportClause) ||
+				(ts.isLiteralTypeNode(node.parent) &&
+					ts.isImportTypeNode(node.parent.parent) &&
+					!node.parent.parent.qualifier))
+		)
+			keepSymbol(checker.getSymbolAtLocation(node))
+		ts.forEachChild(node, visit)
+	}
+	while (pending.length > 0) visit(pending.pop() as ts.Node)
+
+	const pruned = new Map<string, string>()
+	for (const source of sources) {
+		let text = ''
+		let changed = false
+		for (const statement of source.statements) {
+			const shipped = keptText(statement)
+			if (shipped !== statement.getFullText()) changed = true
+			text += shipped
+		}
+		if (changed)
+			pruned.set(
+				byPath.get(slashed(source.fileName)) as string,
+				text + source.text.slice(source.endOfFileToken.getFullStart())
+			)
+	}
+	return pruned
+
+	// The statement's text as it ships: whole, without the import names
+	// nothing uses, or nothing.
+	function keptText(statement: ts.Statement): string {
+		if (!ts.isImportDeclaration(statement))
+			return kept.has(statement) ? statement.getFullText() : ''
+		const clause = statement.importClause
+		if (!clause) return statement.getFullText()
+		const bindings = clause.namedBindings
+		const named =
+			bindings && ts.isNamedImports(bindings)
+				? bindings.elements.filter((element) => usedImports.has(element))
+				: []
+		const parts = [
+			clause.name && usedImports.has(clause) ? clause.name.text : undefined,
+			bindings && ts.isNamespaceImport(bindings) && usedImports.has(bindings)
+				? bindings.getText()
+				: undefined,
+			named.length > 0
+				? `{ ${named.map((element) => element.getText()).join(', ')} }`
+				: undefined
+		].filter((part) => part !== undefined)
+		if (parts.length === 0) return ''
+		const all =
+			(!clause.name || usedImports.has(clause)) &&
+			(!bindings ||
+				(ts.isNamespaceImport(bindings)
+					? usedImports.has(bindings)
+					: named.length === bindings.elements.length))
+		if (all) return statement.getFullText()
+		const leading = statement
+			.getFullText()
+			.slice(0, statement.getStart() - statement.getFullStart())
+		return `${leading}import ${clause.isTypeOnly ? 'type ' : ''}${parts.join(', ')} from ${statement.moduleSpecifier.getText()}${statement.attributes ? ` ${statement.attributes.getText()}` : ''};`
+	}
 }
 
 /** Deletes a file, then each folder above it that it leaves empty, below `root`. */
@@ -315,7 +511,8 @@ function removeFile(file: string, root: string) {
  * tsc writes a declaration for every source file, internal modules included.
  * Only the ones the manifest's types entries reach ship
  * (`reachableDeclarations`); the rest were dead weight in every tarball, a
- * quarter of the viewer's files on 29 Nov 2026.
+ * quarter of the viewer's files on 29 Nov 2026. Inside those, only the
+ * statements an entry reaches stay (`prunedDeclarations`).
  *
  * Every file that ships is then checked the way an installed copy would
  * resolve it, and the build fails on the first import that would not. It runs
@@ -347,16 +544,29 @@ export function publishedDeclarations(
 			pathsToAliases: false,
 			...options,
 			afterBuild(emittedFiles) {
-				// A declaration nothing reaches goes, with its map if one was written.
-				const shipped = reachableDeclarations(emittedFiles, entries, outDir)
+				// The statements nothing reaches go, then any declaration file that
+				// leaves unreached, with its map if one was written.
+				const reached = reachableDeclarations(emittedFiles, entries, outDir)
+				const contents = new Map(
+					[...reached].map((file) => [file, emittedFiles.get(file) ?? ''])
+				)
+				for (const [file, source] of prunedDeclarations(
+					contents,
+					entries,
+					outDir
+				))
+					contents.set(file, source)
+				const shipped = reachableDeclarations(contents, entries, outDir)
 				for (const file of emittedFiles.keys()) {
 					const declaration = file.replace(/\.map$/, '')
-					if (declaration.endsWith('.d.ts') && !shipped.has(declaration))
-						removeFile(file, outDir)
+					if (!declaration.endsWith('.d.ts')) continue
+					if (!shipped.has(declaration)) removeFile(file, outDir)
+					else if (contents.get(file) !== emittedFiles.get(file))
+						writeFileSync(file, contents.get(file) ?? '')
 				}
 
 				for (const file of shipped) {
-					const source = emittedFiles.get(file) ?? ''
+					const source = contents.get(file) ?? ''
 					for (const specifier of declarationImports(source)) {
 						const problem = unpublishableImport(specifier, file, outDir, names)
 						if (problem) {
