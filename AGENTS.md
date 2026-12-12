@@ -7,6 +7,11 @@ owned.
 
 ## How to work here
 
+**Now first.** Work comes from the Now view of the Notion **Vectreal Work
+Items**; anything not in Now waits unless Moritz moves it there. Within a task,
+fix what the task needs to be whole instead of filing it
+(`vectreal-iterative-delivery`, Fix or file).
+
 1. Work in your own git worktree. Use `git -C <path>` for git; never `cd`.
 2. Branch `feat/`, `fix/`, `chore/`, `docs/`, `ci/`, `refactor/`, `perf/` or
    `test/` plus a topic. No attribution lines in commits, branch names or PRs.
