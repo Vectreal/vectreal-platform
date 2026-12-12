@@ -76,6 +76,7 @@ extension-architecture skill owns the details.
 | `~/Github/vectreal-platform` | This repo: the product and the `@vctrl/*` packages |
 | `~/Github/vectreal-media` | Every rendered visual (Remotion): article videos, stills, carousels, print letters |
 | `~/Github/vectreal-outreach` | Recipient lists, letter copy, the pilot offer |
+| `~/Github/vectreal-content` | The `vectreal-marketing` plugin (the Cowork content agent) |
 | `~/Documents/Claude/Projects/Vectreal` | Content workspace: articles and social packs, written in Cowork |
 | Notion **Vectreal Work Items** | Priorities; data source in `vectreal-iterative-delivery` |
 
