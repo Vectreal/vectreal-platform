@@ -96,10 +96,9 @@ export function reportServerError(
 	const environment = environmentFromFlyApp(process.env.FLY_APP_NAME)
 	if (!sendsExceptions(environment)) return
 
-	getPosthogClient()?.captureException(
-		report.error,
-		request ? distinctIdFromRequest(request) : undefined,
+	getPosthogClient()?.captureException(report.error, {
+		distinctId: request ? distinctIdFromRequest(request) : undefined,
 		// Last, so a caller's property cannot relabel where a report came from.
-		{ ...report.properties, ...deploymentProperties(environment) }
-	)
+		properties: { ...report.properties, ...deploymentProperties(environment) }
+	})
 }

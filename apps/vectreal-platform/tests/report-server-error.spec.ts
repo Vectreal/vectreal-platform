@@ -71,7 +71,7 @@ describe('reportServerError', () => {
 			serving('https://vectreal.io/api/scenes/s1/assets/a1', { method: 'GET' })
 		)
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			error_source: 'server',
 			on_critical_path: true,
 			critical_flows: ['publish-scene', 'authorize-embed'],
@@ -93,7 +93,7 @@ describe('reportServerError', () => {
 			})
 		)
 
-		expect(captureException.mock.calls[0][1]).toBe('visitor-9')
+		expect(captureException.mock.calls[0][1].distinctId).toBe('visitor-9')
 	})
 
 	/*
@@ -138,7 +138,7 @@ describe('reportServerError', () => {
 		})
 
 		expect(captureException).toHaveBeenCalledTimes(1)
-		const [error, distinctId, properties] = captureException.mock.calls[0]
+		const [error, { distinctId, properties }] = captureException.mock.calls[0]
 		expect(error).toMatchObject({ message: 'cancel failed' })
 		expect(distinctId).toBeUndefined()
 		expect(properties).toMatchObject({
@@ -159,7 +159,7 @@ describe('reportServerError', () => {
 			properties: { sceneId: 's1', assetId: 'a1' }
 		})
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			sceneId: 's1',
 			assetId: 'a1',
 			pathname: '/api/scenes/s1'
@@ -176,7 +176,7 @@ describe('reportServerError', () => {
 			properties: { on_critical_path: false, error_source: 'client-boundary' }
 		})
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			on_critical_path: true,
 			error_source: 'server'
 		})
@@ -191,9 +191,9 @@ describe('reportServerError', () => {
 			properties: { sourceUrl: '/embed/p/s?token=vk_live_secret' }
 		})
 
-		expect(JSON.stringify(captureException.mock.calls[0][2])).not.toContain(
-			'vk_live_secret'
-		)
+		expect(
+			JSON.stringify(captureException.mock.calls[0][1].properties)
+		).not.toContain('vk_live_secret')
 	})
 
 	/*
@@ -246,7 +246,7 @@ describe('reportServerError', () => {
 
 		reportServerError(new Error('boom'), serving('https://vectreal.io/pricing'))
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			environment,
 			release: '4c5d1b22b'
 		})
@@ -257,7 +257,9 @@ describe('reportServerError', () => {
 
 		reportServerError(new Error('boom'), serving('https://vectreal.io/pricing'))
 
-		expect(captureException.mock.calls[0][2]).not.toHaveProperty('release')
+		expect(captureException.mock.calls[0][1].properties).not.toHaveProperty(
+			'release'
+		)
 	})
 
 	/*
@@ -284,7 +286,7 @@ describe('reportServerError', () => {
 			properties: { environment: 'development', release: 'fake' }
 		})
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			environment: 'production',
 			release: 'real'
 		})
