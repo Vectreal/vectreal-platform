@@ -3,7 +3,8 @@
  * A host tracks a node or a model-space point and hears, from the frame
  * loop, where it is in the viewer and whether the model hides it.
  */
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
+import { useState } from 'react'
 import {
 	BoxGeometry,
 	Group,
@@ -27,8 +28,9 @@ const state = vi.hoisted(() => ({
 vi.mock('@react-three/fiber', () => ({
 	useThree: (select: (value: unknown) => unknown) =>
 		select({ invalidate: state.invalidate }),
+	// The latest render's subscriber, as r3f keeps it.
 	useFrame: (callback: (state: unknown, delta: number) => void) => {
-		state.frames.push(callback)
+		state.frames = [callback]
 	}
 }))
 
@@ -222,5 +224,138 @@ describe('SceneScreenAnchors', () => {
 		expect(listener).not.toHaveBeenCalled()
 		view.unmount()
 		expect(tracker()).toBeNull()
+	})
+
+	it('keeps its tracks across renders of a host passing an inline callback', () => {
+		const { root } = model()
+		let renders = 0
+		let current: null | ScreenAnchorTracker = null
+		let rerender = () => {}
+		const Host = () => {
+			const [tracker, setTracker] = useState<null | ScreenAnchorTracker>(null)
+			const [, setTick] = useState(0)
+			renders++
+			current = tracker
+			rerender = () => setTick((tick) => tick + 1)
+			return (
+				<SceneScreenAnchors
+					model={root}
+					// Bounded, so a callback that loops fails here, not out of memory.
+					onTrackerReady={(next) => renders < 20 && setTracker(next)}
+				/>
+			)
+		}
+		render(<Host />)
+		expect(renders).toBeLessThan(5)
+
+		const listener = vi.fn()
+		;(current as unknown as ScreenAnchorTracker).track(
+			{ point: [5, 0, 0] },
+			listener
+		)
+		act(() => rerender())
+		frame()
+		expect(listener).toHaveBeenCalledOnce()
+		expect(renders).toBeLessThan(6)
+	})
+
+	it('starts over on a new model, and says null once the model is gone', async () => {
+		const first = model()
+		const second = model()
+		second.panel.visible = false
+		let tracker: null | ScreenAnchorTracker = null
+		const onTrackerReady = (next: null | ScreenAnchorTracker) => {
+			tracker = next
+		}
+		const view = render(
+			<SceneScreenAnchors model={first.root} onTrackerReady={onTrackerReady} />
+		)
+		const listener = vi.fn()
+		;(tracker as unknown as ScreenAnchorTracker).track(
+			{ point: [5, 0, 0.5] },
+			listener
+		)
+		await loaded()
+		expect(listener.mock.lastCall?.[0].occluded).toBe(true)
+
+		// The new model's trees are still building: unknown reads as visible.
+		const build = vi.spyOn(query, 'buildTrees').mockReturnValue(false)
+		view.rerender(
+			<SceneScreenAnchors model={second.root} onTrackerReady={onTrackerReady} />
+		)
+		frame()
+		expect(listener.mock.lastCall?.[0].occluded).toBe(false)
+		build.mockRestore()
+
+		const heard = listener.mock.calls.length
+		view.rerender(
+			<SceneScreenAnchors model={null} onTrackerReady={onTrackerReady} />
+		)
+		frame()
+		frame()
+		expect(listener).toHaveBeenCalledTimes(heard + 1)
+		expect(listener.mock.lastCall?.[0]).toBeNull()
+	})
+
+	it("reads a new model's occlusion the frame its trees are built", async () => {
+		const first = model()
+		first.panel.visible = false
+		const second = model()
+		let tracker: null | ScreenAnchorTracker = null
+		const onTrackerReady = (next: null | ScreenAnchorTracker) => {
+			tracker = next
+		}
+		const view = render(
+			<SceneScreenAnchors model={first.root} onTrackerReady={onTrackerReady} />
+		)
+		const listener = vi.fn()
+		;(tracker as unknown as ScreenAnchorTracker).track(
+			{ point: [5, 0, 0.5] },
+			listener
+		)
+		await loaded()
+		expect(listener.mock.lastCall?.[0].occluded).toBe(false)
+
+		const build = vi.spyOn(query, 'buildTrees').mockReturnValue(false)
+		view.rerender(
+			<SceneScreenAnchors model={second.root} onTrackerReady={onTrackerReady} />
+		)
+		frame()
+		build.mockRestore()
+		frame()
+		expect(listener.mock.lastCall?.[0].occluded).toBe(true)
+	})
+
+	it("walks a model's trees no more once they are built", async () => {
+		const { tracker } = mount(model().root)
+		tracker().track({ point: [5, 0, 0] }, vi.fn())
+		await loaded()
+		const build = vi.spyOn(query, 'buildTrees')
+		frame(OCCLUSION_INTERVAL_SECONDS)
+		frame(OCCLUSION_INTERVAL_SECONDS)
+		expect(build).not.toHaveBeenCalled()
+	})
+
+	it('casts nothing for an anchor off screen', async () => {
+		const { tracker } = mount(model().root)
+		tracker().track({ point: [5, 0, 20] }, vi.fn())
+		const cast = vi.spyOn(query, 'isRayBlocked')
+		await loaded()
+		frame(OCCLUSION_INTERVAL_SECONDS)
+		expect(cast).not.toHaveBeenCalled()
+	})
+
+	it('updates only what it follows on a frame that casts nothing', async () => {
+		const { root, panel } = model()
+		const { tracker } = mount(root)
+		tracker().track({ point: [5, 0, 0] }, vi.fn())
+		await loaded()
+		const before = panel.matrixWorld.clone()
+		panel.position.x += 1
+		frame(0)
+		expect(panel.matrixWorld.equals(before)).toBe(true)
+		// A pass that casts reads the whole model as drawn.
+		frame(OCCLUSION_INTERVAL_SECONDS)
+		expect(panel.matrixWorld.equals(before)).toBe(false)
 	})
 })

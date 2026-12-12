@@ -7,7 +7,7 @@ import {
 	occlusionRayFar
 } from './hotspot-occlusion'
 import { worldBounds } from './model-measurement'
-import { hidesNode, projectToViewer } from './screen-anchor'
+import { hidesNode, projectToViewer, type ViewerPoint } from './screen-anchor'
 
 import type {
 	ScreenAnchor,
@@ -44,12 +44,16 @@ interface SceneScreenAnchorsProps {
 	onTrackerReady: (tracker: null | ScreenAnchorTracker) => void
 }
 
-const same = (a: null | ScreenAnchor | undefined, b: ScreenAnchor) =>
+const same = (
+	a: null | ScreenAnchor | undefined,
+	b: ViewerPoint,
+	occluded: boolean
+) =>
 	!!a &&
 	a.x === b.x &&
 	a.y === b.y &&
 	a.onScreen === b.onScreen &&
-	a.occluded === b.occluded
+	a.occluded === occluded
 
 const VISIBLE_ONLY = { visibleOnly: true }
 
@@ -61,9 +65,10 @@ const VISIBLE_ONLY = { visibleOnly: true }
  * Nothing here renders: a listener hears each change directly, so a host
  * moving a DOM overlay costs no React render per frame.
  *
- * The query, and three-mesh-bvh with it, loads on the first `track`, and the
- * model's trees are then built a slice a frame. Until they are, anchors move
- * but read as not occluded, the reading the hotspot markers give too.
+ * The query, and three-mesh-bvh with it, loads on the first `track`, and each
+ * model's trees are then built once, a slice a frame. Until they are, anchors
+ * move but read as not occluded, the reading the hotspot markers give too.
+ * An anchor off screen is not cast for: whether it is hidden shows nowhere.
  */
 const SceneScreenAnchors = ({
 	model,
@@ -71,9 +76,19 @@ const SceneScreenAnchors = ({
 }: SceneScreenAnchorsProps) => {
 	const invalidate = useThree((state) => state.invalidate)
 
+	/*
+	  The host's callback, read when the tracker is handed over and taken
+	  back, rather than a dependency of that: a host passing an inline
+	  function would otherwise end every track on each of its renders, and
+	  one that stores the tracker in state would render again forever.
+	*/
+	const latest = useRef(onTrackerReady)
+	latest.current = onTrackerReady
+
 	const tracked = useRef(new Set<Tracked>())
 	const loading = useRef<Promise<void> | null>(null)
 	const query = useRef<null | Query>(null)
+	const builtFor = useRef<null | Object3D>(null)
 	const elapsed = useRef(0)
 	// Tests occlusion on the next frame rather than waiting out the interval.
 	const stale = useRef(true)
@@ -90,6 +105,8 @@ const SceneScreenAnchors = ({
 	const direction = useRef(new Vector3())
 	const box = useRef(new Box3())
 	const boxSize = useRef(new Vector3())
+	const projected = useRef(new Vector3())
+	const point = useRef<ViewerPoint>({ x: 0, y: 0, onScreen: false })
 
 	useEffect(() => {
 		const entries = tracked.current
@@ -118,27 +135,37 @@ const SceneScreenAnchors = ({
 				}
 			}
 		}
-		onTrackerReady(tracker)
+		latest.current(tracker)
 		return () => {
 			entries.clear()
-			onTrackerReady(null)
+			latest.current(null)
 		}
-	}, [invalidate, onTrackerReady])
+	}, [invalidate])
 
 	useFrame(({ camera, size }, delta) => {
 		const entries = tracked.current
-		if (!model || entries.size === 0) return
+		if (entries.size === 0) return
 
-		// r3f updates world matrices after every frame subscriber, and the
-		// controls moved the camera in one before this: read both as they
-		// will be drawn, or every anchor trails the frame it sits on.
-		model.updateWorldMatrix(true, true)
-		camera.updateMatrixWorld()
+		// Gone, so nothing it held is anywhere: each listener hears it once.
+		if (!model) {
+			for (const entry of entries) {
+				entry.model = null
+				if (entry.last !== null) entry.listener((entry.last = null))
+			}
+			return
+		}
 
 		const loaded = query.current
-		const treesBuilt = loaded ? loaded.buildTrees(model) : false
-		// Under `frameloop="demand"` nothing else asks for the next slice.
-		if (loaded && !treesBuilt) invalidate()
+		if (loaded && builtFor.current !== model) {
+			if (loaded.buildTrees(model)) {
+				builtFor.current = model
+				// The first reading of this model, now rather than an interval on.
+				stale.current = true
+			}
+			// Under `frameloop="demand"` nothing else asks for the next slice.
+			else invalidate()
+		}
+		const treesBuilt = !!loaded && builtFor.current === model
 
 		elapsed.current += delta
 		const testOcclusion =
@@ -148,6 +175,16 @@ const SceneScreenAnchors = ({
 			elapsed.current = 0
 			stale.current = false
 		}
+
+		/*
+		  r3f updates world matrices after every frame subscriber, and the
+		  controls moved the camera in one before this: read what is followed
+		  as it will be drawn, or every anchor trails the frame it sits on.
+		  The whole model only for a pass that casts through it; otherwise
+		  just the model's own matrix, and each followed node's subtree.
+		*/
+		camera.updateMatrixWorld()
+		model.updateWorldMatrix(true, testOcclusion)
 		const diagonal = testOcclusion
 			? worldBounds(model, box.current).getSize(boxSize.current).length()
 			: 0
@@ -155,9 +192,12 @@ const SceneScreenAnchors = ({
 		for (const entry of entries) {
 			const { target } = entry
 			if (entry.model !== model) {
+				// Nothing read from another model holds for this one.
 				entry.model = model
 				entry.node =
 					'node' in target ? (model.getObjectByName(target.node) ?? null) : null
+				entry.occluded = false
+				entry.last = undefined
 			}
 
 			if ('node' in target) {
@@ -165,6 +205,7 @@ const SceneScreenAnchors = ({
 					if (entry.last !== null) entry.listener((entry.last = null))
 					continue
 				}
+				if (!testOcclusion) entry.node.updateWorldMatrix(true, true)
 				// The live pose, walked here, because an animation moves a part
 				// its rest bounds would leave behind.
 				box.current.setFromObject(entry.node).getCenter(world.current)
@@ -172,7 +213,15 @@ const SceneScreenAnchors = ({
 				world.current.set(...target.point).applyMatrix4(model.matrixWorld)
 			}
 
-			if (testOcclusion && loaded) {
+			const at = projectToViewer(
+				projected.current.copy(world.current),
+				camera,
+				size.width,
+				size.height,
+				point.current
+			)
+
+			if (testOcclusion && loaded && at.onScreen) {
 				direction.current.subVectors(world.current, camera.position)
 				const distance = direction.current.length()
 				raycaster.set(camera.position, direction.current.normalize())
@@ -193,11 +242,14 @@ const SceneScreenAnchors = ({
 				}
 			}
 
-			const anchor: ScreenAnchor = {
-				...projectToViewer(world.current, camera, size.width, size.height),
+			if (same(entry.last, at, entry.occluded)) continue
+			entry.last = {
+				x: at.x,
+				y: at.y,
+				onScreen: at.onScreen,
 				occluded: entry.occluded
 			}
-			if (!same(entry.last, anchor)) entry.listener((entry.last = anchor))
+			entry.listener(entry.last)
 		}
 	})
 
