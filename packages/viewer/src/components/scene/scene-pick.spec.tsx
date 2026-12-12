@@ -108,12 +108,15 @@ const pointer = (
 		pointerType = 'mouse',
 		pointerId = 1,
 		button = 0,
-		timeStamp = 0
+		timeStamp = 0,
+		detail = 1
 	}: {
 		pointerType?: string
 		pointerId?: number
 		button?: number
 		timeStamp?: number
+		/** The system's click count, carried by the `click` after a release. */
+		detail?: number
 	} = {}
 ) => {
 	const event = new MouseEvent(type, {
@@ -126,6 +129,17 @@ const pointer = (
 	Object.defineProperty(event, 'pointerId', { value: pointerId })
 	Object.defineProperty(event, 'timeStamp', { value: timeStamp })
 	state.canvas.dispatchEvent(event)
+	// A browser follows a mouse or pen release with `click`; a finger's is
+	// not relied on.
+	if (type === 'pointerup' && pointerType !== 'touch' && button === 0)
+		state.canvas.dispatchEvent(
+			new MouseEvent('click', {
+				bubbles: true,
+				clientX: at.x,
+				clientY: at.y,
+				detail
+			})
+		)
 }
 
 const click = (
@@ -246,22 +260,76 @@ describe('ScenePick', () => {
 		await vi.waitFor(() => expect(onPick).toHaveBeenCalledOnce())
 	})
 
-	it('picks once for a double-click that focuses the view', async () => {
+	it('picks once for a mouse double-click that focuses, however slow the system counts it', async () => {
 		const onPick = mount(model().root, true)
 		click(CENTER, { timeStamp: 0 })
-		click(CENTER, { timeStamp: 150 })
+		click(CENTER, { timeStamp: 400, detail: 2 })
 		await settle()
 		await vi.waitFor(() => expect(onPick).toHaveBeenCalledOnce())
 		// A third click starts over.
-		click(CENTER, { timeStamp: 300 })
+		click(CENTER, { timeStamp: 600 })
 		await vi.waitFor(() => expect(onPick).toHaveBeenCalledTimes(2))
+	})
+
+	it('picks both of two quick clicks the system does not count as a double-click', async () => {
+		const onPick = mount(model().root, true)
+		click(CENTER, { timeStamp: 0 })
+		click(CENTER, { timeStamp: 150 })
+		await vi.waitFor(() => expect(onPick).toHaveBeenCalledTimes(2))
+	})
+
+	it('picks once for a double-tap that focuses the view', async () => {
+		const onPick = mount(model().root, true)
+		const touch = { pointerType: 'touch' }
+		click(CENTER, { ...touch, timeStamp: 0 })
+		click(CENTER, { ...touch, timeStamp: 150 })
+		await settle()
+		await vi.waitFor(() => expect(onPick).toHaveBeenCalledOnce())
 	})
 
 	it('picks each click of a double-click where it does not focus', async () => {
 		const onPick = mount(model().root, false)
 		click(CENTER, { timeStamp: 0 })
-		click(CENTER, { timeStamp: 150 })
+		click(CENTER, { timeStamp: 150, detail: 2 })
 		await vi.waitFor(() => expect(onPick).toHaveBeenCalledTimes(2))
+	})
+
+	it('drops a pick still waiting on the query once picking stops', async () => {
+		const root = model().root
+		const onPick = vi.fn()
+		const view = render(
+			<ScenePick model={root} onPick={onPick} doubleClickFocuses={false} />
+		)
+		click()
+		view.unmount()
+		await settle()
+		await settle()
+		expect(onPick).not.toHaveBeenCalled()
+	})
+
+	it('drops a pick still waiting on the query once the model is swapped', async () => {
+		const onPick = vi.fn()
+		const view = render(
+			<ScenePick
+				model={model().root}
+				onPick={onPick}
+				doubleClickFocuses={false}
+			/>
+		)
+		click()
+		view.rerender(
+			<ScenePick
+				model={model().root}
+				onPick={onPick}
+				doubleClickFocuses={false}
+			/>
+		)
+		await settle()
+		await settle()
+		expect(onPick).not.toHaveBeenCalled()
+		// The model now shown picks as before.
+		click()
+		await vi.waitFor(() => expect(onPick).toHaveBeenCalledOnce())
 	})
 
 	it('keeps a press across a host re-render, and reports to the latest handler', async () => {
