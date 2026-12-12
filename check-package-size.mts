@@ -145,6 +145,9 @@ const BUDGETS: Record<string, Budget> = {
 	// body (#1627 took the orbit hint out first): editor 17.6 -> 18.7, over
 	// its budget, files 362.2 -> 365.2 within its budget, embed path 61.5
 	// unchanged; so editor 18.6 -> 18.8.
+	// 12 Dec, only the declarations an entry reaches ship, statement by
+	// statement rather than file by file (`prunedDeclarations`): files
+	// 365.3 -> 335.9 at 2b55a3d, so files 366 -> 350, clear of the 3% warning.
 	viewer: {
 		embedKB: 62,
 		editorKB: 18.8,
@@ -158,7 +161,7 @@ const BUDGETS: Record<string, Budget> = {
 			'local-light-drawing',
 			'shadow-light-gizmo'
 		],
-		filesKB: 366
+		filesKB: 350
 	},
 	// 4.7, 38.0; 5.1, 42.1 on 28 Nov with `waiting_for_visitor` and
 	// `loadScene()` for scenes that load on click
