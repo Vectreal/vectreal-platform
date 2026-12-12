@@ -85,54 +85,6 @@ function* contentBlocks(lines, keep) {
 }
 
 /**
- * Whether the assistant has answered at least once, which tells the first prompt
- * of a session from every later one.
- *
- * @returns `true` or `false`, or `null` when the transcript cannot be read.
- */
-export function assistantReplied(transcriptPath) {
-	const lines = transcriptLines(transcriptPath)
-	if (!lines) return null
-	return lines.some(
-		(line) => line.includes('"assistant"') && parseRecord(line)?.type === 'assistant',
-	)
-}
-
-const PRIORITY_LINE =
-	'Now first: work comes from the Now view of Vectreal Work Items. Fix what the task needs to be whole; file only what this change did not cause.'
-
-/**
- * What the reminder hook injects. The first prompt carries the full skills
- * table; every later one a single line, because the table repeated on every turn
- * crowded out the priorities it was never about. `replied` of `null` (cannot
- * tell) counts as a first prompt, so an unreadable transcript errs towards more
- * guidance, as the hook always did.
- *
- * @param {[string, string][]} missing skills not used yet, as [name, when]
- * @param {boolean | null} replied
- */
-export function reminderText(missing, replied) {
-	if (replied) {
-		if (!missing.length) return PRIORITY_LINE
-		return `${PRIORITY_LINE} Skills not used yet: ${missing.map(([name]) => name).join(', ')}.`
-	}
-	if (!missing.length) return PRIORITY_LINE
-	const rows = missing.map(([name, when]) => `| ${name} | ${when} |`).join('\n')
-	return [
-		'Vectreal skills are mandatory, not advisory. Invoke the matching skill',
-		'BEFORE planning or editing, including in plan mode, where scoping is the work.',
-		'',
-		'| Not yet used this session | When to invoke |',
-		'| --- | --- |',
-		rows,
-		'',
-		'Leaving plan mode requires vectreal-iterative-delivery.',
-		'',
-		PRIORITY_LINE,
-	].join('\n')
-}
-
-/**
  * @returns a Set of skill names, or `null` when the transcript cannot be read.
  */
 export function skillsInvoked(transcriptPath) {
