@@ -69,6 +69,16 @@ third-party versions live once in the `catalog:` block of `pnpm-workspace.yaml`.
 Each project's `package.json` declares what its own source imports; the
 extension-architecture skill owns the details.
 
+## Neighbors
+
+| Where | Holds |
+| --- | --- |
+| `~/Github/vectreal-platform` | This repo: the product and the `@vctrl/*` packages |
+| `~/Github/vectreal-media` | Every rendered visual (Remotion): article videos, stills, carousels, print letters |
+| `~/Github/vectreal-outreach` | Recipient lists, letter copy, the pilot offer |
+| `~/Documents/Claude/Projects/Vectreal` | Content workspace: articles and social packs, written in Cowork |
+| Notion **Vectreal Work Items** | Priorities; data source in `vectreal-iterative-delivery` |
+
 ## Where each rule is owned
 
 There is no PRD directory. These files are the source of truth, and identifiers
