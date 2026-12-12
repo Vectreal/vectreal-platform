@@ -8,7 +8,14 @@ import {
 	ToneMappingEffect,
 	ToneMappingMode
 } from 'postprocessing'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState
+} from 'react'
 import {
 	type Camera,
 	HalfFloatType,
@@ -64,6 +71,11 @@ interface ScenePostProcessingProps {
 	 * drawn without stalling. The viewer keeps its loader up until then.
 	 */
 	onShadersReady?: () => void
+	/**
+	 * Filled with a request to draw the next frame and converge again, for a
+	 * host that changed the scene graph without re-rendering the viewer.
+	 */
+	redrawRequest?: RefObject<(() => void) | null>
 }
 
 /**
@@ -322,9 +334,13 @@ const ViewerComposer = ({
 	aoIntensity,
 	model,
 	active,
-	onShadersReady
+	onShadersReady,
+	redrawRequest
 }: Required<Pick<ScenePostProcessingProps, 'ao' | 'aoAtRest' | 'aoIntensity'>> &
-	Pick<ScenePostProcessingProps, 'model' | 'active' | 'onShadersReady'>) => {
+	Pick<
+		ScenePostProcessingProps,
+		'model' | 'active' | 'onShadersReady' | 'redrawRequest'
+	>) => {
 	const gl = useThree((state) => state.gl)
 	const scene = useThree((state) => state.scene)
 	const camera = useThree((state) => state.camera)
@@ -443,6 +459,17 @@ const ViewerComposer = ({
 		invalidate()
 	})
 
+	// A host's change that reaches the scene graph without a render of the
+	// viewer, such as a material swapped on its model. Read through `live` at
+	// call time: a rebuilt pipeline brings a new activity.
+	useEffect(() => {
+		if (!redrawRequest) return
+		redrawRequest.current = () => live.current?.activity.redraw()
+		return () => {
+			redrawRequest.current = null
+		}
+	}, [redrawRequest])
+
 	const bufferSize = useMemo(() => new Vector2(), [])
 	// Judged afresh at each pixel ratio: one the DPR monitor lowered may keep
 	// pace where the last did not.
@@ -533,7 +560,8 @@ const ScenePostProcessing = ({
 	aoIntensity = 1.4,
 	model,
 	active,
-	onShadersReady
+	onShadersReady,
+	redrawRequest
 }: ScenePostProcessingProps) => (
 	<>
 		<RendererToneMapping />
@@ -545,6 +573,7 @@ const ScenePostProcessing = ({
 				model={model}
 				active={active}
 				onShadersReady={onShadersReady}
+				redrawRequest={redrawRequest}
 			/>
 		)}
 	</>
