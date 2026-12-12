@@ -17,10 +17,10 @@ catalog:
   '@gltf-transform/core': ^4.5.1
   '@gltf-transform/extensions': ^4.5.1
   '@gltf-transform/functions': ^4.5.1
-  '@nx/vite': 23.3.2
+  '@nx/vite': 23.3.3
   '@react-three/drei': ^10.7.9
   '@react-three/fiber': ^9.8.2
-  '@vitejs/plugin-react': ^6.2.1
+  '@vitejs/plugin-react': ^6.3.1
   file-saver: ^2.0.5
   jszip: ^3.10.2
   ktx2-encoder: 0.6.0
