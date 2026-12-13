@@ -45,6 +45,7 @@ Built on [Three.js](https://github.com/mrdoob/three.js), [React Three Fiber](htt
 | Embed package    | `packages/embed/`         | `@vctrl/embed` framework-agnostic SDK for controlling embedded 3D scenes                 |
 | SDK package      | `packages/sdk/`           | `@vctrl/sdk` typed client and zod schemas for the `/api/v1` agent API                   |
 | CLI package      | `packages/cli/`           | `@vctrl/cli` the `vectreal` command and its MCP server for agents                       |
+| Claude Code plugin | `plugins/vectreal/`     | The `vectreal` plugin customers install with `claude plugin marketplace add Vectreal/vectreal-platform`: the `@vctrl/cli` MCP server and a publishing skill. `.claude-plugin/marketplace.json` lists it |
 | Shared libraries | `shared/`                 | Shared UI components and utilities                                                      |
 | Infrastructure   | `terraform/`              | Cloudflare DNS, Turnstile widgets, and Fly.io secret sync scripts                       |
 
