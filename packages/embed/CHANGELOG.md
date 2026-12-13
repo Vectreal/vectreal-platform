@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/embed-v3.5.0...embed-v3.6.0) (2026-12-05)
+
+
+### Features
+
+* **embed:** a scene set to load on click shows its poster and loads nothing until the click ([#1479](https://github.com/Vectreal/vectreal-platform/issues/1479)) ([1ffbcec](https://github.com/Vectreal/vectreal-platform/commit/1ffbcec1bbc5f5ff18e6d7b82087f223fa95a5e7))
+
+
+### Bug Fixes
+
+* **embed:** a click-to-load scene draws its thumbnail once, as the poster ([#1529](https://github.com/Vectreal/vectreal-platform/issues/1529)) ([0700940](https://github.com/Vectreal/vectreal-platform/commit/07009404ba41f5abe8f7205449d77f1b70ea7115))
+
+
+### Performance Improvements
+
+* **packages:** remove whitespace from the published ES output ([#1527](https://github.com/Vectreal/vectreal-platform/issues/1527)) ([cf6d32a](https://github.com/Vectreal/vectreal-platform/commit/cf6d32a6e580c18d94eec36ccb0f5706f53f3a6c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @vctrl/viewer bumped to 3.6.0
+
 ## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/embed-v3.4.0...embed-v3.5.0) (2026-11-27)
 
 

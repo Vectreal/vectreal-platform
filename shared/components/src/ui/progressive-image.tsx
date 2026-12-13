@@ -213,6 +213,16 @@ export function ProgressiveImage({
 	const fullStatus = status(full)
 	const latest = useRef({ full, shown, reducedMotion })
 	latest.current = { full, shown, reducedMotion }
+	// Fades still running, cleared whenever the image's effects are torn
+	// down: on unmount, and when hidden, where its layers forget it anyway.
+	const fades = useRef(new Set<ReturnType<typeof setTimeout>>())
+	useEffect(() => {
+		const pending = fades.current
+		return () => {
+			pending.forEach(clearTimeout)
+			pending.clear()
+		}
+	}, [])
 	useEffect(() => {
 		const { full, shown, reducedMotion } = latest.current
 		if (!full || fullStatus !== 'loaded' || shown?.key === full.key) return
@@ -220,10 +230,14 @@ export function ProgressiveImage({
 		setShown(full)
 		// Not cleared with the effect: a source changing again mid-fade must
 		// still let this one go.
-		setTimeout(
-			() => setOutgoing((current) => (current === shown ? null : current)),
+		const fade = setTimeout(
+			() => {
+				fades.current.delete(fade)
+				setOutgoing((current) => (current === shown ? null : current))
+			},
 			reducedMotion ? 0 : FADE_MS
 		)
+		fades.current.add(fade)
 	}, [full?.key, fullStatus])
 
 	// Bottom to top. Each is drawn until a layer above it has loaded.

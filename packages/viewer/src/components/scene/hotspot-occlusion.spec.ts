@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { occlusionRayFar } from './hotspot-occlusion'
+import { occlusionRayFar, startOcclusionPass } from './hotspot-occlusion'
 
 /** A model whose bounding-box diagonal is 4 units, the middle of the range. */
 const DIAGONAL = 4
@@ -81,5 +81,45 @@ describe('occlusionRayFar', () => {
 		['Infinity', Number.POSITIVE_INFINITY]
 	])('reports nothing to cast against for %s', (_label, distance) => {
 		expect(occlusionRayFar(distance, DIAGONAL)).toBe(0)
+	})
+})
+
+describe('startOcclusionPass', () => {
+	it('builds no trees for a scene whose markers are never occluded', () => {
+		const buildTrees = vi.fn(() => false)
+		expect(
+			startOcclusionPass({ anyOccludes: false, buildTrees, modelChanged: true })
+		).toBe('cast')
+		expect(buildTrees).not.toHaveBeenCalled()
+	})
+
+	it('casts once the trees are built', () => {
+		expect(
+			startOcclusionPass({
+				anyOccludes: true,
+				buildTrees: () => true,
+				modelChanged: true
+			})
+		).toBe('cast')
+	})
+
+	it("clears the previous model's reading while the new one's trees build", () => {
+		expect(
+			startOcclusionPass({
+				anyOccludes: true,
+				buildTrees: () => false,
+				modelChanged: true
+			})
+		).toBe('clear-and-wait')
+	})
+
+	it('keeps its reading while the same model rebuilds after an edit', () => {
+		expect(
+			startOcclusionPass({
+				anyOccludes: true,
+				buildTrees: () => false,
+				modelChanged: false
+			})
+		).toBe('wait')
 	})
 })

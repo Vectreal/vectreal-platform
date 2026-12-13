@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/hooks-v3.5.0...hooks-v3.6.0) (2026-12-05)
+
+
+### Performance Improvements
+
+* **packages:** remove whitespace from the published ES output ([#1527](https://github.com/Vectreal/vectreal-platform/issues/1527)) ([cf6d32a](https://github.com/Vectreal/vectreal-platform/commit/cf6d32a6e580c18d94eec36ccb0f5706f53f3a6c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.6.0
+
 ## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/hooks-v3.4.0...hooks-v3.5.0) (2026-11-27)
 
 

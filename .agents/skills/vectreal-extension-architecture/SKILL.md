@@ -60,9 +60,7 @@ nearest existing example.
 4. Plan, entitlement, billing-state and consent identifiers come from
    `app/constants/plan-config.ts` (consent: `app/lib/consent/consent-cookie.ts`).
    Add to the owning type first so every missing case fails to compile.
-5. Run every task through `pnpm nx`. Never call `eslint`, `tsc` or `vitest`
-   directly.
-6. Migrations come only from `pnpm nx run vectreal-platform:drizzle-generate`
+5. Migrations come only from `pnpm nx run vectreal-platform:drizzle-generate`
    after a schema edit. Hand-authoring one desynchronizes the meta snapshot.
 
 ## Framework-mode traps that have cost real time here

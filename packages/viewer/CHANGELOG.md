@@ -1,5 +1,83 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/viewer-v3.5.0...viewer-v3.6.0) (2026-12-05)
+
+
+### Features
+
+* **core:** each camera chooses how it fits a narrower screen ([#1638](https://github.com/Vectreal/vectreal-platform/issues/1638)) ([63641ad](https://github.com/Vectreal/vectreal-platform/commit/63641ad0ad438302ac791b2487b9e1bee98839ce))
+* **publisher:** selecting a camera draws it in the scene instead of moving your view ([#1513](https://github.com/Vectreal/vectreal-platform/issues/1513)) ([0f327f7](https://github.com/Vectreal/vectreal-platform/commit/0f327f7262e091e6d5c852d0e3e525b0ce2ddf80))
+* **publisher:** the editor draws the camera limit being set, with a ghost camera at a dragged limit ([#1475](https://github.com/Vectreal/vectreal-platform/issues/1475)) ([0af8d27](https://github.com/Vectreal/vectreal-platform/commit/0af8d273cbfd388a47416eca408a228d379dae9c))
+* **viewer:** a dragged handle draws its property's guide whole and leaves a ghost where it started ([#1574](https://github.com/Vectreal/vectreal-platform/issues/1574)) ([85849e6](https://github.com/Vectreal/vectreal-platform/commit/85849e692742c41378d5a01d93d24117dca5d965))
+* **viewer:** a light balloon in the scene moves each studio light and turns them all ([#1557](https://github.com/Vectreal/vectreal-platform/issues/1557)) ([d6291f0](https://github.com/Vectreal/vectreal-platform/commit/d6291f0a431f9a535108756ebeac6a1e1fe262b1))
+* **viewer:** a local light's handles move it on the orbit sphere around the model ([#1540](https://github.com/Vectreal/vectreal-platform/issues/1540)) ([49073a0](https://github.com/Vectreal/vectreal-platform/commit/49073a0af20cb114db5b482657377473a70a4353))
+* **viewer:** a scene light can show its beam in the air ([#1584](https://github.com/Vectreal/vectreal-platform/issues/1584)) ([fd0f150](https://github.com/Vectreal/vectreal-platform/commit/fd0f150b2670e3e61d9c6a56195cdaa3e4b7474e))
+* **viewer:** auto rotate and double-click focus are set per camera ([#1598](https://github.com/Vectreal/vectreal-platform/issues/1598)) ([ddb5f96](https://github.com/Vectreal/vectreal-platform/commit/ddb5f96a325caa67730469692edc4f521edc0e76))
+* **viewer:** camera and light guides fade out from the thing they belong to ([#1565](https://github.com/Vectreal/vectreal-platform/issues/1565)) ([cd5929d](https://github.com/Vectreal/vectreal-platform/commit/cd5929de48a6e2ce5e40e5d51356526aa8ea3aa8))
+* **viewer:** cameras inside the model widen the view on narrow screens instead of backing off ([#1628](https://github.com/Vectreal/vectreal-platform/issues/1628)) ([f2b03a5](https://github.com/Vectreal/vectreal-platform/commit/f2b03a5b5beef781824081c558a41643453936f3))
+* **viewer:** drag a shown camera's body, orbit ring and distance handle in the scene ([#1538](https://github.com/Vectreal/vectreal-platform/issues/1538)) ([3be9601](https://github.com/Vectreal/vectreal-platform/commit/3be96012b6d04a09572b96c23e5b5ecc1aad689d))
+* **viewer:** drag a shown camera's look-at point over the model in the scene ([#1539](https://github.com/Vectreal/vectreal-platform/issues/1539)) ([e87a652](https://github.com/Vectreal/vectreal-platform/commit/e87a6521b7c6dc6bc6d7183f097a18b966376d4b))
+* **viewer:** each camera chooses whether visitors stay outside the model ([#1641](https://github.com/Vectreal/vectreal-platform/issues/1641)) ([01042de](https://github.com/Vectreal/vectreal-platform/commit/01042defac927891f88a6e6232958224083763d0))
+* **viewer:** each camera in the scene is a pyramid shaped by its field of view ([#1578](https://github.com/Vectreal/vectreal-platform/issues/1578)) ([b2677bb](https://github.com/Vectreal/vectreal-platform/commit/b2677bb8eb50068454e676c3fce67369dc064694))
+* **viewer:** every camera is drawn small while the Camera tool is open, and a click selects one ([#1559](https://github.com/Vectreal/vectreal-platform/issues/1559)) ([1a82a66](https://github.com/Vectreal/vectreal-platform/commit/1a82a66d40cddb4a4d68350b84945d33b94a91a1))
+* **viewer:** every scene light is a square chip slid across the floor, with a drop line and a Height grip ([#1583](https://github.com/Vectreal/vectreal-platform/issues/1583)) ([fe84238](https://github.com/Vectreal/vectreal-platform/commit/fe84238e8e555eaaf6c9cd95998b205c822aa9d5))
+* **viewer:** in-scene handles look like controls, and lines no longer take presses ([#1554](https://github.com/Vectreal/vectreal-platform/issues/1554)) ([a236347](https://github.com/Vectreal/vectreal-platform/commit/a2363473ca8f3e6e3e1db013fe43a274c0a6da4b))
+* **viewer:** the camera in view holds a visitor to its own limits ([#1462](https://github.com/Vectreal/vectreal-platform/issues/1462)) ([d8058e5](https://github.com/Vectreal/vectreal-platform/commit/d8058e573af66bd17a749306aaf00d414464bba5))
+* **viewer:** the embed poster and loading thumbnail load the thumbnail's sizes over its blurred placeholder ([#1512](https://github.com/Vectreal/vectreal-platform/issues/1512)) ([cf26421](https://github.com/Vectreal/vectreal-platform/commit/cf2642124924645ddad7085a3fefe3754df1ce7f))
+* **viewer:** the first camera knob a browser sees says how to drag it, once ([#1552](https://github.com/Vectreal/vectreal-platform/issues/1552)) ([0306da4](https://github.com/Vectreal/vectreal-platform/commit/0306da4899a7969e9c61cf1f430e87ed77c22d52))
+* **viewer:** the first-time hint is a quiet line on the lower edge, gone on the first interaction ([#1579](https://github.com/Vectreal/vectreal-platform/issues/1579)) ([e3aebdc](https://github.com/Vectreal/vectreal-platform/commit/e3aebdc66e993aab55278ed08b90b44b5b431a75))
+* **viewer:** the first-time hints add a hand that turns the scene a little and back, once ([#1604](https://github.com/Vectreal/vectreal-platform/issues/1604)) ([590c9c3](https://github.com/Vectreal/vectreal-platform/commit/590c9c35cf53216ac863b6bdc239451d9fd7a4c4))
+* **viewer:** the shown camera gets separate Turn and Height handles, with the free move on its body ([#1637](https://github.com/Vectreal/vectreal-platform/issues/1637)) ([0a6aea8](https://github.com/Vectreal/vectreal-platform/commit/0a6aea86636b8e5d9b47020d6c01f20e81d9337e))
+* **viewer:** the shown camera's handles show the orbit sphere it moves on ([#1550](https://github.com/Vectreal/vectreal-platform/issues/1550)) ([ffc5b64](https://github.com/Vectreal/vectreal-platform/commit/ffc5b64d8dd7490446f5b91559ee6370f8fb5f75))
+* **viewer:** the shown camera's knob shows no first-time hint, and nothing is stored for one ([#1627](https://github.com/Vectreal/vectreal-platform/issues/1627)) ([07574c6](https://github.com/Vectreal/vectreal-platform/commit/07574c62cdc34b9e7da12bd70b9d80b7b439cf63))
+* **viewer:** the viewer draws a scene's local lights, Glow and Spot, without shadows ([#1510](https://github.com/Vectreal/vectreal-platform/issues/1510)) ([01593fc](https://github.com/Vectreal/vectreal-platform/commit/01593fcdeafcd9e1fe2b150cc77fead1e1c53b03))
+* **viewer:** the viewer ships a three-free poster a host shows until a visitor asks for the scene ([#1473](https://github.com/Vectreal/vectreal-platform/issues/1473)) ([c5569f8](https://github.com/Vectreal/vectreal-platform/commit/c5569f84b0a21400721fe9692e8f14af408a2ad9))
+
+
+### Bug Fixes
+
+* **embed:** a click-to-load scene draws its thumbnail once, as the poster ([#1529](https://github.com/Vectreal/vectreal-platform/issues/1529)) ([0700940](https://github.com/Vectreal/vectreal-platform/commit/07009404ba41f5abe8f7205449d77f1b70ea7115))
+* **publisher:** exiting Preview puts the editor view back where it was ([#1456](https://github.com/Vectreal/vectreal-platform/issues/1456)) ([21b6d09](https://github.com/Vectreal/vectreal-platform/commit/21b6d09b6c95612783c0f762dd4428557b39b4a8))
+* **publisher:** the editor viewport moves freely and only Preview applies the published interaction ([#1455](https://github.com/Vectreal/vectreal-platform/issues/1455)) ([6d1ba17](https://github.com/Vectreal/vectreal-platform/commit/6d1ba1776455369a9c7fdd9678992c21ed32e3ba))
+* **publisher:** the hint stays up in the Publisher while Hints is on ([#1612](https://github.com/Vectreal/vectreal-platform/issues/1612)) ([843d89e](https://github.com/Vectreal/vectreal-platform/commit/843d89e80ea72b432f372ed7e2240d68dd05b4a4))
+* **publisher:** the publish panel lies over the canvas again, and the viewer's controls step in beside it ([#1611](https://github.com/Vectreal/vectreal-platform/issues/1611)) ([4372f2f](https://github.com/Vectreal/vectreal-platform/commit/4372f2f6077dd1fa495a152eee676da3aa366768))
+* **publisher:** your view keeps its own 60° lens when it leaves a camera ([#1507](https://github.com/Vectreal/vectreal-platform/issues/1507)) ([a991a29](https://github.com/Vectreal/vectreal-platform/commit/a991a29a9f51fea766bba70db3fbbe6a31fba816))
+* **viewer:** a camera with no pose of its own frames the model from level, never from below ([#1470](https://github.com/Vectreal/vectreal-platform/issues/1470)) ([62bb618](https://github.com/Vectreal/vectreal-platform/commit/62bb6181a12587630ac7809f98fc51c681ea0453))
+* **viewer:** a host's zoom or pan switch leaves the other one as the camera set it ([#1480](https://github.com/Vectreal/vectreal-platform/issues/1480)) ([28b127c](https://github.com/Vectreal/vectreal-platform/commit/28b127cb276fbad8129987eaf4cda4104825170d))
+* **viewer:** a lens edit to the camera in view keeps the view where it is ([#1452](https://github.com/Vectreal/vectreal-platform/issues/1452)) ([1bcc0d0](https://github.com/Vectreal/vectreal-platform/commit/1bcc0d05bc2b82da0cec014fb0a935f75a973fdb))
+* **viewer:** a light that mounts while the ground bakes no longer drops the bake's samples ([#1599](https://github.com/Vectreal/vectreal-platform/issues/1599)) ([8f12420](https://github.com/Vectreal/vectreal-platform/commit/8f1242094ecbd6ac2860274f49a755a5b2091c82))
+* **viewer:** a scene's thumbnail renders off-screen at 2560x1440 with antialiasing ([#1492](https://github.com/Vectreal/vectreal-platform/issues/1492)) ([654c059](https://github.com/Vectreal/vectreal-platform/commit/654c05941ed516e455167b08bf8aeacf1e5ee945))
+* **viewer:** a thumbnail's bands stretch its own edge rows when the browser picked it from its sizes ([#1620](https://github.com/Vectreal/vectreal-platform/issues/1620)) ([f074c81](https://github.com/Vectreal/vectreal-platform/commit/f074c81ecf4f45d3e481e2e61dbe00fba1bb6717))
+* **viewer:** a view put back keeps the narrow screens choice it was shown with ([#1643](https://github.com/Vectreal/vectreal-platform/issues/1643)) ([d56ea89](https://github.com/Vectreal/vectreal-platform/commit/d56ea892c1510f2bda3baada1d1d218eb3363eae))
+* **viewer:** a visitor's move never takes the camera inside the model ([#1467](https://github.com/Vectreal/vectreal-platform/issues/1467)) ([9f1727b](https://github.com/Vectreal/vectreal-platform/commit/9f1727b999b75f5d30923c4c94bce363ae6a1202))
+* **viewer:** adding a light in the editor no longer recompiles every material ([#1553](https://github.com/Vectreal/vectreal-platform/issues/1553)) ([4b43afe](https://github.com/Vectreal/vectreal-platform/commit/4b43afe5de5960a8e81c9ab6b906fd498ea6a2a7))
+* **viewer:** require React 19, which the viewer's renderer already needs ([#1464](https://github.com/Vectreal/vectreal-platform/issues/1464)) ([2f74410](https://github.com/Vectreal/vectreal-platform/commit/2f7441066a6fb8874019faf7c8fd0d8fa00076e3))
+* **viewer:** take @react-three/fiber from the host, so children share its Canvas ([#1465](https://github.com/Vectreal/vectreal-platform/issues/1465)) ([29ce8f0](https://github.com/Vectreal/vectreal-platform/commit/29ce8f05094f0dadfff82509921ebbc06a46dc1a))
+* **viewer:** the Distance grip moves a camera or light along its line, following the pointer ([#1571](https://github.com/Vectreal/vectreal-platform/issues/1571)) ([7b7dc65](https://github.com/Vectreal/vectreal-platform/commit/7b7dc656a8aeeebf17aea385d300357a12d45ec4))
+* **viewer:** the loading screen's blurred layers each keep a compositing layer of their own ([#1622](https://github.com/Vectreal/vectreal-platform/issues/1622)) ([667a7ba](https://github.com/Vectreal/vectreal-platform/commit/667a7bac7e6543daf7a55e9deed461b136f62c8e))
+* **viewer:** the viewer anchors its own controls, whatever its host positions ([#1644](https://github.com/Vectreal/vectreal-platform/issues/1644)) ([9caf48b](https://github.com/Vectreal/vectreal-platform/commit/9caf48bfde72b3e30907d31b2a5e144ed75f7fd2))
+* **viewer:** the viewer never sizes itself from its own canvas, so leaving full screen gives the host its size back ([#1615](https://github.com/Vectreal/vectreal-platform/issues/1615)) ([2b117a0](https://github.com/Vectreal/vectreal-platform/commit/2b117a0524659e910bf59fe0316df348ab1443d8))
+
+
+### Performance Improvements
+
+* **app:** lighting edits reach the scene every frame while a slider is dragged ([#1609](https://github.com/Vectreal/vectreal-platform/issues/1609)) ([77eae2e](https://github.com/Vectreal/vectreal-platform/commit/77eae2e24dd291ace189b5a644403ade52ad1dc5))
+* **packages:** remove whitespace from the published ES output ([#1527](https://github.com/Vectreal/vectreal-platform/issues/1527)) ([cf6d32a](https://github.com/Vectreal/vectreal-platform/commit/cf6d32a6e580c18d94eec36ccb0f5706f53f3a6c))
+* **viewer:** an environment switch keeps the current map on screen until the new one has loaded ([#1585](https://github.com/Vectreal/vectreal-platform/issues/1585)) ([ba64294](https://github.com/Vectreal/vectreal-platform/commit/ba64294ee2919c6843f285bc5e84cbe0812f45e6))
+* **viewer:** load the light handle only for a host that lets the light move ([#1534](https://github.com/Vectreal/vectreal-platform/issues/1534)) ([fc95931](https://github.com/Vectreal/vectreal-platform/commit/fc9593160690114d5f8e5f43d637d8fb1d9419a9))
+* **viewer:** moving frames draw at a lower resolution on a device that cannot keep pace ([#1610](https://github.com/Vectreal/vectreal-platform/issues/1610)) ([eda17e6](https://github.com/Vectreal/vectreal-platform/commit/eda17e65a00cf079b0f580a221af6258767a29d1))
+* **viewer:** studio lights keep their slots in the editor, so switching one recompiles nothing ([#1580](https://github.com/Vectreal/vectreal-platform/issues/1580)) ([7456c20](https://github.com/Vectreal/vectreal-platform/commit/7456c208bc2cec69a313214c9dd90b9a660e4e80))
+* **viewer:** the editor's guides keep their shader while they move ([#1603](https://github.com/Vectreal/vectreal-platform/issues/1603)) ([ed4ec30](https://github.com/Vectreal/vectreal-platform/commit/ed4ec30b4467250a9037224d4b0ab2b401772cd4))
+* **viewer:** the ground bake settles in a third of the frames, with the same shadow ([#1592](https://github.com/Vectreal/vectreal-platform/issues/1592)) ([d142762](https://github.com/Vectreal/vectreal-platform/commit/d142762295d0e09f853ed084685bcd4552262af1))
+* **viewer:** the ground shadow follows a lighting change instead of fading out and in ([#1605](https://github.com/Vectreal/vectreal-platform/issues/1605)) ([66c77a0](https://github.com/Vectreal/vectreal-platform/commit/66c77a0de3b23f293ec6247285233ee03fbf1c21))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.6.0
+
 ## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/viewer-v3.4.0...viewer-v3.5.0) (2026-11-27)
 
 

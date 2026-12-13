@@ -40,19 +40,23 @@ const versionOf = (attribute: BufferAttribute | InterleavedBufferAttribute) =>
 		? attribute.data.version
 		: (attribute as BufferAttribute).version
 
-function treeFor(geometry: BufferGeometry): MeshBVH {
+/** The tree for `geometry` if one was built from its current positions. */
+function cachedTree(geometry: BufferGeometry): MeshBVH | null {
 	const position = geometry.attributes.position
 	const index = geometry.index
 	const cached = trees.get(geometry)
-	if (
-		cached &&
+	return cached &&
 		cached.position === position &&
 		cached.positionVersion === versionOf(position) &&
 		cached.index === index &&
 		cached.indexVersion === (index?.version ?? -1)
-	) {
-		return cached.tree
-	}
+		? cached.tree
+		: null
+}
+
+function buildTree(geometry: BufferGeometry): MeshBVH {
+	const position = geometry.attributes.position
+	const index = geometry.index
 
 	/*
 	  Built over a geometry of our own that shares the positions, because a
@@ -108,6 +112,63 @@ function isAccelerable(object: Object3D): object is Mesh<BufferGeometry> {
 	return geometry.drawRange.start === 0 && geometry.drawRange.count === Infinity
 }
 
+/**
+ * How long `buildTrees` may spend in one call, in milliseconds: half a frame
+ * at 60Hz, leaving the other half to draw it.
+ */
+export const TREE_BUILD_BUDGET_MS = 8
+
+/**
+ * Builds the bounds trees `root` is missing, for as long as `budgetMs` allows,
+ * and says whether every mesh a tree answers for now has one.
+ *
+ * For a caller that casts on a cadence: called once a frame, it spreads the
+ * build of a large model over as many frames as it takes, where a query left
+ * to build them on first use built them all in one frame. A 1,068-mesh,
+ * 1.7M-triangle model stalled its first occlusion pass for over a second that
+ * way. The caller casts once it returns true, and until then reads the answer
+ * as unknown. Always builds one tree when one is missing, so a mesh larger
+ * than the budget still gets one, in a frame of its own.
+ *
+ * Hidden meshes too: a host that shows a part later should not wait for it.
+ */
+export function buildTrees(
+	root: Object3D,
+	budgetMs = TREE_BUILD_BUDGET_MS,
+	now: () => number = () => performance.now()
+): boolean {
+	const start = now()
+	let built = false
+	const pending: Object3D[] = [root]
+
+	while (pending.length > 0) {
+		const object = pending.pop() as Object3D
+		pending.push(...object.children)
+		if (!isAccelerable(object) || cachedTree(object.geometry)) continue
+		if (built && now() - start >= budgetMs) return false
+		buildTree(object.geometry)
+		built = true
+	}
+	return true
+}
+
+/** How a query walks the model. */
+export interface RaycastOptions {
+	/**
+	 * Skip what is not drawn: an object whose `visible` is false, with
+	 * everything under it. Off, the walk follows three, which tests invisible
+	 * objects too.
+	 */
+	visibleOnly?: boolean
+	/**
+	 * Off, a mesh without a tree is tested by three's own raycast, exact and
+	 * slower, rather than having its tree built there and then. For a caller
+	 * that casts once, on a click, and must not stall on a model whose trees
+	 * `buildTrees` has not finished. Default true.
+	 */
+	buildMissing?: boolean
+}
+
 const inverse = new Matrix4()
 const localRay = new Ray()
 const worldPoint = new Vector3()
@@ -125,12 +186,13 @@ const hits: Intersection[] = []
  */
 function nearestOnMesh(
 	mesh: Mesh<BufferGeometry>,
+	tree: MeshBVH,
 	raycaster: Raycaster
 ): Vector3 | null {
 	inverse.copy(mesh.matrixWorld).invert()
 	localRay.copy(raycaster.ray).applyMatrix4(inverse)
 
-	const hit = treeFor(mesh.geometry).raycastFirst(localRay, mesh.material)
+	const hit = tree.raycastFirst(localRay, mesh.material)
 	if (!hit) return null
 
 	worldPoint.copy(hit.point).applyMatrix4(mesh.matrixWorld)
@@ -140,36 +202,48 @@ function nearestOnMesh(
 }
 
 /**
- * Hands `visit` the hits in `root` along the raycaster's ray, each object's
- * nearest first where a tree answers for it, until `visit` returns true.
+ * Hands `visit` the hits in `root` along the raycaster's ray, with the object
+ * hit, each object's nearest first where a tree answers for it, until `visit`
+ * returns true.
  *
  * The walk follows `Raycaster.intersectObject`: layers are tested per
- * object, invisible objects still count, and an object whose `raycast` returns
- * `false` keeps its children out. Plain meshes are tested against a bounds
- * tree built once per geometry, rather than every triangle on every call.
+ * object, invisible objects still count unless `visibleOnly` says otherwise,
+ * and an object whose `raycast` returns `false` keeps its children out. Plain
+ * meshes are tested against a bounds tree built once per geometry, rather
+ * than every triangle on every call.
  */
 function visitHits(
 	root: Object3D,
 	raycaster: Raycaster,
-	visit: (point: Vector3) => boolean
+	visit: (point: Vector3, object: Object3D) => boolean,
+	{ visibleOnly = false, buildMissing = true }: RaycastOptions = {}
 ): void {
 	const pending: Object3D[] = [root]
 
 	while (pending.length > 0) {
 		const object = pending.pop() as Object3D
+		if (visibleOnly && !object.visible) continue
 		let descend = true
 
 		if (object.layers.test(raycaster.layers)) {
-			if (isAccelerable(object)) {
-				const point = nearestOnMesh(object, raycaster)
-				if (point && visit(point)) return
+			const tree = isAccelerable(object)
+				? (cachedTree(object.geometry) ??
+					(buildMissing ? buildTree(object.geometry) : null))
+				: null
+			if (tree) {
+				const point = nearestOnMesh(
+					object as Mesh<BufferGeometry>,
+					tree,
+					raycaster
+				)
+				if (point && visit(point, object)) return
 			} else {
 				hits.length = 0
 				// Typed as void, but three's own walk reads `false` from it.
 				const result = object.raycast(raycaster, hits) as unknown
-				const found = hits.map((hit) => hit.point)
+				const found = hits.map((hit) => [hit.point, hit.object] as const)
 				hits.length = 0
-				if (found.some(visit)) return
+				if (found.some(([point, hitObject]) => visit(point, hitObject))) return
 				if (result === false) descend = false
 			}
 		}
@@ -191,30 +265,49 @@ function visitHits(
  * A tree is rebuilt from the edited positions, so here the moved triangles
  * still occlude.
  */
-export function isRayBlocked(root: Object3D, raycaster: Raycaster): boolean {
+export function isRayBlocked(
+	root: Object3D,
+	raycaster: Raycaster,
+	options?: RaycastOptions
+): boolean {
 	let blocked = false
-	visitHits(root, raycaster, () => (blocked = true))
+	visitHits(root, raycaster, () => (blocked = true), options)
 	return blocked
 }
 
 /**
- * Where the raycaster's ray first meets `root`, in world space, or null: the
- * point `raycaster.intersectObject(root, true)[0]` would give, for a
- * raycaster whose `near` is 0, on the same bounds trees as `isRayBlocked`.
+ * Where the raycaster's ray first meets `root`, in world space, and the
+ * object it meets there, or null: what `raycaster.intersectObject(root,
+ * true)[0]` would give, for a raycaster whose `near` is 0, on the same bounds
+ * trees as `isRayBlocked`.
  */
+export function nearestIntersection(
+	root: Object3D,
+	raycaster: Raycaster,
+	options?: RaycastOptions
+): { point: Vector3; object: Object3D } | null {
+	let nearest: { point: Vector3; object: Object3D } | null = null
+	let nearestDistance = Infinity
+	visitHits(
+		root,
+		raycaster,
+		(point, object) => {
+			const distance = raycaster.ray.origin.distanceTo(point)
+			if (distance < nearestDistance) {
+				nearestDistance = distance
+				nearest = { point: point.clone(), object }
+			}
+			return false
+		},
+		options
+	)
+	return nearest
+}
+
+/** The point of `nearestIntersection`, or null. */
 export function nearestHit(
 	root: Object3D,
 	raycaster: Raycaster
 ): Vector3 | null {
-	let nearest: Vector3 | null = null
-	let nearestDistance = Infinity
-	visitHits(root, raycaster, (point) => {
-		const distance = raycaster.ray.origin.distanceTo(point)
-		if (distance < nearestDistance) {
-			nearestDistance = distance
-			nearest = point.clone()
-		}
-		return false
-	})
-	return nearest
+	return nearestIntersection(root, raycaster)?.point ?? null
 }

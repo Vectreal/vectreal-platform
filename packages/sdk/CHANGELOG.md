@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/sdk-v3.5.0...sdk-v3.6.0) (2026-12-05)
+
+
+### Features
+
+* **api:** the v1 scene embed answers with a keyless embed ([#1636](https://github.com/Vectreal/vectreal-platform/issues/1636)) ([022c559](https://github.com/Vectreal/vectreal-platform/commit/022c5599d7011f5d8a4667419e139a9ee13d5e3e))
+* **cli:** get_embed_snippet stops minting keys ([#1639](https://github.com/Vectreal/vectreal-platform/issues/1639)) ([db15f17](https://github.com/Vectreal/vectreal-platform/commit/db15f17285229a4f0c83b3e4120e7b68d60c5ceb))
+* **scene:** a scene's lighting can store up to four local lights, Glow and Spot ([#1506](https://github.com/Vectreal/vectreal-platform/issues/1506)) ([d0681f2](https://github.com/Vectreal/vectreal-platform/commit/d0681f2d54f84153e3c4066c60a7f428d85a57c1))
+* **viewer:** a scene light can show its beam in the air ([#1584](https://github.com/Vectreal/vectreal-platform/issues/1584)) ([fd0f150](https://github.com/Vectreal/vectreal-platform/commit/fd0f150b2670e3e61d9c6a56195cdaa3e4b7474e))
+
+
+### Performance Improvements
+
+* **packages:** remove whitespace from the published ES output ([#1527](https://github.com/Vectreal/vectreal-platform/issues/1527)) ([cf6d32a](https://github.com/Vectreal/vectreal-platform/commit/cf6d32a6e580c18d94eec36ccb0f5706f53f3a6c))
+
 ## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/sdk-v3.4.0...sdk-v3.5.0) (2026-11-27)
 
 
