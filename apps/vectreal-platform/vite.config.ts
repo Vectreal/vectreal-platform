@@ -196,6 +196,15 @@ const shouldEnableReactCompiler = (command: 'build' | 'serve') => {
  * imports it. `includeDependenciesRecursively: false` would stop the capture
  * outright, but rolldown refuses it beside React Router's
  * `preserveEntrySignatures: 'exports-only'`.
+ *
+ * A group also holds every module its test matches, whether a page reaches it
+ * statically or by `import()`, so one is only for a package a page uses whole.
+ * `three/examples` is a shelf of separate loaders and exporters, each imported
+ * by `@vctrl/core` when a file needs it. A group for it was loaded statically
+ * for the viewer's room environment and output pass (2 KB), which put the
+ * FBX, OBJ, STL and TIFF loaders, both exporters and the glTF, Draco and KTX2
+ * loaders on the embed's first load, 108 KB gz. Ungrouped, each loads with
+ * its `import()`.
  */
 const VENDOR_CHUNKS = [
 	{
@@ -203,14 +212,11 @@ const VENDOR_CHUNKS = [
 		test: /\/node_modules\/(react|react-dom|react-router)\//
 	},
 	{ name: 'vendor-supabase', test: /\/node_modules\/@supabase\// },
-	// Above everything built on three, or it lands in their chunk.
+	// Above everything built on three, or it lands in their chunk. Its
+	// examples are not grouped (above).
 	{
 		name: 'vendor-three-core',
 		test: /\/node_modules\/three\/(?!examples\/jsm\/)/
-	},
-	{
-		name: 'vendor-three-examples',
-		test: /\/node_modules\/three\/examples\/jsm\//
 	},
 	{ name: 'vendor-postprocessing', test: /\/node_modules\/postprocessing\// },
 	{ name: 'vendor-react-three', test: /\/node_modules\/@react-three\// }
