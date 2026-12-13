@@ -17,7 +17,11 @@ import type { PostHog } from 'posthog-js'
  * - Withdrawing a grant is reported. It ends the identified session,
  *   deletes what PostHog stored and switches to counting without cookies;
  *   clearing the stored choice afterwards removes the refusal that opting
- *   out just wrote, and leaves PostHog opted out by default.
+ *   out just wrote, and leaves PostHog opted out by default. posthog-js
+ *   also stores when the refusal was made, beside the choice, and keeps it
+ *   when the choice is cleared so a recording tab can see an opt-out that
+ *   was reversed between two of its checks. That is removed too: a tab that
+ *   checks while the choice is cleared reads it as opted out by default.
  * - Feature flags are not asked for without a grant. The `/flags` request
  *   bypasses `before_send` and carries the first page's full address, query
  *   string included, plus the organization and timezone. The one flag the
@@ -47,4 +51,14 @@ export function applyAnalyticsConsent(posthog: PostHog, granted: boolean) {
 	}
 
 	posthog.clear_opt_in_out_capturing()
+	/*
+	  posthog-js's key for the time of the refusal, beside the choice in
+	  localStorage. Where site data is blocked, touching localStorage throws
+	  and posthog-js keeps its choice in memory, so there is nothing to remove.
+	*/
+	try {
+		localStorage.removeItem(`__ph_opt_in_out_${posthog.config.token}_out_at`)
+	} catch {
+		// Nothing was stored.
+	}
 }
