@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { hydrateRoot } from 'react-dom/client'
+import { hydrateRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -132,6 +132,23 @@ describe('ProgressiveImage', () => {
 		rerender(<ProgressiveImage src="/a.webp" alt="Scene" />)
 
 		expect(opacities(container, '/b.webp', '/a.webp')).toEqual(['1', '0'])
+	})
+
+	it('leaves nothing running once it unmounts mid-fade', () => {
+		vi.useFakeTimers()
+		try {
+			const { container, unmount } = render(
+				<ProgressiveImage src="/a.webp" alt="Scene" />
+			)
+			fireEvent.load(image(container, '/a.webp'))
+			expect(vi.getTimerCount()).toBe(1)
+
+			unmount()
+
+			expect(vi.getTimerCount()).toBe(0)
+		} finally {
+			vi.useRealTimers()
+		}
 	})
 
 	it('tries a failed source again once it comes back', () => {
@@ -365,6 +382,8 @@ describe('an image rendered on the server', () => {
 	 * The server's HTML, hydrated with the full image in the state `stub` sets.
 	 * The placeholder, a data URL in the HTML, has long been drawn.
 	 */
+	let roots: Root[] = []
+
 	const hydrate = (stub: { complete: boolean; naturalWidth: number }) => {
 		const drawn = (element: HTMLImageElement) =>
 			element.getAttribute('src')?.startsWith('data:') ?? false
@@ -384,12 +403,15 @@ describe('an image rendered on the server', () => {
 		container.innerHTML = renderToString(element)
 		document.body.append(container)
 		act(() => {
-			hydrateRoot(container, element)
+			roots.push(hydrateRoot(container, element))
 		})
 		return container
 	}
 
 	afterEach(() => {
+		// Unmounted like the ones `render` mounts, so none outlives its test.
+		act(() => roots.forEach((root) => root.unmount()))
+		roots = []
 		vi.restoreAllMocks()
 		document.body.innerHTML = ''
 	})

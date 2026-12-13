@@ -11,20 +11,6 @@
 		"nx@nx-claude-plugins": true
 	},
 	"hooks": {
-		"UserPromptSubmit": [
-			{
-				"hooks": [
-					{
-						"type": "command",
-						"command": "node",
-						"args": [
-							"${CLAUDE_PROJECT_DIR}/.agents/hooks/skills-remind.mjs"
-						],
-						"timeout": 15
-					}
-				]
-			}
-		],
 		"PreToolUse": [
 			{
 				"matcher": "ExitPlanMode",

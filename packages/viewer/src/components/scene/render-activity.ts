@@ -105,6 +105,7 @@ export const createRenderActivity = () => {
 	let lastHeight = -1
 	let lastSignature = Number.NaN
 	let sample = 0
+	let redrawRequested = false
 
 	const plan = (inputs: ActivityInputs): FramePlan => {
 		const { camera } = inputs
@@ -123,7 +124,8 @@ export const createRenderActivity = () => {
 		lastHeight = inputs.height
 		lastSignature = inputs.sceneSignature
 
-		if (moved || inputs.invalidated || inputs.active) {
+		if (moved || redrawRequested || inputs.invalidated || inputs.active) {
+			redrawRequested = false
 			sample = 0
 			return { kind: 'motion' }
 		}
@@ -141,7 +143,16 @@ export const createRenderActivity = () => {
 		return { kind: 'converged' }
 	}
 
-	return { plan }
+	/**
+	 * Makes the next frame a moving one, so the accumulation starts over. For a
+	 * change no input above can see: a material swapped on the model leaves
+	 * every transform where it was.
+	 */
+	const redraw = () => {
+		redrawRequested = true
+	}
+
+	return { plan, redraw }
 }
 
 export type RenderActivity = ReturnType<typeof createRenderActivity>
