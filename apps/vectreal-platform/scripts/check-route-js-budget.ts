@@ -90,9 +90,11 @@ const BUDGETS_KB: Record<string, number> = {
  * the default cap, KTX2 23.4 in the table below. A Draco scene's first frame
  * is then 767.5, a KTX2 one's 790.9: still under 800, which is why the budget
  * keeps coming down past it.
+ *
+ * 690 once the root loaded its consent UI with `import()`: 689.3.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 752
+const EMBED_BUDGET_KB = 690
 const EMBED_TARGET_KB = 800
 const EMBED_SLACK_KB = 1
 
@@ -106,6 +108,10 @@ const EMBED_ON_DEMAND_KB: Record<string, number> = {
 	// embed itself, but the entry every page shares holds the `import()`.
 	// 115.3.
 	'posthog-js/dist/module.mjs': 120,
+	// The consent banner and preferences dialog with framer-motion and Radix's
+	// dialog. The root renders them only off the embed, so a visitor of one
+	// never loads them. 63.2.
+	'apps/vectreal-platform/app/components/consent/consent-chrome.tsx': 66,
 	// Live ambient occlusion, loaded only for a scene whose author turns it on.
 	// 103.0.
 	'n8ao/dist/N8AO.js': 108,
