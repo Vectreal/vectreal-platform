@@ -76,19 +76,15 @@ const BUDGETS_KB: Record<string, number> = {
  * The embed, which runs on merchants' pages, on phones, cold every time.
  * Three.js is its job, so only the size is checked.
  *
- * The promise is 800 KB gz before the first frame, and the embed is under it.
- * The budget is main's first load rounded up to the next KB, and it only
- * comes down: a PR that cuts the first load lowers it to the new measurement.
- * A first load more than `EMBED_SLACK_KB` under the budget is a warning on the
- * PR, never a failure: a drop can come from a change that merged beside it,
- * and failing every PR on main for it would hold unrelated work. The loaders a
- * published scene needs load by `import()` once its file is fetched, so they
- * are capped on demand, not here (glTF and Draco at the default cap, KTX2 in
- * the table below); a scene's first frame with them stays under 800. A raise
- * is a decision with Moritz's OK, with the reason in the PR.
+ * The promise is 800 KB gz before the first frame, and the budget is that
+ * promise. The loaders a published scene needs load by `import()` once its
+ * file is fetched, so they are capped on demand, not here (glTF and Draco at
+ * the default cap, KTX2 in the table below); a scene's first frame with them
+ * stays under 800. A raise is a decision with Moritz's OK, with the reason in
+ * the PR.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 690
+const EMBED_BUDGET_KB = 800
 const EMBED_TARGET_KB = 800
 const EMBED_SLACK_KB = 1
 

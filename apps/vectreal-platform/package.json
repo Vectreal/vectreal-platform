@@ -23,19 +23,11 @@
 		"drizzle-orm": "^0.45.4",
 		"framer-motion": "^13.0.0",
 		"heic-decode": "^2.1.0",
-<<<<<<< HEAD
 		"isbot": "^5.2.5",
-		"jotai": "^2.20.3",
-		"ktx2-encoder": "catalog:",
-		"lucide-react": "^1.88.0",
-		"postgres": "^3.4.9",
-=======
-		"isbot": "^5.2.2",
 		"jotai": "^3.1.0",
 		"ktx2-encoder": "catalog:",
-		"lucide-react": "^1.73.0",
+		"lucide-react": "^1.88.0",
 		"postgres": "^3.4.11",
->>>>>>> origin/main
 		"qrcode": "^1.5.4",
 		"react": "catalog:",
 		"react-dom": "catalog:",
@@ -46,13 +38,8 @@
 		"stripe": "^23.2.0",
 		"@tanstack/react-table": "^9.3.1",
 		"three": "catalog:",
-<<<<<<< HEAD
 		"posthog-js": "^1.457.11",
-		"posthog-node": "^5.74.0",
-=======
-		"posthog-js": "^1.447.15",
 		"posthog-node": "^6.0.4",
->>>>>>> origin/main
 		"@react-email/render": "^2.2.0",
 		"resend": "^6.42.0",
 		"@react-email/components": "^1.0.12",
