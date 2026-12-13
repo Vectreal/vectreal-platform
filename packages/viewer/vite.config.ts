@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+import { bundleGraph } from '../../bundle-graph.mts'
 import {
 	manifestExternals,
 	publishedDeclarations,
@@ -21,6 +22,7 @@ export default defineConfig({
 		react(),
 		publishedDeclarations(import.meta.dirname),
 		manifestExternals(import.meta.dirname),
+		bundleGraph(),
 		whitespaceMinified(),
 		// The published stylesheet matches only inside a viewer, so an app's own
 		// Tailwind classes keep winning everywhere else on its page.

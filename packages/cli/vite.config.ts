@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 
+import { bundleGraph } from '../../bundle-graph.mts'
 import { manifestExternals } from '../../vite.library.mts'
 
 /*
@@ -12,7 +13,7 @@ export default defineConfig({
 	root: import.meta.dirname,
 	cacheDir: '../../node_modules/.vite/packages/@vctrl/cli',
 	resolve: { tsconfigPaths: true },
-	plugins: [manifestExternals(import.meta.dirname)],
+	plugins: [manifestExternals(import.meta.dirname), bundleGraph()],
 	ssr: { noExternal: true },
 	build: {
 		ssr: 'src/main.ts',

@@ -398,12 +398,7 @@
 			}
 		},
 		"test": {
-			"inputs": [
-				"default",
-				"^production",
-				"agentInstructions",
-				"{workspaceRoot}/package-code-paths.mts"
-			]
+			"inputs": ["default", "^production", "agentInstructions"]
 		}
 	}
 }
