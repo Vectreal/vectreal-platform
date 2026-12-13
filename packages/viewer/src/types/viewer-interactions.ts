@@ -178,6 +178,25 @@ export interface HotspotActivatedInteractionEvent {
 }
 
 /**
+ * Emitted when a visitor clicks or taps a part of the model that is drawn.
+ *
+ * A press that moves further than a click before it lifts is a drag that
+ * turned the view, and picks nothing. So does a click on the background.
+ */
+export interface NodePickedInteractionEvent {
+	type: 'node_picked'
+	/** The name of the mesh under the pointer, as the model file gives it. */
+	node: string
+	/**
+	 * The names from the model's root down to that mesh, both included. A node
+	 * the file leaves unnamed is an empty string.
+	 */
+	path: string[]
+	/** Where the pointer met the mesh, in the model's own coordinates. */
+	point: [number, number, number]
+}
+
+/**
  * Emitted when the scene's environment map could not be loaded.
  *
  * The scene stays lit, by a local room instead, so nothing on screen fails and
@@ -285,6 +304,7 @@ export type ViewerInteractionEvent =
 	| InitialFramingCompletedInteractionEvent
 	| LoadProgressInteractionEvent
 	| ModelLoadedInteractionEvent
+	| NodePickedInteractionEvent
 	| RenderFailedInteractionEvent
 	| SceneShownInteractionEvent
 	| ShadowBakeSkippedInteractionEvent

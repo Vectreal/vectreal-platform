@@ -129,9 +129,12 @@ describe('PhoneFrame', () => {
 		expect(parseFloat(frame.style.aspectRatio)).toBeCloseTo(PHONE_FRAME_ASPECT)
 		// At most the stage's height allows, and never sized to nothing when
 		// the surfaces it clears take the stage's width.
-		expect(frame.style.width).toBe(
-			`min(max(${PHONE_FRAME_MIN_WIDTH}, 100cqw), ${PHONE_FRAME_ASPECT * 100}cqh)`
+		// Read back as the browser serializes it, to six significant digits.
+		const width = frame.style.width.match(
+			/^min\(max\((.+), 100cqw\), ([\d.]+)cqh\)$/
 		)
+		expect(width?.[1]).toBe(PHONE_FRAME_MIN_WIDTH)
+		expect(Number(width?.[2])).toBeCloseTo(PHONE_FRAME_ASPECT * 100, 3)
 
 		// The same box, so the viewer inside it is not mounted again.
 		const canvas = frame.querySelector('canvas')
