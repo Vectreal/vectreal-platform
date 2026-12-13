@@ -542,7 +542,7 @@ describe('house rules survive config resolution', () => {
 		resolved = []
 		for (const file of SOURCES) {
 			const config = await eslint.calculateConfigForFile(resolve(ROOT, file))
-			const rule = config.rules?.['no-restricted-syntax']
+			const rule = config?.rules?.['no-restricted-syntax']
 			// [severity, ...selectors]
 			resolved.push({
 				file,
