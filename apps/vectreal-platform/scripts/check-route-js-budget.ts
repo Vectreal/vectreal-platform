@@ -76,22 +76,16 @@ const BUDGETS_KB: Record<string, number> = {
  * The embed, which runs on merchants' pages, on phones, cold every time.
  * Three.js is its job, so only the size is checked.
  *
- * The promise is 800 KB gz before the first frame. The budget starts at 861,
- * main's first load rounded up to the next KB: 860.0 at f7fc6f185 on 12 Dec
- * 2026, a few bytes over the 860 the old budget held. From there it only
- * comes down: a change that cuts the first load lowers it to the new
- * measurement in the same PR (the gate fails a route more than
- * `EMBED_SLACK_KB` under it). A raise is a decision with Moritz's OK, with
- * the reason in the PR.
- *
- * 752 once `three/examples` left its vendor group: 751.6, under the promise.
- * The loaders a published scene needs load by `import()` once its file is
- * fetched, so they are capped on demand, not here: glTF 13.0 and Draco 2.9 at
- * the default cap, KTX2 23.4 in the table below. A Draco scene's first frame
- * is then 767.5, a KTX2 one's 790.9: still under 800, which is why the budget
- * keeps coming down past it.
- *
- * 690 once the root loaded its consent UI with `import()`: 689.3.
+ * The promise is 800 KB gz before the first frame, and the embed is under it.
+ * The budget is main's first load rounded up to the next KB, and it only
+ * comes down: a PR that cuts the first load lowers it to the new measurement.
+ * A first load more than `EMBED_SLACK_KB` under the budget is a warning on the
+ * PR, never a failure: a drop can come from a change that merged beside it,
+ * and failing every PR on main for it would hold unrelated work. The loaders a
+ * published scene needs load by `import()` once its file is fetched, so they
+ * are capped on demand, not here (glTF and Draco at the default cap, KTX2 in
+ * the table below); a scene's first frame with them stays under 800. A raise
+ * is a decision with Moritz's OK, with the reason in the PR.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
 const EMBED_BUDGET_KB = 690
@@ -208,8 +202,8 @@ function main() {
 		if (verdict(bytes, budget) === 'over') failures.push(`${line}, over it`)
 		const lower = lowerBudgetTo(bytes, budget, EMBED_SLACK_KB)
 		if (lower !== undefined)
-			failures.push(
-				`${line}: the first load came down, so EMBED_BUDGET_KB comes down to ${lower}`
+			console.log(
+				`::warning::${line}: the first load came down; lower EMBED_BUDGET_KB to ${lower}`
 			)
 		for (const { module, importers, files } of onDemand(graph, entries)) {
 			const chunkBytes = gzBytes(CLIENT, files)
