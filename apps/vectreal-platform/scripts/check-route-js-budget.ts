@@ -38,7 +38,6 @@ import { fileURLToPath } from 'node:url'
 import {
 	firstLoad,
 	gzBytes,
-	lowerBudgetTo,
 	onDemand,
 	onDemandCapKB,
 	readBundleGraph,
@@ -86,7 +85,6 @@ const BUDGETS_KB: Record<string, number> = {
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
 const EMBED_BUDGET_KB = 800
 const EMBED_TARGET_KB = 800
-const EMBED_SLACK_KB = 1
 
 /**
  * On-demand chunks the embed may load past `ON_DEMAND_CAP_KB`, each by the
@@ -196,11 +194,6 @@ function main() {
 			`${line}, ${bytes > EMBED_TARGET_KB * 1024 ? 'aiming for' : 'under'} the ${EMBED_TARGET_KB} promise`
 		)
 		if (verdict(bytes, budget) === 'over') failures.push(`${line}, over it`)
-		const lower = lowerBudgetTo(bytes, budget, EMBED_SLACK_KB)
-		if (lower !== undefined)
-			console.log(
-				`::warning::${line}: the first load came down; lower EMBED_BUDGET_KB to ${lower}`
-			)
 		for (const { module, importers, files } of onDemand(graph, entries)) {
 			const chunkBytes = gzBytes(CLIENT, files)
 			const capKB = onDemandCapKB(module, EMBED_ON_DEMAND_KB)
