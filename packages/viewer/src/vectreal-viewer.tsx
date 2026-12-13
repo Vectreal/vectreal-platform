@@ -803,6 +803,13 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
 
 	/**
+	 * Lets a click or tap on a part of the model emit `node_picked`. Off by
+	 * default: the first press then loads the raycast and builds the model's
+	 * bounds trees, which a viewer nobody picks in should not pay for.
+	 */
+	enablePicking?: boolean
+
+	/**
 	 * Called as the orbit camera moves, with where it looks from in the lights'
 	 * terms: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from
 	 * +X) and `elevation` above the horizon. Turns under half a degree are not
@@ -892,6 +899,12 @@ const InteractionHand = lazy(() =>
 	}))
 )
 
+/*
+  Picking, in a chunk of its own: only a host that passes `enablePicking`
+  loads it, and an embed never does.
+*/
+const ScenePick = lazy(() => import('./components/scene/scene-pick'))
+
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
 )
@@ -978,6 +991,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onCameraSnapshotRestoreReady,
 		onCameraShowReady,
 		onInteractionEvent,
+		enablePicking = false,
 		onCommandExecutorReady,
 		onRawDiagonalComputed,
 		onViewChange
@@ -1933,6 +1947,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													onBackground={returnHome}
 												/>
 											)}
+										{enablePicking && shownModel && !inputLocked && (
+											<Suspense fallback={null}>
+												<ScenePick
+													model={shownModel}
+													onPick={handleInteractionEvent}
+													doubleClickFocuses={activeMotion.focusOnDoubleClick}
+												/>
+											</Suspense>
+										)}
 										<SceneBounds {...boundsOptions} enable={boundsEnabled}>
 											<SceneCamera
 												{...cameraOptions}

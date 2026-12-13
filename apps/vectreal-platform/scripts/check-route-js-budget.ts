@@ -81,18 +81,25 @@ const BUDGETS_KB: Record<string, number> = {
  * 2026, a few bytes over the 860 the old budget held. From there it only
  * comes down: a change that cuts the first load lowers it to the new
  * measurement in the same PR (the gate fails a route more than
- * `EMBED_SLACK_KB` under it), until it reaches 800. A raise is a decision
- * with Moritz's OK, with the reason in the PR.
+ * `EMBED_SLACK_KB` under it). A raise is a decision with Moritz's OK, with
+ * the reason in the PR.
+ *
+ * 752 once `three/examples` left its vendor group: 751.6, under the promise.
+ * The loaders a published scene needs load by `import()` once its file is
+ * fetched, so they are capped on demand, not here: glTF 13.0 and Draco 2.9 at
+ * the default cap, KTX2 23.4 in the table below. A Draco scene's first frame
+ * is then 767.5, a KTX2 one's 790.9: still under 800, which is why the budget
+ * keeps coming down past it.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 861
+const EMBED_BUDGET_KB = 752
 const EMBED_TARGET_KB = 800
 const EMBED_SLACK_KB = 1
 
 /**
  * On-demand chunks the embed may load past `ON_DEMAND_CAP_KB`, each by the
- * module its `import()` names, at its 12 Dec 2026 size plus a margin clear of
- * the 3% warning.
+ * module its `import()` names, at the size in its comment (measured 12 and 13
+ * Dec 2026) plus a margin clear of the 3% warning.
  */
 const EMBED_ON_DEMAND_KB: Record<string, number> = {
 	// Analytics, loaded once a visitor consents; PostHog never starts on the
@@ -104,8 +111,16 @@ const EMBED_ON_DEMAND_KB: Record<string, number> = {
 	'n8ao/dist/N8AO.js': 108,
 	// The GLB exporter and JSZip, loaded only to convert an FBX, OBJ or STL
 	// source; a published scene is already GLB, so a visitor never loads it.
-	// 31.7.
-	'packages/core/src/model-exporter/index.ts': 34
+	// 41.6 since three's GLTFExporter left the first load for it, 31.7 before.
+	'packages/core/src/model-exporter/index.ts': 44,
+	// The KTX2 loader with its zstd decoder, for a scene with KTX2 textures.
+	// 23.4.
+	'three/examples/jsm/loaders/KTX2Loader.js': 25,
+	// The FBX loader, only to import an FBX source. 19.2.
+	'three/examples/jsm/loaders/FBXLoader.js': 21,
+	// The TIFF loader and UTIF, only for a TIFF texture beside an FBX or OBJ
+	// source. 25.1.
+	'three/examples/jsm/loaders/TIFFLoader.js': 27
 }
 
 /*
@@ -181,7 +196,9 @@ function main() {
 		}
 
 		// The embed's budget sits at its measurement, so only over it fails.
-		console.log(`${line}, aiming for ${EMBED_TARGET_KB}`)
+		console.log(
+			`${line}, ${bytes > EMBED_TARGET_KB * 1024 ? 'aiming for' : 'under'} the ${EMBED_TARGET_KB} promise`
+		)
 		if (verdict(bytes, budget) === 'over') failures.push(`${line}, over it`)
 		const lower = lowerBudgetTo(bytes, budget, EMBED_SLACK_KB)
 		if (lower !== undefined)
