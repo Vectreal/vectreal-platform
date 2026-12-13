@@ -241,8 +241,8 @@ importers:
         specifier: ^1.447.15
         version: 1.447.15(@types/react@19.2.18)(react@19.2.9)
       posthog-node:
-        specifier: ^5.74.0
-        version: 5.74.0(@opentelemetry/api@1.9.1)(@react-email/render@2.3.1(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
+        specifier: ^6.0.4
+        version: 6.9.0(@opentelemetry/api@1.9.1)(@react-email/render@2.3.1(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
       postprocessing:
         specifier: 'catalog:'
         version: 6.39.6(three@0.185.1)
@@ -689,8 +689,8 @@ importers:
         specifier: ^1.447.15
         version: 1.447.15(@types/react@19.2.18)(react@19.2.9)
       posthog-node:
-        specifier: ^5.74.0
-        version: 5.74.0(@opentelemetry/api@1.9.1)(@react-email/render@2.3.1(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
+        specifier: ^6.0.4
+        version: 6.9.0(@opentelemetry/api@1.9.1)(@react-email/render@2.3.1(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -3542,8 +3542,14 @@ packages:
   '@posthog/core@1.69.2':
     resolution: {integrity: sha512-toMfPKklwLW+a4ZY3/EzM3GNMVXmk2ylGb8NPJXRH4igXMoI8wgNL2jqXOiglWAXqFBLZGYFN1oQx6LVmUTxTg==}
 
+  '@posthog/core@1.73.1':
+    resolution: {integrity: sha512-H2R8nVswSH2SJtWgKKcrbM8uCxTSd5TazfFeydvP2FhEqCUquB0eJ/YJRFvPFi9K3YRiRPvxuUBA+i3A+2xICg==}
+
   '@posthog/types@1.427.0':
     resolution: {integrity: sha512-2RPVfuGIx0iys78mTOcfdzN7/w7AM1Ak3yu9++4/FonPf08mwGqDkJjThz2dA/34666ToNw5Q4fZoFdgvfNUHw==}
+
+  '@posthog/types@1.428.2':
+    resolution: {integrity: sha512-Kq5nLcQ6BZIaDms7hvKYBePVopuCaivYCVu0OWxjRetjav0jjoiYGLMJkRYd5rNDnmYhEoeQ3GWdVdK9z3u0pw==}
 
   '@radix-ui/number@1.1.3':
     resolution: {integrity: sha512-Road2bidD0uu/1BGDOWNdPI06g0lIRy6IF9GZcIrDK2KGItfor8IQwQa+yM2ERgHM1MmHxaxpTzk0/Jp42lNfA==}
@@ -9572,9 +9578,9 @@ packages:
       react:
         optional: true
 
-  posthog-node@5.74.0:
-    resolution: {integrity: sha512-lAnGzPVobruQ7rZe45kzcXKZAcCK3J+1dMNS3WOOdx9mnM4ECRc2WRxBdS1ncBO/h/vDtHIEmcuIr/LUxxze5w==}
-    engines: {node: ^20.20.0 || >=22.22.0}
+  posthog-node@6.9.0:
+    resolution: {integrity: sha512-I8q83yJofzI/dRCEO02T4oW6OTYGBfDi3psjTKOfupHzH7CaSD27oaw0Rk9BIw8d2J3U3Z0zef4xtODDZWSYZQ==}
+    engines: {node: '>=22.22.0'}
     peerDependencies:
       '@opentelemetry/api': ^1.2.0
       '@react-email/render': ^2.1.0
@@ -14170,7 +14176,13 @@ snapshots:
     dependencies:
       '@posthog/types': 1.427.0
 
+  '@posthog/core@1.73.1':
+    dependencies:
+      '@posthog/types': 1.428.2
+
   '@posthog/types@1.427.0': {}
+
+  '@posthog/types@1.428.2': {}
 
   '@radix-ui/number@1.1.3': {}
 
@@ -21074,9 +21086,9 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
-  posthog-node@5.74.0(@opentelemetry/api@1.9.1)(@react-email/render@2.3.1(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2):
+  posthog-node@6.9.0(@opentelemetry/api@1.9.1)(@react-email/render@2.3.1(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2):
     dependencies:
-      '@posthog/core': 1.69.2
+      '@posthog/core': 1.73.1
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@react-email/render': 2.3.1(react-dom@19.2.9(react@19.2.9))(react@19.2.9)

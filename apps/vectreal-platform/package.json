@@ -39,7 +39,7 @@
 		"@tanstack/react-table": "^9.3.1",
 		"three": "catalog:",
 		"posthog-js": "^1.447.15",
-		"posthog-node": "^5.74.0",
+		"posthog-node": "^6.0.4",
 		"@react-email/render": "^2.2.0",
 		"resend": "^6.38.1",
 		"@react-email/components": "^1.0.12",
