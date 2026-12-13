@@ -1,5 +1,5 @@
 import { Toaster } from '@shared/components/ui/sonner'
-import { useEffect, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import {
 	data,
 	Links,
@@ -14,9 +14,10 @@ import {
 import { AuthenticityTokenProvider } from 'remix-utils/csrf/react'
 
 import { Route } from './+types/root'
-import { ConsentBanner } from './components/consent/consent-banner'
-import { ConsentProvider } from './components/consent/consent-context'
-import { ConsentPreferencesDialog } from './components/consent/consent-preferences-dialog'
+import {
+	ConsentProvider,
+	useConsent
+} from './components/consent/consent-context'
 import { GlobalNavigationLoader } from './components/global-navigation-loader'
 import { RouteErrorState, routeErrorMeta } from './components/not-found'
 import { ThemeController, ThemeScript } from './components/theme'
@@ -216,6 +217,37 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
 	return <RouteErrorState error={error} />
 }
 
+/*
+  The root is on every page's first load, the embed's included, and the embed
+  never shows consent UI. Imported statically, the banner brought
+  framer-motion and the dialog Radix's dialog onto the embed for nothing.
+
+  A chunk that fails to load renders nothing rather than throwing: nothing
+  under the root would catch it, so the root's error state would replace the
+  page. Without the banner consent stays denied, the default.
+*/
+const ConsentChrome = lazy<() => ReactNode>(() =>
+	import('./components/consent/consent-chrome').catch(() => ({
+		default: () => null
+	}))
+)
+
+/**
+ * Renders the consent UI once the consent cookie has been read on the client,
+ * which is also the first moment the banner can show (`useNeedsBanner`). The
+ * server and the hydrating render both render nothing here: a lazy component
+ * rendered during hydration resolves after the cookie is read and renders a
+ * banner the server HTML does not hold.
+ */
+function ConsentUi() {
+	const { hydrated } = useConsent()
+	return hydrated ? (
+		<Suspense fallback={null}>
+			<ConsentChrome />
+		</Suspense>
+	) : null
+}
+
 export default function App({ loaderData }: Route.ComponentProps) {
 	const { pathname } = useLocation()
 
@@ -228,12 +260,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
 		<AuthenticityTokenProvider token={loaderData?.csrf}>
 			<ConsentProvider>
 				<Outlet />
-				{consentUiAllowed ? (
-					<>
-						<ConsentBanner />
-						<ConsentPreferencesDialog />
-					</>
-				) : null}
+				{consentUiAllowed ? <ConsentUi /> : null}
 			</ConsentProvider>
 		</AuthenticityTokenProvider>
 	)
