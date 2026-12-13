@@ -15,7 +15,7 @@
  * own network failure and returns `{ success: false }`
  * (`@posthog/core/dist/posthog-core-stateless.mjs:384`), the caller turns that
  * into `undefined` (`:478`), and `isFeatureEnabled` passes `undefined` through
- * (`posthog-node/dist/client.mjs:544`) - the same `undefined` it returns for a
+ * (`posthog-node/dist/client.mjs:1020`) - the same `undefined` it returns for a
  * flag the project does not have. A 5xx, a timeout and a deleted flag are one
  * value by the time they arrive here, so claiming to distinguish them would be
  * a comment that reads well and is false.
