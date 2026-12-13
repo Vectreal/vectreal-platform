@@ -1,24 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm'
 
-import {
-	sceneMetadataPatch,
-	updateSceneMetadata
-} from './scene-folder-repository.server'
-import { compareAssetIds } from './scene-settings-assets.server'
-import { findNewRemoteArtwork } from '../hotspot-artwork'
-import { isUrlServedSceneAsset } from '../scene-asset-roles'
-import {
-	findHotspotIdsOwnedElsewhere,
-	getHotspotsBySceneSettingsId,
-	getSceneAssetLinks,
-	getSceneSettingsBySceneId,
-	getSceneSettingsWithAssetsRow,
-	replaceHotspots,
-	replaceSceneAssets,
-	rowToSceneSettings,
-	type SceneSettingsTransaction,
-	upsertSceneSettings
-} from './scene-settings-repository.server'
 import { getDbClient, type DbExecutor } from '../../../../db/client'
 import {
 	assets,
@@ -33,7 +14,6 @@ import {
 import {
 	SceneAssetBinaryDataMap,
 	SaveSceneSettingsParams,
-	SaveStudioFinish,
 	UpdateSceneSettingsParams
 } from '../../../../types/api'
 import { reportServerError } from '../../../observability/report-server-error.server'
@@ -50,12 +30,34 @@ import {
 } from '../../asset/asset-storage.server'
 import { optimizationsMatch } from '../client/optimization-inference'
 import {
+	selectEmbedServableAssets,
+	sideAssetBytes
+} from '../embed-asset-policy'
+import { findNewRemoteArtwork } from '../hotspot-artwork'
+import {
 	describeFinishSource,
 	describePublishSource,
-	publishSourceMatches,
-	storedFinishSource
+	publishSourceMatches
 } from '../publish-source'
+import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
+import {
+	sceneMetadataPatch,
+	updateSceneMetadata
+} from './scene-folder-repository.server'
+import { compareAssetIds } from './scene-settings-assets.server'
+import {
+	findHotspotIdsOwnedElsewhere,
+	getHotspotsBySceneSettingsId,
+	getSceneAssetLinks,
+	getSceneSettingsBySceneId,
+	getSceneSettingsWithAssetsRow,
+	replaceHotspots,
+	replaceSceneAssets,
+	rowToSceneSettings,
+	type SceneSettingsTransaction,
+	upsertSceneSettings
+} from './scene-settings-repository.server'
 
 import type { SceneMetaState } from '../../../../types/publisher-config'
 import type {
@@ -104,22 +106,14 @@ type SaveSceneFromAssetIdsParams = Omit<SaveSceneSettingsParams, 'gltfJson'> & {
 	sceneAssetIds: string[]
 	/** The kept original. Left out, any original the scene had is unlinked. */
 	sourceAssetId?: string | null
-	/**
-	 * The studio finish the save made for exactly what it saves, recorded
-	 * against the publish fingerprint it commits; null drops the scene's
-	 * finish. Left out, as a save that only edits settings leaves it, the
-	 * stored finish stays, and is shown only while it still matches.
-	 */
-	studioFinish?: SaveStudioFinish | null
 }
 
 // Every id the request names, so each is checked to belong to the project.
 function linkedAssetIdsOf({
 	sceneAssetIds,
-	sourceAssetId,
-	studioFinish
+	sourceAssetId
 }: SaveSceneFromAssetIdsParams): string[] {
-	return [sceneAssetIds, sourceAssetId, studioFinish?.assetId]
+	return [sceneAssetIds, sourceAssetId]
 		.flat()
 		.filter((id): id is string => typeof id === 'string')
 }
@@ -258,8 +252,13 @@ class SceneSettingsService {
 			params.projectId
 		)
 
-		const saveResult = await this.db.transaction((tx) =>
-			this.saveInTransaction(tx, params)
+		const { finishSource, ...saveResult } = await this.db.transaction(
+			async (tx) => ({
+				...(await this.saveInTransaction(tx, params)),
+				// Read with what this save wrote, so a save of the same scene
+				// committing beside it cannot answer for it.
+				finishSource: await readFinishSource(tx, params.sceneId)
+			})
 		)
 
 		await this.updateSceneAggregateMetadata(
@@ -269,13 +268,13 @@ class SceneSettingsService {
 		)
 
 		if ('unchanged' in saveResult && saveResult.unchanged) {
-			return saveResult
+			return { ...saveResult, finishSource }
 		}
 
 		// Post-commit so storage deletes stay out of the DB transaction.
 		await this.collectUnreferencedAssets(saveResult.removedAssetIds ?? [])
 
-		return saveResult.savedSettings
+		return { ...saveResult.savedSettings, finishSource }
 	}
 
 	/**
@@ -363,7 +362,6 @@ class SceneSettingsService {
 			settings,
 			sceneAssetIds,
 			sourceAssetId = null,
-			studioFinish,
 			optimizationReport,
 			optimizationSettings,
 			initialSceneBytes
@@ -389,10 +387,10 @@ class SceneSettingsService {
 			? await getSceneAssetLinks(tx, existingSettings.id)
 			: { assetIds: [], sourceAssetId: null, finishAssetId: null }
 		const existingAssetIds = existingLinks.assetIds
-		const finishAssetId =
-			studioFinish === undefined
-				? existingLinks.finishAssetId
-				: (studioFinish?.assetId ?? null)
+		// A studio finish is kept on the author's device and no longer saved.
+		// One stored before that stays linked, so a save never reclaims it by
+		// accident; removing those is its own approved step.
+		const finishAssetId = existingLinks.finishAssetId
 		// Every id the scene will link, the original and the finish included, so
 		// dropping either reads as a change and leaves it to the GC.
 		const linkedAssetIds = [sceneAssetIds, sourceAssetId, finishAssetId]
@@ -504,21 +502,6 @@ class SceneSettingsService {
 				label: 'latest',
 				description: 'Latest scene statistics'
 			})
-		}
-
-		// Recorded last, against everything this save wrote: the finish shows
-		// only while the scene would still publish the file it is.
-		if (studioFinish !== undefined) {
-			await tx
-				.update(sceneSettings)
-				.set({
-					studioFinish: studioFinish && {
-						source: (await readFinishSource(tx, updatedScene.id)) ?? '',
-						reports: studioFinish.reports,
-						...(studioFinish.unencoded ? { unencoded: true as const } : {})
-					}
-				})
-				.where(eq(sceneSettings.id, savedSettings.id))
 		}
 
 		return { savedSettings, unchanged: false as const, removedAssetIds }
@@ -699,16 +682,23 @@ class SceneSettingsService {
 		}
 	}
 
-	/** Asset metadata for a scene without downloading any bytes. */
+	/**
+	 * Every file a scene links, without downloading any bytes: the model's
+	 * files, and its kept original and studio finish apart from them.
+	 */
 	async getSceneAssetRecords(sceneId: string) {
 		try {
 			const result = await this.db.transaction((tx) =>
 				getSceneSettingsWithAssetsRow(tx, sceneId)
 			)
-			return result?.assets ?? []
+			return {
+				assets: result?.assets ?? [],
+				sourceAsset: result?.sourceAsset ?? null,
+				finishAsset: result?.finishAsset ?? null
+			}
 		} catch (error) {
 			reportServerError(error, { properties: { sceneId } })
-			return []
+			return { assets: [], sourceAsset: null, finishAsset: null }
 		}
 	}
 
@@ -880,27 +870,12 @@ class SceneSettingsService {
 	}
 
 	/**
-	 * The scene's saved studio finish while it is current: its file, what each
-	 * bake did, and whether publish can encode it rather than bake again. Null
-	 * when there is none, or once a new model or a lighting change has left it
-	 * describing something else; see `SavedStudioFinish`.
+	 * What a studio finish of the saved scene would be made from, which keys
+	 * the finish kept on the author's device; see `describeFinishSource`.
+	 * Null when the scene has no saved settings.
 	 */
-	async resolveSceneFinish(sceneId: string) {
-		return this.db.transaction(async (tx) => {
-			const saved = await getSceneSettingsWithAssetsRow(tx, sceneId)
-			const finish = saved?.settings.studioFinish
-			if (!saved?.finishAsset || !finish) return null
-			const current = await readFinishSource(tx, sceneId)
-			if (!current || !finish.source) return null
-			if (storedFinishSource(finish.source) !== current) return null
-			const { bakes = null } = JSON.parse(current) as { bakes?: string | null }
-			return {
-				asset: saved.finishAsset,
-				reports: finish.reports,
-				bakes,
-				unencoded: finish.unencoded === true
-			}
-		})
+	async readSceneFinishSource(sceneId: string): Promise<string | null> {
+		return this.db.transaction((tx) => readFinishSource(tx, sceneId))
 	}
 
 	/**
@@ -917,9 +892,21 @@ class SceneSettingsService {
 				.limit(1)
 			if (!stats) return null
 
+			/*
+			  The published size is read from the file a publish stored, never
+			  from `scene_stats.current_scene_bytes`. That column is a copy a
+			  publish writes, and saves before #1047 overwrote it with their own
+			  projection, so on scenes saved after publishing it names a file
+			  that was never published. It stays written only so a release still
+			  reading it during a deploy reads the same number.
+			*/
 			const [published] = await tx
-				.select({ sourceFingerprint: scenePublished.sourceFingerprint })
+				.select({
+					sourceFingerprint: scenePublished.sourceFingerprint,
+					fileSize: assets.fileSize
+				})
 				.from(scenePublished)
+				.leftJoin(assets, eq(assets.id, scenePublished.assetId))
 				.where(eq(scenePublished.sceneId, sceneId))
 				.limit(1)
 
@@ -937,7 +924,36 @@ class SceneSettingsService {
 					publishSourceMatches(published.sourceFingerprint, current)
 				: null
 
-			return { ...stats, publishedIsCurrent }
+			/*
+			  What an embed fetches beside the GLB, from the saved settings an
+			  embed reads live, so every surface adds the same files to the
+			  download size. The GLB itself is not counted here, so its id does
+			  not matter to the sum.
+			*/
+			const saved = await getSceneSettingsWithAssetsRow(tx, sceneId)
+			const servedBesideModelBytes = saved
+				? sideAssetBytes(
+						selectEmbedServableAssets({
+							sceneId,
+							publishedAssetId: '',
+							sceneAssets: saved.assets,
+							bakedShadowAssetId: saved.settings.shadows?.baked?.assetId,
+							presentation: saved.settings.presentation,
+							hotspots: await getHotspotsBySceneSettingsId(
+								tx,
+								saved.settings.id
+							)
+						}),
+						saved.assets
+					)
+				: 0
+
+			return {
+				...stats,
+				currentSceneBytes: published?.fileSize ?? null,
+				publishedIsCurrent,
+				sideAssetBytes: servedBesideModelBytes
+			}
 		})
 	}
 

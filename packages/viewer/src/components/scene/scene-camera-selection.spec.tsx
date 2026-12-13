@@ -18,6 +18,7 @@ import type {
 	ViewerCommandExecutor,
 	ViewerInteractionEvent
 } from '../../types/viewer-interactions'
+import type { SceneCameraSnapshotRestore } from '../../types/viewer-types'
 import type { CameraProps, CameraTransitionConfig } from '@vctrl/core'
 import type { OpeningPose } from '@vctrl/core/scene-camera'
 import type { ComponentProps } from 'react'
@@ -88,7 +89,10 @@ const step = (toMs: number) =>
 	})
 
 /** Mounts the camera layer and lets it frame, as the viewer does. */
-async function mount(events: ViewerInteractionEvent[] = []) {
+async function mount(
+	events: ViewerInteractionEvent[] = [],
+	extra: Partial<ComponentProps<typeof SceneCamera>> = {}
+) {
 	const openingPose = { current: null as OpeningPose | null }
 	const props = (
 		overrides: Partial<ComponentProps<typeof SceneCamera>> = {}
@@ -103,6 +107,7 @@ async function mount(events: ViewerInteractionEvent[] = []) {
 			executor = next
 		},
 		onInteractionEvent: (event) => events.push(event),
+		...extra,
 		...overrides
 	})
 	const view = render(<SceneCamera {...props()} />)
@@ -225,5 +230,243 @@ describe('the props choose the camera', () => {
 		rerender({ activeCameraId: 'side', cameras: cameras(30) })
 
 		expect(camera.fov).toBe(30)
+	})
+})
+
+describe('a snapshot restore', () => {
+	const view = {
+		position: [4, 4, 4] as [number, number, number],
+		rotation: [0, 0, 0] as [number, number, number],
+		target: [1, 1, 1] as [number, number, number],
+		fov: 40,
+		framingAspect: 16 / 9,
+		viewportAspect: 16 / 9
+	}
+
+	const mountWithRestore = async () => {
+		let restore: null | SceneCameraSnapshotRestore = null
+		const mounted = await mount([], {
+			onCameraSnapshotRestoreReady: (next) => {
+				restore = next
+			}
+		})
+		expect(restore).not.toBeNull()
+		return {
+			...mounted,
+			restore: (onApplied?: () => void) => restore?.(view, onApplied)
+		}
+	}
+
+	const expectOnView = () => {
+		const target = (three.state?.controls as { target: Vector3 }).target
+		expect(camera.position.distanceTo(new Vector3(4, 4, 4))).toBeLessThan(1e-6)
+		expect(target.distanceTo(new Vector3(1, 1, 1))).toBeLessThan(1e-6)
+		expect(camera.fov).toBe(40)
+	}
+
+	it('lands over a flight the props started in the same update', async () => {
+		const { rerender, restore } = await mountWithRestore()
+		const applied = vi.fn()
+
+		// The host restores and moves the selection in one go, restore first.
+		act(() => {
+			restore(applied)
+			rerender({ activeCameraId: 'side' })
+		})
+		expect(applied).not.toHaveBeenCalled()
+		step(16)
+		expect(applied).toHaveBeenCalledOnce()
+		expectOnView()
+
+		step(1500)
+		expectOnView()
+	})
+
+	it('lands over a flight that started before it', async () => {
+		const { rerender, restore } = await mountWithRestore()
+
+		rerender({ activeCameraId: 'side' })
+		act(() => restore())
+		step(500)
+		step(1500)
+		expectOnView()
+	})
+})
+
+describe('a lens edit to the camera in view', () => {
+	it('keeps the view where the author orbited to', async () => {
+		const { rerender } = await mount()
+
+		// The author orbits and pans away from the camera in view.
+		const target = (three.state?.controls as { target: Vector3 }).target
+		camera.position.set(4, 4, 4)
+		target.set(1, 1, 1)
+		rerender({ cameras: [{ ...cameras()[0], fov: 30 }, cameras()[1]] })
+
+		expect(camera.fov).toBe(30)
+		expect(camera.position.distanceTo(new Vector3(4, 4, 4))).toBeLessThan(1e-6)
+		expect(target.distanceTo(new Vector3(1, 1, 1))).toBeLessThan(1e-6)
+	})
+
+	it('does not report the view as gone to the camera', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		events.length = 0
+
+		rerender({ cameras: [{ ...cameras()[0], fov: 30 }, cameras()[1]] })
+
+		expect(events.filter((event) => event.type === 'camera_changed')).toEqual(
+			[]
+		)
+	})
+
+	it('still puts the camera back when its pose was edited too', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		events.length = 0
+
+		camera.position.set(4, 4, 4)
+		rerender({
+			cameras: [
+				{ ...cameras()[0], position: [0, 0, 12], fov: 30 },
+				cameras()[1]
+			]
+		})
+
+		expect(camera.fov).toBe(30)
+		expect(camera.position.distanceTo(new Vector3(0, 0, 12))).toBeLessThan(1e-6)
+		expect(events).toContainEqual({ type: 'camera_changed', cameraId: 'hero' })
+	})
+})
+
+describe('an edit to the camera in view, once the host’s view has moved off it', () => {
+	it('redraws the camera and leaves the view where the author took it', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		events.length = 0
+
+		// The author orbits away to look at the camera, then drags it.
+		const target = (three.state?.controls as { target: Vector3 }).target
+		camera.position.set(4, 4, 4)
+		target.set(1, 1, 1)
+		rerender({
+			viewMoved: true,
+			cameras: [{ ...cameras()[0], position: [0, 0, 12] }, cameras()[1]]
+		})
+		step(500)
+
+		expect(camera.position.distanceTo(new Vector3(4, 4, 4))).toBeLessThan(1e-6)
+		expect(target.distanceTo(new Vector3(1, 1, 1))).toBeLessThan(1e-6)
+		expect(events.filter((event) => event.type === 'camera_changed')).toEqual(
+			[]
+		)
+	})
+
+	it('still goes to another camera the host asks for', async () => {
+		const { rerender } = await mount()
+
+		rerender({ viewMoved: true, activeCameraId: 'side' })
+		step(500)
+		step(1500)
+
+		expect(camera.position.distanceTo(SIDE)).toBeLessThan(1e-6)
+	})
+})
+
+describe('going to a camera the view is already at', () => {
+	it('arrives at once, leaving the view free to move', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const { rerender } = await mount(events)
+		// Side saved where the view stands (an editor's Update).
+		rerender({
+			cameras: [
+				cameras()[0],
+				{ ...cameras()[1], position: HERO.toArray(), fov: camera.fov }
+			]
+		})
+		events.length = 0
+
+		activate('side')
+		expect(events).toContainEqual({ type: 'camera_changed', cameraId: 'side' })
+		// The author orbits at once: no flight takes the view back.
+		camera.position.set(1, 2, 3)
+		step(clock + 100)
+		expect(camera.position.distanceTo(new Vector3(1, 2, 3))).toBeLessThan(1e-6)
+	})
+})
+
+describe('showing a camera', () => {
+	const mountShowing = async (events: ViewerInteractionEvent[] = []) => {
+		let show: null | ((cameraId: string) => boolean) = null
+		await mount(events, {
+			// Filled by the camera layer, as the viewer's double-click does.
+			focusRequest: { current: null },
+			onCameraShowReady: (next) => {
+				show = next
+			}
+		})
+		events.length = 0
+		return (cameraId: string) => {
+			let framed: boolean | undefined
+			act(() => {
+				framed = show?.(cameraId)
+			})
+			return framed
+		}
+	}
+	const target = () => (three.state?.controls as { target: Vector3 }).target
+
+	it('flies the orbit point to where the camera stands, keeping the view’s distance and lens', async () => {
+		const events: ViewerInteractionEvent[] = []
+		const show = await mountShowing(events)
+		const offset = camera.position.clone().sub(target())
+		camera.fov = 60
+
+		expect(show('side')).toBe(true)
+		step(clock + 2000)
+
+		expect(target().distanceTo(SIDE)).toBeLessThan(1e-6)
+		expect(
+			camera.position.clone().sub(target()).distanceTo(offset)
+		).toBeLessThan(1e-6)
+		expect(camera.fov).toBe(60)
+		// The view has not gone to the camera it shows.
+		expect(events).toEqual([])
+	})
+
+	it('shows nothing for a camera with no pose of its own, which would stand at your eye', async () => {
+		let show: null | ((cameraId: string) => boolean) = null
+		const { rerender } = await mount([], {
+			focusRequest: { current: null },
+			onCameraShowReady: (next) => {
+				show = next
+			}
+		})
+		rerender({
+			cameras: [
+				...cameras(),
+				{ cameraId: 'aim', name: 'Aim', target: [1, 0, 0] }
+			]
+		})
+		const before = target().clone()
+
+		let framed: boolean | undefined
+		act(() => {
+			framed = show?.('aim')
+		})
+		expect(framed).toBe(false)
+		step(clock + 2000)
+
+		expect(target().equals(before)).toBe(true)
+	})
+
+	it('shows nothing for a camera that is not there', async () => {
+		const show = await mountShowing()
+		const before = target().clone()
+
+		expect(show('gone')).toBe(false)
+		step(clock + 2000)
+
+		expect(target().equals(before)).toBe(true)
 	})
 })

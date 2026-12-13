@@ -1,5 +1,5 @@
 {
-	"version": "3.4.0",
+	"version": "3.6.0",
 	"name": "@vctrl/viewer",
 	"description": "vctrl/viewer is a React component library for rendering and interacting with 3D models. It's part of the vectreal ecosystem and is designed to work seamlessly with the vctrl/hooks package for model loading and management.",
 	"bugs": {
@@ -47,6 +47,10 @@
 			"types": "./camera-flight.d.ts",
 			"default": "./camera-flight.js"
 		},
+		"./poster": {
+			"types": "./poster.d.ts",
+			"default": "./poster.js"
+		},
 		"./locales/*": {
 			"types": "./locales/*.d.ts",
 			"default": "./locales/*.js"
@@ -55,19 +59,21 @@
 	},
 	"dependencies": {
 		"@react-three/drei": "catalog:",
-		"@react-three/fiber": "catalog:",
 		"@vctrl/core": "workspace:^",
-		"n8ao": "^1.10.3",
+		"n8ao": "^2.1.0",
 		"postprocessing": "catalog:",
 		"clsx": "^2.1.1",
-		"tailwind-merge": "^3.7.0",
-		"three-mesh-bvh": "catalog:"
+		"tailwind-merge": "^3.7.1",
+		"three-mesh-bvh": "catalog:",
+		"three-stdlib": "^2.35.6"
 	},
 	"peerDependencies": {
+		"@react-three/fiber": "catalog:",
 		"three": "catalog:",
-		"react": "^18.0.0 || ^19.0.0"
+		"react": "^19.0.0"
 	},
 	"devDependencies": {
+		"@react-three/fiber": "catalog:",
 		"@shared/components": "workspace:*",
 		"@shared/utils": "workspace:*"
 	}

@@ -20,7 +20,7 @@ describe('embed key use', () => {
 
 	it('writes lastUsedAt only when the stored value has gone stale', () => {
 		expect(auth).toMatch(
-			/if \(hashedToken && shouldRecordKeyUse\(match\?\.lastUsedAt \?\? null, now\)\) \{\s*await db\s*\.update\(apiKeys\)/
+			/if \(match && hashedToken && shouldRecordKeyUse\(match\.lastUsedAt, now\)\) \{\s*await db\s*\.update\(apiKeys\)/
 		)
 	})
 })
@@ -53,15 +53,23 @@ describe('the embed manifest ETag', () => {
 describe('the embed asset route', () => {
 	const route = read('routes/api/scenes.$sceneId.assets.$assetId.ts')
 
-	it('hands a key holder only a published scene to the serving rules', () => {
-		const lookup = route.indexOf(
-			'await getPublishedScenePreview(projectId, sceneId)'
+	it('hands a key holder or a keyless caller only a published scene to the serving rules', () => {
+		const serve = route.slice(
+			route.indexOf('async function servePreviewAsset(')
 		)
-		expect(lookup).toBeGreaterThan(
-			route.indexOf('await validatePreviewApiKeyForProject(')
+		const lookup = serve.indexOf('await getPublishedScenePreview(')
+		expect(lookup).toBeGreaterThan(serve.indexOf('await authorizeEmbedAccess('))
+		expect(serve.slice(lookup)).toMatch(
+			/^[^}]*if \(!previewScene\) \{\s*return new Response\('Asset not found', \{\s*status: 404[\s\S]*?\}\s*return servePublishedEmbedAsset\(request, target, previewScene\)/
 		)
-		expect(route.slice(lookup)).toMatch(
-			/^[^}]*if \(!previewScene\) \{\s*return new Response\('Asset not found', \{\s*status: 404[\s\S]*?\}\s*return servePublishedEmbedAsset\(\s*request,\s*\{ sceneId, assetId \},\s*previewScene\s*\)/
+	})
+
+	it('holds a request that presents a key to it, before reading the session', () => {
+		expect(route).toMatch(
+			/if \(isPreviewRequest && hasPreviewTokenCredential\(request\)\) \{\s*return servePreviewAsset\(/
+		)
+		expect(route.indexOf('hasPreviewTokenCredential(request)')).toBeLessThan(
+			route.indexOf('await getAuthUser(request)')
 		)
 	})
 })
@@ -75,11 +83,16 @@ describe('the session asset branch', () => {
 			'await resolveSceneMembership(sceneId, auth.user.id)'
 		)
 		expect(gate).toBeGreaterThan(-1)
-		expect(session.slice(gate)).toMatch(
-			/^[^}]*if \(!membership\) \{\s*return new Response\('Asset not found', \{\s*status: 404/
+		const keyless = session.indexOf(
+			'if (isPreviewRequest && !membership) {\n\t\treturn servePreviewAsset('
 		)
-		expect(gate).toBeLessThan(session.indexOf('getPublishedScenePreview('))
-		expect(gate).toBeLessThan(session.indexOf('isAssetLinkedToScene('))
+		const refusal = session.indexOf(
+			"if (!membership) {\n\t\treturn new Response('Asset not found', {\n\t\t\tstatus: 404"
+		)
+		expect(keyless).toBeGreaterThan(gate)
+		expect(refusal).toBeGreaterThan(keyless)
+		expect(refusal).toBeLessThan(session.indexOf('getPublishedScenePreview('))
+		expect(refusal).toBeLessThan(session.indexOf('isAssetLinkedToScene('))
 		expect(session).not.toContain('getScene(')
 	})
 
@@ -146,6 +159,12 @@ describe('the preview POST', () => {
 	  and it returns the working scene, so it has to ask the same rule as the
 	  GET or a published scene's draft leaks onto /preview on that path.
 	*/
+	it('never takes the keyless path, which would only cost a lookup to refuse', () => {
+		expect(preview).toMatch(
+			/authorizePreviewRequest\(\s*request,\s*previewProjectId,\s*routeSceneId,\s*\{ keyless: false \}\s*\)/
+		)
+	})
+
 	it('lets the manifest rule refuse a published scene before reading the draft', () => {
 		expect(preview).toMatch(
 			/const previewScene = await getPublishedScenePreview\(\s*previewProjectId,\s*routeSceneId\s*\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode\s*\}\)\s*if \(manifestKind !== 'working'\) \{\s*return withNoStore\(/
@@ -266,9 +285,7 @@ describe('signed embed assets', () => {
 	it('are answered before any key or session lookup', () => {
 		const signed = route.indexOf("if (url.searchParams.has('sig')) {")
 		expect(signed).toBeGreaterThan(-1)
-		expect(signed).toBeLessThan(
-			route.indexOf('await validatePreviewApiKeyForProject(')
-		)
+		expect(signed).toBeLessThan(route.indexOf('return servePreviewAsset('))
 		expect(signed).toBeLessThan(route.indexOf('await getAuthUser(request)'))
 	})
 
@@ -351,10 +368,17 @@ describe('the /embed document', () => {
 		)
 	})
 
-	it('refuses unsigned, tokenless URLs, which a third-party page cannot use', () => {
+	it('serves unsigned, keyless URLs, which authenticate as a published scene', () => {
 		expect(layout).toMatch(
-			/token: tokenFromQuery,\s*allowUnsignedWithoutToken: false/
+			/token: tokenFromQuery,[^}]*allowUnsignedWithoutToken: true/
 		)
+	})
+
+	it('authorizes with or without a key through one access check', () => {
+		expect(layout).toMatch(
+			/const authResult = await authorizeEmbedAccess\(\{\s*request,\s*projectId,\s*sceneId\s*\}\)/
+		)
+		expect(layout).not.toContain('hasPreviewTokenCredential')
 	})
 
 	it('hands the manifest to the page', () => {
@@ -372,13 +396,25 @@ describe('the /embed document head', () => {
 })
 
 describe('the loading thumbnail', () => {
-	it('is servable to an embed only where its author showed it', () => {
+	/*
+	  Every place that asks what an embed may fetch hands the policy the
+	  scene's presentation, so `servesSceneThumbnail` decides it once: the
+	  manifest, the asset route, the stored-files list and the download size
+	  cannot disagree about whether the thumbnail is served.
+	*/
+	it('is decided by the policy from the stored presentation, everywhere', () => {
 		expect(read('lib/domain/scene/server/scene-manifest.server.ts')).toContain(
-			'showsLoadingThumbnail: shouldShowLoadingThumbnail(settings?.presentation)'
+			'presentation: settings?.presentation'
 		)
-		expect(read('lib/domain/embed/embed-asset-serving.server.ts')).toMatch(
-			/showsLoadingThumbnail: shouldShowLoadingThumbnail\(\s*settingsData\?\.settings\?\.presentation\s*\)/
+		expect(read('lib/domain/embed/embed-asset-serving.server.ts')).toContain(
+			'presentation: settingsData?.settings?.presentation'
 		)
+		expect(read('lib/domain/scene/scene-stored-files.ts')).toContain(
+			'presentation: settings.presentation'
+		)
+		expect(
+			read('lib/domain/scene/server/scene-settings-service.server.ts')
+		).toContain('presentation: saved.settings.presentation')
 	})
 })
 
@@ -450,14 +486,14 @@ describe('the dashboard scene page', () => {
 		)
 	})
 
-	it('gates the thumbnail toggle on scene:update', () => {
-		expect(route).toContain('canUpdateScene: canUpdateScene(membership)')
-	})
-
 	it('reads the publication and settings alongside its other queries', () => {
 		expect(route).toMatch(
 			/settingsData\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*readEmbedSceneSettings\(sceneId\)\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\)\s*\]\)/
 		)
+	})
+
+	it('hands the drawer the scene thumbnail, the poster its Viewer summary shows', () => {
+		expect(route).toContain('thumbnailUrl={sceneState.thumbnailUrl ?? null}')
 	})
 
 	it('hands the drawer the stored presentation, null only when unread', () => {

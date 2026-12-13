@@ -211,6 +211,17 @@ export interface ConvertPair {
 	/** Meta description and the page's opening line. */
 	description: string
 	/**
+	 * What the source format carries into the target and what it loses, in two
+	 * or three sentences. Shown in its own band under the converter, before
+	 * anything is dropped and server-rendered, so a reader and a search engine
+	 * both learn what the page does without trying it. Required, so a new pair
+	 * cannot ship without one.
+	 *
+	 * Not `note`: that one explains a result, beside the result. This one is
+	 * true of every file of the source format, so it belongs to the page.
+	 */
+	whatComesAcross: string
+	/**
 	 * What to know about the result, shown beside the before-and-after once
 	 * there is one. Usually why it is a size the reader did not expect;
 	 * sometimes what did and did not survive the conversion. Optional, because
@@ -239,7 +250,9 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		toLabel: 'glTF',
 		title: 'GLB to glTF converter',
 		description:
-			'Convert a GLB file to glTF in your browser. No account, no upload, no watermark.'
+			'Convert a GLB file to glTF in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			'Nothing changes but the packaging. The meshes, materials, textures and animation in your GLB come out as a .gltf you can read in a text editor, with its .bin and texture images beside it, all in one .zip.'
 	},
 	{
 		slug: 'glb-to-usdz',
@@ -250,6 +263,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'GLB to USDZ converter',
 		description:
 			'Convert a GLB file to USDZ in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"Meshes and materials come across, as USD's standard material, at the size the GLB gives them in meters. Animation stays behind, see-through glass becomes plain transparency, and each texture is kept at most 1024 pixels across.",
 		/*
 		  Measured, both directions: a 13 MB GLB came back as a 40 MB USDZ, and
 		  the 18 MB camera sample as 4.4 MB. Either surprises someone who
@@ -265,7 +280,9 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		toLabel: 'GLB',
 		title: 'glTF to GLB converter',
 		description:
-			'Bundle a glTF file and its textures into a single GLB, in your browser. No account, no upload, no watermark.'
+			'Bundle a glTF file and its textures into a single GLB, in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"Everything in the .gltf, its .bin and its images comes across, packed into one file that can't lose a texture on the way. The textures aren't re-encoded, so the GLB is about the size of the folder unless you tick the compression options."
 	},
 	{
 		slug: 'gltf-to-usdz',
@@ -276,6 +293,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'glTF to USDZ converter',
 		description:
 			'Convert a glTF file and its textures to USDZ, in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"Meshes and materials come across, as USD's standard material, at the size the glTF gives them in meters. Animation stays behind, see-through glass becomes plain transparency, and each texture is kept at most 1024 pixels across.",
 		note: USDZ_RESULT_NOTE
 	},
 	{
@@ -287,6 +306,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'STL to GLB converter',
 		description:
 			'Convert an STL file to GLB in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"An STL is only triangles, with no color, materials or textures, so the GLB has the same shape in matte white. It's turned to stand upright, since CAD tools and slicers write Z-up and glTF wants Y-up.",
 		/*
 		  Measured, not guessed: a 684 B STL came back as a 1.5 KB GLB. An STL
 		  stores one normal per triangle and glTF stores one per vertex, so the
@@ -306,6 +327,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'STL to glTF converter',
 		description:
 			'Convert an STL file to glTF in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"An STL is only triangles, with no color, materials or textures, so the glTF has the same shape in matte white, as a .gltf and its .bin in one .zip. It's turned to stand upright, since CAD tools and slicers write Z-up and glTF wants Y-up.",
 		/* Same arithmetic as `stl-to-glb`, and glTF's JSON adds to it. */
 		note: 'An STL keeps one normal per triangle where glTF keeps one per vertex, so the result is normally a little larger than the file you dropped in.'
 	},
@@ -318,6 +341,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'STL to USDZ converter',
 		description:
 			'Convert an STL file to USDZ in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"An STL is only triangles, with no color, materials or textures, so the USDZ has the same shape in matte white. Its numbers are read as millimeters, the unit CAD tools and slicers write, so AR Quick Look places it at its real size, and it's turned to stand upright, since those tools write Z-up and AR Quick Look expects Y-up.",
 		/*
 		  Deliberately not the sentence the GLB and glTF pairs carry. Theirs is
 		  about textures, and an STL has none - the measured 13 MB to 40 MB case
@@ -335,6 +360,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'FBX to GLB converter',
 		description:
 			'Convert an FBX file to GLB in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			'Meshes, materials, textures, skinning and animation come across, and so do cameras and lights, at the size the FBX declares, turned into meters. Materials arrive non-metallic and without their bump maps, and embedded textures are written out again, so tick WebP to keep the file small.',
 		/*
 		  What an FBX arrives with, and the two things that do not arrive
 		  quite as they left. Clips come across because `threeObjectToGLB` writes the
@@ -364,6 +391,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'FBX to glTF converter',
 		description:
 			'Convert an FBX file to glTF in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			'Meshes, materials, textures, skinning and animation come across, and so do cameras and lights, at the size the FBX declares, turned into meters, as a .gltf with its files in one .zip. Materials arrive non-metallic and without their bump maps, and embedded textures are written out again, so tick WebP to keep the file small.',
 		/* The same note, and the same caveats, as `fbx-to-glb`. */
 		note: 'Meshes, materials, textures, skinning and animation all come across, and so do cameras and lights. A light can come out brighter or dimmer, and anything aimed at a moving target keeps the aim it starts with, because glTF has neither FBX light units nor its targets.'
 	},
@@ -376,6 +405,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'FBX to USDZ converter',
 		description:
 			'Convert an FBX file to USDZ in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			'Meshes, materials and textures come across at the size the FBX declares, which is the size AR Quick Look places the model at. Animation stays behind, materials arrive non-metallic, and each texture is kept at most 1024 pixels across.',
 		/*
 		  The USDZ texture sentence, plus the one thing that is specific to this
 		  source: an FBX states its own unit and the conversion honours it, which
@@ -393,6 +424,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'OBJ to GLB converter',
 		description:
 			'Convert an OBJ file and its textures to a single GLB, in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"Drop the .obj with its .mtl and texture images: shape, colors and textures come across, with the .mtl's shininess as roughness. Without the .mtl the shape arrives plain. Bump maps stay behind, and JPEG textures are written out as PNG unless you tick WebP.",
 		/*
 		  The drop instruction belongs to the surface, which keys it on the source
 		  being a bundle. What belongs here is what people get wrong before they
@@ -410,6 +443,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'OBJ to glTF converter',
 		description:
 			'Convert an OBJ file and its textures to glTF in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"Drop the .obj with its .mtl and texture images: shape, colors and textures come across as a .gltf with its files in one .zip, with the .mtl's shininess as roughness. Without the .mtl the shape arrives plain. Bump maps stay behind, and JPEG textures are written out as PNG unless you tick WebP.",
 		note: 'Without the .mtl and the texture images, an OBJ carries no materials at all - so a result that is correct but grey means they did not come along with it.'
 	},
 	{
@@ -421,6 +456,8 @@ export const CONVERT_PAIRS: ConvertPair[] = [
 		title: 'OBJ to USDZ converter',
 		description:
 			'Convert an OBJ file and its textures to USDZ in your browser. No account, no upload, no watermark.',
+		whatComesAcross:
+			"Drop the .obj with its .mtl and texture images: shape, colors and textures come across, with the .mtl's shininess as roughness. Without the .mtl the shape arrives plain. Bump maps stay behind, and each texture is kept at most 1024 pixels across.",
 		note: `Without the .mtl and the texture images, an OBJ carries no materials at all - so a result that is correct but grey means they did not come along with it. ${USDZ_RESULT_NOTE}`
 	}
 ]

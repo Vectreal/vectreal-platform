@@ -167,8 +167,9 @@ export function shouldUnloadWhenOffscreen(
 }
 
 /**
- * When visitors of a published scene can start moving it. Absent means
- * `immediate`; see `ScenePresentationSettings.interactionStart`.
+ * When a published scene loads: `immediate`, with the page, or `tap`, once a
+ * visitor clicks its poster. Absent means `immediate`; see
+ * `ScenePresentationSettings.interactionStart`.
  */
 export function resolveInteractionStart(
 	presentation: ScenePresentationSettings | undefined | null
@@ -213,4 +214,41 @@ export function withCompressTexturesForGpu(
 	return compressTexturesForGpu === !isOriginalPreset
 		? rest
 		: { ...rest, compressTexturesForGpu }
+}
+
+/**
+ * How the viewer loads, in a few words: when, and what shows while it does,
+ * as "Loads on click". The Publish view's Viewer item, whose buttons are in
+ * What visitors see.
+ */
+export function describeViewerLoading(
+	presentation: ScenePresentationSettings | undefined | null
+): string {
+	return [
+		resolveInteractionStart(presentation) === 'tap'
+			? 'Loads on click'
+			: 'Loads right away',
+		resolveInteractionStart(presentation) !== 'tap' &&
+			shouldShowLoadingThumbnail(presentation) &&
+			'Thumbnail while loading'
+	]
+		.filter(Boolean)
+		.join(' · ')
+}
+
+/**
+ * What the viewer gives visitors, in a few words: how it loads, then the
+ * buttons it draws, as "Loads on click · Info button". For a surface that
+ * reads the settings without changing them.
+ */
+export function describeViewerPresentation(
+	presentation: ScenePresentationSettings | undefined | null
+): string {
+	return [
+		describeViewerLoading(presentation),
+		shouldShowInfoPopover(presentation ?? undefined) && 'Info button',
+		shouldShowFullscreenButton(presentation) && 'Full screen'
+	]
+		.filter(Boolean)
+		.join(' · ')
 }

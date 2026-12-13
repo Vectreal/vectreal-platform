@@ -7,13 +7,15 @@ import {
 	isValidElement,
 	useCallback,
 	useContext,
-	useEffect,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
+	useState,
 	type KeyboardEvent,
 	type ReactElement,
-	type ReactNode
+	type ReactNode,
+	type Ref
 } from 'react'
 
 import { duration, ease } from '../../../../lib/motion/motion-tokens'
@@ -35,6 +37,15 @@ import { PanelCaption } from '../sidebar-section'
  */
 
 const ROOT_VIEW_ID = 'root'
+
+/**
+ * For the header above a drill-down's scroller, in a panel marked
+ * `group/sidebar`: drops its bottom border while a nested view's back link,
+ * which draws its own, sits snug under it, so the two never stack. The border
+ * fades, since the bar mounts and unmounts with its view's slide.
+ */
+const DRILL_DOWN_HEADER_CLASS =
+	'transition-colors duration-(--duration-base) group-has-[[data-drill-down-bar]]/sidebar:border-b-transparent motion-reduce:transition-none'
 
 const SLIDE_TRANSITION = { duration: duration.base, ease: ease.out }
 
@@ -92,10 +103,24 @@ interface DrillDownViewProps {
 	id: string
 	/** Heading of a nested view. The root's heading is the sidebar's own. */
 	title?: string
+	/**
+	 * Keeps the title for screen readers and focus only, for a view whose own
+	 * sections are the headings a reader sees under the back link.
+	 */
+	hideTitle?: boolean
 	/** One short sentence explaining the group, under the heading. */
 	caption?: ReactNode
 	children: ReactNode
 	className?: string
+}
+
+interface DrillDownController {
+	/**
+	 * Opens a first-level view from wherever the panel is, focus included.
+	 * `openerKey` names the control outside that opened it, marked
+	 * `data-drill-down-opener`, so going back hands focus to it.
+	 */
+	open: (viewId: string, openerKey: string) => void
 }
 
 interface DrillDownProps {
@@ -103,6 +128,13 @@ interface DrillDownProps {
 	onPathChange: (path: string[]) => void
 	/** What "back" returns to from the first level, for the back button's name. */
 	rootTitle: string
+	/**
+	 * For a control outside the panel that opens one of its views (the publish
+	 * sidebar's footer): `open` shows it as a trigger on the root would, focus
+	 * included. A plain `onPathChange` from outside moves no focus, so the
+	 * canvas selecting a marker never pulls it out of the viewer.
+	 */
+	controllerRef?: Ref<DrillDownController | null>
 	children: ReactNode
 	className?: string
 }
@@ -125,6 +157,7 @@ function DrillDown({
 	path,
 	onPathChange,
 	rootTitle,
+	controllerRef,
 	children,
 	className
 }: DrillDownProps) {
@@ -152,12 +185,31 @@ function DrillDown({
 		views.find((view) => view.props.id === activeId) ??
 		views.find((view) => view.props.id === ROOT_VIEW_ID)
 
-	// Which way the last navigation went, for the slide.
-	const previousDepthRef = useRef(path.length)
-	const direction = path.length >= previousDepthRef.current ? 1 : -1
-	useEffect(() => {
-		previousDepthRef.current = path.length
-	}, [path.length])
+	/*
+	  Which way the last navigation went, for the slide. Held until the path
+	  changes again: the incoming view mounts only once the outgoing one has
+	  left, and a render in between (the host's, for anything) must not turn a
+	  Back into a forward slide.
+	*/
+	const pathKey = path.join(PATH_SEPARATOR)
+	const [navigation, setNavigation] = useState({
+		pathKey,
+		depth: path.length,
+		direction: 1
+	})
+	if (navigation.pathKey !== pathKey) {
+		setNavigation({
+			pathKey,
+			depth: path.length,
+			direction: path.length >= navigation.depth ? 1 : -1
+		})
+	}
+	const direction =
+		navigation.pathKey === pathKey
+			? navigation.direction
+			: path.length >= navigation.depth
+				? 1
+				: -1
 
 	/*
 	  Where focus goes once the next view is on screen. It cannot be done when
@@ -192,7 +244,6 @@ function DrillDown({
 	const openedFromRef = useRef<string[]>([])
 	const requestedPathKeyRef = useRef<null | string>(null)
 	const previousPathRef = useRef(path)
-	const pathKey = path.join(PATH_SEPARATOR)
 
 	useLayoutEffect(() => {
 		hadFocusAtPathChangeRef.current =
@@ -253,6 +304,18 @@ function DrillDown({
 		[path.length, pop]
 	)
 
+	useImperativeHandle(
+		controllerRef,
+		() => ({
+			open: (viewId: string, openerKey: string) => {
+				openedFromRef.current = [openerKey]
+				focusIntentRef.current = { kind: 'heading' }
+				navigate([viewId])
+			}
+		}),
+		[navigate]
+	)
+
 	const contextValue = useMemo(
 		() => ({
 			push,
@@ -306,6 +369,7 @@ function DrillDown({
 
 function DrillDownView({
 	title,
+	hideTitle = false,
 	caption,
 	children,
 	className
@@ -320,14 +384,24 @@ function DrillDownView({
 		const intent = takeFocusIntent()
 		const section = sectionRef.current
 		if (!intent || !section) return
+		/*
+		  A view whose title is for screen readers only has nothing visible to
+		  show focus on, so its back link takes it: a keyboard user sees where
+		  they are, and Tab goes on into the view.
+		*/
 		const heading = section.querySelector<HTMLElement>(
-			'[data-drill-down-heading]'
+			hideTitle ? '[data-drill-down-back]' : '[data-drill-down-heading]'
 		)
+		// The row it was opened from, or a control outside the panel that
+		// opened it (`DrillDownController.open`).
 		const trigger =
 			intent.kind === 'trigger'
-				? section.querySelector<HTMLElement>(
+				? (section.querySelector<HTMLElement>(
 						`[data-drill-down-trigger="${CSS.escape(intent.triggerKey)}"]`
-					)
+					) ??
+					document.querySelector<HTMLElement>(
+						`[data-drill-down-opener="${CSS.escape(intent.triggerKey)}"]`
+					))
 				: null
 		/*
 		  The view itself when there is no better stop: a row renamed while its
@@ -336,7 +410,7 @@ function DrillDownView({
 		  focus without the reader having asked for it.
 		*/
 		;(trigger ?? heading ?? section).focus()
-	}, [takeFocusIntent])
+	}, [hideTitle, takeFocusIntent])
 
 	return (
 		<section
@@ -344,10 +418,34 @@ function DrillDownView({
 			tabIndex={-1}
 			className={cn('space-y-4 outline-none', className)}
 		>
+			{/*
+			  Sticky, so the way back stays in reach however long the view runs.
+			  A direct child of the view, because sticky holds only inside its
+			  parent. It spans the host's gutter (`--drill-down-gutter`, the
+			  column's horizontal padding, 1rem unless the host sets it) on the
+			  panel's own surface, so rows scrolling under it don't show beside or
+			  through it (`--drill-down-surface`, the panel's, which the phone sheet
+			  sets to its own). It rises by the column's top padding
+			  (`--drill-down-inset-top`, 1rem unless the host sets it) to sit snug
+			  under the panel's header at rest as well as while scrolled, and its
+			  own bottom border stands in for the header's, which
+			  `DRILL_DOWN_HEADER_CLASS` hides while it is there. Hosts give their
+			  scroller `scroll-pt-8`, so a control focused from below never lands
+			  under it. `mb-1` keeps the title close (a hidden one takes no room,
+			  so the view's own spacing stays): the view's `space-y-*` sets the
+			  bottom margin through a zero-specificity selector.
+			*/}
 			{depth > 0 && (
-				<div className="space-y-1">
+				<div
+					data-drill-down-bar
+					className={cn(
+						'border-shell-border-soft sticky top-0 z-10 -mx-[var(--drill-down-gutter,1rem)] -mt-[var(--drill-down-inset-top,1rem)] border-b bg-[var(--drill-down-surface,var(--shell-surface))] px-[var(--drill-down-gutter,1rem)] py-1 backdrop-blur-md',
+						title && !hideTitle && 'mb-1'
+					)}
+				>
 					<button
 						type="button"
+						data-drill-down-back
 						onClick={pop}
 						aria-label={`Back to ${parentTitle}`}
 						className="shell-focus text-muted-foreground hover:text-foreground -ml-1 flex max-w-full min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-xs font-medium transition-colors"
@@ -355,16 +453,19 @@ function DrillDownView({
 						<ChevronLeft className="size-3.5 shrink-0" />
 						<span className="truncate">{parentTitle}</span>
 					</button>
-					{title && (
-						<h3
-							data-drill-down-heading
-							tabIndex={-1}
-							className="text-foreground truncate text-base font-medium outline-none"
-						>
-							{title}
-						</h3>
-					)}
 				</div>
+			)}
+			{depth > 0 && title && (
+				<h3
+					data-drill-down-heading
+					tabIndex={-1}
+					className={cn(
+						'text-foreground truncate text-base font-medium outline-none',
+						hideTitle && 'sr-only'
+					)}
+				>
+					{title}
+				</h3>
 			)}
 			{caption && <PanelCaption>{caption}</PanelCaption>}
 			{children}
@@ -430,4 +531,12 @@ function useDrillDownNavigation(): Pick<DrillDownContextValue, 'push' | 'pop'> {
 	return { push, pop }
 }
 
-export { DrillDown, DrillDownTrigger, DrillDownView, useDrillDownNavigation }
+export {
+	DRILL_DOWN_HEADER_CLASS,
+	DrillDown,
+	DrillDownTrigger,
+	DrillDownView,
+	isEditableTarget,
+	useDrillDownNavigation
+}
+export type { DrillDownController }

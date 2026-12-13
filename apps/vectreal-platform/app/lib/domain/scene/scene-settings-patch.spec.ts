@@ -55,7 +55,7 @@ describe('a presentation patch', () => {
 	})
 })
 
-describe('when interaction starts, through a presentation patch', () => {
+describe('when the scene loads, through a presentation patch', () => {
 	it("keeps the stored choice, or an older scene's immediate start, when the patch leaves it out", () => {
 		expect(
 			applySceneSettingsPatch(

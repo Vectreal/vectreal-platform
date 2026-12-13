@@ -1,3 +1,4 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { cn } from '@shared/utils'
 import { useEffect, useRef, useState } from 'react'
 
@@ -172,13 +173,12 @@ export function HomeSceneTour({
 				className="top-below-nav ds-raised sticky aspect-4/3 overflow-hidden rounded-2xl"
 			>
 				{scene.posterUrl && (
-					<img
+					<ProgressiveImage
 						src={scene.posterUrl}
 						alt=""
 						loading="lazy"
-						decoding="async"
 						className={cn(
-							'absolute inset-0 size-full object-cover transition-opacity duration-(--duration-base)',
+							'size-full transition-opacity duration-(--duration-base)',
 							live && 'opacity-0'
 						)}
 					/>

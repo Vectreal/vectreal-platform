@@ -172,7 +172,7 @@ export const docsPages: DocPage[] = [
 		slug: 'guides/lighting',
 		title: 'Lighting',
 		description:
-			'Lighting setups, the environment, key, fill and rim lights, the ground shadow, and the background.',
+			'Lighting setups, the environment, environment and scene lights, the visible beam, the ground shadow, and the background.',
 		sourcePath: 'apps/vectreal-platform/app/routes/docs/guides/lighting.mdx',
 		category: 'guides',
 		order: 3,
@@ -182,7 +182,7 @@ export const docsPages: DocPage[] = [
 		slug: 'guides/publish-embed',
 		title: 'Publishing & Embedding',
 		description:
-			'Publish a scene, generate an embed snippet, configure preview API keys, and restrict allowed domains.',
+			'Publish a scene, copy its embed snippet, keep it to your own sites if you want, and add optional API keys.',
 		sourcePath:
 			'apps/vectreal-platform/app/routes/docs/guides/publish-embed.mdx',
 		category: 'guides',

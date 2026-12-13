@@ -25,7 +25,6 @@ import {
 } from './limit-format'
 import { ALL_PLANS, PLAN_ENTITLEMENTS, PLAN_LIMITS } from './plan-config'
 
-import type { EntitlementKey, LimitKey, PaidPlan, Plan } from './plan-config'
 import type {
 	ModelIntakeFieldErrorCode,
 	ModelIntakeFormErrorCode,
@@ -33,6 +32,7 @@ import type {
 	ModelIntakeProductType,
 	ModelIntakeSizeField
 } from '../lib/domain/model-intake/model-intake-shared'
+import type { EntitlementKey, LimitKey, PaidPlan, Plan } from './plan-config'
 
 // ---------------------------------------------------------------------------
 // Platform description strings
@@ -176,8 +176,8 @@ export const PLATFORM_FEATURE_LIST = [
 	'Embeddable 3D viewer via iframe, with no WebGL framework required on the embedding page',
 	'Viewer customization: environment lighting, shadows, and camera presets',
 	'JavaScript embed SDK for camera control, scroll interactions, and events',
-	'Domain allowlist for embed security',
-	'API key authentication for external embeds',
+	'Embeds that show on any site, or only on the sites you list',
+	'Optional API keys to switch off the embed codes that carry them',
 	'Team collaboration with role-based access',
 	'MCP server and CLI for AI agents to upload, publish and embed scenes'
 ] as const
@@ -246,9 +246,21 @@ export const PLAN_HIGHLIGHTED: Record<Plan, boolean> = {
 }
 
 // ---------------------------------------------------------------------------
-// Fallback prices (USD) displayed when Stripe is unreachable.
+// Fallback prices displayed when Stripe gives no price.
 // Keep in sync with the Stripe product configuration.
 // ---------------------------------------------------------------------------
+
+/*
+  The currency the Stripe account sells the plans in, and so the currency of
+  the fallbacks below. Live prices carry their own currency from Stripe, and
+  Free's zero takes whichever the row is priced in (`resolvePlanCurrency`).
+
+  It was nobody's fact. The Free card was the literal "$0", the fallback branch
+  a literal "$", `resolvePlanPrice` formatted fallbacks as 'usd' and the
+  schema.org offer said USD, so when the account moved to euros only the live
+  figures followed and /pricing showed "$0" beside "€19".
+*/
+export const PLAN_PRICE_CURRENCY = 'eur'
 
 /*
   Keyed by `PaidPlan`, not `Partial<Record<Plan, ...>>`.
@@ -260,13 +272,17 @@ export const PLAN_HIGHLIGHTED: Record<Plan, boolean> = {
   `Partial` also made the values optional, so `ANNUAL_DISCOUNT_CLAIM` below
   destructures `monthly` and `annualMonthly` off something the type says may be
   undefined. A total Record makes both halves true.
+
+  `annualMonthly` is `null` for a plan with no yearly price: Stripe sells
+  Business monthly only, so on the yearly toggle it shows its monthly price and
+  no saving, rather than a yearly figure nobody can be charged.
 */
 export const PLAN_FALLBACK_PRICES: Record<
 	PaidPlan,
-	{ monthly: number; annualMonthly: number }
+	{ monthly: number; annualMonthly: number | null }
 > = {
-	pro: { monthly: 29, annualMonthly: 23 },
-	business: { monthly: 79, annualMonthly: 63 }
+	pro: { monthly: 19, annualMonthly: 14 },
+	business: { monthly: 62, annualMonthly: null }
 }
 
 /*
@@ -284,7 +300,7 @@ export const PLAN_FALLBACK_PRICES: Record<
 */
 export const ANNUAL_DISCOUNT_CLAIM = `Save up to ${Math.max(
 	...Object.values(PLAN_FALLBACK_PRICES).map(({ monthly, annualMonthly }) =>
-		Math.round((1 - annualMonthly / monthly) * 100)
+		annualMonthly === null ? 0 : Math.round((1 - annualMonthly / monthly) * 100)
 	)
 )}%`
 
@@ -341,6 +357,25 @@ export const PLAN_OFFER_DESCRIPTIONS: Record<Plan, string> = {
 // Pricing page copy
 // ---------------------------------------------------------------------------
 
+/*
+  What a brand pays for models we make, in euros, as decided on 16 Nov on the
+  "Offer and pricing" page (Notion): change them here and the pricing page
+  follows. The pilot is five standard models plus the setup, so its price is
+  derived, never typed twice.
+*/
+export const MADE_FOR_YOU_PRICES = {
+	free: 0,
+	standard: 150,
+	/** A range, quoted per product. */
+	artist: { from: 250, to: 400 },
+	setup: 240,
+	pilotModels: 5
+} as const
+
+export const PILOT_PRICE =
+	MADE_FOR_YOU_PRICES.pilotModels * MADE_FOR_YOU_PRICES.standard +
+	MADE_FOR_YOU_PRICES.setup
+
 export const PRICING_PAGE_COPY = {
 	heading: 'Start free. Pay when your scenes go live.',
 	description:
@@ -350,6 +385,40 @@ export const PRICING_PAGE_COPY = {
 		'Every entitlement, across all four plans. Limits are per organization.',
 	// The "every entitlement" claim above is pinned by product-copy.spec.ts,
 	// which fails when an entitlement key is added without a row in the grid.
+	/** Models we make for a brand, before the software plans: the offer the letters and the home page lead to. */
+	madeForYou: {
+		heading: 'Models made for you',
+		lead: 'We make the 3D models and place them in your Shopify store. Start with one free model.',
+		pilot: {
+			label: 'Pilot',
+			body: 'Five standard models, set up in your store.',
+			terms:
+				'Nothing up front: half when you approve the preview, half when the models are live.'
+		},
+		rowsLabel: 'What each part costs',
+		rows: {
+			free: {
+				title: 'Free model',
+				body: 'One product, from your 3D or CAD data, a one-minute walk-around video, or three photos of a simple product. GLB and USDZ files in two working days.'
+			},
+			standard: {
+				title: 'Standard model',
+				body: 'One product, one revision round. Up to five per delivery, in five working days.'
+			},
+			artist: {
+				title: 'Artist model',
+				body: 'A complex product, modeled by a vetted 3D artist. A preview to approve first, two revision rounds, about ten working days.',
+				byQuote: 'By quote, typically'
+			},
+			setup: {
+				title: 'Setup',
+				body: "Your models in Shopify's own 3D slot, plus the 3D scene and scroll section on your product page.",
+				once: 'once'
+			}
+		},
+		cta: 'Request a free model',
+		pilotCta: 'Ask about a pilot'
+	},
 	enterpriseHeading: 'Enterprise',
 	enterpriseDescription:
 		'Custom limits and a direct line to the team. Tell us what you need and we will price it.'
@@ -551,7 +620,7 @@ export const ENTITLEMENT_DISPLAY_LABELS: Record<EntitlementKey, string> = {
 	optimization_preset_low: 'Balanced and Smallest presets',
 	optimization_preset_high: 'Maximum quality preset',
 	optimization_custom_params: 'Custom optimization parameters',
-	embed_domain_allowlist: 'Domain allowlist',
+	embed_domain_allowlist: 'Only show on my sites',
 	embed_branding_removal: 'Remove Vectreal branding',
 	embed_viewer_customisation: 'Viewer customization',
 	org_multi_member: 'Multi-member workspace',

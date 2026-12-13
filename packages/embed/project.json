@@ -38,7 +38,10 @@
 		},
 		"build": {
 			"executor": "@nx/vite:build",
-			"outputs": ["{options.outputPath}"],
+			"outputs": [
+				"{options.outputPath}",
+				"{options.outputPath}.bundle-graph.json"
+			],
 			"options": {
 				"outputPath": "build/packages/vctrl/embed",
 				"configFile": "packages/embed/vite.config.ts"
@@ -46,10 +49,21 @@
 		},
 		"build-ci": {
 			"executor": "@nx/vite:build",
-			"outputs": ["{options.outputPath}"],
+			"outputs": [
+				"{options.outputPath}",
+				"{options.outputPath}.bundle-graph.json"
+			],
 			"options": {
 				"outputPath": "build/packages/vctrl/embed",
 				"configFile": "packages/embed/vite.config.ts"
+			}
+		},
+		"check-size": {
+			"dependsOn": ["build-ci"],
+			"executor": "nx:run-commands",
+			"inputs": ["default", "{workspaceRoot}/check-package-size.mts"],
+			"options": {
+				"command": "pnpm exec tsx check-package-size.mts embed"
 			}
 		},
 		"copy-md": {

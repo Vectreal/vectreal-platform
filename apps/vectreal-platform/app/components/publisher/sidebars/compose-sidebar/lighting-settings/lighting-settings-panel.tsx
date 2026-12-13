@@ -12,36 +12,14 @@ import {
 	resolveLighting,
 	type EnvironmentKey,
 	type EnvironmentResolution,
-	type LightingSetupId
+	type LightingSetupId,
+	type SceneLightRole
 } from '@vctrl/core'
-import { useAtomValue } from 'jotai/react'
-import { Globe, Lightbulb } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
+import { Globe } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import { preload } from 'react-dom'
 
-import { BakeSection } from './bake-section'
-import { EnvironmentQualitySettings } from './environment-quality-settings'
-import {
-	LIGHT_CAPTIONS,
-	LIGHT_LABELS,
-	LIGHTS_CAPTION,
-	LightList,
-	LightSettings,
-	lightViewId
-} from './light-views'
-import {
-	LIGHT_ROLES,
-	matchingSetup,
-	withFinish,
-	withSetup,
-	wrapDegrees
-} from './lighting-edits'
-import { formatDegrees, LightingGlobe } from './lighting-globe'
-import { finishStatus, StudioFinishCard } from './studio-finish-card'
-import { ThumbnailGrid } from './thumbnail-grid'
-import { useBakePreview } from './use-bake-preview'
-import { useLightingDraft } from './use-lighting-draft'
-import { useStudioFinishPlan } from './use-studio-finish-plan'
 import {
 	ineligibleCaption,
 	nothingCaption
@@ -52,11 +30,45 @@ import {
 } from '../../../../../lib/lighting/lighting-thumbnails'
 import {
 	environmentLoadFailedAtom,
+	openLocalLightIdAtom,
+	sceneLightOpenAtom,
 	viewDirectionAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { environmentAtom } from '../../../../../lib/stores/scene-settings-store'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../../drill-down'
 import { PanelCaption, SettingGroup } from '../../sidebar-section'
+import { BakeSection } from './bake-section'
+import { EnvironmentQualitySettings } from './environment-quality-settings'
+import { useLightBalloonState } from './light-balloon-state'
+import {
+	LIGHT_CAPTIONS,
+	LIGHT_LABELS,
+	LightSettings,
+	lightViewId
+} from './light-views'
+import {
+	LIGHT_ROLES,
+	finishAddition,
+	matchingSetup,
+	withFinish,
+	withSetup,
+	wrapDegrees
+} from './lighting-edits'
+import { formatDegrees, LightingGlobe } from './lighting-globe'
+import { EnvironmentLights, SceneLights } from './lights-list'
+import {
+	LOCAL_LIGHT_ADVANCED_VIEW,
+	LOCAL_LIGHT_VIEW,
+	LocalLightAdvancedSettings,
+	LocalLightSettings,
+	localLightLabel,
+	useLocalLightPlacementState
+} from './local-light-views'
+import { finishStatus, StudioFinishCard } from './studio-finish-card'
+import { ThumbnailGrid } from './thumbnail-grid'
+import { useBakePreview } from './use-bake-preview'
+import { useLightingDraft } from './use-lighting-draft'
+import { useStudioFinishPlan } from './use-studio-finish-plan'
 
 const OCCLUSION_MODES = [
 	{ mode: 'off', label: 'Off' },
@@ -122,12 +134,78 @@ const LightingSettings = () => {
 	const hasOwnEnvironmentFiles = useAtomValue(environmentAtom).files != null
 	const view = useAtomValue(viewDirectionAtom)
 	const [path, setPath] = useState<string[]>([])
+	const [localLightId, setLocalLightId] = useState<string | null>(null)
+	const disarmLocalLight = useLocalLightPlacementState({ lighting, commit })
+	// Any move between views disarms a placement: the view that armed it,
+	// and its Cancel, are no longer on screen.
+	const navigate = useCallback(
+		(next: string[]) => {
+			disarmLocalLight()
+			setPath(next)
+		},
+		[disarmLocalLight]
+	)
 
 	const resolved = resolveLighting({ lighting })
 	const { environment, occlusion, bake } = resolved
 	const bakePreview = useBakePreview()
 	const setup = matchingSetup(lighting)
 	const enabledLights = resolved.lights.filter((light) => light.enabled)
+	const openRole =
+		LIGHT_ROLES.find((role) => path.includes(lightViewId(role))) ?? null
+	const localSelected = resolved.localLights.find(
+		(light) => light.id === localLightId
+	)
+	// An undo can take away the light whose view is open: back to where it was
+	// opened from, which also disarms a placement aimed at it.
+	const goneAt = path.findIndex((view) =>
+		view === LOCAL_LIGHT_VIEW || view === LOCAL_LIGHT_ADVANCED_VIEW
+			? !localSelected
+			: LIGHT_ROLES.some(
+					(role) =>
+						view === lightViewId(role) &&
+						!resolved.lights.some((light) => light.role === role)
+				)
+	)
+	useEffect(() => {
+		if (goneAt >= 0) navigate(path.slice(0, goneAt))
+	}, [goneAt, navigate, path])
+
+	// The studio lights on the balloon in the scene: the open one lights up,
+	// and pressing a knob opens its light here.
+	const openStudioLight = useCallback(
+		(role: SceneLightRole) => navigate([lightViewId(role)]),
+		[navigate]
+	)
+	useLightBalloonState({
+		lighting,
+		preview,
+		openRole,
+		open: openStudioLight
+	})
+
+	// A scene light whose chip was pressed in the scene opens, as a row does.
+	const [chipOpened, setChipOpened] = useAtom(sceneLightOpenAtom)
+	useEffect(() => {
+		if (!chipOpened) return
+		setChipOpened(null)
+		setLocalLightId(chipOpened)
+		navigate([LOCAL_LIGHT_VIEW])
+	}, [chipOpened, navigate, setChipOpened])
+	useEffect(() => () => setChipOpened(null), [setChipOpened])
+
+	// The light whose view is open gets its handles in the scene.
+	const setOpenLocalLightId = useSetAtom(openLocalLightIdAtom)
+	const openView = path.at(-1)
+	const shownLocalLightId =
+		(openView === LOCAL_LIGHT_VIEW || openView === LOCAL_LIGHT_ADVANCED_VIEW) &&
+		localSelected
+			? localSelected.id
+			: null
+	useEffect(() => {
+		setOpenLocalLightId(shownLocalLightId)
+	}, [setOpenLocalLightId, shownLocalLightId])
+	useEffect(() => () => setOpenLocalLightId(null), [setOpenLocalLightId])
 
 	// Said before any preview: a bake no material can take is off, and why.
 	const plan = useStudioFinishPlan()
@@ -138,17 +216,13 @@ const LightingSettings = () => {
 	const depth = depthSaved && !depthCaption
 	// A light that is on and gives light, as publishing decides it.
 	const drawsLight = litLights(resolved).length > 0
-	// What adding the finish turns on: each bake that can take a material,
-	// the lights only while one is on to draw.
-	const addable = {
-		depth: !depthCaption,
-		lights: !lightsCaption && drawsLight
-	}
+	// What adding the finish turns on, as Publish's switch turns it on too.
+	const addable = finishAddition(lighting, plan)
 	// Asked for and nothing it asks for can run, or not asked for and adding
 	// it would turn nothing on: there is nothing to finish either way.
 	const takesAnything = bakePreview.asksAnything
 		? bakePreview.bakesAnything
-		: addable.depth || addable.lights
+		: Boolean(addable.depth) || addable.lights
 	// Why, from the bakes in question: those asked for, else those the plan
 	// rules out. Lights waiting for a light have their own caption.
 	const nothingReports = plan && {
@@ -187,13 +261,7 @@ const LightingSettings = () => {
 	}, [previewQueued, bakesAnything, canBake, drawPreview])
 
 	const addFinish = () => {
-		// Depth that cannot bake is left as it is, not switched to live.
-		commit((prev) =>
-			withFinish(prev, {
-				depth: addable.depth || undefined,
-				lights: addable.lights
-			})
-		)
+		commit((prev) => withFinish(prev, finishAddition(prev, plan)))
 		setPreviewQueued(true)
 	}
 
@@ -203,7 +271,7 @@ const LightingSettings = () => {
 	}
 
 	return (
-		<DrillDown path={path} onPathChange={setPath} rootTitle="Lighting">
+		<DrillDown path={path} onPathChange={navigate} rootTitle="Lighting">
 			<DrillDownView id="root">
 				<SettingGroup label="Setup" value={setup?.label ?? 'Custom'}>
 					<ThumbnailGrid
@@ -214,44 +282,38 @@ const LightingSettings = () => {
 					/>
 				</SettingGroup>
 
-				<SettingGroup
-					label="Turn"
-					value={formatDegrees(wrapDegrees(environment.rotation))}
-				>
-					<LightingGlobe
-						rotation={wrapDegrees(environment.rotation)}
-						map={environment.map}
-						lights={resolved.lights}
-						view={view ?? undefined}
-						onRotationChange={(rotation) =>
-							preview((prev) => ({
-								...prev,
-								environment: { ...prev.environment, rotation }
-							}))
-						}
-					/>
-				</SettingGroup>
+				<DrillDownTrigger
+					to="environment"
+					icon={<Globe />}
+					label="Environment"
+					summary={environmentLabel(environment.map)}
+				/>
 
-				<div className="space-y-2">
-					<DrillDownTrigger
-						to="environment"
-						icon={<Globe />}
-						label="Environment"
-						summary={environmentLabel(environment.map)}
-					/>
-					<DrillDownTrigger
-						to="lights"
-						icon={<Lightbulb />}
-						label="Lights"
-						summary={
-							enabledLights.length === 0
-								? 'None'
-								: enabledLights
-										.map((light) => LIGHT_LABELS[light.role].split(' ')[0])
-										.join(', ')
-						}
-					/>
-				</div>
+				<EnvironmentLights lighting={lighting} commit={commit}>
+					<SettingGroup
+						label="Turn"
+						value={formatDegrees(wrapDegrees(environment.rotation))}
+					>
+						<LightingGlobe
+							rotation={wrapDegrees(environment.rotation)}
+							map={environment.map}
+							lights={resolved.lights}
+							view={view ?? undefined}
+							onRotationChange={(rotation) =>
+								preview((prev) => ({
+									...prev,
+									environment: { ...prev.environment, rotation }
+								}))
+							}
+						/>
+					</SettingGroup>
+				</EnvironmentLights>
+
+				<SceneLights
+					lighting={lighting}
+					commit={commit}
+					onOpenLocalLight={setLocalLightId}
+				/>
 
 				<StudioFinishCard
 					status={status}
@@ -364,9 +426,6 @@ const LightingSettings = () => {
 				/>
 			</DrillDownView>
 
-			<DrillDownView id="lights" title="Lights" caption={LIGHTS_CAPTION}>
-				<LightList {...draft} />
-			</DrillDownView>
 			{LIGHT_ROLES.map((role) => (
 				<DrillDownView
 					key={role}
@@ -377,6 +436,21 @@ const LightingSettings = () => {
 					<LightSettings role={role} {...draft} />
 				</DrillDownView>
 			))}
+
+			<DrillDownView
+				id={LOCAL_LIGHT_VIEW}
+				title={localSelected ? localLightLabel(localSelected) : 'Light'}
+				caption={
+					localSelected?.type === 'spot'
+						? 'Lights in one direction, in a cone.'
+						: 'Lights everything around it, like a bulb.'
+				}
+			>
+				<LocalLightSettings id={localLightId} {...draft} />
+			</DrillDownView>
+			<DrillDownView id={LOCAL_LIGHT_ADVANCED_VIEW} title="Advanced">
+				<LocalLightAdvancedSettings id={localLightId} {...draft} />
+			</DrillDownView>
 
 			<DrillDownView
 				id="finish"
@@ -394,8 +468,8 @@ const LightingSettings = () => {
 				/>
 				{depthCaption && <PanelCaption>{depthCaption}</PanelCaption>}
 				<Toggle
-					label="Studio lights"
-					description="Their light and soft shadows, written into a light map. Other glTF viewers show the model without them."
+					label="Environment lights"
+					description="Their light and soft shadows, written into a light map. Scene lights stay live. Other glTF viewers show the model without them."
 					checked={bake.lights && !lightsCaption}
 					disabled={Boolean(lightsCaption)}
 					onCheckedChange={(lights) =>

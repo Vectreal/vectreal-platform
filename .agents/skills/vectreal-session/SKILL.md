@@ -27,28 +27,17 @@ merges; Moritz deploys and releases.
 If a commit, push or PR is refused anyway, stop and send the lead the exact
 refusal text. Do not work around it.
 
-## Scope
+## Scope and done
 
-One concern per PR. Something found outside the brief is reported, or filed as
-a Work Items row, never fixed in the same diff. If the brief turns out to need
-more than one PR, say so in the first report and list them.
-
-A bug follows Bug work in `vectreal-iterative-delivery`: survey, group by
-cause and report before code when there is more than one, and give each finding
-a cause tag.
-
-## Done
-
-Done means the PR exists and every GitHub check on its head commit passed,
-CodeQL included. Local tests passing is the step before pushing, not done.
+The `delivery` skill owns both: one concern per PR, Fix or file, done means every
+check on the head commit passed. If the brief needs more than one PR, say so in
+the first report and list them. A bug follows the Bugs section of
+`vectreal-iterative-delivery`.
 
 - In the desktop app, bind the PR with the `ccd_pr` tools and let CI events wake
-  you; do not poll. In a terminal, run `gh pr checks <n> --watch` in the
-  background.
+  you; in a terminal, run `gh pr checks <n> --watch` in the background.
 - A failing check is fixed and pushed before reporting, or reported as
-  `CI failing: <check>` with the cause.
-- A report sent before CI finishes says `CI pending` in its first line. The lead
-  reads that as not done and does not merge on it.
+  `CI failing: <check>` with the cause. The lead does not merge on `CI pending`.
 - Send the PR number only once every commit is pushed and no fix or review round
   is still coming.
 
@@ -60,8 +49,9 @@ outcome:
 1. First line: the PR link and its state (`all checks green`, `CI pending`,
    `CI failing: <check>`), or why there is no PR.
 2. Then at most ten lines: what changed, what was verified and how, what was
-   filed rather than fixed, and anything the lead must decide.
-3. Anything longer (plans, measurements, screenshots, hand-over notes) goes in a
+   filed and why this change did not cause it, and anything the lead must
+   decide.
+3. Anything longer (plans, measurements, hand-over notes) goes in a
    file in the shared notes folder the brief names, and the report links it.
 
 ## Questions

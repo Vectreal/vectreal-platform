@@ -27,7 +27,9 @@ export function EmbedResourceHints({
 		preload(hint.href, {
 			as: hint.as,
 			crossOrigin: hint.crossOrigin ?? undefined,
-			fetchPriority: hint.fetchPriority
+			fetchPriority: hint.fetchPriority,
+			imageSrcSet: hint.imageSrcSet,
+			imageSizes: hint.imageSizes
 		})
 	}
 

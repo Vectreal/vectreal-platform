@@ -9,14 +9,19 @@ import { createStore, Provider } from 'jotai'
 import { AnimationClip } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useAnimationReconciliation } from './use-animation-reconciliation'
 import { resolveAnimationDraft } from '../../../../../lib/domain/scene/scene-animation-draft'
 import { lastSavedSettingsAtom } from '../../../../../lib/stores/publisher-config-store'
+import {
+	resetSceneHistoryAtom,
+	sceneHistoryAtom,
+	undoSceneEditAtom
+} from '../../../../../lib/stores/scene-history-store'
 import {
 	animationAtom,
 	animationDriftAtom,
 	hotspotsAtom
 } from '../../../../../lib/stores/scene-settings-store'
+import { useAnimationReconciliation } from './use-animation-reconciliation'
 
 import type { ReactNode } from 'react'
 
@@ -102,6 +107,44 @@ describe('useAnimationReconciliation', () => {
 		const drift = store.get(animationDriftAtom)
 		// Run sat at index 1, so its tuning is re-attached to Jump by position.
 		expect(drift?.remapped.map((entry) => entry.clipId)).toEqual([jumpId])
+	})
+
+	/*
+	  Matching the config to the model is not an edit: undo cannot take it
+	  back, and taking back an edit made after it keeps it.
+	*/
+	it('is not an undo step, and survives undoing an edit made before it', () => {
+		const [walk] = walkAndRun()
+		const jump = new AnimationClip('Jump', 2, [])
+		const store = createStore()
+		store.set(animationAtom, savedAgainstWalkAndRun())
+		store.set(resetSceneHistoryAtom)
+		// An edit from before the model came in, recorded as a step.
+		store.set(sceneHistoryAtom, (history) => ({
+			...history,
+			past: [
+				{
+					id: Symbol('step'),
+					before: history.present!,
+					after: history.present!,
+					paths: 'animation.enabled',
+					gesture: 0,
+					field: null,
+					lastChangeAt: 0
+				}
+			]
+		}))
+		model.file = { animations: [walk, jump] }
+
+		runHook(store)
+
+		expect(store.get(sceneHistoryAtom).past).toHaveLength(1)
+		act(() => {
+			store.set(undoSceneEditAtom)
+		})
+		expect(
+			store.get(animationAtom)?.clips.map((clip) => clip.sourceName)
+		).toEqual(['Walk', 'Jump'])
 	})
 
 	it('moves a hotspot linking a renamed clip with it, and leaves other links alone', () => {

@@ -28,3 +28,19 @@ if (typeof HTMLCanvasElement !== 'undefined') {
 if (typeof window !== 'undefined') {
 	window.scrollTo = (() => undefined) as typeof window.scrollTo
 }
+
+/*
+  jsdom runs no CSS animation, so it never fires `animationend`. Since jsdom
+  31 its computed style reads `animation-name` from the page's stylesheets,
+  and vaul injects one that gives a closing drawer `slideToBottom`: Radix's
+  Presence then waits for an `animationend` that never comes, and the drawer
+  stays mounted forever. Turning animations off restores what jsdom 30
+  reported, `none`, so Presence unmounts at once as it does with reduced
+  motion.
+*/
+if (typeof document !== 'undefined') {
+	const noAnimations = document.createElement('style')
+	noAnimations.textContent =
+		'*, *::before, *::after { animation: none !important; }'
+	document.head.append(noAnimations)
+}

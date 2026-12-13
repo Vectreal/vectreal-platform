@@ -24,7 +24,10 @@ import { quotaExceededResponse } from '../../lib/domain/billing/billing-refusal-
 import { QuotaExceededError } from '../../lib/domain/billing/quota-exceeded-error'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { resolveProjectMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
-import { parseAllowedDomainPatterns } from '../../lib/domain/embed/embed-domain-policy'
+import {
+	isEmbedRestricted,
+	parseAllowedDomainPatterns
+} from '../../lib/domain/embed/embed-domain-policy'
 import { toEmbedApiKeyOptions } from '../../lib/domain/embed/embed-key-options'
 import { getProject } from '../../lib/domain/project/project-repository.server'
 import { getAuthUser } from '../../lib/http/auth.server'
@@ -41,6 +44,8 @@ export interface EmbedApiKeysPayload {
 	projectId: string
 	projectName: string
 	allowedDomains: string[]
+	/** Whether the embed only shows on `allowedDomains`; else on any site. */
+	embedRestricted: boolean
 	keys: EmbedApiKeyOption[]
 	canCreateKey: boolean
 }
@@ -110,6 +115,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 		projectId: project.id,
 		projectName: project.name,
 		allowedDomains: parseAllowedDomainPatterns(project.allowedEmbedDomains),
+		embedRestricted: isEmbedRestricted(project),
 		/*
 		  Decryption happens here, on the server, behind the `api-key:read` check
 		  above, and through `resolveApiKeyValue` so a kind that must not be

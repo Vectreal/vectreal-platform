@@ -1,4 +1,10 @@
 import { modelFormatForFileName, usesSibling } from '@vctrl/core/model-formats'
+import {
+	refusalFileNames,
+	unreadableSelectionOf
+} from '@vctrl/hooks/use-load-model'
+
+import { listFileNames } from '../../lib/domain/scene/scene-load-error-messages'
 
 import type { BundleSourceCopy } from '../../lib/convert/convert-capabilities'
 import type {
@@ -88,7 +94,23 @@ export function refusalMessage(
 	bundleCopy: BundleSourceCopy | null
 ): string {
 	switch (error?.code) {
-		case 'unsupported_format':
+		case 'unsupported_format': {
+			const selection = unreadableSelectionOf(error)
+			/*
+			  What arrived, where it was something meant as a model. Blender
+			  exports every format these pages read, so the export is named in
+			  the page's own source format rather than sending someone on a
+			  GLB-to-USDZ page off to make a GLB.
+			*/
+			if (selection?.kind === 'photos') {
+				return 'Photos are not a 3D model, so there is nothing here to convert.'
+			}
+			if (selection?.kind === 'blender') {
+				return `${selection.fileName} is a Blender file, which only Blender reads. In Blender, export it as ${pair.fromLabel} with File > Export and drop that file here.`
+			}
+			if (selection?.kind === 'archive') {
+				return `${selection.fileName} is a zip archive, which this page does not open. Unzip it and drop what is inside.`
+			}
 			/*
 			  The likeliest refusal here by far, now that the drop zone filters
 			  nothing on purpose. The generic sentence sent someone who dropped a
@@ -97,6 +119,7 @@ export function refusalMessage(
 			  was written for.
 			*/
 			return `Nothing in that selection is a format we can read. This page converts ${pair.fromLabel}.`
+		}
 
 		case 'url_http':
 		case 'url_unreachable':
@@ -104,7 +127,20 @@ export function refusalMessage(
 			// the format sentence below would be about a file nobody brought.
 			return 'The sample did not download. Try your own file instead.'
 
-		case 'multiple_models':
+		case 'multiple_models': {
+			const { models } = refusalFileNames(error)
+			/*
+			  The one this page converts, where the selection holds it: on an
+			  FBX page, the FBX beside a glTF export is the one being asked for.
+			*/
+			const wanted =
+				models.find((name) => modelFormatForFileName(name)?.id === pair.from) ??
+				models[0]
+			if (models.length > 1) {
+				return bundleCopy
+					? `That folder holds ${listFileNames(models)}. Leave just ${wanted}, with its own files.`
+					: `That selection holds ${listFileNames(models)}. Drop just ${wanted}.`
+			}
 			/*
 			  "One at a time" is impossible advice on a bundle page, which asks
 			  for a whole folder one line above the stage. There the fix is to
@@ -113,12 +149,19 @@ export function refusalMessage(
 			return bundleCopy
 				? 'That folder has more than one model in it. Leave just the one you want converted, with its own files.'
 				: 'That selection has more than one model in it. Drop one at a time.'
+		}
 
-		case 'missing_assets':
+		case 'missing_assets': {
+			const { model, missing } = refusalFileNames(error)
+			// A sample opened by URL has no folder to drop; see the publisher's copy.
+			if (model && missing.length > 0) {
+				return `${model} needs ${listFileNames(missing)}, which did not come with it. Drop the folder it lives in.`
+			}
 			return (
 				bundleCopy?.refusal ??
 				'That model refers to files that did not come with it. Drop the folder it lives in.'
 			)
+		}
 
 		case 'gltf_load_failed':
 		case 'binary_load_failed':
@@ -143,6 +186,21 @@ export function refusalMessage(
 			*/
 			return `Check it is a valid ${pair.fromLabel}.`
 	}
+}
+
+/**
+ * The converter's line under a glTF that converted without some of its
+ * images: which files it went without, and that those surfaces are plain
+ * color in the model and in what it converts to. Null when nothing was missing.
+ */
+export function missingTexturesNote(file: {
+	readonly name: string
+	readonly missingTextures?: readonly string[]
+}): string | null {
+	const missing = file.missingTextures ?? []
+	if (missing.length === 0) return null
+
+	return `${listFileNames(missing)} did not come with ${file.name}, so those surfaces show their plain color. Drop the folder it lives in to keep them textured.`
 }
 
 /** How many conversions to keep; `storeConversion` says why it is bounded. */

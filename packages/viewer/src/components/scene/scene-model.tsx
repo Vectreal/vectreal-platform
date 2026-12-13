@@ -21,9 +21,16 @@ import {
 	Vector4
 } from 'three'
 
+import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
+import {
+	readCaptureLimits,
+	renderCapture,
+	resolveCaptureSize
+} from './capture-render'
 import { resolveClipPlanes, type ClipExtentRegistry } from './clip-planes'
 import { useModelFrame, type ModelKey } from './model-frame'
 import { worldBounds } from './model-measurement'
+import { defaultControlsOptions } from './scene-controls'
 import {
 	buildCaptureCamera,
 	captureOrbitLimits,
@@ -41,6 +48,7 @@ import type {
 } from '../../types/viewer-types'
 import type {
 	CameraProps,
+	ControlsProps,
 	NormalizationOptions,
 	SceneBackdrop
 } from '@vctrl/core'
@@ -104,6 +112,11 @@ interface ModelProps {
 	openingPose: RefObject<OpeningPose | null>
 	/** The host's orbit distance limits, before the viewport fit scales them. */
 	distanceLimits?: OrbitDistanceLimits
+	/**
+	 * The controls a visitor gets, when the live ones are not theirs (see
+	 * `captureControlsOptions` on the viewer). A capture clamps to these.
+	 */
+	captureControls?: ControlsProps
 	/**
 	 * Filled by `SceneCamera` with a read of the view on screen as a camera
 	 * stores it. A viewport capture renders that pose fitted to its output.
@@ -268,6 +281,7 @@ const SceneModel = memo((props: ModelProps) => {
 		onRawDiagonalComputed,
 		clipExtents,
 		distanceLimits,
+		captureControls,
 		framingReset,
 		openingPose,
 		storedView
@@ -376,9 +390,32 @@ const SceneModel = memo((props: ModelProps) => {
 			const live = {
 				position: activeCamera.position,
 				target: controls?.target?.clone() ?? new Vector3(),
-				fov: activeCamera.fov
+				fov: activeCamera.fov,
+				// A camera inside the model widens its lens for the output.
+				modelBounds: worldBounds(object)
 			}
-			const limits = controls ?? null
+			// A capture is the view a visitor opens on, so it clamps to the
+			// visitor's limits, filled from the defaults `SceneControls` gives a
+			// visitor and then OrbitControls' own.
+			const limits: OrbitLimits | null =
+				controls && captureControls
+					? {
+							minPolarAngle: captureControls.minPolarAngle ?? 0,
+							maxPolarAngle:
+								captureControls.maxPolarAngle ??
+								defaultControlsOptions.maxPolarAngle,
+							minAzimuthAngle: captureControls.minAzimuthAngle ?? -Infinity,
+							maxAzimuthAngle: captureControls.maxAzimuthAngle ?? Infinity,
+							minDistance: controls.minDistance,
+							maxDistance: controls.maxDistance
+						}
+					: (controls ?? null)
+			const captureDistanceLimits: OrbitDistanceLimits = captureControls
+				? {
+						minDistance: captureControls.minDistance,
+						maxDistance: captureControls.maxDistance
+					}
+				: (distanceLimits ?? {})
 
 			// The pose the capture renders at, through a camera of its own (see
 			// `buildCaptureCamera`) shaped like the output. A stored camera and
@@ -403,7 +440,7 @@ const SceneModel = memo((props: ModelProps) => {
 						outputAspect,
 						openingPose.current,
 						limits,
-						distanceLimits ?? {}
+						captureDistanceLimits
 					)
 				}
 			} else if (options.mode === 'viewport') {
@@ -419,7 +456,7 @@ const SceneModel = memo((props: ModelProps) => {
 						outputAspect,
 						null,
 						limits,
-						distanceLimits ?? {}
+						captureDistanceLimits
 					)
 				}
 			} else {
@@ -443,7 +480,7 @@ const SceneModel = memo((props: ModelProps) => {
 						fov: activeCamera.fov,
 						lookAt: framing.target,
 						limits: limits
-							? captureOrbitLimits(limits, distanceLimits ?? {}, 1)
+							? captureOrbitLimits(limits, captureDistanceLimits, 1)
 							: undefined
 					}
 				}
@@ -473,29 +510,36 @@ const SceneModel = memo((props: ModelProps) => {
 					// The live camera's planes were solved for where it is; the pose
 					// needs its own, or a model nearer or farther is clipped away.
 					fitClipPlanes(captureCamera)
-					// Drawn into the region the image is read from, which has the
-					// output's shape, so the camera projects without stretching.
-					// The renderer's viewport is in CSS pixels; the region is in
-					// drawing-buffer ones, counted from the top, and WebGL counts
-					// its y from the bottom.
-					const pixelRatio = gl.getPixelRatio()
-					gl.setViewport(
-						region.x / pixelRatio,
-						(canvas.height - region.y - region.height) / pixelRatio,
-						region.width / pixelRatio,
-						region.height / pixelRatio
+					// Off-screen at the output's own size, antialiased, rather than a
+					// crop of the canvas (see `capture-render.ts`). Smaller only
+					// where this GPU or device cannot hold that size.
+					const size = resolveCaptureSize(options, readCaptureLimits(gl))
+					const rendered = renderCapture(gl, scene, captureCamera, size)
+					const dataUrl = await buildScreenshotDataUrl(
+						rendered,
+						{ x: 0, y: 0, ...size },
+						true,
+						{ ...options, ...size },
+						backdrop
 					)
-					gl.render(scene, captureCamera)
+					onScreenshot?.(dataUrl)
+					return dataUrl
 				} else {
 					// No pose to resolve (an unknown camera, an empty model): the
-					// live frame, cropped.
-					gl.render(scene, activeCamera)
+					// live frame, cropped, without what the editor draws over it.
+					const drawn = activeCamera.layers.isEnabled(CAMERA_LIMITS_LAYER)
+					activeCamera.layers.disable(CAMERA_LIMITS_LAYER)
+					try {
+						gl.render(scene, activeCamera)
+					} finally {
+						if (drawn) activeCamera.layers.enable(CAMERA_LIMITS_LAYER)
+					}
 				}
 
 				const dataUrl = await buildScreenshotDataUrl(
 					canvas,
 					region,
-					pose !== null,
+					false,
 					options,
 					backdrop
 				)
@@ -511,6 +555,7 @@ const SceneModel = memo((props: ModelProps) => {
 			backdrop,
 			camera,
 			cameraOptions,
+			captureControls,
 			controls,
 			distanceLimits,
 			fitClipPlanes,

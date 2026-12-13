@@ -17,17 +17,18 @@ import {
 	capturedThumbnailFrameAtom,
 	currentLocationAtom,
 	environmentLoadFailedAtom,
+	savedFinishSourceAtom,
 	saveLocationAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
-import { hotspotsAtom } from '../../lib/stores/scene-settings-store'
+import { amendSceneHistoryAtom } from '../../lib/stores/scene-history-store'
 import { isSceneCurrentLocation } from '../../types/api'
 
-import type { UseSceneSaveFlowArgs } from './contracts'
 import type {
 	SaveLocationTarget,
 	SaveSceneResult
 } from '../../types/publisher-scene'
+import type { UseSceneSaveFlowArgs } from './contracts'
 
 export const useSceneSaveFlow = ({
 	scenePersistence,
@@ -36,6 +37,7 @@ export const useSceneSaveFlow = ({
 }: UseSceneSaveFlowArgs) => {
 	const {
 		hasModel,
+		isOpeningSavedScene,
 		userId,
 		currentSceneId,
 		setCurrentSceneId,
@@ -49,8 +51,7 @@ export const useSceneSaveFlow = ({
 		lastSavedSceneId,
 		setLastSavedSceneId,
 		suppressDirtyDetection,
-		hasUnsavedOriginalChoice,
-		hasUnsavedFinish
+		hasUnsavedOriginalChoice
 	} = scenePersistence
 	const {
 		optimizationSettings,
@@ -69,8 +70,6 @@ export const useSceneSaveFlow = ({
 		prepareGltfDocumentForUpload,
 		captureSceneThumbnail,
 		captureShadowBake,
-		captureStudioFinish,
-		markFinishSaved,
 		resolveSource,
 		recordSavedSource
 	} = actions
@@ -78,7 +77,7 @@ export const useSceneSaveFlow = ({
 	const setCurrentLocation = useSetAtom(currentLocationAtom)
 	const setSaveLocation = useSetAtom(saveLocationAtom)
 	const dispatchSaveProgress = useSetAtom(dispatchSaveProgressAtom)
-	const setHotspots = useSetAtom(hotspotsAtom)
+	const amendSceneHistory = useSetAtom(amendSceneHistoryAtom)
 	const capturedThumbnailFrame = useAtomValue(capturedThumbnailFrameAtom)
 	const store = useStore()
 	// What the dirty check last said, for a failed save to put back.
@@ -172,7 +171,6 @@ export const useSceneSaveFlow = ({
 						prepareGltfDocumentForUpload,
 						captureSceneThumbnail,
 						captureShadowBake,
-						captureStudioFinish,
 						onProgress: dispatchSaveProgress,
 						source,
 						// Read when the capture runs, which is after the uploads.
@@ -180,17 +178,31 @@ export const useSceneSaveFlow = ({
 					})
 					// What it kept describes the scene it saved. Another scene opened
 					// meanwhile has its own original, which this must not overwrite.
-					if (result.studioFinishSaved) markFinishSaved()
 					if (currentSceneIdRef.current === savedSceneId) {
+						// The saved scene's finish key, set before the save reads as
+						// done, so a finish is never kept under the scene it replaced.
+						const finishSceneId =
+							('sceneId' in result && typeof result.sceneId === 'string'
+								? result.sceneId
+								: null) ?? savedSceneId
+						if (finishSceneId) {
+							store.set(savedFinishSourceAtom, {
+								sceneId: finishSceneId,
+								source: result.finishSource
+							})
+						}
 						recordSavedSource(result.keptOriginal)
 						// Uploaded artwork now has its address: the editor holds that
 						// rather than the picked image, so the next save relinks it.
-						setHotspots((previous) =>
-							applyHotspotArtworkRewrites(
-								previous,
+						// Every undo step too, or one would bring back an image the
+						// scene no longer stores.
+						amendSceneHistory((settings) => ({
+							...settings,
+							hotspots: applyHotspotArtworkRewrites(
+								settings.hotspots,
 								result.hotspotArtworkRewrites
 							)
-						)
+						}))
 					}
 					return result
 				} catch (error) {
@@ -225,8 +237,6 @@ export const useSceneSaveFlow = ({
 			captureSceneThumbnail,
 			capturedThumbnailFrame,
 			captureShadowBake,
-			captureStudioFinish,
-			markFinishSaved,
 			createRequestId,
 			currentSceneId,
 			currentSettings,
@@ -240,7 +250,7 @@ export const useSceneSaveFlow = ({
 			recordSavedSource,
 			resolveSource,
 			store,
-			setHotspots,
+			amendSceneHistory,
 			userId
 		]
 	)
@@ -437,8 +447,7 @@ export const useSceneSaveFlow = ({
 
 	const hasChanges = useMemo(
 		() =>
-			(!suppressDirtyDetection &&
-				(hasUnsavedOriginalChoice || hasUnsavedFinish)) ||
+			(!suppressDirtyDetection && hasUnsavedOriginalChoice) ||
 			hasUnsavedSceneChanges({
 				suppressDirtyDetection,
 				currentSettings,
@@ -453,7 +462,6 @@ export const useSceneSaveFlow = ({
 		[
 			suppressDirtyDetection,
 			hasUnsavedOriginalChoice,
-			hasUnsavedFinish,
 			currentSettings,
 			effectiveLastSavedSettings,
 			sceneMetaState,
@@ -479,10 +487,11 @@ export const useSceneSaveFlow = ({
 		() =>
 			resolveSaveAvailability({
 				hasModel,
+				isOpeningSavedScene,
 				userId,
 				hasChanges
 			}),
-		[hasModel, userId, hasChanges]
+		[hasModel, isOpeningSavedScene, userId, hasChanges]
 	)
 
 	return {

@@ -49,9 +49,9 @@ STL, FBX and OBJ are converted to glTF on the way in, so what you optimize and p
 
 ## Step 3 - Optimize
 
-The card at the bottom right of the stage shows the size the scene publishes at and how long it takes to load on 4G. With GPU-compressed textures on, it says **+ GPU textures** instead of a load time, because those are only encoded when you publish. Click that line to open **Optimize Scene** on the left.
+The card at the bottom right of the stage shows the size the scene publishes at and how long it takes to load on 4G. With **Faster loading on phones** on, it says **+ GPU textures** instead of a load time, because those are only encoded when you publish. A scene whose studio finish is not drawn yet says **+ studio finish** the same way, until **Lighting › Studio finish** draws it. Click that line to open **Optimize Scene** on the left.
 
-- Pick **Maximum quality**, **Balanced** or **Smallest**, then **Apply Optimizations**.
+- Pick **Maximum quality**, **Balanced** or **Smallest**. A preset applies as soon as you choose it, and **Original** gives you the upload back.
 - Mesh simplification stays off unless you turn it on under **Advanced controls**.
 
 The size on the card updates when the pass finishes. Close the panel with the **X** in its corner.
@@ -60,7 +60,7 @@ The size on the card updates when the pass finishes. Close the panel with the **
 
 ## Step 4 - Set up the scene
 
-The toolbar on the left opens one panel each for **Lighting**, **Camera**, **Interaction**, **Hotspots** and **Animation**. Changes apply to the viewport as you make them.
+The toolbar on the left opens one panel each for **Lighting**, **Background**, **Camera**, **Hotspots** and **Animation**. Changes apply to the viewport as you make them.
 
 The scene below is the camera sample after the Balanced preset, lit so it casts a shadow onto the ground. Open it in the Publisher to see and change its lighting in the Lighting panel. [Lighting](/docs/guides/lighting) covers every setting.
 
@@ -81,7 +81,7 @@ Saved scenes appear in your [Dashboard](/dashboard).
 
 ## Step 6 - Publish the scene
 
-Click the card at the bottom right of the stage to open **Scene Info & Publish**. Once the scene has been saved, the panel has a **Publish** section: publish from there and confirm.
+Click the card at the bottom right of the stage to open **Scene Info & Publish**. Once the scene has been saved, the panel's footer has the **Publish** button: publish from there and confirm. **Publish settings**, beside the status above it, opens what visitors get: **What visitors see**, every control the viewer draws, then the viewer's settings and, once the scene is live, its access and embed code.
 
 Publishing saves your latest changes first, moves the scene from **draft** to **published**, and gives it a stable embed URL.
 
@@ -89,7 +89,7 @@ Publishing saves your latest changes first, moves the scene from **draft** to **
 
 ## Step 7 - Embed on a page
 
-The **Embed** section of the same panel has the snippet. It looks like:
+The **Embed Code** item in **Publish settings** has the snippet. It looks like:
 
 ```html
 <style>
@@ -98,7 +98,7 @@ The **Embed** section of the same panel has the snippet. It looks like:
 </style>
 <div class="vctrl-embed" style="width: 100%; max-width: 100%; height: 400px;">
   <iframe
-    src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+    src="https://vectreal.com/embed/<projectId>/<sceneId>"
     style="width: 100%; height: 100%; border: 0;"
     allow="autoplay; xr-spatial-tracking"
     allowfullscreen
@@ -108,7 +108,7 @@ The **Embed** section of the same panel has the snippet. It looks like:
 
 Paste all of it into any HTML page, the `<style>` block included. The embedded viewer loads your published model. [Publishing & Embedding](/docs/guides/publish-embed#why-the-snippet-ships-a-stylesheet) explains the stylesheet.
 
-> A **preview API key** is required for external iframe access, and the embedding site must be on the **owning project's** allowed domain list - the list belongs to the project, not to the key, so every key scoped to that project shares it. A project with an empty list rejects every external host. Create a key in [Dashboard → API Keys](/dashboard/api-keys) and set the domains in [Dashboard → Projects](/dashboard/projects).
+> The embed needs no key and shows on any site. To keep a project's embeds to your own sites, turn on **Only show on my sites** in [Dashboard → Projects](/dashboard/projects) and list them; [Publishing & Embedding](/docs/guides/publish-embed#who-can-show-an-embed) covers that and the optional API keys.
 
 ---
 
@@ -116,5 +116,37 @@ Paste all of it into any HTML page, the `<style>` block included. The embedded v
 
 - [Uploading Models](/docs/guides/upload) - format details and multi-file bundles
 - [Optimizing & Configuring](/docs/guides/optimize) - all publisher settings explained
-- [Publishing & Embedding](/docs/guides/publish-embed) - API keys, domain allowlists, embed options
+- [Publishing & Embedding](/docs/guides/publish-embed) - where embeds show, optional API keys, embed options
 - Building it into your own code? Start with the [Embed SDK](/docs/guides/embed-sdk) and the packages behind the Publisher.
+
+{/* claims
+present apps/vectreal-platform/app/components/publisher/shell/empty-stage.tsx <SampleTiles label="Or open a sample" onOpen={openSample} />
+present apps/vectreal-platform/app/components/publisher/shell/empty-stage.tsx Choose a file
+present apps/vectreal-platform/app/components/publisher/shell/empty-stage.tsx Choose a folder
+present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Rocket',
+present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Camera',
+present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Sheen Chair',
+present apps/vectreal-platform/app/lib/samples/sample-models.ts label: 'Toy Car',
+present apps/vectreal-platform/app/components/publisher/shell/publish-card.tsx leftOutSuffix(sizeLeavesOut)
+present apps/vectreal-platform/app/components/publisher/optimization/use-publish-size-projection.ts 'GPU textures':
+present apps/vectreal-platform/app/components/publisher/optimization/use-publish-size-projection.ts 'studio finish':
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/gpu-textures-toggle.tsx export const GPU_TEXTURES_LABEL = 'Faster loading on phones'
+present apps/vectreal-platform/app/components/publisher/optimization/optimization-drawer.tsx title="Optimize Scene"
+present apps/vectreal-platform/app/components/publisher/optimization/optimization-drawer.tsx title="Advanced controls"
+present apps/vectreal-platform/app/components/publisher/optimization/panels/preset-panel.tsx label: 'Original',
+present apps/vectreal-platform/app/components/publisher/optimization/panels/preset-panel.tsx label: 'Maximum quality',
+present apps/vectreal-platform/app/components/publisher/optimization/panels/preset-panel.tsx label: 'Balanced',
+present apps/vectreal-platform/app/components/publisher/optimization/panels/preset-panel.tsx label: 'Smallest',
+present apps/vectreal-platform/app/components/publisher/optimization/optimization-drawer.tsx onChoose={derive}
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/compose-tools.ts label: 'Lighting',
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/compose-tools.ts label: 'Background',
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/compose-tools.ts label: 'Camera',
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/compose-tools.ts label: 'Hotspots',
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/compose-tools.ts label: 'Animation',
+absent  apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/compose-tools.ts label: 'Interaction',
+present apps/vectreal-platform/app/components/publisher/save-button.tsx label: 'Sign In to Save',
+present apps/vectreal-platform/app/components/publisher/controls-overlay.tsx title="Scene Info & Publish"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/publish-sidebar-content.tsx Publish settings
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/what-visitors-see.tsx title="What visitors see"
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts embedCodeLabel: 'Embed Code',
+*/}

@@ -8,7 +8,7 @@ import {
 	type TidbitId
 } from './dashboard-tidbits'
 
-const MB = 1024 * 1024
+const MB = 1_000_000
 
 const facts = (over: Partial<DashboardFacts> = {}): DashboardFacts => ({
 	sceneCount: 3,

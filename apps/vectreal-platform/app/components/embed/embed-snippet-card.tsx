@@ -253,7 +253,7 @@ export const EmbedSnippetCard: FC<EmbedSnippetCardProps> = ({
 						{/*
 						  Nothing at all when there is no key, not an empty box.
 
-						  `EmbedOptionsPanel` no longer mounts this section unready, so on
+						  `EmbedCodeSection` no longer mounts this card unready, so on
 						  the panel's own path this branch does not render. It stays
 						  because `ready` does: this card is what guards the value being
 						  copied, and one that drew an empty `pre` for a caller who got

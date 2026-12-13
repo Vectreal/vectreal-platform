@@ -1,12 +1,18 @@
-import { cameraAtom, hotspotsAtom } from '../../../stores/scene-settings-store'
+import {
+	cameraAtom,
+	hotspotsAtom,
+	lightingAtom
+} from '../../../stores/scene-settings-store'
 import { reanchorSceneForScale } from '../scene-hotspot-reanchor'
+import { reanchorLocalLightsForScale } from '../scene-local-light-placement'
 
 import type { createStore } from 'jotai'
 
 type PublisherStore = ReturnType<typeof createStore>
 
 /**
- * Commits a normalization re-anchor to the two atoms it spans.
+ * Commits a normalization re-anchor to the atoms it spans: hotspots and
+ * cameras, and the local lights, which stand in the same space.
  *
  * The same shape as `applyHotspotPlacement`, and here for the same reason: this
  * is the wiring, and dropping the camera write leaves the marker moving on its
@@ -32,4 +38,12 @@ export function applySceneReanchor(
 
 	store.set(hotspotsAtom, next.hotspots)
 	store.set(cameraAtom, next.camera)
+	store.set(
+		lightingAtom,
+		reanchorLocalLightsForScale(
+			store.get(lightingAtom),
+			previousScale,
+			nextScale
+		)
+	)
 }

@@ -1,13 +1,9 @@
 // @vitest-environment jsdom
 /**
  * The first-time hint reaches the published viewer where the author left it
- * on, unless the embedding page says `?hint=0`, and the info popover lists
- * how to move the scene. The viewer is stubbed as in
+ * on, unless the embedding page says `?hint=0`. The viewer is stubbed as in
  * `embed-scene-view-return.spec.tsx`.
  */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -71,20 +67,5 @@ describe('the published viewer shows how to interact', () => {
 
 	it('unless the embedding page withholds it', () => {
 		expect(renderEmbed(ON, 'hint=0').showInteractionHint).toBe(false)
-	})
-})
-
-describe('the info popover says how to move', () => {
-	it('with the block the viewer fills from the keys it takes', () => {
-		// The viewer is stubbed here; `info-popover-how-to-move.spec.tsx`
-		// renders the block inside a viewer's keys.
-		const popover = readFileSync(
-			join(
-				import.meta.dirname,
-				'../app/components/scene-embed/scene-embed-info-popover.tsx'
-			),
-			'utf8'
-		)
-		expect(popover).toContain('<InfoPopoverHowToMove />')
 	})
 })

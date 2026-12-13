@@ -3,8 +3,10 @@ import { Slider, type SliderPreset } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
 import { valueMappings } from '@shared/utils'
 import { resolveLighting } from '@vctrl/core'
-import { Plus, Trash2 } from 'lucide-react'
+import { formatHeight, formatTurn } from '@vctrl/core/scene-camera'
+import { Trash2 } from 'lucide-react'
 
+import { useDrillDownNavigation } from '../../drill-down'
 import {
 	hexToKelvin,
 	kelvinToHex,
@@ -12,14 +14,7 @@ import {
 	MIN_KELVIN,
 	NEUTRAL_KELVIN
 } from './color-temperature'
-import {
-	LIGHT_ROLES,
-	withLight,
-	withLightAdded,
-	withLightRemoved,
-	wrapDegrees
-} from './lighting-edits'
-import { DrillDownTrigger, useDrillDownNavigation } from '../../drill-down'
+import { withLight, withLightRemoved, wrapDegrees } from './lighting-edits'
 
 import type { useLightingDraft } from './use-lighting-draft'
 import type { SceneLightRole } from '@vctrl/core'
@@ -51,7 +46,7 @@ export const BRIGHT_SPOT_GLOSSARY = 'Where the environment glows'
 /** The view id of a light's own settings. */
 export const lightViewId = (role: SceneLightRole) => `light-${role}`
 
-const STRENGTH_PRESETS: SliderPreset[] = [
+export const STRENGTH_PRESETS: SliderPreset[] = [
 	{ value: 0.3, label: 'Subtle' },
 	{ value: 1, label: 'Even' },
 	{ value: 3, label: 'Strong' }
@@ -69,58 +64,13 @@ const HEIGHT_PRESETS: SliderPreset[] = [
 	{ value: 85, label: 'Overhead' }
 ]
 
-const COLOR_PRESETS: SliderPreset[] = [
+export const COLOR_PRESETS: SliderPreset[] = [
 	{ value: 3200, label: 'Warm' },
 	{ value: NEUTRAL_KELVIN, label: 'Neutral' },
 	{ value: 9000, label: 'Cool' }
 ]
 
 const formatDegrees = (value: number) => `${Math.round(value)}°`
-
-export const LIGHTS_CAPTION =
-	"Up to three studio lights, placed on the environment's own bright spots. Every shadow in the scene comes from them."
-
-/** One row per light, and a way to add the roles the setup has none for. */
-export function LightList({ lighting, commit }: LightingDraft) {
-	const lights = lighting.lights ?? []
-	const missing = LIGHT_ROLES.filter(
-		(role) => !lights.some((light) => light.role === role)
-	)
-	const { push } = useDrillDownNavigation()
-
-	return (
-		<>
-			<div className="space-y-2">
-				{resolveLighting({ lighting }).lights.map((light) => (
-					<DrillDownTrigger
-						key={light.role}
-						to={lightViewId(light.role)}
-						label={LIGHT_LABELS[light.role]}
-						summary={light.enabled ? `${light.intensity.toFixed(1)}×` : 'Off'}
-					/>
-				))}
-			</div>
-			{missing.length > 0 && (
-				<div className="flex flex-wrap gap-2">
-					{missing.map((role) => (
-						<Button
-							key={role}
-							variant="ghost"
-							size="sm"
-							onClick={() => {
-								commit((prev) => withLightAdded(prev, role))
-								push(lightViewId(role), lightViewId(role))
-							}}
-						>
-							<Plus aria-hidden />
-							Add {LIGHT_LABELS[role].toLowerCase()}
-						</Button>
-					))}
-				</div>
-			)}
-		</>
-	)
-}
 
 /** A light's own settings. */
 export function LightSettings({
@@ -174,11 +124,11 @@ export function LightSettings({
 				}
 			/>
 			<Slider
-				label="Direction"
+				label="Turn"
 				min={-180}
 				max={180}
 				step={1}
-				formatValue={formatDegrees}
+				formatValue={formatTurn}
 				disabled={!light.enabled}
 				value={wrapDegrees(light.azimuth)}
 				onValueChange={(azimuth) =>
@@ -191,7 +141,7 @@ export function LightSettings({
 				max={90}
 				step={1}
 				presets={HEIGHT_PRESETS}
-				formatValue={formatDegrees}
+				formatValue={formatHeight}
 				disabled={!light.enabled}
 				value={light.elevation}
 				onValueChange={(elevation) =>

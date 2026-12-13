@@ -1,6 +1,7 @@
 import {
 	DEFAULT_LIGHTING_SETUP,
 	DEFAULT_SCENE_TRANSITION,
+	defaultCameraConstraints,
 	LIGHTING_SETUPS,
 	NORMALIZATION_DEFAULT_MAX_SIZE,
 	NORMALIZATION_DEFAULT_MIN_SIZE
@@ -27,6 +28,13 @@ export const defaultBoundsOptions: BoundsProps = {
 	maxDuration: 0
 }
 
+/**
+ * The lens of your view, the editor's own camera: the default camera's lens,
+ * so a scene left on its opening camera looks the same from either. It is not
+ * stored and not a setting; a camera's lens shows only while the view is on it.
+ */
+export const EDITOR_VIEW_FOV = 60
+
 export const defaultCameraOptions: CameraProps = {
 	activeCameraId: 'default',
 	cameras: [
@@ -36,7 +44,7 @@ export const defaultCameraOptions: CameraProps = {
 			// Tagged so a hotspot that links it does not read as owning it; see
 			// `withCameraKinds`.
 			kind: 'scene',
-			fov: 60,
+			fov: EDITOR_VIEW_FOV,
 			initial: true
 		}
 	],
@@ -44,6 +52,21 @@ export const defaultCameraOptions: CameraProps = {
 	// clear of the model's bounds, so a new scene's first moves turn around the
 	// subject rather than through it.
 	sceneTransition: DEFAULT_SCENE_TRANSITION
+}
+
+/**
+ * The cameras a new scene starts with: the default camera, holding visitors to
+ * the default limits (`defaultCameraConstraints`). Only a new scene: one that
+ * was saved without cameras keeps `defaultCameraOptions`, so opening it never
+ * changes what its visitors get. The first framing looks level at the model,
+ * so the camera's own elevation is 0°.
+ */
+export const newSceneCameraOptions: CameraProps = {
+	...defaultCameraOptions,
+	cameras: defaultCameraOptions.cameras?.map((camera) => ({
+		...camera,
+		constraints: defaultCameraConstraints(0)
+	}))
 }
 /*
   How dragging the scene feels, as one choice. OrbitControls applies
@@ -101,10 +124,7 @@ export const defaultPresentationOptions: ScenePresentationSettings = {
 	showInfoPopover: true,
 	showLoadingThumbnail: false,
 	// On for a new scene; one saved before it lacks the field and reads off.
-	showInteractionHint: true,
-	// A new scene waits for a tap, so a page or gallery around it keeps
-	// scrolling; one saved before it lacks the field and starts at once.
-	interactionStart: 'tap'
+	showInteractionHint: true
 }
 
 export const defaultEnvOptions: EnvironmentProps = {
@@ -245,4 +265,18 @@ export function withSceneSettingsDefaults(settings: SceneSettings) {
 		normalization: settings.normalization ?? defaultNormalizationOptions,
 		presentation: settings.presentation ?? defaultPresentationOptions
 	}
+}
+
+/*
+  How the Publisher's own viewport moves, whatever the scene's interaction
+  settings say. Those shape the published experience and apply in Preview; the
+  author composing the scene can always orbit all the way round, zoom and pan,
+  and the model never turns by itself under a hotspot being placed.
+*/
+export const EDITOR_CONTROLS: ControlsProps = {
+	...defaultControlsOptions,
+	maxPolarAngle: Math.PI,
+	autoRotate: false,
+	enableZoom: true,
+	focusOnDoubleClick: true
 }

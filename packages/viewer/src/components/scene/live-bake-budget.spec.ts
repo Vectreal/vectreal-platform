@@ -2,10 +2,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+	BAKE_SAMPLE_DRAW_BUDGET,
+	bakeSamplesPerFrame,
 	estimateLiveBakeDraws,
 	hasCoarsePrimaryPointer,
 	LIVE_BAKE_DRAW_BUDGET,
-	liveBakeSkipReason
+	liveBakeSkipReason,
+	MAX_BAKE_SAMPLES_PER_FRAME,
+	SLOW_BAKE_FRAME_SECONDS,
+	samplesThisFrame
 } from './live-bake-budget'
 
 /**
@@ -107,5 +112,55 @@ describe('liveBakeSkipReason', () => {
 				estimatedDraws: 24_960
 			})
 		).toBeNull()
+	})
+})
+
+describe('bakeSamplesPerFrame', () => {
+	const samples = (meshCount: number) =>
+		bakeSamplesPerFrame({ meshCount, bakeShadowLights: 8 })
+
+	it('gives a light model the most samples a frame', () => {
+		expect(samples(1)).toBe(MAX_BAKE_SAMPLES_PER_FRAME)
+		expect(samples(0)).toBe(MAX_BAKE_SAMPLES_PER_FRAME)
+	})
+
+	it('fits a heavier model’s samples to the draw budget, in whole samples', () => {
+		// 200 meshes draw 1,800 calls a sample: two fit in 4,000.
+		expect(samples(200)).toBe(2)
+		expect(samples(200) * 1_800).toBeLessThanOrEqual(BAKE_SAMPLE_DRAW_BUDGET)
+	})
+
+	it('keeps a model too heavy for the budget at one sample, as before', () => {
+		// The published Porsche.
+		expect(samples(1_664)).toBe(1)
+	})
+})
+
+describe('samplesThisFrame', () => {
+	const quick = 1 / 60
+
+	it('takes the samples a frame has room for', () => {
+		expect(
+			samplesThisFrame({ delta: quick, samplesPerFrame: 4, remaining: 48 })
+		).toBe(4)
+	})
+
+	it('takes one after a slow frame', () => {
+		expect(
+			samplesThisFrame({
+				delta: SLOW_BAKE_FRAME_SECONDS * 1.5,
+				samplesPerFrame: 4,
+				remaining: 48
+			})
+		).toBe(1)
+	})
+
+	it('never runs past the bake’s frame count, and always takes one', () => {
+		expect(
+			samplesThisFrame({ delta: quick, samplesPerFrame: 4, remaining: 2 })
+		).toBe(2)
+		expect(
+			samplesThisFrame({ delta: quick, samplesPerFrame: 4, remaining: 0 })
+		).toBe(1)
 	})
 })

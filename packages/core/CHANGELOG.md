@@ -1,5 +1,73 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/core-v3.5.0...core-v3.6.0) (2026-12-05)
+
+
+### Features
+
+* **app:** a new environment light takes the brightest free bright spot ([#1570](https://github.com/Vectreal/vectreal-platform/issues/1570)) ([e062e0b](https://github.com/Vectreal/vectreal-platform/commit/e062e0b74b11238f20818d05f75897164153721f))
+* **core:** a saved camera carries its own visitor limits, resolved with the scene-wide fallback ([#1461](https://github.com/Vectreal/vectreal-platform/issues/1461)) ([b3b39fa](https://github.com/Vectreal/vectreal-platform/commit/b3b39fa7ba71c3d53f16b40455d6f0de905716c8))
+* **core:** each camera chooses how it fits a narrower screen ([#1638](https://github.com/Vectreal/vectreal-platform/issues/1638)) ([63641ad](https://github.com/Vectreal/vectreal-platform/commit/63641ad0ad438302ac791b2487b9e1bee98839ce))
+* **embed:** a scene set to load on click shows its poster and loads nothing until the click ([#1479](https://github.com/Vectreal/vectreal-platform/issues/1479)) ([1ffbcec](https://github.com/Vectreal/vectreal-platform/commit/1ffbcec1bbc5f5ff18e6d7b82087f223fa95a5e7))
+* **publisher:** move a camera with Turn, Height and Distance in its Position controls ([#1528](https://github.com/Vectreal/vectreal-platform/issues/1528)) ([afad8ff](https://github.com/Vectreal/vectreal-platform/commit/afad8fff3ea2126b3c32356f072ad21e9e4f85b4))
+* **scene:** a scene's lighting can store up to four local lights, Glow and Spot ([#1506](https://github.com/Vectreal/vectreal-platform/issues/1506)) ([d0681f2](https://github.com/Vectreal/vectreal-platform/commit/d0681f2d54f84153e3c4066c60a7f428d85a57c1))
+* **viewer:** a scene light can show its beam in the air ([#1584](https://github.com/Vectreal/vectreal-platform/issues/1584)) ([fd0f150](https://github.com/Vectreal/vectreal-platform/commit/fd0f150b2670e3e61d9c6a56195cdaa3e4b7474e))
+* **viewer:** auto rotate and double-click focus are set per camera ([#1598](https://github.com/Vectreal/vectreal-platform/issues/1598)) ([ddb5f96](https://github.com/Vectreal/vectreal-platform/commit/ddb5f96a325caa67730469692edc4f521edc0e76))
+* **viewer:** cameras inside the model widen the view on narrow screens instead of backing off ([#1628](https://github.com/Vectreal/vectreal-platform/issues/1628)) ([f2b03a5](https://github.com/Vectreal/vectreal-platform/commit/f2b03a5b5beef781824081c558a41643453936f3))
+* **viewer:** drag a shown camera's body, orbit ring and distance handle in the scene ([#1538](https://github.com/Vectreal/vectreal-platform/issues/1538)) ([3be9601](https://github.com/Vectreal/vectreal-platform/commit/3be96012b6d04a09572b96c23e5b5ecc1aad689d))
+* **viewer:** each camera chooses whether visitors stay outside the model ([#1641](https://github.com/Vectreal/vectreal-platform/issues/1641)) ([01042de](https://github.com/Vectreal/vectreal-platform/commit/01042defac927891f88a6e6232958224083763d0))
+* **viewer:** the viewer draws a scene's local lights, Glow and Spot, without shadows ([#1510](https://github.com/Vectreal/vectreal-platform/issues/1510)) ([01593fc](https://github.com/Vectreal/vectreal-platform/commit/01593fcdeafcd9e1fe2b150cc77fead1e1c53b03))
+* **viewer:** the viewer ships a three-free poster a host shows until a visitor asks for the scene ([#1473](https://github.com/Vectreal/vectreal-platform/issues/1473)) ([c5569f8](https://github.com/Vectreal/vectreal-platform/commit/c5569f84b0a21400721fe9692e8f14af408a2ad9))
+
+
+### Bug Fixes
+
+* **core:** a converted model writes each shared picture once ([#1519](https://github.com/Vectreal/vectreal-platform/issues/1519)) ([eef7b25](https://github.com/Vectreal/vectreal-platform/commit/eef7b257e5e1d12908beab7bfc7a3bac9020d1c1)), closes [#1515](https://github.com/Vectreal/vectreal-platform/issues/1515)
+* **core:** a GLB export leaves out clips with nothing to animate ([#1520](https://github.com/Vectreal/vectreal-platform/issues/1520)) ([0c6ce1b](https://github.com/Vectreal/vectreal-platform/commit/0c6ce1b9aed42b6b48159ff618748fe5a8a250e7)), closes [#1516](https://github.com/Vectreal/vectreal-platform/issues/1516)
+* **core:** an STL is read as millimeters ([#1521](https://github.com/Vectreal/vectreal-platform/issues/1521)) ([f39fb9f](https://github.com/Vectreal/vectreal-platform/commit/f39fb9f27fe8b433873a816beff9e39de91e19b0)), closes [#1517](https://github.com/Vectreal/vectreal-platform/issues/1517)
+* **core:** take three from the host, so its objects are the host's three ([#1466](https://github.com/Vectreal/vectreal-platform/issues/1466)) ([bbf3fe6](https://github.com/Vectreal/vectreal-platform/commit/bbf3fe61f1b3d71bf5ab718d82214bdecb5c2631))
+* **viewer:** a lens edit to the camera in view keeps the view where it is ([#1452](https://github.com/Vectreal/vectreal-platform/issues/1452)) ([1bcc0d0](https://github.com/Vectreal/vectreal-platform/commit/1bcc0d05bc2b82da0cec014fb0a935f75a973fdb))
+* **viewer:** a view put back keeps the narrow screens choice it was shown with ([#1643](https://github.com/Vectreal/vectreal-platform/issues/1643)) ([d56ea89](https://github.com/Vectreal/vectreal-platform/commit/d56ea892c1510f2bda3baada1d1d218eb3363eae))
+
+
+### Performance Improvements
+
+* **packages:** remove whitespace from the published ES output ([#1527](https://github.com/Vectreal/vectreal-platform/issues/1527)) ([cf6d32a](https://github.com/Vectreal/vectreal-platform/commit/cf6d32a6e580c18d94eec36ccb0f5706f53f3a6c))
+
+## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/core-v3.4.0...core-v3.5.0) (2026-11-27)
+
+
+### Features
+
+* **home:** the hero draws the camera as the publisher ships it with the Soft studio finish ([#1421](https://github.com/Vectreal/vectreal-platform/issues/1421)) ([3870cee](https://github.com/Vectreal/vectreal-platform/commit/3870cee9a4c264ef632d94c40b37bd358be443ae))
+* **hooks:** the model loader says where a load is: phase, bytes and files ([#1376](https://github.com/Vectreal/vectreal-platform/issues/1376)) ([02e539e](https://github.com/Vectreal/vectreal-platform/commit/02e539eadc6f2c6d19fd0c55fddd69f9a828b409))
+* load environment maps compressed as gain map JPEGs ([#1315](https://github.com/Vectreal/vectreal-platform/issues/1315)) ([619e7c6](https://github.com/Vectreal/vectreal-platform/commit/619e7c650c20813d4826b286c215db8be256e3b7))
+* **platform:** every model the publisher and converter open goes through the loader ([#1389](https://github.com/Vectreal/vectreal-platform/issues/1389)) ([907c17a](https://github.com/Vectreal/vectreal-platform/commit/907c17a6b27a5a51439946159675d02cf003978d))
+* **viewer:** accessible name, keyboard orbit and zoom, still auto-rotate under reduced motion ([#1290](https://github.com/Vectreal/vectreal-platform/issues/1290)) ([0683046](https://github.com/Vectreal/vectreal-platform/commit/06830460e14d29766378ce571f9a7f1c152f426f))
+* **viewer:** double-click or double-tap to focus ([#1292](https://github.com/Vectreal/vectreal-platform/issues/1292)) ([a5935a7](https://github.com/Vectreal/vectreal-platform/commit/a5935a7b89b325debd1645dd2d8e864b72b8fe3b))
+* **viewer:** first-time interaction hint and How to move in the info popover ([#1309](https://github.com/Vectreal/vectreal-platform/issues/1309)) ([c6d36f7](https://github.com/Vectreal/vectreal-platform/commit/c6d36f7be4ec989cf08c468b3f4f7f1d81c37a7b))
+* **viewer:** no bare stage when a scene scrolls back into view, and Unload when off-screen as a publish setting ([#1347](https://github.com/Vectreal/vectreal-platform/issues/1347)) ([0df7936](https://github.com/Vectreal/vectreal-platform/commit/0df7936b7a65ea25a1bcb9eff04401174f067851))
+* **viewer:** one typed message catalog for the viewer's words, each language loaded only when shown ([#1348](https://github.com/Vectreal/vectreal-platform/issues/1348)) ([55eed3a](https://github.com/Vectreal/vectreal-platform/commit/55eed3a5151742cddfe56ac1524f017ec4846a9b))
+* **viewer:** optional full screen button for published scenes ([#1291](https://github.com/Vectreal/vectreal-platform/issues/1291)) ([4795e89](https://github.com/Vectreal/vectreal-platform/commit/4795e8939d570f9f2087362481e5781b22c34f0c))
+* **viewer:** tap to activate, chosen per scene in Publish &gt; Viewer ([#1344](https://github.com/Vectreal/vectreal-platform/issues/1344)) ([0c1e1f5](https://github.com/Vectreal/vectreal-platform/commit/0c1e1f5e7b4ae18e35d2177526454522c2c23add))
+* **viewer:** the viewer shows and reports where a load is ([#1388](https://github.com/Vectreal/vectreal-platform/issues/1388)) ([e8a6127](https://github.com/Vectreal/vectreal-platform/commit/e8a6127bbaacb99e9a571a242acdc6f454055acd))
+
+
+### Bug Fixes
+
+* **api:** hold camera writes to the core camera schema, and repair stored cameras on every read a client sends back ([#1392](https://github.com/Vectreal/vectreal-platform/issues/1392)) ([a418311](https://github.com/Vectreal/vectreal-platform/commit/a418311ee4e0dd439c80a7667066ed3558c356bb))
+* **core:** a UV set laid out for the studio-finish bake gets a map sized by the materials it holds ([#1423](https://github.com/Vectreal/vectreal-platform/issues/1423)) ([3fe09e6](https://github.com/Vectreal/vectreal-platform/commit/3fe09e6ef970c192c8bbfed824fb33da6e335d87))
+* **core:** an STL with zero facet normals converts lit from the front, not the side ([#1354](https://github.com/Vectreal/vectreal-platform/issues/1354)) ([afe7a7a](https://github.com/Vectreal/vectreal-platform/commit/afe7a7ac2338a874fd3e71784bef3a1abd3958f4))
+* **core:** own the camera rules in one zod schema, and repair stored cameras that fail it ([#1387](https://github.com/Vectreal/vectreal-platform/issues/1387)) ([b9972fb](https://github.com/Vectreal/vectreal-platform/commit/b9972fb4981219032b1465c7cb191bcedd413083))
+* **core:** read a Content-Disposition header in one pass that cannot backtrack ([#1427](https://github.com/Vectreal/vectreal-platform/issues/1427)) ([f8b974b](https://github.com/Vectreal/vectreal-platform/commit/f8b974bcfb8dd38f2a1bcbe0f07055cab742b1af))
+* **publisher:** a refusal names the models a folder held, or the files a glTF did not get ([#1436](https://github.com/Vectreal/vectreal-platform/issues/1436)) ([3b5d632](https://github.com/Vectreal/vectreal-platform/commit/3b5d632f042cf3ea43ee8c67276451c35ac8d0d8))
+
+
+### Performance Improvements
+
+* **core:** pack baked occlusion into the metallic-roughness texture when it is safe ([#1406](https://github.com/Vectreal/vectreal-platform/issues/1406)) ([a458ac3](https://github.com/Vectreal/vectreal-platform/commit/a458ac38b4abb5a31081a776dc1da0835fe9bda1))
+* **core:** write USDZ textures as JPEG unless their alpha is read ([#1403](https://github.com/Vectreal/vectreal-platform/issues/1403)) ([e5add7b](https://github.com/Vectreal/vectreal-platform/commit/e5add7bc055ea65c80b7e47d8700546eb51738a3))
+
 ## [3.4.0](https://github.com/Vectreal/vectreal-platform/compare/core-v3.3.0...core-v3.4.0) (2026-11-04)
 
 

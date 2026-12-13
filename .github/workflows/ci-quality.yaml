@@ -13,31 +13,13 @@ on:
   merge_group:
     branches:
       - 'main'
+  # No paths filter here either. A push run checks only what is affected since
+  # the previous push, so a commit the filter skipped was never checked by any
+  # run, and the production deploy can skip its own gate only when every main
+  # commit has a green run (cd-platform-production.yaml).
   push:
     branches:
       - 'main'
-    paths:
-      - 'apps/vectreal-platform/**'
-      - 'apps/img-to-3d-runtime/**'
-      - 'packages/core/**'
-      - 'packages/embed/**'
-      - 'packages/hooks/**'
-      - 'packages/sdk/**'
-      - 'packages/viewer/**'
-      - 'packages/viewer-e2e/**'
-      - 'shared/**'
-      - 'storybook/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'nx.json'
-      - 'eslint.config.mts'
-      - 'vitest.shared.mts'
-      - 'vitest.setup.mts'
-      - 'tsconfig.base.json'
-      - '.github/workflows/ci-quality.yaml'
-      - '.github/workflows/cd-platform-staging.yaml'
-      - '.github/workflows/cd-platform-production.yaml'
 
 permissions:
   contents: read
@@ -139,7 +121,7 @@ jobs:
       # apps/img-to-3d-runtime is a Python project whose `test` target runs
       # pytest through uv, and `nx affected` reaches it like any other project.
       - name: Setup uv
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: apps/img-to-3d-runtime/uv.lock
@@ -180,11 +162,11 @@ jobs:
 
       - name: Run affected quality targets
         if: ${{ steps.affected-range.outputs.has_range == 'true' }}
-        run: npx nx affected -t lint,typecheck,test,build-ci --base=${{ steps.affected-range.outputs.base }} --head=${{ steps.affected-range.outputs.head }}
+        run: npx nx affected -t lint,typecheck,test,build-ci,check-size --base=${{ steps.affected-range.outputs.base }} --head=${{ steps.affected-range.outputs.head }}
 
       - name: Run full quality targets
         if: ${{ steps.affected-range.outputs.has_range != 'true' }}
-        run: npx nx run-many -t lint,typecheck,test,build-ci
+        run: npx nx run-many -t lint,typecheck,test,build-ci,check-size
 
       - name: Upload coverage reports
         if: always()

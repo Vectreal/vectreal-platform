@@ -346,15 +346,24 @@ export function createVectrealClient({
 				}
 			),
 		/**
-		 * The embed for a published scene, token included: the iframe URL and
-		 * two snippets to paste. Uses `keyId` when given, else the project's best
+		 * The embed for a published scene: the iframe URL and two snippets to
+		 * paste. With `keyless: true` they carry no token and show on any site
+		 * unless the project only shows on its listed ones (`restricted`).
+		 * Otherwise they carry a key's token: `keyId`'s, else the project's best
 		 * usable key.
 		 */
 		getSceneEmbed: (
 			sceneId: string,
-			{ keyId }: { keyId?: string } = {}
+			options:
+				| { keyId?: string; keyless?: never }
+				| { keyless: true; keyId?: never } = {}
 		): Promise<SceneEmbed> => {
-			const query = keyId ? `?${new URLSearchParams({ keyId })}` : ''
+			const params: Record<string, string> | undefined = options.keyless
+				? { keyless: '1' }
+				: options.keyId
+					? { keyId: options.keyId }
+					: undefined
+			const query = params ? `?${new URLSearchParams(params)}` : ''
 			return send(
 				'GET',
 				`api/v1/scenes/${encodeURIComponent(sceneId)}/embed${query}`,

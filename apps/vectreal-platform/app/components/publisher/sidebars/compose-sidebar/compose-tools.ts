@@ -1,17 +1,9 @@
-import {
-	Camera,
-	Clapperboard,
-	Image,
-	Lightbulb,
-	Locate,
-	MousePointer2
-} from 'lucide-react'
+import { Camera, Clapperboard, Image, Lightbulb, Locate } from 'lucide-react'
 
 import { AnimationToolSettings } from './animation-settings'
 import { BackgroundSettings } from './background-settings'
 import { CameraControlsSettings } from './camera-controls-settings'
 import { HotspotsSettings } from './hotspot-settings'
-import InteractionControlsSettings from './interaction-controls-settings-panel'
 import { LightingSettings } from './lighting-settings'
 
 import type { ComposeTool } from '../../../../types/publisher-config'
@@ -33,7 +25,7 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		label: 'Lighting',
 		shortLabel: 'Lighting',
 		description:
-			'Light the model with a studio setup: the environment, up to three lights and the shadows they cast.',
+			'Light the model with a studio setup: the environment, up to three environment lights and the shadows they cast, and up to four scene lights.',
 		icon: Lightbulb,
 		component: LightingSettings
 	},
@@ -51,18 +43,9 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		label: 'Camera',
 		shortLabel: 'Camera',
 		description:
-			'Manage saved cameras, field of view, and animated transitions.',
+			'Save and order the views your scene opens on and switches between.',
 		icon: Camera,
 		component: CameraControlsSettings
-	},
-	{
-		value: 'interaction-controls',
-		label: 'Interaction',
-		shortLabel: 'Interaction',
-		description:
-			'Configure how viewers orbit, zoom, and move around the scene.',
-		icon: MousePointer2,
-		component: InteractionControlsSettings
 	},
 	{
 		value: 'hotspots',

@@ -9,7 +9,6 @@ import {
 } from '@shared/components/ui/tabs'
 import { data, Link, useLoaderData } from 'react-router'
 
-import { Route } from './+types/usage'
 import {
 	RelativeTime,
 	UsageMeter,
@@ -37,10 +36,11 @@ import {
 	getQuotaLimit
 } from '../../lib/domain/billing/entitlement-service.server'
 import { describeUsageVerdict } from '../../lib/domain/dashboard/usage-verdict'
+import { Route } from './+types/usage'
 
 import type { LimitKey } from '../../constants/plan-config'
 
-const MB = 1024 * 1024
+const MB = 1_000_000
 
 /*
   A quarter of a whole scene's storage allowance, in one file.

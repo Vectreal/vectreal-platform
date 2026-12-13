@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { captureServerEvent } from './server-events.server'
 import { CONSENT_POLICY_VERSION } from '../../../constants/consent-policy'
+import { captureServerEvent } from './server-events.server'
 
 import type { PostHog } from 'posthog-node'
 
@@ -165,5 +165,25 @@ describe('captureServerEvent', () => {
 			)
 			expect(posthog.capture).not.toHaveBeenCalled()
 		})
+	})
+
+	// posthog-node has no `before_send`; the visitor controls `referrer`.
+	it('removes email addresses from what it sends', () => {
+		const posthog = makePostHog()
+		captureServerEvent(
+			posthog,
+			requestWithConsent({ analytics: true }),
+			'user-123',
+			{
+				name: 'user_signed_up',
+				props: {
+					method: 'email',
+					referrer: 'https://news.example/p?ref=jane.doe%40example.com'
+				}
+			}
+		)
+		expect(JSON.stringify(vi.mocked(posthog.capture).mock.calls)).not.toMatch(
+			/jane\.doe/
+		)
 	})
 })

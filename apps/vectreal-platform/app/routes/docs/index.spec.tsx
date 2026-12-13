@@ -9,8 +9,8 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import DocsIndexPage from './index'
 import { DOC_AUDIENCES, docsPages } from '../../lib/docs/docs-manifest'
+import DocsIndexPage from './index'
 
 const renderPage = () =>
 	render(
@@ -24,7 +24,11 @@ const path = (label: string) =>
 
 /* The page's bands reveal on scroll. Under reduced motion they render at once and never reach for IntersectionObserver, which jsdom lacks. */
 beforeEach(() => {
-	vi.stubGlobal('matchMedia', () => ({ matches: true }))
+	vi.stubGlobal('matchMedia', () => ({
+		matches: true,
+		addEventListener: () => undefined,
+		removeEventListener: () => undefined
+	}))
 })
 
 describe('the docs index', () => {

@@ -60,13 +60,34 @@ describe('the baked lights shader patch', () => {
 		patchBakedLightsShader(shader, { value: 1 })
 		const source = shader.fragmentShader
 
-		expect(source).toContain('( 1.0 - bakedLightsOn ) * irradiance')
+		expect(source).toContain('liveDiffuseShare * irradiance')
 		expect(source).not.toContain('irradiance += lightMapIrradiance')
 		// After the occlusion, which would otherwise darken it a second time.
 		expect(
 			source.indexOf('bakedLightsOn * bakedLight * bakedLight')
 		).toBeGreaterThan(source.indexOf('#include <aomap_fragment>'))
 		expect(shader.uniforms['bakedLightsOn'].value).toBe(1)
+	})
+
+	it('takes the place of the studio lights alone, not the local lights', () => {
+		const shader = {
+			fragmentShader: ShaderLib.physical.fragmentShader,
+			uniforms: {} as Record<string, IUniform>
+		}
+		patchBakedLightsShader(shader, { value: 1 })
+		const source = shader.fragmentShader
+		const share = source.indexOf('liveDiffuseShare = 1.0 - bakedLightsOn;')
+
+		// The point and spot lights, three's local lights, run at full share;
+		// the directional lights, the studio lights, after the switch.
+		expect(share).toBeGreaterThan(source.indexOf('NUM_POINT_LIGHTS > 0'))
+		expect(share).toBeGreaterThan(source.indexOf('NUM_SPOT_LIGHTS > 0'))
+		expect(share).toBeLessThan(
+			source.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )')
+		)
+		expect(source).toMatch(
+			/^uniform float bakedLightsOn;\nfloat liveDiffuseShare = 1\.0;/
+		)
 	})
 })
 

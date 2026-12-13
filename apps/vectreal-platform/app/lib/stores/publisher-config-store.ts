@@ -6,22 +6,27 @@ import {
 import { atom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 
+import { EDITOR_CONTROLS } from '../../constants/viewer-defaults'
+import { resolveDefaultSceneCameraId } from '../domain/scene/scene-camera'
 import {
 	activeHotspotIdAtom,
 	cameraAtom,
+	controlsAtom,
 	environmentAtom,
 	exitHotspotCameraAtom,
 	lightingAtom,
+	lookThroughAtom,
 	selectCameraAtom,
-	selectedCameraIdAtom
+	selectedCameraIdAtom,
+	viewCameraIdAtom
 } from './scene-settings-store'
-import { resolveDefaultSceneCameraId } from '../domain/scene/scene-camera'
 
 import type { SceneCurrentLocation } from '../../types/api'
 import type {
 	CapturedThumbnailFrame,
 	ProcessState,
-	SceneMetaState
+	SceneMetaState,
+	VisitorControl
 } from '../../types/publisher-config'
 import type { SaveLocationTarget } from '../../types/publisher-scene'
 import type {
@@ -31,11 +36,19 @@ import type {
 } from '../../workers/publish-export.worker.types'
 import type { StudioFinishFailure } from '../domain/scene/client/studio-finish-reasons'
 import type {
+	LocalLightPick,
+	LocalLightPlacementRequest
+} from '../domain/scene/scene-local-light-placement'
+import type {
 	EnvironmentQuality,
 	LightingSettings,
+	SceneLightRole,
 	SceneSettings
 } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
+import type { LightBalloonTurn, LocalLightMove } from '@vctrl/viewer'
+import type { CameraLimitsFocus, SceneCameraSnapshot } from '@vctrl/viewer'
+import type { Getter } from 'jotai'
 import type { Object3D } from 'three'
 
 /**
@@ -169,8 +182,8 @@ const hasUnsavedChangesAtom = selectAtom(
  * lets the tool bar enter preview from any tool.
  *
  * The camera is part of that. Preview shows the scene as a visitor first sees
- * it, so it starts on the default camera, and the editor's camera (often a
- * hotspot's, which the preview picker does not list) comes back on exit.
+ * it, so your view goes to the default camera, and the camera it was on (often
+ * a hotspot's, which the preview picker does not list) comes back on exit.
  */
 const previewModeStateAtom = atom<{
 	active: boolean
@@ -178,44 +191,243 @@ const previewModeStateAtom = atom<{
 		ProcessState,
 		'mode' | 'activeComposeTool' | 'showSidebar' | 'showPublishPanel'
 	>
-	returnToCameraId: null | string
-}>({ active: false, returnTo: null, returnToCameraId: null })
+	/** The camera your view was on (`viewCameraIdAtom`), put back on exit. */
+	returnViewCameraId: null | string
+	/** Where the author was looking, put back on exit. */
+	returnView: null | SceneCameraSnapshot
+	/** Whether that view had moved away from the camera it was on. */
+	returnViewMoved: boolean
+}>({
+	active: false,
+	returnTo: null,
+	returnViewCameraId: null,
+	returnView: null,
+	returnViewMoved: false
+})
+
+/**
+ * Whether the author has moved the editor view away from the camera it last
+ * went to (orbit, zoom, pan, double-click, the view cube). Arriving at a
+ * camera ends it; until then the Camera tool offers to save the view, and the
+ * view has its own lens (`EDITOR_VIEW_FOV`, eased in by `EditorViewTracker`).
+ */
+const viewMovedAtom = atom(false)
+
+/** How many times the viewer has arrived at a camera (`viewArrivedAtom`). */
+const viewArrivalsAtom = atom(0)
+
+/**
+ * The viewer arrived at a camera (`camera_changed`): the view is on it, with
+ * its lens, and any input under way when it set off is no longer moving it.
+ */
+const viewArrivedAtom = atom(null, (_get, set, cameraId: string) => {
+	set(viewCameraIdAtom, cameraId)
+	set(viewMovedAtom, false)
+	set(viewArrivalsAtom, (count) => count + 1)
+})
 
 const isPreviewModeAtom = atom((get) => get(previewModeStateAtom).active)
 
-const enterPreviewModeAtom = atom(null, (get, set) => {
-	if (get(previewModeStateAtom).active) return
-	// Out of the hotspot camera mode first, so what preview hands back on exit
-	// is the scene camera the author left for it, not a hotspot's close-up.
-	set(exitHotspotCameraAtom)
-	const { mode, activeComposeTool, showSidebar, showPublishPanel } =
-		get(processAtom)
-	set(previewModeStateAtom, {
-		active: true,
-		returnTo: { mode, activeComposeTool, showSidebar, showPublishPanel },
-		returnToCameraId: get(selectedCameraIdAtom)
-	})
-	set(processAtom, (prev) => ({
-		...prev,
-		showSidebar: false,
-		showPublishPanel: false
-	}))
-	const defaultCameraId = resolveDefaultSceneCameraId(get(cameraAtom).cameras)
-	if (defaultCameraId) set(selectedCameraIdAtom, defaultCameraId)
+/**
+ * Whether the Publish view (Publish settings) is the publish panel's open
+ * view. Written by that panel, which owns the view's path.
+ */
+const publishViewOpenAtom = atom(false)
+
+/**
+ * The visitor control whose row in Publish › What visitors see is pointed at
+ * or focused, which the stage outlines on the canvas.
+ */
+const litVisitorControlAtom = atom<VisitorControl | null>(null)
+
+/**
+ * Whether the Publish view is on screen: its panel open on that view. The
+ * stage then narrows to the canvas beside the panel and the editor's own
+ * chrome there steps aside, so the visitor controls sit where visitors see
+ * them.
+ */
+const publishViewShowingAtom = atom(
+	(get) => get(processAtom).showPublishPanel && get(publishViewOpenAtom)
+)
+
+/**
+ * Whether the stage shows the scene at a phone's shape (`PHONE_FRAME_ASPECT`),
+ * so an author setting up cameras sees what a phone held upright gets. The
+ * viewer really renders at that shape, so each camera fits it as on a phone.
+ * The author's own view of the editor, so it is not saved with the scene and
+ * not part of its history.
+ */
+const phoneFrameAtom = atom(false)
+
+/**
+ * Whether the canvas draws the published viewer's visitor controls: in
+ * Preview, and while the Publish view shows, where What visitors see points
+ * at them. One answer, so the props that draw each control cannot disagree on
+ * when the author is looking as a visitor.
+ */
+const showsVisitorChromeAtom = atom(
+	(get) => get(isPreviewModeAtom) || get(publishViewShowingAtom)
+)
+
+const enterPreviewModeAtom = atom(
+	null,
+	(get, set, returnView: null | SceneCameraSnapshot = null) => {
+		if (get(previewModeStateAtom).active) return
+		// Out of the hotspot camera mode first, as closing the Camera tool does.
+		set(exitHotspotCameraAtom)
+		const { mode, activeComposeTool, showSidebar, showPublishPanel } =
+			get(processAtom)
+		set(previewModeStateAtom, {
+			active: true,
+			returnTo: { mode, activeComposeTool, showSidebar, showPublishPanel },
+			returnViewCameraId: get(viewCameraIdAtom),
+			returnView,
+			returnViewMoved: get(viewMovedAtom)
+		})
+		set(processAtom, (prev) => ({
+			...prev,
+			showSidebar: false,
+			showPublishPanel: false
+		}))
+		const defaultCameraId = resolveDefaultSceneCameraId(get(cameraAtom).cameras)
+		if (defaultCameraId) set(viewCameraIdAtom, defaultCameraId)
+	}
+)
+
+/**
+ * Leaves preview, putting your view's camera back and handing back the view
+ * entering it recorded, if any, and whether it had moved off that camera, for
+ * `usePreviewToggle` to put back.
+ */
+const exitPreviewModeAtom = atom(
+	null,
+	(get, set): null | { view: SceneCameraSnapshot; viewMoved: boolean } => {
+		const {
+			active,
+			returnTo,
+			returnViewCameraId,
+			returnView,
+			returnViewMoved
+		} = get(previewModeStateAtom)
+		if (!active) return null
+		set(previewModeStateAtom, {
+			active: false,
+			returnTo: null,
+			returnViewCameraId: null,
+			returnView: null,
+			returnViewMoved: false
+		})
+		if (returnTo) {
+			set(processAtom, (prev) => ({ ...prev, ...returnTo }))
+		}
+		if (returnViewCameraId) set(viewCameraIdAtom, returnViewCameraId)
+		return returnView ? { view: returnView, viewMoved: returnViewMoved } : null
+	}
+)
+
+/**
+ * How the Publisher's viewport moves. The scene's interaction settings shape
+ * the published experience, so they apply in preview; the editor always moves
+ * freely (`EDITOR_CONTROLS`).
+ */
+const viewportControlsAtom = atom((get) =>
+	get(isPreviewModeAtom) ? get(controlsAtom) : EDITOR_CONTROLS
+)
+
+/**
+ * The camera limit the author is setting in the selected camera's Limits:
+ * the control under the pointer or keyboard focus, and the limit a slider is
+ * being moved to. The editor's viewport draws it (`cameraLimitsFocus` on the
+ * viewer); null while no Limits control is in use.
+ */
+const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
+	null
+)
+
+/**
+ * Which of the Camera tool's views is open: `[]` the camera list, then
+ * `'camera'` for the selected camera's detail and `'limits'` for its Limits.
+ * The panel holds it while it is mounted, and the editor draws the selected
+ * camera only while one of those two is open (`cameraDrawingCameraId`).
+ */
+const cameraToolPathAtom = atom<string[]>([])
+
+/**
+ * The camera the editor may draw: the selected one, while its detail or
+ * Limits view is open in the Camera tool, outside Preview and Look through
+ * (from inside the camera there is nothing to see). Null otherwise, so no
+ * drawing outlives the view it belongs to.
+ */
+const cameraDrawingCameraId = (get: Getter) => {
+	const view = get(cameraToolPathAtom).at(-1)
+	if (view !== 'camera' && view !== 'limits') return null
+	if (get(openComposeToolAtom) !== 'camera-controls') return null
+	if (get(isPreviewModeAtom) || get(lookThroughAtom)) return null
+	return get(selectedCameraIdAtom) || null
+}
+
+/**
+ * What the Limits view draws (`cameraLimitsFocus` on the viewer): the limit
+ * in use, on the selected camera, while that view is open.
+ */
+const cameraLimitsDrawingAtom = atom((get) => {
+	const cameraId = cameraDrawingCameraId(get)
+	const focus = get(cameraLimitsFocusAtom)
+	return cameraId && focus && get(cameraToolPathAtom).at(-1) === 'limits'
+		? { ...focus, cameraId }
+		: null
 })
 
-const exitPreviewModeAtom = atom(null, (get, set) => {
-	const { active, returnTo, returnToCameraId } = get(previewModeStateAtom)
-	if (!active) return
-	set(previewModeStateAtom, {
-		active: false,
-		returnTo: null,
-		returnToCameraId: null
-	})
-	if (returnTo) {
-		set(processAtom, (prev) => ({ ...prev, ...returnTo }))
-	}
-	if (returnToCameraId) set(selectedCameraIdAtom, returnToCameraId)
+/**
+ * The camera drawn as a body and cone (`shownCameraId` on the viewer): the
+ * selected one while its detail or Limits view is open and your view is off
+ * it. One drawing at a time: while a limit is being drawn, it owns the camera.
+ */
+const shownCameraIdAtom = atom((get) => {
+	const cameraId = cameraDrawingCameraId(get)
+	if (!cameraId || get(cameraLimitsDrawingAtom)) return null
+	const isViewOff = get(viewMovedAtom) || get(viewCameraIdAtom) !== cameraId
+	return isViewOff ? cameraId : null
+})
+
+/**
+ * The shown camera's property a sidebar control is being dragged on right
+ * now (`'fov'` for Field of view), so the scene draws its guide whole until
+ * the drag lets go. Null otherwise.
+ */
+const activeCameraPropertyAtom = atom<'fov' | null>(null)
+
+/**
+ * Every camera the editor draws small while the Camera tool is open
+ * (`cameraGizmos` on the viewer), outside Preview and Look through, with the
+ * selected one, hotspot cameras among them. Not the camera your view is on,
+ * which you look through until you move off it. The highlighted one is the
+ * camera drawn with its handles. None while Pick a point is armed.
+ */
+const cameraGizmosAtom = atom((get) => {
+	if (get(openComposeToolAtom) !== 'camera-controls') return null
+	if (get(isPreviewModeAtom) || get(lookThroughAtom)) return null
+	// Pick a point takes the next click in the scene.
+	if (get(cameraAimArmedAtom)) return null
+	const viewId = get(viewMovedAtom) ? null : get(viewCameraIdAtom)
+	// The Limits view draws its camera itself; a click there would leave it.
+	const limitsId = get(cameraLimitsDrawingAtom)?.cameraId
+	const cameraIds = (get(cameraAtom).cameras ?? [])
+		.filter((entry) => entry.cameraId !== viewId && entry.cameraId !== limitsId)
+		.map((entry) => entry.cameraId)
+	// Orange only while its handles are drawn: a camera merely selected in
+	// the list is grey and takes a click like the others.
+	return { cameraIds, selectedId: get(shownCameraIdAtom) }
+})
+
+/**
+ * A click on a camera's small drawing: selects it as the Camera tool's list
+ * does, and opens its detail, leaving your view where it is so the camera
+ * stays drawn to move.
+ */
+const selectCameraInSceneAtom = atom(null, (_get, set, cameraId: string) => {
+	set(selectCameraAtom, cameraId)
+	set(cameraToolPathAtom, ['camera'])
 })
 
 /**
@@ -225,8 +437,9 @@ const exitPreviewModeAtom = atom(null, (get, set) => {
 const cameraToolOpenRequestAtom = atom<null | string>(null)
 
 /**
- * Switches to the Camera tool drilled into one camera, with the view moved to
- * it, so a camera another tool points at is edited where cameras are edited.
+ * Switches to the Camera tool drilled into one camera, so a camera another
+ * tool points at is edited where cameras are edited. Your view stays where it
+ * is; the camera is drawn in the scene.
  *
  * Selected the way the Camera tool selects, so a hotspot's camera enters the
  * hotspot camera mode and closing the Camera tool puts back the camera the
@@ -264,32 +477,128 @@ const openHotspotInHotspotToolAtom = atom(
 )
 
 const isClickToPlaceActiveAtom = atom(false)
+
+/**
+ * What the next click on the model does for the local lights while the
+ * Lighting tool is open: place a new light of a type, move a light there, or
+ * aim a Spot at it. Null when a click on the model only orbits.
+ */
+const localLightPlacementAtom = atom<LocalLightPlacementRequest | null>(null)
+/**
+ * A click on the model the armed placement caught, waiting for the Lighting
+ * panel to apply it through its draft: written straight to the lighting, it
+ * would race a slider edit still waiting to settle and one would be lost.
+ */
+const localLightPickAtom = atom<LocalLightPick | null>(null)
+/**
+ * The local light whose view is open in the Lighting panel, set by the panel,
+ * which also clears it when it goes.
+ */
+const openLocalLightIdAtom = atom<string | null>(null)
+/**
+ * The local light whose handles the viewer draws (`shownLocalLightId`): the
+ * open one, while the Lighting tool is the open tool, so a drawer closing or
+ * a switch to another tool takes the handles away at once.
+ */
+const shownLocalLightIdAtom = atom((get) =>
+	get(openComposeToolAtom) === 'lighting' ? get(openLocalLightIdAtom) : null
+)
+/**
+ * A drag of the shown light's handles, waiting for the Lighting panel to
+ * apply it through its draft, as a click on the model is
+ * (`localLightPickAtom`). Each move holds where the light now is, so a move
+ * that replaces one not yet applied loses nothing.
+ */
+const localLightMoveAtom = atom<{ id: string; move: LocalLightMove } | null>(
+	null
+)
+/**
+ * What the Lighting panel shows, for the light balloon to draw: its draft of
+ * the lighting (`useLightingDraft`), which runs ahead of the scene while a
+ * drag waits to settle, so the knobs follow the pointer, and the studio
+ * light whose view is open. Set by the panel, null while it is closed.
+ */
+const lightingPanelStateAtom = atom<{
+	lighting: LightingSettings
+	openRole: SceneLightRole | null
+} | null>(null)
+/**
+ * Whether the editor draws the light balloon (`lightBalloon` on the viewer):
+ * while the Lighting tool is open, outside Preview and Look through.
+ */
+const isLightBalloonShownAtom = atom(
+	(get) =>
+		get(openComposeToolAtom) === 'lighting' &&
+		!get(isPreviewModeAtom) &&
+		!get(lookThroughAtom)
+)
+/**
+ * A drag of a studio light's knob on the balloon, or of a Turn grip, waiting
+ * for the Lighting panel to apply it through its draft, as a local light's
+ * drag is (`localLightMoveAtom`). Each holds where the light or the turn now
+ * is, so one that replaces another not yet applied loses nothing.
+ */
+const balloonLightTurnAtom = atom<{
+	role: SceneLightRole
+	turn: LightBalloonTurn
+} | null>(null)
+const balloonTurnAtom = atom<number | null>(null)
+/** A studio light whose knob was pressed, for the panel to open its view. */
+const balloonLightOpenAtom = atom<SceneLightRole | null>(null)
+/** A scene light whose chip was pressed, for the panel to open its view. */
+const sceneLightOpenAtom = atom<string | null>(null)
+/**
+ * Whether the next click on the model aims the selected camera at that point
+ * (the Camera tool's Looks at › Pick a point). The canvas puts the point it
+ * caught in `cameraAimPickAtom` and disarms; the Camera panel applies it.
+ */
+const cameraAimArmedAtom = atom(false)
+const cameraAimPickAtom = atom<[number, number, number] | null>(null)
 const arePublisherActionsDisabledAtom = atom((get) => get(isPreviewModeAtom))
 const canEditCameraSettingsAtom = atom(
 	(get) => !get(arePublisherActionsDisabledAtom)
 )
 
 /**
- * The environment map the viewer last reported it could not load, spelled as
- * `resolveEnvironmentFiles` spells it, until it reports a map loaded. The
- * viewer lights such a scene with a neutral room and nothing on the stage says
- * so, so the Lighting panel reads `environmentLoadFailedAtom` to tell the
- * author.
+ * The environment map the viewer last reported lighting the scene, spelled as
+ * `resolveEnvironmentFiles` spells it, and whether it failed to load (the
+ * viewer then lights the scene with a neutral room). Null until it reports
+ * one. The viewer keeps showing that map until the next one is ready, so this
+ * is also what the stage shows.
  */
-const failedEnvironmentFilesAtom = atom<null | string>(null)
+const settledEnvironmentAtom = atom<{
+	files: string
+	failed: boolean
+} | null>(null)
+
+/** The map the stage asks the viewer for right now, spelled as above. */
+const stageEnvironmentFilesAtom = atom((get) =>
+	String(environmentFilesOf(get(environmentAtom), get(stageLightingAtom)))
+)
 
 /**
- * Whether the map the scene's settings name right now is the one that failed.
- * A different preset, resolution or quality is a different map, which may load; until
- * the viewer says which, the panel claims nothing about it.
+ * Whether the map the scene's settings name right now is the one that failed,
+ * which nothing on the stage says, so the Lighting panel tells the author. A
+ * different preset, resolution or quality is a different map, which may load;
+ * until the viewer says which, the panel claims nothing about it.
  */
 const environmentLoadFailedAtom = atom((get) => {
-	const failed = get(failedEnvironmentFilesAtom)
+	const settled = get(settledEnvironmentAtom)
 	return (
-		failed !== null &&
-		failed ===
-			String(environmentFilesOf(get(environmentAtom), get(stageLightingAtom)))
+		settled !== null &&
+		settled.failed &&
+		settled.files === get(stageEnvironmentFilesAtom)
 	)
+})
+
+/**
+ * Whether the stage is still on an earlier map while the one asked for loads.
+ * False before the viewer reports its first map: until then its own loader
+ * is on screen.
+ */
+const environmentLoadingAtom = atom((get) => {
+	const settled = get(settledEnvironmentAtom)
+	return settled !== null && settled.files !== get(stageEnvironmentFilesAtom)
 })
 
 /**
@@ -373,24 +682,46 @@ interface BakePreview {
 	reports?: Pick<PublishExportOutcome, 'occlusion' | 'lights'>
 	/**
 	 * Once ready: the model with its bakes drawn in and no codec applied,
-	 * which publish encodes rather than baking again. A finish restored from
-	 * before codecs left it has none, so publish bakes again.
+	 * which publish encodes rather than baking again.
 	 */
 	file?: ArrayBuffer
 	/** Why the UV set laid out for the bakes failed, for error tracking. */
 	uvLayoutFailure?: string
 	/**
-	 * The server holds this finish: restored from the one saved with the
-	 * scene, or sent by a save since. A save leaves it as stored rather than
-	 * sending it again, and it is no unsaved change.
+	 * The saved scene and finish source this device keeps this finish under,
+	 * once restored from it or written to it, so it is not written again.
 	 */
-	stored?: true
+	keptAs?: string
 	durationMs?: number
 	/** Once failed: why nothing was drawn. */
 	failure?: StudioFinishFailure
 }
 
 const bakePreviewAtom = atom<BakePreview | null>(null)
+
+/**
+ * What the saved scene's studio finish would be made from, as the server
+ * describes it (`describeFinishSource`), for the scene it was read for. Set
+ * from the publisher loader and from each save, and the key the finish this
+ * device keeps is stored and found under. Null before either has answered.
+ */
+type SavedFinishSource = { sceneId: string; source: string | null } | null
+const savedFinishSourceAtom = atom<SavedFinishSource>(null)
+
+/**
+ * What the publisher loader contributes: the open scene's source as it
+ * loaded, once per scene. After that each save sets it as it lands, since a
+ * revalidation answering after a later save, or after another device saved,
+ * would describe a model other than the one on screen.
+ */
+function loadedFinishSource(
+	saved: SavedFinishSource,
+	sceneId: string | null,
+	source: string | null
+): SavedFinishSource {
+	if (!sceneId) return null
+	return saved?.sceneId === sceneId ? saved : { sceneId, source }
+}
 
 /**
  * Which materials each studio finish bake could take, for the document and
@@ -414,17 +745,27 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	lightingPanelStateAtom,
+	balloonLightOpenAtom,
+	sceneLightOpenAtom,
+	isLightBalloonShownAtom,
+	balloonLightTurnAtom,
+	balloonTurnAtom,
 	// atoms
 	processAtom,
-	failedEnvironmentFilesAtom,
+	settledEnvironmentAtom,
+	environmentLoadingAtom,
 	environmentLoadFailedAtom,
 	environmentFilesOf,
 	isComparingEnvironmentQualityAtom,
 	comparedEnvironmentQualityAtom,
 	stageLightingAtom,
 	bakePreviewAtom,
+	savedFinishSourceAtom,
+	loadedFinishSource,
 	studioFinishPlanAtom,
 	viewDirectionAtom,
+	activeCameraPropertyAtom,
 	currentSceneIdAtom,
 	sceneMetaAtom,
 	capturedThumbnailFrameAtom,
@@ -438,12 +779,34 @@ export {
 	isSavingAtom,
 	hasUnsavedChangesAtom,
 	isPreviewModeAtom,
+	publishViewOpenAtom,
+	publishViewShowingAtom,
+	phoneFrameAtom,
+	litVisitorControlAtom,
+	showsVisitorChromeAtom,
 	enterPreviewModeAtom,
 	exitPreviewModeAtom,
+	viewArrivalsAtom,
+	viewArrivedAtom,
+	viewMovedAtom,
+	viewportControlsAtom,
 	cameraToolOpenRequestAtom,
+	cameraLimitsFocusAtom,
+	cameraLimitsDrawingAtom,
+	cameraGizmosAtom,
+	cameraToolPathAtom,
+	selectCameraInSceneAtom,
+	shownCameraIdAtom,
 	openCameraInCameraToolAtom,
 	openHotspotInHotspotToolAtom,
 	isClickToPlaceActiveAtom,
+	localLightMoveAtom,
+	localLightPickAtom,
+	localLightPlacementAtom,
+	openLocalLightIdAtom,
+	shownLocalLightIdAtom,
+	cameraAimArmedAtom,
+	cameraAimPickAtom,
 	arePublisherActionsDisabledAtom,
 	canEditCameraSettingsAtom,
 	lastSavedSettingsAtom,

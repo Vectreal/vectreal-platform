@@ -1,14 +1,15 @@
 import { type EmailOtpType } from '@supabase/supabase-js'
 import { redirect } from 'react-router'
 
-import { Route } from './+types/confirm'
 import { captureServerEvent } from '../../../lib/domain/analytics/server-events.server'
 import {
 	buildSigninErrorRedirect,
 	getSafeNextPath,
 	newAccountDestination
 } from '../../../lib/domain/auth/auth-redirect.server'
+import { clearConfirmPendingEmail } from '../../../lib/domain/auth/confirm-pending-email.server'
 import { createSupabaseClient } from '../../../lib/supabase.server'
+import { Route } from './+types/confirm'
 
 import type { PostHogContext } from '../../../lib/posthog/posthog-middleware'
 
@@ -46,7 +47,10 @@ export const loader = async ({ request, context }: Route.LoaderArgs) => {
 			}
 
 			const destination = type === 'signup' ? newAccountDestination(next) : next
-			return redirect(destination)
+			// Confirmed: the address the confirm-pending screen held is done with.
+			return redirect(destination, {
+				headers: { 'Set-Cookie': await clearConfirmPendingEmail() }
+			})
 		}
 
 		console.warn('[auth/confirm] OTP verification failed', {

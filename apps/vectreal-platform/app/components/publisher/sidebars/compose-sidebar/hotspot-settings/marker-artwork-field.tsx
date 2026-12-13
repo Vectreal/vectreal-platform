@@ -1,15 +1,16 @@
 import { Button } from '@shared/components/ui/button'
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { ImageUp } from 'lucide-react'
 import { useRef, useState } from 'react'
 
-import { useHotspotEdits } from './use-hotspot-edits'
 import { HOTSPOT_ARTWORK_MAX_BYTES } from '../../../../../lib/domain/scene/hotspot-artwork'
 import { HOTSPOT_IMAGE_MEDIA_TYPES } from '../../../../../lib/domain/scene/hotspot-urls'
 import { SettingGroup } from '../../sidebar-section'
+import { useHotspotEdits } from './use-hotspot-edits'
 
 import type { HotspotDefinition } from '@vctrl/core'
 
-const MAX_MB = HOTSPOT_ARTWORK_MAX_BYTES / (1024 * 1024)
+const MAX_MB = HOTSPOT_ARTWORK_MAX_BYTES / 1_000_000
 
 const readAsDataUrl = (file: File) =>
 	new Promise<string>((resolve, reject) => {
@@ -87,10 +88,10 @@ export function MarkerArtworkField({
 		>
 			{payloadUrl && (
 				<div className="flex min-w-0 items-center gap-3">
-					<img
+					<ProgressiveImage
 						src={payloadUrl}
 						alt=""
-						className="ds-raised size-10 shrink-0 rounded-full object-cover"
+						className="ds-raised size-10 shrink-0 rounded-full"
 					/>
 					<p className="text-muted-foreground min-w-0 truncate text-xs">
 						{describeArtwork(payloadUrl)}

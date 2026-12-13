@@ -5,9 +5,7 @@ import {
 	removeCamera,
 	removeHotspot,
 	placeHotspot,
-	renameHotspot,
-	repointHotspotLinks,
-	repointInteractions
+	renameHotspot
 } from './scene-hotspot-camera-links'
 
 import type { CameraHotspotState } from './scene-hotspot-camera-links'
@@ -85,6 +83,22 @@ describe('hotspotCameraPoseFromSnapshot', () => {
 				viewportAspect: 1.6
 			})
 		).toEqual({ position: [3, 1, 5], fov: 50, framingAspect: 1.6 })
+	})
+
+	it('takes a pose inside the model as stored: its fit widens the lens, about no point', () => {
+		// A widened interior view on a phone: stored with the camera's own lens
+		// and the wider width it showed. Backing it off would put the hotspot
+		// camera through the model's walls.
+		expect(
+			hotspotCameraPoseFromSnapshot({
+				position: [0.3, 1.1, 0.2],
+				target: [0.3, 1, -1],
+				fov: 60,
+				framingAspect: 16 / 9,
+				viewportAspect: 0.5,
+				insideModel: true
+			})
+		).toEqual({ position: [0.3, 1.1, 0.2], fov: 60, framingAspect: 16 / 9 })
 	})
 })
 
@@ -461,6 +475,29 @@ describe('placeHotspot', () => {
 		).toEqual(AT)
 	})
 
+	it('widens the camera’s angle limits to the view the new aim gives it', () => {
+		const limited = camera('cam-a', {
+			kind: 'hotspot',
+			position: [0, 0, 5],
+			target: [0, 0, 0],
+			constraints: { tilt: { lowest: 0, highest: 10 } }
+		})
+		const result = placeHotspot(
+			{
+				camera: { cameras: [limited] },
+				hotspots: [hotspot('a', { linkedCameraId: 'cam-a' })]
+			},
+			'a',
+			// Below the camera: it now looks down at 45°.
+			[0, -5, 0]
+		)
+
+		expect(result.camera.cameras?.[0]?.constraints?.tilt).toEqual({
+			lowest: 0,
+			highest: 45
+		})
+	})
+
 	it('leaves where the camera stands, and only where it looks', () => {
 		// Moving a marker says where the point of interest is, not where the author
 		// wants to stand to see it.
@@ -785,64 +822,5 @@ describe('removeCamera', () => {
 			expect(cameraIds(result)).toEqual(['main'])
 			expect(result.interactions?.map((i) => i.id)).toEqual(['kept'])
 		})
-	})
-})
-
-describe('repointHotspotLinks', () => {
-	it('moves every hotspot onto the new id', () => {
-		const result = repointHotspotLinks(
-			[
-				hotspot('a', { linkedCameraId: 'old' }),
-				hotspot('b', { linkedCameraId: 'old' })
-			],
-			'old',
-			'new'
-		)
-		expect(result.map((h) => h.linkedCameraId)).toEqual(['new', 'new'])
-	})
-
-	it('leaves links to other cameras alone', () => {
-		const result = repointHotspotLinks(
-			[
-				hotspot('a', { linkedCameraId: 'old' }),
-				hotspot('b', { linkedCameraId: 'default' })
-			],
-			'old',
-			'new'
-		)
-		expect(result[1].linkedCameraId).toBe('default')
-	})
-
-	it('changes nothing when no hotspot points at the old id', () => {
-		const hotspots = [hotspot('a', { linkedCameraId: 'default' })]
-		expect(repointHotspotLinks(hotspots, 'old', 'new')).toEqual(hotspots)
-	})
-})
-
-describe('repointInteractions', () => {
-	it('moves every action that switched to the old id onto the new one', () => {
-		const result = repointInteractions(
-			[switchTo('both', 'side', 'front'), switchTo('other', 'front')],
-			'side',
-			'profile'
-		)
-		expect(result?.map((i) => i.actions)).toEqual([
-			[
-				{ type: 'activate_camera', cameraId: 'profile' },
-				{ type: 'activate_camera', cameraId: 'front' }
-			],
-			[{ type: 'activate_camera', cameraId: 'front' }]
-		])
-	})
-
-	it('hands back the same list when nothing switched to it', () => {
-		const interactions = [switchTo('other', 'front')]
-		expect(repointInteractions(interactions, 'side', 'profile')).toBe(
-			interactions
-		)
-	})
-
-	it('leaves absent interactions absent', () => {
-		expect(repointInteractions(undefined, 'side', 'profile')).toBeUndefined()
 	})
 })

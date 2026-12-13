@@ -1,11 +1,15 @@
 /**
- * GET /api/v1/scenes/:sceneId/embed?keyId=  the embed for a published scene,
- *                                           ready to paste: the iframe URL
- *                                           and two snippets, token included.
+ * GET /api/v1/scenes/:sceneId/embed?keyless=1  the embed for a published
+ *                                              scene, ready to paste: the
+ *                                              iframe URL and two snippets.
+ * GET /api/v1/scenes/:sceneId/embed?keyId=     the same, carrying a key's
+ *                                              token.
  *
- * Needs `embed:manage`. Uses the key `keyId` names, or the project's best
- * usable key. The token is decrypted for this answer alone, as the dashboard's
- * embed panel does, and the answer is never kept or cached.
+ * Needs `embed:manage`. With `keyless=1` the embed carries no token and works
+ * on any site unless the project only shows on its own (`restricted`). Without
+ * it, as before: the key `keyId` names, or the project's best usable key. The
+ * token is decrypted for this answer alone, as the dashboard's embed panel
+ * does, and the answer is never kept or cached.
  */
 
 import { ApiResponse } from '@shared/utils'
@@ -18,7 +22,10 @@ import { agentGate } from '../../../lib/domain/agent/agent-request.server'
 import { resolveAgentScene } from '../../../lib/domain/agent/agent-resource.server'
 import { getAllUserApiKeys } from '../../../lib/domain/auth/api-key-repository.server'
 import { resolveApiKeyValue } from '../../../lib/domain/auth/api-key-value.server'
-import { parseAllowedDomainPatterns } from '../../../lib/domain/embed/embed-domain-policy'
+import {
+	isEmbedRestricted,
+	parseAllowedDomainPatterns
+} from '../../../lib/domain/embed/embed-domain-policy'
 import {
 	isEmbedKeyUsable,
 	toEmbedApiKeyOptions
@@ -49,9 +56,18 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 		'api-key:read'
 	)
 
+	const query = new URL(request.url).searchParams
 	// Matched against the project's keys in memory, never queried, so any
 	// string is safe here and one that names no key is a 404 below.
-	const keyId = new URL(request.url).searchParams.get('keyId')
+	const keyId = query.get('keyId')
+	const keyless = query.get('keyless') === '1'
+	if (keyless && keyId) {
+		throw agentApiError(
+			400,
+			'invalid_request',
+			'Ask for keyless=1 or a keyId, not both.'
+		)
+	}
 
 	if (!(await sceneSettingsService.isScenePublished(sceneId))) {
 		throw agentApiError(
@@ -59,6 +75,12 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 			'scene_not_published',
 			'The scene is a draft. Publish it first, then ask for its embed.'
 		)
+	}
+
+	if (keyless) {
+		const project = await getProject(projectId, actor.userId)
+		if (!project) throw agentApiError(404, 'not_found', 'No such scene.')
+		return embedResponse({ project, sceneId, key: null })
 	}
 
 	const now = new Date()
@@ -90,7 +112,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 		throw agentApiError(
 			409,
 			'embed_key_required',
-			`The project has no embed key that works. Create one with POST /api/v1/projects/${projectId}/embed-keys.`,
+			`The project has no embed key that works. Ask for keyless=1 to embed without one, or create one with POST /api/v1/projects/${projectId}/embed-keys.`,
 			{ extra: { projectId } }
 		)
 	}
@@ -102,16 +124,37 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 		)
 	}
 
+	return embedResponse({
+		project,
+		sceneId,
+		key: { id: key.id, token: key.value }
+	})
+}
+
+function embedResponse({
+	project,
+	sceneId,
+	key
+}: {
+	project: {
+		id: string
+		allowedEmbedDomains: string | null
+		embedRestricted: boolean | null
+	}
+	sceneId: string
+	key: { id: string; token: string } | null
+}): Response {
+	const projectId = project.id
 	// The deployment's own origin, never the request's Host: this URL is pasted
 	// into customer pages.
 	const origin = resolveDeploymentOrigin()
-	const url = buildEmbedUrl({ origin, projectId, sceneId, token: key.value })
+	const url = buildEmbedUrl({ origin, projectId, sceneId, token: key?.token })
 
 	return ApiResponse.success(
 		{
 			embed: {
 				projectId,
-				keyId: key.id,
+				keyId: key?.id ?? null,
 				url,
 				iframeSnippet: buildResponsiveEmbedSnippet({ src: url }),
 				sdkSnippet: buildSdkEmbedSnippet({ src: url }),
@@ -119,7 +162,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 					buildInternalPreviewPath({ projectId, sceneId }),
 					origin
 				).toString(),
-				allowedDomains: parseAllowedDomainPatterns(project.allowedEmbedDomains)
+				allowedDomains: parseAllowedDomainPatterns(project.allowedEmbedDomains),
+				restricted: isEmbedRestricted(project)
 			}
 		} satisfies SceneEmbed,
 		200,

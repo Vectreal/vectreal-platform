@@ -53,7 +53,7 @@ describe('the optimization breakdown', () => {
 			<OptimizationResults
 				{...props({
 					geometryCodec: 'meshopt',
-					geometrySizes: { none: 409_600, meshopt: 102_400, draco: 92_160 }
+					geometrySizes: { none: 400_000, meshopt: 100_000, draco: 90_000 }
 				})}
 			/>
 		)

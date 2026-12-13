@@ -9,8 +9,10 @@ Turn a saved scene into a publicly embeddable iframe.
 Publishing transitions a scene from **draft** to **published** status. Only published scenes can be accessed by external iframe embeds.
 
 1. Open the scene in the Publisher or from the Dashboard scene detail page.
-2. In the **Publish** sidebar section, click **Publish Scene** and confirm.
+2. In the publish panel's footer, click **Publish** and confirm.
 3. The scene status changes to `published` and a stable embed URL is generated.
+
+Republish when the published file would change: a re-optimized model, GPU texture compression, or what the studio finish bakes in. Settings an embed reads live, such as the viewer's buttons, the cameras and the hotspots, reach every embed as soon as you save, so they never need a republish. While nothing would change, the footer reads **Up to date**. **Republish** stays available, for example to retry a bake that failed.
 
 To revert to draft, click **Revoke publication** and confirm.
 
@@ -27,10 +29,11 @@ material whose model brought its own occlusion map keeps it and is not counted.
 If depth fails as a whole, the scene still publishes, without it, and the
 warning says so.
 
-When the studio finish draws in the studio lights (**Studio lights** in its
-settings, or `lighting.bake.lights: true` through the API), publishing also raytraces their light and soft shadows into a
-light map for each material, after the ambient occlusion. Only the Vectreal
-viewer draws it; other glTF viewers show the model without the studio lights.
+When the studio finish draws in the environment lights (**Environment lights**
+in its settings, or `lighting.bake.lights: true` through the API), publishing
+also raytraces their light and soft shadows into a light map for each material,
+after the ambient occlusion. Scene lights stay live. Only the Vectreal viewer
+draws it; other glTF viewers show the model without the environment lights.
 Materials that cannot take it, and a bake that fails, are reported the same
 way, and keep the lights live.
 
@@ -43,6 +46,10 @@ baked from, so turning the lights bake off, or changing a light, brings the
 live lights back at once.
 
 {/* claims
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-action.tsx 'Up to date. Setting changes go live when you save.'
+present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts gpuTextures: shouldCompressTexturesForGpu(
+present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts bakes: bakesKey(lighting ?? undefined)
+present apps/vectreal-platform/app/lib/domain/embed/published-embed-scene.server.ts deps.readEmbedSceneSettings(ref.sceneId)
 present apps/vectreal-platform/app/lib/domain/scene/studio-finish.ts occlusion: resolved.occlusion.mode === 'baked',
 present apps/vectreal-platform/app/workers/publish-export.worker.ts bakeOcclusionIntoDocument(
 present apps/vectreal-platform/app/workers/publish-export.worker.ts bakeLightsIntoDocument(
@@ -52,9 +59,9 @@ present apps/vectreal-platform/app/lib/domain/scene/client/studio-finish-reasons
 
 > **Draft scenes are never accessible to external embed principals.** They remain viewable only by authenticated collaborators with project access.
 
-### Show scene info
+### Info button
 
-The **Publish** sidebar's **Viewer** section decides what the viewer draws besides the model. **Show scene info** adds an info button to the viewer, opening this scene's name and description. Switch it off for a scene whose title and copy already sit on the page around it.
+**What visitors see**, first in **Publish settings**, lists every control the viewer draws besides the model, and the canvas shows them while it is open: point at a row to find its control. **Info button** adds an info button to the viewer, opening this scene's name and description. Switch it off for a scene whose title and copy already sit on the page around it.
 
 A scene with nothing stored for it shows the button, so every scene published before the toggle existed renders exactly as it did. The setting belongs to the scene rather than to one embed: it applies to embeds and to preview links as soon as you save, with nothing to republish.
 
@@ -64,12 +71,12 @@ A scene with two or more saved cameras gets a switcher along the bottom of the v
 
 The arrows step through the cameras in the order the **Camera** tool lists them, and the scene opens on the one at the top. Drag a camera by its handle to change the order, or focus the handle and use the arrow keys, Home and End. **Move to top** in a camera's own view makes it the opening view. A hotspot's camera is listed after the others and has no handle, since it is not in that order.
 
-To leave it out, open the **Camera** tool and switch off **Camera switcher**. The toggle is offered once the scene has two cameras to switch between. Like **Show scene info**, it belongs to the scene and applies to embeds and preview links as soon as you save.
+To leave it out, switch off **Camera switcher** in the **Camera** tool, under **Visitors**, or under **What visitors see** in **Publish settings**. The toggle is offered once the scene has two cameras to switch between. Like **Info button**, it belongs to the scene and applies to embeds and preview links as soon as you save.
 
 One embed can drop it without changing the scene: add `cameraControls=0` to the iframe `src`, as described under [URL parameters](/docs/guides/embed-sdk#url-parameters). Do that when your page switches cameras itself, so the visitor is not offered two controls for the same thing.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx label="Camera switcher"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-controls-settings-panel.tsx label="Camera switcher"
 present apps/vectreal-platform/app/lib/domain/embed/embed-presentation.ts params.get('cameraControls')
 present packages/viewer/src/components/camera-controls.tsx const LIST_THRESHOLD = 3
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/camera-controls-settings/camera-views.tsx 'Move to top'
@@ -79,65 +86,69 @@ present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar
 
 When a visitor clicks a hotspot that has its own camera, the view flies to it and the viewer shows a **Back to scene view** button. It, and Escape inside the viewer, lead back to the camera the visitor was on before, or the scene's default.
 
-To leave it out, switch off **Back to scene view** in the **Publish** sidebar's **Viewer** section. The toggle is offered once a hotspot visitors can click has its own camera. Like the others, it belongs to the scene and applies to embeds and preview links as soon as you save. Switched off, a page around the embed can still lead visitors back with the SDK's [`returnToSceneView()`](/docs/guides/embed-sdk#methods), so hide it only where your page offers that way back itself.
+To leave it out, switch off **Back to scene view** in the **Hotspots** tool, under **Visitors**, or under **What visitors see** in **Publish settings**. The toggle is offered once a hotspot visitors can click has its own camera. Like the others, it belongs to the scene and applies to embeds and preview links as soon as you save. Switched off, a page around the embed can still lead visitors back with the SDK's [`returnToSceneView()`](/docs/guides/embed-sdk#methods), so hide it only where your page offers that way back itself.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Back to scene view"
+present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/hotspot-settings/hotspots-settings-panel.tsx label="Back to scene view"
 present apps/vectreal-platform/app/components/scene-embed/scene-embed-viewer.tsx showSceneViewReturn={shouldShowSceneViewReturn(
 */}
 
-### Show how to interact
+### Hints
 
-New scenes show visitors a short line on how to move the scene when it first appears, such as "Drag to rotate, pinch to zoom" on a phone, worded for touch, a mouse or the keyboard and for the controls you left on. It goes on the first touch, scroll or key, or after a few seconds, and appears once per page view. The info popover lists the same under **How to move**. Switch off **Show how to interact** in the **Viewer** section to leave it out; scenes saved before it existed start with it off. An embedding page can withhold it with [`?hint=0`](/docs/guides/embed-sdk#url-parameters) or `setInteractionHint(false)`.
+New scenes show visitors a short line on the lower edge on how to move the scene when it first appears, such as "Drag to rotate, pinch to zoom" on a phone, worded for touch, a mouse or the keyboard and for the controls you left on. It stays until the first touch, scroll or key, and appears once per page view. Switch off **Hints** in Publish settings › **What visitors see** to leave it out; scenes saved before it existed start with it off. An embedding page can withhold it with [`?hint=0`](/docs/guides/embed-sdk#url-parameters) or `setInteractionHint(false)`.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Show how to interact"
+present apps/vectreal-platform/app/components/publisher/visitor-controls.ts label: 'Hints'
 present apps/vectreal-platform/app/lib/domain/embed/embed-presentation.ts params.get('hint')
 present packages/embed/src/embed.ts setInteractionHint(enabled: boolean)
 */}
 
 ### Unload when off-screen
 
-While a visitor scrolls the scene out of view, the viewer frees the graphics memory it holds, so a page with several scenes stays light on a phone. Scrolling back, it shows the last frame it drew until the scene is drawn again. Switch off **Unload when off-screen** in the **Viewer** section to keep the scene loaded instead: off-screen it only pauses, and it is back the moment it scrolls into view. That suits a page that scrolls back to the scene often. It is on for every scene unless switched off, applies to embeds and preview links as soon as you save, and is `presentation.unloadWhenOffscreen` through the API or the MCP server.
+While a visitor scrolls the scene out of view, the viewer frees the graphics memory it holds, so a page with several scenes stays light on a phone. Scrolling back, it shows the last frame it drew until the scene is drawn again. Switch off **Unload when off-screen** in the **Viewer** item of **Publish settings** to keep the scene loaded instead: off-screen it only pauses, and it is back the moment it scrolls into view. That suits a page that scrolls back to the scene often. It is on for every scene unless switched off, applies to embeds and preview links as soon as you save, and is `presentation.unloadWhenOffscreen` through the API or the MCP server.
 
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Unload when off-screen"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/publish-sidebar-content.tsx title="Publish settings"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx title="Viewer"
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts embedCodeLabel: 'Embed Code'
 present apps/vectreal-platform/app/lib/domain/scene/scene-presentation.ts presentation?.unloadWhenOffscreen !== false
 present packages/viewer/src/components/canvas-wrapper.tsx <LastFrameCapture onCapture={captureLastFrame} />
 present packages/sdk/src/scene-settings.ts unloadWhenOffscreen: z.boolean().optional()
 */}
 
-### Start moving
+### Loads on click
 
-**Start moving** in the **Viewer** section decides when visitors can move the scene. **Right away** lets them drag it as soon as it appears. **After a tap** shows one button in the middle of the scene, **Tap to rotate** on a phone and **Click to rotate** with a mouse, or **Zum Drehen tippen** and **Zum Drehen klicken** in German. Until it is pressed, touches, swipes and the mouse wheel go to the page around the scene, so the page scrolls and a product gallery swipes past it, and a scene set to turn by itself keeps turning (unless the visitor asked their device for reduced motion). Once pressed, the scene moves as usual, and a **Done** (**Fertig**) button in the bottom-right corner hands scrolling back. Choose it for a scene inside a page that scrolls, above all on phones, where a scene filling the screen would otherwise catch every swipe.
+**Loads on click**, first in the **Viewer** item of **Publish settings**, decides when the scene loads. Off, the default, loads it with the page. On, the scene shows its thumbnail with one **View in 3D** button (**In 3D ansehen** in German) and loads nothing else: no model, no environment map and no viewer code. Nothing in the scene responds until then, so the page scrolls past it as usual. A click turns the button into the loader, and the scene appears ready to move. If the load fails, the thumbnail comes back with **Couldn't load, try again**. Choose it for a page with several scenes, or a scene far down a page that most visitors may never reach. The thumbnail is the one the Publisher saves with the scene.
 
-**Viewer language** sets the language of the viewer's own words, whichever start you chose: those buttons, the first-time hint, "How to move" in the info popover and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. New scenes start with **After a tap**; scenes saved before the setting existed start right away. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. An embedding page that sends `setControlsEnabled`, like the [scroll tour section](#shopify-a-section-that-tours-the-scene-on-scroll), takes over from the button. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` or `tap`, and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
+An embedding page using `@vctrl/embed` hears `waiting_for_visitor` while the scene waits, and `ready()` waits without a time limit until the load starts; `loadScene()` starts it from the page, for its own button or when its section scrolls into view.
+
+**Viewer language**, in the **Viewer** item of **Publish settings**, sets the language of the viewer's own words: the poster's button, the first-time hint and the labels screen readers hear: **English**, **Deutsch**, or **Browser**, which follows each visitor's browser language. An embed loads only the language it shows. The setting is saved with the scene, so a plain embed snippet follows it, and applies to embeds and preview links as soon as you save. Through the API or the MCP server, set `presentation.interactionStart` to `immediate` (load right away) or `tap` (load on click), and `presentation.locale` to a language tag in English or German, such as `en`, `de` or `de-AT`.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/interaction-start-setting.tsx label="Start moving"
-present packages/viewer/src/locales/de.ts tapToRotate: 'Zum Drehen tippen'
-present packages/viewer/src/locales/de.ts doneRotating: 'Fertig'
-present packages/viewer/src/vectreal-viewer.tsx controlsEnabledOverride === null &&
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/load-scene-setting.tsx label="Loads on click"
+present packages/viewer/src/locales/de.ts viewInThreeD: 'In 3D ansehen'
+present apps/vectreal-platform/app/lib/domain/embed/embed-resource-hints.ts embedWaitsForVisitor(manifest)
+present packages/embed/src/embed.ts loadScene(): void
 present packages/sdk/src/scene-settings.ts interactionStart: z.enum(['immediate', 'tap'])
-present apps/vectreal-platform/app/constants/viewer-defaults.ts interactionStart: 'tap'
 */}
 
 ### Full screen button
 
-Switch on **Full screen button** in the **Viewer** section to give visitors a button in the scene's bottom-right corner that shows it full screen. It is off by default, applies to embeds and preview links as soon as you save, and appears only where the browser allows it: the embed snippet's iframe carries `allowfullscreen`, and Safari on iPhone shows nothing, since it takes only video full screen.
+Switch on **Full screen** under **What visitors see** in **Publish settings** to give visitors a button in the scene's bottom-right corner that shows it full screen. It is off by default, applies to embeds and preview links as soon as you save, and appears only where the browser allows it: the embed snippet's iframe carries `allowfullscreen`, and Safari on iPhone shows nothing, since it takes only video full screen.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Full screen button"
+present apps/vectreal-platform/app/components/publisher/visitor-controls.ts label: 'Full screen'
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts allowfullscreen
 present packages/viewer/src/components/fullscreen-control.tsx document.fullscreenEnabled
 */}
 
 ### Alt text and keyboard
 
-Screen readers announce the viewer as a 3D viewer, named by the **Alt text** field in the **Viewer** section, or by the scene's name and description while it is empty. Tab reaches the viewer, where the arrow keys orbit, Shift and the arrows pan, plus and minus zoom, and Home returns to the current camera, each only while that control is on.
+Screen readers announce the viewer as a 3D viewer, named by the **Alt text** field in the **Viewer** item of **Publish settings**, or by the scene's name and description while it is empty. Tab reaches the viewer, where the arrow keys orbit, Shift and the arrows pan, plus and minus zoom, and Home returns to the current camera, each only while that control is on.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Alt text"
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="About Alt text"
 present packages/viewer/src/locales/en.ts viewerRole: '3D viewer'
 */}
 
@@ -181,25 +192,86 @@ present packages/viewer/src/components/scene/scene-view-return.ts camera.kind ==
 
 Embeds carry a small **Vectreal** badge in the top right corner of the viewer on the free plan, linking back to vectreal.com. Paid plans do not.
 
-It is independent of **Show scene info**: switching the info button off does not take the badge with it. Internal `/preview` links never render it at all, on any plan.
+It is independent of **Info button**: switching the info button off does not take the badge with it. Internal `/preview` links never render it at all, on any plan.
 
 The badge is resolved from the plan of the organization that owns the scene, at the moment the embed document loads rather than when the scene was published. An upgrade therefore takes effect on the next embed load, not the next scene save. It follows the plan that is actually in effect, so a paid subscription that has lapsed is served as a free one and the badge returns.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-options.tsx label="Show scene info"
+present apps/vectreal-platform/app/components/publisher/visitor-controls.ts label: 'Info button'
 present apps/vectreal-platform/app/constants/plan-config.ts embed_branding_removal: false
 present apps/vectreal-platform/app/lib/domain/embed/embed-branding-policy.ts return !decision.granted
 */}
 
 ---
 
-## Preview API keys
+## Who can show an embed
 
-External iframe embeds require a **preview API key** scoped to the project that owns the scene.
+A published scene embeds on any site, with no key. Copy the snippet from **Embed Code** and paste it anywhere: your own pages, Notion, a site builder.
+
+Two settings narrow that, and both are optional:
+
+- **Only show on my sites**, per project, keeps every embed in the project to the sites you list. See [Allowed embed domains](#allowed-embed-domains).
+- **Use an API key**, in **Embed Code**, puts a key in the snippet, so the embed codes carrying that key can be switched off by revoking it. See [API keys](#api-keys).
+
+A key never widens where an embed shows: with **Only show on my sites** on, an embed with a key is held to the same list as one without.
+
+To take a scene off every site at once, click **Revoke publication**. Revoking a key only stops the embed codes that carry it; the same URL without `?token=` keeps working while the scene is published.
+
+{/* claims
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts if (!isEmbedRestricted(params)) return true
+present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts if (project.embedRestricted !== null) return project.embedRestricted
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts useKeyLabel: 'Use an API key'
+*/}
+
+---
+
+## Allowed embed domains
+
+Off, a project's embeds show on any site. On, they only show on the sites in its **Allowed embed domains**, and every other site gets `403`.
+
+1. Open [Dashboard → Projects](/dashboard/projects) and select the project.
+2. Click **Edit**, turn on **Only show on my sites** and add entries to **Allowed embed domains**.
+
+A project that listed domains before this setting existed has it on, so its embeds stay on its sites. A project that listed none has it off.
+
+Supported domain patterns:
+
+| Pattern         | Matches                         |
+| --------------- | ------------------------------- |
+| `example.com`   | Exact host only                 |
+| `*.example.com` | All subdomains of `example.com` |
+
+Requests from unlisted domains receive a `403` response, and the iframe says so in place of the scene: it names the host that was refused and points back to this section, so the host it names is the one to add. If it names no host, the embedding page sent no `Referer` or `Origin` (a `no-referrer` policy, or `referrerpolicy="no-referrer"` on the iframe), and no entry on the list can match it. Let the page send its origin; the browser default, `strict-origin-when-cross-origin`, is enough.
+
+Some places never say which site they are on: Notion, some site builders, and any page with a `no-referrer` policy or `referrerpolicy="no-referrer"` on the iframe. While **Only show on my sites** is on, the embed does not show there, because no entry on the list can match a page that names no site.
+
+A refused embed says so in place of the scene: it names the host that was refused and points back to this section, so the host it names is the one to add. If it names no host, the page sent no `Referer` or `Origin`. Let the page send its origin (the browser default, `strict-origin-when-cross-origin`, is enough), or turn the setting off.
+
+The check reads the browser's `Referer` and `Origin`, which a non-browser client sets freely. It keeps your embeds off other people's pages; it does not keep a published scene secret from someone who wants its files.
+
+One host is exempt: a page served from the Vectreal instance being embedded is always allowed. That is why opening an embed URL from the dashboard, including the Embed panel's **Test embed URL** control (the arrow above the snippet), proves the published scene but never this setting. Only a request from your own site tests that.
+
+{/* claims
+present apps/vectreal-platform/app/lib/errors/error-state-copy.ts 'vectreal.com/docs/guides/publish-embed#allowed-embed-domains'
+present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts trimmed.slice(2)
+present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts patterns.length === 0
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts isLocalhostLike(applicationHost)
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts requesterHost === applicationHost
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts testEmbedUrl: 'Test embed URL'
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts createKey: 'Create a key'
+*/}
+
+> **Local development** - there is no blanket localhost exemption. With **Only show on my sites** on, a request that carries no `Referer` and no `Origin` is allowed only when the Vectreal instance being embedded is itself running on a localhost-like host. To embed `https://vectreal.com` from a local dev server, add `localhost` or `127.0.0.1` to the allowed domains.
+
+---
+
+## API keys
+
+A key is optional. Turn on **Use an API key** in **Embed Code** when you want embed codes you can switch off apart from the scene: revoking a key refuses every embed code that carries it, in every scene and project it is scoped to, and leaves the scene and embeds without it showing. Give an embed its own key when it should be switched off on its own.
 
 ### Creating a key
 
-The quickest route is the **Embed** section of a published scene: pick one of the project's keys, or click **Create a key** to mint one scoped to that project alone. Either way the snippet below fills itself in, and there is nothing left to substitute by hand.
+The quickest route is **Embed Code**: turn on **Use an API key**, then pick one of the project's keys, or click **Create a key** to mint one scoped to that project alone. The snippet fills itself in.
 
 To create a key with your own name, description or expiry instead:
 
@@ -208,7 +280,7 @@ To create a key with your own name, description or expiry instead:
 3. Select the project(s) the key should have access to.
 4. Copy the key while it is shown. The list only keeps the last four characters.
 
-A key created or rotated from now on is also recoverable: its value is stored encrypted alongside the hash, and the **Embed** section of a published scene reads it back to fill the snippet in.
+A key created or rotated from now on is also recoverable: its value is stored encrypted alongside the hash, and the **Embed Code** item of a published scene reads it back to fill the snippet in.
 
 Four kinds of key have nothing to give back:
 
@@ -223,9 +295,9 @@ Where a picker is on screen it greys those out with the reason. But the Embed se
 
 ### Replacing a key you want out of circulation
 
-A preview key appearing somewhere public is not, by itself, a breach: it is in the `src` of every embed already, so being readable is how it works. What restricts it is the owning project's allowed domain list - but that list is enforced by the browser sending a `Referer`, not by the server proving one, so it does not stop a determined holder of the key from reading the published scenes it points at. Replace a key when you want the old value refused, not merely because it was seen.
+A preview key appearing somewhere public is not, by itself, a breach: it is in the `src` of every embed already, so being readable is how it works, and a published scene shows without one anyway. Where its embeds show is the project's setting, not the key's. Replace a key when you want the old value refused, not merely because it was seen.
 
-Refusal applies to everything an embed asks for from then on: the page and its scene. The files the scene points at (its model, its shadow and, when shown, its loading thumbnail) are fetched through signed URLs, handed out with the scene and cached by Cloudflare for every visitor. A signed URL carries no key, so it works for anyone who has it, from any site, until it expires at the end of the next UTC day, so between 24 and 48 hours after it was issued. Nothing you change reaches a URL already handed out: revoking or rotating a key or narrowing its allowed domains takes effect for those files only once their URLs expire, which can take up to 48 hours. The model is held that long even after **Revoke publication** or deleting the scene. The shadow and the loading thumbnail are checked again every few minutes, so a scene that is no longer published, or a thumbnail turned off, stops being served within about five minutes.
+Refusal applies to everything an embed asks for from then on: the page and its scene. The files the scene points at (its model, its shadow and, when visitors see it, its thumbnail: behind the loader if you chose that, and always as the poster of a scene that loads on click) are fetched through signed URLs, handed out with the scene and cached by Cloudflare for every visitor. A signed URL carries no key, so it works for anyone who has it, from any site, until it expires at the end of the next UTC day, so between 24 and 48 hours after it was issued. Nothing you change reaches a URL already handed out: revoking or rotating a key or narrowing where the project shows takes effect for those files only once their URLs expire, which can take up to 48 hours. The model is held that long even after **Revoke publication** or deleting the scene. The shadow and the thumbnail are checked again every few minutes, so a scene that is no longer published, or a thumbnail no longer shown, stops being served within about five minutes.
 
 So the reason to replace one is that you want the old value refused - not that it was seen. **Rotate** rather than revoke: rotating issues a new secret for the same key, keeping its name, description, projects and expiry, so only the snippet has to change:
 
@@ -268,44 +340,15 @@ Or as a `Bearer` token in the `Authorization` header for API requests:
 Authorization: Bearer vctrl_your_key_here
 ```
 
-> **Do not paste a quoted key into the snippet.** `?token="vctrl_..."` closes the `src` attribute at the first quote, so the browser requests an empty token and the embed answers `404` with nothing to indicate why. Copy the snippet from the **Embed** panel with the key already filled in, rather than editing the URL in place.
+A request that carries a key is checked as one: a revoked, expired or unknown key answers `404`, even for a scene that would show without it.
 
----
-
-## Allowed embed domains
-
-Every external embed is checked against the owning project's allowed domain list. The list is not an optional hardening step: a project with no entries rejects **all** third-party pages with `403`, even when the request carries a valid preview API key. Add the domain that will host the iframe before you ship it.
-
-1. Open [Dashboard → Projects](/dashboard/projects) and select the project.
-2. Click **Edit** and add entries to **Allowed embed domains**.
-
-Supported domain patterns:
-
-| Pattern         | Matches                         |
-| --------------- | ------------------------------- |
-| `example.com`   | Exact host only                 |
-| `*.example.com` | All subdomains of `example.com` |
-
-Requests from unlisted domains receive a `403` response, and the iframe says so in place of the scene: it names the host that was refused and points back to this section, so the host it names is the one to add. If it names no host, the embedding page sent no `Referer` or `Origin` (a `no-referrer` policy, or `referrerpolicy="no-referrer"` on the iframe), and no entry on the list can match it. Let the page send its origin; the browser default, `strict-origin-when-cross-origin`, is enough.
-
-One host is exempt: a page served from the Vectreal instance being embedded is always allowed, whatever the list says. That is why opening an embed URL from the dashboard - including the Embed panel's **Test embed URL** control, the arrow above the snippet - proves the key and the published scene, but never the domain list. Only a request from your own site tests that.
-
-{/* claims
-present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts trimmed.slice(2)
-present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts patterns.length === 0
-present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts isLocalhostLike(applicationHost)
-present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts requesterHost === applicationHost
-present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts testEmbedUrl: 'Test embed URL'
-present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts createKey: 'Create a key'
-*/}
-
-> **Local development** - there is no blanket localhost exemption. The automatic fallback only applies when the request carries no `Referer` and no `Origin` **and** the Vectreal instance being embedded is itself running on a localhost-like host. To embed `https://vectreal.com` from a local dev server, add `localhost` or `127.0.0.1` to the allowed domains.
+> **Do not paste a quoted key into the snippet.** `?token="vctrl_..."` closes the `src` attribute at the first quote, so the browser requests an empty token, which counts as no key at all: the embed shows without your key, and revoking that key will not stop it. Copy the snippet from **Embed Code** with the key already filled in, rather than editing the URL in place.
 
 ---
 
 ## Embed snippet
 
-After publishing, copy the embed snippet from the **Embed** section in the publish sidebar or from the scene detail page in the dashboard.
+After publishing, copy the embed snippet from **Embed Code** in **Publish settings** or from the scene detail page in the dashboard.
 
 The hosted preview iframe can also be controlled from the parent page over `postMessage`. Use the standard snippet first, then add the advanced host-page control flow described below if you need synchronized camera changes, scroll-driven scenes, or temporary controls locking.
 
@@ -318,7 +361,7 @@ The hosted preview iframe can also be controlled from the parent page over `post
 </style>
 <div class="vctrl-embed" style="width: 100%; max-width: 100%; height: 400px;">
 	<iframe
-		src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+		src="https://vectreal.com/embed/<projectId>/<sceneId>"
 		style="width: 100%; height: 100%; border: 0;"
 		allow="autoplay; xr-spatial-tracking"
 		allowfullscreen
@@ -326,7 +369,7 @@ The hosted preview iframe can also be controlled from the parent page over `post
 </div>
 ```
 
-> **Pasting onto a light page?** The viewer's chrome follows the visitor's own browser color scheme by default, which can leave dark controls on a light site. Add `&theme=light` (or `&theme=dark`) to the iframe `src` to state your page's scheme instead - see [URL parameters](/docs/guides/embed-sdk) in the Embed SDK guide.
+> **Pasting onto a light page?** The viewer's chrome follows the visitor's own browser color scheme by default, which can leave dark controls on a light site. Add `?theme=light` (or `?theme=dark`; use `&` instead of `?` when the `src` already has a `?token=`) to the iframe `src` to state your page's scheme instead - see [URL parameters](/docs/guides/embed-sdk) in the Embed SDK guide.
 
 ### Why the snippet ships a stylesheet
 
@@ -382,7 +425,7 @@ Two things that do not work from inside that box:
 ```html
 <div class="vctrl-embed" style="position:relative;padding-top:56.25%;width:100%">
 	<iframe
-		src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+		src="https://vectreal.com/embed/<projectId>/<sceneId>"
 		style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"
 		allow="autoplay; xr-spatial-tracking"
 		allowfullscreen
@@ -397,14 +440,14 @@ Two things that do not work from inside that box:
 While the shopper scrolls through it, the scene stays pinned and the section calls `activateCamera` for each camera of the tour in turn. Orbiting is off during the tour (`setControlsEnabled(false)`), and controls that are off leave touch to the page, so a finger on the scene scrolls past it. Once the shopper stops scrolling for a second, a button in the scene offers to hand rotation over; scrolling on to the next camera takes it back. With reduced motion turned on, nothing moves on scroll: the scene shows its own camera switcher and the shopper turns it from the start. A poster shows until the scene is ready, and the scene starts loading only once the section is about to come into view.
 
 1. In the Shopify admin, open **Online Store → Themes → Edit code**, add a section named `vectreal-scene-tour`, and paste the file's contents into it.
-2. Add the shop's hosts to the scene's project under [Allowed embed domains](#allowed-embed-domains): its `.myshopify.com` address, which the theme editor previews on, and its own domain.
+2. If the scene's project has **Only show on my sites** on, add the shop's hosts under [Allowed embed domains](#allowed-embed-domains): its `.myshopify.com` address, which the theme editor previews on, and its own domain. With it off, there is nothing to add.
 3. In the theme editor, open the product template, add **Vectreal 3D-Szene** below the product information, and fill in its settings.
 
 The same file works in Dawn and in Horizon and the themes built on it, such as Savor, with the same three steps. In either theme the frame starts the width of the screen and settles to the width of the page's content column as the tour begins: Dawn's `.page-width`, or the content width and page margin Horizon sets for the whole page.
 
 | Setting | Takes |
 | --- | --- |
-| Embed-URL der Szene | The scene's embed URL with its `?token=`, as the Embed panel's **Test embed URL** opens it. Left empty, the section reads the product metafield `vectreal.scene_url`, so one product template serves every product |
+| Embed-URL der Szene | The scene's embed URL, as the Embed panel's **Test embed URL** opens it. Left empty, the section reads the product metafield `vectreal.scene_url`, so one product template serves every product |
 | Kameras der Tour | Camera IDs in the order the tour visits them, separated by commas. Left empty, the tour visits every camera the scene reports, hotspot cameras included |
 | Vorschaubild | The image shown until the scene is ready |
 | Schaltfläche am Ende der Tour | The label of the hand-over button, `Selbst drehen` by default |
@@ -439,7 +482,7 @@ The slide shows in Dawn's **Stacked** and **2 columns** desktop layouts and in t
 
 In Horizon the slide comes last, after the photos and Shopify's own 3D slot, so none of their dots, thumbnails or zoom positions move. The slide adds its own dot or thumbnail to the gallery's controls, or one more to its counter, with the scene's poster as the thumbnail. Horizon shows no gallery controls for a product with a single photo, so there the slide is reached by swiping on a phone.
 
-The slide shows a poster (the file metafield `vectreal.poster`, or else the product's featured image) with Dawn's 3D button, and starts loading the scene in the background once the page is idle, unless the shopper's browser asks to save data. Once the scene has loaded it replaces the poster. Publish the scene with **Start moving** set to **After a tap** (see [Start moving](#start-moving)): swipes then move the gallery past it until the shopper taps **Zum Drehen tippen**, and **Fertig** hands the swipes back. A scene that starts right away takes every swipe on its slide.
+The slide shows a poster (the file metafield `vectreal.poster`, or else the product's featured image) with Dawn's 3D button, and starts loading the scene in the background once the page is idle, unless the shopper's browser asks to save data. Once the scene has loaded it replaces the poster. Once loaded, the scene takes the swipes on its slide. A scene with **Loads on click** on (see [Loads on click](#loads-on-click)) would show its own poster inside the slide after the section's, so leave it off for this one: the section already waits for the page to be idle.
 
 {/* claims
 present examples/shopify/vectreal-scene-tour.liquid activateCamera(camera)
@@ -528,7 +571,7 @@ each carrying only its own field (`zoom` or `pan`), so a partial payload is norm
 <div style="position:relative;padding-top:56.25%;width:100%">
 	<iframe
 		id="vectreal-preview"
-		src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+		src="https://vectreal.com/embed/<projectId>/<sceneId>"
 		style="position:absolute;top:0;left:0;width:100%;height:100%;border:0"
 		allow="autoplay; xr-spatial-tracking"
 		loading="lazy"
@@ -601,7 +644,7 @@ each carrying only its own field (`zoom` or `pan`), so a partial payload is norm
 ### Behavior notes
 
 - This protocol is only available on hosted embed routes such as `/embed/:projectId/:sceneId`.
-- Preview API keys and allowed embed domains still gate access before the iframe loads.
+- [Who can show an embed](#who-can-show-an-embed) is decided before the iframe loads: the project's **Only show on my sites** setting, and the key when the snippet carries one.
 - A page that switches cameras with `activate_camera` should usually add `cameraControls=0` to the iframe `src`, so the viewer's own [camera switcher](#camera-switcher) does not compete with it.
 - `set_controls_enabled` only affects runtime interactivity in the current viewer session. It does not rewrite persisted `controlsOptions` defaults.
 - `host_scroll_progress` should be normalized to the `[0, 1]` range. The hosted preview bridge only re-fires range-based interactions when progress re-enters a configured range.
@@ -615,34 +658,61 @@ each carrying only its own field (`zoom` or `pan`), so a partial payload is norm
 | --------- | ---------------------------- | ----------------------------------- |
 | **Embed** | `/embed/:projectId/:sceneId` | Full viewport, immersive experience |
 
-Supports the `token` query param and `Authorization: Bearer` authentication. A
-request without either receives `404`, whether or not the caller is signed in.
+A published scene answers without a key. A `token` query param or an
+`Authorization: Bearer` header is checked when the request carries one, and a
+key that is revoked, expired, unknown or scoped to another project answers
+`404` rather than falling back to the keyless check.
 
 Embeds published before this route existed used
 `/preview/fullscreen/:projectId/:sceneId`. That URL still works: it issues a
 permanent redirect to `/embed/...` and preserves the full query string, so
 existing embeds keep their token and camera parameters.
 
+### Link previews (oEmbed)
+
+Every embed page that shows its scene names an [oEmbed](https://oembed.com) endpoint, in a
+`<link rel="alternate" type="application/json+oembed">` and in a `Link` header,
+so tools that read oEmbed can turn a pasted embed URL into the scene:
+
+```
+GET /oembed?url=https://vectreal.com/embed/<projectId>/<sceneId>&format=json
+```
+
+It answers a `rich` response with the scene's name and an iframe of the keyless
+embed URL, 640 by 400 unless `maxwidth` or `maxheight` ask for less. A `?token=`
+in the pasted URL is ignored and never reaches the answer. Only a published
+scene whose project does not have **Only show on my sites** on is answered.
+Every other embed URL gets `404`; a request with no `url` gets `400`, one asking
+for a format other than JSON `501`, and an address that keeps sending requests
+refused for any reason other than a restricted scene `429`. Whether a given tool shows the scene inline is up to
+that tool.
+
+{/* claims
+present apps/vectreal-platform/app/lib/domain/embed/oembed.ts export const OEMBED_PATH = '/oembed'
+present apps/vectreal-platform/app/lib/domain/embed/oembed.ts const DEFAULT_WIDTH = 640
+present apps/vectreal-platform/app/lib/domain/embed/oembed.ts const DEFAULT_HEIGHT = 400
+present apps/vectreal-platform/app/routes/layouts/embed-layout.tsx type: 'application/json+oembed'
+*/}
+
 ---
 
 ## Status code reference
 
-| Scenario                                            | Status                  |
-| --------------------------------------------------- | ----------------------- |
-| Missing `projectId` or `sceneId`                    | `400 Bad Request`       |
-| No `token` or `Authorization` header                | `404 Not Found`         |
-| Legacy `/preview/fullscreen/...` URL                | `301 Moved Permanently` |
-| Rate limited token validation                       | `429 Too Many Requests` |
-| Disallowed embed domain                             | `403 Forbidden`         |
-| Draft or non-existent scene (external access)       | `404 Not Found`         |
-| Invalid, revoked, expired, or cross-project API key | `404 Not Found`         |
+| Scenario                                                       | Status                  |
+| -------------------------------------------------------------- | ----------------------- |
+| Missing `projectId` or `sceneId`                               | `400 Bad Request`       |
+| Legacy `/preview/fullscreen/...` URL                           | `301 Moved Permanently` |
+| Too many failed access checks from one address (a bad key, a scene not published, a site not allowed) | `429 Too Many Requests` |
+| Site not listed while **Only show on my sites** is on          | `403 Forbidden`         |
+| Draft or non-existent scene (external access)                  | `404 Not Found`         |
+| Invalid, revoked, expired, or cross-project API key            | `404 Not Found`         |
 
 ---
 
 ## Next steps
 
-- [Dashboard → API Keys](/dashboard/api-keys) - create and manage preview API keys
-- [Dashboard → Projects → Edit](/dashboard/projects) - configure allowed embed domains
+- [Dashboard → Projects → Edit](/dashboard/projects) - turn on **Only show on my sites** and list your sites
+- [Dashboard → API Keys](/dashboard/api-keys) - create and manage optional API keys
 - [Embed SDK](/docs/guides/embed-sdk) - control cameras, scroll interactions, and events from your page
 - [@vctrl/viewer](/docs/packages/viewer) - use the viewer component directly in your React app
 

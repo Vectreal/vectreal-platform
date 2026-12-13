@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { CameraFraming, framingScale } from '@vctrl/core/scene-camera'
+import {
+	CameraFraming,
+	framingScale,
+	resolveCameraPose
+} from '@vctrl/core/scene-camera'
 import { Euler, PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -289,7 +293,12 @@ describe('a capture frames a camera as the viewer does at its aspect', () => {
 				scale: framingScale(framedAt, canvasAspect)
 			})
 			const target = new Vector3(0, 0.4, 0)
-			const stored = framing.storedPose(live.position, target, canvasAspect)
+			const stored = framing.storedPose(
+				live.position,
+				target,
+				live.fov,
+				canvasAspect
+			)
 			const snapshot = {
 				position: stored.position.toArray(),
 				rotation: [live.rotation.x, live.rotation.y, live.rotation.z],
@@ -403,15 +412,24 @@ describe('the scene screenshot', () => {
 		)
 	})
 
-	it('draws it into the region the image is read from', () => {
+	/*
+	  Moritz, 29 Nov: the poster looked low resolution. It was a crop of the
+	  canvas, which has no antialiasing under the composer, scaled up to the
+	  output. A posed capture now renders off-screen at the output's own size.
+	*/
+	it('renders it off-screen at the output size, not as a crop of the canvas', () => {
+		expect(capture).toMatch(
+			/const size = resolveCaptureSize\(options, readCaptureLimits\(gl\)\)\s*const rendered = renderCapture\(gl, scene, captureCamera, size\)/
+		)
+		expect(capture).not.toMatch(/gl\.render\(scene, captureCamera\)/)
+	})
+
+	it('crops the live frame to the output shape when there is no pose', () => {
 		expect(capture).toMatch(
 			/const region = centeredCaptureRegion\(\s*canvas\.width,\s*canvas\.height,\s*outputAspect\s*\)/
 		)
 		expect(capture).toMatch(
-			/gl\.setViewport\(\s*region\.x \/ pixelRatio,\s*\(canvas\.height - region\.y - region\.height\) \/ pixelRatio,\s*region\.width \/ pixelRatio,\s*region\.height \/ pixelRatio\s*\)\s*gl\.render\(scene, captureCamera\)/
-		)
-		expect(capture).toMatch(
-			/buildScreenshotDataUrl\(\s*canvas,\s*region,\s*pose !== null,/
+			/buildScreenshotDataUrl\(\s*canvas,\s*region,\s*false,/
 		)
 		expect(capture).toMatch(/finally \{\s*gl\.setViewport\(viewport\)/)
 	})
@@ -463,5 +481,48 @@ describe('captureOrbitLimits', () => {
 			minDistance: 0,
 			maxDistance: Infinity
 		})
+	})
+})
+
+describe('a view put back keeps the narrow screens choice it was shown with', () => {
+	const snapshot = {
+		position: [0, 1, 6],
+		rotation: [0, 0, 0],
+		target: [0, 0.5, 0],
+		fov: 40,
+		framingAspect: 16 / 9,
+		viewportAspect: 16 / 9,
+		insideModel: true,
+		narrowScreens: 'keep'
+	} satisfies SceneCameraSnapshot
+
+	it('resolves as the camera it came from on a later, narrower viewport', () => {
+		const view = viewCaptureCamera(snapshot)
+		const pose = resolveCameraPose([view], view.cameraId, {
+			position: new Vector3(),
+			target: new Vector3(),
+			fov: 50,
+			viewportAspect: 0.5
+		})
+
+		// Kept, as the camera chose: not moved back by the automatic rule.
+		expect(pose.framing?.fixed).toBe(true)
+		expect(pose.position.toArray()).toEqual(snapshot.position)
+	})
+
+	it('is automatic when the camera made no choice', () => {
+		const { narrowScreens: _choice, ...automatic } = snapshot
+		expect(viewCaptureCamera(automatic)).not.toHaveProperty('narrowScreens')
+	})
+
+	it('takes the choice from the fit on screen, which stored the pose as shown', () => {
+		const source = readFileSync(
+			join(import.meta.dirname, 'scene-camera.tsx'),
+			'utf8'
+		)
+		const read = source.slice(source.indexOf('const readStoredView'))
+		expect(read).toMatch(
+			/\.\.\.\(stored\.narrowScreens && \{ narrowScreens: stored\.narrowScreens \}\)/
+		)
 	})
 })

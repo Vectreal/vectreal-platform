@@ -1,4 +1,7 @@
-/** Largest unit first would read backwards; index into this by power of 1024. */
+/**
+ * Smallest unit first; index into this by power of 1000. Decimal, as Finder,
+ * browser devtools and every plan limit count: 1,698,092 bytes is 1.7 MB.
+ */
 const FILE_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const
 
 /**
@@ -38,10 +41,10 @@ export const formatFileSize = (bytes: number | null | undefined): string => {
 	  and formatted as `undefined`.
 	*/
 	const index = Math.min(
-		Math.floor(Math.log(bytes) / Math.log(1024)),
+		Math.floor(Math.log(bytes) / Math.log(1000)),
 		FILE_SIZE_UNITS.length - 1
 	)
-	const size = bytes / 1024 ** index
+	const size = bytes / 1000 ** index
 
 	const rendered =
 		size >= 100 ? Math.round(size) : size.toFixed(size < 10 ? 1 : 0)

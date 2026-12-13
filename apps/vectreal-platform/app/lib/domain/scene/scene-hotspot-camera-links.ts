@@ -10,10 +10,12 @@
 
 import { framingScale } from '@vctrl/core'
 
+import { cameraElevation, withElevationInTilt } from './camera-limits'
 import { applyDefaultCameraFlag, isLastSceneCamera } from './scene-camera'
 
 import type { CameraLike } from './scene-camera'
 import type {
+	CameraConfig,
 	CameraProps,
 	HotspotDefinition,
 	SceneInteractionDefinition
@@ -96,6 +98,9 @@ export interface HotspotCameraPose {
  * point and stand it somewhere the editor never was. The fit comes off where
  * it went on, and the camera is framed at the viewport it was taken on, so it
  * stands exactly where the editor stood there.
+ *
+ * A pose inside the model has no distance fit to take off: its fit widens
+ * the lens, about no point, so the hotspot camera takes it as stored.
  */
 export function hotspotCameraPoseFromSnapshot(snapshot: {
 	position: [number, number, number]
@@ -103,8 +108,16 @@ export function hotspotCameraPoseFromSnapshot(snapshot: {
 	fov: number
 	framingAspect: number
 	viewportAspect: number
+	insideModel?: boolean
 }): HotspotCameraPose {
 	const { position, target } = snapshot
+	if (snapshot.insideModel) {
+		return {
+			position,
+			fov: snapshot.fov,
+			framingAspect: snapshot.framingAspect
+		}
+	}
 	const fit = framingScale(snapshot.framingAspect, snapshot.viewportAspect)
 	return {
 		position: [
@@ -343,6 +356,27 @@ export function relinkHotspot(
  * one label with no way to tell them apart.
  */
 /**
+ * A camera turned to look at `target`. Its angle limits widen to take in the
+ * view it now has (`withElevationInTilt`), so a visitor arriving there is not
+ * moved off it.
+ */
+function reaimCamera<Camera extends CameraConfig>(
+	camera: Camera,
+	target: [number, number, number]
+): Camera {
+	const aimed = { ...camera, target }
+	return aimed.constraints
+		? {
+				...aimed,
+				constraints: withElevationInTilt(
+					aimed.constraints,
+					cameraElevation(aimed)
+				)
+			}
+		: aimed
+}
+
+/**
  * Moves a hotspot, and takes the camera it owns along with it.
  *
  * A hotspot camera exists to look at its hotspot, so a marker that moves and a
@@ -385,7 +419,7 @@ export function placeHotspot(
 			...state.camera,
 			cameras: (state.camera.cameras ?? []).map((entry) =>
 				entry.cameraId === ownedCameraId
-					? { ...entry, target: worldPosition }
+					? reaimCamera(entry, worldPosition)
 					: entry
 			)
 		},
@@ -419,52 +453,4 @@ export function renameHotspot(
 		},
 		hotspots
 	}
-}
-
-/**
- * Follows every hotspot link onto a camera's new id.
- *
- * A camera id is derived from its name, so renaming one mints a new id and
- * retires the old one. The links have to move with it or they name nothing.
- */
-export function repointHotspotLinks(
-	hotspots: readonly HotspotDefinition[],
-	fromCameraId: string,
-	toCameraId: string
-): HotspotDefinition[] {
-	return hotspots.map((h) =>
-		h.linkedCameraId === fromCameraId ? { ...h, linkedCameraId: toCameraId } : h
-	)
-}
-
-/**
- * Follows every interaction that switches to a camera onto its new id, for the
- * same reason as `repointHotspotLinks`: an `activate_camera` naming the retired
- * id is refused on save.
- *
- * Returns the same list when nothing names the camera, and leaves absent
- * interactions absent.
- */
-export function repointInteractions(
-	interactions: SceneInteractionDefinition[] | undefined,
-	fromCameraId: string,
-	toCameraId: string
-): SceneInteractionDefinition[] | undefined {
-	if (!interactions?.some((i) => interactionSwitchesTo(i, fromCameraId))) {
-		return interactions
-	}
-
-	return interactions.map((interaction) =>
-		interactionSwitchesTo(interaction, fromCameraId)
-			? {
-					...interaction,
-					actions: interaction.actions.map((action) =>
-						action.type === 'activate_camera' &&
-						action.cameraId === fromCameraId
-							? { ...action, cameraId: toCameraId }
-							: action
-					)
-				}
-			: interaction
-	)
 }

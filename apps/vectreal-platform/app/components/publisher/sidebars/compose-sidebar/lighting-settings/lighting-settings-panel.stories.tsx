@@ -1,3 +1,4 @@
+import { cn } from '@shared/utils'
 import { ModelProvider } from '@vctrl/hooks/use-load-model'
 import { VectrealViewer } from '@vctrl/viewer'
 import { createStore, Provider, useAtomValue } from 'jotai'
@@ -10,16 +11,20 @@ import {
 	TorusKnotGeometry
 } from 'three'
 
-import { BakeSection } from './bake-section'
-import LightingSettings from './lighting-settings-panel'
-import { finishStatus, StudioFinishCard } from './studio-finish-card'
 import { nothingCaption } from '../../../../../lib/domain/scene/client/studio-finish-reasons'
 import {
 	studioFinishPlanAtom,
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
 import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
-import { DrillDown, DrillDownView } from '../../drill-down'
+import {
+	DRILL_DOWN_HEADER_CLASS,
+	DrillDown,
+	DrillDownView
+} from '../../drill-down'
+import { BakeSection } from './bake-section'
+import LightingSettings from './lighting-settings-panel'
+import { finishStatus, StudioFinishCard } from './studio-finish-card'
 
 import type { StudioFinishPlan } from '../../../../../workers/publish-export.worker.types'
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -82,12 +87,19 @@ function PanelOverScene({ plan }: { plan?: StudioFinishPlan }) {
 				<div className="bg-background relative h-dvh w-full">
 					<Scene />
 					<div className="pointer-events-none absolute inset-y-0 left-0 p-4">
-						<div className="shell-panel pointer-events-auto flex h-full w-[21rem] flex-col overflow-hidden">
-							<div className="border-shell-border-soft shrink-0 border-b p-4">
+						<div className="shell-panel group/sidebar pointer-events-auto flex h-full w-[21rem] flex-col overflow-hidden">
+							<div
+								className={cn(
+									'border-shell-border-soft shrink-0 border-b p-4',
+									DRILL_DOWN_HEADER_CLASS
+								)}
+							>
 								<h2 className="text-foreground text-h3">Lighting</h2>
 							</div>
-							<div className="no-scrollbar min-h-0 flex-1 overflow-auto p-4">
-								<LightingSettings />
+							<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-auto overflow-x-clip">
+								<div className="p-4">
+									<LightingSettings />
+								</div>
 							</div>
 						</div>
 					</div>
@@ -97,7 +109,18 @@ function PanelOverScene({ plan }: { plan?: StudioFinishPlan }) {
 	)
 }
 
-export const Panel: Story = { render: () => <PanelOverScene /> }
+/*
+  The panel stories draw a live viewer behind the panel. Its frame depends on
+  how far the environment, the AO and the shadow have come when Chromatic
+  shoots, so, like the viewer's own stories, they are not snapshotted. The
+  finish states below cover the panel's words without a scene.
+*/
+const liveScene = { chromatic: { disableSnapshot: true } }
+
+export const Panel: Story = {
+	parameters: liveScene,
+	render: () => <PanelOverScene />
+}
 
 const TILING_UVS = {
 	baked: [],
@@ -113,6 +136,7 @@ const TILING_UVS = {
  * says so before any preview. Open Settings and report for each toggle.
  */
 export const PanelWithNothingToFinish: Story = {
+	parameters: liveScene,
 	render: () => (
 		<PanelOverScene plan={{ occlusion: TILING_UVS, lights: TILING_UVS }} />
 	)
@@ -120,6 +144,7 @@ export const PanelWithNothingToFinish: Story = {
 
 /** Depth has nothing to take while the studio lights do. */
 export const PanelWithDepthOff: Story = {
+	parameters: liveScene,
 	render: () => (
 		<PanelOverScene
 			plan={{

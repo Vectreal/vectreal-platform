@@ -13,7 +13,7 @@ import { describePlanFit } from './plan-fit'
 
 import type { OrgUsage } from '../dashboard/dashboard-types'
 
-const MB = 1024 * 1024
+const MB = 1_000_000
 
 /** A free organization on its first day: one project, nothing else. */
 const NEW_FREE_ORG: OrgUsage = {
@@ -68,7 +68,7 @@ describe('an organization with room', () => {
 		scenesTotal: 12,
 		sceneLimit: 200,
 		storageBytesTotal: 900 * MB,
-		storageLimit: 10_240 * MB
+		storageLimit: 10_000 * MB
 	}
 
 	it('shows nothing, and says so', () => {

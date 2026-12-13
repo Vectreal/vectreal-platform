@@ -161,17 +161,21 @@ export async function createProject(
 
 /** Which operation lets an actor change each editable project field. */
 const PROJECT_FIELD_OPERATIONS: Record<
-	'name' | 'allowedEmbedDomains',
+	'name' | 'allowedEmbedDomains' | 'embedRestricted',
 	DashboardOperation
 > = {
 	name: 'project:update',
-	allowedEmbedDomains: 'project-embed-domains:update'
+	allowedEmbedDomains: 'project-embed-domains:update',
+	embedRestricted: 'project-embed-domains:update'
 }
 
 export async function updateProject(
 	projectId: string,
 	updates: Partial<
-		Pick<typeof projects.$inferSelect, 'name' | 'allowedEmbedDomains'>
+		Pick<
+			typeof projects.$inferSelect,
+			'name' | 'allowedEmbedDomains' | 'embedRestricted'
+		>
 	>,
 	userId: string,
 	executor: DbExecutor = db

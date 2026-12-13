@@ -2,11 +2,18 @@ import {
 	ENVIRONMENT_IRRADIANCE,
 	environmentIrradiance,
 	lightDirection,
+	litLights,
+	MAX_LOCAL_LIGHTS,
+	MAX_SCENE_LIGHTS,
 	type EnvironmentKey
 } from '@vctrl/core'
 
 import type { JitterSource } from './shadow-light-jitter'
-import type { ResolvedSceneLight } from '@vctrl/core'
+import type {
+	ResolvedLighting,
+	ResolvedLocalLight,
+	ResolvedSceneLight
+} from '@vctrl/core'
 import type { Texture } from 'three'
 
 export { environmentIrradiance, lightDirection, litLights } from '@vctrl/core'
@@ -118,3 +125,91 @@ export function groundBakeSources(
 		distance
 	}
 }
+
+/**
+ * The local lights the scene draws: those that are on, at any brightness.
+ * three compiles the number of lights into every lit material, so a light
+ * that unmounted at 0 would recompile them all each time a Brightness slider
+ * crossed it.
+ */
+export const drawnLocalLights = (
+	lighting: Pick<ResolvedLighting, 'localLights'>
+) => lighting.localLights.filter((light) => light.enabled)
+
+/**
+ * The studio lights the scene draws, a slot each; an empty slot holds null.
+ *
+ * Without `reserve`, the lit lights alone. With it, always
+ * `MAX_SCENE_LIGHTS` slots, the lit lights first and the rest empty. Each
+ * studio light casts a shadow, and three compiles the number of directional
+ * lights and of their shadows into every lit material, so a count that
+ * changed (a light added, removed, switched on or off, or dimmed to 0)
+ * relinked every material's program before the next frame: a second or more
+ * of frozen editor on a model with a few dozen materials. A host that edits
+ * the lights reserves the slots, so the counts never change while it does;
+ * a visitor's scene, which never changes them, pays for no dark lights.
+ */
+export function studioLightSlots(
+	lighting: Pick<ResolvedLighting, 'lights'>,
+	reserve: boolean
+): (ResolvedSceneLight | null)[] {
+	const lit = litLights(lighting)
+	if (!reserve) return lit
+	return Array.from(
+		{ length: MAX_SCENE_LIGHTS },
+		(_, slot) => lit[slot] ?? null
+	)
+}
+
+/** The local lights by kind, a slot each; an empty slot holds null. */
+export interface LocalLightSlots {
+	glows: (ResolvedLocalLight | null)[]
+	spots: (ResolvedLocalLight | null)[]
+}
+
+/**
+ * The local lights `lights` (those drawn) in slots by kind: a point light
+ * for each Glow, a spot light for each Spot.
+ *
+ * With `reserve`, every kind keeps `MAX_LOCAL_LIGHTS` slots, the empty ones
+ * dark. three compiles each kind's count into every lit material, so a count
+ * that changed (a light added, removed, switched on or off, or made a Spot)
+ * relinked every material's program before the next frame: about a second
+ * of frozen editor on a laptop. A host that edits the lights reserves the
+ * slots, so the counts never change while it does; a visitor's scene, which
+ * never changes them, pays for no dark lights.
+ */
+export function localLightSlots(
+	lights: readonly ResolvedLocalLight[],
+	reserve: boolean
+): LocalLightSlots {
+	const glows = lights.filter((light) => light.type === 'glow')
+	const spots = lights.filter((light) => light.type === 'spot')
+	if (!reserve) return { glows, spots }
+	const fill = (kind: readonly ResolvedLocalLight[]) =>
+		Array.from({ length: MAX_LOCAL_LIGHTS }, (_, slot) => kind[slot] ?? null)
+	return { glows: fill(glows), spots: fill(spots) }
+}
+
+/*
+  three fades a light with a reach as `(1 - (d / reach)^4)^2 / d^2`. Half its
+  reach away, the window part is (15/16)^2.
+*/
+const HALF_REACH_WINDOW = (15 / 16) ** 2
+
+/**
+ * A local light's intensity in three's units, candela: what makes a surface
+ * facing it, half its reach away, receive `light.intensity` times
+ * `environmentLight`, the environment's own light on an up-facing surface.
+ * The studio lights are measured against the same figure, so a local light
+ * keeps its balance with them when the environment changes.
+ */
+export const localLightCandela = (
+	light: Pick<ResolvedLocalLight, 'intensity' | 'reach'>,
+	environmentLight: number
+) =>
+	(light.intensity * environmentLight * (light.reach / 2) ** 2) /
+	HALF_REACH_WINDOW
+
+/** A spot's `beam`, the full angle across it, as three's half-angle. */
+export const spotHalfAngle = (beam: number) => (beam / 2) * RADIANS

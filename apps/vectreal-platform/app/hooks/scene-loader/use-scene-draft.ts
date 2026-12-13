@@ -4,8 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { usePrepareGltfDocument } from './use-scene-document-export'
-import { useApplySceneSettings } from './use-scene-settings'
 import {
 	inferOptimizationPreset,
 	persistPendingSceneDraftOrchestrator,
@@ -27,6 +25,8 @@ import {
 	optimizationRuntimeAtom
 } from '../../lib/stores/scene-optimization-store'
 import { sceneViewerSettingsAtom } from '../../lib/stores/scene-settings-store'
+import { usePrepareGltfDocument } from './use-scene-document-export'
+import { useApplySceneSettings } from './use-scene-settings'
 
 /**
  * The publisher's IndexedDB side: the draft that survives an auth redirect.
@@ -205,7 +205,10 @@ function useRestorePendingDraft(): boolean {
 				// Not a saved baseline: this scene has no server row, and adopting
 				// what was just restored as the last-saved state would make the
 				// unsaved-changes check report nothing to save.
-				applySceneSettings(draft.sceneData, { isSavedBaseline: false })
+				applySceneSettings(draft.sceneData, {
+					isSavedBaseline: false,
+					history: 'start'
+				})
 				// The author's choice about the original survives the sign-in too.
 				setKeptOriginal((previous) => ({
 					...previous,

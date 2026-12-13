@@ -1,7 +1,7 @@
 /**
- * The project edit action saves the name and the allowed embed domains, and
- * nothing else: projects carry no slug, so a form posted by an older client
- * that still sends one changes nothing it names.
+ * The project edit action saves the name, the allowed embed domains and the
+ * embed restriction, and nothing else: projects carry no slug, so a form
+ * posted by an older client that still sends one changes nothing it names.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -55,7 +55,99 @@ describe('project edit action', () => {
 
 		expect(updateProject).toHaveBeenCalledWith(
 			'project-1',
-			{ name: 'Storefront', allowedEmbedDomains: 'shop.example' },
+			{
+				name: 'Storefront',
+				allowedEmbedDomains: 'shop.example',
+				embedRestricted: null
+			},
+			'user-1'
+		)
+	})
+
+	/*
+	  A page from before the switch posts no field. It means what the list
+	  always meant, so the restriction is read from the list again: an empty
+	  list from that page shows the embed anywhere, as it expects.
+	*/
+	it('reads the restriction from the list again for a form without the switch', async () => {
+		await submit({ name: 'Storefront', allowedEmbedDomains: '' })
+
+		expect(updateProject).toHaveBeenCalledWith(
+			'project-1',
+			{ name: 'Storefront', allowedEmbedDomains: null, embedRestricted: null },
+			'user-1'
+		)
+	})
+
+	it('saves the switch off past a list that no longer validates, keeping it as stored', async () => {
+		await submit({
+			name: 'Storefront',
+			allowedEmbedDomains: 'shop_store.example.com',
+			embedRestricted: 'off'
+		})
+
+		expect(updateProject).toHaveBeenCalledWith(
+			'project-1',
+			{ name: 'Storefront', embedRestricted: false },
+			'user-1'
+		)
+	})
+
+	it('still refuses a list that does not validate while the switch is on', async () => {
+		const result = (await submit({
+			name: 'Storefront',
+			allowedEmbedDomains: 'shop_store.example.com',
+			embedRestricted: 'on'
+		})) as unknown as { data: { fieldErrors: Record<string, string> } }
+
+		expect(result.data.fieldErrors.allowedEmbedDomains).toBeTruthy()
+		expect(updateProject).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		['on', true],
+		['off', false]
+	])('saves the switch as %s, keeping the list', async (value, expected) => {
+		await submit({
+			name: 'Storefront',
+			allowedEmbedDomains: 'shop.example',
+			embedRestricted: value
+		})
+
+		expect(updateProject).toHaveBeenCalledWith(
+			'project-1',
+			{
+				name: 'Storefront',
+				allowedEmbedDomains: 'shop.example',
+				embedRestricted: expected
+			},
+			'user-1'
+		)
+	})
+
+	it('refuses the switch on with no site, saving nothing', async () => {
+		const result = (await submit({
+			name: 'Storefront',
+			allowedEmbedDomains: '',
+			embedRestricted: 'on'
+		})) as unknown as { data: { fieldErrors: Record<string, string> } }
+
+		expect(result.data.fieldErrors.allowedEmbedDomains).toMatch(
+			/Add at least one site/
+		)
+		expect(updateProject).not.toHaveBeenCalled()
+	})
+
+	it('saves the switch off with no site, which shows the embed anywhere', async () => {
+		await submit({
+			name: 'Storefront',
+			allowedEmbedDomains: '',
+			embedRestricted: 'off'
+		})
+
+		expect(updateProject).toHaveBeenCalledWith(
+			'project-1',
+			{ name: 'Storefront', allowedEmbedDomains: null, embedRestricted: false },
 			'user-1'
 		)
 	})

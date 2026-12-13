@@ -10,14 +10,21 @@ import {
 	cameraSelectionSignature,
 	DEFAULT_CAMERA,
 	DEFAULT_SCENE_TRANSITION,
+	fittedFov,
+	isLensOnlyEdit,
+	keepsOutside,
+	orbitAnchor,
+	orbitLimitsFor,
 	resolveCameraPose,
 	type CameraSelectionSignature,
 	type OpeningPose,
-	type OrbitDistanceLimits,
+	type OrbitLimits,
+	type ResolvedCameraConstraints,
 	type ViewportFraming
 } from '@vctrl/core/scene-camera'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
+	Box3,
 	type Euler,
 	type Object3D,
 	PerspectiveCamera,
@@ -25,12 +32,14 @@ import {
 	Vector3
 } from 'three'
 
+import { entersModel } from './camera-guard'
 import { applyInitialFraming } from './initial-framing'
+import { worldBounds } from './model-measurement'
 import { prefersReducedMotion } from './reduced-motion'
+import { viewCaptureCamera } from './screenshot-pose'
 import { useCameraFlight } from './use-camera-flight'
 import { viewportAspectOf } from './viewport-aspect'
 
-import type { InitialFramingControls } from './initial-framing'
 import type {
 	ViewerCommand,
 	ViewerCommandExecutor,
@@ -38,8 +47,10 @@ import type {
 } from '../../types/viewer-interactions'
 import type {
 	SceneCameraSnapshot,
-	SceneCameraSnapshotCapture
+	SceneCameraSnapshotCapture,
+	SceneCameraSnapshotRestore
 } from '../../types/viewer-types'
+import type { InitialFramingControls } from './initial-framing'
 
 /**
  * Default camera options for the VectrealViewer.
@@ -62,6 +73,11 @@ interface SceneCameraProps extends CameraProps {
 	onCameraSnapshotCaptureReady?: (
 		capture: null | SceneCameraSnapshotCapture
 	) => void
+	onCameraSnapshotRestoreReady?: (
+		restore: null | SceneCameraSnapshotRestore
+	) => void
+	/** See `onCameraShowReady` on the viewer. */
+	onCameraShowReady?: (show: null | ((cameraId: string) => boolean)) => void
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
 	onCommandExecutorReady?: (executor: null | ViewerCommandExecutor) => void
 	/** A host's `set_transition`, which wins over `sceneTransition` while set. */
@@ -73,10 +89,22 @@ interface SceneCameraProps extends CameraProps {
 	 */
 	openingPose: RefObject<OpeningPose | null>
 	/**
-	 * The host's orbit distance limits. The camera layer scales them with the
-	 * viewport fit (`CameraFraming.distanceLimits`), so it owns writing them.
+	 * The limits that hold a visitor at a camera, by its id: its own, or the
+	 * scene-wide controls for a camera without any. The camera layer anchors
+	 * them on the view it lands at and scales the distances with the viewport
+	 * fit (`CameraFraming.distanceLimits`), so it owns writing them.
 	 */
-	distanceLimits?: OrbitDistanceLimits
+	constraintsFor?: (cameraId: string) => ResolvedCameraConstraints
+	/**
+	 * The host's own editing view moves freely: the orbit point is not held
+	 * inside the model. `constraintsFor` is the host's to free as well.
+	 */
+	freeCamera?: boolean
+	/**
+	 * The host's view has moved off the active camera (see `viewMoved` on the
+	 * viewer): an edit to that camera leaves the view where it is.
+	 */
+	viewMoved?: boolean
 	/**
 	 * Filled here with a reset of the viewport fit to a bounds fit, for
 	 * `SceneModel`'s refit, which moves the camera outside this layer.
@@ -95,6 +123,9 @@ interface SceneCameraProps extends CameraProps {
 	 */
 	focusRequest?: RefObject<((point: Vector3) => void) | null>
 }
+
+/** Closer than this, a pose is the one on screen. */
+const POSE_EPSILON = 1e-6
 
 /** A focus slides a short way, so it takes less time than a camera switch. */
 export const FOCUS_FLIGHT_MS = 450
@@ -129,6 +160,8 @@ function resolveTransition(
 /**
  * The camera `activeCameraId` resolves to, posed (`resolveCameraPose`) and
  * fitted to the live viewport, with the transition the viewer flies to it with.
+ * With `modelBounds`, a camera inside the model widens its lens to fit rather
+ * than backing off.
  */
 export function resolveCameraSelection(
 	cameras: CameraProps['cameras'],
@@ -136,7 +169,8 @@ export function resolveCameraSelection(
 	currentControlsTarget: Vector3,
 	sceneCamera: PerspectiveCamera,
 	sceneTransition?: CameraTransitionConfig,
-	openingPose: OpeningPose | null = null
+	openingPose: OpeningPose | null = null,
+	modelBounds?: Box3
 ): ResolvedCameraSelection {
 	const pose = resolveCameraPose(
 		cameras,
@@ -145,7 +179,8 @@ export function resolveCameraSelection(
 			position: sceneCamera.position,
 			target: currentControlsTarget,
 			fov: sceneCamera.fov,
-			viewportAspect: viewportAspectOf(sceneCamera)
+			viewportAspect: viewportAspectOf(sceneCamera),
+			modelBounds
 		},
 		openingPose
 	)
@@ -161,16 +196,71 @@ export function resolveCameraSelection(
 	}
 }
 
+/**
+ * Whether a camera stores where it stands: a position (`framing` is set only
+ * for one `resolveCameraPose` could use), or a rotation it could read.
+ */
+const hasOwnPose = (
+	cameras: CameraProps['cameras'],
+	selection: ResolvedCameraSelection
+): boolean => {
+	if (selection.framing) return true
+	const rotation: unknown = cameras?.find(
+		(entry) => entry.cameraId === selection.cameraId
+	)?.rotation
+	return Array.isArray(rotation)
+		? rotation.length >= 3
+		: typeof rotation === 'object' &&
+				rotation !== null &&
+				'x' in rotation &&
+				'y' in rotation &&
+				'z' in rotation
+}
+
+/** No limits: what the controls hold while a flight plays. */
+const OPEN_LIMITS: OrbitLimits = {
+	minPolarAngle: 0,
+	maxPolarAngle: Math.PI,
+	minAzimuthAngle: -Infinity,
+	maxAzimuthAngle: Infinity,
+	minDistance: 0,
+	maxDistance: Infinity
+}
+
+const panDelta = new Vector3()
+
+/** A camera's own saved position, if it has one. */
+const storedPosition = (
+	cameras: CameraProps['cameras'],
+	cameraId: string
+): null | Vector3 => {
+	const position = cameras?.find(
+		(camera) => camera.cameraId === cameraId
+	)?.position
+	return Array.isArray(position) && position.length === 3
+		? new Vector3(...(position as [number, number, number]))
+		: null
+}
+const insideBox = new Box3()
+const fitBox = new Box3()
+/** The model's bounds a camera is resolved against, read at each resolve. */
+const boundsOf = (model: null | Object3D | undefined) =>
+	model ? worldBounds(model, fitBox) : undefined
+
 export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 	const {
 		boundsEnabled = true,
-		distanceLimits,
+		constraintsFor,
 		focusRequest,
+		freeCamera = false,
+		viewMoved = false,
 		framingReset,
 		hasContent: hasModel = false,
 		model,
 		onInitialFramingComplete,
 		onCameraSnapshotCaptureReady,
+		onCameraSnapshotRestoreReady,
+		onCameraShowReady,
 		onCommandExecutorReady,
 		onInteractionEvent,
 		openingPose,
@@ -238,38 +328,135 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 	// re-register the executor before the new model is framed.
 	const modelRef = useRef(model)
 	modelRef.current = model
-	const distanceLimitsRef = useRef<OrbitDistanceLimits>({})
-	distanceLimitsRef.current = distanceLimits ?? {}
+	const constraintsForRef = useRef(constraintsFor)
+	constraintsForRef.current = constraintsFor
+	const freeCameraRef = useRef(freeCamera)
+	freeCameraRef.current = freeCamera
+	// Read by the model guard on every move, so an edit to a camera's
+	// `keepOutside` applies without selecting it again.
+	const camerasRef = useRef(cameras)
+	camerasRef.current = cameras
+	// Read by the selection effect, which an edit runs, not a move.
+	const viewMovedRef = useRef(viewMoved)
+	viewMovedRef.current = viewMoved
 	/** Which fit is on screen (`CameraFraming`). Started afresh by each framing. */
 	const framing = useRef<CameraFraming | null>(null)
+	/**
+	 * The camera the view was last sent to, and what its limits are anchored
+	 * on: the distance and azimuth of its pose as stored (without the fit on
+	 * screen). A camera with limits of its own also keeps the orbit point
+	 * inside the model and its own target, wherever the author aimed it; one
+	 * saved before cameras had limits pans as freely as it always did.
+	 */
+	const held = useRef<null | {
+		cameraId: string
+		constraints: ResolvedCameraConstraints
+		anchor: { distance: number; azimuth: number }
+		keepInside: null | Vector3
+		/**
+		 * Where the camera was saved, if it was: unless its own `keepOutside`
+		 * says otherwise, one saved inside the model (an interior shot) is not
+		 * kept out of it (`keepsOutside`). Measured against the model as it is
+		 * now, without the fit on screen.
+		 */
+		stored: null | Vector3
+	}>(null)
+	/**
+	 * The last pose outside the model, which a move into it goes back to
+	 * (`entersModel`): one a visitor's move left, or one this layer set
+	 * (`rememberPose`, on a landing, a switch, a focus, a refit). A pose this
+	 * layer sets replaces it rather than being judged as a step from it; only
+	 * a refit made outside the layer (`framingReset`) leaves none.
+	 */
+	const safePose = useRef({
+		known: false,
+		position: new Vector3(),
+		quaternion: new Quaternion(),
+		target: new Vector3()
+	})
+	/** Read by every sync: a flight plays with the limits open. */
+	const flightRef = useRef<{ progress: () => number | null } | null>(null)
 
 	/*
-	  The host's limits, scaled for the fit on screen. Read from the store: this
-	  also runs from the framing timeout, before `controls` in this render's
-	  closure has registered.
+	  The held camera's limits, scaled for the fit on screen. Read from the
+	  store: this also runs from the framing timeout, before `controls` in this
+	  render's closure has registered. While a flight plays the limits are open,
+	  so neither end of it, nor its path, is clamped; the camera it lands at
+	  sets them again.
 	*/
-	const syncDistanceLimits = useCallback(() => {
-		const orbit = getThreeState().controls as {
-			minDistance?: number
-			maxDistance?: number
-		} | null
-		if (
-			!framing.current ||
-			typeof orbit?.minDistance !== 'number' ||
-			typeof orbit.maxDistance !== 'number'
-		) {
-			return
-		}
-		Object.assign(
-			orbit,
-			framing.current.distanceLimits(distanceLimitsRef.current)
-		)
-	}, [getThreeState])
+	const syncConstraints = useCallback(
+		(open = false) => {
+			const orbit = getThreeState().controls as Partial<OrbitLimits> | null
+			if (!framing.current || typeof orbit?.minDistance !== 'number') return
+			const hold = held.current
+			if (open || !hold || flightRef.current?.progress() != null) {
+				Object.assign(orbit, OPEN_LIMITS)
+				return
+			}
+			const limits = orbitLimitsFor(hold.constraints, hold.anchor)
+			Object.assign(orbit, limits, framing.current.distanceLimits(limits))
+		},
+		[getThreeState]
+	)
+
+	/** Holds the view to the camera `selection` sends it to (`held`). */
+	const holdTo = useCallback(
+		(selection: ResolvedCameraSelection) => {
+			const resolve = constraintsForRef.current
+			if (!resolve) {
+				held.current = null
+				return
+			}
+			const anchor = orbitAnchor(
+				selection.targetPosition,
+				selection.targetLookAt,
+				sceneCamera.up
+			)
+			const ownsLimits = cameras?.some(
+				(camera) =>
+					camera.cameraId === selection.cameraId &&
+					camera.constraints !== undefined
+			)
+			held.current = {
+				cameraId: selection.cameraId,
+				constraints: resolve(selection.cameraId),
+				anchor: {
+					distance: anchor.distance / (selection.framing?.scale ?? 1),
+					azimuth: anchor.azimuth
+				},
+				keepInside: ownsLimits ? selection.targetLookAt.clone() : null,
+				stored: storedPosition(cameras, selection.cameraId)
+			}
+		},
+		[cameras, sceneCamera]
+	)
+
+	/**
+	 * A pose this layer has just set is the one a visitor's next move is judged
+	 * from, when it is outside the model; one inside it (an interior shot)
+	 * leaves nothing to judge from.
+	 */
+	const rememberPose = useCallback(() => {
+		const safe = safePose.current
+		const shown = modelRef.current
+		const target = (getThreeState().controls as { target?: Vector3 } | null)
+			?.target
+		safe.known =
+			!!shown &&
+			!!target &&
+			!worldBounds(shown, insideBox).containsPoint(sceneCamera.position)
+		if (!safe.known || !target) return
+		safe.position.copy(sceneCamera.position)
+		safe.quaternion.copy(sceneCamera.quaternion)
+		safe.target.copy(target)
+	}, [getThreeState, sceneCamera])
 
 	const flight = useCameraFlight(modelRef, () => {
 		framing.current?.land()
-		syncDistanceLimits()
+		syncConstraints()
+		rememberPose()
 	})
+	flightRef.current = flight
 
 	const readStoredView = useCallback((): SceneCameraSnapshot => {
 		const activeCamera = sceneCamera as PerspectiveCamera
@@ -278,13 +465,16 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		const stored = framing.current?.storedPose(
 			activeCamera.position,
 			controlsTarget,
+			activeCamera.fov,
 			activeCamera.aspect,
-			flight.progress()
+			flight.progress(),
+			boundsOf(modelRef.current)
 		) ?? {
 			position: activeCamera.position,
-			framingAspect: activeCamera.aspect
+			fov: activeCamera.fov,
+			framingAspect: activeCamera.aspect,
+			insideModel: false
 		}
-
 		return {
 			position: [stored.position.x, stored.position.y, stored.position.z],
 			rotation: [
@@ -293,9 +483,13 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				activeCamera.rotation.z
 			],
 			target: [controlsTarget.x, controlsTarget.y, controlsTarget.z],
-			fov: activeCamera.fov,
+			fov: stored.fov,
 			framingAspect: stored.framingAspect,
-			viewportAspect: activeCamera.aspect
+			viewportAspect: activeCamera.aspect,
+			insideModel: stored.insideModel,
+			// The choice that fitted the view on screen, if a camera made one:
+			// put back, the view fits a narrower viewport the same way.
+			...(stored.narrowScreens && { narrowScreens: stored.narrowScreens })
 		}
 	}, [controls?.target, flight, sceneCamera])
 
@@ -329,21 +523,70 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			// stays where the flight left the camera.
 			const progress = flight.progress()
 			flight.stop()
+			safePose.current.known = false
 			activeCamera.position.copy(selection.targetPosition)
 			activeCamera.rotation.copy(selection.targetRotation)
 			activeCamera.fov = selection.targetFov
 			activeCamera.updateProjectionMatrix()
 			framing.current?.show(selection.framing, progress)
 			// Before update(), which clamps the distance to them.
-			syncDistanceLimits()
+			syncConstraints()
 			if (controls?.target) {
 				controls.target.copy(selection.targetLookAt)
 				controls.update?.()
 			}
+			rememberPose()
 			invalidate()
 		},
-		[controls, flight, invalidate, sceneCamera, syncDistanceLimits]
+		[controls, flight, invalidate, rememberPose, sceneCamera, syncConstraints]
 	)
+
+	/*
+	  A snapshot back on screen, resolved like any stored camera so it is
+	  fitted to the live viewport. Held for the next frame: a host restoring
+	  as it changes the selection or the controls has those land first, so the
+	  flight a selection starts cannot land over the view and the old limits
+	  cannot clamp it. It names no camera, so the camera in view stays the one
+	  the view last went to.
+	*/
+	const pendingRestore = useRef<null | {
+		view: SceneCameraSnapshot
+		onApplied?: () => void
+	}>(null)
+
+	const restoreCameraSnapshot = useCallback<SceneCameraSnapshotRestore>(
+		(view, onApplied) => {
+			pendingRestore.current = { view, onApplied }
+			invalidate()
+		},
+		[invalidate]
+	)
+
+	useFrame(() => {
+		const pending = pendingRestore.current
+		if (!pending) return
+		pendingRestore.current = null
+		const viewCamera = viewCaptureCamera(pending.view)
+		applyCameraInstantly(
+			resolveCameraSelection(
+				[viewCamera],
+				viewCamera.cameraId,
+				controls?.target ?? new Vector3(0, 0, 0),
+				sceneCamera as PerspectiveCamera,
+				undefined,
+				null,
+				boundsOf(modelRef.current)
+			)
+		)
+		pending.onApplied?.()
+	})
+
+	useEffect(() => {
+		onCameraSnapshotRestoreReady?.(restoreCameraSnapshot)
+		return () => {
+			onCameraSnapshotRestoreReady?.(null)
+		}
+	}, [onCameraSnapshotRestoreReady, restoreCameraSnapshot])
 
 	const startTransition = useCallback(
 		(selection: ResolvedCameraSelection) => {
@@ -354,10 +597,20 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				selection.transition.duration ?? DEFAULT_SCENE_TRANSITION.duration
 			)
 
-			// A visitor who asked for less motion arrives without the flight.
+			// A visitor who asked for less motion arrives without the flight, and
+			// so does a view already where the camera is (an editor saving the
+			// view into it): a flight there would only hold the view still.
+			const activeCamera = sceneCamera as PerspectiveCamera
+			const isThere =
+				activeCamera.position.distanceTo(selection.targetPosition) <
+					POSE_EPSILON &&
+				(controls?.target?.distanceTo(selection.targetLookAt) ?? Infinity) <
+					POSE_EPSILON &&
+				Math.abs(activeCamera.fov - selection.targetFov) < POSE_EPSILON
 			if (
 				normalizedType === 'none' ||
 				durationMs === 0 ||
+				isThere ||
 				prefersReducedMotion()
 			) {
 				applyCameraInstantly(selection)
@@ -376,9 +629,15 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				durationMs,
 				selection.transition.easing
 			)
-			syncDistanceLimits()
+			syncConstraints()
 		},
-		[applyCameraInstantly, flight, syncDistanceLimits]
+		[
+			applyCameraInstantly,
+			controls?.target,
+			flight,
+			sceneCamera,
+			syncConstraints
+		]
 	)
 
 	const executeViewerCommand = useCallback(
@@ -393,13 +652,15 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				controls?.target ?? new Vector3(0, 0, 0),
 				sceneCamera as PerspectiveCamera,
 				transitionOverride?.current ?? sceneTransitionRef.current,
-				openingPose.current
+				openingPose.current,
+				boundsOf(modelRef.current)
 			)
 
 			if (nextSelection.cameraId !== command.cameraId) {
 				return
 			}
 
+			holdTo(nextSelection)
 			startTransition(nextSelection)
 			viewSelection.current = {
 				cameraId: nextSelection.cameraId,
@@ -413,6 +674,7 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		[
 			cameras,
 			controls?.target,
+			holdTo,
 			onInteractionEvent,
 			openingPose,
 			sceneCamera,
@@ -448,15 +710,29 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				activeCameraId,
 				initialControlsTarget,
 				sceneCamera,
-				sceneTransition
+				sceneTransition,
+				null,
+				boundsOf(modelRef.current)
 			)
+			holdTo(selection)
 			applyCameraInstantly(selection)
 			// The fit about to be made frames the model for this viewport, whatever
 			// the camera was framed at. Reset before it, so update() clamps it
 			// against the host's own limits rather than the stored camera's fit.
+			// A camera with limits of its own measures them from its view, and the
+			// fit is not that view: they open for it and anchor on the view it
+			// makes, below.
+			const anchorsOnFit = boundsEnabled && held.current?.keepInside != null
 			if (boundsEnabled) {
 				framing.current.reset(viewportAspectOf(sceneCamera) ?? 1)
-				syncDistanceLimits()
+				// The fit measures with the camera's own lens, not one widened
+				// for the pose the fit replaces.
+				const lens = selection.framing?.lens
+				if (lens) {
+					sceneCamera.fov = lens.fov
+					sceneCamera.updateProjectionMatrix()
+				}
+				syncConstraints(anchorsOnFit)
 			}
 			// Read from the store rather than this render's `controls`: this runs
 			// from a timeout, and the fit's target is lost if it lands on a closure
@@ -466,8 +742,17 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				model,
 				sceneCamera,
 				getThreeState().controls as InitialFramingControls | null,
-				boundsEnabled
+				boundsEnabled,
+				!hasOwnPose(cameras, selection)
 			)
+			const fitTarget = (
+				getThreeState().controls as InitialFramingControls | null
+			)?.target
+			if (anchorsOnFit && held.current && fitTarget) {
+				const fit = orbitAnchor(sceneCamera.position, fitTarget, sceneCamera.up)
+				held.current.anchor = { distance: fit.distance, azimuth: fit.azimuth }
+				syncConstraints()
+			}
 
 			if (!hasInitialFramingCompleted.current) {
 				isWaitingForStableFrame.current = true
@@ -495,9 +780,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			cameras,
 			controls?.target,
 			getThreeState,
+			holdTo,
 			model,
 			sceneTransition,
-			syncDistanceLimits
+			syncConstraints
 		]
 	)
 
@@ -533,7 +819,8 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			controls?.target ?? new Vector3(0, 0, 0),
 			sceneCamera as PerspectiveCamera,
 			transitionOverride?.current ?? sceneTransitionRef.current,
-			openingPose.current
+			openingPose.current,
+			boundsOf(modelRef.current)
 		)
 		const selectionKey = selection.cameraId
 		const signature = cameraSelectionSignature(cameras, selection.cameraId)
@@ -562,23 +849,67 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 
 		// Only animate when switching between cameras; apply property edits instantly
 		// so sidebar changes don't re-trigger the transition for the active camera.
-		if (inView?.cameraId === selectionKey) {
-			// Without the opening pose: an edit to the camera in view, such as its
-			// field of view, must not pull a camera with no pose of its own back to
-			// where the scene opened.
-			applyCameraInstantly(
-				resolveCameraSelection(
-					cameras,
-					activeCameraId,
-					controls?.target ?? new Vector3(0, 0, 0),
-					sceneCamera as PerspectiveCamera,
-					sceneTransitionRef.current
-				)
+		const isLensEdit =
+			inView?.cameraId === selectionKey &&
+			flight.progress() === null &&
+			isLensOnlyEdit(inView.signature, signature)
+		if (isLensEdit) {
+			// A new lens is applied where the view is: an author who orbited away
+			// and then changes the field of view keeps the view they were exploring.
+			// A lens widened for the viewport stays the fit's (`CameraFraming`'s
+			// refit and stored pose): one it still owns, orbited about or not,
+			// takes the camera's new lens and widens it again, and so does the
+			// camera's own pose when it had no lens to widen. Anywhere else (the
+			// opening bounds fit, a lens set by someone else) the new lens is
+			// applied as stored.
+			const activeCamera = sceneCamera as PerspectiveCamera
+			const lens = selection.framing?.lens
+			const shown = framing.current?.view
+			if (lens && shown?.lens && activeCamera.fov === fittedFov(shown.lens)) {
+				shown.lens.fov = lens.fov
+				activeCamera.fov = fittedFov(shown.lens)
+			} else if (
+				lens &&
+				framing.current &&
+				activeCamera.position.distanceTo(selection.targetPosition) <
+					POSE_EPSILON
+			) {
+				framing.current.view = { ...selection.framing!, lens: { ...lens } }
+				activeCamera.fov = selection.targetFov
+			} else {
+				activeCamera.fov = lens ? lens.fov : selection.targetFov
+			}
+			activeCamera.updateProjectionMatrix()
+			invalidate()
+		} else if (inView?.cameraId === selectionKey && viewMovedRef.current) {
+			// The host's view has left this camera: an edit redraws the camera
+			// (its handles drag it) and leaves the view on what it was exploring.
+			// Not arrival either, so no `camera_changed`.
+			viewSelection.current = requestedSelection.current
+			return
+		} else if (inView?.cameraId === selectionKey) {
+			// Without the opening pose: an edit to the camera in view must not pull
+			// a camera with no pose of its own back to where the scene opened.
+			const edited = resolveCameraSelection(
+				cameras,
+				activeCameraId,
+				controls?.target ?? new Vector3(0, 0, 0),
+				sceneCamera as PerspectiveCamera,
+				sceneTransitionRef.current,
+				null,
+				boundsOf(modelRef.current)
 			)
+			holdTo(edited)
+			applyCameraInstantly(edited)
 		} else {
+			holdTo(selection)
 			startTransition(selection)
 		}
 		viewSelection.current = requestedSelection.current
+		// A new lens leaves the view where it is, so it has not gone to the
+		// camera: a host reading `camera_changed` as "the view is on it" (the
+		// Publisher's moved view) would be told it is.
+		if (isLensEdit) return
 		onInteractionEvent?.({
 			type: 'camera_changed',
 			cameraId: selection.cameraId
@@ -589,6 +920,8 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		cameras,
 		controls?.target,
 		flight,
+		holdTo,
+		invalidate,
 		onInteractionEvent,
 		openingPose,
 		sceneCamera,
@@ -601,13 +934,15 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 		framingReset.current = () => {
 			// The refit replaces whatever a flight was flying to.
 			flight.stop()
+			// The refit moves the camera from outside this layer.
+			safePose.current.known = false
 			framing.current?.reset(viewportAspectOf(sceneCamera) ?? 1)
-			syncDistanceLimits()
+			syncConstraints()
 		}
 		return () => {
 			framingReset.current = null
 		}
-	}, [flight, framingReset, sceneCamera, syncDistanceLimits])
+	}, [flight, framingReset, sceneCamera, syncConstraints])
 
 	useEffect(() => {
 		if (!focusRequest || !controls?.target) return
@@ -618,10 +953,12 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			const progress = flight.progress()
 			if (prefersReducedMotion()) {
 				flight.stop()
+				safePose.current.known = false
 				framing.current?.show(null, progress)
 				activeCamera.position.copy(position)
 				target.copy(point)
 				controls.update?.()
+				rememberPose()
 				invalidate()
 				return
 			}
@@ -632,51 +969,165 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				FOCUS_FLIGHT_MS,
 				'ease_in_out'
 			)
+			syncConstraints()
 		}
 		return () => {
 			focusRequest.current = null
 		}
-	}, [controls, flight, focusRequest, invalidate, sceneCamera])
-
-	// The controls were recreated, or the host changed its limits: either way
-	// the controls now hold the host's raw limits, whether or not the fit moved.
-	useEffect(() => {
-		syncDistanceLimits()
 	}, [
 		controls,
-		distanceLimits?.maxDistance,
-		distanceLimits?.minDistance,
-		syncDistanceLimits
+		flight,
+		focusRequest,
+		invalidate,
+		rememberPose,
+		sceneCamera,
+		syncConstraints
 	])
+
+	// Show: the double-click focus, aimed at where the camera stands.
+	useEffect(() => {
+		if (!onCameraShowReady) return
+		onCameraShowReady((cameraId) => {
+			const focus = focusRequest?.current
+			if (!focus || !cameras?.some((entry) => entry.cameraId === cameraId)) {
+				return false
+			}
+			const { targetPosition, framing } = resolveCameraSelection(
+				cameras,
+				cameraId,
+				controls?.target ?? new Vector3(0, 0, 0),
+				sceneCamera as PerspectiveCamera,
+				sceneTransitionRef.current,
+				openingPose.current,
+				boundsOf(modelRef.current)
+			)
+			// Without a pose of its own the camera stands at your eye.
+			if (!framing) return false
+			focus(targetPosition.clone())
+			return true
+		})
+		return () => onCameraShowReady(null)
+	}, [
+		cameras,
+		controls?.target,
+		focusRequest,
+		onCameraShowReady,
+		openingPose,
+		sceneCamera
+	])
+
+	// The controls were recreated, or the limits changed (an edit to a camera,
+	// the scene-wide controls, or the host freeing the view): the held camera's
+	// limits are resolved again and written, whether or not the fit moved.
+	useEffect(() => {
+		const hold = held.current
+		if (hold && constraintsFor) {
+			hold.constraints = constraintsFor(hold.cameraId)
+		}
+		syncConstraints()
+	}, [constraintsFor, controls, syncConstraints])
+
+	/*
+	  After each move a visitor makes, two holds, neither during a flight
+	  (which owns the camera) nor in a host's editing view:
+	  - For a camera with limits of its own, the orbit point stays inside the
+	    model (and the camera's own target), so a visitor cannot pan the
+	    subject off screen. Panning moves the camera and its target together,
+	    so the camera moves back with the target and the pan stops at the box.
+	  - For a camera kept outside the model (`keepsOutside`: its own
+	    `keepOutside`, else every camera but one saved inside the model), a
+	    move that would take the camera into the model, or through it, is put
+	    back to the last pose outside it (`entersModel`, `safePose`): zoom
+	    stops at the surface and an orbit at the model's edge.
+	*/
+	useEffect(() => {
+		const orbit = controls as
+			| (typeof controls & {
+					addEventListener?: (type: 'change', listener: () => void) => void
+					removeEventListener?: (type: 'change', listener: () => void) => void
+			  })
+			| undefined
+		if (!orbit?.target || !orbit.addEventListener) return
+		const target = orbit.target
+		const holdToModel = () => {
+			const hold = held.current
+			const shown = modelRef.current
+			// A flight owns the camera, and records where it lands.
+			if (flight.progress() !== null) return
+			if (!hold || !shown || freeCameraRef.current) {
+				safePose.current.known = false
+				return
+			}
+			// Read now: a model swapped or refitted in place has new bounds.
+			if (hold.keepInside) {
+				const box = worldBounds(shown, insideBox).expandByPoint(hold.keepInside)
+				panDelta.copy(target).clamp(box.min, box.max).sub(target)
+				target.add(panDelta)
+				sceneCamera.position.add(panDelta)
+			}
+			const box = worldBounds(shown, insideBox)
+			const camera = camerasRef.current?.find(
+				(entry) => entry.cameraId === hold.cameraId
+			)
+			if (!keepsOutside(camera, hold.stored, box)) {
+				// A pose kept while free could be one the view has since left by
+				// moving through the model: turned on again, the guard starts from
+				// the next pose outside, not that one.
+				safePose.current.known = false
+				return
+			}
+			const safe = safePose.current
+			if (safe.known && entersModel(safe.position, sceneCamera.position, box)) {
+				sceneCamera.position.copy(safe.position)
+				sceneCamera.quaternion.copy(safe.quaternion)
+				target.copy(safe.target)
+				return
+			}
+			if (!box.containsPoint(sceneCamera.position)) {
+				safe.known = true
+				safe.position.copy(sceneCamera.position)
+				safe.quaternion.copy(sceneCamera.quaternion)
+				safe.target.copy(target)
+			}
+		}
+		orbit.addEventListener('change', holdToModel)
+		return () => orbit.removeEventListener?.('change', holdToModel)
+	}, [controls, flight, sceneCamera])
 
 	/*
 	  The viewport changed shape: refit what is on screen, or both ends of a
-	  flight (`CameraFraming.refit`). Once per resize, with no allocations, and
-	  not debounced: a debounce would hold the old fit while a container
-	  animates and then jump. An orthographic camera is not fitted.
+	  flight (`CameraFraming.refit`), by distance or, for a camera inside the
+	  model, by its lens. Once per resize and not debounced: a debounce would
+	  hold the old fit while a container animates and then jump. An
+	  orthographic camera is not fitted.
 	*/
 	useEffect(() => {
 		const aspect = viewportAspectOf(sceneCamera)
 		const target = controls?.target
 		if (!framing.current || aspect === undefined || !target) return
-		const moved = framing.current.refit(
-			aspect,
-			{ position: sceneCamera.position, target },
-			flight.ends()
-		)
+		const camera = sceneCamera as PerspectiveCamera
+		const view = { position: camera.position, target, fov: camera.fov }
+		const moved = framing.current.refit(aspect, view, flight.ends())
 		if (!moved) return
+		if (view.fov !== camera.fov) {
+			camera.fov = view.fov
+			camera.updateProjectionMatrix()
+		}
 
-		syncDistanceLimits()
+		safePose.current.known = false
+		syncConstraints()
 		controls?.update?.()
+		rememberPose()
 		invalidate()
 	}, [
 		controls,
 		flight,
 		invalidate,
+		rememberPose,
 		sceneCamera,
 		size.height,
 		size.width,
-		syncDistanceLimits
+		syncConstraints
 	])
 
 	useFrame(() => {
@@ -702,7 +1153,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 				const stored = framing.current.storedPose(
 					cameraPosition,
 					target,
-					(sceneCamera as PerspectiveCamera).aspect
+					(sceneCamera as PerspectiveCamera).fov,
+					(sceneCamera as PerspectiveCamera).aspect,
+					null,
+					boundsOf(modelRef.current)
 				)
 				openingPose.current = {
 					cameraId: viewSelection.current.cameraId,

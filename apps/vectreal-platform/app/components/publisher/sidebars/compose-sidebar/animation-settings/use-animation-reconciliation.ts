@@ -8,10 +8,10 @@ import {
 	resolveAnimationDraft
 } from '../../../../../lib/domain/scene/scene-animation-draft'
 import { lastSavedSettingsAtom } from '../../../../../lib/stores/publisher-config-store'
+import { amendSceneHistoryAtom } from '../../../../../lib/stores/scene-history-store'
 import {
 	animationAtom,
-	animationDriftAtom,
-	hotspotsAtom
+	animationDriftAtom
 } from '../../../../../lib/stores/scene-settings-store'
 
 import type { AnimationClip } from 'three'
@@ -46,9 +46,9 @@ export function useAnimationReconciliation() {
 	const { file } = useModelContext()
 	const clips = file?.animations ?? NO_CLIPS
 	const isModelLoaded = file !== null
-	const [animation, setAnimation] = useAtom(animationAtom)
+	const animation = useAtomValue(animationAtom)
 	const [animationDrift, setAnimationDrift] = useAtom(animationDriftAtom)
-	const setHotspots = useSetAtom(hotspotsAtom)
+	const amendSceneHistory = useSetAtom(amendSceneHistoryAtom)
 	const lastSavedSettings = useAtomValue(lastSavedSettingsAtom)
 
 	// The report is news until the author saves what it describes. Cleared
@@ -69,25 +69,27 @@ export function useAnimationReconciliation() {
 		const reconciliation = resolveAnimationDraft(animation, clips)
 		if (!hasAnimationDrift(reconciliation, animation)) return
 
-		setAnimation(reconciliation.settings)
+		// Not an edit, so not an undo step, and every step gets it too: undoing
+		// past it would point the config at clips the model does not have.
 		// Hotspots linking a renamed clip follow it, in the same write, so the
 		// scene is saved with both halves pointing at the same clip.
-		if (reconciliation.remapped.length > 0) {
-			setHotspots((hotspots) =>
-				remapHotspotClipLinks(hotspots, reconciliation.remapped)
-			)
-		}
+		amendSceneHistory((settings) => {
+			if (!settings.animation) return settings
+			const reconciled = resolveAnimationDraft(settings.animation, clips)
+			if (!hasAnimationDrift(reconciled, settings.animation)) return settings
+			return {
+				...settings,
+				animation: reconciled.settings,
+				hotspots:
+					reconciled.remapped.length > 0
+						? remapHotspotClipLinks(settings.hotspots, reconciled.remapped)
+						: settings.hotspots
+			}
+		})
 		setAnimationDrift({
 			added: reconciliation.added,
 			dropped: reconciliation.dropped,
 			remapped: reconciliation.remapped
 		})
-	}, [
-		animation,
-		clips,
-		isModelLoaded,
-		setAnimation,
-		setAnimationDrift,
-		setHotspots
-	])
+	}, [animation, clips, isModelLoaded, amendSceneHistory, setAnimationDrift])
 }

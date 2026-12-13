@@ -1,5 +1,7 @@
 import { ApiResponse } from '@shared/utils'
 
+import { UUID_REGEX } from '../../../../constants/utility-constants'
+import { normalizePresentationSettings } from '../scene-presentation'
 import {
 	parseGltfJson,
 	parseInitialSceneBytes,
@@ -10,15 +12,12 @@ import {
 	parseSceneAssetIds,
 	parseSceneMeta,
 	parseSourceAssetId,
-	parseStudioFinish,
 	parseTargetFolderId,
 	parseTargetProjectId,
 	parseThumbnailUrl
 } from './scene-settings-fields.parser.server'
 import { checkHotspotArtwork } from './scene-settings-hotspots.parser.server'
 import { parseSettingsData } from './scene-settings-payload.parser.server'
-import { UUID_REGEX } from '../../../../constants/utility-constants'
-import { normalizePresentationSettings } from '../scene-presentation'
 
 import type { SceneSettingsRequest } from '../../../../types/api'
 import type { ScenePresentationSettings } from '@vctrl/core'
@@ -247,14 +246,6 @@ export class SceneSettingsParser {
 					return sourceAssetId
 				}
 
-				const studioFinish = parseStudioFinish(requestData, [
-					...sceneAssetIds,
-					...(sourceAssetId ? [sourceAssetId] : [])
-				])
-				if (studioFinish instanceof Response) {
-					return studioFinish
-				}
-
 				const thumbnailUrl = parseThumbnailUrl(
 					meta.thumbnailUrl,
 					sceneId,
@@ -284,7 +275,6 @@ export class SceneSettingsParser {
 					settings,
 					sceneAssetIds,
 					sourceAssetId,
-					studioFinish,
 					gltfJson: undefined,
 					optimizationReport: optimizationReport || undefined,
 					optimizationSettings: optimizationSettings || undefined,

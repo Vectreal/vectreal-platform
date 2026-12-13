@@ -8,7 +8,12 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { DrillDown, DrillDownTrigger, DrillDownView } from './drill-down'
+import {
+	DRILL_DOWN_HEADER_CLASS,
+	DrillDown,
+	DrillDownTrigger,
+	DrillDownView
+} from './drill-down'
 
 function Harness({
 	initialPath = [],
@@ -44,7 +49,46 @@ function Harness({
 	)
 }
 
+/** A host that re-renders on demand, as a panel does for any atom it reads. */
+function RerenderingHarness() {
+	const [path, setPath] = useState(['content'])
+	const [, setTick] = useState(0)
+	return (
+		<>
+			<button type="button" onClick={() => setTick((tick) => tick + 1)}>
+				Re-render
+			</button>
+			<DrillDown path={path} rootTitle="Hotspots" onPathChange={setPath}>
+				<DrillDownView id="root">
+					<p>root view</p>
+				</DrillDownView>
+				<DrillDownView id="content" title="Content">
+					<p>content view</p>
+				</DrillDownView>
+			</DrillDown>
+		</>
+	)
+}
+
 describe('DrillDown', () => {
+	/*
+	  The incoming view mounts only once the outgoing one has left. A render
+	  of the host in between used to read the depth it had just stored and
+	  slide the root in as if going forward: Back from Publish settings did,
+	  once leaving that view re-rendered the panel.
+	*/
+	it('slides the root in from the left on Back, whatever renders meanwhile', async () => {
+		render(<RerenderingHarness />)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Back to Hotspots' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Re-render' }))
+
+		const root = (await screen.findByText('root view')).closest(
+			'[style]'
+		) as HTMLElement
+		expect(root.style.transform).toContain('translateX(-24px)')
+	})
+
 	it('opens a group and moves focus to its heading', async () => {
 		render(<Harness />)
 
@@ -67,6 +111,42 @@ describe('DrillDown', () => {
 		expect(screen.getByRole('button', { name: /Content/ })).toBeTruthy()
 		expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull()
 		await screen.findByRole('heading', { name: 'Content' })
+	})
+
+	/*
+	  Moritz, 29 Nov: a long view scrolled its way back out of reach. Sticky
+	  holds only inside its parent, so the row must sit directly in the view
+	  that scrolls, not in a wrapper around the back link and title.
+	*/
+	it('keeps the back link pinned to the top of a view that scrolls', async () => {
+		render(<Harness initialPath={['content']} />)
+
+		const row = screen
+			.getByRole('button', { name: 'Back to Hotspots' })
+			.closest('.sticky')
+		const view = screen.getByRole('heading', { name: 'Content' }).parentElement
+
+		expect(row?.className).toContain('top-0')
+		expect(row?.parentElement).toBe(view)
+		expect(view?.tagName).toBe('SECTION')
+	})
+
+	/*
+	  The header above the scroller hides its divider through a has-selector
+	  on the bar's marker, so the bar must carry exactly that marker, and only
+	  while a nested view is open.
+	*/
+	it('marks the back bar the panel header hides its divider for', () => {
+		const { rerender } = render(<Harness initialPath={['content']} />)
+
+		const bar = screen
+			.getByRole('button', { name: 'Back to Hotspots' })
+			.closest('.sticky')
+		expect(bar?.hasAttribute('data-drill-down-bar')).toBe(true)
+		expect(DRILL_DOWN_HEADER_CLASS).toContain('[data-drill-down-bar]')
+
+		rerender(<Harness key="root" />)
+		expect(document.querySelector('[data-drill-down-bar]')).toBeNull()
 	})
 
 	it('goes back to the trigger it came from', async () => {

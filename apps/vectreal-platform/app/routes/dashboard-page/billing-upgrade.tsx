@@ -22,7 +22,6 @@ import {
 	useSearchParams
 } from 'react-router'
 
-import { Route } from './+types/billing-upgrade'
 import { InlineNotice } from '../../components/layout-components/inline-notice'
 import { isPaidPlan, type PaidPlan } from '../../constants/plan-config'
 import {
@@ -53,6 +52,7 @@ import {
 	useFeatureFlagEnabled,
 	usePostHog
 } from '../../lib/posthog/posthog-react'
+import { Route } from './+types/billing-upgrade'
 
 import type { BillingCheckoutOptions } from '../../lib/domain/dashboard/dashboard-types'
 import type { PostHogContext } from '../../lib/posthog/posthog-middleware'
@@ -294,14 +294,15 @@ function BillingUpgradeContent() {
 		posthog?.capture('plan_upgrade_started', {
 			from_plan: billing.plan,
 			to_plan: target,
-			billing_period: period,
+			billing_period: price.period,
 			trigger: searchParams.get('trigger') ?? 'settings'
 		})
 		checkoutFetcher.submit(
 			JSON.stringify({
 				planId: target,
 				priceId: price.priceId,
-				billingPeriod: period
+				// The period the id is billed in, which checkout checks it against.
+				billingPeriod: price.period
 			}),
 			{
 				method: 'POST',

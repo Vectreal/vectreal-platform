@@ -12,9 +12,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSceneUpload } from './use-scene-upload'
 
-const { load, resetSceneState, loader } = vi.hoisted(() => ({
+import type { ReactElement } from 'react'
+
+const { load, resetSceneState, loader, posthog } = vi.hoisted(() => ({
 	load: vi.fn(),
 	resetSceneState: vi.fn(),
+	// One client, as the real hook returns.
+	posthog: { capture: vi.fn() },
 	// The loader's rendered state, which the subject is read against.
 	loader: { status: 'loading', source: 'url' } as {
 		status: string
@@ -22,20 +26,26 @@ const { load, resetSceneState, loader } = vi.hoisted(() => ({
 	}
 }))
 
-vi.mock('@vctrl/hooks/use-load-model', () => ({
+vi.mock('@vctrl/hooks/use-load-model', async (importActual) => ({
+	...(await importActual<typeof import('@vctrl/hooks/use-load-model')>()),
 	useModelContext: () => ({ load, ...loader })
 }))
 vi.mock('./use-scene-settings', () => ({
 	useResetSceneState: () => resetSceneState
 }))
+// No analytics consent: the banner has not been answered.
 vi.mock('../../components/consent/consent-context', () => ({
 	useConsent: () => ({ consent: null })
 }))
-vi.mock('../../lib/posthog/posthog-react', () => ({ usePostHog: () => null }))
+vi.mock('../../lib/posthog/posthog-react', () => ({
+	usePostHog: () => posthog
+}))
 vi.mock('../../lib/persistence/pending-scene-idb', () => ({
 	clearPendingSceneDraft: vi.fn(async () => undefined)
 }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('sonner', () => ({
+	toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() }
+}))
 
 const SOURCE = { kind: 'url', url: '/rocket.glb' } as const
 const outcome = (
@@ -52,8 +62,10 @@ beforeEach(() => {
 	load.mockReset()
 	Object.assign(loader, { status: 'loading', source: 'url' })
 	resetSceneState.mockReset()
+	posthog.capture.mockReset()
 	vi.mocked(toast.error).mockReset()
 	vi.mocked(toast.success).mockReset()
+	vi.mocked(toast.warning).mockReset()
 })
 
 describe('useSceneUpload', () => {
@@ -66,6 +78,60 @@ describe('useSceneUpload', () => {
 		expect(load).toHaveBeenCalledWith(SOURCE)
 		expect(resetSceneState).toHaveBeenCalledTimes(1)
 		expect(toast.success).toHaveBeenCalledWith('Loaded rocket.glb')
+	})
+
+	/*
+	  A load is a step of the funnel counted without consent
+	  (`cookieless-events.ts`); a refusal carries the loader's message and is
+	  sent only with consent.
+	*/
+	it('reports a model that loaded without analytics consent, not a refusal', async () => {
+		load.mockResolvedValueOnce(outcome('ready'))
+		load.mockResolvedValueOnce(outcome('error', { error: new Error('bad') }))
+		const { result } = renderHook(() => useSceneUpload())
+
+		await act(() => result.current.openModel(SOURCE))
+		await act(() => result.current.openModel(SOURCE))
+
+		expect(posthog.capture.mock.calls.map(([event]) => event)).toEqual([
+			'scene_upload_succeeded'
+		])
+		expect(posthog.capture.mock.calls[0][1]).toMatchObject({
+			file_format: 'glb'
+		})
+	})
+
+	// A name without a known extension is the visitor's own words.
+	it('reports the format, never the file name', async () => {
+		load.mockResolvedValue({
+			...outcome('ready'),
+			file: { name: 'Jane Doe living room' }
+		})
+		const { result } = renderHook(() => useSceneUpload())
+
+		await act(() => result.current.openModel(SOURCE))
+
+		expect(posthog.capture.mock.calls[0][1]).toMatchObject({
+			file_format: 'unknown'
+		})
+	})
+
+	it('says which images a glTF opened without, in place of "Loaded"', async () => {
+		load.mockResolvedValue({
+			...outcome('ready'),
+			file: { name: 'scene.gltf', missingTextures: ['textures/wood.png'] }
+		})
+		const { result } = renderHook(() => useSceneUpload())
+
+		await act(() =>
+			result.current.openModel({ kind: 'files', files: [] as File[] })
+		)
+
+		expect(resetSceneState).toHaveBeenCalledTimes(1)
+		expect(toast.success).not.toHaveBeenCalled()
+		expect(toast.warning).toHaveBeenCalledWith(
+			'scene.gltf opened without textures/wood.png, which did not come with it, so those surfaces show their plain color. To see them textured, drop the whole folder it lives in.'
+		)
 	})
 
 	it('leaves the scene to a newer load that took the stage', async () => {
@@ -102,6 +168,39 @@ describe('useSceneUpload', () => {
 
 		expect(vi.mocked(toast.error).mock.calls[0][0]).toBe('Try again.')
 		expect(vi.mocked(toast.error).mock.calls[1][0]).not.toBe('Try again.')
+	})
+
+	it('sends someone who dropped photos to the free-model offer', async () => {
+		const error = {
+			code: 'unsupported_format',
+			message: 'No supported model found',
+			source: 'local-upload',
+			context: { selection: { kind: 'photos' } }
+		}
+		load.mockResolvedValue(outcome('error', { error }))
+		const { result } = renderHook(() => useSceneUpload())
+
+		await act(() => result.current.openModel(SOURCE))
+
+		const { description } = vi.mocked(toast.error).mock.calls[0][1] as {
+			description: ReactElement<{ to: string }>
+		}
+		expect(description.props.to).toBe('/free-model')
+	})
+
+	it('carries no link on any other refusal', async () => {
+		const error = {
+			code: 'unsupported_format',
+			message: 'No supported model found',
+			source: 'local-upload',
+			context: { selection: null }
+		}
+		load.mockResolvedValue(outcome('error', { error }))
+		const { result } = renderHook(() => useSceneUpload())
+
+		await act(() => result.current.openModel(SOURCE))
+
+		expect(vi.mocked(toast.error).mock.calls[0][1]).toBeUndefined()
 	})
 
 	it('names what is opening while it loads, and forgets it once it lands', async () => {

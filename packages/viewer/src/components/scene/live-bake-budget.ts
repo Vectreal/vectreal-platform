@@ -65,6 +65,69 @@ export const estimateLiveBakeDraws = ({
 	return meshCount * (bakeShadowLights + lightMapPass + framePass)
 }
 
+/**
+ * The most draw calls the bake's own samples may add to one frame. The frame
+ * itself, drawn at the full resolution of the screen, costs far more than a
+ * sample (a sample draws the model into small shadow maps and the light map),
+ * so a model light enough takes several samples a frame and settles in a
+ * fraction of the frames, while a heavy one stays at one, as before.
+ */
+export const BAKE_SAMPLE_DRAW_BUDGET = 4_000
+
+/**
+ * The most samples a bake takes in one frame, however light the model. A
+ * sample also fills the bake's eight shadow maps and its light map whatever
+ * the model, about 4 ms of an Apple M4's GPU on a one-mesh chair, so this
+ * keeps a light model's frames near 30 fps there.
+ */
+export const MAX_BAKE_SAMPLES_PER_FRAME = 4
+
+/**
+ * A frame slower than this, in seconds, means the device has no room for more
+ * than one sample: the bake goes back to one a frame until frames are quick
+ * again.
+ */
+export const SLOW_BAKE_FRAME_SECONDS = 1 / 30
+
+/**
+ * How many samples a live bake takes each frame: as many as fit
+ * {@link BAKE_SAMPLE_DRAW_BUDGET}, at least one. A sample draws the model into
+ * each of the bake's shadow maps and once into the light map; the scene's own
+ * lights draw nothing in it.
+ */
+export const bakeSamplesPerFrame = ({
+	meshCount,
+	bakeShadowLights
+}: {
+	meshCount: number
+	bakeShadowLights: number
+}): number => {
+	const perSample = Math.max(1, meshCount) * (bakeShadowLights + 1)
+	return Math.min(
+		MAX_BAKE_SAMPLES_PER_FRAME,
+		Math.max(1, Math.floor(BAKE_SAMPLE_DRAW_BUDGET / perSample))
+	)
+}
+
+/**
+ * The samples a temporal bake takes this frame: `samplesPerFrame`, or one
+ * after a frame slower than {@link SLOW_BAKE_FRAME_SECONDS}, never more than
+ * the `remaining` frames the bake has left, and at least one.
+ */
+export const samplesThisFrame = ({
+	delta,
+	samplesPerFrame,
+	remaining
+}: {
+	/** The last frame's length, in seconds. */
+	delta: number
+	samplesPerFrame: number
+	remaining: number
+}): number => {
+	const perFrame = delta > SLOW_BAKE_FRAME_SECONDS ? 1 : samplesPerFrame
+	return Math.max(1, Math.min(perFrame, remaining))
+}
+
 /** Why a live bake should not run here, or null when it may. */
 export const liveBakeSkipReason = ({
 	mode,

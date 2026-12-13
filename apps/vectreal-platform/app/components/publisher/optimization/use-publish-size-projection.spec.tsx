@@ -10,11 +10,6 @@ import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-	usePublishedFileIsCurrent,
-	usePublishSizeProjection,
-	useSizeExcludesTextureEncoding
-} from './use-publish-size-projection'
-import {
 	balancedPreset,
 	originalPreset
 } from '../../../constants/optimizations'
@@ -31,6 +26,15 @@ import {
 	lightingAtom,
 	presentationAtom
 } from '../../../lib/stores/scene-settings-store'
+import {
+	nextPublishModelBytes,
+	useDownloadExtras,
+	useLiveDownloadBytes,
+	usePublishedFileIsCurrent,
+	usePublishSizeProjection,
+	useSizeExcludesTextureEncoding,
+	type NextPublishFinish
+} from './use-publish-size-projection'
 
 import type {
 	PublishedEncoding,
@@ -74,10 +78,14 @@ const setRuntime = (patch: Partial<SceneOptimizationRuntimeState>) =>
 
 let store: ReturnType<typeof createStore>
 
-function renderProjection() {
+function renderProjection(initialFinish: NextPublishFinish | null = null) {
 	const wrapper = ({ children }: { children: ReactNode }) =>
 		createElement(Provider, { store }, children)
-	return renderHook(() => usePublishSizeProjection(), { wrapper })
+	return renderHook(
+		(props?: { finish: NextPublishFinish | null }) =>
+			usePublishSizeProjection(props?.finish ?? initialFinish),
+		{ wrapper, initialProps: { finish: initialFinish } }
+	)
 }
 
 beforeEach(() => {
@@ -108,6 +116,31 @@ describe('usePublishSizeProjection', () => {
 		expect(runtime().isProjectingSceneBytes).toBe(false)
 	})
 
+	// Publish encodes a drawn finish rather than the working model, so that is
+	// what is measured; one not drawn yet is measured once it is.
+	it('measures the studio finish publish ships, once one is drawn', async () => {
+		const undrawn = { key: 'k', bytes: null }
+		const { rerender } = renderProjection(undrawn)
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(861))
+		expect(projectPublishedGlbBytes.mock.calls[0][0]).toBe(WORKING)
+
+		projectPublishedGlbBytes.mockResolvedValue(990)
+		const finish = new Uint8Array([1, 2, 3, 4]).buffer
+		rerender({ finish: { key: 'k', bytes: finish } })
+
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(990))
+		expect(projectPublishedGlbBytes).toHaveBeenCalledTimes(2)
+		expect(projectPublishedGlbBytes.mock.calls[1][0]).toEqual(
+			new Uint8Array(finish)
+		)
+
+		// Turned off, publish ships the working model again.
+		projectPublishedGlbBytes.mockResolvedValue(861)
+		rerender({ finish: null })
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(861))
+		expect(projectPublishedGlbBytes.mock.calls[2][0]).toBe(WORKING)
+	})
+
 	it('waits for the optimizer to hold the document', async () => {
 		optimizerState.isReady = false
 		const { rerender } = renderProjection()
@@ -136,7 +169,10 @@ describe('usePublishSizeProjection', () => {
 	it('keeps the size a publish recorded while the document is the saved one', async () => {
 		store.set(optimizationRuntimeAtom, (prev) => ({
 			...prev,
-			latestSceneStats: { currentSceneBytes: 995 } as never
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: true
+			} as never
 		}))
 		renderProjection()
 		await act(async () => {})
@@ -293,7 +329,10 @@ describe('usePublishSizeProjection', () => {
 	it('keeps the size of a publish made in this tab', async () => {
 		store.set(optimizationRuntimeAtom, (prev) => ({
 			...prev,
-			latestSceneStats: { currentSceneBytes: 995 } as never,
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: true
+			} as never,
 			optimizedSceneBytes: 995,
 			publishedEncoding: { geometryCodec: 'draco' } as PublishedEncoding
 		}))
@@ -303,10 +342,30 @@ describe('usePublishSizeProjection', () => {
 		expect(runtime().optimizedSceneBytes).toBe(995)
 	})
 
+	/*
+	  A publish from before fingerprints cannot be matched to the saved scene,
+	  so its size is not taken for what publishing now would ship.
+	*/
+	it('measures a published scene the server cannot match', async () => {
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: null
+			} as never
+		}))
+		renderProjection()
+
+		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(861))
+	})
+
 	it('measures a published scene once a pass changes its document', async () => {
 		store.set(optimizationRuntimeAtom, (prev) => ({
 			...prev,
-			latestSceneStats: { currentSceneBytes: 995 } as never
+			latestSceneStats: {
+				currentSceneBytes: 995,
+				publishedIsCurrent: true
+			} as never
 		}))
 		renderProjection()
 		await act(async () => {})
@@ -383,6 +442,113 @@ describe('usePublishSizeProjection', () => {
 
 		await waitFor(() => expect(runtime().optimizedSceneBytes).toBe(861))
 		expect(projectPublishedGlbBytes).toHaveBeenCalledTimes(2)
+	})
+})
+
+/*
+  The files an embed fetches beside the GLB come from the server's stats, so
+  the Publisher adds exactly what scene detail adds.
+*/
+describe('useDownloadExtras', () => {
+	const renderExtras = () =>
+		renderHook(() => useDownloadExtras(), {
+			wrapper: ({ children }: { children: ReactNode }) =>
+				createElement(Provider, { store }, children)
+		})
+
+	it('adds the side files the saved scene serves', () => {
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: { sideAssetBytes: 31_494 } as never
+		}))
+
+		expect(renderExtras().result.current.sideAssetBytes).toBe(31_494)
+	})
+
+	it('adds none before the scene has stats', () => {
+		expect(renderExtras().result.current.sideAssetBytes).toBe(0)
+	})
+})
+
+/*
+  The live line: the published file with what an embed reads from the saved
+  settings, shown only while publishing now would ship something else, or
+  might.
+*/
+describe('useLiveDownloadBytes', () => {
+	const renderLive = () =>
+		renderHook(() => useLiveDownloadBytes(), {
+			wrapper: ({ children }: { children: ReactNode }) =>
+				createElement(Provider, { store }, children)
+		})
+	const stats = (publishedIsCurrent: boolean | null, currentSceneBytes = 995) =>
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: {
+				currentSceneBytes,
+				publishedIsCurrent,
+				sideAssetBytes: 5
+			} as never
+		}))
+
+	const savedStudioKey = () =>
+		store.set(lastSavedSettingsAtom, {
+			lighting: {
+				environment: {
+					map: 'studio-key',
+					resolution: '1k',
+					quality: 'compressed'
+				}
+			}
+		} as never)
+
+	it('is the published file, its side files and map for a publish it cannot match', () => {
+		stats(null)
+		savedStudioKey()
+
+		expect(renderLive().result.current).toBe(995 + 5 + 55_552)
+	})
+
+	it('is nothing while the published file is current', () => {
+		stats(true)
+
+		expect(renderLive().result.current).toBeNull()
+	})
+
+	it('is nothing for a scene that is not published', () => {
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: { currentSceneBytes: null } as never
+		}))
+
+		expect(renderLive().result.current).toBeNull()
+	})
+
+	it('reads the environment map from the saved settings, not the edited ones', () => {
+		stats(false)
+		savedStudioKey()
+		store.set(lightingAtom, (prev) => ({
+			...prev,
+			environment: {
+				...prev.environment,
+				map: 'studio-key',
+				resolution: '4k',
+				quality: 'compressed'
+			}
+		}))
+
+		expect(renderLive().result.current).toBe(995 + 5 + 55_552)
+	})
+})
+
+describe('nextPublishModelBytes', () => {
+	it('takes the resolved size when there is no live one', () => {
+		expect(nextPublishModelBytes(null, 900, null)).toBe(900)
+	})
+
+	it('takes only a measured projection beside a live size', () => {
+		expect(nextPublishModelBytes(1000, 995, null)).toBeNull()
+		expect(nextPublishModelBytes(1000, 995, 400)).toBe(400)
 	})
 })
 

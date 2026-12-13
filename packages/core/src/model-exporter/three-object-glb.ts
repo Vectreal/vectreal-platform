@@ -14,7 +14,13 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>. */
 
-import type { Object3D } from 'three'
+import {
+	type AnimationClip,
+	type Object3D,
+	PropertyBinding,
+	type SkinnedMesh
+} from 'three'
+
 import type { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 
 /**
@@ -40,7 +46,7 @@ export async function threeObjectToGLB(
 ): Promise<Uint8Array> {
 	const result = await exporter.parseAsync(object, {
 		binary: true,
-		animations: object.animations
+		animations: writableClips(object)
 	})
 
 	if (!(result instanceof ArrayBuffer)) {
@@ -48,4 +54,52 @@ export async function threeObjectToGLB(
 	}
 
 	return new Uint8Array(result)
+}
+
+/**
+ * The clips that move something in `object`, which are the only ones glTF can
+ * hold: the spec requires at least one channel per animation, and
+ * `GLTFExporter` writes an animation for every clip it is handed while
+ * skipping each track it cannot write, so an empty clip, or one whose tracks
+ * all name nodes elsewhere or properties glTF cannot animate, became an
+ * animation with no channels. An FBX's empty "Take 001" stack reached the
+ * converter's GLB that way beside the real clip (#1516), a file the Khronos
+ * validator rejects.
+ *
+ * A clip is kept when one of its tracks is one the exporter writes. The
+ * object's own list is left alone; only what is written changes.
+ */
+function writableClips(object: Object3D): AnimationClip[] {
+	return object.animations.filter((clip) =>
+		clip.tracks.some((track) => exporterWrites(object, track.name))
+	)
+}
+
+/*
+  The properties `GLTFExporter` maps to glTF channel paths (its
+  `PATH_PROPERTIES`, which it does not export). A glTF channel animates only
+  these, so a track on anything else - Euler `rotation`, `visible`, a material
+  value - is skipped.
+*/
+const CHANNEL_PROPERTIES = new Set([
+	'scale',
+	'position',
+	'quaternion',
+	'morphTargetInfluences'
+])
+
+/** Whether `GLTFExporter` writes a channel for this track, by its own lookup. */
+function exporterWrites(object: Object3D, trackName: string): boolean {
+	const { nodeName, objectName, objectIndex, propertyName } =
+		PropertyBinding.parseTrackName(trackName)
+	if (!CHANNEL_PROPERTIES.has(propertyName)) return false
+
+	const node = PropertyBinding.findNode(object, nodeName)
+	if (objectName !== 'bones') return node != null
+
+	return (
+		(node as SkinnedMesh | null)?.isSkinnedMesh === true &&
+		(node as SkinnedMesh).skeleton.getBoneByName(String(objectIndex)) !==
+			undefined
+	)
 }

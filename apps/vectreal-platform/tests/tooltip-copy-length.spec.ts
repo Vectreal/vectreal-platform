@@ -42,7 +42,7 @@ const LITERAL = String.raw`'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"`
  * is far too common a prop name to match on, so InfoTooltip's own is read off
  * the tag instead.
  */
-const ATTRIBUTES = String.raw`tooltip|info|hint|\w+Help|\w+Hint|\w+_HINT|\w+_EXPLANATION`
+const ATTRIBUTES = String.raw`tooltip|info|hint|\w+Help|\w+Hint|\w+_HINT|\w+_INFO|\w+_EXPLANATION`
 
 /** `name: 'copy'` and `name="copy"`, across the line break prettier inserts. */
 const ASSIGNED = String.raw`\b(?:${ATTRIBUTES})\s*[:=]\s*\{?\s*(?:${LITERAL})`

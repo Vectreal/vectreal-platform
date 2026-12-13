@@ -1,14 +1,21 @@
-import { LIGHTING_SETUPS, type LightingSettings } from '@vctrl/core'
+import {
+	ENVIRONMENT_LIGHTS,
+	LIGHTING_SETUPS,
+	type LightingSettings
+} from '@vctrl/core'
 import { describe, expect, it } from 'vitest'
 
 import { hexToKelvin, kelvinToHex, NEUTRAL_KELVIN } from './color-temperature'
 import {
 	backgroundOfType,
+	finishAddition,
 	withFinish,
+	withoutFinish,
 	matchingSetup,
 	withLight,
 	withLightAdded,
 	withLightRemoved,
+	withLocalLightShining,
 	withSetup,
 	wrapDegrees
 } from './lighting-edits'
@@ -57,7 +64,8 @@ describe('withSetup', () => {
 			environment: { map: 'night-city', resolution: '4k' },
 			background: { type: 'gradient', top: '#000000', bottom: '#111111' },
 			occlusion: { mode: 'live', live: { atRest: true } },
-			bake: { lights: true }
+			bake: { lights: true },
+			localLights: [{ id: 'cabin', type: 'glow', position: [0, 0.6, 0.2] }]
 		}
 
 		const next = withSetup(current, product)
@@ -68,17 +76,27 @@ describe('withSetup', () => {
 		expect(next.background).toEqual(current.background)
 		expect(next.occlusion).toEqual(current.occlusion)
 		expect(next.bake).toEqual(current.bake)
+		expect(next.localLights).toEqual(current.localLights)
 		expect(matchingSetup(next)?.id).toBe(product.id)
 	})
 })
 
 describe('lights', () => {
-	it('adds a role once, in key, fill, rim order, placed from the key', () => {
-		const keyOnly: LightingSettings = {
-			lights: [{ role: 'key', azimuth: 100 }]
+	it('adds a role once, in key, fill, rim order, on the free bright spots', () => {
+		const [brightest, next] = ENVIRONMENT_LIGHTS['studio-soft']
+		const keyOnBrightest: LightingSettings = {
+			environment: { map: 'studio-soft', rotation: 90 },
+			lights: [
+				{
+					role: 'key',
+					azimuth: brightest.azimuth + 5,
+					elevation: brightest.elevation,
+					enabled: false
+				}
+			]
 		}
 
-		const withRim = withLightAdded(keyOnly, 'rim')
+		const withRim = withLightAdded(keyOnBrightest, 'rim')
 		const withBoth = withLightAdded(withRim, 'fill')
 
 		expect(withBoth.lights?.map((light) => light.role)).toEqual([
@@ -86,9 +104,43 @@ describe('lights', () => {
 			'fill',
 			'rim'
 		])
-		expect(withBoth.lights?.[1].azimuth).toBe(-10)
-		expect(withBoth.lights?.[2].azimuth).toBe(-100)
+		// The key, though off, stands on the brightest; the turn does not count.
+		expect(withBoth.lights?.[2]).toMatchObject({
+			azimuth: next.azimuth,
+			elevation: next.elevation,
+			size: 15,
+			intensity: 0.8
+		})
+		expect(withBoth.lights?.[1]).toMatchObject({
+			azimuth: ENVIRONMENT_LIGHTS['studio-soft'][2].azimuth,
+			size: 60
+		})
 		expect(withLightAdded(withBoth, 'fill')).toBe(withBoth)
+	})
+
+	it('places a light from the key where the map has no free bright spot', () => {
+		const keyOnly: LightingSettings = {
+			environment: { map: 'outdoor-overcast' },
+			lights: [{ role: 'key', azimuth: 100 }]
+		}
+
+		const withRim = withLightAdded(keyOnly, 'rim')
+		const withBoth = withLightAdded(withRim, 'fill')
+
+		expect(withBoth.lights?.[1]).toMatchObject({ azimuth: -10, elevation: 25 })
+		expect(withBoth.lights?.[2]).toMatchObject({ azimuth: -100, elevation: 35 })
+
+		// A map whose one spot the key already stands on.
+		const [sun] = ENVIRONMENT_LIGHTS['outdoor-noon']
+		const keyOnSun = withLightAdded(
+			{
+				environment: { map: 'outdoor-noon' },
+				lights: [{ role: 'key', azimuth: sun.azimuth }]
+			},
+			'fill'
+		)
+		expect(keyOnSun.lights?.[1].azimuth).toBeCloseTo(sun.azimuth - 110)
+		expect(keyOnSun.lights?.[1].elevation).toBe(25)
 	})
 
 	it('changes and removes only the light of the role', () => {
@@ -111,6 +163,45 @@ describe('lights', () => {
 		expect(wrapDegrees(270)).toBe(-90)
 		expect(wrapDegrees(-190)).toBe(170)
 		expect(wrapDegrees(45)).toBe(45)
+	})
+})
+
+describe('withLocalLightShining', () => {
+	const center: [number, number, number] = [0, 0.5, 0]
+	const lampAimedAt = (
+		target?: [number, number, number]
+	): LightingSettings => ({
+		localLights: [
+			{ id: 'a', type: 'glow', position: [0, 2, 0], ...(target && { target }) }
+		]
+	})
+
+	it('aims a lamp turned to shine one way at the center', () => {
+		const spot = withLocalLightShining(lampAimedAt(), 'a', 'spot', center)
+		expect(spot.localLights?.[0]).toMatchObject({
+			type: 'spot',
+			target: center
+		})
+	})
+
+	it('keeps an aim of its own, and keeps it when shining all around again', () => {
+		const spot = withLocalLightShining(
+			lampAimedAt([1, 0, 0]),
+			'a',
+			'spot',
+			center
+		)
+		expect(spot.localLights?.[0].target).toEqual([1, 0, 0])
+		const glow = withLocalLightShining(spot, 'a', 'glow', center)
+		expect(glow.localLights?.[0]).toMatchObject({
+			type: 'glow',
+			target: [1, 0, 0]
+		})
+	})
+
+	it('leaves the aim to the default before the model is measured', () => {
+		const spot = withLocalLightShining(lampAimedAt(), 'a', 'spot', undefined)
+		expect(spot.localLights?.[0].target).toBeUndefined()
 	})
 })
 
@@ -166,5 +257,48 @@ describe('withFinish', () => {
 		const next = withFinish(lighting, { lights: true })
 		expect(next.bake?.lights).toBe(true)
 		expect(next.occlusion).toBe(lighting.occlusion)
+	})
+})
+
+describe('finishAddition', () => {
+	const lit: LightingSettings = {
+		lights: [{ role: 'key', azimuth: 30 }]
+	}
+	const report = (baked: string[]) => ({ baked, skipped: [] })
+
+	it('asks for every part while the plan is still being made', () => {
+		expect(finishAddition(lit, null)).toEqual({ depth: true, lights: true })
+	})
+
+	it('leaves out a part no material can take, and depth as it was', () => {
+		expect(
+			finishAddition(lit, { occlusion: report([]), lights: report(['body']) })
+		).toEqual({ depth: undefined, lights: true })
+	})
+
+	it('turns the studio lights on only while one is on to draw', () => {
+		expect(
+			finishAddition(
+				{ lights: [{ role: 'key', azimuth: 30, enabled: false }] },
+				null
+			).lights
+		).toBe(false)
+	})
+})
+
+describe('withoutFinish', () => {
+	it('hands baked depth back to live and stops baking the lights', () => {
+		const next = withoutFinish({
+			occlusion: { mode: 'baked' },
+			bake: { lights: true }
+		})
+		expect(next.occlusion?.mode).toBe('live')
+		expect(next.bake?.lights).toBe(false)
+	})
+
+	it('leaves occlusion that was not baked as it was', () => {
+		expect(withoutFinish({ occlusion: { mode: 'off' } }).occlusion?.mode).toBe(
+			'off'
+		)
 	})
 })

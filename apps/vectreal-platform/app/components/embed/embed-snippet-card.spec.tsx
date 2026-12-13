@@ -2,7 +2,7 @@
 /**
  * The card's own refusal to copy a snippet that is no longer there.
  *
- * `EmbedOptionsPanel` stopped mounting this section before there is a key, so
+ * `EmbedCodeSection` stopped mounting this card before there is a key, so
  * the panel-level test of this guard could no longer fail: the menu it clicks
  * is unmounted with the section, and a detached element takes no click. The
  * guard has to be asserted where it lives.
@@ -18,8 +18,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { EmbedSnippetCard } from './embed-snippet-card'
 import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
+import { EmbedSnippetCard } from './embed-snippet-card'
 
 globalThis.ResizeObserver ??= class {
 	observe() {}

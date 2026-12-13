@@ -3,6 +3,7 @@ import { atom } from 'jotai'
 import {
 	defaultBoundsOptions,
 	defaultCameraOptions,
+	newSceneCameraOptions,
 	defaultControlsOptions,
 	defaultEnvOptions,
 	defaultLighting,
@@ -19,6 +20,7 @@ import type {
 	AnimationReconciliation,
 	AnimationSettings,
 	BoundsProps,
+	CameraConfig,
 	CameraProps,
 	ControlsProps,
 	EnvironmentProps,
@@ -29,7 +31,7 @@ import type {
 	SceneSettings,
 	ShadowsProps
 } from '@vctrl/core'
-import type { BakedShadow } from '@vctrl/viewer'
+import type { BakedShadow, SceneCameraSnapshot } from '@vctrl/viewer'
 
 /**
  * Absent until the author turns animation on, and absent means off: a model
@@ -48,12 +50,41 @@ const animationDriftAtom = atom<Pick<
 	'added' | 'dropped' | 'remapped'
 > | null>(null)
 const boundsAtom = atom<BoundsProps>(defaultBoundsOptions)
-const cameraAtom = atom<CameraProps>(defaultCameraOptions)
+const cameraAtom = atom<CameraProps>(newSceneCameraOptions)
 const selectedCameraIdAtom = atom<string>(
 	defaultCameraOptions.activeCameraId ??
 		defaultCameraOptions.cameras?.[0]?.cameraId ??
 		'default'
 )
+/**
+ * The camera your view last went to, which the editor's viewer stands on
+ * (its `activeCameraId`). Held apart from the selection, which only picks the
+ * camera the Camera tool edits and draws: selecting a camera does not move
+ * your view. In memory only, never saved.
+ */
+const viewCameraIdAtom = atom<string>(
+	defaultCameraOptions.activeCameraId ??
+		defaultCameraOptions.cameras?.[0]?.cameraId ??
+		'default'
+)
+/**
+ * Looking through a camera: your view is on it, and moving the view moves the
+ * camera until Done (or leaving another way) writes it, or Cancel puts it
+ * back. Holds what both need: the camera as it was, and where your view was,
+ * which it returns to either way. In memory only; null outside the mode.
+ */
+interface LookThrough {
+	cameraId: string
+	/** The camera as it was, for Cancel and for Revert after an implicit exit. */
+	before: CameraConfig
+	/** Your view before, put back on leaving. */
+	returnView: null | SceneCameraSnapshot
+	returnViewCameraId: string
+	returnViewMoved: boolean
+}
+
+const lookThroughAtom = atom<LookThrough | null>(null)
+
 const controlsAtom = atom<ControlsProps>(defaultControlsOptions)
 const environmentAtom = atom<EnvironmentProps>(defaultEnvOptions)
 /**
@@ -109,13 +140,29 @@ const exitHotspotCameraAtom = atom(null, (get, set) => {
 	const stillThere = cameras?.some(
 		(entry) => entry.cameraId === mode.returnToCameraId
 	)
+	const returnToCameraId = stillThere
+		? mode.returnToCameraId
+		: (resolveDefaultSceneCameraId(cameras) ?? mode.returnToCameraId)
 	set(hotspotCameraModeAtom, null)
-	set(
-		selectedCameraIdAtom,
-		stillThere
-			? mode.returnToCameraId
-			: (resolveDefaultSceneCameraId(cameras) ?? mode.returnToCameraId)
+	set(selectedCameraIdAtom, returnToCameraId)
+})
+
+/**
+ * Outside the Camera tool your view is never on a hotspot's camera: placing a
+ * marker writes its camera, and the viewer applies an edit to the camera in
+ * view at once, so standing on it jerked the view with every placement. Your
+ * view goes to the selected camera instead, which leaving the tool has put
+ * back to a scene camera.
+ */
+const leaveHotspotCameraViewAtom = atom(null, (get, set) => {
+	// Looking through it, the view belongs to the mode, which puts it back.
+	if (get(lookThroughAtom)) return
+	const inView = get(cameraAtom).cameras?.find(
+		(entry) => entry.cameraId === get(viewCameraIdAtom)
 	)
+	if (inView && isPairedHotspotCamera(inView)) {
+		set(viewCameraIdAtom, get(selectedCameraIdAtom))
+	}
 })
 
 /**
@@ -191,6 +238,8 @@ export {
 	heldHotspotCardIdAtom,
 	exitHotspotCameraAtom,
 	hotspotCameraModeAtom,
+	leaveHotspotCameraViewAtom,
+	lookThroughAtom,
 	resetHotspotEditingAtom,
 	selectCameraAtom,
 	animationAtom,
@@ -208,5 +257,8 @@ export {
 	rawModelDiagonalAtom,
 	selectedCameraIdAtom,
 	sceneViewerSettingsAtom,
-	shadowsAtom
+	shadowsAtom,
+	viewCameraIdAtom
 }
+
+export type { LookThrough }

@@ -8,10 +8,21 @@ import {
 	projectPublishedGlbBytes,
 	resolvePublishGeometryOptions
 } from '../../../lib/domain/scene/client/publish-export'
-import { sceneEnvironmentBytes } from '../../../lib/domain/scene/scene-environment-bytes'
+import {
+	buildOptimizationReportSignature,
+	hasOptimizationChanges
+} from '../../../lib/domain/scene/client/scene-change-detection'
+import {
+	sceneDownloadBytes,
+	sceneEnvironmentBytes,
+	type DownloadExtras
+} from '../../../lib/domain/scene/scene-environment-bytes'
 import { shouldCompressTexturesForGpu } from '../../../lib/domain/scene/scene-presentation'
 import { bakesKey } from '../../../lib/domain/scene/studio-finish'
-import { lastSavedSettingsAtom } from '../../../lib/stores/publisher-config-store'
+import {
+	currentSceneIdAtom,
+	lastSavedSettingsAtom
+} from '../../../lib/stores/publisher-config-store'
 import {
 	documentOptimizationsAtom,
 	optimizationRuntimeAtom
@@ -39,6 +50,23 @@ export function useEnvironmentMapBytes(
 }
 
 /**
+ * What a visitor downloads besides the model: the environment map (as
+ * `useEnvironmentMapBytes` reads it) and the files an embed fetches beside
+ * the GLB, which the server measured from the saved scene.
+ */
+export function useDownloadExtras(
+	settings: 'edited' | 'saved' = 'edited'
+): DownloadExtras {
+	const environmentBytes = useEnvironmentMapBytes(settings)
+	const sideAssetBytes =
+		useAtomValue(optimizationRuntimeAtom).latestSceneStats?.sideAssetBytes ?? 0
+	return useMemo(
+		() => ({ environmentBytes, sideAssetBytes }),
+		[environmentBytes, sideAssetBytes]
+	)
+}
+
+/**
  * Whether publish encodes this scene's textures for the GPU: the author's
  * choice, or by default whenever the document is optimized.
  */
@@ -51,23 +79,40 @@ export function useCompressesTexturesForGpu(): boolean {
 }
 
 /**
- * Whether the published file is what publishing now would ship. The server
- * answers for the saved scene (`publishedIsCurrent`); what it cannot see is
- * anything this tab has not saved yet that changes the file, which is a pass,
- * the GPU texture switch or what the lighting bakes in. Every other unsaved
- * edit is a setting, and an embed reads those live once saved, so it leaves
- * the published file current.
+ * What the published file is to the scene on screen: `current` when it is
+ * what publishing now would ship, `changed` when something saved or unsaved
+ * changes the file, and `unknown` when the server cannot match it (a publish
+ * from before fingerprints, `publishedIsCurrent: null`) and nothing here has
+ * changed it either. Unknown is never read as current: that is what showed an
+ * August GLB's size for a scene whose textures had since been re-encoded.
  *
- * Read by both claims about the published file: the publish card's status and
- * whether the size shown is the published one.
+ * The server answers for the saved scene; what it cannot see is anything this
+ * tab has not saved yet that changes the file, which is an optimization change
+ * (asked the way the unsaved-changes check asks it), the GPU texture switch or
+ * what the lighting bakes in. Every other unsaved edit is a setting, and an
+ * embed reads those live once saved, so it leaves the published file current.
+ *
+ * Stats answer only for the scene they were read for: right after switching
+ * scenes they still describe the last one until the new scene hydrates.
  */
-export function usePublishedFileIsCurrent(): boolean {
+export type PublishedFileState = 'current' | 'changed' | 'unknown'
+
+export function usePublishedFileState(): PublishedFileState {
 	const optimizations = useAtomValue(documentOptimizationsAtom)
 	const presentation = useAtomValue(presentationAtom)
 	const lighting = useAtomValue(lightingAtom)
 	const lastSavedSettings = useAtomValue(lastSavedSettingsAtom)
-	const { passRevision, savedPassRevision, latestSceneStats } = useAtomValue(
-		optimizationRuntimeAtom
+	const currentSceneId = useAtomValue(currentSceneIdAtom)
+	const report = useModelContext(true).optimizer.report
+	const {
+		passRevision,
+		savedPassRevision,
+		lastSavedReportSignature,
+		latestSceneStats
+	} = useAtomValue(optimizationRuntimeAtom)
+	const reportSignature = useMemo(
+		() => buildOptimizationReportSignature(report),
+		[report]
 	)
 
 	// With no unsaved pass the saved settings are these optimizations, so the
@@ -82,14 +127,81 @@ export function usePublishedFileIsCurrent(): boolean {
 			})
 		: compressesTextures
 
-	return (
-		latestSceneStats?.publishedIsCurrent !== false &&
-		passRevision === savedPassRevision &&
-		compressesTextures === savedCompressesTextures &&
-		(!lastSavedSettings ||
-			bakesKey(lighting) === bakesKey(lastSavedSettings.lighting))
-	)
+	const changedHere =
+		hasOptimizationChanges({
+			reportSignature,
+			lastSavedReportSignature,
+			passRevision,
+			savedPassRevision
+		}) ||
+		compressesTextures !== savedCompressesTextures ||
+		(lastSavedSettings !== null &&
+			bakesKey(lighting) !== bakesKey(lastSavedSettings.lighting))
+
+	const statsDescribeAnotherScene =
+		currentSceneId !== null &&
+		latestSceneStats !== null &&
+		latestSceneStats.sceneId !== currentSceneId
+	const fromServer = statsDescribeAnotherScene
+		? null
+		: latestSceneStats?.publishedIsCurrent
+	if (changedHere || fromServer === false) return 'changed'
+	return fromServer === true ? 'current' : 'unknown'
 }
+
+/** Whether the published file is known to be what publishing now would ship. */
+export function usePublishedFileIsCurrent(): boolean {
+	return usePublishedFileState() === 'current'
+}
+
+/**
+ * The live scene's download size while publishing now would ship something
+ * else, or might: the published file with the side files and map an embed
+ * reads from the saved settings. Null for a scene that is not published, and
+ * while the published file is known current, when the one size shown is it.
+ */
+export function useLiveDownloadBytes(): null | number {
+	const isCurrent = usePublishedFileIsCurrent()
+	const savedExtras = useDownloadExtras('saved')
+	const publishedBytes = useAtomValue(optimizationRuntimeAtom).latestSceneStats
+		?.currentSceneBytes
+	return isCurrent ? null : sceneDownloadBytes(publishedBytes, savedExtras)
+}
+
+/**
+ * The model size a surface shows as what publishing now would ship. Beside a
+ * live size only a measured projection counts: the resolved figure falls back
+ * to the published file, which would print the live size twice.
+ */
+export function nextPublishModelBytes(
+	liveBytes: null | number,
+	resolvedModelBytes: null | number | undefined,
+	projectedModelBytes: null | number
+): null | number | undefined {
+	return liveBytes === null ? resolvedModelBytes : projectedModelBytes
+}
+
+/**
+ * What a projected size can leave out, as a surface names it after the size
+ * ("1.2 MB + GPU textures") and explains it: each is measured only by
+ * publishing, or by a bake that takes seconds.
+ */
+export const SIZE_LEFT_OUT = {
+	'GPU textures':
+		'Faster loading on phones encodes textures when you publish, so their size is only known then.',
+	'studio finish':
+		'The studio finish is drawn when you publish, so its size is only known once it is drawn. Lighting › Studio finish draws it now.'
+} as const
+
+export type SizePartLeftOut = keyof typeof SIZE_LEFT_OUT
+
+/** What follows a size that leaves `parts` out: " + GPU textures", or nothing. */
+export const leftOutSuffix = (parts: readonly SizePartLeftOut[]) =>
+	parts.map((part) => ` + ${part}`).join('')
+
+/** Why a size leaves `parts` out, and that the rest is exact. */
+export const leftOutExplanation = (parts: readonly SizePartLeftOut[]) =>
+	`${parts.map((part) => SIZE_LEFT_OUT[part]).join(' ')} The rest is exact.`
 
 /**
  * Whether the size shown leaves out GPU texture encoding: a projection, for a
@@ -109,9 +221,21 @@ export function useSizeExcludesTextureEncoding(): boolean {
 }
 
 /**
+ * The studio finish the next publish ships: null when publish bakes nothing.
+ * `key` names what it bakes, and `bytes` is the drawn finish publish encodes,
+ * null until one is drawn, when only publishing can measure it.
+ */
+export interface NextPublishFinish {
+	key: string
+	bytes: ArrayBuffer | null
+}
+
+/**
  * Measures what the document on screen publishes at, by running publish's own
  * export without GPU texture encoding, so the size shown is in the geometry
- * codec publish will pick rather than a guess at one.
+ * codec publish will pick rather than a guess at one. With a studio finish
+ * drawn, it measures the finish, as publish encodes it; one not drawn yet is
+ * left out, and `useSizeExcludesStudioFinish` says so.
  *
  * Runs once the document settles: when a scene opens and after every pass,
  * and again whenever hydration clears the figure. A published scene whose
@@ -121,7 +245,7 @@ export function useSizeExcludesTextureEncoding(): boolean {
  *
  * Publisher only. The embed and preview routes never mount it.
  */
-export function usePublishSizeProjection() {
+export function usePublishSizeProjection(finish: NextPublishFinish | null) {
 	const model = useModelContext(true)
 	const { optimizer } = model
 	const loadId = model.status === 'ready' ? model.loadId : null
@@ -147,8 +271,11 @@ export function usePublishSizeProjection() {
 		() => resolvePublishGeometryOptions(optimizations, dracoReport),
 		[optimizations, dracoReport]
 	)
-	// The document and the encoding a projection describes.
-	const key = `${loadId}:${passRevision}:${JSON.stringify(geometry)}`
+	// The document, the finish and the encoding a projection describes.
+	const finishState = finish
+		? `${finish.key}:${finish.bytes?.byteLength ?? 'undrawn'}`
+		: 'none'
+	const key = `${loadId}:${passRevision}:${finishState}:${JSON.stringify(geometry)}`
 
 	const keyRef = useRef(key)
 	keyRef.current = key
@@ -158,6 +285,8 @@ export function usePublishSizeProjection() {
 	optimizerRef.current = optimizer
 	const publishedEncodingRef = useRef(publishedEncoding)
 	publishedEncodingRef.current = publishedEncoding
+	const finishBytesRef = useRef(finish?.bytes ?? null)
+	finishBytesRef.current = finish?.bytes ?? null
 	const measuredKeyRef = useRef<string | null>(null)
 
 	const needsFigure = optimizedSceneBytes === null
@@ -195,7 +324,10 @@ export function usePublishSizeProjection() {
 		setRuntime((prev) => ({ ...prev, isProjectingSceneBytes: true }))
 		void (async () => {
 			try {
-				const working = await optimizerRef.current.getModel()
+				const finishBytes = finishBytesRef.current
+				const working = finishBytes
+					? new Uint8Array(finishBytes)
+					: await optimizerRef.current.getModel()
 				if (!working) throw new Error('No model to measure')
 				const bytes = await projectPublishedGlbBytes(working, geometry)
 				if (!isCurrent()) return

@@ -64,7 +64,7 @@ const text = (result: { content?: unknown }) =>
 	(result.content as Array<{ type: string; text: string }>)[0].text
 
 describe('the vectreal MCP server', () => {
-	it('lists every operation with its input schema, and marks the reads and the one destructive call', async () => {
+	it('lists every operation with its input schema, and marks the reads and the destructive calls', async () => {
 		const client = await connect({})
 
 		const { tools } = await client.listTools()
@@ -81,10 +81,12 @@ describe('the vectreal MCP server', () => {
 			readOnlyHint: true,
 			destructiveHint: false
 		})
-		expect(tool('unpublish_scene').annotations).toMatchObject({
-			readOnlyHint: false,
-			destructiveHint: true
-		})
+		for (const name of ['unpublish_scene', 'get_embed_snippet']) {
+			expect(tool(name).annotations).toMatchObject({
+				readOnlyHint: false,
+				destructiveHint: true
+			})
+		}
 	})
 
 	it("answers a call with the operation's result as JSON", async () => {

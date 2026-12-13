@@ -38,7 +38,7 @@ Or load the script-tag build from an npm CDN before your page code. It defines o
 <div style="width: 100%; height: 400px;">
   <iframe
     id="vectreal-scene"
-    src="https://vectreal.com/embed/<projectId>/<sceneId>?token=vctrl_your_key_here"
+    src="https://vectreal.com/embed/<projectId>/<sceneId>"
     style="width: 100%; height: 100%; border: 0;"
     allow="autoplay; xr-spatial-tracking"
     allowfullscreen
@@ -79,19 +79,19 @@ For zero-JavaScript initial configuration, add parameters to the iframe `src`:
 | Parameter | Values | Effect |
 |---|---|---|
 | `?camera=<id>` | Any saved camera ID | Activates that camera as soon as the viewer is ready |
-| `?autoRotate=0` or `?autoRotate=1` | `0` to disable, `1` to enable | Overrides the stored auto-rotate setting |
+| `?autoRotate=0` or `?autoRotate=1` | `0` to disable, `1` to enable | Turns auto rotate off or on for every camera, whatever each camera's own **Auto rotate**, a camera its limits stop partway round included |
 | `?transition=<type>` | `none`, `linear`, `object_avoidance` | Overrides the stored transition type |
 | `?hotspots=0` | `0` to hide | Draws no markers. The hotspots stay reachable through `focusHotspot` and still appear in `ready()` |
 | `?hotspotContent=0` | `0` to suppress | Keeps the markers, and the clicks, but draws no card. A click still flies the camera and still emits `hotspot_activated`, which is how your own panel knows to open. `focusHotspot` draws no card in this mode either |
-| `?cameraControls=0` | `0` to hide | Draws no camera switcher. The viewer shows one when the scene has two or more scene cameras (a hotspot's own camera does not count) and the author has not turned it off (the Camera tool's **Camera switcher** setting); turn it off when your page switches cameras itself with `activateCamera`, so two controls do not compete |
-| `?hint=0` | `0` to hide | Shows no first-time hint on how to move the scene. The viewer shows one when the author left **Show how to interact** on; turn it off when your page explains the controls itself |
+| `?cameraControls=0` | `0` to hide | Draws no camera switcher. The viewer shows one when the scene has two or more scene cameras (a hotspot's own camera does not count) and the author has not turned it off (the **Camera switcher** setting in the Camera tool); turn it off when your page switches cameras itself with `activateCamera`, so two controls do not compete |
+| `?hint=0` | `0` to hide | Shows no first-time hint on how to move the scene. The viewer shows one when the author left **Hints** on in What visitors see; turn it off when your page explains the controls itself |
 | `?hotspotColor=<hex>` | A URL-encoded hex colour, e.g. `%23fc6c18` | Sets the marker fill. Hex only; any other CSS value is ignored. The step numeral stays dark ink, so a dark or saturated fill makes it unreadable and an iframe cannot override the ink token - keep the fill light |
 | `?theme=<mode>` | `light`, `dark`, `system` | Color scheme for the viewer's chrome. Defaults to `system`, which follows the visitor's browser setting - set it explicitly when your page forces a scheme of its own |
 
 ```html
 <!-- Opens on a specific camera with auto-rotate off -->
 <iframe
-  src="https://vectreal.com/embed/<projectId>/<sceneId>?token=KEY&camera=hero&autoRotate=0"
+  src="https://vectreal.com/embed/<projectId>/<sceneId>?camera=hero&autoRotate=0"
   ...
 ></iframe>
 ```
@@ -128,7 +128,7 @@ other origin are dropped.
 | `returnToSceneView` | `() => void` | Leave a hotspot's camera for the scene camera the visitor was on before, or the scene's default. Does nothing while the view is not at a hotspot. Visitors get the same from the viewer's own "Back to scene view" control and from Escape, unless the author switched that off in the publisher; this method works either way. |
 | `setTransition` | `(options: SetTransitionOptions) => void` | Override transition type for subsequent camera switches. |
 | `setControlsEnabled` | `(enabled: boolean) => void` | Enable or disable orbit controls. |
-| `setAutoRotate` | `(enabled: boolean, speed?: number) => void` | Toggle auto-rotate. |
+| `setAutoRotate` | `(enabled: boolean, speed?: number) => void` | Toggle auto-rotate. Wins over a camera whose limits stop it partway round, which otherwise does not turn by itself. |
 | `setZoomEnabled` | `(enabled: boolean) => void` | Toggle scroll-zoom. |
 | `setPanEnabled` | `(enabled: boolean) => void` | Toggle right-click pan. |
 | `setInteractionHint` | `(enabled: boolean) => void` | Show or withhold the first-time hint on how to move the scene. Off removes one already on screen; on shows it only if it has not appeared yet. |
@@ -155,6 +155,7 @@ or sending a host message. `destroy()` discards anything still queued.
 |---|---|---|
 | `viewer_ready` | `void` | The viewer accepts commands. Emitted once per `VectrealEmbed`. |
 | `model_loaded` | `void` | The model has finished loading and initial framing is complete. Fires once per load. |
+| `scene_shown` | `void` | The loader has gone and the finished scene is on screen. Fires once per load; a scene that cannot be drawn sends `render_failed` instead. |
 | `load_progress` | `{ phase, bytes?, items? }` | Where the scene's load is while the frame shows its loader: `fetching` with `bytes: { loaded, total }` (`total` is `null` when the server did not say), `parsing`, then `preparing` (environment, shaders, framing). On every phase change and at most every 250 ms within one. Each one also restarts `ready()`'s timeout. |
 | `load_failed` | `{ code: string, recoverable: boolean }` | The scene could not be loaded. The frame shows an error with a **Try again** button, and a waiting `ready()` rejects at once. `code` is the loader's error code, such as `url_http`; `recoverable` says whether trying again can help. |
 | `camera_changed` | `{ cameraId: string }` | The active camera changed. |
@@ -202,7 +203,7 @@ embed.focusHotspot(hotspots[0].id)
 To drive the whole thing yourself, hide the markers and keep the ids:
 
 ```html
-<iframe src="https://vectreal.com/embed/<projectId>/<sceneId>?token=KEY&hotspots=0" ...></iframe>
+<iframe src="https://vectreal.com/embed/<projectId>/<sceneId>?hotspots=0" ...></iframe>
 ```
 
 `focusHotspot` still flies a camera with nothing drawn on the model. Use `?hotspotContent=0` instead to keep the markers and draw only the card yourself - the markers stay clickable there, so `hotspot_activated` still tells you which one to open.
@@ -272,7 +273,7 @@ If you prefer zero dependencies, you can implement the protocol directly. Both s
 
 ```html
 <iframe id="vectreal-preview"
-  src="https://vectreal.com/embed/<projectId>/<sceneId>?token=KEY"
+  src="https://vectreal.com/embed/<projectId>/<sceneId>"
   ...
 ></iframe>
 
@@ -318,13 +319,15 @@ If you prefer zero dependencies, you can implement the protocol directly. Both s
 ## Security
 
 - **Origin validation** - each end listens only to the other. The preview obeys messages only from the page that embeds it, and replies only to that page's origin, pinned from the first SDK message the page sends; messages from other frames and windows are dropped. The SDK accepts messages only from its own iframe, so several embeds on one page never answer for each other, and it sends to and checks `new URL(iframe.src).origin` unless you pass `iframeOrigin`. Both checks are per window, not per script: code running inside your page, including a browser extension's, speaks as your page. A page with an opaque origin (opened from `file://`, or sandboxed without `allow-same-origin`) gets no replies, so the SDK never becomes ready there. Serve the page over http(s).
-- **What the key is** - in an embed, a preview key is public by design. It travels in the iframe `src`, so it is in the page source of every site that embeds your scene, and no placement changes that for an iframe: the frame cannot set request headers. Treat the embedded key as an identifier, not a credential. Server-to-server calls are the exception - those can send it as `Authorization: Bearer` and keep it off the page entirely.
-- **What restricts it** - the owning project's allowed domain list, checked against `Referer`/`Origin` on every request. Two things to know about it. It is browser-enforced rather than an authorization boundary: a non-browser client sets those headers freely, so anyone holding the key can read the published scenes it points at. And your own host is exempt - a request whose referer is the Vectreal app itself is allowed whatever the list says, which is why testing an embed from the dashboard proves nothing about your domains.
-- **What it cannot do** - a preview key is read-only and reaches published scenes only. It cannot modify your scenes or project data, and requests carrying one are refused on every mutating endpoint - including the editor payload, which is refused even on a read.
-- **Domain allowlist** - configure which external origins can load your preview at [Dashboard → Projects](/dashboard/projects). Requests from unlisted domains receive `403 Forbidden`.
+- **No key needed** - a published scene embeds on any site without a key. Everything the embed loads is published already, so there is nothing for a key to protect.
+- **Only show on my sites** - turned on in [Dashboard → Projects](/dashboard/projects), a project's embeds only show on the sites it lists, checked against `Referer`/`Origin` on every request, and other sites get `403 Forbidden`. It is browser-enforced rather than an authorization boundary: a non-browser client sets those headers freely. And your own host is exempt - a request whose referer is the Vectreal app itself is allowed whatever the setting says, which is why testing an embed from the dashboard proves nothing about it.
+- **What a key is for** - an optional preview key in the snippet lets you switch off every embed code that carries it by revoking the key. It is public by design: it travels in the iframe `src`, so it is in the page source of every site that embeds it, and the frame cannot set request headers. It never widens where an embed shows. Server-to-server calls can send it as `Authorization: Bearer` and keep it off the page.
+- **What a key cannot do** - a preview key is read-only and reaches published scenes only. It cannot modify your scenes or project data, and requests carrying one are refused on every mutating endpoint - including the editor payload, which is refused even on a read.
 
 {/* claims
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts url.searchParams.set('token', token)
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts if (!isEmbedRestricted(params)) return true
+present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts export function decidePublicEmbedAccess(
 present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts scheme.toLowerCase() !== 'bearer'
 present apps/vectreal-platform/app/db/schema/project/projects.ts allowed_embed_domains
 absent apps/vectreal-platform/app/db/schema/auth/api-keys.ts allowed_embed_domains
@@ -359,6 +362,6 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-viewer-theme.ts const 
 
 ## Next steps
 
-- [Publishing & Embedding](/docs/guides/publish-embed) - publish a scene and create a preview API key
+- [Publishing & Embedding](/docs/guides/publish-embed) - publish a scene, keep it to your own sites, or add an API key
 - [@vctrl/embed](/docs/packages/embed) - full package API reference
 - [@vctrl/viewer](/docs/packages/viewer) - embed the viewer directly in a React app without an iframe

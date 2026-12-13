@@ -9,16 +9,20 @@ import { type PublishSidebarViewModel } from './publish-sidebar-view-model'
 
 import type { SaveAvailabilityState } from '../../../../lib/domain/scene'
 import type { SaveSceneFn } from '../../../../types/publisher-scene'
+import type { PublishSceneController } from './sections/use-publish-scene'
 
 export interface PublishSidebarContextValue {
 	sceneId?: string
 	projectId?: string
 	userId?: string
-	onOpenOptimizationDrawer?: () => void
 	onRequireAuth?: () => Promise<void> | void
 	saveSceneSettings: SaveSceneFn
+	/** The publisher's one publish run, owned by the shell. */
+	publish: PublishSceneController
 	saveAvailability: SaveAvailabilityState
 	viewModel: PublishSidebarViewModel
+	/** Opens the optimization drawer, from the size group's Optimize row. */
+	onOpenOptimizationDrawer: () => void
 }
 
 const PublishSidebarContext = createContext<PublishSidebarContextValue | null>(

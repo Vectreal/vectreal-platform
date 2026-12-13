@@ -1,21 +1,26 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { LoadingThumbnailToggle } from './loading-thumbnail-toggle'
+import {
+	LoadingThumbnailToggle,
+	THUMBNAIL_INFO
+} from './loading-thumbnail-toggle'
+
+// Radix's popper measures an open tooltip's trigger with a ResizeObserver,
+// which jsdom does not implement.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
 
 const toggle = () =>
 	screen.getByRole('switch', { name: /show thumbnail while loading/i })
 
 describe('the loading thumbnail toggle', () => {
 	it('reports the choice it is handed', () => {
-		render(
-			<LoadingThumbnailToggle
-				checked
-				onCheckedChange={vi.fn()}
-				appliesOn="save"
-			/>
-		)
+		render(<LoadingThumbnailToggle checked onCheckedChange={vi.fn()} />)
 
 		expect(toggle().getAttribute('aria-checked')).toBe('true')
 	})
@@ -26,7 +31,6 @@ describe('the loading thumbnail toggle', () => {
 			<LoadingThumbnailToggle
 				checked={false}
 				onCheckedChange={onCheckedChange}
-				appliesOn="change"
 			/>
 		)
 
@@ -35,13 +39,15 @@ describe('the loading thumbnail toggle', () => {
 		expect(onCheckedChange).toHaveBeenCalledWith(true)
 	})
 
-	it('cannot be changed, and says why, when unavailable', () => {
+	const info = () =>
+		screen.getByRole('button', { name: 'About Show thumbnail while loading' })
+
+	it('cannot be changed, and says why, when unavailable', async () => {
 		const onCheckedChange = vi.fn()
 		render(
 			<LoadingThumbnailToggle
 				checked={false}
 				onCheckedChange={onCheckedChange}
-				appliesOn="change"
 				unavailableReason="Not yours to change."
 			/>
 		)
@@ -50,27 +56,17 @@ describe('the loading thumbnail toggle', () => {
 
 		expect(toggle()).toHaveProperty('disabled', true)
 		expect(onCheckedChange).not.toHaveBeenCalled()
-		expect(document.body.textContent).toContain('Not yours to change.')
-		expect(document.body.textContent).not.toContain('Applies right away.')
+		// Said on the switch too, where a screen reader lands.
+		expect(toggle()).toHaveAccessibleDescription('Not yours to change.')
+		await act(async () => info().focus())
+		expect(info()).toHaveAccessibleDescription(/Not yours to change\./)
 	})
 
-	it('says when the change reaches visitors', () => {
-		const { rerender } = render(
-			<LoadingThumbnailToggle
-				checked={false}
-				onCheckedChange={vi.fn()}
-				appliesOn="save"
-			/>
-		)
-		expect(document.body.textContent).toContain('Applies as soon as you save.')
+	it('says what it does in its tooltip, not under the row', async () => {
+		render(<LoadingThumbnailToggle checked={false} onCheckedChange={vi.fn()} />)
 
-		rerender(
-			<LoadingThumbnailToggle
-				checked={false}
-				onCheckedChange={vi.fn()}
-				appliesOn="change"
-			/>
-		)
-		expect(document.body.textContent).toContain('Applies right away.')
+		expect(document.body.textContent).not.toContain(THUMBNAIL_INFO)
+		await act(async () => info().focus())
+		expect(info()).toHaveAccessibleDescription(THUMBNAIL_INFO)
 	})
 })

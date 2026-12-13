@@ -50,6 +50,15 @@ export type CameraKind = 'scene' | 'hotspot'
 export type CameraTransitionType = 'linear' | 'object_avoidance' | 'none'
 
 /**
+ * What a camera does on a viewport narrower than it was framed for:
+ * `move-back` backs off its target until the framed width fits, `widen`
+ * keeps its place and widens its field of view (`widenedFov`), `keep` shows
+ * the stored pose exactly and crops the sides. A camera with no `fov` of its
+ * own has no lens to widen, so `widen` keeps it as `keep` does.
+ */
+export type CameraNarrowScreens = 'move-back' | 'widen' | 'keep'
+
+/**
  * Optional easing presets for serializable transition definitions.
  */
 export type CameraTransitionEasing =
@@ -105,6 +114,72 @@ export type CameraConfig = PerspectiveCameraProps & {
 	 * a finite positive number reads as absent (`isFramingAspect`).
 	 */
 	framingAspect?: number
+	/**
+	 * What this camera does on a viewport narrower than `framingAspect`.
+	 * Absent means automatic: `widen` for a camera saved inside the model (an
+	 * interior shot, `isInteriorPosition`), `move-back` for any other.
+	 */
+	narrowScreens?: CameraNarrowScreens
+	/**
+	 * Whether a visitor's zoom and orbit stop at the model's outer box while
+	 * this camera is in view (`keepsOutside`). Absent means automatic: on,
+	 * unless the camera is saved inside the model (an interior shot). The
+	 * editor always moves freely.
+	 */
+	keepOutside?: boolean
+	/**
+	 * How far a visitor may move away from this view. A camera that has them
+	 * owns all of its limits, and a kind left out is not limited. A camera
+	 * without them (every camera saved before they existed) is held to the
+	 * scene-wide controls instead (`resolveCameraConstraints`).
+	 */
+	constraints?: CameraConstraints
+	/**
+	 * Whether the view turns by itself while this camera is in view. Absent
+	 * means the scene-wide `ControlsProps.autoRotate`, so every camera saved
+	 * before it existed turns as the scene did (`resolveCameraMotion`). A
+	 * camera limited in orbit never turns by itself.
+	 */
+	autoRotate?: boolean
+	/**
+	 * Whether a double-click moves the orbit point while this camera is in
+	 * view. Absent means the scene-wide `ControlsProps.focusOnDoubleClick`.
+	 */
+	focusOnDoubleClick?: boolean
+}
+
+/**
+ * The limits a camera holds a visitor to. Zoom and orbit are relative to the
+ * camera's own view, so they keep their meaning when the view is saved again;
+ * tilt is absolute, so a floor stays a floor. Angles are in degrees.
+ */
+export interface CameraConstraints {
+	zoom?: {
+		/** The visitor can zoom at all. Absent means yes. */
+		enabled?: boolean
+		/** How many times closer than the camera's own distance (at least 1). */
+		closer?: number
+		/** How many times farther than the camera's own distance (at least 1). */
+		farther?: number
+	}
+	/**
+	 * The visitor can move the orbit point. Absent means yes. The viewer keeps
+	 * the orbit point inside the model either way.
+	 */
+	pan?: boolean
+	/** Elevation above the horizon: 0 is level, 90 looks straight down. */
+	tilt?: {
+		lowest?: number
+		highest?: number
+	}
+	/**
+	 * How far the visitor may turn around the orbit point, to the camera's own
+	 * left and right (0 to 180 each). Absent means all the way round.
+	 */
+	orbit?: {
+		left: number
+		right: number
+	}
 }
 
 /**
@@ -389,7 +464,7 @@ export interface ShadowsProps extends ThreeAccumulativeShadowsProps {
 }
 
 /**
- * The part a studio light plays. It names the light in the publisher and in
+ * The part an environment light plays. It names the light in the publisher and in
  * presets; the viewer renders every role alike. A scene has at most one light
  * per role, which is also what caps it at {@link MAX_SCENE_LIGHTS}.
  */
@@ -457,8 +532,9 @@ export interface SceneOcclusionSettings {
 }
 
 /**
- * How a scene is lit: an environment map and up to three studio lights, from
- * which every shadow follows.
+ * How a scene is lit: an environment map, up to three environment lights
+ * that turn with it and cast every shadow, and up to four scene lights placed
+ * in the scene, which cast none.
  *
  * Supersedes {@link SceneSettings.environment} and
  * {@link SceneSettings.shadows}. Read it through `resolveLighting`, which also
@@ -475,27 +551,103 @@ export interface LightingSettings {
 		quality?: EnvironmentQuality
 		/** Brightness of the environment, and with it of every light. */
 		intensity?: number
-		/** Degrees around the vertical axis; turns the lights with it. */
+		/**
+		 * Degrees around the vertical axis; turns the environment lights with
+		 * it. The scene lights stay where they are.
+		 */
 		rotation?: number
 	}
-	/** At most {@link MAX_SCENE_LIGHTS}, one per role. None is valid. */
+	/** The environment lights: at most {@link MAX_SCENE_LIGHTS}, one per role. None is valid. */
 	lights?: SceneLight[]
 	/** A floor under the model that receives its shadows. */
 	ground?: { enabled?: boolean }
 	background?: SceneLightingBackground
 	occlusion?: SceneOcclusionSettings
 	/**
-	 * What publishing bakes into the model. `lights` bakes the studio lights'
+	 * What publishing bakes into the model. `lights` bakes the environment lights'
 	 * diffuse light and soft shadows into a light map the Vectreal viewer draws
 	 * in place of their live diffuse light and shadows; their highlights stay
 	 * live. Other glTF viewers ignore the map and show the model without the
-	 * studio lights.
+	 * environment lights.
 	 */
 	bake?: { lights?: boolean }
+	/**
+	 * The scene lights: lights that stand at a place in the scene, at most
+	 * {@link MAX_LOCAL_LIGHTS}. None is valid, and a scene saved before them
+	 * has none. They cast no shadows, are never baked and do not turn with the
+	 * environment: the environment lights own every shadow and the light map.
+	 */
+	localLights?: SceneLocalLight[]
 }
 
 /** Key, fill and rim: the classic studio setup, one light per role. */
 export const MAX_SCENE_LIGHTS = 3
+
+/**
+ * `glow` lights everything around it, as a bulb does. `spot` lights in one
+ * direction, in a cone.
+ */
+export type SceneLocalLightType = 'glow' | 'spot'
+
+/**
+ * A light at a place in the scene: inside a car, under a shelf, in a lamp.
+ *
+ * Its points are in the space hotspots and cameras use, the viewer's: the
+ * model after the viewer has scaled and centered it. A change to the model's
+ * normalization moves them with the hotspots.
+ */
+export interface SceneLocalLight {
+	/** Stable across saves; names the light in the publisher. */
+	id: string
+	name?: string
+	type: SceneLocalLightType
+	/** Off keeps the light where it is for when it is turned back on. */
+	enabled?: boolean
+	/** Where the light stands. */
+	position: [number, number, number]
+	/**
+	 * The point a `spot` aims at. Absent, it points straight down. A `glow`
+	 * ignores it.
+	 */
+	target?: [number, number, number]
+	/**
+	 * Strength relative to the environment's own diffuse light: at 1, a
+	 * surface facing the light half its reach away gets about as much light
+	 * from it as from the whole environment.
+	 */
+	intensity?: number
+	/** `#rrggbb` hex. */
+	color?: string
+	/**
+	 * The distance at which its light has faded to nothing, in the same space
+	 * as `position`.
+	 */
+	reach?: number
+	/** A `spot`'s cone, as the full angle across it, in degrees. */
+	beam?: number
+	/** How gradually a `spot`'s cone fades at its edge: 0 is sharp, 1 softest. */
+	softness?: number
+	/**
+	 * Whether its light shows in the air: a soft cone for a `spot`, a soft
+	 * halo for a `glow`, shaped by `beam`, `softness` and `reach`. Absent is
+	 * off.
+	 */
+	beamVisible?: boolean
+	/**
+	 * How much the air shows the light, 0 to 1, apart from its strength: a
+	 * faint shaft at a little, a dense one at 1. Only with `beamVisible`.
+	 */
+	haze?: number
+}
+
+/**
+ * The most local lights a scene draws. Each one adds to every lit pixel's
+ * cost on every frame, on phones too, so the cap is a performance budget.
+ */
+export const MAX_LOCAL_LIGHTS = 4
+
+/** The narrowest and widest a spot's {@link SceneLocalLight.beam} can be. */
+export const LOCAL_LIGHT_BEAM_RANGE = [1, 160] as const
 
 /**
  * Options for runtime model size normalization.
@@ -656,11 +808,12 @@ export interface ScenePresentationSettings {
 	 */
 	unloadWhenOffscreen?: boolean
 	/**
-	 * When visitors can start moving the scene: `immediate`, as the page
-	 * loads, or `tap`, once they press the viewer's "Tap to rotate" button.
-	 * Until then touches and the wheel scroll the page around the viewer and
-	 * an auto-rotating scene keeps turning. Absent means `immediate`, so
-	 * scenes saved before this field existed keep the viewer they had.
+	 * When the scene loads on a published page: `immediate`, with the page,
+	 * or `tap`, once a visitor clicks its poster (the saved thumbnail and a
+	 * "View in 3D" button). Until then nothing of the scene loads or responds.
+	 * Absent means `immediate`, so scenes saved before this field existed
+	 * load as they did. The name predates that meaning: `tap` once only held
+	 * the controls of a scene that had already loaded.
 	 */
 	interactionStart?: SceneInteractionStart
 	/**
@@ -672,7 +825,7 @@ export interface ScenePresentationSettings {
 	locale?: SceneLocale
 }
 
-/** When visitors can start moving a scene; see `interactionStart`. */
+/** When a published scene loads; see `interactionStart`. */
 export type SceneInteractionStart = 'immediate' | 'tap'
 
 /**

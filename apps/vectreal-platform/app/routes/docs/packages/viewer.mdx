@@ -24,6 +24,10 @@ npm install @vctrl/viewer
 pnpm add @vctrl/viewer
 ```
 
+**Peer dependencies:** `react` 19, `three` and `@react-three/fiber`. npm and pnpm
+install them automatically. If your package manager doesn't install peer
+dependencies automatically (e.g. Yarn), add them to your own dependencies.
+
 **Module format:** ES modules only. Import it from any bundler or browser.
 
 {/* claims
@@ -31,6 +35,7 @@ present packages/viewer/package.json "type": "module"
 absent packages/viewer/package.json "require"
 present packages/viewer/src/vectreal-viewer.tsx type: 'hotspot_activated',
 present packages/viewer/src/vectreal-viewer.tsx type: 'shadow_bake_skipped',
+present packages/viewer/src/components/scene/pick.ts PICK_SLOP_PX = 4
 present packages/viewer/src/components/scene/live-bake-budget.ts LIVE_BAKE_DRAW_BUDGET = 30_000
 present packages/viewer/src/hooks/use-animation-runtime.ts type: 'animation_state_changed',
 present packages/viewer/src/components/scene/scene-animation.tsx type: 'animation_clip_finished',
@@ -123,7 +128,8 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `boundsOptions` | `BoundsProps` | No | Scene bounds/framing behavior |
 | `cameraOptions` | `CameraProps` | No | Perspective camera configuration |
 | `controlsOptions` | `ControlsProps` | No | OrbitControls configuration |
-| `lighting` | `LightingSettings` | No | How the scene is lit: environment, up to three studio lights, ground, background and ambient occlusion. See [Lighting](#lighting-lightingsettings) |
+| `freeCamera` | `boolean` | No | The host's own editing view: each camera's own limits, the orbit point's clamp to the model and the guard that keeps the camera out of it are off. `controlsOptions` still applies. Default `false`, what a visitor gets; see [Camera limits](#camera-limits) |
+| `lighting` | `LightingSettings` | No | How the scene is lit: environment, up to three environment lights, up to four scene lights, ground, background and ambient occlusion. See [Lighting](#lighting-lightingsettings) |
 | `envOptions` | `EnvironmentProps` | No | Deprecated: the environment as scenes stored it before `lighting`, read when `lighting` is absent. `files` still names a custom map |
 | `shadowsOptions` | `ShadowsProps` | No | Deprecated: shadows as scenes stored them before `lighting`; their light becomes the key light |
 | `normalizationOptions` | `NormalizationOptions` | No | Clamps the model's bounding-box diagonal at runtime, without touching the model data |
@@ -132,6 +138,9 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `showHotspotMarkers` | `boolean` | No | Draws the markers, default `true`. `false` leaves them resolved but undrawn, so a host can still reach them by id |
 | `revealHotspotContent` | `boolean` | No | Opens a card on click, default `true`. `false` still flies the camera and still reports the activation |
 | `showSceneViewReturn` | `boolean` | No | Draws a "Back to scene view" control while the view stands at a camera a hotspot flew it to, and lets Escape inside the viewer do the same. Default `true`. Both return to the scene camera the visitor was on before, or the scene's default |
+| `showFullscreenButton` | `boolean` | No | Draws a button in the bottom-right corner, above any playback controls, that shows the viewer full screen, where the browser allows it (an iframe needs `allowfullscreen`). Default `false` |
+| `showInteractionHint` | `boolean` | No | Shows a short line on how to move the scene on its lower edge once it is ready, worded for touch, mouse or keys and the controls that are on, gone on the first interaction and not before, once per page view. A moment later, if nobody has acted, a hand turns the scene a little and back (not by keyboard, not where the scene cannot turn or turns by itself; in place under reduced motion). Default `false`; `set_interaction_hint` withdraws both |
+| `interactionHintMode` | `'once' \| 'whileEnabled'` | No | How long the `showInteractionHint` line stays. `once` (default): gone for good on the first interaction. `whileEnabled`, for an authoring preview: shown whenever `showInteractionHint` is on, whatever the visitor does, and again, with the hand, each time it is turned back on |
 | `animations` | `AnimationClip[]` | No | The model's animation clips, as parsed from the same glTF. Without them no animation runtime is mounted |
 | `animationOptions` | `AnimationSettings` | No | How those clips play: on or off, together or in sequence, autoplay, per-clip loop, speed and offset, and whether the viewer shows its playback controls |
 | `showAnimationControls` | `boolean` | No | Lets the viewer draw its playback controls when `animationOptions.showControls` asks for them. Default `true`. Set `false` to draw your own with the exported `AnimationControls` (it carries no placement: position it with `className`) or any UI, driven by `set_animation_playing` and `restart_animation` and following `animation_state_changed` |
@@ -142,7 +151,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onHotspotSelect` | `(id: string) => void` | No | Picks a marker instead of activating it. Passing it makes selection win over both content and camera |
 | `revealedHotspotId` | `string \| null` | No | Holds this marker's card open, or every card closed with `null`. Undefined leaves cards to visitors' clicks. Editing surfaces only |
 | `onHotspotPositionSetterReady` | `(setter: HotspotPositionSetter \| null) => void` | No | Receives a setter that moves a marker without moving the hotspot, for a drag gizmo. Editing surfaces only |
-| `shadowLightEditable` | `boolean` | No | Renders an in-scene draggable handle for aiming the key light. Editing surfaces only. Deprecated: turn `lighting.environment.rotation` instead, which moves every light with the environment |
+| `shadowLightEditable` | `boolean` | No | Renders an in-scene draggable handle for aiming the key light. Editing surfaces only. Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `staticShadowBake` | `boolean` | No | Bakes the accumulative shadow in one pass on mount instead of fading it in (default `false`) |
 | `bakedShadow` | `BakedShadow` | No | A persisted shadow bake to render instead of recomputing one. A bake whose signature is from an earlier format is kept as long as it carries its `basis` |
 | `liveShadowBake` | `'always' \| 'within-budget'` | No | Where no valid stored bake exists, `within-budget` draws a contact shadow instead of baking live on a phone or tablet, or when one bake frame would issue more than `LIVE_BAKE_DRAW_BUDGET` (30,000) draw calls, and emits `shadow_bake_skipped`. Default `always` |
@@ -155,9 +164,11 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onScreenshotCaptureReady` | `(capture: SceneScreenshotCapture \| null) => void` | No | Receives capture function for on-demand screenshots |
 | `onCameraSnapshotCaptureReady` | `(capture: SceneCameraSnapshotCapture \| null) => void` | No | Receives a capture function for the current camera pose |
 | `onInteractionEvent` | `(event: ViewerInteractionEvent) => void` | No | Receives viewer lifecycle and runtime interaction events |
-| `onCommandExecutorReady` | `(executor: ViewerCommandExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor |
+| `enablePicking` | `boolean` | No | Lets a click or tap on a part of the model emit `node_picked`. Default `false`. When on, the first press loads the raycast and builds the model's bounds trees |
+| `onCommandExecutorReady` | `(executor: ViewerHostExecutor \| null) => void` | No | Receives a minimal imperative runtime command executor, with `redraw()` for a host that changed the model |
+| `onScreenAnchorTrackerReady` | `(tracker: ScreenAnchorTracker \| null) => void` | No | Receives a tracker that follows a node or a model-space point on screen, with whether the model hides it. See [Screen anchors](#screen-anchors) |
 | `onShadowBakeReady` | `(capture: ShadowBakeCapture \| null) => void` | No | Receives a function that captures the settled shadow bake as a density PNG |
-| `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which moves every light with the environment |
+| `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the scene's lights measure them. Turns under half a degree are not reported. Pass a stable function |
 | `onRawDiagonalComputed` | `(diagonal: number) => void` | No | Called with the pre-normalization bounding-box diagonal whenever the model changes |
 
@@ -182,9 +193,50 @@ A still viewer stops drawing. Once the camera stops it renders a few dozen extra
 
 The editor affordances exist for editing surfaces such as the Publisher: `staticShadowBake`, `onShadowBakeReady`, and the hotspot props above - `selectedHotspotId`, `showInternalHotspots`, `showHiddenHotspots`, `onHotspotSelect`, `revealedHotspotId` and `onHotspotPositionSetterReady`. Public and embedded viewers omit them. Embedded viewers do pass the scene's saved bake as `bakedShadow`, so the shadow renders on load without re-baking.
 
-`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated and go in the next major version: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which moves every light with the environment.
+`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated, and still supported with no removal scheduled: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which turns every environment light with it.
 
 ---
+
+### Showing a poster until the visitor asks
+
+`ViewerPoster`, from `@vctrl/viewer/poster`, is the scene's still image with one
+**View in 3D** button. That entry imports React and the viewer's words and
+stylesheet, not three.js, so a page that shows the poster first downloads the
+viewer only once someone presses it. Nothing of the scene is mounted behind it:
+no hotspot, control or key responds, and the page scrolls as usual.
+
+```tsx
+import { ViewerPoster } from '@vctrl/viewer/poster'
+import { lazy, Suspense, useState } from 'react'
+
+const VectrealViewer = lazy(() =>
+  import('@vctrl/viewer').then((module) => ({ default: module.VectrealViewer }))
+)
+
+function Scene() {
+  const [started, setStarted] = useState(false)
+  const poster = (
+    <ViewerPoster
+      thumbnail="/scene-thumbnail.webp"
+      label="A ceramic vase"
+      state={started ? 'loading' : 'idle'}
+      onActivate={() => setStarted(true)}
+    />
+  )
+  if (!started) return poster
+  return (
+    <Suspense fallback={poster}>
+      <VectrealViewer src="/vase.glb" label="A ceramic vase" />
+    </Suspense>
+  )
+}
+```
+
+`state` is `idle`, `loading` (the viewer's loader where the button was) or
+`failed` (a "Couldn't load, try again" button); `loader` replaces the loader,
+and `locale`, `messages` and `theme` work as on `VectrealViewer`. The image is
+laid out as the viewer lays out a contained `loadingThumbnail`, so passing the
+same image there lines the two up.
 
 ## Camera options (`CameraProps`)
 
@@ -199,6 +251,7 @@ type CameraProps = {
     kind?: 'scene' | 'hotspot'
     initial?: boolean
     target?: [number, number, number]
+    constraints?: CameraConstraints
   }>
   sceneTransition?: {
     type: 'linear' | 'object_avoidance' | 'none'
@@ -257,13 +310,51 @@ const { position, target, fov, quaternion } = sampleCameraFlight(flight, rawProg
 
 `quaternion` looks at `target`, so it can be applied to a camera directly. Pass a reused frame object as the third argument to sample without allocating. `easeFlightProgress` is the easing on its own.
 
+
+### Camera limits
+
+A camera can carry `constraints`: the limits a visitor is held to while it is the camera in view.
+
+```ts
+type CameraConstraints = {
+  zoom?: { enabled?: boolean; closer?: number; farther?: number }
+  pan?: boolean
+  tilt?: { lowest?: number; highest?: number }
+  orbit?: { left: number; right: number }
+}
+```
+
+- `zoom.closer` and `zoom.farther` are multiples of the camera's own distance to its target, at least 1. Left out, that side has no limit. `zoom.enabled: false` turns zoom off.
+- `pan: false` keeps the orbit point where the camera put it. While pan is on, the orbit point stays inside the model's box.
+- `tilt` is the elevation visitors can look from, in degrees: 0 is level, 90 looks straight down, -90 straight up.
+- `orbit` is how far visitors can turn to the camera's own left and right, 0 to 180 degrees each. Left out, they can turn all the way round. A camera limited in orbit does not auto rotate unless the host turns it on with `set_auto_rotate`.
+
+A camera's `autoRotate` and `focusOnDoubleClick` say whether the view turns by itself and whether a double-click moves the orbit point while that camera is in view. Left out, the camera takes `controlsOptions.autoRotate` and `controlsOptions.focusOnDoubleClick`, so every camera saved before they existed behaves as before. With `freeCamera`, only `controlsOptions` applies.
+
+A camera with `constraints` owns all of its limits, and a kind it leaves out is not limited. A camera without them, which includes every camera saved before they existed, is held to `controlsOptions` as before: `enableZoom`, `enablePan`, the distance limits and the polar and azimuth angles. `enableRotate` always comes from `controlsOptions`. The limits apply when a camera is landed on; while the view flies between cameras they are open.
+
+Whatever the limits, a visitor's move does not take the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free. A camera's own `keepOutside` replaces that choice: `true` keeps it out wherever it was saved (a view that starts inside the box moves freely until it leaves it), `false` leaves it free (`keepsOutside` in `@vctrl/core/scene-camera`). The viewer reads it on every move, so a change applies without selecting the camera again.
+
+`freeCamera` is for a host's own editing view: each camera's own limits, the pan clamp and the guard are off, and `controlsOptions` still applies. The Publisher's editor uses it, and turns it off in Preview.
+
+{/* claims
+present packages/core/src/types/scene-types.ts constraints?: CameraConstraints
+present packages/core/src/scene-camera/camera-constraints.ts export function resolveCameraConstraints(
+present packages/core/src/camera-schema/camera-rules.ts export const CAMERA_ORBIT_MAX = 180
+present packages/viewer/src/components/scene/camera-guard.ts export const CAMERA_GUARD_MARGIN = 0.02
+present packages/viewer/src/components/scene/camera-guard.ts export function entersModel(
+present packages/viewer/src/vectreal-viewer.tsx freeCamera?: boolean
+*/}
+
 ---
 
 ## Controls options (`ControlsProps`)
 
 Based on [@react-three/drei OrbitControls](https://github.com/pmndrs/drei#orbitcontrols).
 
-`controlsOptions` extends OrbitControls props and adds:
+`controlsOptions` extends OrbitControls props and adds the option below. Its zoom and pan switches and its distance and angle limits hold visitors only at a camera with no [limits of its own](#camera-limits).
+
+The option it adds:
 
 | Option | Type | Description |
 |---|---|---|
@@ -283,9 +374,10 @@ Based on [@react-three/drei OrbitControls](https://github.com/pmndrs/drei#orbitc
 
 ## Lighting (`LightingSettings`)
 
-A scene is lit by an environment map and up to three studio lights, and every
-shadow comes from those lights: they light the model, shadow the model, and
-cast its shadow on the ground. There is no shadow opacity or direction to set;
+A scene is lit by an environment map, up to three environment lights that turn
+with it, and up to four scene lights placed in the scene itself. Every shadow
+comes from the environment lights: they light the model, shadow the model, and
+cast its shadow on the ground. Scene lights only light. There is no shadow opacity or direction to set;
 to change a shadow, change its light. The type and the migration rules live in
 [`@vctrl/core`](/docs/packages/core#scene-lighting).
 
@@ -309,11 +401,12 @@ to change a shadow, change its light. The type and the migration rules live in
 | `environment.map`, `resolution` | Loads the hosted map that lights the model and gives it reflections |
 | `environment.quality` | `compressed` loads the map as a gain map JPEG, 7 to 25 times smaller at 1k; `lossless` (or absent) loads the HDR. `nature-moonlit`, `night-city` and `night-building` have no compressed version and load the HDR either way |
 | `environment.intensity` | Brightness of the environment, and with it of every light |
-| `environment.rotation` | Turns the map, its reflections, the background and the lights together, in degrees |
-| `lights[]` | One directional light each, at most one per `role` (`key`, `fill`, `rim`). `azimuth` is degrees around the vertical axis (0 lights from +Z, 90 from +X, before the rotation), `elevation` degrees above the horizon |
+| `environment.rotation` | Turns the map, its reflections, the background and the environment lights together, in degrees. Scene lights stay where they are |
+| `lights[]` | The environment lights. One directional light each, at most one per `role` (`key`, `fill`, `rim`). `azimuth` is degrees around the vertical axis (0 lights from +Z, 90 from +X, before the rotation), `elevation` degrees above the horizon |
 | `lights[].intensity` | Relative to the environment's own light, which the viewer measures from the map: 1 is as bright as the whole environment |
 | `lights[].size` | Angular diameter in degrees. The ground shadow is baked from it exactly; the model's own shadow is softened by the shadow-map filter, which only approximates it |
-| `ground.enabled` | Bakes the ground shadow from every light, weighted by strength. Ground every light is blocked from keeps `1 / (1 + Σ strength × sin(elevation))` of its light. With no lights, the ground darkens only where the model hides the sky |
+| `localLights[]` | The scene lights, at most four. A `glow` is a point light and a `spot` a spot light aimed at `target` (absent, straight down), standing at `position` in the space hotspots and cameras use. Each lights what stands within its `reach` and casts no shadow. `beamVisible` draws its light in the air, from code loaded only for a scene that shows one |
+| `ground.enabled` | Bakes the ground shadow from every environment light, weighted by strength. Ground every light is blocked from keeps `1 / (1 + Σ strength × sin(elevation))` of its light. With no lights, the ground darkens only where the model hides the sky |
 | `background` | `environment` (with `intensity` and `blur`), a `color` or `gradient` stage painted behind the canvas (`#rrggbb` hex), or `none` for a transparent viewer |
 | `occlusion` | Screen-space ambient occlusion (N8AO): `off` or `live`, with `live.intensity` and `live.atRest` (draw it only once the view is still) |
 
@@ -322,7 +415,7 @@ follows the moving geometry.
 
 ### Baked lights
 
-A model published with its studio lights baked carries a light map on each
+A model published with its environment lights baked carries a light map on each
 baked material, under the `VECTREAL_lightmap` extension (see
 [`@vctrl/core`](/docs/packages/core#light-bake)). The viewer draws a material's
 map while the scene's `lighting` has the signature the map was baked from, in
@@ -351,10 +444,12 @@ embed manifest carries the legacy `environment` and `shadows` derived from
 which shadows only the ground, and no rotation, so it shows the environment
 unturned, the key as the shadow's direction and size, and every lit light in
 the shadow's darkness. Fill and rim lights, and light on the model, need this
-release. The derived keys go away with the deprecated props in the next major.
+release. The derived keys stay for as long as the deprecated props do.
 
 {/* claims
 present packages/viewer/src/vectreal-viewer.tsx lighting?: LightingSettings
+present packages/viewer/src/components/scene/scene-local-lights.tsx <pointLight
+present packages/viewer/src/components/scene/scene-local-lights.tsx <spotLight
 present packages/viewer/src/vectreal-viewer.tsx resolveLighting({ environment: envOptions, shadows: shadowsOptions })
 present packages/viewer/src/vectreal-viewer.tsx envOptions?.files ??
 present packages/viewer/src/components/scene/scene-lights.tsx light.intensity * irradiance * lighting.environment.intensity
@@ -424,9 +519,9 @@ whatever shape the canvas it was taken from has.
 
 ## Camera snapshot callback
 
-`onCameraSnapshotCaptureReady(capture)` gives you a function that captures the current viewer camera pose as `{ position, rotation, target, fov, framingAspect }`.
+`onCameraSnapshotCaptureReady(capture)` gives you a function that captures the current viewer camera pose as `{ position, rotation, target, fov, framingAspect }`, plus `narrowScreens` when the camera the view is on made that choice. A snapshot handed back to `onCameraSnapshotRestoreReady`'s function then fits a narrower viewport as that camera does.
 
-`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9.
+`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9. A camera saved inside the model (an interior shot) is the exception: backing it off would put it through the model's walls, so it keeps its position and widens its field of view instead, up to 110° (or its own field of view, if wider). Past that the sides are cropped, centered. A camera's own `narrowScreens` replaces that choice: `'move-back'`, `'widen'` or `'keep'` (shown as stored, the sides cropped). Left out, the viewer decides as above.
 
 This is useful when building camera authoring tools or when you need to persist the current camera framing from surrounding UI.
 
@@ -454,6 +549,15 @@ Current commands:
 | `set_controls_options` | `{ zoom?: boolean; pan?: boolean }` | Enables or disables zoom/pan interaction at runtime |
 | `set_interaction_hint` | `{ enabled: boolean }` | Shows or withholds the first-time hint on how to move the scene |
 
+### Redrawing after a change to the model
+
+A still viewer draws nothing until something moves. A host that changes the model it passed in without re-rendering the viewer, a material swapped or a mesh hidden, calls `executor.redraw()` to see the change on the next frame. The executor is a `ViewerHostExecutor`: a `ViewerCommandExecutor` plus `redraw()`, which only a page holding the model can use, so the embed SDK has no equivalent.
+
+```tsx
+mesh.material = chrome
+executorRef.current?.redraw()
+```
+
 ### Events
 
 `onInteractionEvent(event)` receives a `ViewerInteractionEvent`. The runtime emits six of them:
@@ -461,9 +565,11 @@ Current commands:
 | Event | Payload | Meaning |
 |---|---|---|
 | `viewer_ready` | none | The camera has framed the model and takes commands. Emitted again when the canvas remounts or the camera settings change |
+| `scene_shown` | none | The loader has gone and the finished scene is on screen. Emitted again after each later load; a scene that cannot be drawn sends `render_failed` instead. A poster in front of the viewer comes down here |
 | `initial_framing_completed` | `{ cameraId: string \| null }` | Initial framing and stabilization completed |
 | `camera_changed` | `{ cameraId: string }` | Active camera changed |
 | `hotspot_activated` | `{ hotspotId: string; cameraId: string \| null }` | A visitor activated a hotspot |
+| `node_picked` | `{ node: string; path: string[]; point: [number, number, number] }` | With `enablePicking`, a visitor clicked or tapped a drawn part of the model. `node` is the mesh's name, `path` the names from the model's root down to it, `point` where it was hit, in model coordinates. A press that turned the view picks nothing, nor one that moved more than 4 px (a finger: more than a tap), the second click of a double-click that focuses, the background or a hidden part. Embeds do not turn picking on |
 | `animation_state_changed` | `{ playing: boolean; activeClipId: string \| null; complete: boolean; posed: boolean }` | Animation playback started, stopped or advanced. `posed` is true while a clip holds the model off its bind pose: playing, paused, scrubbed or held at its end |
 | `animation_clip_finished` | `{ clipId: string }` | One animation clip ran to its end |
 | `environment_load_failed` | `{ files: string[] }` | The environment map could not be loaded; the scene is lit by a neutral room instead |
@@ -522,6 +628,47 @@ function ViewerRuntimeExample({ model }: { model: object }) {
   )
 }
 ```
+
+### Screen anchors
+
+`onScreenAnchorTrackerReady(tracker)` receives a `ScreenAnchorTracker`, for a label or a panel you draw over the scene that has to follow a part of the model. `tracker.track(target, listener)` follows one target and returns a function that stops following it:
+
+| Target | Follows |
+|---|---|
+| `{ node: string }` | The first node of that name in the model, at the center of its bounds |
+| `{ point: [number, number, number] }` | A point in the model's own coordinates, the space `node_picked` reports its `point` in |
+
+The listener is called from the viewer's frame loop, not through React, on each frame the anchor moved or its `occluded` changed, with a `ScreenAnchor`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `x`, `y` | `number` | CSS pixels from the viewer's top-left corner |
+| `onScreen` | `boolean` | In front of the camera and inside the viewer |
+| `occluded` | `boolean` | Another part of the model stands between the camera and the anchor. For a node, its own surface does not count; for a point, a small tolerance keeps the surface it sits on from hiding it. Hidden parts hide nothing |
+
+It is called with `null` while the model has no node of that name, and while there is no model at all. Positions follow every frame; `occluded` is tested up to 15 times a second, on the same bounds trees as the hotspot markers, and reads `false` until those trees are built. They are built in slices of up to 8 ms a frame, so a large model does not stall while they are. The viewer hands the tracker over once, and `null` when it unmounts, which ends everything it follows. A new function on a later render is not called until then, so an inline one is fine.
+
+```tsx
+const labelRef = useRef<HTMLDivElement>(null)
+const stopRef = useRef<() => void>(undefined)
+
+const followWheel = useCallback((tracker: ScreenAnchorTracker | null) => {
+  stopRef.current?.()
+  stopRef.current = tracker?.track({ node: 'Wheel_FL' }, (anchor) => {
+    const label = labelRef.current
+    if (!label) return
+    label.hidden = !anchor || !anchor.onScreen || anchor.occluded
+    if (anchor) label.style.transform = `translate(${anchor.x}px, ${anchor.y}px)`
+  })
+}, [])
+
+<VectrealViewer model={model} onScreenAnchorTrackerReady={followWheel} />
+```
+
+{/* claims
+present packages/viewer/src/components/scene/hotspot-occlusion.ts OCCLUSION_INTERVAL_SECONDS = 1 / 15
+present packages/viewer/src/components/scene/occlusion-raycast.ts TREE_BUILD_BUDGET_MS = 8
+*/}
 
 ## Scene components and defaults
 

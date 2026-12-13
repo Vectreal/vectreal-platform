@@ -1,4 +1,9 @@
-import { ENVIRONMENT_IRRADIANCE, resolveLighting } from '@vctrl/core'
+import {
+	ENVIRONMENT_IRRADIANCE,
+	MAX_LOCAL_LIGHTS,
+	MAX_SCENE_LIGHTS,
+	resolveLighting
+} from '@vctrl/core'
 import { DataTexture, FloatType, Texture } from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -8,11 +13,16 @@ import {
 	groundBakeSources,
 	lightDirection,
 	litLights,
+	drawnLocalLights,
+	localLightCandela,
+	localLightSlots,
 	sceneIrradiance,
-	shadowFilterRadius
+	shadowFilterRadius,
+	spotHalfAngle,
+	studioLightSlots
 } from './scene-lighting'
 
-import type { LightingSettings } from '@vctrl/core'
+import type { LightingSettings, SceneLight } from '@vctrl/core'
 
 /** The ground bake's inputs for a scene's lighting, as the viewer derives them. */
 const sourcesFor = (lighting: LightingSettings, modelRadius: number) => {
@@ -181,5 +191,144 @@ describe('groundBakeSources', () => {
 			1
 		)
 		expect(sources).toEqual([])
+	})
+})
+
+describe('local lights', () => {
+	it('draws the local lights that are on, a dark one included', () => {
+		const lighting = resolveLighting({
+			lighting: {
+				localLights: [
+					{ id: 'on', type: 'glow', position: [0, 1, 0] },
+					{ id: 'off', type: 'glow', position: [0, 1, 0], enabled: false },
+					{ id: 'dark', type: 'spot', position: [0, 1, 0], intensity: 0 }
+				]
+			}
+		})
+		// Kept at 0 so a slider passing through it recompiles nothing.
+		expect(drawnLocalLights(lighting).map((light) => light.id)).toEqual([
+			'on',
+			'dark'
+		])
+	})
+
+	it('lights a facing surface half its reach away as the environment does, at 1', () => {
+		const reach = 3
+		const environmentLight = 2.4
+		const candela = localLightCandela({ intensity: 1, reach }, environmentLight)
+		// three's falloff for a light with a reach, half that reach away.
+		const d = reach / 2
+		const received = (candela * (1 - (d / reach) ** 4) ** 2) / d ** 2
+		expect(received).toBeCloseTo(environmentLight, 10)
+		expect(localLightCandela({ intensity: 2, reach }, environmentLight)).toBe(
+			2 * candela
+		)
+	})
+
+	it("turns a spot's full beam into three's half-angle", () => {
+		expect(spotHalfAngle(90)).toBeCloseTo(Math.PI / 4, 10)
+	})
+})
+
+describe('localLightSlots', () => {
+	const light = (id: string, type: 'glow' | 'spot', enabled = true) => ({
+		id,
+		type,
+		position: [0, 1, 0] as [number, number, number],
+		enabled
+	})
+	const drawn = (lights: ReturnType<typeof light>[]) =>
+		drawnLocalLights(resolveLighting({ lighting: { localLights: lights } }))
+	/** What three compiles into every lit material: the count of each kind. */
+	const counts = (lights: ReturnType<typeof light>[], reserve: boolean) => {
+		const { glows, spots } = localLightSlots(drawn(lights), reserve)
+		return [glows.length, spots.length]
+	}
+
+	it('keeps every kind’s count while a host edits, whatever changes', () => {
+		// Nothing, a light added, another, one switched off, one made a Spot.
+		const edits = [
+			[],
+			[light('a', 'glow')],
+			[light('a', 'glow'), light('b', 'spot')],
+			[light('a', 'glow', false), light('b', 'spot')],
+			[light('a', 'spot'), light('b', 'spot')],
+			// One taken out from the middle, a Spot made a Glow.
+			[light('a', 'spot'), light('c', 'glow')],
+			[light('c', 'glow')]
+		]
+		for (const lights of edits) {
+			expect(counts(lights, true)).toEqual([MAX_LOCAL_LIGHTS, MAX_LOCAL_LIGHTS])
+		}
+	})
+
+	it('fills slots in order, the rest dark', () => {
+		const { glows, spots } = localLightSlots(
+			drawn([light('a', 'glow'), light('b', 'spot'), light('c', 'glow')]),
+			true
+		)
+		expect(glows.map((slot) => slot?.id ?? null)).toEqual([
+			'a',
+			'c',
+			...Array(MAX_LOCAL_LIGHTS - 2).fill(null)
+		])
+		expect(spots.map((slot) => slot?.id ?? null)).toEqual([
+			'b',
+			...Array(MAX_LOCAL_LIGHTS - 1).fill(null)
+		])
+	})
+
+	it('draws only the lights there are for a visitor, who never edits them', () => {
+		expect(counts([light('a', 'glow'), light('b', 'spot')], false)).toEqual([
+			1, 1
+		])
+		expect(counts([], false)).toEqual([0, 0])
+	})
+})
+
+describe('studioLightSlots', () => {
+	const light = (
+		role: SceneLight['role'],
+		{ enabled = true, intensity = 1 } = {}
+	): SceneLight => ({ role, azimuth: 0, elevation: 45, enabled, intensity })
+	const slots = (lights: SceneLight[], reserve: boolean) =>
+		studioLightSlots(resolveLighting({ lighting: { lights } }), reserve)
+
+	it('keeps the count three compiles in while a host edits, whatever changes', () => {
+		// None, one added, another, one switched off, one dimmed to nothing,
+		// the first taken out, all three.
+		const edits = [
+			[],
+			[light('key')],
+			[light('key'), light('fill')],
+			[light('key', { enabled: false }), light('fill')],
+			[light('key'), light('fill', { intensity: 0 })],
+			[light('fill')],
+			[light('key'), light('fill'), light('rim')]
+		]
+		for (const lights of edits) {
+			expect(slots(lights, true)).toHaveLength(MAX_SCENE_LIGHTS)
+		}
+	})
+
+	it('fills slots with the lit lights in order, the rest empty', () => {
+		const filled = slots(
+			[light('key', { enabled: false }), light('fill'), light('rim')],
+			true
+		)
+		expect(filled.map((slot) => slot?.role ?? null)).toEqual([
+			'fill',
+			'rim',
+			null
+		])
+	})
+
+	it('draws only the lit lights for a visitor, who never edits them', () => {
+		expect(
+			slots([light('key'), light('fill', { enabled: false })], false).map(
+				(slot) => slot?.role
+			)
+		).toEqual(['key'])
+		expect(slots([], false)).toEqual([])
 	})
 })

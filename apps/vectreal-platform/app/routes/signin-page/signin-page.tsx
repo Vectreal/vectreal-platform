@@ -25,9 +25,9 @@ import {
 } from 'react-router'
 import { AuthenticityTokenInput } from 'remix-utils/csrf/react'
 
-import { Route } from './+types/signin-page'
 import { captureServerEvent } from '../../lib/domain/analytics/server-events.server'
 import { getSafeNextPath } from '../../lib/domain/auth/auth-redirect.server'
+import { redirectToConfirmPending } from '../../lib/domain/auth/confirm-pending-email.server'
 import {
 	AUTH_ERROR_MESSAGES,
 	classifySigninFailure,
@@ -39,6 +39,7 @@ import { duration, ease, STAGGER_STEP } from '../../lib/motion/motion-tokens'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { buildMeta } from '../../lib/seo'
 import { createSupabaseClient } from '../../lib/supabase.server'
+import { Route } from './+types/signin-page'
 
 import type { PostHogContext } from '../../lib/posthog/posthog-middleware'
 import type { AuthLayoutContext } from '../layouts/signin-layout'
@@ -191,16 +192,11 @@ export async function action({ request, context }: Route.ActionArgs) {
 		  someone whose confirmation email never arrived.
 		*/
 		if (failure.code === 'email_not_confirmed') {
-			const confirmPendingUrl = new URL(
-				'/auth/confirm-pending',
-				new URL(request.url).origin
-			)
-			confirmPendingUrl.searchParams.set('email', normalizedEmail)
-			confirmPendingUrl.searchParams.set(
-				'next',
+			return redirectToConfirmPending(
+				request,
+				normalizedEmail,
 				getSafeNextPath(new URL(request.url).searchParams.get('next'))
 			)
-			return redirect(confirmPendingUrl.toString())
 		}
 
 		return data<SigninActionData>(

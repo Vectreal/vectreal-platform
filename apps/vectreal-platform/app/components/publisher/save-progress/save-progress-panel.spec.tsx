@@ -4,9 +4,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { SaveProgressPanel } from './save-progress-panel'
 import { enterPreviewModeAtom } from '../../../lib/stores/publisher-config-store'
 import { savePanelAtom } from '../../../lib/stores/save-progress-store'
+import { SaveProgressPanel } from './save-progress-panel'
 
 import type { SavePanelState } from '../../../lib/domain/scene/client/scene-save-progress'
 
@@ -35,15 +35,24 @@ const uploading: SavePanelState = {
 	]
 }
 
-const renderPanel = (state: SavePanelState | null, onRetry = vi.fn()) => {
+const renderPanel = (
+	state: SavePanelState | null,
+	onRetry = vi.fn(),
+	onRetryPublish: (() => void) | null = vi.fn(),
+	docked = false
+) => {
 	const store = createStore()
 	store.set(savePanelAtom, state)
 	const view = render(
 		<Provider store={store}>
-			<SaveProgressPanel onRetry={onRetry} />
+			<SaveProgressPanel
+				onRetry={onRetry}
+				onRetryPublish={onRetryPublish ?? undefined}
+				docked={docked}
+			/>
 		</Provider>
 	)
-	return { store, onRetry, view }
+	return { store, onRetry, onRetryPublish, view }
 }
 
 /**
@@ -171,11 +180,59 @@ describe('SaveProgressPanel', () => {
 
 		render(
 			<Provider store={store}>
-				<SaveProgressPanel onRetry={vi.fn()} />
+				<SaveProgressPanel onRetry={vi.fn()} onRetryPublish={vi.fn()} />
 			</Provider>
 		)
 
 		expect(screen.queryByRole('region', { name: 'Save progress' })).toBeNull()
+	})
+
+	/*
+	  While the publish panel is open its footer shows the run. The panel
+	  stands down there but keeps the rest of its job: the announcement, and
+	  clearing a finished run.
+	*/
+	describe('docked in the publish panel', () => {
+		it('shows nothing of its own', () => {
+			renderPanel(uploading, vi.fn(), vi.fn(), true)
+
+			expect(screen.queryByRole('region', { name: 'Save progress' })).toBeNull()
+		})
+
+		it('still announces the run', () => {
+			renderPanel(uploading, vi.fn(), vi.fn(), true)
+
+			expect(document.querySelector('[aria-live]')?.textContent).toBe(
+				'Saving scene'
+			)
+		})
+
+		it('lets go of a run it was holding open as it docks', () => {
+			const { store, view } = renderPanel({ ...uploading, status: 'saved' })
+			fireEvent.click(screen.getByRole('button', { name: 'Show save details' }))
+
+			view.rerender(
+				<Provider store={store}>
+					<SaveProgressPanel onRetry={vi.fn()} docked />
+				</Provider>
+			)
+			act(() => vi.advanceTimersByTime(4000))
+
+			expect(store.get(savePanelAtom)).toBeNull()
+		})
+
+		it('still clears a finished run', () => {
+			const { store } = renderPanel(
+				{ ...uploading, status: 'saved' },
+				vi.fn(),
+				vi.fn(),
+				true
+			)
+
+			act(() => vi.advanceTimersByTime(4000))
+
+			expect(store.get(savePanelAtom)).toBeNull()
+		})
 	})
 
 	it('frees its previews when the publisher goes away', () => {
@@ -277,7 +334,7 @@ describe('SaveProgressPanel', () => {
 
 			fireEvent.click(screen.getByRole('button', { name: 'Show save details' }))
 			expect(
-				screen.getAllByText('Drawing the studio lights').length
+				screen.getAllByText('Drawing the environment lights').length
 			).toBeGreaterThan(0)
 			expect(screen.getAllByText('40%').length).toBeGreaterThan(0)
 			expect(
@@ -303,14 +360,26 @@ describe('SaveProgressPanel', () => {
 			).toBeTruthy()
 		})
 
-		it('leaves retrying a failed publish to the publish card', () => {
-			renderPanel({
+		it('offers no retry for a publish of another scene', () => {
+			renderPanel(
+				{ ...uploadingGlb, status: 'failed', message: 'Network' },
+				vi.fn(),
+				null
+			)
+
+			expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
+		})
+
+		it('retries a failed publish as a publish, not a save', () => {
+			const { onRetry, onRetryPublish } = renderPanel({
 				...uploadingGlb,
 				status: 'failed',
 				message: 'Network'
 			})
 
-			expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
+			fireEvent.click(screen.getByRole('button', { name: /Retry/ }))
+			expect(onRetryPublish).toHaveBeenCalledOnce()
+			expect(onRetry).not.toHaveBeenCalled()
 		})
 	})
 })

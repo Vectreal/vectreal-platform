@@ -3,7 +3,6 @@ import { useLoadModel, useLoadProgress } from '@vctrl/hooks/use-load-model'
 import { useCallback, useMemo } from 'react'
 import { data, useNavigate } from 'react-router'
 
-import { Route } from './+types/scene'
 import {
 	InlineEditableMetadataField,
 	SceneAside,
@@ -18,14 +17,10 @@ import { useSceneMetadata } from '../../../hooks/use-scene-metadata'
 import { loadAuthenticatedSession } from '../../../lib/domain/auth/auth-loader.server'
 import { toSceneRef } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import { resolveSceneMembership } from '../../../lib/domain/dashboard/dashboard-permissions.server'
-import {
-	canDeleteScene,
-	canUpdateScene
-} from '../../../lib/domain/dashboard/scene-detail-capabilities'
+import { canDeleteScene } from '../../../lib/domain/dashboard/scene-detail-capabilities'
 import { buildTextureThumbnailUrls } from '../../../lib/domain/dashboard/scene-texture-thumbnails'
 import { buildInternalPreviewPath } from '../../../lib/domain/embed/embed-snippet'
 import {
-	buildDraftFinishManifest,
 	buildInlineEmbedManifest,
 	EmbedSettingsReadFailure
 } from '../../../lib/domain/embed/inline-embed-manifest.server'
@@ -44,7 +39,7 @@ import {
 	getDashboardSceneLoadErrorMessage
 } from '../../../lib/domain/scene/scene-load-error-messages'
 import { parseSceneRouteParams } from '../../../lib/domain/scene/scene-route-params'
-import { resolveSceneSizeBytes } from '../../../lib/domain/scene/scene-stored-size'
+import { buildSceneFiles } from '../../../lib/domain/scene/scene-stored-files'
 import {
 	getScene,
 	getSceneFolderAncestry
@@ -54,14 +49,29 @@ import { getPublishedScenePreview } from '../../../lib/domain/scene/server/scene
 import { sceneSettingsService } from '../../../lib/domain/scene/server/scene-settings-service.server'
 import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboard-route-behavior'
 import { toViewerLoadingThumbnail } from '../../../lib/viewer/viewer-loading-thumbnail'
+import { Route } from './+types/scene'
 
-import type {
-	SceneAdditionalMetrics,
-	SceneEmbedManifestResponse
-} from '../../../types/api'
+import type { SceneEmbedManifestResponse } from '../../../types/api'
 import type { SceneDetailsSummary } from '../../../types/dashboard'
 import type { ModelSource } from '@vctrl/hooks/use-load-model'
 import type { ShouldRevalidateFunction } from 'react-router'
+
+/** A linked asset row as the scene page lists it. */
+function toStoredFile(asset: {
+	id: string
+	name: string
+	type: string
+	fileSize: number | null
+	mimeType: string | null
+}) {
+	return {
+		id: asset.id,
+		name: asset.name,
+		type: asset.type,
+		fileSize: asset.fileSize ?? null,
+		mimeType: asset.mimeType ?? null
+	}
+}
 
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const parsedParams = parseSceneRouteParams(params)
@@ -94,7 +104,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	const [
 		folderPath,
 		stats,
-		sceneAssets,
+		storedAssets,
 		membership,
 		publishedMeta,
 		settingsData
@@ -119,13 +129,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 	/*
 	  A published scene shows what a visitor gets, from the manifest an embed
-	  receives, inline so the viewer starts on hydration. A draft shows the
-	  studio finish saved with it while that is current, and otherwise loads
-	  the working scene from the server.
+	  receives, inline so the viewer starts on hydration. A draft loads the
+	  working scene from the server: its studio finish stays on the author's
+	  device.
 	*/
-	const finish = publishedMeta
-		? null
-		: await sceneSettingsService.resolveSceneFinish(sceneId).catch(() => null)
 	const manifest = publishedMeta
 		? await buildInlineEmbedManifest(request, {
 				projectId,
@@ -135,14 +142,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 				token: null,
 				allowUnsignedWithoutToken: true
 			})
-		: finish
-			? await buildDraftFinishManifest(request, {
-					projectId,
-					sceneId,
-					finish: finish.asset,
-					settingsData
-				})
-			: null
+		: null
 	// Null only when the read failed, so the toggle can tell "unknown" apart
 	// from "nothing stored".
 	const presentation =
@@ -155,29 +155,47 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		manifest
 	})
 
-	const additionalMetrics = stats?.additionalMetrics as
-		SceneAdditionalMetrics | null | undefined
+	const sceneAssets = storedAssets.assets
+	const sceneFiles = buildSceneFiles({
+		sceneId,
+		published: publishedMeta
+			? {
+					id: publishedMeta.publishedAssetId,
+					name: publishedMeta.publishedAssetName ?? 'scene.glb',
+					type: 'model',
+					fileSize: publishedMeta.publishedAssetSizeBytes ?? null,
+					mimeType: publishedMeta.publishedAssetMimeType ?? null
+				}
+			: null,
+		settings:
+			settingsData instanceof EmbedSettingsReadFailure
+				? null
+				: (settingsData?.settings ?? {}),
+		modelAssets: sceneAssets.map(toStoredFile),
+		source: storedAssets.sourceAsset
+			? toStoredFile(storedAssets.sourceAsset)
+			: null,
+		finish: storedAssets.finishAsset
+			? toStoredFile(storedAssets.finishAsset)
+			: null,
+		compressesGeometryOnPublish:
+			stats?.optimizationSettings?.draco?.enabled === true
+	})
+	const { groups: fileGroups, storedBytes } = sceneFiles
 
 	const sceneDetails: SceneDetailsSummary = {
-		fileSizeBytes: resolveSceneSizeBytes(stats, sceneAssets),
-		assetCount: sceneAssets.length,
-		textureBytes:
-			additionalMetrics?.currentTextureBytes ??
-			additionalMetrics?.initialTextureBytes ??
-			null,
+		storedBytes,
+		assetCount: fileGroups.reduce(
+			(count, group) => count + group.files.length,
+			0
+		),
 		textureCount:
 			stats?.optimized?.texturesCount ?? stats?.baseline?.texturesCount ?? null,
 		meshesCount:
 			stats?.optimized?.meshesCount ?? stats?.baseline?.meshesCount ?? null,
 		verticesCount:
 			stats?.optimized?.verticesCount ?? stats?.baseline?.verticesCount ?? null,
-		assets: sceneAssets.map((asset) => ({
-			id: asset.id,
-			name: asset.name,
-			type: asset.type,
-			fileSize: asset.fileSize ?? null,
-			mimeType: asset.mimeType ?? null
-		}))
+		fileGroups
 	}
 
 	return data({
@@ -190,11 +208,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			publishedAssetId: publishedMeta?.publishedAssetId ?? null,
 			publishedAssetSizeBytes: publishedMeta?.publishedAssetSizeBytes ?? null
 		},
-		// Null when the settings could not be read: the model alone is shown.
-		environmentMapBytes:
-			settingsData instanceof EmbedSettingsReadFailure || !settingsData
-				? null
-				: sceneEnvironmentBytes(settingsData.settings ?? {}),
+		downloadExtras: {
+			// Null when the settings could not be read: the map is left out.
+			environmentBytes:
+				settingsData instanceof EmbedSettingsReadFailure || !settingsData
+					? null
+					: sceneEnvironmentBytes(settingsData.settings ?? {}),
+			// The Live group's own side files, so the card and the list agree.
+			sideAssetBytes: sceneFiles.sideAssetBytes
+		},
 		folderPath,
 		sceneDetails,
 		textureUrls: buildTextureThumbnailUrls(sceneAssets, (assetId) =>
@@ -203,8 +225,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		manifest,
 		presentation,
 		shadowNotStored,
-		canDeleteScene: canDeleteScene(membership),
-		canUpdateScene: canUpdateScene(membership)
+		canDeleteScene: canDeleteScene(membership)
 	})
 }
 
@@ -250,11 +271,10 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 		sceneDetails,
 		textureUrls,
 		publishState,
-		environmentMapBytes,
+		downloadExtras,
 		presentation,
 		shadowNotStored,
-		canDeleteScene,
-		canUpdateScene
+		canDeleteScene
 	} = loaderData
 	// Cast back from the serialized type; see `EmbedLayout`.
 	const manifest = loaderData.manifest as SceneEmbedManifestResponse | null
@@ -326,19 +346,17 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 		navigate(`/dashboard/projects/${project.id}`, { replace: true })
 	}, [navigate, project.id])
 
-	const openPublisherForPublishing = useCallback(() => {
+	// For the load-failure paths, which offer the Publisher as a way out.
+	const openPublisher = useCallback(() => {
 		navigate(publisherPath, { viewTransition: true })
 	}, [navigate, publisherPath])
 
 	// Stable, because the viewer is memoized.
 	const renderFailure = useCallback(
 		(retry: () => void) => (
-			<SceneRenderFailure
-				onRetry={retry}
-				onOpenPublisher={openPublisherForPublishing}
-			/>
+			<SceneRenderFailure onRetry={retry} onOpenPublisher={openPublisher} />
 		),
-		[openPublisherForPublishing]
+		[openPublisher]
 	)
 
 	// Always from the server: the document's manifest signs its asset URLs for
@@ -391,11 +409,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 								<Button type="button" onClick={retrySceneLoad}>
 									Retry
 								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									onClick={openPublisherForPublishing}
-								>
+								<Button type="button" variant="outline" onClick={openPublisher}>
 									Open in Publisher
 								</Button>
 							</div>
@@ -504,11 +518,10 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 					sceneId={sceneState.id}
 					projectId={project.id}
 					publishState={publishState}
-					environmentMapBytes={environmentMapBytes}
+					downloadExtras={downloadExtras}
 					presentation={presentation}
-					canUpdateScene={canUpdateScene}
+					thumbnailUrl={sceneState.thumbnailUrl ?? null}
 					publisherPath={publisherPath}
-					onPublish={openPublisherForPublishing}
 					deleteRef={deleteRef}
 					canDelete={canDeleteScene}
 					onDeleted={handleDeleted}

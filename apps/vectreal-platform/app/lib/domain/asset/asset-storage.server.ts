@@ -13,8 +13,8 @@ import {
 	not,
 	sql
 } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 
-import { assetObjectPath } from './asset-object-path'
 import { MAX_STORED_FILE_BYTES } from '../../../constants/utility-constants'
 import { getDbClient } from '../../../db/client'
 import {
@@ -23,10 +23,12 @@ import {
 	projects,
 	sceneAssets,
 	scenePublished,
-	scenes
+	scenes,
+	sceneSettings
 } from '../../../db/schema'
 import { reportServerError } from '../../observability/report-server-error.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
+import { assetObjectPath } from './asset-object-path'
 
 import type { SceneAssetBinaryDataMap } from '../../../types/api'
 
@@ -355,7 +357,7 @@ export async function uploadSceneAssets(
 				return Number(row?.total ?? 0)
 			},
 			message: ({ limit }) =>
-				`Storage limit reached for your plan (${Math.round(limit / (1024 * 1024))} MB). Delete a scene or upgrade for more room.`
+				`Storage limit reached for your plan (${Math.round(limit / 1_000_000)} MB). Delete a scene or upgrade for more room.`
 		})
 	}
 
@@ -584,6 +586,93 @@ export async function findSceneThumbnailAsset(
 		.limit(1)
 
 	return row
+}
+
+/**
+ * The asset id of a prepared size of thumbnail `thumbnailAssetId`, found the
+ * way the embed policy finds the thumbnail: by its link to the scene's saved
+ * settings and its stable name (`scene-thumbnail-sizes.ts`). A save links a
+ * size only beside the thumbnail it was made from, so the size counts only
+ * while that same thumbnail is linked with it. The links and
+ * `scenes.thumbnail_url` are written in separate steps, and without this a
+ * thumbnail URL could be answered, and cached for good, with the next
+ * thumbnail's size. Undefined for a scene saved before sizes existed.
+ */
+export async function findSceneThumbnailSizeAssetId(
+	sceneId: string,
+	thumbnailAssetId: string,
+	fileName: string
+): Promise<string | undefined> {
+	const thumbnailLink = alias(sceneAssets, 'thumbnail_link')
+	const [row] = await db
+		.select({ id: assets.id })
+		.from(sceneSettings)
+		.innerJoin(sceneAssets, eq(sceneAssets.sceneSettingsId, sceneSettings.id))
+		.innerJoin(assets, eq(assets.id, sceneAssets.assetId))
+		.innerJoin(
+			thumbnailLink,
+			and(
+				eq(thumbnailLink.sceneSettingsId, sceneSettings.id),
+				eq(thumbnailLink.assetId, thumbnailAssetId)
+			)
+		)
+		.where(and(eq(sceneSettings.sceneId, sceneId), eq(assets.name, fileName)))
+		.orderBy(desc(assets.createdAt))
+		.limit(1)
+
+	return row?.id
+}
+
+/**
+ * The blurred placeholder recorded on each of these thumbnails' rows, by
+ * asset id, with the project each row is stored in. `scenes.thumbnail_url` is
+ * client-written, so the caller checks that project is the scene's, as
+ * `findSceneThumbnailAsset` does for the image itself. Read by id, so the
+ * primary key serves it.
+ */
+export async function readThumbnailPlaceholders(
+	assetIds: readonly string[]
+): Promise<Map<string, { placeholder: string; projectId: string }>> {
+	if (assetIds.length === 0) return new Map()
+
+	const rows = await db
+		.select({
+			id: assets.id,
+			projectId: folders.projectId,
+			placeholder: sql<
+				null | string
+			>`${assets.metadata}->>'thumbnailPlaceholder'`
+		})
+		.from(assets)
+		.innerJoin(folders, eq(folders.id, assets.folderId))
+		.where(inArray(assets.id, [...assetIds]))
+
+	return new Map(
+		rows.flatMap((row) =>
+			row.placeholder
+				? [[row.id, { placeholder: row.placeholder, projectId: row.projectId }]]
+				: []
+		)
+	)
+}
+
+/**
+ * Records a scene thumbnail's blurred placeholder on its asset row
+ * (`scene-thumbnail-sizes.ts`). Written after the upload rather than with it,
+ * because content-hash reuse hands back an existing row without touching its
+ * metadata. Only this key changes, so the row's `requestId`, and with it
+ * every reclaim scope, stays as it was.
+ */
+export async function recordThumbnailPlaceholder(
+	assetId: string,
+	placeholder: string
+): Promise<void> {
+	await db
+		.update(assets)
+		.set({
+			metadata: sql`(coalesce(${assets.metadata}::jsonb, '{}'::jsonb) || jsonb_build_object('thumbnailPlaceholder', ${placeholder}::text))::json`
+		})
+		.where(eq(assets.id, assetId))
 }
 
 /**

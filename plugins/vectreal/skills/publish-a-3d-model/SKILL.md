@@ -13,7 +13,7 @@ The `vectreal` MCP server's tools do the work. Run them in this order.
 4. **Upload it.** `create_scene_from_file` with the path makes a draft scene. Only GLB files work; ask the user to convert other formats first, for example in the Vectreal publisher.
 5. **Adjust the look, if asked.** Read the settings with `get_scene_settings`, change the section you need, and send that whole section back with `update_scene_settings`. Only environment, controls, bounds, shadows and presentation can be changed this way.
 6. **Publish.** `publish_scene` with the same file compresses it (Draco geometry, KTX2 textures) and publishes it. Tell the user the size before and after.
-7. **Embed.** `get_embed_snippet` with the scene and the domains the page is served from returns the iframe snippet. Add it to the page the user named.
+7. **Embed.** `get_embed_snippet` with the scene returns the iframe snippet, which needs no key. Add it to the page the user named. If the answer says `restricted: true`, the project's embeds only show on `allowedDomains`: when the user's site is not among them, tell the user and, with their OK, call the tool again with that site in `domains`. Pass `domains` in any other case only when the user asks to keep the project's embeds off other sites, after confirming: they restrict every embed in the project, from every scene, to the listed sites. Domains are only ever added; sites already listed stay until the user removes them in the project's settings.
 
 ## Good to know
 

@@ -1,17 +1,22 @@
-import { Euler, Vector3, type Vector3Tuple } from 'three'
+import { Euler, Vector3, type Box3, type Vector3Tuple } from 'three'
 
+import {
+	isCameraFov,
+	isCameraNarrowScreens
+} from '../camera-schema/camera-rules'
 import { DEFAULT_CAMERA, isSceneCamera } from './camera-settings'
 import { withOpeningPose } from './opening-pose'
 import {
+	fittedFov,
 	framingScale,
+	isInteriorPosition,
 	resolveFramingAspect,
 	scaleOrbitOffset
 } from './viewport-framing'
-import { isCameraFov } from '../camera-schema/camera-rules'
 
+import type { CameraConfig, CameraNarrowScreens, CameraProps } from '../types'
 import type { OpeningPose } from './opening-pose'
 import type { ViewportFraming } from './viewport-framing'
-import type { CameraProps } from '../types'
 
 /**
  * Where a stored camera puts the view.
@@ -35,6 +40,12 @@ export interface LiveCameraState {
 	 * it, the pose is returned as stored.
 	 */
 	viewportAspect?: number
+	/**
+	 * The model's bounds in world space. A camera stored inside them (an
+	 * interior shot, `isInteriorPosition`) is fitted by widening its lens
+	 * rather than by backing off; without them every camera backs off.
+	 */
+	modelBounds?: Box3
 }
 
 export interface ResolvedCameraPose {
@@ -124,6 +135,58 @@ function toEuler(value: unknown): Euler {
 }
 
 /**
+ * The camera `cameraId` resolves to: the one asked for, else the scene's
+ * initial camera, else its first scene camera, else its first camera.
+ * Undefined only for a scene with no cameras. The camera layer stands at it,
+ * so anything asking which camera is in view before the first view is framed
+ * asks this.
+ */
+export function selectCamera(
+	cameras: CameraProps['cameras'],
+	cameraId: string | undefined
+): CameraConfig | undefined {
+	const sceneCameras = cameras?.filter(isSceneCamera)
+	return (
+		cameras?.find((camera) => camera.cameraId === cameraId) ??
+		cameras?.find((camera) => camera.initial) ??
+		(sceneCameras && sceneCameras.length > 0 ? sceneCameras[0] : undefined) ??
+		cameras?.[0]
+	)
+}
+
+/**
+ * What a stored camera does on a narrower viewport: its own `narrowScreens`,
+ * or automatically `widen` inside the model (`isInteriorPosition` on its
+ * stored position) and `move-back` anywhere else, or without the model's
+ * bounds.
+ */
+export function narrowScreensOf(
+	camera: CameraConfig,
+	position: Vector3,
+	modelBounds: Box3 | undefined
+): CameraNarrowScreens {
+	if (isCameraNarrowScreens(camera.narrowScreens)) return camera.narrowScreens
+	return modelBounds && isInteriorPosition(position, modelBounds)
+		? 'widen'
+		: 'move-back'
+}
+
+/**
+ * Whether a visitor's moves stop at the model's outer box while `camera` is in
+ * view: its own `keepOutside`, else on unless its saved position
+ * (`storedPosition`) is inside `modelBounds` (`isInteriorPosition`). A camera
+ * with no position of its own counts as outside.
+ */
+export function keepsOutside(
+	camera: CameraConfig | undefined,
+	storedPosition: Vector3 | null,
+	modelBounds: Box3
+): boolean {
+	if (typeof camera?.keepOutside === 'boolean') return camera.keepOutside
+	return !(storedPosition && isInteriorPosition(storedPosition, modelBounds))
+}
+
+/**
  * The pose `cameraId` resolves to.
  *
  * The camera is the one asked for, else the scene's initial camera, else its
@@ -137,16 +200,7 @@ export function resolveCameraPose(
 	live: LiveCameraState,
 	openingPose: OpeningPose | null = null
 ): ResolvedCameraPose {
-	const sceneCameras = cameras?.filter(isSceneCamera)
-	const defaultCamera =
-		sceneCameras && sceneCameras.length > 0 ? sceneCameras[0] : cameras?.[0]
-
-	const foundCamera =
-		cameras?.find((camera) => camera.cameraId === cameraId) ??
-		cameras?.find((camera) => camera.initial) ??
-		defaultCamera ??
-		cameras?.[0] ??
-		DEFAULT_CAMERA
+	const foundCamera = selectCamera(cameras, cameraId) ?? DEFAULT_CAMERA
 	const selectedCamera = withOpeningPose(foundCamera, openingPose)
 
 	// `lookAt` is the legacy name for `target`, still found in older scenes.
@@ -181,7 +235,7 @@ export function resolveCameraPose(
 	// already carries the fit on screen, so that pose counts as framed at the
 	// live aspect: fitting it again compounded the fit on every switch.
 	const derivedTarget = hasPosition && !hasTarget && hasRotation
-	const framing = hasPosition
+	const framing: ViewportFraming | null = hasPosition
 		? {
 				aspect:
 					derivedTarget && live.viewportAspect !== undefined
@@ -190,9 +244,30 @@ export function resolveCameraPose(
 				scale: 1
 			}
 		: null
-	if (framing && live.viewportAspect !== undefined) {
-		framing.scale = framingScale(framing.aspect, live.viewportAspect)
-		scaleOrbitOffset(position, target, framing.scale)
+	// A stored fov the lens cannot take keeps the live one.
+	const storedFov = isCameraFov(selectedCamera.fov) ? selectedCamera.fov : null
+	let fov = storedFov ?? live.fov
+	if (framing) {
+		const scale =
+			live.viewportAspect === undefined
+				? 1
+				: framingScale(framing.aspect, live.viewportAspect)
+		const narrow = narrowScreensOf(selectedCamera, position, live.modelBounds)
+		if (isCameraNarrowScreens(selectedCamera.narrowScreens)) {
+			framing.chosen = selectedCamera.narrowScreens
+		}
+		// Widening keeps the camera's place and widens its own lens. Without a
+		// lens of its own it has none to widen (the live one may already be
+		// widened), so it stays as stored, as `keep` does.
+		if (narrow === 'keep' || (narrow === 'widen' && storedFov === null)) {
+			framing.fixed = true
+		} else if (narrow === 'widen' && storedFov !== null) {
+			framing.lens = { fov: storedFov, scale }
+			fov = fittedFov(framing.lens)
+		} else {
+			framing.scale = scale
+			scaleOrbitOffset(position, target, scale)
+		}
 	}
 
 	return {
@@ -200,8 +275,7 @@ export function resolveCameraPose(
 		position,
 		rotation: rawRotation,
 		target,
-		// A stored fov the lens cannot take keeps the live one.
-		fov: isCameraFov(selectedCamera.fov) ? selectedCamera.fov : live.fov,
+		fov,
 		framing
 	}
 }

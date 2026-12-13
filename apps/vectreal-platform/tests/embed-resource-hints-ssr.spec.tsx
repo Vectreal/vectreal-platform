@@ -57,3 +57,35 @@ describe('the embed document head', () => {
 		)
 	})
 })
+
+describe('the head of a scene that loads on click', () => {
+	const ref = (url: string, fileName: string) => ({
+		url,
+		fileName,
+		mimeType: 'image/webp',
+		byteSize: 1
+	})
+	const html = renderToString(
+		<html>
+			<head />
+			<body>
+				<EmbedResourceHints
+					manifest={{
+						...manifest,
+						assetRefs: {
+							thumb: ref('/thumb', 'scene-thumbnail.webp'),
+							size: ref('/thumb-1280', 'scene-thumbnail-1280.webp')
+						},
+						settings: { presentation: { interactionStart: 'tap' } }
+					}}
+				/>
+			</body>
+		</html>
+	)
+	const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'))
+
+	it('preloads the poster from its sizes, as the image picks one', () => {
+		expect(head).toContain('imageSrcSet="/thumb-1280 1280w, /thumb 2560w"')
+		expect(head).toContain('imageSizes="100vw"')
+	})
+})

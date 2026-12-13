@@ -20,5 +20,10 @@ export {
 	fetchManifestAssetData,
 	type FetchManifestAssetsOptions
 } from './utils/fetch-manifest-assets'
+export { refusalFileNames } from './error-helpers'
+export {
+	unreadableSelectionOf,
+	type UnreadableSelection
+} from './unreadable-selection'
 export * from './model-context'
 export { useLoadProgress } from './use-load-progress'

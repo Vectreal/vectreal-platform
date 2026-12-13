@@ -72,6 +72,30 @@ describe('the converter layout heads the page from the path', () => {
 		}
 	)
 
+	it.each(CONVERT_PAIRS)(
+		'says what comes across on /convert/$slug, before anything is dropped',
+		async (pair) => {
+			renderAt(convertPairPath(pair))
+
+			expect(
+				await screen.findByRole('heading', {
+					level: 2,
+					name: 'What comes across'
+				})
+			).toBeInTheDocument()
+			expect(screen.getByText(pair.whatComesAcross)).toBeInTheDocument()
+		}
+	)
+
+	it('says nothing about one conversion on the index', async () => {
+		renderAt(CONVERT_INDEX_PATH)
+
+		await screen.findByRole('heading', { level: 1 })
+		expect(
+			screen.queryByRole('heading', { name: 'What comes across' })
+		).not.toBeInTheDocument()
+	})
+
 	it('renders exactly one h1, so the pair pages do not add a second', async () => {
 		renderAt(convertPairPath(CONVERT_PAIRS[0]))
 

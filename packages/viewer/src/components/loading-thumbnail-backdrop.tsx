@@ -1,8 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+	imageSrcSet,
+	placeholderBackground,
+	useSettledImage
+} from '@shared/components/ui/image-loading'
+import { useEffect, useRef, useState } from 'react'
 
+import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
 import { cn, withHostClasses } from './class-names'
 import { useViewerMessages } from './viewer-messages'
-import { useThumbnailEdgeBands } from '../hooks/use-thumbnail-edge-bands'
 
 import type { ViewerLoadingThumbnail } from '../types/viewer-types'
 
@@ -34,31 +39,15 @@ const LoadingThumbnailBackdrop = ({
 	// can restyle the image in ways the fill cannot follow (its box, transform,
 	// filter or position), so a styled image keeps plain contain.
 	const fillsBands = isContained && !thumbnail.className
-	useThumbnailEdgeBands(bandsRef, imageRef, fillsBands, thumbnail.src)
+	useThumbnailEdgeBands(
+		bandsRef,
+		imageRef,
+		fillsBands,
+		thumbnail.src,
+		thumbnail.placeholder
+	)
 
-	/*
-	  Which source has settled, and how. Until the current one has loaded the
-	  image is invisible: Safari draws its alt text and a broken-image icon
-	  for an image that is still on its way, not only for one that failed.
-	  One that fails is left out, so the loader shows over the stage alone.
-	*/
-	const [settled, setSettled] = useState<null | {
-		src: string
-		loaded: boolean
-	}>(null)
-	const status =
-		settled?.src !== thumbnail.src
-			? 'loading'
-			: settled.loaded
-				? 'loaded'
-				: 'failed'
-	// A cached image can finish before React attaches its `load` listener.
-	useLayoutEffect(() => {
-		const image = imageRef.current
-		if (image?.complete && image.naturalWidth > 0) {
-			setSettled({ src: thumbnail.src, loaded: true })
-		}
-	}, [thumbnail.src])
+	const { status, onLoad, onError } = useSettledImage(imageRef, thumbnail.src)
 
 	useEffect(() => {
 		const frameId = requestAnimationFrame(() => {
@@ -87,10 +76,18 @@ const LoadingThumbnailBackdrop = ({
 		thumbnail.className
 	)
 
+	/*
+	  A compositing layer of its own (`will-change`), so the blurred layers are
+	  never repainted for what changes above them, the loader's words or a
+	  host's own loader. iOS Safari showed a hard-edged box behind the loader
+	  in which the image was blurred from that box's pixels alone, which is
+	  what re-running the blur on a repainted rect would draw. Desktop
+	  WebKit does not show it, so the mechanism is inferred, not observed.
+	*/
 	return (
 		<div
 			className={cn(
-				'vv:absolute vv:inset-0 vv:overflow-hidden vv:transition-opacity vv:duration-700 vv:ease-out',
+				'vv:absolute vv:inset-0 vv:overflow-hidden vv:transition-opacity vv:duration-700 vv:ease-out vv:will-change-[opacity]',
 				isLoaded
 					? 'vv:opacity-0'
 					: isEntered
@@ -114,14 +111,39 @@ const LoadingThumbnailBackdrop = ({
 					)}
 				/>
 			)}
+			{thumbnail.placeholder && (
+				<div
+					aria-hidden
+					className={cn('vv:absolute vv:inset-0', motionClassName)}
+					style={{
+						...placeholderBackground(
+							thumbnail.placeholder,
+							isContained ? 'contain' : 'cover',
+							status === 'loaded'
+						),
+						// The entry zoom's, so it stays under the image.
+						transform: undefined
+					}}
+				/>
+			)}
 			{status !== 'failed' && (
 				<img
 					ref={imageRef}
 					src={thumbnail.src}
+					srcSet={imageSrcSet(
+						thumbnail.src,
+						thumbnail.versions,
+						thumbnail.width
+					)}
+					// The viewer fills its frame, which an embed's viewport is.
+					sizes="100vw"
 					alt={thumbnail.alt || messages.loadingThumbnailAlt}
+					// Hidden until it has loaded: Safari draws the alt text of an
+					// image still on its way. A class, not a style, so the host's
+					// classes still style the image as they always have.
 					className={cn(imageClassName, status === 'loading' && 'vv:invisible')}
-					onLoad={() => setSettled({ src: thumbnail.src, loaded: true })}
-					onError={() => setSettled({ src: thumbnail.src, loaded: false })}
+					onLoad={onLoad}
+					onError={onError}
 				/>
 			)}
 			{thumbnail.scrim !== false && (

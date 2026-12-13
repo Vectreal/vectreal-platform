@@ -151,7 +151,7 @@ const UUID_PATTERN =
 const NOT_FOUND = 'Not found'
 
 /** The image plus the form's other fields and boundaries, generously. */
-const MAX_SUBMIT_BYTES = IMG_TO_3D_MAX_IMAGE_BYTES + 64 * 1024
+const MAX_SUBMIT_BYTES = IMG_TO_3D_MAX_IMAGE_BYTES + 64_000
 
 /**
  * Auth cookies are appended, not set: Supabase can rotate more than one in a

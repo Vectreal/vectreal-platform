@@ -1,7 +1,15 @@
-import { existsSync, readFileSync } from 'node:fs'
+import {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	rmdirSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 
 import postcss, { type AtRule } from 'postcss'
+import ts from 'typescript'
 import type { Plugin } from 'vite'
 import dts, { type PluginOptions } from 'vite-plugin-dts'
 
@@ -101,6 +109,39 @@ export function manifestExternals(projectRoot: string): Plugin {
 	}
 }
 
+/**
+ * A library's ES output, whitespace removed like every other minified build.
+ *
+ * Vite minifies an ES library's syntax and names but leaves its whitespace
+ * (`codegen: false`), a rule from when esbuild's whitespace pass dropped the
+ * `@__PURE__` annotations a consumer's bundler tree-shakes by. Vite 8 prints
+ * through oxc, and annotations are a separate comments option it keeps on for
+ * ES libraries, so removing whitespace leaves every one of them in place. On
+ * 30 Nov 2026 it took `@vctrl/viewer` from 65.2 to 57.9 KB gz.
+ *
+ * Only an output Vite minified with whitespace kept is touched: an unminified
+ * build, or a classic-script output that is fully minified already, passes
+ * through as it is.
+ */
+export function whitespaceMinified(): Plugin {
+	return {
+		name: 'vctrl-whitespace-minified',
+		apply: 'build',
+		outputOptions(options) {
+			// Vite's ES-library default; a codegen object a config set wins.
+			if (
+				typeof options.minify !== 'object' ||
+				options.minify.codegen !== false
+			)
+				return
+			return {
+				...options,
+				minify: { ...options.minify, codegen: { removeWhitespace: true } }
+			}
+		}
+	}
+}
+
 // The forms tsc writes: `from '…'` always with a space, `import('…')` without.
 const DECLARATION_IMPORT =
 	/(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+|\bdeclare\s+module\s+|<reference\s+(?:types|path)=)["']([^"']+)["']/g
@@ -164,6 +205,356 @@ export function unpublishableImport(
 }
 
 /**
+ * The declaration files a published package names as its types: the
+ * manifest's `types` and every `types` condition anywhere in `exports`,
+ * nested conditions included, as paths inside the published directory. A
+ * pattern export (`./locales/*`) keeps its `*`. Throws when there are none,
+ * since pruning to nothing would ship a package without types.
+ */
+export function declarationEntries(manifest: {
+	types?: string
+	exports?: unknown
+}): string[] {
+	const entries = new Set<string>()
+	if (manifest.types) entries.add(manifest.types)
+	const visit = (target: unknown) => {
+		if (target === null || typeof target !== 'object') return
+		for (const [condition, value] of Object.entries(target)) {
+			if (condition === 'types' && typeof value === 'string') entries.add(value)
+			else visit(value)
+		}
+	}
+	visit(manifest.exports)
+	if (entries.size === 0) {
+		throw new Error(
+			'package.json names no types, so no declaration would ship.'
+		)
+	}
+	return [...entries].map((entry) => entry.replace(/^\.\//, ''))
+}
+
+// unplugin-dts keys its emitted files by forward-slash paths on every platform.
+const slashed = (path: string) => path.replaceAll('\\', '/')
+
+/**
+ * The emitted declaration files a consumer can reach: the entries, and every
+ * file their relative imports lead to, transitively. The `exports` map stops a
+ * consumer from importing any other path, so nothing else is ever read.
+ *
+ * Files are keyed by absolute path, compared with forward slashes; an import
+ * resolves the way TypeScript looks for a declaration, the file and then a
+ * folder's index. Throws when an entry matches no emitted file, so a types
+ * export can never point at nothing.
+ */
+export function reachableDeclarations(
+	files: ReadonlyMap<string, string>,
+	entries: readonly string[],
+	outDir: string
+): Set<string> {
+	const byPath = declarationsByPath(files)
+	const pending = entryDeclarations(byPath, entries, outDir)
+
+	const reached = new Set<string>()
+	while (pending.length > 0) {
+		const file = pending.pop() as string
+		if (reached.has(file)) continue
+		reached.add(file)
+		for (const specifier of declarationImports(files.get(file) ?? '')) {
+			if (!specifier.startsWith('.')) continue
+			const base = slashed(resolve(dirname(file), specifier)).replace(
+				/(\.d)?\.ts$|\.js$/,
+				''
+			)
+			const target =
+				byPath.get(`${base}.d.ts`) ?? byPath.get(`${base}/index.d.ts`)
+			if (target) pending.push(target)
+		}
+	}
+	return reached
+}
+
+/** The declaration files among `files`, keyed by their forward-slashed path. */
+function declarationsByPath(
+	files: ReadonlyMap<string, string>
+): Map<string, string> {
+	return new Map(
+		[...files.keys()]
+			.filter((file) => file.endsWith('.d.ts'))
+			.map((file) => [slashed(file), file])
+	)
+}
+
+/** The files the types entries name, a pattern entry matching every file it fits. */
+function entryDeclarations(
+	byPath: ReadonlyMap<string, string>,
+	entries: readonly string[],
+	outDir: string
+): string[] {
+	const matched: string[] = []
+	for (const entry of entries) {
+		const [prefix, suffix] = entry.split('*')
+		const matches = [...byPath.values()].filter((file) => {
+			const path = slashed(relative(outDir, file))
+			return suffix === undefined
+				? path === entry
+				: path.length > prefix.length + suffix.length &&
+						path.startsWith(prefix) &&
+						path.endsWith(suffix)
+		})
+		if (matches.length === 0) {
+			throw new Error(`The types entry ${entry} matches no declaration file.`)
+		}
+		matched.push(...matches)
+	}
+	return matched
+}
+
+/**
+ * The shipped declaration files with each statement no consumer can reach
+ * taken out, as the new text of every file that changed.
+ *
+ * `reachableDeclarations` keeps whole files, so a file an entry reaches for
+ * one type carried every other declaration in it, comments included: on
+ * 12 Dec 2026 30 KB of the viewer's 132 KB of declarations named things no
+ * export leads to.
+ *
+ * A statement stays when an entry exports it or a statement that stays names
+ * it, transitively, resolved the way TypeScript resolves the name. An import
+ * keeps the names a statement that stays uses. Everything in an entry file
+ * stays, and so do re-exports, `export default` and module augmentations,
+ * which name what they keep rather than being named.
+ */
+export function prunedDeclarations(
+	files: ReadonlyMap<string, string>,
+	entries: readonly string[],
+	outDir: string
+): Map<string, string> {
+	const byPath = declarationsByPath(files)
+	const entryFiles = new Set(
+		entryDeclarations(byPath, entries, outDir).map(slashed)
+	)
+	const sourceOf = (path: string) => {
+		const file = byPath.get(slashed(path))
+		return file === undefined ? undefined : files.get(file)
+	}
+	// Only the files given: a name from anywhere else resolves to nothing,
+	// which is all it can keep.
+	const host: ts.CompilerHost = {
+		fileExists: (path) => sourceOf(path) !== undefined,
+		directoryExists: (path) =>
+			[...byPath.keys()].some((file) => file.startsWith(`${slashed(path)}/`)),
+		readFile: sourceOf,
+		getSourceFile: (path, languageVersion) => {
+			const source = sourceOf(path)
+			return source === undefined
+				? undefined
+				: ts.createSourceFile(path, source, languageVersion, true)
+		},
+		getDefaultLibFileName: () => 'lib.d.ts',
+		writeFile: () => undefined,
+		getCurrentDirectory: () => slashed(outDir),
+		getCanonicalFileName: (path) => path,
+		useCaseSensitiveFileNames: () => true,
+		getNewLine: () => '\n'
+	}
+	const program = ts.createProgram({
+		rootNames: [...byPath.keys()],
+		options: {
+			noLib: true,
+			types: [],
+			module: ts.ModuleKind.ESNext,
+			moduleResolution: ts.ModuleResolutionKind.Bundler
+		},
+		host
+	})
+	const checker = program.getTypeChecker()
+
+	const kept = new Set<ts.Node>()
+	const usedImports = new Set<ts.Node>()
+	const pending: ts.Node[] = []
+	const keep = (statement: ts.Node) => {
+		if (kept.has(statement)) return
+		kept.add(statement)
+		pending.push(statement)
+	}
+	const keepSymbol = (symbol: ts.Symbol | undefined) => {
+		if (!symbol) return
+		for (const declaration of symbol.declarations ?? [])
+			if (
+				ts.isImportSpecifier(declaration) ||
+				ts.isImportClause(declaration) ||
+				ts.isNamespaceImport(declaration)
+			)
+				usedImports.add(declaration)
+			// `import x = require('./x')` is a statement of its own.
+			else if (
+				ts.isImportEqualsDeclaration(declaration) ||
+				ts.isNamespaceExportDeclaration(declaration)
+			)
+				keep(declaration)
+		const target =
+			symbol.flags & ts.SymbolFlags.Alias
+				? checker.getAliasedSymbol(symbol)
+				: symbol
+		for (const declaration of target.declarations ?? []) {
+			if (!byPath.has(slashed(declaration.getSourceFile().fileName))) continue
+			// A whole module, from `export *` or `import('./x')`: its exports.
+			if (ts.isSourceFile(declaration)) {
+				checker.getExportsOfModule(target).forEach(keepSymbol)
+				continue
+			}
+			let statement: ts.Node = declaration
+			while (!ts.isSourceFile(statement.parent)) statement = statement.parent
+			keep(statement)
+		}
+	}
+
+	const sources = program
+		.getSourceFiles()
+		.filter((source) => byPath.has(slashed(source.fileName)))
+	for (const source of sources)
+		for (const statement of source.statements)
+			if (
+				entryFiles.has(slashed(source.fileName)) ||
+				ts.isExportDeclaration(statement) ||
+				ts.isExportAssignment(statement) ||
+				ts.isModuleDeclaration(statement)
+			)
+				keep(statement)
+
+	const visitDoc = (node: ts.Node) => {
+		if (
+			(ts.isJSDocLink(node) ||
+				ts.isJSDocLinkCode(node) ||
+				ts.isJSDocLinkPlain(node)) &&
+			node.name
+		)
+			keepSymbol(checker.getSymbolAtLocation(node.name))
+		ts.forEachChild(node, visitDoc)
+	}
+	const visit = (node: ts.Node) => {
+		if (ts.isIdentifier(node)) keepSymbol(checker.getSymbolAtLocation(node))
+		// `export { x }` names its own alias; the import it passes on is this.
+		else if (ts.isExportSpecifier(node))
+			keepSymbol(checker.getExportSpecifierLocalTargetSymbol(node))
+		else if (
+			ts.isStringLiteral(node) &&
+			((ts.isExportDeclaration(node.parent) && !node.parent.exportClause) ||
+				(ts.isLiteralTypeNode(node.parent) &&
+					ts.isImportTypeNode(node.parent.parent) &&
+					!node.parent.parent.qualifier))
+		)
+			keepSymbol(checker.getSymbolAtLocation(node))
+		// A doc comment's `{@link x}` stays a link in the consumer's editor.
+		for (const doc of (node as { jsDoc?: ts.JSDoc[] }).jsDoc ?? [])
+			visitDoc(doc)
+		ts.forEachChild(node, visit)
+	}
+	while (pending.length > 0) visit(pending.pop() as ts.Node)
+
+	const pruned = new Map<string, string>()
+	for (const source of sources) {
+		// Triple-slash directives sit in the first statement's leading trivia.
+		const header = source.text.slice(
+			0,
+			source.statements[0]?.getStart() ?? source.text.length
+		)
+		let text = ''
+		let changed = false
+		for (const statement of source.statements) {
+			const shipped = keptText(statement)
+			if (shipped !== statement.getFullText()) changed = true
+			text += shipped
+		}
+		if (!changed) continue
+		const directives = header.match(/^[ \t]*\/\/\/[ \t]*<reference\b.*$/gm)
+		if (directives && !text.startsWith(header))
+			text = `${directives.join('\n')}\n${text}`
+		pruned.set(
+			byPath.get(slashed(source.fileName)) as string,
+			// Its map, if one was written, no longer matches and does not ship.
+			text +
+				source.text
+					.slice(source.endOfFileToken.getFullStart())
+					.replace(/^\/\/# sourceMappingURL=.*$/m, '')
+		)
+	}
+	return pruned
+
+	// Whether the module an import names, or a module it reaches, declares
+	// `global` or another module: the import is what loads that.
+	function augments(specifier: ts.Expression): boolean {
+		const target = checker.getSymbolAtLocation(specifier)?.valueDeclaration
+		if (target === undefined || !ts.isSourceFile(target)) return false
+		const file = byPath.get(slashed(target.fileName)) as string
+		return [
+			...reachableDeclarations(files, [slashed(relative(outDir, file))], outDir)
+		].some((reached) =>
+			program
+				.getSourceFile(slashed(reached))
+				?.statements.some(
+					(statement) =>
+						ts.isModuleDeclaration(statement) &&
+						(ts.isStringLiteral(statement.name) ||
+							(statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)
+				)
+		)
+	}
+
+	// The statement's text as it ships: whole, without the import names
+	// nothing uses, or nothing.
+	function keptText(statement: ts.Statement): string {
+		if (!ts.isImportDeclaration(statement))
+			return kept.has(statement) ? statement.getFullText() : ''
+		const clause = statement.importClause
+		if (!clause) return statement.getFullText()
+		const bindings = clause.namedBindings
+		const named =
+			bindings && ts.isNamedImports(bindings)
+				? bindings.elements.filter((element) => usedImports.has(element))
+				: []
+		const parts = [
+			clause.name && usedImports.has(clause) ? clause.name.text : undefined,
+			bindings && ts.isNamespaceImport(bindings) && usedImports.has(bindings)
+				? bindings.getText()
+				: undefined,
+			named.length > 0
+				? `{ ${named.map((element) => element.getText()).join(', ')} }`
+				: undefined
+		].filter((part) => part !== undefined)
+		if (parts.length === 0)
+			// The file may still matter for what it adds to another module.
+			return augments(statement.moduleSpecifier)
+				? `${statement.getFullText().slice(0, statement.getStart() - statement.getFullStart())}import ${statement.moduleSpecifier.getText()};`
+				: ''
+		const all =
+			(!clause.name || usedImports.has(clause)) &&
+			(!bindings ||
+				(ts.isNamespaceImport(bindings)
+					? usedImports.has(bindings)
+					: named.length === bindings.elements.length))
+		if (all) return statement.getFullText()
+		const leading = statement
+			.getFullText()
+			.slice(0, statement.getStart() - statement.getFullStart())
+		return `${leading}import ${clause.isTypeOnly ? 'type ' : ''}${parts.join(', ')} from ${statement.moduleSpecifier.getText()}${statement.attributes ? ` ${statement.attributes.getText()}` : ''};`
+	}
+}
+
+/** Deletes a file, then each folder above it that it leaves empty, below `root`. */
+function removeFile(file: string, root: string) {
+	rmSync(file)
+	for (
+		let folder = dirname(file);
+		relative(root, folder) !== '' && !relative(root, folder).startsWith('..');
+		folder = dirname(folder)
+	) {
+		if (readdirSync(folder).length > 0) break
+		rmdirSync(folder)
+	}
+}
+
+/**
  * Declaration files for a published package, checked before anything ships.
  *
  * `pathsToAliases` defaults to true, and it rewrites every tsconfig `paths`
@@ -172,15 +563,25 @@ export function unpublishableImport(
  * `../../../../core/src/index.ts`, a file no tarball contains, and a consumer
  * got unresolved types. Off, a package keeps the specifier its source wrote.
  *
- * Every emitted file is then checked the way an installed copy would resolve
- * it, and the build fails on the first import that would not. It runs after
- * the scripts are written, since a script can be what an import lands on.
+ * tsc writes a declaration for every source file, internal modules included.
+ * Only the ones the manifest's types entries reach ship
+ * (`reachableDeclarations`); the rest were dead weight in every tarball, a
+ * quarter of the viewer's files on 29 Nov 2026. Inside those, only the
+ * statements an entry reaches stay (`prunedDeclarations`).
+ *
+ * Every file that ships is then checked the way an installed copy would
+ * resolve it, and the build fails on the first import that would not. It runs
+ * after the scripts are written, since a script can be what an import lands
+ * on.
  */
 export function publishedDeclarations(
 	projectRoot: string,
 	options: Pick<PluginOptions, 'beforeWriteFile'> = {}
 ): Plugin[] {
 	const names = declaredDependencies(projectRoot)
+	const entries = declarationEntries(
+		JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf8'))
+	)
 	let outDir = ''
 
 	const outDirOf: Plugin = {
@@ -198,7 +599,32 @@ export function publishedDeclarations(
 			pathsToAliases: false,
 			...options,
 			afterBuild(emittedFiles) {
-				for (const [file, source] of emittedFiles) {
+				// The statements nothing reaches go, then any declaration file that
+				// leaves unreached, with its map if one was written.
+				const reached = reachableDeclarations(emittedFiles, entries, outDir)
+				const contents = new Map(
+					[...reached].map((file) => [file, emittedFiles.get(file) ?? ''])
+				)
+				for (const [file, source] of prunedDeclarations(
+					contents,
+					entries,
+					outDir
+				))
+					contents.set(file, source)
+				const shipped = reachableDeclarations(contents, entries, outDir)
+				for (const file of emittedFiles.keys()) {
+					const declaration = file.replace(/\.map$/, '')
+					if (!declaration.endsWith('.d.ts')) continue
+					if (!shipped.has(declaration)) removeFile(file, outDir)
+					// A rewritten declaration's map points at text it no longer has.
+					else if (contents.get(declaration) !== emittedFiles.get(declaration))
+						if (file === declaration)
+							writeFileSync(file, contents.get(file) ?? '')
+						else removeFile(file, outDir)
+				}
+
+				for (const file of shipped) {
+					const source = contents.get(file) ?? ''
 					for (const specifier of declarationImports(source)) {
 						const problem = unpublishableImport(specifier, file, outDir, names)
 						if (problem) {

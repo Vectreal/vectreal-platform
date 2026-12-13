@@ -20,6 +20,8 @@ export default [
 
 	// Crawl endpoints
 	route('robots.txt', './routes/robots[.]txt.ts'),
+	// oEmbed for published scenes, advertised from every embed page
+	route('oembed', './routes/oembed.ts'),
 	route('sitemap.xml', './routes/sitemap[.]xml.ts'),
 	route('llms.txt', './routes/llms[.]txt.ts'),
 	route('llms-full.txt', './routes/llms-full[.]txt.ts'),

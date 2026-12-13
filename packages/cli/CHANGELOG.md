@@ -1,5 +1,49 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/cli-v3.5.0...cli-v3.6.0) (2026-12-05)
+
+
+### Features
+
+* **api:** the v1 scene embed answers with a keyless embed ([#1636](https://github.com/Vectreal/vectreal-platform/issues/1636)) ([022c559](https://github.com/Vectreal/vectreal-platform/commit/022c5599d7011f5d8a4667419e139a9ee13d5e3e))
+* **cli:** get_embed_snippet stops minting keys ([#1639](https://github.com/Vectreal/vectreal-platform/issues/1639)) ([db15f17](https://github.com/Vectreal/vectreal-platform/commit/db15f17285229a4f0c83b3e4120e7b68d60c5ceb))
+* **embed:** a scene set to load on click shows its poster and loads nothing until the click ([#1479](https://github.com/Vectreal/vectreal-platform/issues/1479)) ([1ffbcec](https://github.com/Vectreal/vectreal-platform/commit/1ffbcec1bbc5f5ff18e6d7b82087f223fa95a5e7))
+* **viewer:** a scene light can show its beam in the air ([#1584](https://github.com/Vectreal/vectreal-platform/issues/1584)) ([fd0f150](https://github.com/Vectreal/vectreal-platform/commit/fd0f150b2670e3e61d9c6a56195cdaa3e4b7474e))
+
+
+### Bug Fixes
+
+* **app:** the embed's info popover shows the scene's name and description only ([#1577](https://github.com/Vectreal/vectreal-platform/issues/1577)) ([f229c98](https://github.com/Vectreal/vectreal-platform/commit/f229c9878de46eaf6b0bb779871de39d8645981f))
+* **app:** Turn turns only the environment lights again ([#1575](https://github.com/Vectreal/vectreal-platform/issues/1575)) ([6d09a39](https://github.com/Vectreal/vectreal-platform/commit/6d09a3932ae2f3db9554ca5b94a017ebddd9445d))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.6.0
+    * @vctrl/sdk bumped to 3.6.0
+
+## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/cli-v3.4.0...cli-v3.5.0) (2026-11-27)
+
+
+### Features
+
+* **cli:** make cameras and hotspots writable through update_scene_settings ([#1288](https://github.com/Vectreal/vectreal-platform/issues/1288)) ([540b469](https://github.com/Vectreal/vectreal-platform/commit/540b469292818708e8fc1f7159007b880107b8e8))
+* load environment maps compressed as gain map JPEGs ([#1315](https://github.com/Vectreal/vectreal-platform/issues/1315)) ([619e7c6](https://github.com/Vectreal/vectreal-platform/commit/619e7c650c20813d4826b286c215db8be256e3b7))
+* **platform:** reorder cameras in the Publisher; the list is the switcher's order ([#1310](https://github.com/Vectreal/vectreal-platform/issues/1310)) ([fa587b0](https://github.com/Vectreal/vectreal-platform/commit/fa587b0c8e33504e0e53b38508b95818175dcd46))
+* **viewer:** no bare stage when a scene scrolls back into view, and Unload when off-screen as a publish setting ([#1347](https://github.com/Vectreal/vectreal-platform/issues/1347)) ([0df7936](https://github.com/Vectreal/vectreal-platform/commit/0df7936b7a65ea25a1bcb9eff04401174f067851))
+* **viewer:** one typed message catalog for the viewer's words, each language loaded only when shown ([#1348](https://github.com/Vectreal/vectreal-platform/issues/1348)) ([55eed3a](https://github.com/Vectreal/vectreal-platform/commit/55eed3a5151742cddfe56ac1524f017ec4846a9b))
+* **viewer:** tap to activate, chosen per scene in Publish &gt; Viewer ([#1344](https://github.com/Vectreal/vectreal-platform/issues/1344)) ([0c1e1f5](https://github.com/Vectreal/vectreal-platform/commit/0c1e1f5e7b4ae18e35d2177526454522c2c23add))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.5.0
+    * @vctrl/sdk bumped to 3.5.0
+
 ## [3.4.0](https://github.com/Vectreal/vectreal-platform/compare/cli-v3.3.0...cli-v3.4.0) (2026-11-04)
 
 

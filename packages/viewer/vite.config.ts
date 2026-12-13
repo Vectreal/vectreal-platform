@@ -5,10 +5,12 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+import { bundleGraph } from '../../bundle-graph.mts'
 import {
 	manifestExternals,
 	publishedDeclarations,
-	scopedStylesheet
+	scopedStylesheet,
+	whitespaceMinified
 } from '../../vite.library.mts'
 
 export default defineConfig({
@@ -20,6 +22,8 @@ export default defineConfig({
 		react(),
 		publishedDeclarations(import.meta.dirname),
 		manifestExternals(import.meta.dirname),
+		bundleGraph(),
+		whitespaceMinified(),
 		// The published stylesheet matches only inside a viewer, so an app's own
 		// Tailwind classes keep winning everywhere else on its page.
 		scopedStylesheet('style.css', '.vctrl-viewer')
@@ -43,6 +47,9 @@ export default defineConfig({
 					import.meta.dirname,
 					'src/camera-flight.ts'
 				),
+				// React only: the still a scene shows until a visitor asks for it,
+				// for a page that must not download three before then.
+				poster: path.resolve(import.meta.dirname, 'src/poster.ts'),
 				// Each language its own file, `@vctrl/viewer/locales/de`, which the
 				// viewer also loads on demand: a page gets only the one it shows.
 				...Object.fromEntries(

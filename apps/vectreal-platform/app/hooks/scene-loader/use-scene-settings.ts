@@ -5,6 +5,7 @@ import { useCallback } from 'react'
 import {
 	defaultBoundsOptions,
 	defaultCameraOptions,
+	newSceneCameraOptions,
 	defaultControlsOptions,
 	defaultEnvOptions,
 	defaultLighting,
@@ -19,8 +20,13 @@ import {
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
 	sceneMetaAtom,
-	sceneMetaInitialState
+	sceneMetaInitialState,
+	cameraToolPathAtom
 } from '../../lib/stores/publisher-config-store'
+import {
+	rebaseSceneHistoryAtom,
+	resetSceneHistoryAtom
+} from '../../lib/stores/scene-history-store'
 import {
 	keptOriginalAtom,
 	keptOriginalInitialState,
@@ -44,7 +50,9 @@ import {
 	presentationAtom,
 	rawModelDiagonalAtom,
 	resetHotspotEditingAtom,
+	lookThroughAtom,
 	selectedCameraIdAtom,
+	viewCameraIdAtom,
 	shadowsAtom
 } from '../../lib/stores/scene-settings-store'
 
@@ -72,13 +80,19 @@ export function useApplySceneSettings() {
 	const setPresentation = useSetAtom(presentationAtom)
 	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
+	const setViewCameraId = useSetAtom(viewCameraIdAtom)
+	const setLookThrough = useSetAtom(lookThroughAtom)
+	// The Camera tool's open view belongs to the scene it was opened in.
+	const setCameraToolPath = useSetAtom(cameraToolPathAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
+	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
+	const rebaseSceneHistory = useSetAtom(rebaseSceneHistoryAtom)
 
 	/**
-	 * Puts a scene's settings into the atoms.
+	 * Puts a scene's settings into the atoms, and starts its undo history.
 	 *
 	 * `isSavedBaseline` is explicit at both call sites rather than defaulted,
 	 * because the two callers disagree and getting it wrong is invisible. A scene
@@ -91,7 +105,18 @@ export function useApplySceneSettings() {
 	return useCallback(
 		(
 			settings: SceneSettings,
-			{ isSavedBaseline }: { isSavedBaseline: boolean }
+			{
+				isSavedBaseline,
+				history
+			}: {
+				isSavedBaseline: boolean
+				/**
+				 * `start` for a scene put on screen; `keep` for the scene a first
+				 * save just created, which is the one already on screen, edits
+				 * and their undo steps included.
+				 */
+				history: 'keep' | 'start'
+			}
 		) => {
 			const {
 				bounds,
@@ -121,11 +146,16 @@ export function useApplySceneSettings() {
 			setNormalization(normalization)
 			setPresentation(presentation)
 			setHotspots(settings.hotspots ?? [])
-			setSelectedCameraId(
+			// The scene opens on its default camera, which is also the one selected.
+			const openingCameraId =
 				resolveDefaultSceneCameraId(camera.cameras) ??
-					defaultCameraOptions.activeCameraId ??
-					'default'
-			)
+				defaultCameraOptions.activeCameraId ??
+				'default'
+			setSelectedCameraId(openingCameraId)
+			setViewCameraId(openingCameraId)
+			// Looking through a camera of the scene before ends with it, unwritten.
+			setLookThrough(null)
+			setCameraToolPath([])
 			resetHotspotEditing()
 			setLastSavedSettings(
 				isSavedBaseline
@@ -144,9 +174,13 @@ export function useApplySceneSettings() {
 						}
 					: null
 			)
+			if (history === 'start') resetSceneHistory()
+			else rebaseSceneHistory()
 		},
 		[
+			rebaseSceneHistory,
 			resetHotspotEditing,
+			resetSceneHistory,
 			setAnimation,
 			setAnimationDrift,
 			setBounds,
@@ -159,8 +193,11 @@ export function useApplySceneSettings() {
 			setLighting,
 			setNormalization,
 			setPresentation,
+			setLookThrough,
+			setCameraToolPath,
 			setSelectedCameraId,
-			setShadows
+			setShadows,
+			setViewCameraId
 		]
 	)
 }
@@ -188,6 +225,10 @@ export function useResetSceneState() {
 	const setPresentation = useSetAtom(presentationAtom)
 	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
+	const setViewCameraId = useSetAtom(viewCameraIdAtom)
+	const setLookThrough = useSetAtom(lookThroughAtom)
+	// The Camera tool's open view belongs to the scene it was opened in.
+	const setCameraToolPath = useSetAtom(cameraToolPathAtom)
 	// Clears the hotspot camera mode with the selection, without restoring:
 	// its return camera belongs to the scene that came before.
 	const resetHotspotEditing = useSetAtom(resetHotspotEditingAtom)
@@ -200,6 +241,7 @@ export function useResetSceneState() {
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
 	const setLastSavedSceneMeta = useSetAtom(lastSavedSceneMetaAtom)
 	const setLastSavedSceneId = useSetAtom(lastSavedSceneIdAtom)
+	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
 
 	return useCallback(() => {
 		setAnimation(undefined)
@@ -208,17 +250,20 @@ export function useResetSceneState() {
 		setEnv(defaultEnvOptions)
 		setLighting(defaultLighting)
 		setInteractions(undefined)
-		setCamera(defaultCameraOptions)
+		setCamera(newSceneCameraOptions)
 		setControls(defaultControlsOptions)
 		setShadows(defaultShadowsOptions)
 		setNormalization(defaultNormalizationOptions)
 		setPresentation(defaultPresentationOptions)
 		setHotspots([])
-		setSelectedCameraId(
+		const openingCameraId =
 			defaultCameraOptions.activeCameraId ??
-				defaultCameraOptions.cameras?.[0]?.cameraId ??
-				'default'
-		)
+			defaultCameraOptions.cameras?.[0]?.cameraId ??
+			'default'
+		setSelectedCameraId(openingCameraId)
+		setViewCameraId(openingCameraId)
+		setLookThrough(null)
+		setCameraToolPath([])
 		resetHotspotEditing()
 		setBakedShadowSource(null)
 		setRawModelDiagonal(0)
@@ -229,8 +274,10 @@ export function useResetSceneState() {
 		setLastSavedSettings(null)
 		setLastSavedSceneMeta(null)
 		setLastSavedSceneId(null)
+		resetSceneHistory()
 	}, [
 		resetHotspotEditing,
+		resetSceneHistory,
 		setAnimation,
 		setAnimationDrift,
 		setBakedShadowSource,
@@ -251,7 +298,10 @@ export function useResetSceneState() {
 		setPresentation,
 		setRawModelDiagonal,
 		setSceneMetaState,
+		setLookThrough,
+		setCameraToolPath,
 		setSelectedCameraId,
+		setViewCameraId,
 		setShadows
 	])
 }

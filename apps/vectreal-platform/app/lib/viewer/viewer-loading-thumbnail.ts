@@ -1,9 +1,10 @@
-import type { ViewerLoadingThumbnail } from '@vctrl/viewer'
+import type { ViewerImageSizes, ViewerLoadingThumbnail } from '@vctrl/viewer'
 
 const DEFAULT_LOADING_THUMBNAIL_ALT = 'Scene loading thumbnail'
 
 /**
- * The stored scene thumbnail as the viewer's loading backdrop.
+ * The stored scene thumbnail as the viewer's loading backdrop, with the sizes
+ * and placeholder an embed's manifest carries for it.
  *
  * Contained, never covered. The thumbnail is the viewer's own 16:9 frame of the
  * opening camera, and the viewer only backs that camera off on a viewport
@@ -13,7 +14,10 @@ const DEFAULT_LOADING_THUMBNAIL_ALT = 'Scene loading thumbnail'
  * less the backdrop's own entry zoom (5% while loading, settling as it fades).
  * Parts nearer the camera load somewhat smaller on a narrow viewport, because
  * backing off flattens perspective and a flat image cannot; below about 0.44:1
- * the back-off hits its 4x cap and the loaded model is the larger.
+ * the back-off hits its 4x cap and the loaded model is the larger. A camera
+ * inside the model widens its lens instead (`widenedFov`), which keeps the
+ * framed width at every depth, so the image matches the loaded view until
+ * the lens reaches its cap; past it the loaded view is the larger.
  *
  * Cover crops the image to the viewport instead, which enlarged the model on
  * any other aspect (about 1.4x on the dashboard's scene panel), so it jumped
@@ -26,19 +30,22 @@ const DEFAULT_LOADING_THUMBNAIL_ALT = 'Scene loading thumbnail'
  * bands differ.
  */
 export function toViewerLoadingThumbnail(
-	thumbnailUrl: null | string | undefined,
+	thumbnail: null | string | undefined | ({ src: string } & ViewerImageSizes),
 	alt: string = DEFAULT_LOADING_THUMBNAIL_ALT
 ): ViewerLoadingThumbnail | undefined {
-	if (!thumbnailUrl) {
+	if (!thumbnail) {
 		return undefined
 	}
 
-	const normalizedUrl = thumbnailUrl.trim()
+	const { src, ...sizes } =
+		typeof thumbnail === 'string' ? { src: thumbnail } : thumbnail
+	const normalizedUrl = src.trim()
 	if (!normalizedUrl) {
 		return undefined
 	}
 
 	return {
+		...sizes,
 		src: normalizedUrl,
 		alt,
 		objectFit: 'contain'

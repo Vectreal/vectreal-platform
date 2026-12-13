@@ -12,6 +12,11 @@ npm install @vctrl/core
 pnpm add @vctrl/core
 ```
 
+**Peer dependency:** `three`, so your app and core share one copy (two copies
+fail each other's `instanceof` checks). npm and pnpm install it automatically.
+If your package manager doesn't install peer dependencies automatically (e.g.
+Yarn), add `three` to your own dependencies.
+
 **Module format:** ES modules only. Import it from any bundler, browser or Node.js. `require()` also loads it on Node.js 20.19, 22.12 and later, but three.js and glTF-Transform then load as ES modules too, separately from a `require('three')` of your own, so their objects fail each other's `instanceof` checks. Use `import` when you pass those objects in.
 
 {/* claims
@@ -397,20 +402,22 @@ export async function POST(request: Request) {
 
 ## Scene lighting
 
-A scene is lit by an environment map and up to three studio lights, and every
-shadow it shows comes from those lights. `SceneSettings.lighting` stores that,
+A scene is lit by an environment map, up to three environment lights that turn
+with it, and up to four scene lights placed in the scene itself. Every shadow it
+shows comes from the environment lights. `SceneSettings.lighting` stores that,
 typed as `LightingSettings`:
 
 | Field | Meaning |
 |---|---|
-| `environment` | The HDR (`map`), its `resolution`, its `intensity`, and a `rotation` in degrees that turns the lights with it |
-| `lights` | Up to `MAX_SCENE_LIGHTS` (3), one per `role`: `key`, `fill` or `rim`. Each has an `azimuth` and `elevation` in degrees, a `size` (angular diameter, which sets how soft its shadows are), an `intensity` and a `color` |
+| `environment` | The HDR (`map`), its `resolution`, its `intensity`, and a `rotation` in degrees that turns the environment lights with it |
+| `lights` | The environment lights: up to `MAX_SCENE_LIGHTS` (3), one per `role`: `key`, `fill` or `rim`. Each has an `azimuth` and `elevation` in degrees, a `size` (angular diameter, which sets how soft its shadows are), an `intensity` and a `color` |
+| `localLights` | The scene lights: up to `MAX_LOCAL_LIGHTS` (4), each a `glow` that lights all around it or a `spot` that lights a cone toward its `target`, standing at a `position` in the space hotspots and cameras use, with an `intensity`, a `color` and a `reach`. They cast no shadows, are never baked, and stay where they are when the environment turns |
 | `ground` | Whether a floor under the model receives its shadows |
 | `background` | The environment map, a `color` or `gradient` stage, or `none` |
 | `occlusion` | Ambient occlusion: `off`, `live` (screen space, every frame) or `baked` (raytraced into the model's textures when it is published) |
-| `bake` | `lights: true` bakes the studio lights into a light map when the scene is published; see [Light bake](#light-bake) |
+| `bake` | `lights: true` bakes the environment lights into a light map when the scene is published; see [Light bake](#light-bake) |
 
-A light's `intensity` is relative to the environment's own diffuse light: 1 is as
+An environment light's `intensity` is relative to the environment's own diffuse light: 1 is as
 bright as the whole environment. So the environment's brightness scales every
 light, and a shadow's darkness follows from the ratio alone: ground a light
 cannot reach keeps `1 / (1 + intensity × sin(elevation))` of the light it would
@@ -441,7 +448,7 @@ for what the viewer does with each field.
 ### Lighting setups
 
 `LIGHTING_SETUPS` holds the setups the Lighting tool offers, each a whole look:
-a map, up to three lights, their sizes and the balance between them. Each light
+a map, up to three environment lights, their sizes and the balance between them. Each light
 stands on one of its map's own bright regions, so the reflection of a softbox or
 the sun on a glossy surface sits where the light that casts the model's shadow
 stands. Turning a setup (`environment.rotation`) turns the map and its lights
@@ -469,6 +476,7 @@ present packages/core/src/scene-lighting/environment-lights.ts 'outdoor-overcast
 
 {/* claims
 present packages/core/src/types/scene-types.ts export const MAX_SCENE_LIGHTS = 3
+present packages/core/src/types/scene-types.ts export const MAX_LOCAL_LIGHTS = 4
 present packages/core/src/scene-lighting/resolve-lighting.ts export function resolveLighting
 present packages/core/src/scene-lighting/resolve-lighting.ts const MIGRATED_MAX_KEY_INTENSITY = 1
 present packages/sdk/src/scene-settings.ts lighting: sceneLightingSchema.optional()
@@ -606,7 +614,7 @@ present packages/core/src/occlusion-bake/generated-uvs.ts overwrite: false
 
 ## Light bake
 
-`@vctrl/core/light-bake` raytraces the studio lights' diffuse light and soft
+`@vctrl/core/light-bake` raytraces the environment lights' diffuse light and soft
 shadows into a light map for each material, in the UV set the occlusion bake
 would use, a layout's included. Each texel
 samples every light that is on across its angular size, so a larger light casts
@@ -676,13 +684,17 @@ The camera model the viewer runs on, without a renderer. It needs only `three`, 
 |---|---|
 | `isSceneCamera(camera)` | Whether a camera is one a scene opens on and switches between (a missing `kind` counts) rather than a hotspot's close-up |
 | `normalizeCameraSettings(camera)` | The stored settings with ids, names and the initial camera filled in |
-| `resolveCameraPose(cameras, cameraId, live, openingPose?)` | Where a stored camera puts the view. Missing parts of the pose are completed from `live`, the camera currently shown; with `live.viewportAspect` the position is fitted to that viewport |
+| `resolveCameraPose(cameras, cameraId, live, openingPose?)` | Where a stored camera puts the view. Missing parts of the pose are completed from `live`, the camera currently shown; with `live.viewportAspect` the pose is fitted to that viewport, and with `live.modelBounds` a camera inside the model is fitted by widening its lens (`widenedFov`) rather than by backing off; the camera's own `narrowScreens` overrides that (`narrowScreensOf`) |
 | `sampleCameraFlight(flight, progress, out?, up?)` | The pose at one moment of the flight between two cameras, as the viewer flies it |
 | `easeFlightProgress(t, easing?)` | The flight's easing on its own |
 | `clampToOrbitLimits(position, target, up, limits)` | Where orbit controls with these limits would hold a position |
 | `resolveHotspotCameraTargets(cameras, hotspots)` | Hotspot cameras aimed at their hotspots, where the author set no target |
 | `cameraSelectionSignature(cameras, cameraId)` | A comparable string of what was stored for a camera, to tell an edit from a switch |
 | `framingScale(framingAspect, viewportAspect)` | How far a camera framed at one aspect backs off its target on a narrower viewport to keep the framed width in view: `min(MAX_FRAMING_SCALE, max(1, framingAspect / viewportAspect))` |
+| `keepsOutside(camera, storedPosition, modelBounds)` | Whether a visitor's moves stop at the model's outer box while `camera` is in view: its own `keepOutside`, else on unless `storedPosition` is inside `modelBounds` (`isInteriorPosition`) |
+| `narrowScreensOf(camera, position, modelBounds?)` | How a camera fits a narrower viewport: its own `narrowScreens`, else `'widen'` when `position` is inside `modelBounds` (`isInteriorPosition`) and `'move-back'` otherwise |
+| `widenedFov(fov, scale)` | The vertical lens that keeps the width a camera framed, `tan(fov' / 2) = scale * tan(fov / 2)`, capped at `max(fov, MAX_WIDENED_FOV)` (110°) |
+| `isInteriorPosition(position, bounds)` | Whether a stored camera stands inside the model's bounding box: the one rule for an interior shot |
 | `CameraFraming` | Which fit the view on screen carries, through instant moves, flights and resizes, and the orbit distance limits scaled to match |
 
 ```ts

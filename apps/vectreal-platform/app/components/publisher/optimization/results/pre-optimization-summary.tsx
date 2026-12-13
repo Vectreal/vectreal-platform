@@ -20,7 +20,10 @@ export const PreOptimizationSummary: FC<PreOptimizationSummaryProps> = ({
 }) => {
 	const metrics = [
 		{ label: 'Triangles', value: formatCount(primitivesCount) },
-		{ label: 'File size', value: formatFileSize(sizeInfo.initialSceneBytes) },
+		{
+			label: 'Original upload',
+			value: formatFileSize(sizeInfo.initialSceneBytes)
+		},
 		{ label: 'Textures', value: formatCount(texturesCount) }
 	]
 

@@ -21,10 +21,12 @@ export type {
 	HostedPreviewHostMessage,
 	HostedPreviewIncomingMessage,
 	HostedPreviewLoadFailedMessage,
+	HostedPreviewLoadSceneMessage,
 	HostedPreviewOutgoingMessage,
 	HostedPreviewPingMessage,
 	HostedPreviewPongMessage,
 	HostedPreviewScrollProgressMessage,
 	HostedPreviewViewerCommandMessage,
-	HostedPreviewViewerEventMessage
+	HostedPreviewViewerEventMessage,
+	HostedPreviewWaitingMessage
 } from './protocol'

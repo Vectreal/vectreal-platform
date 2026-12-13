@@ -11,10 +11,13 @@
 import { WebIO } from '@gltf-transform/core'
 import {
 	AnimationClip,
+	Bone,
 	BoxGeometry,
 	Group,
 	Mesh,
 	MeshStandardMaterial,
+	Skeleton,
+	SkinnedMesh,
 	VectorKeyframeTrack
 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -92,5 +95,75 @@ describe('a three.js object keeps its clips on the way to glTF', () => {
 				.listAnimations()
 				.map((clip) => clip.getName())
 		).toEqual(['slide'])
+	})
+})
+
+describe('a clip with nothing the exporter can write is left out', () => {
+	/*
+	  glTF requires every animation to carry at least one channel, and
+	  `GLTFExporter` writes one per clip it is handed even when no track binds.
+	  An FBX's empty "Take 001" stack arrived this way beside its real clip
+	  (#1516). Each shape of empty: no tracks at all, tracks naming a node the
+	  object does not have, and tracks on a property glTF cannot animate.
+	*/
+	function withEmptyClips(): Group {
+		const scene = animatedScene()
+		scene.animations.push(
+			new AnimationClip('Take 001', 1, []),
+			new AnimationClip('elsewhere', 1, [
+				new VectorKeyframeTrack('missing.position', [0, 1], [0, 0, 0, 1, 0, 0])
+			]),
+			new AnimationClip('euler', 1, [
+				new VectorKeyframeTrack('part.rotation', [0, 1], [0, 0, 0, 1, 0, 0])
+			])
+		)
+		return scene
+	}
+
+	it('writes only the clip that moves something', async () => {
+		const { data } = await new ModelExporter().exportThreeJSGLB(
+			withEmptyClips()
+		)
+		const animations = (await new WebIO().readBinary(data))
+			.getRoot()
+			.listAnimations()
+
+		expect(animations.map((clip) => clip.getName())).toEqual(['slide'])
+		expect(animations[0].listChannels()).toHaveLength(1)
+	})
+	it('keeps a bone clip only when the bone is in the skeleton', async () => {
+		const scene = new Group()
+		const hip = new Bone()
+		hip.name = 'hip'
+		const body = new SkinnedMesh(new BoxGeometry(), new MeshStandardMaterial())
+		body.name = 'body'
+		body.add(hip)
+		body.bind(new Skeleton([hip]))
+		scene.add(body)
+		scene.animations = [
+			new AnimationClip('walk', 1, [
+				new VectorKeyframeTrack(
+					'body.bones[hip].position',
+					[0, 1],
+					[0, 0, 0, 0, 1, 0]
+				)
+			]),
+			new AnimationClip('ghost', 1, [
+				new VectorKeyframeTrack(
+					'body.bones[tail].position',
+					[0, 1],
+					[0, 0, 0, 0, 1, 0]
+				)
+			])
+		]
+
+		const { data } = await new ModelExporter().exportThreeJSGLB(scene)
+
+		expect(
+			(await new WebIO().readBinary(data))
+				.getRoot()
+				.listAnimations()
+				.map((clip) => clip.getName())
+		).toEqual(['walk'])
 	})
 })

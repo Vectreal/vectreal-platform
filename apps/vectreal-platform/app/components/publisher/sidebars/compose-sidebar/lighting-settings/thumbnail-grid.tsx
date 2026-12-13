@@ -1,3 +1,4 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { cn } from '@shared/utils'
 
 interface ThumbnailOption<V extends string> {
@@ -49,14 +50,11 @@ export function ThumbnailGrid<V extends string>({
 						onClick={() => onSelect(option.value)}
 						className="shell-focus ds-ghost-interactive flex min-w-0 flex-col items-center gap-0.5 rounded-xl pb-1.5"
 					>
-						<img
+						{/* Not draggable out of the button: the image passes pointer events to it. */}
+						<ProgressiveImage
 							src={option.src}
 							alt=""
-							width={240}
-							height={240}
-							decoding="async"
-							draggable={false}
-							className="aspect-[4/3] w-full object-cover"
+							className="aspect-[4/3] w-full *:pointer-events-none"
 						/>
 						<span
 							className={cn(

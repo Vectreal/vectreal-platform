@@ -1,9 +1,10 @@
-import { SceneLoadingThumbnailSetting } from './scene-loading-thumbnail-setting'
-import { SceneSurfaceDrawer } from './scene-surface-drawer'
 import { EmbedOptionsPanel } from '../../embed/embed-options-panel'
 import { DetailPanelSection } from '../../layout-components'
-import { ScenePublishStateControl } from '../../publishing/scene-publish-state-control'
+import { PublishingSection } from '../../publishing/scene-publish-sections/publishing-section'
+import { SceneSurfaceDrawer } from './scene-surface-drawer'
+import { SceneViewerSummary } from './scene-viewer-summary'
 
+import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 import type { ScenePresentationSettings } from '@vctrl/core'
 
@@ -11,15 +12,13 @@ interface SceneShareDrawerProps {
 	sceneId: string
 	projectId: string
 	publishState: ScenePublishStateResponse
-	/**
-	 * What the scene's environment map adds to a visitor's download, when
-	 * its size is known.
-	 */
-	environmentMapBytes: number | null
+	/** What a visitor downloads besides the model: environment map, side files. */
+	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
-	canUpdateScene: boolean
-	/** Publishing happens in the publisher; this navigates there. */
-	onPublish: () => void
+	/** The scene's saved thumbnail, shown as the poster it is. */
+	thumbnailUrl: string | null
+	/** Publishing happens in the Publisher; the section links there. */
+	publisherPath: string
 	className?: string
 }
 
@@ -42,10 +41,10 @@ export function SceneShareDrawer({
 	sceneId,
 	projectId,
 	publishState,
-	environmentMapBytes,
+	downloadExtras,
 	presentation,
-	canUpdateScene,
-	onPublish,
+	thumbnailUrl,
+	publisherPath,
 	className
 }: SceneShareDrawerProps) {
 	const isPublished = publishState.status === 'published'
@@ -58,16 +57,10 @@ export function SceneShareDrawer({
 			triggerClassName={className}
 		>
 			<DetailPanelSection title="Publishing">
-				<ScenePublishStateControl
+				<PublishingSection
 					publishState={publishState}
-					environmentMapBytes={environmentMapBytes}
-					onPublish={onPublish}
-					draftActionMode="immediate"
-					publishButtonText="Open Publisher to Publish"
-					republishButtonText="Open Publisher to Republish"
-					publishDisabledReason="Publishing is managed in the Publisher workflow to ensure optimized output and texture consistency."
-					revokeDialogTitle="Revoke scene publication?"
-					revokeDialogDescription="This deletes the published GLB asset and returns this scene to draft state."
+					downloadExtras={downloadExtras}
+					action={{ kind: 'open-publisher', to: publisherPath }}
 				/>
 			</DetailPanelSection>
 
@@ -93,13 +86,11 @@ export function SceneShareDrawer({
 					  under `h3 Publishing`, and a titled section ahead of them would
 					  adopt them in the outline.
 					*/}
-					<DetailPanelSection title="Viewer">
-						<SceneLoadingThumbnailSetting
-							sceneId={sceneId}
-							presentation={presentation}
-							canUpdate={canUpdateScene}
-						/>
-					</DetailPanelSection>
+					<SceneViewerSummary
+						presentation={presentation}
+						thumbnailUrl={thumbnailUrl}
+						publisherPath={publisherPath}
+					/>
 				</>
 			)}
 		</SceneSurfaceDrawer>

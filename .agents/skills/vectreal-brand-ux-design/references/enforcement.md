@@ -53,12 +53,13 @@ design rules for every route module.
 
 ## Claims blocks
 
-Every `SKILL.md` is globbed automatically and must declare at least one claim; a
-skill whose block was deleted would otherwise pass by asserting nothing. Files
-under `references/` are **not** globbed — they carry enforcement only once added
-to `CLAIM_CARRYING_DOCS` in `documented-claims.spec.ts`, and every entry there is
-held to the same at-least-one-claim rule. A reference with nothing mechanically
-checkable stays out of the array rather than being given filler.
+Every Markdown or MDX file in the repository that holds a claims block is run,
+found by the block itself, and a block must declare at least one claim. Every
+`SKILL.md` must keep a block; a skill whose block was deleted would otherwise
+pass by asserting nothing. A reference or doc page is held to keeping its block
+once it is added to `CLAIM_CARRYING_DOCS` in `documented-claims.spec.ts`. A
+page with nothing mechanically checkable stays out of the array rather than
+being given filler.
 
 Grammar, one per line, paths relative to the repo root, literals matched
 verbatim:
@@ -94,9 +95,11 @@ nothing.
 
 ## Verify in a browser, not in your head
 
-Design changes close with a screenshot, not a claim. Use the preview tools:
+Design changes close with a look in the browser, not a claim. Use the preview tools:
 `preview_start` with `{name: "vectreal-platform"}`, then `read_page`,
-`resize_window` for responsive and both themes, and `computer` for a screenshot.
+`resize_window` for responsive and both themes, and `computer` to see it. Those
+screenshots are your own check: do not save, host or attach them for review.
+Moritz reviews on staging or locally, so the PR names the path and the steps.
 The quality bar for marketing UI is high, and the only way to know a gradient, a
 hover step or a snap point survived is to look at it.
 

@@ -9,6 +9,7 @@ import {
 	PerspectiveCamera,
 	Scene,
 	Texture,
+	WebGLRenderTarget,
 	type WebGLRenderer
 } from 'three'
 import { describe, expect, it } from 'vitest'
@@ -48,6 +49,51 @@ describe('ProgressiveLightMap', () => {
 		})
 		expect(sceneLight.intensity).toBe(3)
 		expect(bakeLights.visible).toBe(false)
+	})
+
+	it('draws no silenced light’s shadow map during a frame, and puts its updating back', () => {
+		const scene = new Scene()
+		const sceneLight = new DirectionalLight('white', 2)
+		sceneLight.castShadow = true
+		sceneLight.shadow.map = new WebGLRenderTarget(1, 1)
+		// An editor's empty slot, whose map is drawn once and never again.
+		const emptySlot = new DirectionalLight('white', 0)
+		emptySlot.shadow.autoUpdate = false
+		emptySlot.shadow.map = new WebGLRenderTarget(1, 1)
+		const bakeLights = new Group()
+		const bakeLight = new DirectionalLight('white', 5)
+		bakeLights.add(bakeLight)
+		scene.add(sceneLight, emptySlot, bakeLights)
+		const lightMap = new ProgressiveLightMap(stubRenderer(), scene, 8)
+		lightMap.clear(bakeLights)
+
+		lightMap.silenced(() => {
+			expect(sceneLight.shadow.autoUpdate).toBe(false)
+			expect(emptySlot.shadow.autoUpdate).toBe(false)
+			// The bake's own lights keep drawing theirs.
+			expect(bakeLight.shadow.autoUpdate).toBe(true)
+		})
+		expect(sceneLight.shadow.autoUpdate).toBe(true)
+		expect(emptySlot.shadow.autoUpdate).toBe(false)
+	})
+
+	it('draws the shadow map of a light that has none yet', () => {
+		// A light mounted while the bake runs has no map until three draws one.
+		// Skipped, its shadow sampler has no depth map to read, and WebGL
+		// rejects the bake's draw, which blanks the light map.
+		const scene = new Scene()
+		const newLight = new DirectionalLight('white', 2)
+		newLight.castShadow = true
+		const bakeLights = new Group()
+		scene.add(newLight, bakeLights)
+		const lightMap = new ProgressiveLightMap(stubRenderer(), scene, 8)
+		lightMap.clear(bakeLights)
+
+		lightMap.silenced(() => {
+			expect(newLight.intensity).toBe(0)
+			expect(newLight.shadow.autoUpdate).toBe(true)
+		})
+		expect(newLight.shadow.autoUpdate).toBe(true)
 	})
 
 	it('silences a light the scene mounts after the bake started', () => {

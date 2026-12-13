@@ -1,3 +1,4 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { formatFileSize } from '@shared/utils'
 
 import { SAMPLE_MODELS } from '../../lib/samples/sample-models'
@@ -53,11 +54,12 @@ export const SampleTiles: FC<Props> = ({
 						  screen reader gains nothing from "Rocket" twice. Lazy, because
 						  on the converter these sit below the fold on a phone.
 						*/}
-						<img
+						<ProgressiveImage
 							src={sample.previewUrl}
 							alt=""
 							loading="lazy"
-							className="mb-3 aspect-[4/3] w-full object-contain transition-transform duration-200 group-hover:scale-[1.03]"
+							fit="contain"
+							className="mb-3 aspect-[4/3] w-full transition-transform duration-200 group-hover:scale-[1.03]"
 						/>
 						<span className="text-foreground block text-sm font-medium">
 							{sample.label}

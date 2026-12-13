@@ -1,4 +1,5 @@
 import { ApiResponse } from '@shared/utils'
+import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 import { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router'
 
 import { UUID_REGEX } from '../../constants/utility-constants'
@@ -8,6 +9,7 @@ import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboa
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { createEmbedAssetUrls } from '../../lib/domain/embed/embed-asset-signature.server'
 import { buildPreviewAssetUrl } from '../../lib/domain/scene/client/preview-scene-endpoint'
+import { readThumbnailUploadExtras } from '../../lib/domain/scene/scene-thumbnail-sizes'
 import {
 	getScene,
 	updateSceneMetadata
@@ -81,7 +83,11 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 			return withNoStore(ApiResponse.badRequest('Project ID is required'))
 		}
 
-		const authContext = await authorizePreviewRequest(request, previewProjectId)
+		const authContext = await authorizePreviewRequest(
+			request,
+			previewProjectId,
+			sceneId
+		)
 		if (authContext instanceof Response) {
 			return authContext
 		}
@@ -238,13 +244,19 @@ export async function action({ request, params }: ActionFunctionArgs) {
 			return withNoStore(ApiResponse.badRequest('Project ID is required'))
 		}
 
-		const authContext = await authorizePreviewRequest(request, previewProjectId)
+		const authContext = await authorizePreviewRequest(
+			request,
+			previewProjectId,
+			routeSceneId,
+			{ keyless: false }
+		)
 		if (authContext instanceof Response) {
 			return authContext
 		}
 
 		/*
-		  Token callers get the GET manifest and nothing else.
+		  Token callers get the GET manifest and nothing else, and keyless
+		  callers are refused above without a lookup.
 
 		  `getSceneSettings` returns every editor asset base64-inlined plus the
 		  full glTF document, which is exactly what the embed manifest is built
@@ -253,7 +265,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		  an API key would let the embed quietly re-acquire the editor payload
 		  the moment the manifest stopped carrying it.
 		*/
-		if (authContext.mode === 'apiKey') {
+		if (authContext.mode !== 'session') {
 			return withNoStore(ApiResponse.forbidden('Forbidden'))
 		}
 
@@ -509,11 +521,20 @@ export async function action({ request, params }: ActionFunctionArgs) {
 					)
 				}
 
+				const thumbnailExtras =
+					file.name === SCENE_THUMBNAIL_FILENAME
+						? readThumbnailUploadExtras(actionRequest)
+						: undefined
+				if (thumbnailExtras && 'error' in thumbnailExtras) {
+					return ApiResponse.badRequest(thumbnailExtras.error)
+				}
+
 				return await sceneUploadOps.uploadSceneAsset(
 					{ ...requestData, action },
 					authResult.user.id,
 					file,
-					kind
+					kind,
+					thumbnailExtras
 				)
 			}
 

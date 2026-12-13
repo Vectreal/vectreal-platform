@@ -2,9 +2,11 @@ import * as path from 'path'
 
 import { defineConfig } from 'vite'
 
+import { bundleGraph } from '../../bundle-graph.mts'
 import {
 	manifestExternals,
-	publishedDeclarations
+	publishedDeclarations,
+	whitespaceMinified
 } from '../../vite.library.mts'
 
 export default defineConfig({
@@ -14,7 +16,9 @@ export default defineConfig({
 	resolve: { tsconfigPaths: true },
 	plugins: [
 		publishedDeclarations(import.meta.dirname),
-		manifestExternals(import.meta.dirname)
+		manifestExternals(import.meta.dirname),
+		bundleGraph(),
+		whitespaceMinified()
 	],
 
 	// Configuration for building your library.
@@ -52,6 +56,12 @@ export default defineConfig({
 				'scene-camera': path.resolve(
 					import.meta.dirname,
 					'src/scene-camera/index.ts'
+				),
+				// Dependency-free: the viewer's languages, for a page that shows a
+				// scene's poster before it downloads anything that draws in 3D.
+				'viewer-locale': path.resolve(
+					import.meta.dirname,
+					'src/viewer-locale/index.ts'
 				),
 				'camera-schema': path.resolve(
 					import.meta.dirname,

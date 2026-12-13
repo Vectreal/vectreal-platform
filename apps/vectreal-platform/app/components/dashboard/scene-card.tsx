@@ -21,6 +21,7 @@ export interface SceneSummary {
 	projectName: string
 	status: SceneStatus
 	thumbnailUrl?: null | string
+	thumbnailPlaceholder?: null | string
 	updatedAt: Date | string
 }
 
@@ -56,6 +57,7 @@ export function SceneCard({
 			title={scene.name}
 			subtitle={scene.projectName}
 			thumbnailUrl={scene.thumbnailUrl}
+			thumbnailPlaceholder={scene.thumbnailPlaceholder}
 			status={<SceneStatusTag status={scene.status} />}
 			footer={
 				<>

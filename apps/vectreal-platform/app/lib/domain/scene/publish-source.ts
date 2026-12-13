@@ -1,10 +1,10 @@
 import { PERSISTED_BAKE_FILENAME } from '@vctrl/core'
 
+import { originalPreset } from '../../../constants/optimizations'
 import { optimizationsMatch } from './client/optimization-inference'
 import { isUrlServedSceneAsset } from './scene-asset-roles'
 import { shouldCompressTexturesForGpu } from './scene-presentation'
 import { bakesKey } from './studio-finish'
-import { originalPreset } from '../../../constants/optimizations'
 
 import type {
 	LightingSettings,
@@ -78,20 +78,6 @@ export function describeFinishSource({
 		model: modelAssetIds(assets),
 		bakes: bakesKey(lighting ?? undefined)
 	})
-}
-
-/**
- * What a stored studio finish was made from, as `describeFinishSource` writes
- * it. A finish saved as a published file was recorded against the whole
- * publish source; its codecs say how that file was encoded, not what was
- * baked, so only its model and bakes are kept.
- */
-export function storedFinishSource(source: string): string {
-	const { model, bakes } = JSON.parse(source) as {
-		model?: unknown
-		bakes?: unknown
-	}
-	return JSON.stringify({ model, bakes })
 }
 
 /** The ids standing in for the model document; see `describePublishSource`. */

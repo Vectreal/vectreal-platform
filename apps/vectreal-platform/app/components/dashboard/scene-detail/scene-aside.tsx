@@ -1,14 +1,15 @@
 import { cn, formatFileSize } from '@shared/utils'
 
+import { StatGrid, StatTile } from '../../layout-components'
 import { SceneAssetsSection } from './scene-assets-section'
 import { SceneDeleteButton } from './scene-delete-button'
 import { SceneDetailsSheet } from './scene-details-sheet'
 import { SceneMetricsSection } from './scene-metrics-section'
 import { ScenePublishPanel } from './scene-publish-panel'
-import { StatGrid, StatTile } from '../../layout-components'
 
 import type { DashboardEntityRef } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import type { TextureThumbnailUrls } from '../../../lib/domain/dashboard/scene-texture-thumbnails'
+import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 import type { SceneDetailsSummary } from '../../../types/dashboard'
 import type { ScenePresentationSettings } from '@vctrl/core'
@@ -19,15 +20,12 @@ interface SceneAsideProps {
 	sceneId: string
 	projectId: string
 	publishState: ScenePublishStateResponse
-	/**
-	 * What the scene's environment map adds to a visitor's download, when
-	 * its size is known.
-	 */
-	environmentMapBytes: number | null
+	/** What a visitor downloads besides the model: environment map, side files. */
+	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
-	canUpdateScene: boolean
+	/** The scene's saved thumbnail, shown as its poster on the Viewer summary. */
+	thumbnailUrl: string | null
 	publisherPath: string
-	onPublish: () => void
 	deleteRef: DashboardEntityRef
 	canDelete: boolean
 	onDeleted: () => void
@@ -73,11 +71,10 @@ export function SceneAside({
 	sceneId,
 	projectId,
 	publishState,
-	environmentMapBytes,
+	downloadExtras,
 	presentation,
-	canUpdateScene,
+	thumbnailUrl,
 	publisherPath,
-	onPublish,
 	deleteRef,
 	canDelete,
 	onDeleted,
@@ -116,11 +113,10 @@ export function SceneAside({
 				sceneId={sceneId}
 				projectId={projectId}
 				publishState={publishState}
-				environmentMapBytes={environmentMapBytes}
+				downloadExtras={downloadExtras}
 				presentation={presentation}
-				canUpdateScene={canUpdateScene}
+				thumbnailUrl={thumbnailUrl}
 				publisherPath={publisherPath}
-				onPublish={onPublish}
 			/>
 
 			{/*
@@ -129,20 +125,14 @@ export function SceneAside({
 			  the metrics grid uses for them at every other width.
 			*/}
 			<StatGrid className="xl:hidden">
-				<StatTile
-					label="Size"
-					value={
-						typeof details.fileSizeBytes === 'number'
-							? formatFileSize(details.fileSizeBytes)
-							: '-'
-					}
-				/>
+				<StatTile label="Stored" value={formatFileSize(details.storedBytes)} />
 				<StatTile label="Assets" value={details.assetCount} />
 			</StatGrid>
 
 			<SceneDetailsSheet
 				className="xl:hidden"
 				details={details}
+				environmentBytes={downloadExtras.environmentBytes}
 				textureUrls={textureUrls}
 			/>
 
@@ -154,7 +144,8 @@ export function SceneAside({
 			  its content height until something says otherwise.
 			*/}
 			<SceneAssetsSection
-				assets={details.assets}
+				groups={details.fileGroups}
+				environmentBytes={downloadExtras.environmentBytes}
 				textureUrls={textureUrls}
 				className="hidden min-h-0 flex-col overflow-y-auto xl:flex"
 			/>

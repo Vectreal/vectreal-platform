@@ -1,7 +1,5 @@
 import { toLegacyLighting } from '@vctrl/core'
 
-import { shouldShowLoadingThumbnail } from '../scene-presentation'
-import { sceneSettingsService } from './scene-settings-service.server'
 import {
 	buildEmbedAssetRefs,
 	buildPublishedModelRef,
@@ -10,6 +8,8 @@ import {
 } from '../embed-asset-policy'
 import { redactSettingsForEmbed } from '../embed-settings-policy'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
+import { THUMBNAIL_PLACEHOLDER_FIELD } from '../scene-thumbnail-sizes'
+import { sceneSettingsService } from './scene-settings-service.server'
 
 import type {
 	SceneAssetRecord,
@@ -173,6 +173,21 @@ export type EmbedSceneSettings = Awaited<
 >
 
 /**
+ * The placeholder recorded on the served thumbnail's row, which the upload
+ * checked was a small image data URL (`readThumbnailUploadExtras`).
+ */
+function thumbnailPlaceholderField(thumbnail: SceneAssetRecord | undefined): {
+	thumbnailPlaceholder?: string
+} {
+	const placeholder = (thumbnail?.metadata as Record<string, unknown> | null)?.[
+		THUMBNAIL_PLACEHOLDER_FIELD
+	]
+	return typeof placeholder === 'string'
+		? { thumbnailPlaceholder: placeholder }
+		: {}
+}
+
+/**
  * Assembles an embed manifest from settings already read. Whatever the caller
  * read them for, only the published scene's own are ever passed here.
  */
@@ -203,7 +218,7 @@ export async function composeEmbedSceneManifest(
 		publishedAssetId: published.assetId,
 		sceneAssets: settingsData.assets ?? [],
 		bakedShadowAssetId: settings?.shadows?.baked?.assetId,
-		showsLoadingThumbnail: shouldShowLoadingThumbnail(settings?.presentation),
+		presentation: settings?.presentation,
 		hotspots: settings?.hotspots
 	})
 
@@ -224,6 +239,11 @@ export async function composeEmbedSceneManifest(
 			servable,
 			settingsData.assets ?? [],
 			buildAssetUrl
+		),
+		...thumbnailPlaceholderField(
+			settingsData.assets?.find(
+				(asset) => asset.id === servable.thumbnailAssetId
+			)
 		),
 		settingsUpdatedAt: settingsData.settingsUpdatedAt
 			? settingsData.settingsUpdatedAt.toISOString()

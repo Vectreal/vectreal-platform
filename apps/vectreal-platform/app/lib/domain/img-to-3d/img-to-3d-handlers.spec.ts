@@ -6,6 +6,7 @@ import {
 	IMG_TO_3D_DAILY_JOB_LIMIT,
 	IMG_TO_3D_FIELDS,
 	IMG_TO_3D_LIST_BATCH_LIMIT,
+	IMG_TO_3D_MAX_IMAGE_BYTES,
 	type ImgTo3dJobState
 } from './img-to-3d-contract'
 import {
@@ -256,7 +257,7 @@ describe('handleSubmitImgTo3dGeneration', () => {
 	})
 
 	it.each([
-		['too long', String(10 * 1024 * 1024 + 64 * 1024 + 1)],
+		['too long', String(IMG_TO_3D_MAX_IMAGE_BYTES + 64_000 + 1)],
 		['missing', null]
 	])(
 		'refuses a body whose length is %s before reading it',

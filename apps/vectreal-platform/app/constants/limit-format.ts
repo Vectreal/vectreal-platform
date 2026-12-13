@@ -79,13 +79,13 @@ export function formatLimitValue(
 ): string {
 	if (key === 'storage_bytes_total') {
 		if (v === null) return 'Custom'
-		const gb = v / (1024 * 1024 * 1024)
+		const gb = v / 1_000_000_000
 		if (gb >= 1) return `${gb.toLocaleString(locale)} GB`
-		return `${(v / (1024 * 1024)).toLocaleString(locale)} MB`
+		return `${(v / 1_000_000).toLocaleString(locale)} MB`
 	}
 	if (key === 'storage_bytes_per_scene') {
 		if (v === null) return 'Custom'
-		return `${(v / (1024 * 1024)).toLocaleString(locale)} MB`
+		return `${(v / 1_000_000).toLocaleString(locale)} MB`
 	}
 	return v === null ? 'Unlimited' : v.toLocaleString(locale)
 }

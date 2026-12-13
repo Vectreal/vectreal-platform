@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import sharp from 'sharp'
 
 // These assertions run against a throwaway Vite app that installed
@@ -198,6 +198,128 @@ test('the full screen button shows the viewer full screen and back', async ({
 		.toBeNull()
 })
 
+/*
+  Where the camera switcher sits, asked once it has arrived. It mounts only
+  when the loader has let go, which is after `viewer_ready`, and it opens from
+  a dot (`vctrl-camera-controls-in` scales and clips it), which an
+  IntersectionObserver counts. Under software GL a CI runner paints a frame
+  every few seconds, so a check made on mount read the dot, or no switcher yet.
+  A cancelled animation (an arrow's hover transition cut short) has ended too,
+  so its rejection counts as arrived; a switcher that went away fails the
+  check that follows.
+*/
+async function arrived(switcher: Locator) {
+	await switcher.waitFor()
+	await switcher.evaluate((element) =>
+		Promise.all(
+			element
+				.getAnimations({ subtree: true })
+				.map((animation) => animation.finished.catch(() => undefined))
+		)
+	)
+	return switcher
+}
+
+/*
+  The viewer fills the box its host gives it and never sizes that box from
+  its own canvas. Full screen draws the canvas at the screen's size; when
+  that size counted as the viewer's content, a stage that grows to fit its
+  content kept it after exit, and every control sat below the visible
+  stage.
+*/
+test('leaving full screen gives the stage back its size and its controls', async ({
+	page
+}) => {
+	test.setTimeout(60000)
+
+	await page.goto('/?sizing-case=stage')
+	await page.waitForFunction(
+		() => window.__VIEWER_READY__ === true,
+		undefined,
+		{ timeout: 30000 }
+	)
+
+	const box = page.getByTestId('viewer-box')
+	const viewer = page.getByRole('application', { name: 'A sized box' })
+	const switcher = viewer.locator('.vctrl-viewer-camera-controls')
+	const before = await box.boundingBox()
+	await expect(await arrived(switcher)).toBeInViewport({ ratio: 1 })
+
+	await viewer.getByRole('button', { name: 'Full screen' }).click()
+	await expect
+		.poll(() => page.evaluate(() => document.fullscreenElement !== null))
+		.toBe(true)
+	await viewer.getByRole('button', { name: 'Exit full screen' }).click()
+	await expect
+		.poll(() => page.evaluate(() => document.fullscreenElement))
+		.toBeNull()
+
+	await expect
+		.poll(async () => (await box.boundingBox())?.height)
+		.toBe(before?.height)
+	await expect(await arrived(switcher)).toBeInViewport({ ratio: 1 })
+
+	// A control the host turns off and on again comes back where it was.
+	const toggle = page.getByRole('button', { name: 'Toggle camera switcher' })
+	await toggle.click()
+	await expect(switcher).toHaveCount(0)
+	await toggle.click()
+	await expect(await arrived(switcher)).toBeInViewport({ ratio: 1 })
+})
+
+/*
+  The viewer anchors its own controls. Left static, its root handed them to
+  whatever box the host had positioned: in a page that positions none, the
+  whole page, so they sat at the bottom of the window, below the viewer.
+*/
+test('the controls sit inside the viewer in a host that positions nothing', async ({
+	page
+}) => {
+	test.setTimeout(60000)
+
+	await page.goto('/?sizing-case=flow')
+	await page.waitForFunction(
+		() => window.__VIEWER_READY__ === true,
+		undefined,
+		{ timeout: 30000 }
+	)
+
+	const viewer = page.getByRole('application', { name: 'A sized box' })
+	const switcher = await arrived(
+		viewer.locator('.vctrl-viewer-camera-controls')
+	)
+	const fullscreen = viewer.getByRole('button', { name: 'Full screen' })
+	const stage = await viewer.boundingBox()
+	expect(stage).not.toBeNull()
+	for (const control of [switcher, fullscreen]) {
+		const box = await control.boundingBox()
+		expect(box).not.toBeNull()
+		if (!stage || !box) return
+		expect(box.y).toBeGreaterThanOrEqual(stage.y)
+		expect(box.y + box.height).toBeLessThanOrEqual(stage.y + stage.height)
+		expect(box.x).toBeGreaterThanOrEqual(stage.x)
+		expect(box.x + box.width).toBeLessThanOrEqual(stage.x + stage.width)
+	}
+})
+
+test('a host that gives no height still gets the default 300 by 150', async ({
+	page
+}) => {
+	await page.goto('/?sizing-case=unsized')
+	await page.waitForFunction(
+		() => window.__VIEWER_READY__ === true,
+		undefined,
+		{ timeout: 30000 }
+	)
+
+	const box = page.getByTestId('viewer-box')
+	await expect.poll(async () => (await box.boundingBox())?.height).toBe(150)
+
+	// A wider window must not grow it either.
+	await page.setViewportSize({ width: 1600, height: 1000 })
+	await expect.poll(async () => (await box.boundingBox())?.height).toBe(150)
+})
+
 test('a double-click focuses the model, and on the background frames it again', async ({
 	page
 }) => {
@@ -252,8 +374,8 @@ test('the first-time hint says how to move, and goes on the first move', async (
 	// for the loader to finish fading out. Under software GL on a loaded
 	// runner the page can draw no frame at all for several seconds right
 	// after framing, which holds that fade, so the default five seconds is
-	// not enough to see it start. The hint's own five seconds only begin once
-	// it shows, so waiting longer cannot let it expire unseen.
+	// not enough to see it start. The hint stays until the first move, so
+	// waiting longer cannot let it go unseen.
 	const hint = page.getByText('Drag to rotate, scroll to zoom', { exact: true })
 	await expect(hint).toBeVisible({ timeout: 20000 })
 

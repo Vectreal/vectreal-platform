@@ -1,29 +1,39 @@
 import { TransformControls } from '@react-three/drei'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
-import { useAtom, useAtomValue, useStore } from 'jotai/react'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 
-import { PublisherViewCube } from './publisher-view-cube'
-import { usePublisherViewerCapture } from './publisher-viewer-capture-context'
+import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import { applyHotspotPlacement } from '../../lib/domain/scene/client/apply-hotspot-placement'
 import {
 	isHotspotPlacementGesture,
 	prepareHotspotRaycaster,
 	resolveHotspotAnchor
 } from '../../lib/domain/scene/scene-hotspot-placement'
+import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
 import {
 	openComposeToolAtom,
-	isClickToPlaceActiveAtom
+	isClickToPlaceActiveAtom,
+	isPreviewModeAtom,
+	localLightPlacementAtom,
+	showsVisitorChromeAtom,
+	cameraAimArmedAtom,
+	cameraAimPickAtom,
+	viewArrivalsAtom,
+	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
 import {
 	activeHotspotIdAtom,
-	hotspotsAtom
+	hotspotsAtom,
+	lookThroughAtom
 } from '../../lib/stores/scene-settings-store'
+import { PublisherViewCube } from './publisher-view-cube'
+import { usePublisherViewerCapture } from './publisher-viewer-capture-context'
+import { useLocalLightPlacement } from './use-local-light-placement'
 
 import type { HotspotDefinition } from '@vctrl/core'
-import type { Object3D } from 'three'
 
 // ---------------------------------------------------------------------------
 // TransformControls gizmo for the active hotspot
@@ -227,14 +237,14 @@ HotspotGizmo.displayName = 'HotspotGizmo'
 
 interface ClickToPlaceProps {
 	isActive: boolean
-	activeHotspotId: string | null
-	modelRoot: Object3D | null
 	gizmoGrabbedRef: React.MutableRefObject<boolean>
-	onPlace: (id: string, position: [number, number, number]) => void
+	/** The ray through the click, prepared for picking the model. */
+	onPick: (ray: THREE.Raycaster) => void
 }
 
 /**
- * Places the armed hotspot where a click lands on the model.
+ * Hands `onPick` the ray through a click on the canvas, for placing the armed
+ * hotspot or local light where it lands on the model.
  *
  * The gesture is resolved on pointerup rather than pointerdown because
  * OrbitControls shares this canvas: a press is only a placement once it has
@@ -247,10 +257,8 @@ interface ClickToPlaceProps {
  */
 function ClickToPlace({
 	isActive,
-	activeHotspotId,
-	modelRoot,
 	gizmoGrabbedRef,
-	onPlace
+	onPick
 }: ClickToPlaceProps) {
 	const { camera, gl } = useThree()
 	const placementRay = useMemo(
@@ -259,7 +267,7 @@ function ClickToPlace({
 	)
 
 	useEffect(() => {
-		if (!isActive || !activeHotspotId) return
+		if (!isActive) return
 
 		const canvas = gl.domElement
 		let pressed: { button: number; x: number; y: number } | null = null
@@ -302,8 +310,7 @@ function ClickToPlace({
 				camera
 			)
 
-			const anchor = resolveHotspotAnchor(placementRay, modelRoot)
-			if (anchor) onPlace(activeHotspotId, anchor)
+			onPick(placementRay)
 		}
 
 		const handlePointerCancel = () => {
@@ -319,16 +326,193 @@ function ClickToPlace({
 			window.removeEventListener('pointerup', handlePointerUp)
 			window.removeEventListener('pointercancel', handlePointerCancel)
 		}
-	}, [
-		isActive,
-		activeHotspotId,
-		camera,
-		gizmoGrabbedRef,
-		gl,
-		modelRoot,
-		onPlace,
-		placementRay
-	])
+	}, [isActive, camera, gizmoGrabbedRef, gl, onPick, placementRay])
+
+	return null
+}
+
+// ---------------------------------------------------------------------------
+// The editor view
+// ---------------------------------------------------------------------------
+
+/** Outlasts the viewer's double-click focus flight (`FOCUS_FLIGHT_MS`). */
+const FOCUS_INPUT_MS = 1000
+/** Two touches closer than this are a double-tap, as the viewer reads them. */
+const DOUBLE_TAP_MS = 300
+/** How quickly your view's lens settles on `EDITOR_VIEW_FOV`, in seconds. */
+const VIEW_LENS_EASE_S = 0.12
+/** Closer than this, in degrees, the lens is there. */
+const VIEW_LENS_SETTLED_DEG = 0.05
+
+/**
+ * One frame of your view's lens settling on `EDITOR_VIEW_FOV` from `from`,
+ * `deltaS` seconds after the last; the target itself once it is close.
+ */
+export function easeViewLens(from: number, deltaS: number): number {
+	const next =
+		EDITOR_VIEW_FOV +
+		(from - EDITOR_VIEW_FOV) * Math.exp(-Math.max(0, deltaS) / VIEW_LENS_EASE_S)
+	return Math.abs(next - EDITOR_VIEW_FOV) < VIEW_LENS_SETTLED_DEG
+		? EDITOR_VIEW_FOV
+		: next
+}
+
+/**
+ * Notes when the author moves the view off the camera it last went to, and
+ * gives a moved view its own lens, `EDITOR_VIEW_FOV`.
+ *
+ * Moved means the camera changed (OrbitControls' `change`) while the author's
+ * own input was under way: a press on the canvas until it is released, a wheel
+ * turn or a key aimed at the viewer for one frame, a double-click or
+ * double-tap focus for its flight. A press that turns nothing moves nothing, and a flight or a
+ * framing changes the camera with no input under way. Arriving at a camera
+ * ends whatever input set it off (Home, Enter on Back to camera, a
+ * double-click on the background), so the flight there does not count. The
+ * view cube (`onTurn` on `PublisherViewCube`) is the author's too.
+ */
+export function EditorViewTracker() {
+	const camera = useThree((state) => state.camera)
+	const controls = useThree((state) => state.controls) as null | {
+		addEventListener: (type: 'change', listener: () => void) => void
+		removeEventListener: (type: 'change', listener: () => void) => void
+	}
+	const canvas = useThree((state) => state.gl.domElement)
+	const invalidate = useThree((state) => state.invalidate)
+	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
+	/** The lens your view shows while moved, as this last wrote it. */
+	const viewLens = useRef<null | number>(null)
+
+	const store = useStore()
+
+	useEffect(() => {
+		let pressed = false
+		let brief = false
+		let focusing = false
+		let briefFrame = 0
+		let focusTimer: ReturnType<typeof setTimeout> | undefined
+		const endInput = () => {
+			brief = false
+			focusing = false
+			cancelAnimationFrame(briefFrame)
+			clearTimeout(focusTimer)
+		}
+		const press = () => {
+			pressed = true
+		}
+		// The viewer focuses on a double-tap from its own pointerup, after this
+		// one, so a quick second touch opens the focus window first.
+		let lastTouchUp = 0
+		const release = (event: PointerEvent) => {
+			pressed = false
+			if (event.pointerType !== 'touch' || event.target !== canvas) return
+			if (event.timeStamp - lastTouchUp <= DOUBLE_TAP_MS) openFocus()
+			lastTouchUp = event.timeStamp
+		}
+		// A wheel turn or a key moves the camera in its own handler, so the
+		// input stays under way until the next frame. Keys count only when
+		// aimed at the viewer, whose element holds the canvas.
+		const nudge = (event: Event) => {
+			const target = event.target
+			if (
+				event.type === 'keydown' &&
+				!(
+					target instanceof Element &&
+					target !== document.body &&
+					target !== document.documentElement &&
+					target.contains(canvas)
+				)
+			) {
+				return
+			}
+			brief = true
+			cancelAnimationFrame(briefFrame)
+			briefFrame = requestAnimationFrame(() => {
+				brief = false
+			})
+		}
+		// A double-click on the model focuses it with a short flight, or at once
+		// under reduced motion; on the background it sends the view home, an
+		// arrival that ends the window within the same event. Opened in the
+		// capture phase, so it is open before the viewer acts on the click.
+		const openFocus = () => {
+			focusing = true
+			clearTimeout(focusTimer)
+			focusTimer = setTimeout(() => {
+				focusing = false
+			}, FOCUS_INPUT_MS)
+		}
+		// A flight writes its lens every frame, then updates the controls: a
+		// focus flight off a camera carries that camera's lens, so your view's
+		// is put back after it, whichever frame callback ran first.
+		const changed = () => {
+			if (pressed || brief || focusing) setViewMoved(true)
+			const lens = viewLens.current
+			if (
+				lens !== null &&
+				store.get(viewMovedAtom) &&
+				!store.get(isPreviewModeAtom) &&
+				camera instanceof THREE.PerspectiveCamera &&
+				camera.fov !== lens
+			) {
+				camera.fov = lens
+				camera.updateProjectionMatrix()
+			}
+		}
+
+		const unsubscribe = store.sub(viewArrivalsAtom, endInput)
+		canvas.addEventListener('pointerdown', press, true)
+		window.addEventListener('pointerup', release, true)
+		window.addEventListener('pointercancel', release, true)
+		canvas.addEventListener('wheel', nudge, { capture: true, passive: true })
+		window.addEventListener('keydown', nudge, true)
+		canvas.addEventListener('dblclick', openFocus, true)
+		controls?.addEventListener('change', changed)
+		return () => {
+			endInput()
+			unsubscribe()
+			canvas.removeEventListener('pointerdown', press, true)
+			window.removeEventListener('pointerup', release, true)
+			window.removeEventListener('pointercancel', release, true)
+			canvas.removeEventListener('wheel', nudge, true)
+			window.removeEventListener('keydown', nudge, true)
+			canvas.removeEventListener('dblclick', openFocus, true)
+			controls?.removeEventListener('change', changed)
+		}
+	}, [camera, canvas, controls, setViewMoved, store])
+
+	// Off the camera, the view eases from the camera's lens to its own. A
+	// flight to a camera carries the lens there: arriving ends the move as the
+	// flight sets off (`viewArrivedAtom`), and this lets go of the lens.
+	useEffect(() => {
+		if (isViewMoved) invalidate()
+		else viewLens.current = null
+	}, [invalidate, isViewMoved])
+
+	// Before the frame is drawn (the composer draws at priority 1), so a lens
+	// the viewer writes in between, a camera's new Field of view among them,
+	// never reaches the screen while the view is off that camera.
+	useFrame((_state, deltaS) => {
+		// Preview shows each camera's lens, as visitors see it, and looking
+		// through a camera the view is that camera, lens and all.
+		if (
+			!store.get(viewMovedAtom) ||
+			store.get(isPreviewModeAtom) ||
+			store.get(lookThroughAtom)
+		) {
+			return
+		}
+		if (!(camera instanceof THREE.PerspectiveCamera)) return
+		const from = viewLens.current ?? camera.fov
+		const lens = prefersReducedMotion()
+			? EDITOR_VIEW_FOV
+			: easeViewLens(from, deltaS)
+		viewLens.current = lens
+		if (camera.fov !== lens) {
+			camera.fov = lens
+			camera.updateProjectionMatrix()
+		}
+		if (lens !== EDITOR_VIEW_FOV) invalidate()
+	})
 
 	return null
 }
@@ -354,6 +538,8 @@ export const PublisherEditorScene = memo(() => {
 	const [isClickToPlaceActive, setIsClickToPlaceActive] = useAtom(
 		isClickToPlaceActiveAtom
 	)
+	const setViewMoved = useSetAtom(viewMovedAtom)
+	const markViewMoved = useCallback(() => setViewMoved(true), [setViewMoved])
 	const openComposeTool = useAtomValue(openComposeToolAtom)
 	// The tool whose panel is open, never the one merely selected: closing the
 	// drawer has to take the gizmo and click-to-place with it.
@@ -400,10 +586,43 @@ export const PublisherEditorScene = memo(() => {
 		[handleMoveHotspot, setIsClickToPlaceActive]
 	)
 
+	const placeHotspotOnModel = useCallback(
+		(ray: THREE.Raycaster) => {
+			const anchor = resolveHotspotAnchor(ray, modelRoot)
+			if (anchor && activeHotspotId) handlePlaceHotspot(activeHotspotId, anchor)
+		},
+		[activeHotspotId, handlePlaceHotspot, modelRoot]
+	)
+
+	const localLightPlacement = useAtomValue(localLightPlacementAtom)
+	const isLightPlacementArmed =
+		localLightPlacement !== null && openComposeTool === 'lighting'
+	const placeLocalLight = useLocalLightPlacement(modelRoot)
+
+	// Wherever the visitor controls show, the info button takes its corner.
+	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
+	const isCameraAimArmed =
+		useAtomValue(cameraAimArmedAtom) && openComposeTool === 'camera-controls'
+	// A point on the model the selected camera is to look at; a miss leaves
+	// it armed, so the author can try again.
+	const pickCameraAim = useCallback(
+		(ray: THREE.Raycaster) => {
+			const point = resolveHotspotAnchor(ray, modelRoot)
+			if (!point) return
+			store.set(cameraAimPickAtom, point)
+			store.set(cameraAimArmedAtom, false)
+		},
+		[modelRoot, store]
+	)
+	// A light has no gizmo yet, so nothing can be grabbed.
+	const noGizmoRef = useRef(false)
+
 	const activeHotspot = hotspots.find((h) => h.id === activeHotspotId) ?? null
 
 	return (
 		<>
+			<EditorViewTracker />
+
 			{isHotspotToolActive && activeHotspot && (
 				<HotspotGizmo
 					key={activeHotspot.id}
@@ -414,11 +633,19 @@ export const PublisherEditorScene = memo(() => {
 			)}
 
 			<ClickToPlace
-				isActive={isPlacementArmed}
-				activeHotspotId={activeHotspotId}
-				modelRoot={modelRoot}
+				isActive={isPlacementArmed && activeHotspotId !== null}
 				gizmoGrabbedRef={gizmoGrabbedRef}
-				onPlace={handlePlaceHotspot}
+				onPick={placeHotspotOnModel}
+			/>
+			<ClickToPlace
+				isActive={isLightPlacementArmed}
+				gizmoGrabbedRef={noGizmoRef}
+				onPick={placeLocalLight}
+			/>
+			<ClickToPlace
+				isActive={isCameraAimArmed}
+				gizmoGrabbedRef={noGizmoRef}
+				onPick={pickCameraAim}
 			/>
 
 			{/*
@@ -430,7 +657,10 @@ export const PublisherEditorScene = memo(() => {
 			 * and disarming, so the affordance vanishes in the same moment. Taking
 			 * the cube off screen removes the overlap rather than guarding it.
 			 */}
-			{!isPlacementArmed && <PublisherViewCube />}
+			{!isPlacementArmed &&
+				!isLightPlacementArmed &&
+				!isCameraAimArmed &&
+				!showsVisitorChrome && <PublisherViewCube onTurn={markViewMoved} />}
 		</>
 	)
 })

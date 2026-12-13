@@ -2,10 +2,9 @@ import { ContentType, HttpStatusCode } from '@vctrl/core'
 
 import { assets, sceneSettings } from '../db/schema'
 
-import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { SceneSummary } from '../components/dashboard/scene-card'
 import type { ImgTo3dListedBatch } from '../lib/domain/img-to-3d/img-to-3d-contract'
-import type { SavedStudioFinish } from '../lib/domain/scene/studio-finish'
+import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
 import type { User } from '@supabase/supabase-js'
 import type {
@@ -57,21 +56,13 @@ export interface SceneConfigData extends SceneSettings {
 
 export type SceneSettingsRecord = typeof sceneSettings.$inferSelect
 
-/** A studio finish a save links: its file and what each bake did. */
-export type SaveStudioFinish = {
-	assetId: string
-	reports: SavedStudioFinish['reports']
-	/** Set by every publisher since codecs left the finish; see `SavedStudioFinish`. */
-	unencoded?: true
-}
-
 export type SceneSettingsWithAssets = {
 	settings: SceneSettingsRecord
 	/** The model on screen: every link but the kept original and the finish. */
 	assets: SceneAssetRecord[]
 	/** The original the model was optimized from, when the scene keeps one. */
 	sourceAsset: SceneAssetRecord | null
-	/** The saved studio finish's file, current or not; see `resolveSceneFinish`. */
+	/** A studio finish an older release stored, until its removal. */
 	finishAsset: SceneAssetRecord | null
 }
 
@@ -104,8 +95,6 @@ export interface SceneSettingsRequest extends Partial<BaseSceneParams> {
 	readonly sceneAssetIds?: string[]
 	/** The kept original, linked apart from the model's assets. */
 	readonly sourceAssetId?: string
-	/** The studio finish this save made; null drops it, absent keeps it. */
-	readonly studioFinish?: SaveStudioFinish | null
 	readonly publishedAssetId?: string
 	readonly optimizationReport?: OptimizationReport
 	readonly optimizationSettings?: Optimizations
@@ -203,8 +192,16 @@ export interface SceneEmbedManifestResponse {
 	readonly meta: SceneMetaState | null
 	/** The optimized, published GLB. The only model an embed ever loads. */
 	readonly publishedModel: PublishedModelRef
-	/** The persisted shadow bake, which lives outside the GLB. Often empty. */
+	/**
+	 * What an embed fetches beside the GLB: the persisted shadow bake, and the
+	 * scene's thumbnail and its sizes when visitors see it. Often empty.
+	 */
 	readonly assetRefs: SceneAssetRefMap
+	/**
+	 * The thumbnail's blurred placeholder, a data URL of a few hundred bytes,
+	 * when `assetRefs` carries a thumbnail saved with one.
+	 */
+	readonly thumbnailPlaceholder?: string
 	readonly settings: SceneSettings | null
 	readonly settingsUpdatedAt: string | null
 }
@@ -311,21 +308,11 @@ export interface PublisherLoaderData {
 	 * panel is not offered.
 	 */
 	readonly imgTo3dBatches: readonly ImgTo3dListedBatch[] | null
-	/** The open scene's saved studio finish while it is current; null otherwise. */
-	readonly savedFinish: SavedFinishRef | null
-}
-
-/** A saved studio finish as the publisher restores it. */
-export interface SavedFinishRef {
-	url: string
-	reports: SavedStudioFinish['reports']
-	/** The bakes it was saved for, as `bakesKey` writes them. */
-	bakes: string | null
 	/**
-	 * Whether its file is the bake before any codec, which publish encodes
-	 * rather than baking again. False for a finish saved as a published file.
+	 * What the open scene's studio finish would be made from, keying the one
+	 * this device keeps; see `describeFinishSource`. Null without a scene.
 	 */
-	unencoded: boolean
+	readonly finishSource: string | null
 }
 
 // ============================================================================
@@ -396,6 +383,11 @@ export interface SceneStatsData {
 	 * Null when nothing is published, or published before this was recorded.
 	 */
 	readonly publishedIsCurrent?: boolean | null
+	/**
+	 * What an embed fetches beside the GLB under the saved settings: shadow
+	 * bake, loading thumbnail, marker artwork. See `sceneDownloadBytes`.
+	 */
+	readonly sideAssetBytes?: number
 	readonly appliedOptimizations?: string[] | null
 	readonly optimizationSettings?: Optimizations | null
 	// Extended persisted metrics that do not fit the snapshot count schema.

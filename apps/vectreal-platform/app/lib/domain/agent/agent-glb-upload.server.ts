@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 
-import { agentApiError } from './agent-api-response'
 import { MAX_STORED_FILE_BYTES } from '../../../constants/utility-constants'
 import { GlbFormatError, splitGlb, type SplitGlb } from '../scene/glb-container'
+import { agentApiError } from './agent-api-response'
 
 // The multipart envelope around the file is small; this only stops a body far
 // past the cap from being read into memory before it is refused.
-const MAX_BODY_BYTES = MAX_STORED_FILE_BYTES + 1024 * 1024
+const MAX_BODY_BYTES = MAX_STORED_FILE_BYTES + 1_000_000
 
 export interface AgentGlbUpload {
 	/** The whole form, for fields beside the file. */
@@ -89,6 +89,6 @@ function tooLarge(): Response {
 	return agentApiError(
 		413,
 		'invalid_request',
-		`The GLB is over the ${MAX_STORED_FILE_BYTES / 1024 / 1024} MB a scene file can take. Compress it first, for example with Draco and KTX2.`
+		`The GLB is over the ${MAX_STORED_FILE_BYTES / 1_000_000} MB a scene file can take. Compress it first, for example with Draco and KTX2.`
 	)
 }

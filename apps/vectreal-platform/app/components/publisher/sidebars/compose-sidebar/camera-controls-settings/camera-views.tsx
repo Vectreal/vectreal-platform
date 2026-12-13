@@ -2,32 +2,32 @@ import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 import { Slider, type SliderPreset } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
-import {
-	ToggleGroup,
-	ToggleGroupItem
-} from '@shared/components/ui/toggle-group'
 import { cn } from '@shared/utils'
-import { DEFAULT_SCENE_TRANSITION } from '@vctrl/core'
 import { Reorder, useReducedMotion } from 'framer-motion'
-import { useAtomValue } from 'jotai/react'
+import { useAtomValue, useSetAtom } from 'jotai/react'
 import {
 	ArrowUpToLine,
 	Camera,
-	Check,
+	Focus,
+	Frame,
 	Link,
 	Plus,
-	Route,
+	ScanEye,
 	Trash2
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
+import { describeCameraLimits } from '../../../../../lib/domain/scene/camera-limits'
 import {
-	TRANSITION_EASING_OPTIONS,
-	TRANSITION_TYPE_OPTIONS
-} from './camera-state'
-import { useCameraSwitcherSetting } from './use-camera-switcher-setting'
-import { useSceneTransition } from './use-scene-transition'
-import { canEditCameraSettingsAtom } from '../../../../../lib/stores/publisher-config-store'
+	activeCameraPropertyAtom,
+	canEditCameraSettingsAtom
+} from '../../../../../lib/stores/publisher-config-store'
+import { lookThroughAtom } from '../../../../../lib/stores/scene-settings-store'
+import {
+	LOOK_THROUGH_BUTTON_ID,
+	useLookThrough
+} from '../../../look-through/use-look-through'
 import { DrillDownTrigger } from '../../drill-down'
 import { SettingGroup, SettingRow } from '../../sidebar-section'
 import {
@@ -37,25 +37,17 @@ import {
 	useReorderDraft,
 	type ReorderOutcome
 } from '../reorder-list'
+import { CAMERA_ADVANCED_VIEW } from './camera-advanced-view'
+import { CameraPositionControls } from './camera-position-controls'
 
 import type { SceneCameras } from './use-scene-cameras'
-import type { CameraTransitionEasing, CameraTransitionType } from '@vctrl/core'
-import type { ReactNode } from 'react'
+import type { PointerEvent, ReactNode } from 'react'
 
 const FOV_PRESETS: SliderPreset[] = [
 	{ value: 35, label: 'Telephoto' },
 	{ value: 60, label: 'Standard' },
 	{ value: 90, label: 'Wide' }
 ]
-
-const DURATION_PRESETS: SliderPreset[] = [
-	{ value: 0, label: 'Instant' },
-	{ value: 500, label: 'Quick' },
-	{ value: 2000, label: 'Slow' }
-]
-
-/** How long "View captured" stays on the button after a capture. */
-const CAPTURED_FEEDBACK_MS = 1800
 
 /** Camera editing is read-only in preview, where cameras are only reviewed. */
 const useIsCameraEditingLocked = () => !useAtomValue(canEditCameraSettingsAtom)
@@ -69,6 +61,37 @@ interface CamerasProps {
 }
 
 const cameraName = (entry: { name?: string }) => entry.name || 'Unnamed camera'
+
+/**
+ * Tells the scene the camera's `property` is being dragged, from a primary
+ * press on its control until the pointer lets go anywhere, a menu opens or
+ * the window loses focus, so the scene draws its guide whole meanwhile. The handler
+ * goes on the control's wrapper; a locked control passes `disabled`.
+ */
+function useHeldCameraProperty(property: 'fov', disabled: boolean) {
+	const setActive = useSetAtom(activeCameraPropertyAtom)
+	const [held, setHeld] = useState(false)
+	useEffect(() => {
+		if (!held) return
+		setActive(property)
+		const release = () => setHeld(false)
+		window.addEventListener('pointerup', release)
+		window.addEventListener('pointercancel', release)
+		window.addEventListener('blur', release)
+		// A menu (a right- or ctrl-click) takes the release itself.
+		window.addEventListener('contextmenu', release)
+		return () => {
+			window.removeEventListener('pointerup', release)
+			window.removeEventListener('pointercancel', release)
+			window.removeEventListener('blur', release)
+			window.removeEventListener('contextmenu', release)
+			setActive(null)
+		}
+	}, [held, property, setActive])
+	return (event: PointerEvent) => {
+		if (!disabled && event.button === 0) setHeld(true)
+	}
+}
 
 /** The opening view is the news in a move, so it is what a landing at the top says. */
 const describeCameraMove = (
@@ -207,56 +230,33 @@ function CameraRows({
 	)
 }
 
-/** The drill-down's root: every camera, the switcher, and the way into transitions. */
+/**
+ * The drill-down's root: every camera, in the order visitors step through.
+ * How visitors move between them is set under Transitions in this tool.
+ */
 export function CameraList({ cameras, announce }: CamerasProps) {
 	const isLocked = useIsCameraEditingLocked()
-	const { transition } = useSceneTransition()
-	const switcher = useCameraSwitcherSetting()
-	const transitionLabel = TRANSITION_TYPE_OPTIONS.find(
-		(option) => option.value === transition.type
-	)?.label
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 
 	return (
 		<>
+			{/* The fastest way to make a camera: from what your view sees. */}
+			<Button
+				className="w-full"
+				disabled={isLocked || isLookingThrough}
+				onClick={() => {
+					void cameras.add()
+				}}
+			>
+				<Plus className="size-4" />
+				Save view as camera
+			</Button>
 			<SettingGroup
 				label="Cameras"
 				description="Drag to set the order visitors step through. The scene opens on the first camera."
-				action={
-					<Button
-						variant="ghost"
-						size="icon"
-						className="size-7"
-						disabled={isLocked}
-						onClick={() => {
-							void cameras.add()
-						}}
-						aria-label="Add camera"
-					>
-						<Plus className="size-4" />
-					</Button>
-				}
 			>
 				<CameraRows cameras={cameras} announce={announce} isLocked={isLocked} />
 			</SettingGroup>
-
-			<Toggle
-				label="Camera switcher"
-				description={
-					switcher.available
-						? 'Lets visitors step between these cameras in the published scene.'
-						: 'Shown once the scene has two cameras to switch between.'
-				}
-				checked={switcher.shown}
-				disabled={isLocked || !switcher.available}
-				onCheckedChange={switcher.setShown}
-			/>
-
-			<DrillDownTrigger
-				to="transitions"
-				icon={<Route />}
-				label="Transitions"
-				summary={transitionLabel}
-			/>
 		</>
 	)
 }
@@ -268,7 +268,11 @@ export function CameraDetail({
 	onDeleted
 }: CamerasProps & { onDeleted: () => void }) {
 	const isLocked = useIsCameraEditingLocked()
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
+	const lookThrough = useLookThrough()
 	const { selectedCamera } = cameras
+	// Dragging Field of view draws the camera's view whole in the scene.
+	const holdFov = useHeldCameraProperty('fov', isLocked)
 	// A hotspot's camera is not in the switcher's order, so it has no top to move to.
 	const isOrderedCamera =
 		!!selectedCamera && cameras.sceneCameras.includes(selectedCamera)
@@ -278,23 +282,14 @@ export function CameraDetail({
 		setNameDraft(savedName)
 	}, [selectedCamera?.cameraId, savedName])
 
-	const [capturedView, setCapturedView] = useState(false)
-	const capturedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-	useEffect(
-		() => () => {
-			if (capturedTimerRef.current) clearTimeout(capturedTimerRef.current)
-		},
-		[]
-	)
-
-	const handleCapture = async () => {
-		if (!(await cameras.captureCurrentView())) return
-		if (capturedTimerRef.current) clearTimeout(capturedTimerRef.current)
-		setCapturedView(true)
-		capturedTimerRef.current = setTimeout(
-			() => setCapturedView(false),
-			CAPTURED_FEEDBACK_MS
-		)
+	// "Move camera to this view" leaves once used, with focus in it; focus goes
+	// to the camera's heading rather than dropping to the page. The heading is
+	// found before the action runs, since the action unmounts the button.
+	const headingFocuser = (from: HTMLElement) => {
+		const heading = from
+			.closest('section')
+			?.querySelector<HTMLElement>('[data-drill-down-heading]')
+		return () => requestAnimationFrame(() => heading?.focus())
 	}
 
 	return (
@@ -324,48 +319,104 @@ export function CameraDetail({
 				)}
 			</SettingRow>
 
-			<Button
-				variant="secondary"
-				disabled={isLocked}
-				className={cn(
-					'w-full transition-colors duration-300',
-					capturedView &&
-						'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400'
-				)}
-				onClick={() => {
-					void handleCapture()
-				}}
-			>
-				<span className="relative h-4 w-4 shrink-0">
-					<Camera
+			{!isLookingThrough && selectedCamera && (
+				<div className="space-y-2">
+					<div
 						className={cn(
-							'absolute inset-0 h-4 w-4 transition-all duration-200',
-							capturedView ? 'scale-50 opacity-0' : 'scale-100 opacity-100'
+							'grid gap-2',
+							cameras.isViewOffCamera ? 'grid-cols-2' : 'grid-cols-1'
 						)}
-					/>
-					<Check
-						className={cn(
-							'absolute inset-0 h-4 w-4 transition-all duration-200',
-							capturedView ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+					>
+						<Button
+							id={LOOK_THROUGH_BUTTON_ID}
+							variant="secondary"
+							disabled={isLocked}
+							onClick={() => void lookThrough.enter(selectedCamera.cameraId)}
+						>
+							<ScanEye className="size-4" />
+							Look through
+						</Button>
+						{/* From inside the camera there is nothing to show. */}
+						{cameras.isViewOffCamera && (
+							<Button variant="ghost" onClick={cameras.show}>
+								<Focus className="size-4" />
+								Show
+							</Button>
 						)}
-					/>
-				</span>
-				<span className="transition-all duration-200">
-					{capturedView ? 'View captured' : 'Set camera to current view'}
-				</span>
-			</Button>
+					</div>
+					{cameras.isViewOffCamera && !isLocked && (
+						<Button
+							variant="secondary"
+							className="w-full"
+							onClick={async (event) => {
+								const focusHeading = headingFocuser(event.currentTarget)
+								if (await cameras.captureCurrentView()) focusHeading()
+							}}
+						>
+							<Camera className="size-4" />
+							Move camera to this view
+						</Button>
+					)}
+				</div>
+			)}
 
-			<Slider
-				label="Field of view"
-				min={20}
-				max={120}
-				step={1}
-				presets={FOV_PRESETS}
-				formatValue={(value) => `${Math.round(value)}°`}
-				disabled={isLocked}
-				value={selectedCamera?.fov ?? 60}
-				onValueChange={cameras.setFov}
-			/>
+			{!isLookingThrough && (
+				<CameraPositionControls
+					cameras={cameras}
+					announce={announce}
+					disabled={isLocked}
+				/>
+			)}
+
+			<div onPointerDownCapture={holdFov}>
+				<Slider
+					label="Field of view"
+					min={20}
+					max={120}
+					step={1}
+					presets={FOV_PRESETS}
+					formatValue={(value) => `${Math.round(value)}°`}
+					disabled={isLocked}
+					value={cameras.selectedCamera?.fov ?? EDITOR_VIEW_FOV}
+					onValueChange={cameras.setFov}
+				/>
+			</div>
+
+			{cameras.limits && (
+				<DrillDownTrigger
+					to="limits"
+					icon={<Frame />}
+					label="Limits"
+					summary={describeCameraLimits(cameras.limits)}
+				/>
+			)}
+
+			{cameras.motion && (
+				<div className="space-y-1">
+					<Toggle
+						label="Auto rotate"
+						checked={cameras.motion.autoRotate && !cameras.limits?.orbit}
+						disabled={isLocked || !!cameras.limits?.orbit}
+						description={
+							cameras.limits?.orbit
+								? "This camera's limits stop it partway round, so it does not turn by itself."
+								: 'Visitors see the view turn slowly until they move it.'
+						}
+						onCheckedChange={(autoRotate) => cameras.setMotion({ autoRotate })}
+					/>
+					<Toggle
+						label="Double-click focus"
+						checked={cameras.motion.focusOnDoubleClick}
+						disabled={isLocked}
+						description="A double-click on the model turns around that spot; on the background, the view frames again."
+						onCheckedChange={(focusOnDoubleClick) =>
+							cameras.setMotion({ focusOnDoubleClick })
+						}
+					/>
+				</div>
+			)}
+
+			<DrillDownTrigger to={CAMERA_ADVANCED_VIEW} label="Advanced" />
 
 			<div className="grid grid-cols-2 gap-2">
 				{/*
@@ -402,67 +453,6 @@ export function CameraDetail({
 					Delete
 				</Button>
 			</div>
-		</>
-	)
-}
-
-/** How the view moves when a viewer switches cameras. */
-export function TransitionSettings() {
-	const isLocked = useIsCameraEditingLocked()
-	const { transition, setType, setDuration, setEasing } = useSceneTransition()
-
-	return (
-		<>
-			<ToggleGroup
-				type="single"
-				aria-label="Transition type"
-				value={transition.type}
-				disabled={isLocked}
-				onValueChange={(value) => {
-					if (value) setType(value as CameraTransitionType)
-				}}
-			>
-				{TRANSITION_TYPE_OPTIONS.map((option) => (
-					<ToggleGroupItem key={option.value} value={option.value}>
-						{option.label}
-					</ToggleGroupItem>
-				))}
-			</ToggleGroup>
-
-			{transition.type !== 'none' && (
-				<>
-					<Slider
-						label="Duration"
-						min={0}
-						max={5000}
-						step={50}
-						presets={DURATION_PRESETS}
-						formatValue={(value) => `${Math.round(value)} ms`}
-						disabled={isLocked}
-						value={transition.duration ?? DEFAULT_SCENE_TRANSITION.duration}
-						onValueChange={setDuration}
-					/>
-
-					<SettingGroup label="Easing">
-						<ToggleGroup
-							type="single"
-							aria-label="Transition easing"
-							value={transition.easing ?? DEFAULT_SCENE_TRANSITION.easing}
-							disabled={isLocked}
-							onValueChange={(value) => {
-								if (value) setEasing(value as CameraTransitionEasing)
-							}}
-							className="grid grid-cols-2"
-						>
-							{TRANSITION_EASING_OPTIONS.map((option) => (
-								<ToggleGroupItem key={option.value} value={option.value}>
-									{option.label}
-								</ToggleGroupItem>
-							))}
-						</ToggleGroup>
-					</SettingGroup>
-				</>
-			)}
 		</>
 	)
 }

@@ -4,7 +4,7 @@ import {
 	drawnLightsSignature,
 	ENVIRONMENT_MAP_ROOT
 } from '@vctrl/core'
-import { memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
+import { lazy, memo, Suspense, useLayoutEffect, useMemo, useState } from 'react'
 import { Object3D } from 'three'
 
 import LoadFailureBoundary from '../load-failure-boundary'
@@ -13,12 +13,16 @@ import {
 	LIGHT_DISTANCE_FACTOR,
 	lightDirection,
 	litLights,
+	drawnLocalLights,
 	sceneIrradiance,
-	shadowFilterRadius
+	shadowFilterRadius,
+	studioLightSlots
 } from './scene-lighting'
+import SceneLocalLights from './scene-local-lights'
 import { useModelMetrics } from './scene-shadows'
 
 import type {
+	EnvironmentKey,
 	NormalizationOptions,
 	ResolvedLighting,
 	ResolvedSceneLight
@@ -41,6 +45,11 @@ interface SceneLightsProps {
 	lighting: ResolvedLighting
 	/** The environment map the lights' strength is relative to. */
 	environmentFiles: string | string[]
+	/**
+	 * The hosted map `environmentFiles` load, for its measured light when its
+	 * pixels cannot be read; null for a scene's own files.
+	 */
+	environmentMap: EnvironmentKey | null
 	/** The model the lights aim at and shadow; sizes their shadow cameras. */
 	model?: Object3D
 	/**
@@ -50,44 +59,62 @@ interface SceneLightsProps {
 	displayedModel?: Object3D
 	/** Re-measures the model when normalization rescales it. */
 	normalizationOptions?: NormalizationOptions
+	/**
+	 * Keep a dark slot for every light the scene could hold, studio and
+	 * local, for a host that edits them (`studioLightSlots`,
+	 * `localLightSlots`): mounted from the start, so not even the first light
+	 * added recompiles the materials.
+	 */
+	reserveLights?: boolean
 }
 
-interface LightRigProps extends Omit<SceneLightsProps, 'environmentFiles'> {
+interface LightRigProps extends Omit<
+	SceneLightsProps,
+	'environmentFiles' | 'environmentMap'
+> {
 	/** The environment's light on an up-facing surface, before its intensity. */
 	irradiance: number
 }
 
 /**
- * The scene's studio lights: one directional light per light that is on,
- * lighting the model, giving it highlights and shadowing it. The ground's
- * shadow is baked from the same lights by `SceneShadows`.
+ * The scene's lights. The studio lights: one directional light per light that
+ * is on, lighting the model, giving it highlights and shadowing it; the
+ * ground's shadow is baked from the same lights by `SceneShadows`. And the
+ * local lights placed in the scene, which shadow nothing.
  *
  * A light's strength is relative to the environment, so it is measured
  * against the environment map's own light. The measurement waits for the map,
  * which the scene waits for anyway, and falls back to a uniform sky when the
  * map cannot load.
  */
-const SceneLights = memo(({ environmentFiles, ...props }: SceneLightsProps) => {
-	const isLit = litLights(props.lighting).length > 0
-	const drawn = props.displayedModel ?? props.model
-	// No light is on, so no map matches the lighting: each turns off.
-	useLayoutEffect(() => {
-		if (!isLit && drawn) applyBakedLights(drawn, '', 0)
-	}, [isLit, drawn])
+const SceneLights = memo(
+	({ environmentFiles, environmentMap, ...props }: SceneLightsProps) => {
+		const isLit = litLights(props.lighting).length > 0
+		const hasLocalLights = drawnLocalLights(props.lighting).length > 0
+		const drawn = props.displayedModel ?? props.model
+		// No studio light is on, so no map matches the lighting: each turns off.
+		useLayoutEffect(() => {
+			if (!isLit && drawn) applyBakedLights(drawn, '', 0)
+		}, [isLit, drawn])
 
-	if (!isLit) return null
-	return (
-		<LoadFailureBoundary
-			key={String(environmentFiles)}
-			onError={() => undefined}
-			fallback={<LightRig {...props} irradiance={FALLBACK_IRRADIANCE} />}
-		>
-			<Suspense fallback={null}>
-				<MeasuredLightRig {...props} environmentFiles={environmentFiles} />
-			</Suspense>
-		</LoadFailureBoundary>
-	)
-})
+		if (!isLit && !hasLocalLights && !props.reserveLights) return null
+		return (
+			<LoadFailureBoundary
+				key={String(environmentFiles)}
+				onError={() => undefined}
+				fallback={<LightRig {...props} irradiance={FALLBACK_IRRADIANCE} />}
+			>
+				<Suspense fallback={null}>
+					<MeasuredLightRig
+						{...props}
+						environmentFiles={environmentFiles}
+						environmentMap={environmentMap}
+					/>
+				</Suspense>
+			</LoadFailureBoundary>
+		)
+	}
+)
 
 SceneLights.displayName = 'SceneLights'
 
@@ -95,13 +122,17 @@ SceneLights.displayName = 'SceneLights'
  * Reads the environment map from the loader cache `SceneEnvironment` fills, so
  * measuring it downloads nothing twice.
  */
-const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
+const MeasuredLightRig = ({
+	environmentFiles,
+	environmentMap,
+	...props
+}: SceneLightsProps) => {
 	const texture = useEnvironment({
 		files: useCanvasEnvironmentFiles(environmentFiles)
 	})
 	// The table describes the hosted maps only, not a scene's own files.
 	const hostedMap = String(environmentFiles).startsWith(ENVIRONMENT_MAP_ROOT)
-		? props.lighting.environment.map
+		? environmentMap
 		: null
 	const irradiance = useMemo(
 		() => sceneIrradiance(texture, hostedMap) ?? FALLBACK_IRRADIANCE,
@@ -110,16 +141,66 @@ const MeasuredLightRig = ({ environmentFiles, ...props }: SceneLightsProps) => {
 	return <LightRig {...props} irradiance={irradiance} />
 }
 
+/*
+  A light's beam in the air loads on demand: only a scene that shows a beam
+  fetches it, so an embed of a scene without one pays nothing for it.
+*/
+const SceneLightBeams = lazy(() => import('./scene-light-beams'))
+
+/**
+ * Every light that is on, at the environment's light. The local lights are
+ * measured against the same figure as the studio lights, so they keep their
+ * balance when the environment changes.
+ */
 const LightRig = ({
+	lighting,
+	irradiance,
+	reserveLights = false,
+	...props
+}: LightRigProps) => {
+	const localLights = drawnLocalLights(lighting)
+	const beams = localLights.filter((light) => light.beamVisible)
+	return (
+		<>
+			{(reserveLights || litLights(lighting).length > 0) && (
+				<StudioLightRig
+					{...props}
+					lighting={lighting}
+					irradiance={irradiance}
+					reserveLights={reserveLights}
+				/>
+			)}
+			<SceneLocalLights
+				lights={localLights}
+				environmentLight={irradiance * lighting.environment.intensity}
+				reserve={reserveLights}
+			/>
+			{/* A beam that cannot load leaves the lights as they are. */}
+			{beams.length > 0 && (
+				<LoadFailureBoundary onError={() => undefined}>
+					<Suspense fallback={null}>
+						<SceneLightBeams lights={beams} />
+					</Suspense>
+				</LoadFailureBoundary>
+			)}
+		</>
+	)
+}
+
+const StudioLightRig = ({
 	lighting,
 	model,
 	displayedModel,
 	normalizationOptions,
-	irradiance
+	irradiance,
+	reserveLights = false
 }: LightRigProps) => {
 	const { radius, height } = useModelMetrics(model, normalizationOptions)
+	const slots = studioLightSlots(lighting, reserveLights)
+	// With no light lit, `SceneLights` turns the baked lights off.
+	const isLit = litLights(lighting).length > 0
 	useBakedLights(
-		displayedModel ?? model,
+		isLit ? (displayedModel ?? model) : undefined,
 		lighting,
 		irradiance * lighting.environment.intensity
 	)
@@ -134,19 +215,25 @@ const LightRig = ({
 	return (
 		<>
 			<primitive object={target} position={center} />
-			{litLights(lighting).map((light) => (
-				<SceneLight
-					key={light.role}
-					light={light}
-					rotation={lighting.environment.rotation}
-					intensity={
-						light.intensity * irradiance * lighting.environment.intensity
-					}
-					center={center}
-					radius={radius}
-					target={target}
-				/>
-			))}
+			{slots.map((light, slot) =>
+				light ? (
+					<SceneLight
+						// By slot while reserving, so a lit slot keeps its three light
+						// and shadow map whichever light it holds; by role otherwise.
+						key={reserveLights ? slot : light.role}
+						light={light}
+						rotation={lighting.environment.rotation}
+						intensity={
+							light.intensity * irradiance * lighting.environment.intensity
+						}
+						center={center}
+						radius={radius}
+						target={target}
+					/>
+				) : (
+					<EmptyLightSlot key={slot} center={center} target={target} />
+				)
+			)}
 		</>
 	)
 }
@@ -220,5 +307,27 @@ const SceneLight = ({
 		</directionalLight>
 	)
 }
+
+/**
+ * A reserved studio light with no light in it: dark, and casting a shadow
+ * only so three's count of shadows stays put. Its shadow map is drawn once,
+ * at a single texel, so three has a map to bind, and never again. A light
+ * that fills the slot mounts in its place with a shadow of its own, since
+ * three never resizes a shadow map it has drawn.
+ */
+const EmptyLightSlot = ({
+	center,
+	target
+}: Pick<SceneLightProps, 'center' | 'target'>) => (
+	<directionalLight
+		position={center}
+		target={target}
+		intensity={0}
+		castShadow
+		shadow-mapSize={[1, 1]}
+		shadow-autoUpdate={false}
+		shadow-needsUpdate
+	/>
+)
 
 export default SceneLights

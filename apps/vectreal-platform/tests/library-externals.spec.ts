@@ -22,10 +22,14 @@ import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 import {
+	declarationEntries,
 	declarationImports,
 	installedPackageName,
 	isDeclaredDependency,
-	unpublishableImport
+	prunedDeclarations,
+	reachableDeclarations,
+	unpublishableImport,
+	whitespaceMinified
 } from '../../../vite.library.mts'
 
 const PACKAGES = join(import.meta.dirname, '..', '..', '..', 'packages')
@@ -190,6 +194,245 @@ describe('unpublishableImport', () => {
 	})
 })
 
+describe('declarationEntries', () => {
+	it('reads types and every types condition, patterns kept', () => {
+		expect(
+			declarationEntries({
+				types: './index.d.ts',
+				exports: {
+					'.': { types: './index.d.ts', default: './index.js' },
+					'./poster': { types: './poster.d.ts', default: './poster.js' },
+					'./locales/*': {
+						types: './locales/*.d.ts',
+						default: './locales/*.js'
+					},
+					'./css': './style.css'
+				}
+			})
+		).toEqual(['index.d.ts', 'poster.d.ts', 'locales/*.d.ts'])
+	})
+
+	it('reads types nested under other conditions', () => {
+		expect(
+			declarationEntries({
+				exports: {
+					'.': {
+						import: { types: './index.d.mts', default: './index.mjs' },
+						node: { require: { types: './index.d.cts' } }
+					}
+				}
+			})
+		).toEqual(['index.d.mts', 'index.d.cts'])
+	})
+
+	it('fails on a manifest that names no types', () => {
+		expect(() =>
+			declarationEntries({ exports: { '.': './index.js' } })
+		).toThrow('names no types')
+	})
+})
+
+describe('reachableDeclarations', () => {
+	const outDir = '/out'
+	const files = new Map([
+		['/out/index.d.ts', "export * from './components/scene'"],
+		[
+			'/out/components/scene/index.d.ts',
+			"export type { Marker } from './marker.js'"
+		],
+		[
+			'/out/components/scene/marker.d.ts',
+			"import type { Vec } from '../../types/vec'\nexport type Marker = Vec"
+		],
+		['/out/types/vec.d.ts', "export type Vec = import('three').Vector3"],
+		// A JSDoc example naming a file is not an import of it.
+		['/out/poster.d.ts', "/** import('./internal') */ export {}"],
+		['/out/internal.d.ts', 'export declare const internal: number'],
+		['/out/index.package.d.ts', "export * from './index'"],
+		['/out/locales/en.d.ts', 'export declare const en: {}'],
+		['/out/locales/de.d.ts', "import type { en } from './en'"],
+		[
+			'/out/hotspots.d.ts',
+			'/// <reference path="./types/globals.d.ts" />\nexport type Link = import(\'./types/link\').Link'
+		],
+		['/out/types/globals.d.ts', 'declare const VERSION: string'],
+		['/out/types/link.d.ts', "export type { Vec } from '..'"]
+	])
+
+	it('keeps the entries and what they import, transitively', () => {
+		expect(
+			[
+				...reachableDeclarations(
+					files,
+					['index.d.ts', 'poster.d.ts', 'locales/*.d.ts'],
+					outDir
+				)
+			].sort()
+		).toEqual([
+			'/out/components/scene/index.d.ts',
+			'/out/components/scene/marker.d.ts',
+			'/out/index.d.ts',
+			'/out/locales/de.d.ts',
+			'/out/locales/en.d.ts',
+			'/out/poster.d.ts',
+			'/out/types/vec.d.ts'
+		])
+	})
+
+	it('follows path references, type queries and a parent folder index', () => {
+		expect(
+			[...reachableDeclarations(files, ['hotspots.d.ts'], outDir)].sort()
+		).toEqual([
+			'/out/components/scene/index.d.ts',
+			'/out/components/scene/marker.d.ts',
+			'/out/hotspots.d.ts',
+			'/out/index.d.ts',
+			'/out/types/globals.d.ts',
+			'/out/types/link.d.ts',
+			'/out/types/vec.d.ts'
+		])
+	})
+
+	it('fails on an entry that matches no file', () => {
+		expect(() =>
+			reachableDeclarations(files, ['missing/*.d.ts'], outDir)
+		).toThrow('missing/*.d.ts matches no declaration file')
+	})
+})
+
+describe('prunedDeclarations', () => {
+	const outDir = '/out'
+	const files = new Map([
+		[
+			'/out/index.d.ts',
+			"export * from './scene'\nexport * from './extra'\nexport { type Props } from './props'\nexport declare const version: string"
+		],
+		['/out/scene/index.d.ts', "export { Marker } from './marker'"],
+		['/out/extra.d.ts', 'export declare const extra: number'],
+		[
+			'/out/scene/marker.d.ts',
+			[
+				"import { Vec, Unused } from '../types/vec'",
+				"import type { Gone } from '../types/gone'",
+				'/** Kept: an entry exports it. */',
+				'export declare const Marker: (at: Vec) => Size',
+				'type Size = number',
+				'/** Gone: nothing names it. */',
+				'export declare const internal: Gone'
+			].join('\n')
+		],
+		[
+			'/out/types/vec.d.ts',
+			'export type Vec = [number, number]\nexport type Unused = string'
+		],
+		['/out/types/gone.d.ts', 'export type Gone = boolean'],
+		[
+			'/out/props.d.ts',
+			[
+				"import { Limit } from './limit'",
+				'export { Limit }',
+				'export type Props = { at: number }',
+				'export declare const helper: () => void',
+				"declare const _default: 'x'",
+				'export default _default'
+			].join('\n')
+		],
+		['/out/limit.d.ts', 'export type Limit = number\nexport type Spare = 1']
+	])
+	const pruned = prunedDeclarations(files, ['index.d.ts'], outDir)
+
+	it('keeps what an entry exports and what that names, across files', () => {
+		expect(pruned.get('/out/scene/marker.d.ts')).toBe(
+			[
+				"import { Vec } from '../types/vec';",
+				'/** Kept: an entry exports it. */',
+				'export declare const Marker: (at: Vec) => Size',
+				'type Size = number'
+			].join('\n')
+		)
+		expect(pruned.get('/out/types/vec.d.ts')).toBe(
+			'export type Vec = [number, number]'
+		)
+		expect(pruned.get('/out/types/gone.d.ts')).toBe('')
+	})
+
+	it('keeps an import a local re-export passes on, and default exports', () => {
+		expect(pruned.get('/out/props.d.ts')).toBe(
+			[
+				"import { Limit } from './limit'",
+				'export { Limit }',
+				'export type Props = { at: number }',
+				"declare const _default: 'x'",
+				'export default _default'
+			].join('\n')
+		)
+		expect(pruned.get('/out/limit.d.ts')).toBe('export type Limit = number')
+	})
+
+	it('keeps every export a star re-export passes on', () => {
+		expect(pruned.has('/out/extra.d.ts')).toBe(false)
+	})
+
+	it('leaves entries and re-exports whole', () => {
+		expect(pruned.has('/out/index.d.ts')).toBe(false)
+		expect(pruned.has('/out/scene/index.d.ts')).toBe(false)
+	})
+
+	it('drops a file only a pruned import reached', () => {
+		const contents = new Map(files)
+		for (const [file, source] of pruned) contents.set(file, source)
+		expect(
+			reachableDeclarations(contents, ['index.d.ts'], outDir)
+		).not.toContain('/out/types/gone.d.ts')
+	})
+})
+
+describe('prunedDeclarations, beyond names', () => {
+	const outDir = '/out'
+	const files = new Map([
+		['/out/index.d.ts', "export { type Kept, type Required } from './kept'"],
+		[
+			'/out/kept.d.ts',
+			[
+				'/// <reference types="vite/client" />',
+				'export declare const first: number',
+				"import { Via } from './via'",
+				"import X = require('./x')",
+				"import { Linked } from './linked'",
+				'export declare const dropped: Via',
+				'/** Like {@link Linked}. */',
+				'export type Kept = number',
+				'export type Required = X.T',
+				'//# sourceMappingURL=kept.d.ts.map'
+			].join('\n')
+		],
+		[
+			'/out/aug.d.ts',
+			"export type Aug = 1\ndeclare module 'three' { interface Object3D { aug: 1 } }"
+		],
+		['/out/via.d.ts', "import './aug'\nexport type Via = 1"],
+		['/out/x.d.ts', 'export type T = string'],
+		['/out/linked.d.ts', 'export type Linked = number']
+	])
+	const pruned = prunedDeclarations(files, ['index.d.ts'], outDir)
+
+	it('keeps the directives, augmentations, require imports and doc links a file carries', () => {
+		expect(pruned.get('/out/kept.d.ts')).toBe(
+			[
+				'/// <reference types="vite/client" />',
+				"\nimport './via';",
+				"import X = require('./x')",
+				"import { Linked } from './linked'",
+				'/** Like {@link Linked}. */',
+				'export type Kept = number',
+				'export type Required = X.T\n'
+			].join('\n')
+		)
+		expect(pruned.has('/out/linked.d.ts')).toBe(false)
+		expect(pruned.has('/out/x.d.ts')).toBe(false)
+	})
+})
+
 const packageConfigs = readdirSync(PACKAGES, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => join(PACKAGES, entry.name, 'vite.config.ts'))
@@ -234,4 +477,54 @@ describe('package builds', () => {
 			expect(names).toContain('vctrl-published-declarations')
 		}
 	)
+
+	it.each(libraryConfigs)(
+		'%s removes whitespace from its ES output',
+		async (file) => {
+			const { names } = await pluginNames(file)
+
+			expect(names).toContain('vctrl-whitespace-minified')
+		}
+	)
+})
+
+describe('whitespaceMinified', () => {
+	const outputOptions = (options: Record<string, unknown>) =>
+		(
+			whitespaceMinified().outputOptions as (
+				options: Record<string, unknown>
+			) => Record<string, unknown> | undefined
+		)(options)
+
+	// What Vite passes for an ES library it minifies.
+	const esLibrary = {
+		format: 'es',
+		minify: { compress: true, mangle: true, codegen: false }
+	}
+
+	it('removes whitespace from an ES library Vite minifies, keeping the rest', () => {
+		expect(outputOptions(esLibrary)).toEqual({
+			format: 'es',
+			minify: {
+				compress: true,
+				mangle: true,
+				codegen: { removeWhitespace: true }
+			}
+		})
+	})
+
+	it.each([
+		// A classic-script output Vite already minifies in full.
+		{ format: 'iife', minify: true },
+		// A build with minification off.
+		{ format: 'es', minify: 'dce-only' },
+		{ format: 'es', minify: false },
+		// A config's own printing options are its to keep.
+		{
+			format: 'es',
+			minify: { compress: true, codegen: { legalComments: 'eof' } }
+		}
+	])('leaves %o as it is', (options) => {
+		expect(outputOptions(options)).toBeUndefined()
+	})
 })

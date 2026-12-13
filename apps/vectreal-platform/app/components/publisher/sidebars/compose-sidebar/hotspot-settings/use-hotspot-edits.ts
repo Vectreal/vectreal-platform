@@ -2,6 +2,7 @@ import { useAtom, useSetAtom, useStore } from 'jotai/react'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 
+import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import { applyHotspotPlacement } from '../../../../../lib/domain/scene/client/apply-hotspot-placement'
 import {
 	PAIRED_HOTSPOT_CAMERA_ID_PREFIX,
@@ -19,6 +20,7 @@ import {
 	reorderSequence,
 	setSequenceMembership
 } from '../../../../../lib/domain/scene/scene-hotspot-sequence'
+import { viewMovedAtom } from '../../../../../lib/stores/publisher-config-store'
 import {
 	activeHotspotIdAtom,
 	cameraAtom,
@@ -146,7 +148,12 @@ export function useHotspotEdits() {
 	 * while the capture is in flight would otherwise be overwritten.
 	 */
 	const add = useCallback(async () => {
-		const snapshot = await requestSceneCameraSnapshot()
+		const captured = await requestSceneCameraSnapshot()
+		// Off a camera, your view's own lens, which may still be easing in.
+		const snapshot =
+			captured && store.get(viewMovedAtom)
+				? { ...captured, fov: EDITOR_VIEW_FOV }
+				: captured
 		const ids = mintHotspotIds()
 		const next = addHotspot(
 			{ camera: store.get(cameraAtom), hotspots: store.get(hotspotsAtom) },

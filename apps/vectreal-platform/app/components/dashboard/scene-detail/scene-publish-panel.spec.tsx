@@ -16,8 +16,11 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
+import { formatShortDate } from '../../../constants/limit-format'
+import { NO_DOWNLOAD_EXTRAS } from '../../../lib/domain/scene/scene-environment-bytes'
 import { ScenePublishPanel } from './scene-publish-panel'
 
+import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 
 /*
@@ -30,7 +33,11 @@ import type { ScenePublishStateResponse } from '../../../types/api'
   real one would drag the publish fetcher and the embed panel in with it.
 */
 vi.mock('./scene-share-drawer', () => ({
-	SceneShareDrawer: () => <button type="button">Publish &amp; Embed</button>
+	SceneShareDrawer: ({ publisherPath }: { publisherPath: string }) => (
+		<button type="button" data-publisher-path={publisherPath}>
+			Publish &amp; Embed
+		</button>
+	)
 }))
 
 const DRAFT: ScenePublishStateResponse = {
@@ -51,18 +58,17 @@ const PUBLISHED: ScenePublishStateResponse = {
 
 function renderPanel(
 	publishState: ScenePublishStateResponse,
-	environmentMapBytes: number | null = null
+	downloadExtras: DownloadExtras = NO_DOWNLOAD_EXTRAS
 ) {
 	return render(
 		<ScenePublishPanel
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={publishState}
-			environmentMapBytes={environmentMapBytes}
+			downloadExtras={downloadExtras}
 			presentation={null}
-			canUpdateScene
 			publisherPath="/publisher/scene-1"
-			onPublish={vi.fn()}
+			thumbnailUrl={null}
 		/>,
 		{ wrapper: MemoryRouter }
 	)
@@ -126,23 +132,41 @@ describe('a published scene', () => {
 		  Date and size in one line. The size is what a visitor pays to load it,
 		  which is the number this product exists to keep small.
 		*/
-		expect(container.textContent).toContain('2.1 MB')
-		expect(container.textContent).toMatch(/Published\s/)
+		expect(container.textContent).toContain('2.2 MB')
+		expect(container.textContent).toContain(
+			formatShortDate(PUBLISHED.publishedAt as string)
+		)
 	})
 
 	it('counts the environment map into the size a visitor downloads', () => {
-		const { container } = renderPanel(PUBLISHED, 73_838)
+		const { container } = renderPanel(PUBLISHED, {
+			environmentBytes: 73_838,
+			sideAssetBytes: 0
+		})
 
 		// 2,202,009 + 73,838 bytes.
-		expect(container.textContent).toContain('2.2 MB')
+		expect(container.textContent).toContain('2.3 MB')
+	})
+
+	it('counts the files an embed fetches beside the model', () => {
+		const { container } = renderPanel(PUBLISHED, {
+			environmentBytes: null,
+			sideAssetBytes: 150_000
+		})
+
+		// 2,202,009 + 150,000 bytes.
+		expect(container.textContent).toContain('2.4 MB')
+		expect(container.textContent).not.toContain('2.2 MB')
 	})
 
 	it('opens onto the snippet rather than prompting a publish', () => {
 		renderPanel(PUBLISHED)
 
 		expect(
-			screen.getByRole('button', { name: /publish & embed/i })
-		).not.toBeNull()
+			screen
+				.getByRole('button', { name: /publish & embed/i })
+				.getAttribute('data-publisher-path')
+		).toBe('/publisher/scene-1')
 		expect(screen.queryByText('Not live')).toBeNull()
 	})
 

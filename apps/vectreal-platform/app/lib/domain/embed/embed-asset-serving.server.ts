@@ -1,7 +1,3 @@
-import {
-	getAssetSigningSecret,
-	verifySignedAsset
-} from './embed-asset-signature.server'
 import { assetResponse } from '../../http/asset-response.server'
 import { noStoreHeaders } from '../../http/response-headers.server'
 import { reportServerError } from '../../observability/report-server-error.server'
@@ -14,12 +10,15 @@ import {
 	isEmbedServableAssetId,
 	selectEmbedServableAssets
 } from '../scene/embed-asset-policy'
-import { shouldShowLoadingThumbnail } from '../scene/scene-presentation'
 import {
 	getPublishedSceneById,
 	type PublishedScenePreview
 } from '../scene/server/scene-preview-repository.server'
 import { sceneSettingsService } from '../scene/server/scene-settings-service.server'
+import {
+	getAssetSigningSecret,
+	verifySignedAsset
+} from './embed-asset-signature.server'
 
 /*
   How the asset route answers an embed: a signed URL from a manifest, or an
@@ -35,8 +34,9 @@ type AssetIds = { sceneId: string; assetId: string }
  * bake) fetched through a signed URL.
  *
  * Side assets are servable only while the scene's live settings say so, and an
- * author can withdraw one without republishing: switching the loading
- * thumbnail off is one click on the dashboard. Every edge miss re-checks that
+ * author can withdraw one without republishing: the thumbnail goes once
+ * visitors no longer see it (`servesSceneThumbnail`), with the loading
+ * thumbnail off and the scene no longer loading on click. Every edge miss re-checks that
  * at the origin, so this is how long a withdrawn asset can still be served.
  *
  * The published GLB keeps the URL's full lifetime. A republish gives it a new
@@ -121,9 +121,7 @@ async function isServableSideAsset(
 		publishedAssetId: previewScene.publishedAssetId,
 		sceneAssets: settingsData?.assets ?? [],
 		bakedShadowAssetId: settingsData?.settings?.shadows?.baked?.assetId,
-		showsLoadingThumbnail: shouldShowLoadingThumbnail(
-			settingsData?.settings?.presentation
-		),
+		presentation: settingsData?.settings?.presentation,
 		hotspots: settingsData?.settings?.hotspots
 	})
 

@@ -1,6 +1,7 @@
 import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 
 import { isHotspotArtworkAsset } from './hotspot-artwork'
+import { isThumbnailSizeFileName } from './scene-thumbnail-sizes'
 
 /**
  * What a `scene_assets` link is for.
@@ -59,7 +60,8 @@ export function sceneAssetRole(
 
 /**
  * A linked asset that is drawn from its own URL and is never part of the
- * model: the scene thumbnail, and a marker's uploaded artwork.
+ * model: the scene thumbnail and its prepared sizes, and a marker's uploaded
+ * artwork.
  *
  * Linked so the GC keeps it, but every reader that turns linked assets into
  * the model, its texture list or its publish signature has to leave these out,
@@ -69,5 +71,9 @@ export function isUrlServedSceneAsset(asset: {
 	name: string
 	mimeType: string | null
 }): boolean {
-	return asset.name === SCENE_THUMBNAIL_FILENAME || isHotspotArtworkAsset(asset)
+	return (
+		asset.name === SCENE_THUMBNAIL_FILENAME ||
+		isThumbnailSizeFileName(asset.name) ||
+		isHotspotArtworkAsset(asset)
+	)
 }

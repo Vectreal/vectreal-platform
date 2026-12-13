@@ -47,7 +47,7 @@ describe('restoring a draft applies its settings', () => {
 		// A restored draft has no server row. Adopting it as the last-saved state
 		// makes the unsaved-changes check report nothing to save, and the Save
 		// button goes dead on the one flow the draft feature exists for.
-		expect(source).toContain('{ isSavedBaseline: false }')
+		expect(source).toMatch(/isSavedBaseline: false,\s*history: 'start'/)
 	})
 
 	it("gives back the author's choice about the original", () => {

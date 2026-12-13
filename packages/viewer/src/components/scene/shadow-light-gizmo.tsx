@@ -1,4 +1,4 @@
-import { Line, PivotControls } from '@react-three/drei'
+import { PivotControls } from '@react-three/drei'
 import { ThreeEvent, useThree } from '@react-three/fiber'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Group, Matrix4, Object3D, Vector3 } from 'three'
@@ -8,6 +8,7 @@ import {
 	type ClipExtentRegistry,
 	useClipExtents
 } from './clip-planes'
+import { GuideLine } from './guide-line'
 
 interface ShadowLightGizmoProps {
 	/** World-space position of the light handle. */
@@ -163,7 +164,7 @@ const ShadowLightGizmo = ({
 
 	return (
 		<group ref={groupRef}>
-			<Line
+			<GuideLine
 				points={[ORIGIN, handlePosition]}
 				color="#ffcf6b"
 				lineWidth={1}

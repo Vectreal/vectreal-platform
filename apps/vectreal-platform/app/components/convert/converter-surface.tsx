@@ -18,21 +18,9 @@ import {
 	type FC
 } from 'react'
 import { useDropzone } from 'react-dropzone'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { ConversionOptions } from './conversion-options'
-import { ConversionResult } from './conversion-result'
-import { ConverterEmptyStage } from './converter-empty-stage'
-import {
-	downloadContainer,
-	KEPT_CONVERSIONS,
-	DESTRUCTIVE_OPTIONS,
-	measuredBytes,
-	refusalMessage,
-	type Conversion
-} from './converter-surface.utils'
-import { INGESTED_RECIPE, useStageSource } from './use-stage-source'
 import { usePrepareGltfDocument } from '../../hooks/scene-loader/use-scene-document-export'
 import { useTrackedHeight } from '../../hooks/use-tracked-height'
 import {
@@ -57,6 +45,7 @@ import {
 	buildConvertModelResultProps
 } from '../../lib/domain/analytics/convert-events'
 import { persistPendingSceneDraftOrchestrator } from '../../lib/domain/scene/client/scene-draft-persistence'
+import { uploadLoadErrorLink } from '../../lib/domain/scene/scene-load-error-messages'
 import { usePostHog } from '../../lib/posthog/posthog-react'
 import {
 	sampleModelById,
@@ -65,6 +54,19 @@ import {
 import { sceneViewerSettingsAtom } from '../../lib/stores/scene-settings-store'
 import { useConsent } from '../consent/consent-context'
 import { ClientVectrealViewer } from '../viewer/client-vectreal-viewer'
+import { ConversionOptions } from './conversion-options'
+import { ConversionResult } from './conversion-result'
+import { ConverterEmptyStage } from './converter-empty-stage'
+import {
+	downloadContainer,
+	KEPT_CONVERSIONS,
+	DESTRUCTIVE_OPTIONS,
+	measuredBytes,
+	missingTexturesNote,
+	refusalMessage,
+	type Conversion
+} from './converter-surface.utils'
+import { INGESTED_RECIPE, useStageSource } from './use-stage-source'
 
 import type { AddedModelSource } from '../../hooks/scene-loader/use-scene-upload'
 import type { ArrivedFile } from '../../lib/domain/analytics/convert-events'
@@ -200,6 +202,7 @@ export const ConverterSurface: FC<Props> = ({ pair }) => {
 	const [refusal, setRefusal] = useState<{
 		pair: string
 		message: string
+		link: ReturnType<typeof uploadLoadErrorLink>
 		announcement: number
 	} | null>(null)
 	const refusalCount = useRef(0)
@@ -360,6 +363,7 @@ export const ConverterSurface: FC<Props> = ({ pair }) => {
 						setRefusal({
 							pair: pair.slug,
 							message: refusalMessage(loaded.error, pair, bundleCopy),
+							link: uploadLoadErrorLink(loaded.error),
 							announcement: ++refusalCount.current
 						})
 					}
@@ -850,6 +854,8 @@ export const ConverterSurface: FC<Props> = ({ pair }) => {
 	}
 
 	const isReady = status === 'ready' && Boolean(file)
+	/* The files a glTF went without, said beside the file it is about. */
+	const textureNote = file ? missingTexturesNote(file) : null
 	const stageBox = useTrackedHeight(rootRef)
 
 	return (
@@ -955,6 +961,17 @@ export const ConverterSurface: FC<Props> = ({ pair }) => {
 					role="alert"
 				>
 					That could not be read. {refusal.message}
+					{refusal.link && (
+						<>
+							{' '}
+							<Link
+								to={refusal.link.to}
+								className="underline underline-offset-2"
+							>
+								{refusal.link.label}
+							</Link>
+						</>
+					)}
 				</p>
 			)}
 
@@ -997,27 +1014,32 @@ export const ConverterSurface: FC<Props> = ({ pair }) => {
 					  the file it would discard instead, and the primary gets a row of
 					  its own.
 					*/}
-					<div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
-						<p className="text-muted-foreground min-w-0 text-sm">
-							<span className="text-foreground truncate font-medium">
-								{file.name}
-							</span>
-							{sourceBytes !== null && <> · {formatFileSize(sourceBytes)}</>}
-						</p>
-						<button
-							type="button"
-							onClick={startOver}
-							/*
+					<div className="flex min-w-0 flex-col gap-2">
+						<div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-1">
+							<p className="text-muted-foreground min-w-0 text-sm">
+								<span className="text-foreground truncate font-medium">
+									{file.name}
+								</span>
+								{sourceBytes !== null && <> · {formatFileSize(sourceBytes)}</>}
+							</p>
+							<button
+								type="button"
+								onClick={startOver}
+								/*
 							  `isHandingOff` as well as `isConverting`. "Convert
 							  another" clears the source the publisher draft is
 							  built from, so pressing it during "Opening the
 							  publisher" emptied the model mid-serialization.
 							*/
-							disabled={isConverting || isHandingOff}
-							className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4 transition-colors disabled:opacity-50"
-						>
-							Convert another
-						</button>
+								disabled={isConverting || isHandingOff}
+								className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-4 transition-colors disabled:opacity-50"
+							>
+								Convert another
+							</button>
+						</div>
+						{textureNote && (
+							<p className="text-muted-foreground text-sm">{textureNote}</p>
+						)}
 					</div>
 
 					{options.length > 0 && (

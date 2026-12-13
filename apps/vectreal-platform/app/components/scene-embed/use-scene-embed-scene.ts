@@ -15,12 +15,19 @@ interface UseSceneEmbedSceneParams {
 	sceneId?: string
 	projectId?: string
 	initialManifest?: SceneEmbedManifestResponse | null
+	/**
+	 * Load from the server even with a manifest in the document. For a load
+	 * that starts on a visitor's click, which can come after the document's
+	 * signed asset URLs (one to two days) have expired.
+	 */
+	fromServer?: boolean
 }
 
 export function useSceneEmbedScene({
 	sceneId,
 	projectId,
-	initialManifest
+	initialManifest,
+	fromServer = false
 }: UseSceneEmbedSceneParams) {
 	const [searchParams] = useSearchParams()
 	const model = useLoadModel()
@@ -48,10 +55,10 @@ export function useSceneEmbedScene({
 
 	const sceneSource = useMemo(
 		() =>
-			sceneId
+			sceneId && !fromServer
 				? sceneSourceFromManifest(sceneId, initialManifest, serverSource)
 				: serverSource,
-		[initialManifest, sceneId, serverSource]
+		[fromServer, initialManifest, sceneId, serverSource]
 	)
 
 	useSceneModel(model, sceneSource)

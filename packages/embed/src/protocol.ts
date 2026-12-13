@@ -31,8 +31,19 @@ export interface HostedPreviewHostMessage {
 	payload?: Record<string, unknown>
 }
 
+/**
+ * Load a scene that is waiting for a visitor (see
+ * `HostedPreviewWaitingMessage`), as pressing its poster's button would. A
+ * frame whose scene is loading or loaded already ignores it.
+ */
+export interface HostedPreviewLoadSceneMessage {
+	source: typeof HOSTED_PREVIEW_HOST_SOURCE
+	type: 'load_scene'
+}
+
 export type HostedPreviewIncomingMessage =
 	| HostedPreviewHostMessage
+	| HostedPreviewLoadSceneMessage
 	| HostedPreviewPingMessage
 	| HostedPreviewScrollProgressMessage
 	| HostedPreviewViewerCommandMessage
@@ -118,11 +129,28 @@ export interface HostedPreviewLoadFailedMessage {
 	recoverable: boolean
 }
 
+/**
+ * The frame's answer to a ping while its scene loads only on a visitor's
+ * click: it shows the scene's poster and has loaded nothing, so no viewer
+ * will become ready until someone presses the poster or the page sends
+ * `load_scene`. Sent for each ping until then; the pong follows once the
+ * scene has loaded.
+ *
+ * Its own message rather than a field on the pong: a pong tells an SDK it
+ * may send commands, and there is no viewer here to run them.
+ */
+export interface HostedPreviewWaitingMessage {
+	source: typeof HOSTED_PREVIEW_VIEWER_SOURCE
+	type: 'waiting_for_visitor'
+	sceneId?: string
+}
+
 export type HostedPreviewOutgoingMessage =
 	| HostedPreviewCustomEventMessage
 	| HostedPreviewLoadFailedMessage
 	| HostedPreviewPongMessage
 	| HostedPreviewViewerEventMessage
+	| HostedPreviewWaitingMessage
 
 // ---------------------------------------------------------------------------
 // Type guards
@@ -200,6 +228,7 @@ export function isHostedPreviewIncomingMessage(
 
 	switch (value.type) {
 		case 'ping':
+		case 'load_scene':
 			return true
 		case 'viewer_command':
 			return isViewerCommand(value.command)

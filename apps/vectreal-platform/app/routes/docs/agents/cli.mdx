@@ -46,3 +46,25 @@ npm install -g @vctrl/cli
 | `1` | Failed |
 | `2` | Wrong usage |
 | `3` | Not signed in: run `vectreal login` |
+
+{/* claims
+present packages/cli/src/main.ts case 'login':
+present packages/cli/src/main.ts case 'logout':
+present packages/cli/src/main.ts case 'whoami':
+present packages/cli/src/main.ts case 'init':
+present packages/cli/src/main.ts case 'mcp':
+present packages/cli/src/main.ts 'no-browser': { type: 'boolean', default: false },
+present packages/cli/src/main.ts json: { type: 'boolean', default: false },
+present packages/cli/src/main.ts origin: { type: 'string' },
+present packages/cli/src/main.ts project: { type: 'string' },
+present packages/cli/src/main.ts create: { type: 'string' },
+present packages/cli/src/main.ts if (subcommand === 'install') return installMcp(context, options)
+present packages/cli/src/context.ts env: context.env.VECTREAL_ORIGIN,
+present packages/cli/src/origin.ts export const DEFAULT_ORIGIN = 'https://vectreal.com'
+present packages/cli/src/commands/init.ts export const PROJECT_FILE = join('.vectreal', 'project.json')
+present packages/cli/src/commands/mcp.ts export const MCP_CONFIG_FILE = '.mcp.json'
+present packages/cli/src/errors.ts ok: 0,
+present packages/cli/src/errors.ts failure: 1,
+present packages/cli/src/errors.ts usage: 2,
+present packages/cli/src/errors.ts notSignedIn: 3
+*/}

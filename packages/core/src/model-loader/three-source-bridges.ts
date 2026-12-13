@@ -89,6 +89,9 @@ export type ThreeSourceBridge = (
 	modelPath: string
 ) => Promise<Object3D>
 
+/** An STL's millimeter, in the meters glTF and USD read. */
+const STL_METERS_PER_UNIT = 0.001
+
 /**
  * An STL is a bag of triangles: no scene graph, no materials, no textures, no
  * units. `STLLoader` reads both the binary and the ASCII spelling and returns
@@ -128,6 +131,17 @@ const parseSTL: ThreeSourceBridge = async (bytes) => {
 	  the convention it follows is the one nearly every STL was written with.
 	*/
 	geometry.rotateX(-Math.PI / 2)
+
+	/*
+	  Millimeters, for the same reason as the up axis. An STL states no unit,
+	  glTF and USD read the numbers as meters, and the convention every slicer
+	  and nearly every CAD export follows is millimeters. Read as meters, a
+	  50 mm part became a 50 m one: invisible on a page, where the viewer frames
+	  whatever it is given, but standing a thousand times too big in AR Quick
+	  Look (#1517). The cost is the rare STL written in another unit, which
+	  nothing in the file would let this tell apart.
+	*/
+	geometry.scale(STL_METERS_PER_UNIT, STL_METERS_PER_UNIT, STL_METERS_PER_UNIT)
 
 	/*
 	  An explicit material rather than three's default, because this one is
@@ -959,7 +973,66 @@ export function prepareMaterialsForExport(
 	dropFailedTextures(object)
 	resolveAlphaMaps(object, three)
 	bottomUpDataTextures(object)
+	shareImages(object)
 	standardMaterialsFor(object, three, shininess)
+}
+
+/**
+ * One decoded picture for every texture that draws the same file, so the
+ * exporter writes each image once.
+ *
+ * `GLTFExporter` writes an image per image *object*, and the loaders make one
+ * per material link: `MTLLoader` loads a texture for every material that names
+ * a file, and `FBXLoader` one per texture record. The URL is already one per
+ * file (`resolveTexturesFromSiblings`), but each load decodes it into its own
+ * `img`, so an OBJ whose `.mtl` gives two materials one JPEG came out with that
+ * picture twice: three.js's male02 set, three JPEGs over five materials, became
+ * five PNGs and more than twice the size (#1515).
+ *
+ * Only the picture is shared, through the texture's `source`; each texture
+ * keeps its own wrapping, offset and color space, so two materials that tile
+ * one image differently still do. Runs after `bottomUpDataTextures`, because
+ * that turns each data texture's own pixels once, and a shared array would be
+ * turned once per texture.
+ *
+ * Exported for its own test. Package-internal; the barrel does not re-export
+ * it.
+ */
+export function shareImages(object: Object3D): void {
+	const kept: Texture[] = []
+	const seen = new Set<Texture>()
+
+	object.traverse((node) => {
+		const materials = (node as Mesh).material
+		if (!materials) return
+
+		for (const material of Array.isArray(materials) ? materials : [materials]) {
+			for (const value of Object.values(material)) {
+				const texture = value as Texture | null
+				if (!texture?.isTexture || seen.has(texture)) continue
+				seen.add(texture)
+
+				const twin = kept.find((other) => samePicture(other, texture))
+				if (twin) texture.source = twin.source
+				else kept.push(texture)
+			}
+		}
+	})
+}
+
+/**
+ * `sameImage`, at the same size. Pixels alone would call a 2x1 and a 1x2 image
+ * of the same bytes one picture, and sharing it would reshape one of them.
+ */
+function samePicture(a: Texture, b: Texture): boolean {
+	const left = a.image as { width?: number; height?: number } | null
+	const right = b.image as { width?: number; height?: number } | null
+
+	return (
+		left?.width === right?.width &&
+		left?.height === right?.height &&
+		sameImage(a, b)
+	)
 }
 
 /**

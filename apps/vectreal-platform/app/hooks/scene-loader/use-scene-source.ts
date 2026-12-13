@@ -3,7 +3,6 @@ import { useAtom, useSetAtom } from 'jotai/react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
-import { useApplySceneSettings, useResetSceneState } from './use-scene-settings'
 import {
 	DEFAULT_PRESET_ID,
 	optimizationPresets
@@ -31,6 +30,7 @@ import {
 	optimizationRuntimeInitialState
 } from '../../lib/stores/scene-optimization-store'
 import { bakedShadowSourceAtom } from '../../lib/stores/scene-settings-store'
+import { useApplySceneSettings, useResetSceneState } from './use-scene-settings'
 
 import type { SceneManifestResponse } from '../../types/api'
 import type { ModelSource, ModelState } from '@vctrl/hooks/use-load-model'
@@ -175,7 +175,10 @@ export function useSceneSource({
 		// written here, and a scene left without one reads as never saved, which
 		// is what an upload is, not what an opened scene is.
 		applySceneSettings(getSettingsFromManifest(manifest) ?? {}, {
-			isSavedBaseline: true
+			isSavedBaseline: true,
+			// A first save moves the route to the scene it made, which is the
+			// one on screen: its undo steps stay.
+			history: isJustSavedSceneRef.current ? 'keep' : 'start'
 		})
 
 		const meta = manifest.meta ?? sceneMetaInitialState

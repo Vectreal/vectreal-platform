@@ -1,6 +1,6 @@
 import { useEnvironment } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import {
 	type Camera,
 	type Texture,
@@ -12,10 +12,7 @@ import {
 } from 'three'
 
 import LoadFailureBoundary from '../load-failure-boundary'
-import {
-	forgetEnvironmentFiles,
-	useCanvasEnvironmentFiles
-} from './scene-environment'
+import { useCanvasEnvironmentFiles } from './scene-environment'
 
 /**
  * Builds the PMREM three needs to light a scene with `texture`, by compiling a
@@ -49,7 +46,13 @@ export const prewarmEnvironment = (
  * which drops the PMREM with it, so the prewarm runs again whenever that
  * happens and the next model finds it ready too.
  */
-const PrewarmEnvironmentTexture = ({ files }: { files: string | string[] }) => {
+const PrewarmEnvironmentTexture = ({
+	files,
+	onReady
+}: {
+	files: string | string[]
+	onReady?: () => void
+}) => {
 	const texture = useEnvironment({ files })
 	const gl = useThree((state) => state.gl)
 	const camera = useThree((state) => state.camera)
@@ -62,6 +65,13 @@ const PrewarmEnvironmentTexture = ({ files }: { files: string | string[] }) => {
 		return () => texture.removeEventListener('dispose', onDispose)
 	}, [gl, camera, texture, disposals])
 
+	// Once per map: the boundary around it is keyed by the map's files.
+	const onReadyRef = useRef(onReady)
+	onReadyRef.current = onReady
+	useEffect(() => {
+		onReadyRef.current?.()
+	}, [])
+
 	return null
 }
 
@@ -70,21 +80,27 @@ const PrewarmEnvironmentTexture = ({ files }: { files: string | string[] }) => {
  * before there is a model to light. With no files chosen yet it prewarms
  * nothing rather than a default.
  *
- * A failed prewarm only costs the head start: the scene's own environment
- * downloads the same file again and lights from its fallback if that fails
- * too, so the failure is forgotten here rather than left for it to reuse. The
- * boundary is keyed on the files so that a later environment is prewarmed
- * after an earlier one failed.
+ * `onSettled` hears once the map is ready to light the scene, or has failed
+ * to load: the viewer keeps the scene on the map it already shows until then,
+ * so switching maps never suspends the scene. A failure is left in the loader
+ * cache, so the scene's own environment, shown it next, falls back to its
+ * room at once rather than downloading the map again behind a hidden scene;
+ * that environment forgets the failure, so the map is tried again the next
+ * time it is picked. The boundary is keyed on the files so that a later
+ * environment is prewarmed after an earlier one failed.
  */
-const EnvironmentPrewarm = (props: { files: string | string[] | null }) => {
+const EnvironmentPrewarm = (props: {
+	files: string | string[] | null
+	onSettled?: () => void
+}) => {
 	const files = useCanvasEnvironmentFiles(props.files)
 	return files ? (
 		<LoadFailureBoundary
 			key={String(files)}
-			onError={() => forgetEnvironmentFiles(files)}
+			onError={() => props.onSettled?.()}
 		>
 			<Suspense fallback={null}>
-				<PrewarmEnvironmentTexture files={files} />
+				<PrewarmEnvironmentTexture files={files} onReady={props.onSettled} />
 			</Suspense>
 		</LoadFailureBoundary>
 	) : null

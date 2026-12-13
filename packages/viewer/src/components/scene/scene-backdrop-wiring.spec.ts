@@ -47,8 +47,13 @@ describe('the scene backdrop', () => {
 
 	it('is painted under a screenshot before the canvas is drawn over it', () => {
 		expect(viewer).toContain('backdrop={backdrop}')
+		// Both paths: a posed capture rendered off-screen, framed for the
+		// output, and the live frame cropped to the region.
 		expect(sceneModel).toMatch(
-			/buildScreenshotDataUrl\(\s*canvas,\s*region,\s*pose !== null,\s*options,\s*backdrop\s*\)/
+			/buildScreenshotDataUrl\(\s*rendered,\s*\{ x: 0, y: 0, \.\.\.size \},\s*true,\s*\{ \.\.\.options, \.\.\.size \},\s*backdrop\s*\)/
+		)
+		expect(sceneModel).toMatch(
+			/buildScreenshotDataUrl\(\s*canvas,\s*region,\s*false,\s*options,\s*backdrop\s*\)/
 		)
 		// A posed capture is a viewer of the output's shape, which the gradient
 		// spans top to bottom.

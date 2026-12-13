@@ -12,6 +12,7 @@ import type {
 	HotspotPositionSetter,
 	SceneCameraSnapshot,
 	SceneCameraSnapshotCapture,
+	SceneCameraSnapshotRestore,
 	SceneScreenshotCapture,
 	SceneScreenshotOptions,
 	ShadowBakeCapture,
@@ -30,6 +31,17 @@ interface PublisherViewerCaptureContextValue {
 		capture: null | SceneCameraSnapshotCapture
 	) => void
 	requestSceneCameraSnapshot: () => Promise<null | SceneCameraSnapshot>
+	registerSceneCameraSnapshotRestore: (
+		restore: null | SceneCameraSnapshotRestore
+	) => void
+	/** Puts a snapshot back on screen; see `SceneCameraSnapshotRestore`. */
+	restoreSceneCameraSnapshot: SceneCameraSnapshotRestore
+	registerCameraShow: (show: null | ((cameraId: string) => boolean)) => void
+	/**
+	 * Frames your view on a camera, resolving to whether it did; see
+	 * `onCameraShowReady` on the viewer.
+	 */
+	showCamera: (cameraId: string) => boolean
 	registerShadowBakeCapture: (capture: null | ShadowBakeCapture) => void
 	requestShadowBake: () => Promise<null | ShadowBakeResult>
 	registerCommandExecutor: (executor: null | ViewerCommandExecutor) => void
@@ -57,6 +69,9 @@ export function PublisherViewerCaptureProvider({
 		null
 	)
 	const commandExecutorRef = useRef<null | ViewerCommandExecutor>(null)
+	const cameraSnapshotRestoreRef = useRef<null | SceneCameraSnapshotRestore>(
+		null
+	)
 	const hotspotPositionSetterRef = useRef<null | HotspotPositionSetter>(null)
 
 	const registerSceneScreenshotCapture = useCallback(
@@ -87,6 +102,34 @@ export function PublisherViewerCaptureProvider({
 			? cameraSnapshotCaptureRef.current()
 			: null
 	}, [])
+
+	const registerSceneCameraSnapshotRestore = useCallback(
+		(restore: null | SceneCameraSnapshotRestore) => {
+			cameraSnapshotRestoreRef.current = restore
+		},
+		[]
+	)
+
+	const restoreSceneCameraSnapshot = useCallback<SceneCameraSnapshotRestore>(
+		(view, onApplied) => {
+			cameraSnapshotRestoreRef.current?.(view, onApplied)
+		},
+		[]
+	)
+
+	const cameraShowRef = useRef<null | ((cameraId: string) => boolean)>(null)
+
+	const registerCameraShow = useCallback(
+		(show: null | ((cameraId: string) => boolean)) => {
+			cameraShowRef.current = show
+		},
+		[]
+	)
+
+	const showCamera = useCallback(
+		(cameraId: string) => cameraShowRef.current?.(cameraId) ?? false,
+		[]
+	)
 
 	const shadowBakeCaptureRef = useRef<null | ShadowBakeCapture>(null)
 
@@ -121,6 +164,10 @@ export function PublisherViewerCaptureProvider({
 			requestSceneScreenshot,
 			registerSceneCameraSnapshotCapture,
 			requestSceneCameraSnapshot,
+			registerSceneCameraSnapshotRestore,
+			restoreSceneCameraSnapshot,
+			registerCameraShow,
+			showCamera,
 			registerShadowBakeCapture,
 			requestShadowBake,
 			registerCommandExecutor,
@@ -133,6 +180,10 @@ export function PublisherViewerCaptureProvider({
 			requestSceneScreenshot,
 			registerSceneCameraSnapshotCapture,
 			requestSceneCameraSnapshot,
+			registerSceneCameraSnapshotRestore,
+			restoreSceneCameraSnapshot,
+			registerCameraShow,
+			showCamera,
 			registerShadowBakeCapture,
 			requestShadowBake,
 			registerCommandExecutor,

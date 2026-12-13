@@ -8,7 +8,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { Link, useSearchParams } from 'react-router'
 
-import { GenerateFromImage } from './generate-from-image'
 import { useAcceptPattern } from '../../../hooks/use-accept-pattern'
 import { type ImgTo3dGeneration } from '../../../hooks/use-img-to-3d-generation'
 import { useIsClientMounted } from '../../../hooks/use-is-client-mounted'
@@ -26,6 +25,7 @@ import { RelativeTime } from '../../dashboard/relative-time'
 import { SceneThumbnail } from '../../dashboard/scene-thumbnail'
 import { DraftingBackdrop } from '../../layout-components/drafting-backdrop'
 import { SampleTiles } from '../../layout-components/sample-tiles'
+import { GenerateFromImage } from './generate-from-image'
 
 import type { useSceneUpload } from '../../../hooks/scene-loader/use-scene-upload'
 import type { ExampleScene } from '../../../lib/samples/example-scenes'
@@ -349,6 +349,7 @@ export const EmptyStage = ({
 											>
 												<SceneThumbnail
 													src={scene.thumbnailUrl}
+													placeholder={scene.thumbnailPlaceholder}
 													className="mb-3 aspect-4/3 rounded-lg"
 												/>
 												<span className="text-foreground block truncate text-sm font-medium">

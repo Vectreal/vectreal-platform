@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { describe, expect, it } from 'vitest'
 
 import { leavesForEmptyStage } from './use-scene-source'
@@ -26,5 +29,22 @@ describe('leavesForEmptyStage', () => {
 
 	it('does nothing on the bare publisher, where a dropped file is unsaved', () => {
 		expect(leavesForEmptyStage(none, none)).toBe(false)
+	})
+})
+
+/*
+  A source guard: the hook needs the whole route to render. A first save moves
+  the route to the scene it made, which re-applies the scene already on
+  screen; its undo steps must survive that, as `useApplySceneSettings` tests.
+*/
+describe('the scene a first save made', () => {
+	it('keeps its undo history when the route moves to it', () => {
+		const source = readFileSync(
+			join(import.meta.dirname, 'use-scene-source.ts'),
+			'utf8'
+		)
+		expect(source).toMatch(
+			/history: isJustSavedSceneRef\.current \? 'keep' : 'start'/
+		)
 	})
 })

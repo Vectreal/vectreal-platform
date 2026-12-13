@@ -6,7 +6,7 @@ import {
 
 describe('formatLimitValue', () => {
 	it('formats storage_bytes_per_scene as MB', () => {
-		expect(formatLimitValue('storage_bytes_per_scene', 50 * 1024 * 1024)).toBe(
+		expect(formatLimitValue('storage_bytes_per_scene', 50_000_000)).toBe(
 			'50 MB'
 		)
 	})
@@ -16,9 +16,9 @@ describe('formatLimitValue', () => {
 	})
 
 	it('still formats storage_bytes_total as GB when >= 1 GB', () => {
-		expect(
-			formatLimitValue('storage_bytes_total', 10 * 1024 * 1024 * 1024)
-		).toBe('10 GB')
+		expect(formatLimitValue('storage_bytes_total', 10_000_000_000)).toBe(
+			'10 GB'
+		)
 	})
 
 	it('formats count limits plainly and null as Unlimited', () => {
@@ -60,22 +60,22 @@ describe('formatLimitCount', () => {
 		would be invisible until a tier crossed a thousand.
 	*/
 	it('passes the locale into the storage branches too', () => {
-		const tb = 1024 * 1024 * 1024 * 1024
+		const tb = 1_000_000_000_000
 
 		expect(formatLimitValue('storage_bytes_total', tb, 'en-US')).toBe(
-			'1,024 GB'
+			'1,000 GB'
 		)
 		expect(formatLimitValue('storage_bytes_total', tb, 'de-DE')).toBe(
-			'1.024 GB'
+			'1.000 GB'
 		)
 		expect(
-			formatLimitValue('storage_bytes_per_scene', 2000 * 1024 * 1024, 'de-DE')
+			formatLimitValue('storage_bytes_per_scene', 2_000_000_000, 'de-DE')
 		).toBe('2.000 MB')
 
 		// The sub-gigabyte fallback, which is the branch Free's own sentence takes.
-		expect(
-			formatLimitValue('storage_bytes_total', 1000 * 1024 * 1024, 'de-DE')
-		).toBe('1.000 MB')
+		expect(formatLimitValue('storage_bytes_total', 500_000_000, 'de-DE')).toBe(
+			'500 MB'
+		)
 	})
 })
 

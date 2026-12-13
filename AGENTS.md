@@ -7,20 +7,17 @@ owned.
 
 ## How to work here
 
+**Now first.** Work comes from the Now view of the Notion **Vectreal Work
+Items**; anything not in Now waits unless Moritz moves it there.
+
 1. Work in your own git worktree. Use `git -C <path>` for git; never `cd`.
-2. Branch `feat/`, `fix/`, `chore/`, `docs/`, `ci/`, `refactor/`, `perf/` or
-   `test/` plus a topic. No attribution lines in commits, branch names or PRs.
-3. One concern per PR: its description is one sentence without "and".
-4. A bug: before editing, write why it exists and what else shares the cause;
-   fix it where the cause lives (`vectreal-iterative-delivery`, Bug work).
-5. Before pushing: `pnpm test:brief`, `npx prettier --check .`, and typecheck
-   and lint on the six projects (the delivery skill's Gates section).
-6. UI changes: screenshots at 390 and 1440 wide in the PR.
-7. Never raise a budget, threshold or limit silently; name it in the PR.
-8. No secrets in code, logs, PR text or notes.
-9. Ask before adding an on-screen element nobody asked for.
-10. Done means the PR exists and every GitHub check on its head commit passed,
-    CodeQL included. Until then, report `CI pending` with the PR link.
+2. Scope, bugs, review, git, gates and done are owned by the skills below; no
+   attribution lines in commits, branch names or PRs.
+3. UI changes: the PR says where to see each state, on staging after merge or
+   with the local command, and the steps to reach it. No screenshots for review.
+4. Never raise a budget, threshold or limit silently; name it in the PR.
+5. No secrets in code, logs, PR text or notes.
+6. Ask before adding an on-screen element nobody asked for.
 
 ## Skills
 
@@ -31,7 +28,10 @@ live in `.agents/skills/`.
 | --- | --- |
 | `vectreal-extension-architecture` | Adding or changing a route, loader, action, resource route, domain module, repository, service, permission, billing flow, package manifest, or the client/server boundary. |
 | `vectreal-brand-ux-design` | Any change a user can see: component styling, layout, tokens, type scale, elevation, stacking, viewport height, motion, empty/loading/error states, responsive or accessibility work. |
-| `vectreal-iterative-delivery` | Scoping ambiguous or cross-cutting work, any bug, and shipping any PR. It owns the root cause, the review loop, the gates and the git rules. |
+| `vectreal-iterative-delivery` | Scoping ambiguous or cross-cutting work, any bug, and shipping any PR: Vectreal's tiers, gates and Work Items database. |
+
+The general method behind it is the user-level `delivery` skill and the
+`work-items` skill, installed from Moritz's `claude-setup` repository.
 
 ## Commands
 
@@ -58,6 +58,9 @@ packages/viewer/         @vctrl/viewer, React 3D viewer
 packages/hooks/          @vctrl/hooks, browser-side loading and optimization
 packages/core/           @vctrl/core, isomorphic model processing
 packages/embed/          @vctrl/embed, SDK for embedded previews
+packages/sdk/            @vctrl/sdk, typed client and zod schemas for the /api/v1 agent API
+packages/cli/            @vctrl/cli, the `vectreal` command and its MCP server
+plugins/vectreal/        the customer Claude Code plugin (MCP server + publishing skill), listed by .claude-plugin/marketplace.json
 shared/components/       shadcn/Radix component library, imported as @shared/components/ui/*
 shared/utils/            shared utilities
 storybook/               Storybook host; aggregates shared/components, packages/viewer, app/components
@@ -68,6 +71,17 @@ A real pnpm workspace: internal dependencies are `workspace:*`, shared
 third-party versions live once in the `catalog:` block of `pnpm-workspace.yaml`.
 Each project's `package.json` declares what its own source imports; the
 extension-architecture skill owns the details.
+
+## Neighbors
+
+| Where | Holds |
+| --- | --- |
+| `~/Github/vectreal-platform` | This repo: the product and the `@vctrl/*` packages |
+| `~/Github/vectreal-media` | Every rendered visual (Remotion): article videos, stills, carousels, print letters |
+| `~/Github/vectreal-outreach` | Recipient lists, letter copy, the pilot offer |
+| `~/Github/vectreal-content` | The `vectreal-marketing` plugin (the Cowork content agent) |
+| `~/Documents/Claude/Projects/Vectreal` | Content workspace: articles and social packs, written in Cowork |
+| Notion **Vectreal Work Items** | Priorities; data source in `vectreal-iterative-delivery` |
 
 ## Where each rule is owned
 
@@ -86,7 +100,7 @@ come from their types, so a missing case is a compile error:
 
 ## Conventions
 
-- **Commits:** Conventional Commits. Versioning is Release Please; never `nx release`.
+- **Versioning** is Release Please; never `nx release`.
 - **Server-only modules** end in `.server.ts`.
 - **Migrations** run before the new release starts, so a migration must work
   with the old release still running: add before you read, drop only once

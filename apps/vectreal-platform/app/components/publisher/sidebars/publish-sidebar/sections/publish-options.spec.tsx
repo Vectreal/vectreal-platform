@@ -16,7 +16,6 @@ import {
 import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PublishOptions } from './publish-options'
 import {
 	balancedPreset,
 	originalPreset
@@ -25,8 +24,10 @@ import { STUDIO_FINISH_FAILURES } from '../../../../../lib/domain/scene/client/s
 import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
-	sceneMetaAtom,
-	studioFinishPlanAtom
+	currentSceneIdAtom,
+	lastSavedSettingsAtom,
+	processAtom,
+	sceneMetaAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	dispatchSaveProgressAtom,
@@ -37,15 +38,28 @@ import {
 	optimizationRuntimeAtom
 } from '../../../../../lib/stores/scene-optimization-store'
 import {
-	cameraAtom,
-	hotspotsAtom,
 	lightingAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
+import {
+	PUBLISHING_REASON,
+	PublishAction,
+	UP_TO_DATE_NOTE
+} from './publish-action'
+import { PublishOptions } from './publish-options'
+import { usePublishScene } from './use-publish-scene'
 
 import type { BakePassOutcome } from '../../../../../workers/publish-export.worker.types'
 import type { Optimizations } from '@vctrl/core'
 import type { MockInstance } from 'vitest'
+
+// Radix's popper measures an open tooltip's trigger with a ResizeObserver,
+// which jsdom does not implement.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
 
 const mocks = vi.hoisted(() => ({
 	getDocument: vi.fn(),
@@ -53,12 +67,17 @@ const mocks = vi.hoisted(() => ({
 	runPublishExportInWorker: vi.fn(),
 	publishSceneFromGlb: vi.fn(),
 	toastWarning: vi.fn(),
-	loadToThreeJS: vi.fn()
+	loadToThreeJS: vi.fn(),
+	optimizerReport: null as unknown
 }))
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
 	useModelContext: () => ({
-		optimizer: { isReady: true, _getDocument: mocks.getDocument },
+		optimizer: {
+			isReady: true,
+			_getDocument: mocks.getDocument,
+			report: mocks.optimizerReport
+		},
 		file: { name: 'shoe.glb' }
 	})
 }))
@@ -85,58 +104,101 @@ vi.mock(
 		runPublishExportInWorker: mocks.runPublishExportInWorker
 	})
 )
+// Access and Embed code read the project's keys over fetchers; here they are
+// placeholders, so these specs cover where the view puts them.
+vi.mock('../../../../embed/use-embed-api-keys', () => ({
+	useEmbedApiKeys: () => ({})
+}))
+vi.mock('../../../../embed/embed-access-section', () => ({
+	EmbedAccessSection: () => <div data-testid="access" />
+}))
+vi.mock('../../../../embed/embed-code-section', () => ({
+	EmbedCodeSection: () => <div data-testid="embed-code" />
+}))
 vi.mock('../../../../../lib/domain/scene/client/scene-publish', () => ({
 	publishSceneFromGlb: mocks.publishSceneFromGlb
 }))
-vi.mock('../../../../publishing/scene-publish-state-control', () => ({
-	ScenePublishStateControl: ({
-		onPublish,
-		onStateChange,
-		isPublishActionDisabled
-	}: {
-		onPublish: () => void
-		onStateChange?: (state: { status: 'draft' | 'published' }) => void
-		isPublishActionDisabled?: boolean
-	}) => (
-		<>
-			<button onClick={onPublish} disabled={isPublishActionDisabled}>
-				Publish Scene
-			</button>
-			<button onClick={() => onStateChange?.({ status: 'draft' })}>
-				Revoke
-			</button>
-			<button onClick={() => onStateChange?.({ status: 'published' })}>
-				Report published
-			</button>
-		</>
-	)
-}))
+vi.mock(
+	'../../../../publishing/scene-publish-sections/publishing-section',
+	() => ({
+		PublishingSection: ({
+			action,
+			onStateChange
+		}: {
+			action: {
+				onPublish: () => void
+				disabledReason?: string
+				note?: string
+			}
+			onStateChange?: (state: { status: 'draft' | 'published' }) => void
+		}) => (
+			<>
+				<button
+					onClick={action.onPublish}
+					disabled={Boolean(action.disabledReason)}
+				>
+					Publish Scene
+				</button>
+				{/* As the real section shows it: why it is off, else the note. */}
+				{(action.disabledReason ?? action.note) && (
+					<p>{action.disabledReason ?? action.note}</p>
+				)}
+				<button onClick={() => onStateChange?.({ status: 'draft' })}>
+					Revoke
+				</button>
+				<button onClick={() => onStateChange?.({ status: 'published' })}>
+					Report published
+				</button>
+			</>
+		)
+	})
+)
 
 const PUBLISHED = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0])
 
 const saveSceneSettings = vi.fn()
+
+/** The action with the run the publisher shell owns, as the sidebar gets it. */
+function PublishActionWithRun({
+	status,
+	sceneId = 'scene-1'
+}: {
+	status: 'draft' | 'published'
+	sceneId?: string
+}) {
+	const publish = usePublishScene({ sceneId, saveSceneSettings })
+	return (
+		<PublishAction
+			publishState={{ sceneId, status } as never}
+			publish={publish}
+		/>
+	)
+}
 
 function renderPanel(
 	derivedFrom: Optimizations,
 	prepare?: (store: ReturnType<typeof createStore>) => void
 ) {
 	const store = createStore()
+	store.set(currentSceneIdAtom, 'scene-1')
 	store.set(optimizationAtom, (state) => ({ ...state, derivedFrom }))
 	prepare?.(store)
-	render(
+	const { container } = render(
 		<Provider store={store}>
-			<PublishOptions
-				sceneId="scene-1"
-				publishState={{ sceneId: 'scene-1', status: 'draft' } as never}
-				saveSceneSettings={saveSceneSettings}
-			/>
+			{/* The view and its action, as the sidebar shows them together. */}
+			<PublishOptions sceneId="scene-1" isPublished={false} />
+			<PublishActionWithRun status="draft" />
 		</Provider>
 	)
+	// Opened, as an author does, to reach the controls inside.
+	const view = within(container)
+	fireEvent.click(view.getByRole('button', { name: 'Viewer' }))
+	fireEvent.click(view.getByRole('button', { name: 'Advanced' }))
 	return store
 }
 
 const textureSwitch = () =>
-	screen.getByRole('switch', { name: /GPU-compressed textures/ })
+	screen.getByRole('switch', { name: /Faster loading on phones/ })
 
 describe('the publish panel', () => {
 	/*
@@ -199,60 +261,81 @@ describe('the publish panel', () => {
 		expect(textureSwitch()).toBeChecked()
 	})
 
-	it('offers the studio finish only while the lighting asks for none', () => {
+	it('leaves the studio finish to the Lighting tool', () => {
+		// Publishing is not where the finish is offered; the Lighting tool owns it.
 		renderPanel(balancedPreset)
-		expect(
-			screen.getByRole('button', { name: 'Add studio finish' })
-		).toBeTruthy()
-	})
-
-	it('offers no studio finish already asked for, even one the model cannot take', () => {
-		renderPanel(balancedPreset, (store) => {
-			store.set(lightingAtom, { occlusion: { mode: 'baked' } })
-			store.set(studioFinishPlanAtom, {
-				source: { document: mocks.getDocument(), passRevision: 0 },
-				plan: {
-					occlusion: {
-						baked: [],
-						skipped: [{ material: 'Body', reason: 'tiling-uvs' }]
-					},
-					lights: { baked: [], skipped: [] }
-				}
-			})
-		})
 		expect(
 			screen.queryByRole('button', { name: 'Add studio finish' })
 		).toBeNull()
 	})
 
-	it("offers the way back from a hotspot's camera only once one exists", () => {
-		renderPanel(balancedPreset)
-		expect(
-			screen.getByRole('switch', { name: /Back to scene view/ })
-		).toBeDisabled()
+	it('loads a new scene right away, until the author makes it load on click', () => {
+		const store = renderPanel(balancedPreset)
+		const loadsOnClick = screen.getByRole('switch', { name: 'Loads on click' })
+		expect(loadsOnClick.getAttribute('aria-checked')).toBe('false')
+
+		fireEvent.click(loadsOnClick)
+		expect(store.get(presentationAtom).interactionStart).toBe('tap')
+
+		/*
+		  Written, not removed: a presentation of 'tap' alone would empty out,
+		  and an empty presentation saves as no change, so it kept loading on
+		  click.
+		*/
+		fireEvent.click(loadsOnClick)
+		expect(store.get(presentationAtom).interactionStart).toBe('immediate')
 	})
 
-	it("hides the way back from a hotspot's camera when switched off", () => {
-		const store = renderPanel(balancedPreset, (store) => {
-			store.set(cameraAtom, {
-				cameras: [
-					{ cameraId: 'front', name: 'Front' },
-					{ cameraId: 'knob-camera', kind: 'hotspot', name: 'Knob' }
-				]
-			})
-			store.set(hotspotsAtom, [
-				{
-					id: 'knob',
-					name: 'Knob',
-					worldPosition: [0, 0, 0],
-					linkedCameraId: 'knob-camera'
-				} as never
-			])
+	it('explains each Viewer row on demand rather than under it', async () => {
+		renderPanel(balancedPreset)
+
+		// What visitors see, above, has rows of its own.
+		const triggers = screen
+			.getAllByRole('button', { name: /^About / })
+			.filter((trigger) => !trigger.closest('[data-visitor-control]'))
+		expect(
+			triggers.map((trigger) => trigger.getAttribute('aria-label'))
+		).toEqual([
+			'About Loads on click',
+			'About Show thumbnail while loading',
+			'About Alt text',
+			'About Viewer language',
+			'About Unload when off-screen',
+			'About Studio finish'
+		])
+		for (const trigger of triggers) {
+			await act(async () => trigger.focus())
+			const id = trigger.getAttribute('aria-describedby') ?? ''
+			const copy = document.getElementById(id)?.textContent ?? ''
+			expect(copy.length).toBeGreaterThan(0)
+			await act(async () => trigger.blur())
+			// Only in the tooltip: closed, the row carries no paragraph of it.
+			expect(document.body.textContent).not.toContain(copy)
+		}
+	})
+
+	it('fixes the loading thumbnail on while the scene loads on click, and frees it after', async () => {
+		const store = renderPanel(balancedPreset)
+		const thumbnail = () =>
+			screen.getByRole('switch', { name: /Show thumbnail while loading/ })
+		const loadsOnClick = () =>
+			screen.getByRole('switch', { name: 'Loads on click' })
+
+		// On click, the thumbnail is the poster, so it is on and says why.
+		fireEvent.click(loadsOnClick())
+		expect(thumbnail().getAttribute('aria-checked')).toBe('true')
+		expect(thumbnail().hasAttribute('disabled')).toBe(true)
+		const why = screen.getByRole('button', {
+			name: 'About Show thumbnail while loading'
 		})
-		const toggle = screen.getByRole('switch', { name: /Back to scene view/ })
-		expect(toggle).toBeChecked()
-		fireEvent.click(toggle)
-		expect(store.get(presentationAtom).showSceneViewReturn).toBe(false)
+		await act(async () => why.focus())
+		expect(why).toHaveAccessibleDescription(/always shows it, as its poster/)
+
+		// Right away, it is the author's choice again, and it is written.
+		fireEvent.click(loadsOnClick())
+		expect(thumbnail().getAttribute('aria-checked')).toBe('false')
+		fireEvent.click(thumbnail())
+		expect(store.get(presentationAtom).showLoadingThumbnail).toBe(true)
 	})
 
 	it('forgets the choice once it is switched back to the default', () => {
@@ -264,20 +347,24 @@ describe('the publish panel', () => {
 		)
 	})
 
+	it('leaves the loading thumbnail to the author for a scene that loads right away', () => {
+		renderPanel(balancedPreset, (store) =>
+			store.set(presentationAtom, { interactionStart: 'immediate' })
+		)
+		const thumbnail = screen.getByRole('switch', {
+			name: /Show thumbnail while loading/
+		})
+
+		expect(thumbnail.getAttribute('aria-checked')).toBe('false')
+		expect(thumbnail.hasAttribute('disabled')).toBe(false)
+	})
+
 	it('offers a full screen button, off until the author turns it on', () => {
 		const store = renderPanel(balancedPreset)
-		const toggle = screen.getByRole('switch', { name: /Full screen button/ })
+		const toggle = screen.getByRole('switch', { name: /^Full screen/ })
 		expect(toggle).not.toBeChecked()
 		fireEvent.click(toggle)
 		expect(store.get(presentationAtom).showFullscreenButton).toBe(true)
-	})
-
-	it('shows visitors how to interact on a new scene, until the author turns it off', () => {
-		const store = renderPanel(balancedPreset)
-		const toggle = screen.getByRole('switch', { name: /Show how to interact/ })
-		expect(toggle).toBeChecked()
-		fireEvent.click(toggle)
-		expect(store.get(presentationAtom).showInteractionHint).toBe(false)
 	})
 
 	it('unloads the scene off-screen by default, until the author keeps it loaded', () => {
@@ -290,24 +377,13 @@ describe('the publish panel', () => {
 		expect(store.get(presentationAtom).unloadWhenOffscreen).toBe(false)
 	})
 
-	it('waits for a tap on a new scene, and asks the viewer language whatever the start', () => {
+	it('asks the viewer language', () => {
 		const store = renderPanel(balancedPreset)
-		const start = screen.getByRole('radiogroup', { name: 'Start moving' })
-		expect(
-			within(start).getByRole('radio', { name: 'After a tap' })
-		).toBeChecked()
-
 		const language = screen.getByRole('radiogroup', { name: 'Viewer language' })
 		fireEvent.click(within(language).getByRole('radio', { name: 'Deutsch' }))
 		expect(store.get(presentationAtom).locale).toBe('de')
 		fireEvent.click(within(language).getByRole('radio', { name: 'Browser' }))
 		expect(store.get(presentationAtom)).not.toHaveProperty('locale')
-
-		fireEvent.click(within(start).getByRole('radio', { name: 'Right away' }))
-		expect(store.get(presentationAtom).interactionStart).toBe('immediate')
-		expect(
-			screen.getByRole('radiogroup', { name: 'Viewer language' })
-		).toBeTruthy()
 	})
 
 	it('stores alt text for the viewer, and forgets it once cleared', () => {
@@ -546,6 +622,101 @@ describe('the publish panel', () => {
 		})
 	})
 
+	it('leaves the stats to a scene opened while it published', async () => {
+		const store = renderPanel(balancedPreset)
+		mocks.publishSceneFromGlb.mockImplementation(async () => {
+			store.set(currentSceneIdAtom, 'scene-2')
+			return {
+				response: { stats: { sceneId: 'scene-1', currentSceneBytes: 8 } },
+				publishState: { sceneId: 'scene-1', status: 'published' }
+			}
+		})
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+
+		await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled())
+		expect(store.get(optimizationRuntimeAtom).latestSceneStats).toBeNull()
+	})
+
+	/*
+	  The server fingerprints the saved scene when the publish lands, so the
+	  save has to be the scene as it was when Publish was pressed. Saving after
+	  the export saved edits made meanwhile, and they read as published.
+	*/
+	it('saves the scene before it exports anything', async () => {
+		const order: string[] = []
+		saveSceneSettings.mockImplementation(async () => {
+			order.push('save')
+		})
+		// A scene that bakes, so the export runs twice: the bake, then the encode.
+		mocks.runPublishExportInWorker.mockImplementation(async () => {
+			order.push('export')
+			return {
+				buffer: PUBLISHED.slice().buffer,
+				geometryCodec: 'none',
+				occlusion: { baked: ['body'], skipped: [] }
+			}
+		})
+		renderPanel(balancedPreset, (store) => {
+			store.set(lightingAtom, { occlusion: { mode: 'baked' } })
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		})
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(order).toEqual(['save', 'export', 'export'])
+	})
+
+	it('is off while it runs, and says why', async () => {
+		let finish = () => {}
+		mocks.publishSceneFromGlb.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () =>
+					resolve({
+						response: {},
+						publishState: { sceneId: 'scene-1', status: 'published' }
+					})
+			})
+		)
+		renderPanel(balancedPreset)
+		const button = screen.getByRole('button', { name: 'Publish Scene' })
+		fireEvent.click(button)
+
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(button).toBeDisabled()
+		expect(screen.getByText(PUBLISHING_REASON)).not.toBeNull()
+
+		await act(async () => finish())
+		expect(mocks.publishSceneFromGlb).toHaveBeenCalledOnce()
+		expect(button).not.toBeDisabled()
+	})
+
+	it('asks before the tab closes while it runs, and not after', async () => {
+		let finish = () => {}
+		mocks.publishSceneFromGlb.mockReturnValue(
+			new Promise((resolve) => {
+				finish = () =>
+					resolve({
+						response: {},
+						publishState: { sceneId: 'scene-1', status: 'published' }
+					})
+			})
+		)
+		renderPanel(balancedPreset)
+		const leave = () => {
+			const event = new Event('beforeunload', { cancelable: true })
+			window.dispatchEvent(event)
+			return event.defaultPrevented
+		}
+		expect(leave()).toBe(false)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(leave()).toBe(true)
+
+		await act(async () => finish())
+		expect(leave()).toBe(false)
+	})
+
 	it('leaves the figures to a scene or upload that replaced the document during the upload', async () => {
 		const store = renderPanel(balancedPreset)
 		mocks.publishSceneFromGlb.mockImplementation(async () => {
@@ -575,6 +746,56 @@ describe('the publish panel', () => {
 
 		await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled())
 		expect(store.get(optimizationRuntimeAtom).publishedEncoding).toBeNull()
+	})
+
+	it('says a publish saves first while there are unsaved changes, and not while it works', async () => {
+		mocks.publishSceneFromGlb.mockReturnValue(new Promise(() => {}))
+		renderPanel(balancedPreset, (store) =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		expect(screen.getByText('Saves your latest changes first.')).not.toBeNull()
+
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
+		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
+	})
+
+	it('says why a publish failed, over the unsaved changes it would save', async () => {
+		mocks.publishSceneFromGlb.mockRejectedValue(new Error('network down'))
+		renderPanel(balancedPreset, (store) =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+
+		await screen.findByText('network down')
+		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
+	})
+
+	it('keeps a failure with its scene, not the one opened after', async () => {
+		mocks.publishSceneFromGlb.mockRejectedValue(new Error('network down'))
+		const store = createStore()
+		const { rerender } = render(
+			<Provider store={store}>
+				<PublishActionWithRun status="draft" />
+			</Provider>
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
+		await screen.findByText('network down')
+
+		rerender(
+			<Provider store={store}>
+				<PublishActionWithRun status="draft" sceneId="scene-2" />
+			</Provider>
+		)
+		expect(screen.queryByText('network down')).toBeNull()
+	})
+
+	it('says nothing under the button with nothing unsaved', () => {
+		renderPanel(balancedPreset)
+
+		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
 	})
 
 	it('records nothing as shipped when the upload fails', async () => {
@@ -778,8 +999,8 @@ describe('the publish panel', () => {
 		})
 	})
 
-	// A finish publish baked used to ship and then be gone on reopen.
-	it('saves the finish it baked before it publishes', async () => {
+	// The finish stays on this device, so baking one is no reason to save.
+	it('publishes a finish it baked without saving the scene for it', async () => {
 		mocks.runPublishExportInWorker.mockResolvedValue({
 			buffer: PUBLISHED.slice().buffer,
 			geometryCodec: 'none',
@@ -791,9 +1012,10 @@ describe('the publish panel', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
 
 		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
-		const [bake] = mocks.runPublishExportInWorker.mock.invocationCallOrder
-		expect(saveSceneSettings).toHaveBeenCalledOnce()
-		expect(saveSceneSettings.mock.invocationCallOrder[0]).toBeGreaterThan(bake)
+		expect(mocks.runPublishExportInWorker.mock.calls[0][0]).toMatchObject({
+			occlusion: true
+		})
+		expect(saveSceneSettings).not.toHaveBeenCalled()
 	})
 
 	it('waits for a bake still drawing, rather than baking beside it', async () => {
@@ -810,9 +1032,10 @@ describe('the publish panel', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
 		await act(async () => {})
 		expect(mocks.publishSceneFromGlb).not.toHaveBeenCalled()
-		// The panel shows the publish while it waits, not a blank.
+		// The panel shows the publish while it waits, not a blank, and no save:
+		// the finish it waits for stays on this device.
 		expect(store.get(savePanelAtom)).toMatchObject({
-			status: 'preparing',
+			status: 'publishing',
 			publish: expect.anything()
 		})
 
@@ -852,7 +1075,7 @@ describe('the publish panel', () => {
 				model: {} as never,
 				reports: { occlusion: { baked: ['body'], skipped: [] } },
 				file: finish,
-				stored: true
+				keptAs: 's1\nsource'
 			})
 		})
 		fireEvent.click(textureSwitch())
@@ -1005,5 +1228,214 @@ describe('the publish panel', () => {
 			optimizedSceneBytes: 5,
 			latestSceneStats: { currentSceneBytes: null }
 		})
+	})
+})
+
+/*
+  The Publish view, opened from the footer island: everything about the
+  published scene as closed items, each saying in a line what is inside.
+*/
+describe('the Publish view', () => {
+	function renderView(derivedFrom: Optimizations, isPublished = false) {
+		const store = createStore()
+		store.set(optimizationAtom, (state) => ({ ...state, derivedFrom }))
+		render(
+			<Provider store={store}>
+				<PublishOptions
+					sceneId="scene-1"
+					projectId="project-1"
+					isPublished={isPublished}
+				/>
+			</Provider>
+		)
+	}
+	const item = (name: string) => screen.getByRole('button', { name })
+	const hintOf = (name: string) =>
+		document.getElementById(item(name).getAttribute('aria-describedby') ?? '')
+			?.textContent
+
+	it('shows each item closed, one heading level below the view', () => {
+		renderView(balancedPreset)
+
+		for (const name of ['Viewer', 'Advanced']) {
+			expect(item(name).getAttribute('aria-expanded')).toBe('false')
+			expect(screen.getByRole('heading', { name, level: 4 })).not.toBeNull()
+		}
+	})
+
+	it('sums up how the viewer loads while closed, its buttons being in What visitors see', () => {
+		renderView(balancedPreset)
+
+		expect(hintOf('Viewer')).toBe('Loads right away')
+	})
+
+	it('opens on What visitors see, first', () => {
+		renderView(balancedPreset)
+
+		const visitors = item('What visitors see')
+		expect(visitors.getAttribute('aria-expanded')).toBe('true')
+		expect(
+			visitors.compareDocumentPosition(item('Viewer')) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+	})
+
+	it('says while closed whether phones load it faster, as the switch has it', () => {
+		renderView(balancedPreset)
+		expect(hintOf('Advanced')).toBe('Faster loading on phones · On')
+	})
+
+	it('says Off on the Original preset, where the switch starts off', () => {
+		renderView(originalPreset)
+		expect(hintOf('Advanced')).toBe('Faster loading on phones · Off')
+	})
+
+	it('follows the switch, not just the preset', () => {
+		renderView(balancedPreset)
+		fireEvent.click(item('Advanced'))
+		fireEvent.click(screen.getByRole('switch', { name: /Faster loading/ }))
+		fireEvent.click(item('Advanced'))
+
+		expect(hintOf('Advanced')).toBe('Faster loading on phones · Off')
+	})
+
+	it('adds Access and Embed code, between Viewer and Advanced, once live', () => {
+		renderView(balancedPreset, true)
+
+		const access = screen.getByTestId('access')
+		expect(
+			item('Viewer').compareDocumentPosition(access) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+		expect(
+			screen
+				.getByTestId('embed-code')
+				.compareDocumentPosition(item('Advanced')) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+	})
+
+	it('leaves Access and Embed code out of a scene that is not live', () => {
+		renderView(balancedPreset)
+
+		expect(screen.queryByTestId('access')).toBeNull()
+		expect(screen.queryByTestId('embed-code')).toBeNull()
+	})
+})
+
+/*
+  Moritz, 29 Nov: with nothing changed since publishing, the footer says "Up
+  to date". Republish stays on: the fingerprint records what a publish asked
+  for, not what it shipped. Only what changes the published file counts:
+  an embed reads the settings live, so a saved setting is already on it. The
+  server's fingerprint answers for the saved scene; an unsaved pass here
+  changes the file too.
+*/
+describe('Up to date', () => {
+	afterEach(() => {
+		mocks.optimizerReport = null
+	})
+
+	function renderFooter(
+		status: 'draft' | 'published',
+		publishedIsCurrent: boolean | null,
+		prepare?: (store: ReturnType<typeof createStore>) => void
+	) {
+		const store = createStore()
+		store.set(currentSceneIdAtom, 'scene-1')
+		store.set(optimizationAtom, (state) => ({
+			...state,
+			derivedFrom: balancedPreset
+		}))
+		store.set(optimizationRuntimeAtom, (state) => ({
+			...state,
+			latestSceneStats: {
+				sceneId: 'scene-1',
+				currentSceneBytes: 8,
+				publishedIsCurrent
+			} as never
+		}))
+		prepare?.(store)
+		render(
+			<Provider store={store}>
+				<PublishActionWithRun status={status} />
+			</Provider>
+		)
+	}
+	const action = () => screen.getByRole('button', { name: 'Publish Scene' })
+	const upToDate = () => screen.queryByText(UP_TO_DATE_NOTE)
+
+	it('says so when the published file is current, and still offers Republish', () => {
+		renderFooter('published', true)
+
+		expect(upToDate()).not.toBeNull()
+		// A failed bake or uncompressed textures still fingerprint as current.
+		expect(action()).toBeEnabled()
+	})
+
+	it('stays quiet once the saved scene would ship another file', () => {
+		renderFooter('published', false)
+
+		expect(upToDate()).toBeNull()
+		expect(action()).toBeEnabled()
+	})
+
+	it('stays quiet for a publish too old to compare', () => {
+		renderFooter('published', null)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('stays quiet for an unsaved pass the server cannot see', () => {
+		renderFooter('published', true, (store) =>
+			store.set(optimizationRuntimeAtom, (state) => ({
+				...state,
+				passRevision: (state.savedPassRevision ?? 0) + 1
+			}))
+		)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('stays quiet when the optimization report differs from the saved one', () => {
+		mocks.optimizerReport = { optimizedSize: 2, appliedOptimizations: [] }
+		renderFooter('published', true, (store) =>
+			store.set(optimizationRuntimeAtom, (state) => ({
+				...state,
+				lastSavedReportSignature: 'saved-report'
+			}))
+		)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('stays quiet for an unsaved GPU texture switch', () => {
+		renderFooter('published', true, (store) => {
+			store.set(lastSavedSettingsAtom, {
+				lighting: store.get(lightingAtom),
+				presentation: { compressTexturesForGpu: true }
+			} as never)
+			store.set(presentationAtom, (state) => ({
+				...state,
+				compressTexturesForGpu: false
+			}))
+		})
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('ignores stats still describing the scene open before', () => {
+		renderFooter('published', true, (store) =>
+			store.set(currentSceneIdAtom, 'scene-2')
+		)
+
+		expect(upToDate()).toBeNull()
+	})
+
+	it('never shows for a scene that is not published', () => {
+		renderFooter('draft', true)
+
+		expect(upToDate()).toBeNull()
+		expect(action()).toBeEnabled()
 	})
 })

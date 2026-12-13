@@ -32,7 +32,7 @@ describe('load progress is wired into the viewer', () => {
 
 	it('tells the host through the same handler as every other event', () => {
 		expect(source).toMatch(
-			/useLoadEvents\(\{\s*progress: loadProgressNow,\s*modelIdentity: model \? \(modelKey \?\? model\) : null,\s*emit: handleInteractionEvent\s*\}\)/
+			/useLoadEvents\(\{\s*progress: loadProgressNow,\s*modelIdentity: model \? \(modelKey \?\? model\) : null,\s*shown: loadingState === 'ready',\s*emit: handleInteractionEvent\s*\}\)/
 		)
 	})
 

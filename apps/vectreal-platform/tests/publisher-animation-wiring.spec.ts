@@ -37,8 +37,8 @@ describe('the publisher canvas', () => {
 		expect(page).toMatch(/^\tuseAnimationReconciliation\(\)$/m)
 	})
 
-	it("keeps the viewer's own controls for preview, where visitors would see them", () => {
-		expect(page).toContain('showAnimationControls={isPreviewMode}')
+	it("keeps the viewer's own controls for where the author looks as a visitor", () => {
+		expect(page).toContain('showAnimationControls={showsVisitorChrome}')
 	})
 
 	it('drives its own playback bar from what the viewer reports', () => {

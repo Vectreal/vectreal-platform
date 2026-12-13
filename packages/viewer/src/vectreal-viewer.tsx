@@ -35,11 +35,16 @@ import {
 	ShadowsProps
 } from '@vctrl/core'
 import {
+	resolveCameraConstraints,
+	resolveCameraMotion,
 	resolveHotspotCameraTargets,
-	type OpeningPose
+	selectCamera,
+	type OpeningPose,
+	type OrbitAnchor
 } from '@vctrl/core/scene-camera'
 // import { Perf } from 'r3f-perf'
 import {
+	lazy,
 	memo,
 	PropsWithChildren,
 	Suspense,
@@ -59,7 +64,7 @@ import {
 	SceneViewReturn
 } from './components'
 import { CHROME_PLACEMENT } from './components/chrome-classes'
-import { withHostClasses } from './components/class-names'
+import { cn, withHostClasses } from './components/class-names'
 import FullscreenControl from './components/fullscreen-control'
 import { describeInteraction } from './components/interaction-help'
 import InteractionHint from './components/interaction-hint'
@@ -73,6 +78,8 @@ import {
 	SceneBounds,
 	SceneCamera,
 	SceneControls,
+	defaultCameraOptions,
+	defaultControlsOptions,
 	type ViewerView,
 	SceneEnvironment,
 	resolveHotspotMarkers,
@@ -83,12 +90,19 @@ import {
 	SceneShadows
 } from './components/scene'
 import { shouldShowCameraControls } from './components/scene/camera-controls-rule'
+import { type CameraLimitsFocus } from './components/scene/camera-limits-geometry'
 import { type ClipExtentRegistry } from './components/scene/clip-planes'
+import { controlsSwitches } from './components/scene/controls-switches'
 import EnvironmentPrewarm from './components/scene/environment-prewarm'
+import {
+	type LightBalloon,
+	type LightBalloonTurn
+} from './components/scene/light-balloon-drawing'
 import {
 	type LiveBakeSkipReason,
 	type LiveShadowBake
 } from './components/scene/live-bake-budget'
+import { type LocalLightMove } from './components/scene/local-light-drawing'
 import { useModelFrame, type ModelKey } from './components/scene/model-frame'
 import { prefersReducedMotion } from './components/scene/reduced-motion'
 import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
@@ -99,6 +113,7 @@ import {
 	resolveHotspotViewName,
 	resolveSceneViewCameras
 } from './components/scene/scene-view-return'
+import { useShownEnvironment } from './components/scene/use-shown-environment'
 import {
 	describeViewerKeys,
 	resolveViewerKeys
@@ -120,9 +135,11 @@ import { pointerInput, useInteractionHint } from './hooks/use-interaction-hint'
 import { useLoadEvents, useViewerLoadProgress } from './hooks/use-load-progress'
 import { useSceneViewReturn } from './hooks/use-scene-view-return'
 import { useSrcModel } from './hooks/use-src-model'
+import { useViewerColorScheme } from './hooks/use-viewer-color-scheme'
 import { useViewerLoading } from './hooks/use-viewer-loading'
 
 import type { HotspotPositionSetter } from './components/scene'
+import type { CameraGizmos } from './components/scene/camera-gizmos'
 import type { ViewerTheme } from './hooks/use-viewer-color-scheme'
 import type { SrcLoadOptions, SrcModel } from './load-src'
 import type { ViewerMessages } from './locales/en'
@@ -130,10 +147,12 @@ import type {
 	BakedShadow,
 	SceneCameraSnapshot,
 	SceneCameraSnapshotCapture,
+	SceneCameraSnapshotRestore,
 	SceneScreenshotCapture,
+	ScreenAnchorTracker,
 	ShadowBakeCapture,
 	ViewerCommand,
-	ViewerCommandExecutor,
+	ViewerHostExecutor,
 	ViewerInteractionEvent,
 	ViewerLoadingThumbnail
 } from './types/viewer-types'
@@ -143,12 +162,18 @@ export type {
 	BakedShadow,
 	SceneCameraSnapshot,
 	SceneCameraSnapshotCapture,
+	SceneCameraSnapshotRestore,
 	SceneScreenshotCapture,
 	SceneScreenshotOptions,
+	ScreenAnchor,
+	ScreenAnchorTarget,
+	ScreenAnchorTracker,
 	ShadowBakeCapture,
 	ShadowBakeResult,
 	ViewerCommandExecutor,
 	ViewerCommand,
+	ViewerHostExecutor,
+	ViewerImageSizes,
 	ViewerInteractionEvent,
 	ViewerLoadingThumbnail
 } from './types/viewer-types'
@@ -285,6 +310,134 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	controlsOptions?: ControlsProps
 
 	/**
+	 * The controls a visitor gets, for a host whose own `controlsOptions` are
+	 * not theirs (an editor that moves freely). Captures, such as thumbnails
+	 * and opening views, clamp to these so the image is the view a visitor
+	 * opens on. Defaults to `controlsOptions`.
+	 */
+	captureControlsOptions?: ControlsProps
+
+	/**
+	 * The host's own editing view: each camera's own limits do not apply, and
+	 * the orbit point is free to leave the model. `controlsOptions` still
+	 * applies, so an editor sets its own. Off by default: what a visitor gets.
+	 */
+	freeCamera?: boolean
+
+	/**
+	 * The host's view has moved off the active camera, as an editor's does
+	 * when its author orbits away to look at that camera. An edit to the
+	 * camera then redraws it (`shownCameraId`) and leaves the view where it
+	 * is, instead of putting the view back on it. Off by default.
+	 */
+	viewMoved?: boolean
+
+	/**
+	 * The camera limit a host is setting: the viewer draws what that control
+	 * governs around the camera, and a ghost camera at a limit being dragged.
+	 * A host's editing aid, never drawn in a capture; leave it unset for
+	 * visitors.
+	 */
+	cameraLimitsFocus?: CameraLimitsFocus | null
+
+	/**
+	 * A camera a host shows in the scene: the line to the point it looks at
+	 * and that point, as the viewer poses it on this viewport, its field of
+	 * view the shape of its small drawing (`cameraGizmos`). A host's editing
+	 * aid, never drawn in a capture; leave it unset for visitors.
+	 */
+	shownCameraId?: string | null
+
+	/**
+	 * The shown camera's property the host is changing right now, from a
+	 * control of its own: `'fov'` draws the edges of its view whole, out to
+	 * the point it looks at, until it is unset again.
+	 */
+	activeCameraProperty?: 'fov' | null
+
+	/**
+	 * The cameras a host draws small in the scene, each where the viewer
+	 * would put it on this viewport, and the selected one larger. A host's
+	 * editing aid, never drawn in a capture; leave it unset for visitors.
+	 */
+	cameraGizmos?: CameraGizmos | null
+
+	/** A click on a camera's small drawing that is not the selected one. */
+	onCameraSelect?: (cameraId: string) => void
+
+	/**
+	 * Gives the shown camera handles (its body, the orbit ring, a distance
+	 * dot) and reports each drag move: where the camera now stands around the
+	 * point it looks at, in the distance it is stored at, before this
+	 * viewport's fit. Only a camera with a target of its own, or its
+	 * hotspot's, gets handles. The viewer moves nothing itself: store the
+	 * camera back, and the drawing follows.
+	 */
+	onShownCameraOrbit?: (cameraId: string, anchor: OrbitAnchor) => void
+
+	/**
+	 * With `onShownCameraOrbit`, gives the shown camera a handle at the point
+	 * it looks at, dragged over the model's surface or, off it, across the
+	 * level plane through that point. Reports each move: the new point, in
+	 * world space. Store it back with the camera moved along, keeping its
+	 * angles and distance, and the drawing follows.
+	 */
+	onShownCameraAim?: (
+		cameraId: string,
+		target: [number, number, number]
+	) => void
+
+	/**
+	 * A local light (`lighting.localLights`) a host has open: a square chip
+	 * where it stands, dragged across the floor at its height, a drop line to
+	 * the ground, a Height grip under the chip, a Spot's aim point, and a
+	 * Reach dot on the ring where its light fades out. A host's editing aid,
+	 * never drawn in a capture; leave it unset for visitors. Needs
+	 * `onShownLocalLightMove`.
+	 */
+	shownLocalLightId?: string | null
+
+	/**
+	 * Draws every local light's chip and drop line, not only the open one's,
+	 * so each can be seen and slid where it is. Needs `onShownLocalLightMove`.
+	 */
+	sceneLightsShown?: boolean
+
+	/**
+	 * Reports each drag move of a local light's handles, in the values the
+	 * scene stores. The viewer moves nothing itself: store the light back,
+	 * and the drawing follows.
+	 */
+	onShownLocalLightMove?: (lightId: string, move: LocalLightMove) => void
+
+	/** Told when a local light's chip is pressed, to open that light. */
+	onSceneLightOpen?: (lightId: string) => void
+
+	/**
+	 * The light balloon a host draws over the model while it edits the
+	 * lighting: a half sphere the studio lights sit on, with a knob each and
+	 * two Turn grips. A host's editing aid, never drawn in a capture; leave
+	 * it unset for visitors. Needs `onBalloonLightTurn`, `onBalloonLightOpen`
+	 * and `onBalloonTurn`.
+	 */
+	lightBalloon?: LightBalloon | null
+
+	/**
+	 * Reports each drag move of a studio light's knob: its new angles,
+	 * before the environment's turn, as `lighting.lights` stores them.
+	 */
+	onBalloonLightTurn?: (role: SceneLightRole, turn: LightBalloonTurn) => void
+
+	/** Told when a studio light's knob is pressed, to open that light. */
+	onBalloonLightOpen?: (role: SceneLightRole) => void
+
+	/**
+	 * Reports each drag move of a Turn grip: the environment's new turn in
+	 * degrees (`lighting.environment.rotation`), which turns every light.
+	 */
+	onBalloonTurn?: (rotation: number) => void
+
+	/**
 	 * How the scene is lit: an environment map and up to three studio lights,
 	 * from which every shadow follows. Wins over `envOptions` and
 	 * `shadowsOptions`; see `LightingSettings` in `@vctrl/core`.
@@ -381,11 +534,13 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	/**
 	 * Whether the viewer shows a short line on how to move the scene once it
 	 * is ready, worded for touch, mouse or keys and for the controls that are
-	 * on. Default false. Gone on the first interaction or after a few seconds,
-	 * and shown once per page view. A host can withdraw it at any time with
+	 * on, on the lower edge. Default false. Gone on the first interaction and
+	 * not before, and shown once per page view. A host can withdraw it at any time with
 	 * `set_interaction_hint`.
 	 */
 	showInteractionHint?: boolean
+	/** `once` (default) as above; `whileEnabled`, for a preview: shown while on, again each time it is turned on. */
+	interactionHintMode?: 'once' | 'whileEnabled'
 	/**
 	 * When visitors can start moving the scene. `immediate` (the default) as
 	 * it appears; `tap` once they press a "Tap to rotate" button in its middle.
@@ -394,6 +549,10 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * Started, a "Done" button gives the page its scrolling back.
 	 *
 	 * A host that sends `set_controls_enabled` takes over from the button.
+	 *
+	 * @deprecated Still supported, with no removal scheduled. Show a
+	 * `ViewerPoster` from `@vctrl/viewer/poster` until the visitor asks for the
+	 * scene, then mount the viewer: nothing loads or responds before that.
 	 */
 	interactionStart?: SceneInteractionStart
 	/**
@@ -443,8 +602,8 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 *
 	 * @deprecated A light aimed on its own leaves the environment's bright
 	 * region it was set against. Turn the environment, and every light with
-	 * it, through `lighting.environment.rotation` instead. Removed in the next
-	 * major version.
+	 * it, through `lighting.environment.rotation` instead. Still supported, with
+	 * no removal scheduled.
 	 */
 	shadowLightEditable?: boolean
 
@@ -624,9 +783,48 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	) => void
 
 	/**
+	 * Callback that receives a function for putting the view back on a pose the
+	 * snapshot capture read, for a host that steps away from a free view (an
+	 * editor's preview) and returns to it.
+	 */
+	onCameraSnapshotRestoreReady?: (
+		restore: null | SceneCameraSnapshotRestore
+	) => void
+
+	/**
+	 * Callback that receives a function framing the view on a camera, for an
+	 * editor's "Show": the camera's body becomes the orbit point, with the
+	 * flight a double-click focus makes, and the view keeps its distance,
+	 * direction and lens. It names no camera, so the camera in view is
+	 * unchanged. Returns whether it framed one: a camera that is not there,
+	 * or has no pose of its own, is not.
+	 */
+	onCameraShowReady?: (show: null | ((cameraId: string) => boolean)) => void
+
+	/**
+	 * Receives a tracker that follows a node of the model, or a point in its
+	 * coordinates, on screen: where it is in the viewer and whether the model
+	 * hides it, each frame, for an overlay a host draws over the scene. `null`
+	 * on teardown, the same shape as `onCommandExecutorReady`. Read when the
+	 * tracker is handed over and taken back, so an inline function is fine.
+	 *
+	 * A tracker rather than an event because a position changes every frame of
+	 * an orbit, and events go through React state; a listener hears it from
+	 * the frame loop, as `onHotspotPositionSetterReady`'s setter writes into it.
+	 */
+	onScreenAnchorTrackerReady?: (tracker: null | ScreenAnchorTracker) => void
+
+	/**
 	 * Callback invoked when the viewer emits runtime interaction events.
 	 */
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
+
+	/**
+	 * Lets a click or tap on a part of the model emit `node_picked`. Off by
+	 * default: the first press then loads the raycast and builds the model's
+	 * bounds trees, which a viewer nobody picks in should not pay for.
+	 */
+	enablePicking?: boolean
 
 	/**
 	 * Called as the orbit camera moves, with where it looks from in the lights'
@@ -639,7 +837,7 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	/**
 	 * Callback that receives a command executor for imperative viewer actions.
 	 */
-	onCommandExecutorReady?: (executor: null | ViewerCommandExecutor) => void
+	onCommandExecutorReady?: (executor: null | ViewerHostExecutor) => void
 
 	/**
 	 * Called with the raw (pre-normalization) bounding-box diagonal whenever the loaded model changes.
@@ -670,6 +868,64 @@ export interface VectrealViewerProps extends PropsWithChildren {
  * };
  */
 /** The viewer's own loader: where the load is, in the viewer's language. */
+/*
+  The host's editing aid, in a chunk of its own: only a host that passes
+  `cameraLimitsFocus` loads it, so no visitor's page carries it.
+*/
+const CameraLimitsDrawing = lazy(() =>
+	import('./components/scene/camera-limits-drawing').then((module) => ({
+		default: module.CameraLimitsDrawing
+	}))
+)
+// A chunk of its own: only a host that passes `cameraGizmos` loads it.
+const CameraGizmoDrawing = lazy(() =>
+	import('./components/scene/camera-gizmos').then((module) => ({
+		default: module.CameraGizmoDrawing
+	}))
+)
+// The same chunk: `shownCameraId` is the same host's aid.
+const ShownCameraDrawing = lazy(() =>
+	import('./components/scene/camera-limits-drawing').then((module) => ({
+		default: module.ShownCameraDrawing
+	}))
+)
+// The same host's aid again, for `lightBalloon`.
+const LightBalloonDrawing = lazy(() =>
+	import('./components/scene/light-balloon-drawing').then((module) => ({
+		default: module.LightBalloonDrawing
+	}))
+)
+// The same host's aid again, for `shownLocalLightId` and `sceneLightsShown`.
+const SceneLightsDrawing = lazy(() =>
+	import('./components/scene/local-light-drawing').then((module) => ({
+		default: module.SceneLightsDrawing
+	}))
+)
+
+/*
+  The first-time hand, in a chunk of its own: the line shows first, and the
+  hand only plays a moment later, so the embed's first paint carries neither.
+  Mounted once the line is up, which loads the chunk before the hand is due.
+*/
+const InteractionDemo = lazy(
+	() => import('./components/scene/interaction-demo')
+)
+const InteractionHand = lazy(() =>
+	import('./components/scene/interaction-demo').then((module) => ({
+		default: module.InteractionHand
+	}))
+)
+
+/*
+  Picking, in a chunk of its own: only a host that passes `enablePicking`
+  loads it, and an embed never does.
+*/
+const ScenePick = lazy(() => import('./components/scene/scene-pick'))
+// The same for `onScreenAnchorTrackerReady`.
+const SceneScreenAnchors = lazy(
+	() => import('./components/scene/scene-screen-anchors')
+)
+
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
 )
@@ -694,6 +950,24 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		boundsOptions,
 		cameraOptions,
 		controlsOptions,
+		captureControlsOptions,
+		freeCamera = false,
+		viewMoved = false,
+		cameraLimitsFocus = null,
+		shownCameraId = null,
+		activeCameraProperty = null,
+		onShownCameraOrbit,
+		onShownCameraAim,
+		cameraGizmos = null,
+		onCameraSelect,
+		shownLocalLightId = null,
+		sceneLightsShown = false,
+		onShownLocalLightMove,
+		onSceneLightOpen,
+		lightBalloon = null,
+		onBalloonLightTurn,
+		onBalloonLightOpen,
+		onBalloonTurn,
 		lighting,
 		envOptions,
 		shadowsOptions,
@@ -705,6 +979,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		showSceneViewReturn = true,
 		showFullscreenButton = false,
 		showInteractionHint = false,
+		interactionHintMode = 'once',
 		interactionStart = 'immediate',
 		locale,
 		messages: messageOverrides,
@@ -734,7 +1009,11 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		onScreenshot,
 		onScreenshotCaptureReady,
 		onCameraSnapshotCaptureReady,
+		onCameraSnapshotRestoreReady,
+		onCameraShowReady,
+		onScreenAnchorTrackerReady,
 		onInteractionEvent,
+		enablePicking = false,
 		onCommandExecutorReady,
 		onRawDiagonalComputed,
 		onViewChange
@@ -765,6 +1044,16 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	// has not decided yet prefetches nothing rather than the default.
 	const environmentFiles = lighting || envOptions ? sceneFiles : null
 	const environmentFilesKey = environmentFiles && sceneFilesKey
+	// The map the scene is lit by, which waits for the map asked for to load.
+	const {
+		shown: shownEnvironment,
+		settle: settleEnvironment,
+		failed: environmentFailed,
+		loaded: environmentLoaded
+	} = useShownEnvironment(
+		{ files: sceneFiles, map: environment.map },
+		environmentFiles !== null
+	)
 	// Painted by the viewer itself, so every surface shows the same stage
 	// rather than whatever its own page happens to be behind the canvas.
 	const backdrop =
@@ -788,6 +1077,13 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	// Latched on the first compile: a later model swap keeps the previous frame
 	// up while it compiles, and must not bring the loader back.
 	const [areShadersReady, setAreShadersReady] = useState(false)
+	// Whether the ground's shadow is drawn in its final look. A stored bake's
+	// image, a live bake's frames and the contact shadow's first capture all
+	// land after framing, and each was a shadow popping in under a scene
+	// already shown. Followed live, so a drawing replaced before the reveal (a
+	// stored image that failed, a model swapped mid-load) is waited for too;
+	// `useViewerLoading` stops listening once the scene is shown.
+	const [isGroundReady, setIsGroundReady] = useState(false)
 	const [controlsEnabledOverride, setControlsEnabledOverride] = useState<
 		null | boolean
 	>(null)
@@ -831,6 +1127,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	const storedView = useRef<(() => SceneCameraSnapshot) | null>(null)
 	/* Filled by `SceneCamera` with a move of the orbit point, for double-click. */
 	const focusRequest = useRef<((point: Vector3) => void) | null>(null)
+	/* Filled by the composer with a restart of its convergence, for `redraw`. */
+	const redrawRequest = useRef<(() => void) | null>(null)
 	// What a double-click can focus on: the model on screen. Content passed as
 	// children is the host's own, and is never focused.
 	const shownModel = displayedModel ?? model
@@ -869,6 +1167,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		if (!hasContent) {
 			setIsInitialFramingComplete(false)
 			setAreShadersReady(false)
+			setIsGroundReady(false)
 			setControlsEnabledOverride(null)
 			setAutoRotateOverride(null)
 			setControlsOptionsOverride(null)
@@ -883,6 +1182,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 
 	const handleShadersReady = useCallback(() => {
 		setAreShadersReady(true)
+	}, [])
+
+	const handleGroundReadyChange = useCallback((ready: boolean) => {
+		setIsGroundReady(ready)
 	}, [])
 
 	const { forwardCommand: forwardAnimationCommand } = animation
@@ -997,6 +1300,94 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		() => resolveHotspotCameraTargets(cameraOptions?.cameras, hotspots),
 		[cameraOptions?.cameras, hotspots]
 	)
+	const orbitShownCamera = useMemo(
+		() =>
+			shownCameraId && onShownCameraOrbit
+				? (anchor: OrbitAnchor) => onShownCameraOrbit(shownCameraId, anchor)
+				: undefined,
+		[onShownCameraOrbit, shownCameraId]
+	)
+	const aimShownCamera = useMemo(
+		() =>
+			shownCameraId && onShownCameraAim
+				? (target: [number, number, number]) =>
+						onShownCameraAim(shownCameraId, target)
+				: undefined,
+		[onShownCameraAim, shownCameraId]
+	)
+	// Every local light while the host shows them all, else the open one.
+	const drawnLocalLights = useMemo(
+		() =>
+			sceneLightsShown
+				? resolvedLighting.localLights
+				: resolvedLighting.localLights.filter(
+						(light) => light.id === shownLocalLightId
+					),
+		[resolvedLighting.localLights, sceneLightsShown, shownLocalLightId]
+	)
+	/*
+	  The limits a camera holds a visitor to: its own, or the scene-wide
+	  controls for a camera saved before cameras had limits, with the viewer's
+	  default vertical limit under them. Primitives as dependencies, as above.
+	*/
+	const sceneLimits = useMemo(
+		() => ({
+			enableZoom: controlsOptions?.enableZoom,
+			enablePan: controlsOptions?.enablePan,
+			enableRotate: controlsOptions?.enableRotate,
+			minDistance: controlsOptions?.minDistance,
+			maxDistance: controlsOptions?.maxDistance,
+			minPolarAngle: controlsOptions?.minPolarAngle,
+			maxPolarAngle:
+				controlsOptions?.maxPolarAngle ?? defaultControlsOptions.maxPolarAngle,
+			minAzimuthAngle: controlsOptions?.minAzimuthAngle,
+			maxAzimuthAngle: controlsOptions?.maxAzimuthAngle
+		}),
+		[
+			controlsOptions?.enableZoom,
+			controlsOptions?.enablePan,
+			controlsOptions?.enableRotate,
+			controlsOptions?.minDistance,
+			controlsOptions?.maxDistance,
+			controlsOptions?.minPolarAngle,
+			controlsOptions?.maxPolarAngle,
+			controlsOptions?.minAzimuthAngle,
+			controlsOptions?.maxAzimuthAngle
+		]
+	)
+	/*
+	  The same for the drawing of a camera's limits, which shows what a
+	  visitor gets: the capture's controls, which a host sets to the visitor's
+	  while its own editing controls are free.
+	*/
+	const visitorControls = captureControlsOptions ?? controlsOptions
+	const visitorLimits = useMemo(
+		() => ({
+			enableZoom: visitorControls?.enableZoom,
+			enablePan: visitorControls?.enablePan,
+			enableRotate: visitorControls?.enableRotate,
+			minDistance: visitorControls?.minDistance,
+			maxDistance: visitorControls?.maxDistance,
+			minPolarAngle: visitorControls?.minPolarAngle,
+			maxPolarAngle:
+				visitorControls?.maxPolarAngle ?? defaultControlsOptions.maxPolarAngle,
+			minAzimuthAngle: visitorControls?.minAzimuthAngle,
+			maxAzimuthAngle: visitorControls?.maxAzimuthAngle
+		}),
+		[visitorControls]
+	)
+	const constraintsFor = useCallback(
+		(cameraId: string) =>
+			resolveCameraConstraints(
+				freeCamera
+					? undefined
+					: aimedCameras?.find((camera) => camera.cameraId === cameraId)
+							?.constraints,
+				sceneLimits
+			),
+		[aimedCameras, freeCamera, sceneLimits]
+	)
+
 	// The capture resolves the same cameras the camera layer flies to, so a
 	// hotspot camera with no target of its own is aimed at its hotspot there too.
 	const captureCameraOptions = useMemo(
@@ -1014,6 +1405,43 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	 * all move the camera without touching it.
 	 */
 	const [activeCameraId, setActiveCameraId] = useState<null | string>(null)
+	/**
+	 * What the camera in view lets a visitor do. The camera layer writes its
+	 * angle and distance limits; zoom, pan and rotation are switches the
+	 * controls and the keyboard read from here. A camera limited in orbit does
+	 * not turn by itself: it would stall against the limit. A host that turns
+	 * auto rotate on itself (`set_auto_rotate`) still wins.
+	 *
+	 * Before the first view is framed, the camera the camera layer opens on
+	 * (`selectCamera`), which it holds from the start.
+	 */
+	const cameraInViewId =
+		activeCameraId ??
+		// The id the camera layer reads, its default filled in as it fills it.
+		selectCamera(
+			aimedCameras,
+			{ ...defaultCameraOptions, ...cameraOptions }.activeCameraId
+		)?.cameraId ??
+		''
+	const activeConstraints = useMemo(
+		() => constraintsFor(cameraInViewId),
+		[cameraInViewId, constraintsFor]
+	)
+	/*
+	  Whether the camera in view turns by itself and focuses on a double-click:
+	  its own choice, or the scene's. A free camera (the editor) takes only the
+	  controls it was given, as it does for limits.
+	*/
+	const activeMotion = useMemo(
+		() =>
+			resolveCameraMotion(
+				freeCamera
+					? undefined
+					: aimedCameras?.find((camera) => camera.cameraId === cameraInViewId),
+				controlsOptions
+			),
+		[aimedCameras, controlsOptions, freeCamera, cameraInViewId]
+	)
 
 	const activateCamera = useCallback(
 		(cameraId: string) =>
@@ -1073,14 +1501,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		[handleInteractionEvent]
 	)
 	const handleEnvironmentLoadFailed = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_load_failed', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentFailed(files)
+			handleInteractionEvent({ type: 'environment_load_failed', files })
+		},
+		[environmentFailed, handleInteractionEvent]
 	)
 	const handleEnvironmentLoaded = useCallback(
-		(files: string[]) =>
-			handleInteractionEvent({ type: 'environment_loaded', files }),
-		[handleInteractionEvent]
+		(files: string[]) => {
+			environmentLoaded()
+			handleInteractionEvent({ type: 'environment_loaded', files })
+		},
+		[environmentLoaded, handleInteractionEvent]
 	)
 
 	/**
@@ -1122,6 +1554,11 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		return () => container.removeEventListener('keydown', handleKeyDown)
 	}, [container, showSceneViewReturn])
 
+	const switches = useMemo(
+		() => controlsSwitches(activeConstraints, controlsOptionsOverride),
+		[activeConstraints, controlsOptionsOverride]
+	)
+
 	const viewerKeys = useMemo(
 		() =>
 			resolveViewerKeys(
@@ -1130,20 +1567,17 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 					// override, so it wins there and here alike.
 					enabled:
 						controlsOptions?.enabled ?? controlsEnabledOverride ?? undefined,
-					enableRotate: controlsOptions?.enableRotate,
-					enableZoom:
-						controlsOptionsOverride?.zoom ?? controlsOptions?.enableZoom,
-					enablePan: controlsOptionsOverride?.pan ?? controlsOptions?.enablePan
+					enableRotate: activeConstraints.rotate,
+					enableZoom: switches.zoom,
+					enablePan: switches.pan
 				},
 				{ canReturnHome: activeCameraId !== null }
 			),
 		[
 			controlsEnabledOverride,
 			controlsOptions?.enabled,
-			controlsOptions?.enableRotate,
-			controlsOptions?.enableZoom,
-			controlsOptions?.enablePan,
-			controlsOptionsOverride,
+			activeConstraints,
+			switches,
 			activeCameraId
 		]
 	)
@@ -1216,19 +1650,24 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	)
 
 	useEffect(() => {
-		onCommandExecutorReady?.({ execute: executeViewerCommand })
+		onCommandExecutorReady?.({
+			execute: executeViewerCommand,
+			redraw: () => redrawRequest.current?.()
+		})
 
 		return () => {
 			onCommandExecutorReady?.(null)
 		}
 	}, [executeViewerCommand, onCommandExecutorReady])
 
-	// Without the composer nothing compiles ahead of the first frame, so there
-	// is nothing to wait for.
+	// The first frame shown is the scene's final look: framed, its shaders
+	// compiled and its ground shadow drawn. Without the composer nothing
+	// compiles ahead of the first frame, so there is nothing to wait for there.
 	const { loadingState, completeLoadingTransition } = useViewerLoading(
 		hasContent,
 		isInitialFramingComplete && (areShadersReady || !enablePostProcessing),
-		typeof loaderSlot === 'function' || Boolean(loaderSlot)
+		typeof loaderSlot === 'function' || Boolean(loaderSlot),
+		!isGroundReady
 	)
 	/*
 	  When the loader last came up, for its delay; see `ViewerLoadClockContext`.
@@ -1255,6 +1694,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	useLoadEvents({
 		progress: loadProgressNow,
 		modelIdentity: model ? (modelKey ?? model) : null,
+		shown: loadingState === 'ready',
 		emit: handleInteractionEvent
 	})
 	const loader =
@@ -1263,13 +1703,43 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		) : (
 			loaderSlot
 		)
+	/*
+	  The viewer's own box, standing in while the canvas suspends: sized,
+	  scoped and colored like the root it replaces, with the loader in its
+	  middle. Left bare, the loader took whatever layout the host page gave
+	  it, and a flex row put it against the left edge.
+	*/
+	const fallbackColorScheme = useViewerColorScheme(theme)
+	const suspendedLoader = (
+		<div
+			className={withHostClasses(
+				cn(
+					'viewer vctrl-viewer vv:flex vv:h-full vv:w-full vv:flex-col vv:items-center vv:justify-center',
+					fallbackColorScheme
+				),
+				className
+			)}
+			style={backdrop ? { background: sceneBackdropCss(backdrop) } : undefined}
+		>
+			{loader}
+		</div>
+	)
 
+	// A model turning by itself already says it is 3D; the line alone shows.
+	const autoRotating =
+		(autoRotateOverride !== null
+			? autoRotateOverride.enabled
+			: activeMotion.autoRotate && !activeConstraints.azimuth.relative) &&
+		!prefersReducedMotion()
 	const interactionHint = useInteractionHint({
 		enabled: interactionHintOverride ?? showInteractionHint,
 		// After the tap, when the drag it describes works.
 		ready: loadingState === 'ready' && !inputLocked,
-		container
+		container,
+		demo: viewerKeys.rotate && !autoRotating,
+		mode: interactionHintMode
 	})
+	const interactionHand = useRef<HTMLDivElement>(null)
 	const interactionHintText = describeInteraction(
 		viewerKeys,
 		interactionHint.input,
@@ -1298,12 +1768,14 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		<ViewerKeysContext.Provider value={viewerKeys}>
 			<ViewerMessagesContext.Provider value={messages}>
 				<ViewerLoadClockContext.Provider value={loadStartedAt}>
-					<Suspense fallback={loader}>
+					<Suspense fallback={suspendedLoader}>
 						<Canvas
 							frameloop="always"
+							// `relative`: the viewer anchors its own layers (the controls, the loader, the last frame, a render failure), as the poster it replaces does. Left static, they were laid out against whatever box the host had positioned, the whole page in a host that positions none.
 							// `isolate` keeps the chrome's `z-[100]` inside the viewer, so it orders the viewer's own layers and never the host page's: without it the camera switcher drew over a dashboard sheet.
+							// Size containment: the viewer fills the box its host gives it and never takes its size from its own canvas. The canvas is drawn at the size it last measured, so a host that grows to fit its content kept every size the viewer had been, full screen included, and the controls sat outside the box once it left. The intrinsic size is the canvas's own default, which a host that gives no height has always got.
 							containerClassName={withHostClasses(
-								'viewer vctrl-viewer vv:isolate vv:h-full vv:w-full vv:overflow-clip vv:text-base vv:[&_a]:text-inherit vv:[&_a]:no-underline vv:[&_button]:border-0 vv:[&_p]:m-0 vv:[&:fullscreen]:bg-background',
+								'viewer vctrl-viewer vv:relative vv:isolate vv:[contain:size] vv:[contain-intrinsic-size:300px_150px] vv:h-full vv:w-full vv:overflow-clip vv:text-base vv:[&_a]:text-inherit vv:[&_a]:no-underline vv:[&_button]:border-0 vv:[&_p]:m-0 vv:[&:fullscreen]:bg-background vv:[&:fullscreen]:[--vctrl-viewer-chrome-inset-right:0px]',
 								className
 							)}
 							containerBackground={
@@ -1360,9 +1832,19 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											<FullscreenControl target={container} />
 										) : null
 									}
+									interactionHand={
+										interactionHint.demo.playing ? (
+											<Suspense fallback={null}>
+												<InteractionHand ref={interactionHand} />
+											</Suspense>
+										) : null
+									}
 									interactionHint={
 										interactionHint.visible && interactionHintText ? (
-											<InteractionHint text={interactionHintText} />
+											<InteractionHint
+												text={interactionHintText}
+												aboveSwitcher={showCameraSwitcher}
+											/>
 										) : null
 									}
 									tapToActivate={
@@ -1403,12 +1885,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 								powerPreference: 'low-power'
 							}}
 						>
-							<EnvironmentPrewarm files={environmentFiles} />
+							<EnvironmentPrewarm
+								files={environmentFiles}
+								onSettled={settleEnvironment}
+							/>
 							<Suspense fallback={null}>
 								{hasContent && (
 									<>
 										<SceneEnvironment
-											files={sceneFiles}
+											// Remounts when a map that failed settles again, so it is
+											// tried again when it is picked again.
+											key={shownEnvironment.retries}
+											files={shownEnvironment.files}
 											environmentIntensity={environment.intensity}
 											rotation={environment.rotation}
 											background={background.type === 'environment'}
@@ -1435,9 +1923,17 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											model={model}
 											active={animation.status.active}
 											onShadersReady={handleShadersReady}
+											redrawRequest={redrawRequest}
 										/>
 										<SceneControls
 											{...controlsOptions}
+											enableZoom={switches.zoom}
+											enablePan={switches.pan}
+											enableRotate={activeConstraints.rotate}
+											autoRotate={
+												activeMotion.autoRotate &&
+												!activeConstraints.azimuth.relative
+											}
 											enabledOverride={controlsEnabledOverride}
 											inputLocked={inputLocked}
 											onViewChange={onViewChange}
@@ -1447,19 +1943,24 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														autoRotateSpeed: autoRotateOverride.speed
 													}
 												: {})}
-											{...(controlsOptionsOverride !== null
-												? {
-														enableZoom: controlsOptionsOverride.zoom,
-														enablePan: controlsOptionsOverride.pan
-													}
-												: {})}
 										/>
 										<SceneKeyboardControls
 											container={container}
 											keys={liveKeys}
 											onHome={returnHome}
 										/>
-										{controlsOptions?.focusOnDoubleClick === true &&
+										{interactionHint.visible && (
+											<Suspense fallback={null}>
+												<InteractionDemo
+													playing={interactionHint.demo.playing}
+													live={interactionHint.demo.live}
+													visitorActed={interactionHint.demo.visitorActed}
+													hand={interactionHand}
+													onEnd={interactionHint.demo.end}
+												/>
+											</Suspense>
+										)}
+										{activeMotion.focusOnDoubleClick &&
 											shownModel &&
 											!inputLocked && (
 												<SceneDoubleClickFocus
@@ -1468,11 +1969,30 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 													onBackground={returnHome}
 												/>
 											)}
+										{enablePicking && shownModel && !inputLocked && (
+											<Suspense fallback={null}>
+												<ScenePick
+													model={shownModel}
+													onPick={handleInteractionEvent}
+													doubleClickFocuses={activeMotion.focusOnDoubleClick}
+												/>
+											</Suspense>
+										)}
+										{onScreenAnchorTrackerReady && (
+											<Suspense fallback={null}>
+												<SceneScreenAnchors
+													model={shownModel}
+													onTrackerReady={onScreenAnchorTrackerReady}
+												/>
+											</Suspense>
+										)}
 										<SceneBounds {...boundsOptions} enable={boundsEnabled}>
 											<SceneCamera
 												{...cameraOptions}
 												cameras={aimedCameras}
-												distanceLimits={orbitDistanceLimits}
+												constraintsFor={constraintsFor}
+												freeCamera={freeCamera}
+												viewMoved={viewMoved}
 												transitionOverride={transitionOverride}
 												openingPose={openingPose}
 												framingReset={resetCameraFraming}
@@ -1484,10 +2004,81 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												onCameraSnapshotCaptureReady={
 													onCameraSnapshotCaptureReady
 												}
+												onCameraSnapshotRestoreReady={
+													onCameraSnapshotRestoreReady
+												}
+												onCameraShowReady={onCameraShowReady}
 												onCommandExecutorReady={cameraLayer.register}
 												onInitialFramingComplete={handleInitialFramingComplete}
 												onInteractionEvent={handleInteractionEvent}
 											/>
+											{cameraLimitsFocus && (
+												<Suspense fallback={null}>
+													<CameraLimitsDrawing
+														focus={cameraLimitsFocus}
+														cameras={aimedCameras}
+														visitorLimits={visitorLimits}
+														model={model}
+														openingPose={openingPose}
+														clipExtents={clipExtents}
+													/>
+												</Suspense>
+											)}
+											{cameraGizmos && onCameraSelect && (
+												<Suspense fallback={null}>
+													<CameraGizmoDrawing
+														gizmos={cameraGizmos}
+														cameras={aimedCameras}
+														model={model}
+														openingPose={openingPose}
+														clipExtents={clipExtents}
+														onSelect={onCameraSelect}
+													/>
+												</Suspense>
+											)}
+											{shownCameraId && (
+												<Suspense fallback={null}>
+													<ShownCameraDrawing
+														cameraId={shownCameraId}
+														cameras={aimedCameras}
+														model={model}
+														openingPose={openingPose}
+														clipExtents={clipExtents}
+														onOrbit={orbitShownCamera}
+														onAim={aimShownCamera}
+														hotspots={hotspots}
+														fovActive={activeCameraProperty === 'fov'}
+													/>
+												</Suspense>
+											)}
+											{lightBalloon &&
+												model &&
+												onBalloonLightTurn &&
+												onBalloonLightOpen &&
+												onBalloonTurn && (
+													<Suspense fallback={null}>
+														<LightBalloonDrawing
+															balloon={lightBalloon}
+															model={model}
+															clipExtents={clipExtents}
+															onLightTurn={onBalloonLightTurn}
+															onLightOpen={onBalloonLightOpen}
+															onTurn={onBalloonTurn}
+														/>
+													</Suspense>
+												)}
+											{drawnLocalLights.length > 0 && onShownLocalLightMove && (
+												<Suspense fallback={null}>
+													<SceneLightsDrawing
+														lights={drawnLocalLights}
+														openId={shownLocalLightId}
+														model={model}
+														clipExtents={clipExtents}
+														onMove={onShownLocalLightMove}
+														onOpen={onSceneLightOpen}
+													/>
+												</Suspense>
+											)}
 											{model && animations && animation.shouldMount && (
 												<SceneAnimation
 													model={model}
@@ -1518,6 +2109,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														onRawDiagonalComputed={onRawDiagonalComputed}
 														clipExtents={clipExtents}
 														distanceLimits={orbitDistanceLimits}
+														captureControls={captureControlsOptions}
 														framingReset={resetCameraFraming}
 														openingPose={openingPose}
 														storedView={storedView}
@@ -1526,10 +2118,13 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											)}
 											<SceneLights
 												lighting={resolvedLighting}
-												environmentFiles={sceneFiles}
+												environmentFiles={shownEnvironment.files}
+												environmentMap={shownEnvironment.map}
 												model={model}
 												displayedModel={displayedModel}
 												normalizationOptions={normalizationOptions}
+												// A host that moves local lights edits the lights.
+												reserveLights={onShownLocalLightMove !== undefined}
 											/>
 											<SceneShadows
 												lighting={resolvedLighting}
@@ -1545,6 +2140,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												onShadowBakeReady={onShadowBakeReady}
 												liveBake={liveShadowBake}
 												onLiveBakeSkipped={handleLiveBakeSkipped}
+												onGroundReadyChange={handleGroundReadyChange}
 												clipExtents={clipExtents}
 											/>
 											<SceneHotspots

@@ -14,8 +14,9 @@
  */
 
 import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { NO_DOWNLOAD_EXTRAS } from '../../../lib/domain/scene/scene-environment-bytes'
 import { SceneShareDrawer } from './scene-share-drawer'
 
 import type { ScenePublishStateResponse } from '../../../types/api'
@@ -62,44 +63,44 @@ vi.mock('../../embed/embed-options-panel', () => ({
 }))
 
 /*
-  Shaped like the real setting: the scene it writes to, what is stored, and
-  whether this actor may change it. Its fetcher is its own spec's subject.
+  Shaped like the real summary: what it reads, the poster it may show, and
+  where it sends an edit. Its own text is its own spec's subject.
 */
-vi.mock('./scene-loading-thumbnail-setting', () => ({
-	SceneLoadingThumbnailSetting: ({
-		sceneId,
+vi.mock('./scene-viewer-summary', () => ({
+	SceneViewerSummary: ({
 		presentation,
-		canUpdate
+		thumbnailUrl,
+		publisherPath
 	}: {
-		sceneId: string
-		presentation: { showLoadingThumbnail?: boolean } | null
-		canUpdate: boolean
+		presentation: { interactionStart?: string } | null
+		thumbnailUrl?: string | null
+		publisherPath: string
 	}) => (
-		<div data-testid="thumbnail-setting">
-			{`${sceneId}:${String(presentation?.showLoadingThumbnail)}:${canUpdate}`}
+		<div data-testid="viewer-summary">
+			{`${String(presentation?.interactionStart)}:${thumbnailUrl}:${publisherPath}`}
 		</div>
 	)
 }))
 
 /*
-  Shaped like the real control, not a bare marker. As a propless stub both
-  `publishState` and `onPublish` could be deleted from the call site with every
-  test still green - and `onPublish` is the whole "publishing happens in the
-  Publisher" path, which is the only thing this surface offers a draft.
+  Shaped like the real section, not a bare marker. As a propless stub both
+  `publishState` and the action could be deleted from the call site with every
+  test still green - and the action is the whole "publishing happens in the
+  Publisher" path, the only one this surface has.
 */
-vi.mock('../../publishing/scene-publish-state-control', () => ({
-	ScenePublishStateControl: ({
+vi.mock('../../publishing/scene-publish-sections/publishing-section', () => ({
+	PublishingSection: ({
 		publishState,
-		onPublish
+		action
 	}: {
 		publishState: ScenePublishStateResponse
-		onPublish: () => void
+		action: { kind: string; to?: string }
 	}) => (
 		<div data-testid="publish-control">
 			<span data-testid="publish-status">{publishState.status}</span>
-			<button type="button" onClick={onPublish}>
+			<a data-testid="publish-action" data-kind={action.kind} href={action.to}>
 				Publish this scene
-			</button>
+			</a>
 		</div>
 	)
 }))
@@ -120,30 +121,21 @@ const PUBLISHED: ScenePublishStateResponse = {
 	publishedAssetSizeBytes: 2048
 }
 
-const onPublish = vi.fn()
-
-function open(
-	publishState: ScenePublishStateResponse,
-	{ canUpdateScene = true } = {}
-) {
+function open(publishState: ScenePublishStateResponse) {
 	render(
 		<SceneShareDrawer
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={publishState}
-			environmentMapBytes={null}
-			presentation={{ showLoadingThumbnail: true }}
-			canUpdateScene={canUpdateScene}
-			onPublish={onPublish}
+			downloadExtras={NO_DOWNLOAD_EXTRAS}
+			presentation={{ interactionStart: 'tap' }}
+			thumbnailUrl="/thumb.webp"
+			publisherPath="/publisher/scene-1"
 		/>
 	)
 
 	fireEvent.click(screen.getByRole('button', { name: /publish & embed/i }))
 }
-
-beforeEach(() => {
-	onPublish.mockClear()
-})
 
 describe('the embed block', () => {
 	it('is absent while the scene is a draft', () => {
@@ -186,17 +178,16 @@ describe('the publish control', () => {
 		expect(screen.getByTestId('publish-status').textContent).toBe('published')
 	})
 
-	it('routes publishing back out to the caller', () => {
+	it('sends publishing to the Publisher, as a link', () => {
 		/*
-		  Publishing is the Publisher's job and this drawer only navigates there.
-		  Dropping `onPublish` from the call site leaves a control that renders
-		  correctly and does nothing when pressed.
+		  Publishing is the Publisher's job: this drawer has no model loaded, so
+		  its only action goes there. A link, so it can open in a new tab.
 		*/
 		open(DRAFT)
 
-		fireEvent.click(screen.getByRole('button', { name: 'Publish this scene' }))
-
-		expect(onPublish).toHaveBeenCalledTimes(1)
+		const action = screen.getByTestId('publish-action')
+		expect(action.dataset.kind).toBe('open-publisher')
+		expect(action.getAttribute('href')).toBe('/publisher/scene-1')
 	})
 })
 
@@ -210,32 +201,29 @@ describe('the trigger', () => {
 	})
 })
 
-describe('the loading thumbnail setting', () => {
+describe('the Viewer summary', () => {
 	it('is absent while the scene is a draft, which no embed shows', () => {
 		open(DRAFT)
 
-		expect(screen.queryByTestId('thumbnail-setting')).toBeNull()
+		expect(screen.queryByTestId('viewer-summary')).toBeNull()
 	})
 
 	it('comes after the embed block, which belongs under Publishing', () => {
 		open(PUBLISHED)
 
-		const embed = screen.getByTestId('embed-panel')
-		const viewer = screen.getByRole('heading', { name: 'Viewer' })
 		expect(
-			embed.compareDocumentPosition(viewer) & Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy()
-		expect(
-			embed.compareDocumentPosition(screen.getByTestId('thumbnail-setting')) &
+			screen
+				.getByTestId('embed-panel')
+				.compareDocumentPosition(screen.getByTestId('viewer-summary')) &
 				Node.DOCUMENT_POSITION_FOLLOWING
 		).toBeTruthy()
 	})
 
-	it('is handed this scene, its stored choice and the permission', () => {
-		open(PUBLISHED, { canUpdateScene: false })
+	it('is handed the stored settings, the poster and the way to the Publisher', () => {
+		open(PUBLISHED)
 
-		expect(screen.getByTestId('thumbnail-setting').textContent).toBe(
-			'scene-1:true:false'
+		expect(screen.getByTestId('viewer-summary').textContent).toBe(
+			'tap:/thumb.webp:/publisher/scene-1'
 		)
 	})
 })

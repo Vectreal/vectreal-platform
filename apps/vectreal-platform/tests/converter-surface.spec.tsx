@@ -68,7 +68,7 @@ import {
 	SupersededError,
 	TextureCompressionError
 } from '@vctrl/core/model-optimizer'
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -88,6 +88,7 @@ interface LoaderFile {
 	type: string
 	sourcePackageBytes?: number
 	sourceTextureBytes?: number
+	missingTextures?: readonly string[]
 }
 
 interface Pending {
@@ -95,7 +96,11 @@ interface Pending {
 	publish: (file: LoaderFile) => void
 	/** Settles the load; `ingested: false` is an ingest that failed, as the loader allows. */
 	resolve: (file: LoaderFile, ingested?: boolean) => void
-	reject: (error: { code: string; message: string }) => void
+	reject: (error: {
+		code: string
+		message: string
+		context?: Record<string, unknown>
+	}) => void
 }
 
 const listeners = new Set<() => void>()
@@ -177,8 +182,11 @@ const reachStage = (index: number, file: LoaderFile) =>
  * Refuses the load that is `index`, the way the hook does: the model already on
  * screen is left exactly where it is, and only the outcome carries the failure.
  */
-const refuse = (index: number, code = 'unsupported_format') =>
-	act(async () => pending[index]?.reject({ code, message: 'nope' }))
+const refuse = (
+	index: number,
+	code = 'unsupported_format',
+	context?: Record<string, unknown>
+) => act(async () => pending[index]?.reject({ code, message: 'nope', context }))
 
 const exported = {
 	data: new Uint8Array(0),
@@ -333,7 +341,8 @@ function resetContext() {
 	}
 }
 
-vi.mock('@vctrl/hooks/use-load-model', () => ({
+vi.mock('@vctrl/hooks/use-load-model', async (importActual) => ({
+	...(await importActual<typeof import('@vctrl/hooks/use-load-model')>()),
 	useLoadProgress: () => null,
 	useModelContext: () =>
 		useSyncExternalStore(
@@ -397,7 +406,10 @@ const navigated: string[] = []
 vi.mock('react-router', () => ({
 	useNavigate: () => async (to: string) => {
 		navigated.push(to)
-	}
+	},
+	Link: ({ to, children }: { to: string; children: ReactNode }) => (
+		<a href={to}>{children}</a>
+	)
 }))
 
 /** Holds the publisher handoff open, the way a large document would. */
@@ -590,6 +602,30 @@ beforeEach(() => {
 	consentState.analytics = false
 	writableFormats.add('webp')
 	resetContext()
+})
+
+describe('a glTF that came without some of its images', () => {
+	it('names them beside the file, and nothing does for a whole one', async () => {
+		render(<ConverterSurface pair={gltfToGlb} />)
+		drop([gltfFile('chair.gltf')])
+		await waitFor(() => expect(loadCalls).toHaveLength(1))
+		await settle(
+			0,
+			loadedFile({ name: 'chair.gltf', missingTextures: ['textures/wood.png'] })
+		)
+
+		expect(
+			await screen.findByText(
+				'textures/wood.png did not come with chair.gltf, so those surfaces show their plain color. Drop the folder it lives in to keep them textured.'
+			)
+		).toBeTruthy()
+	})
+
+	it('says nothing beside a glTF that brought every image', async () => {
+		await modelOnStage()
+
+		expect(screen.queryByText(/did not come with/)).toBeNull()
+	})
 })
 
 describe('an option the browser cannot carry out is not offered', () => {
@@ -945,6 +981,27 @@ describe('a load that lost does not describe the page', () => {
 
 		await waitFor(() => expect(screen.getByText(/second\.gltf/)).toBeTruthy())
 		expect(screen.queryByRole('button', { name: /^Download/ })).toBeNull()
+	})
+})
+
+describe('a refusal for photos', () => {
+	it('links the free-model offer, and no other refusal does', async () => {
+		render(<ConverterSurface pair={gltfToGlb} />)
+
+		drop([new File(['x'], 'front.jpg')])
+		await waitFor(() => expect(loadCalls).toHaveLength(1))
+		await refuse(0, 'unsupported_format', { selection: { kind: 'photos' } })
+
+		const alert = await screen.findByRole('alert')
+		expect(alert.querySelector('a')?.getAttribute('href')).toBe('/free-model')
+
+		drop([new File(['x'], 'notes.txt')])
+		await waitFor(() => expect(loadCalls).toHaveLength(2))
+		await refuse(1)
+
+		await waitFor(() =>
+			expect(screen.getByRole('alert').querySelector('a')).toBeNull()
+		)
 	})
 })
 

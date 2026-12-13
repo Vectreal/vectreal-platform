@@ -35,7 +35,7 @@ vi.mock('../app/lib/domain/asset/asset-storage.server', () => {
 })
 
 vi.mock('../app/lib/domain/auth/preview-api-key-auth.server', () => ({
-	validatePreviewApiKeyForProject: vi.fn()
+	authorizeEmbedAccess: vi.fn()
 }))
 
 vi.mock(
@@ -65,7 +65,7 @@ import {
 	downloadAsset,
 	downloadAssetFromRow
 } from '../app/lib/domain/asset/asset-storage.server'
-import { validatePreviewApiKeyForProject } from '../app/lib/domain/auth/preview-api-key-auth.server'
+import { authorizeEmbedAccess } from '../app/lib/domain/auth/preview-api-key-auth.server'
 import { resolveSceneMembership } from '../app/lib/domain/dashboard/dashboard-permissions.server'
 import { SIDE_ASSET_MAX_AGE_SECONDS } from '../app/lib/domain/embed/embed-asset-serving.server'
 import {
@@ -314,12 +314,26 @@ describe('a signed asset request', () => {
 
 describe('a key-authenticated asset request', () => {
 	beforeEach(() => {
-		vi.mocked(validatePreviewApiKeyForProject).mockResolvedValue({
+		vi.mocked(authorizeEmbedAccess).mockResolvedValue({
 			ok: true
 		} as never)
 		vi.mocked(getPublishedScenePreview).mockResolvedValue(
 			PUBLISHED_ROW as never
 		)
+	})
+
+	it('is held to its key and never reads the session', async () => {
+		const response = await get(
+			`/api/scenes/${SCENE_ID}/assets/${GLB_ID}?preview=1&projectId=p&token=vctrl_key`
+		)
+
+		expect(response.status).toBe(200)
+		expect(authorizeEmbedAccess).toHaveBeenCalledWith({
+			request: expect.any(Request),
+			projectId: 'p',
+			sceneId: SCENE_ID
+		})
+		expect(getAuthUser).not.toHaveBeenCalled()
 	})
 
 	it('stays private, even when its query merely contains "sig="', async () => {
@@ -490,11 +504,78 @@ describe('a session asset request', () => {
 	it('answers a non-member 404 before looking anything up', async () => {
 		vi.mocked(resolveSceneMembership).mockResolvedValue(null)
 
-		const response = await get(sessionPath)
+		const response = await get(`/api/scenes/${SCENE_ID}/assets/${GLB_ID}`)
 
 		expect(response.status).toBe(404)
+		expect(authorizeEmbedAccess).not.toHaveBeenCalled()
 		expect(getPublishedScenePreview).not.toHaveBeenCalled()
 		expect(downloadAssetFromRow).not.toHaveBeenCalled()
 		expect(downloadAsset).not.toHaveBeenCalled()
 	})
+})
+
+describe('a keyless preview asset request', () => {
+	const keylessPath = `/api/scenes/${SCENE_ID}/assets/${GLB_ID}?preview=1&projectId=p`
+
+	beforeEach(() => {
+		vi.mocked(getPublishedScenePreview).mockResolvedValue(
+			PUBLISHED_ROW as never
+		)
+	})
+
+	it.each([
+		[
+			'a visitor with no session',
+			() =>
+				vi
+					.mocked(getAuthUser)
+					.mockResolvedValue(new Response(null, { status: 401 }))
+		],
+		[
+			'a signed-in user outside the project',
+			() => {
+				vi.mocked(getAuthUser).mockResolvedValue({
+					user: { id: 'user-1' }
+				} as never)
+				vi.mocked(resolveSceneMembership).mockResolvedValue(null)
+			}
+		]
+	])(
+		"serves %s a published scene's GLB, privately",
+		async (_caller, arrange) => {
+			arrange()
+			vi.mocked(authorizeEmbedAccess).mockResolvedValue({ ok: true } as never)
+
+			const response = await get(keylessPath)
+
+			expect(response.status).toBe(200)
+			expect(response.headers.get('Cache-Control')).toMatch(/^private,/)
+			expect(authorizeEmbedAccess).toHaveBeenCalledWith({
+				request: expect.any(Request),
+				projectId: 'p',
+				sceneId: SCENE_ID
+			})
+		}
+	)
+
+	it.each([
+		['not_published', 404],
+		['domain_not_allowed', 403],
+		['rate_limited', 429]
+	] as const)(
+		'answers a %s refusal %i before looking anything up',
+		async (error, status) => {
+			vi.mocked(getAuthUser).mockResolvedValue(
+				new Response(null, { status: 401 })
+			)
+			vi.mocked(authorizeEmbedAccess).mockResolvedValue({ ok: false, error })
+
+			const response = await get(keylessPath)
+
+			expect(response.status).toBe(status)
+			expect(response.headers.get('Cache-Control')).toBe('no-store')
+			expect(getPublishedScenePreview).not.toHaveBeenCalled()
+			expect(downloadAssetFromRow).not.toHaveBeenCalled()
+		}
+	)
 })

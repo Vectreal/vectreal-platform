@@ -4,13 +4,13 @@ import { Play } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router'
 
-import { ArrowLink } from './arrow-link'
-import { CameraDrawing } from './camera-drawing'
-import { StageBoundary } from './stage/stage-boundary'
 import {
 	HOME_PAGE_COPY,
 	OPEN_SOURCE_PACKAGES
 } from '../../constants/product-copy'
+import { ArrowLink } from './arrow-link'
+import { CameraDrawing } from './camera-drawing'
+import { StageBoundary } from './stage/stage-boundary'
 
 const COPY = HOME_PAGE_COPY.openSource
 
@@ -51,15 +51,16 @@ const Str = ({ children }: { children: string }) => (
 
 /*
   The code is what the Result pane runs, so it has to be code that works as
-  written: `three` is the viewer's peer and has to be installed alongside it,
-  `model` takes a loaded scene rather than a URL, and the camera is Draco
-  compressed, so the loader is pointed at a decoder the site serves itself.
+  written: `three` and `@react-three/fiber` are the viewer's peers and have to
+  be installed alongside it, `model` takes a loaded scene rather than a URL,
+  and the camera is Draco compressed, so the loader is pointed at a decoder
+  the site serves itself.
 */
 const Code = () => (
 	<code>
 		<Comment>{'# Install the viewer and what your code imports\n'}</Comment>
 		{'pnpm add '}
-		<Str>{'@vctrl/viewer three @react-three/drei\n\n'}</Str>
+		<Str>{'@vctrl/viewer three @react-three/fiber @react-three/drei\n\n'}</Str>
 		<Keyword>{'import'}</Keyword>
 		{' { useGLTF } '}
 		<Keyword>{'from'}</Keyword>

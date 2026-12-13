@@ -6,25 +6,6 @@ import { useCallback, useMemo, type ReactNode } from 'react'
 import { useNavigate, useNavigation, useSubmit } from 'react-router'
 import { toast } from 'sonner'
 
-import OptimizationDrawer from './optimization/optimization-drawer'
-import {
-	useEnvironmentMapBytes,
-	usePublishSizeProjection,
-	useSizeExcludesTextureEncoding
-} from './optimization/use-publish-size-projection'
-import { SaveProgressPanel } from './save-progress/save-progress-panel'
-import { EmptyStage } from './shell/empty-stage'
-import { PublishCard } from './shell/publish-card'
-import { PublisherHeader } from './shell/publisher-header'
-import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
-import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell/shell-layout'
-import { ToolBar } from './shell/tool-bar'
-import { DynamicSidebar } from './sidebars/dynamic-sidebar'
-import PublishSidebarContent from './sidebars/publish-sidebar/publish-sidebar-content'
-import { PublishSidebarProvider } from './sidebars/publish-sidebar/publish-sidebar-context'
-import { buildPublishSidebarViewModel } from './sidebars/publish-sidebar/publish-sidebar-view-model'
-import { ToolSidebar } from './sidebars/tool-sidebar'
-import { useSceneSizeInitializer } from './sidebars/use-scene-size-initializer'
 import { DASHBOARD_ROUTES } from '../../constants/dashboard'
 import { useFirstOpenFill } from '../../hooks/scene-loader/use-first-open-fill'
 import { useOpenExampleScene } from '../../hooks/scene-loader/use-open-example-scene'
@@ -41,13 +22,43 @@ import { resolvePublisherSurface } from '../../lib/publisher/publisher-surface'
 import {
 	arePublisherActionsDisabledAtom,
 	isPreviewModeAtom,
+	showsVisitorChromeAtom,
 	lastSavedSceneIdAtom,
 	processAtom,
 	saveLocationAtom,
 	showPublishPanelAtom
 } from '../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../lib/stores/scene-optimization-store'
+import { lookThroughAtom } from '../../lib/stores/scene-settings-store'
 import { PublisherLoaderData } from '../../types/api'
+import OptimizationDrawer from './optimization/optimization-drawer'
+import {
+	useDownloadExtras,
+	useLiveDownloadBytes,
+	nextPublishModelBytes,
+	usePublishSizeProjection
+} from './optimization/use-publish-size-projection'
+import { SaveProgressPanel } from './save-progress/save-progress-panel'
+import { EmptyStage } from './shell/empty-stage'
+import { PublishCard, PublishPanelThumbnail } from './shell/publish-card'
+import { PublisherHeader } from './shell/publisher-header'
+import { PublisherSurfaceFallback } from './shell/publisher-surface-fallback'
+import {
+	PUBLISHER_BELOW_TOOL_BAR_RIGHT,
+	PUBLISHER_LAYER
+} from './shell/shell-layout'
+import { ToolBar } from './shell/tool-bar'
+import {
+	useNextPublishFinish,
+	useSizeLeavesOut
+} from './sidebars/compose-sidebar/lighting-settings/use-bake-preview'
+import { DynamicSidebar } from './sidebars/dynamic-sidebar'
+import PublishSidebarContent from './sidebars/publish-sidebar/publish-sidebar-content'
+import { PublishSidebarProvider } from './sidebars/publish-sidebar/publish-sidebar-context'
+import { buildPublishSidebarViewModel } from './sidebars/publish-sidebar/publish-sidebar-view-model'
+import { usePublishScene } from './sidebars/publish-sidebar/sections/use-publish-scene'
+import { ToolSidebar } from './sidebars/tool-sidebar'
+import { useSceneSizeInitializer } from './sidebars/use-scene-size-initializer'
 
 /**
  * The publisher shell: a three-row grid of header, canvas stage, and footer.
@@ -84,6 +95,8 @@ const OverlayControls = ({
 		arePublisherActionsDisabledAtom
 	)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const showsVisitorChrome = useAtomValue(showsVisitorChromeAtom)
+	const isLookingThrough = useAtomValue(lookThroughAtom) !== null
 	const setProcessState = useSetAtom(processAtom)
 	const {
 		latestSceneStats,
@@ -98,9 +111,10 @@ const OverlayControls = ({
 	// Ensure scene size is calculated and bottom bar is populated before the tool
 	// sidebar is opened for the first time.
 	useSceneSizeInitializer()
-	usePublishSizeProjection()
-	const sizeExcludesTextureEncoding = useSizeExcludesTextureEncoding()
-	const environmentMapBytes = useEnvironmentMapBytes()
+	usePublishSizeProjection(useNextPublishFinish())
+	const sizeLeavesOut = useSizeLeavesOut()
+	const downloadExtras = useDownloadExtras()
+	const liveDownloadBytes = useLiveDownloadBytes()
 
 	// Save location comes from the Jotai atom - initialized in publisher-layout
 	// and updated by the shell-level SceneNameAndLocation picker.
@@ -210,11 +224,7 @@ const OverlayControls = ({
 		effectiveSaveAvailability,
 		isOptimizationDrawerOpen,
 		handleOptimizationDrawerChange,
-		// Two ways in, by design. The card's size line is the direct route from
-		// the signal itself; the sidebar's Delivery section is the one you meet
-		// on the way to publishing.
-		handleOpenOptimizationDrawer,
-		openReoptimizeDrawer
+		handleOpenOptimizationDrawer
 	} = useOptimizationDrawerFlow({
 		saveAvailability,
 		hasUnsavedLocationChange,
@@ -277,6 +287,13 @@ const OverlayControls = ({
 		]
 	)
 
+	// Here rather than in the Publish sidebar, which can close while a publish
+	// runs; the save panel retries a failed one.
+	const publish = usePublishScene({
+		sceneId: publishSidebarViewModel.publishState.sceneId || undefined,
+		saveSceneSettings
+	})
+
 	const publishSidebarValue = useMemo(
 		() => ({
 			// Prefer the session-resolved id so the publish/embed actions (and the
@@ -288,18 +305,20 @@ const OverlayControls = ({
 			userId: user?.id,
 			onRequireAuth: handleRequireAuthForSave,
 			saveSceneSettings,
+			publish,
 			saveAvailability: effectiveSaveAvailability,
 			viewModel: publishSidebarViewModel,
-			onOpenOptimizationDrawer: openReoptimizeDrawer
+			onOpenOptimizationDrawer: handleOpenOptimizationDrawer
 		}),
 		[
 			projectId,
 			user?.id,
 			handleRequireAuthForSave,
 			saveSceneSettings,
+			publish,
 			effectiveSaveAvailability,
 			publishSidebarViewModel,
-			openReoptimizeDrawer
+			handleOpenOptimizationDrawer
 		]
 	)
 
@@ -406,39 +425,11 @@ const OverlayControls = ({
 
 						<ToolSidebar isMobile={isMobile} />
 
-						<div
-							className={cn(
-								// Only the surfaces in the column take the pointer: the card
-								// keeps its space while preview hides it, and the canvas
-								// under that space must stay draggable.
-								'pointer-events-none absolute top-0 right-0 bottom-0 flex w-60 flex-col justify-end gap-2',
-								PUBLISHER_EDGE_INSET,
-								PUBLISHER_LAYER.card,
-								// Beside the publish panel while it is open, so a publish
-								// started there shows its progress. It slides as the panel
-								// does (`DynamicSidebar`: 0.3 s, ease in and out).
-								'transition-[right] duration-300 ease-in-out motion-reduce:transition-none',
-								showPublishPanel &&
-									!isMobile &&
-									'right-[calc(var(--container-detail-panel)+1rem)]'
-							)}
-						>
-							<SaveProgressPanel onRetry={() => void handleSaveScene()} />
-							<PublishCard
-								sceneBytes={sceneDownloadBytes(
-									currentSceneBytes,
-									environmentMapBytes
-								)}
-								isSceneSizeLoading={isSceneSizeComputing}
-								sizeExcludesTextureEncoding={sizeExcludesTextureEncoding}
-								statusText={optimizerStatusText}
-								isPublished={Boolean(publishedAt)}
-								onOpenPublishPanel={handleOpenPublishPanel}
-								onOpenOptimization={handleOpenOptimizationDrawer}
-								disabled={arePublisherActionsDisabled}
-							/>
-						</div>
-
+						{/*
+						  On a desktop the publish card is the panel's collapsed state:
+						  opening grows the card's own box into the panel. On a phone
+						  the panel is the bottom sheet and the card stays under it.
+						*/}
 						<DynamicSidebar
 							open={showPublishPanel}
 							onOpenChange={handlePublishPanelChange}
@@ -448,6 +439,60 @@ const OverlayControls = ({
 							title="Scene Info & Publish"
 							description="Save, publish, and embed your latest scene."
 							showDesktopHeader
+							mobileSheet="task"
+							morph={{
+								collapsed: (
+									<PublishCard
+										sceneBytes={sceneDownloadBytes(
+											nextPublishModelBytes(
+												liveDownloadBytes,
+												currentSceneBytes,
+												optimizedSceneBytes
+											),
+											downloadExtras
+										)}
+										liveBytes={liveDownloadBytes}
+										isSceneSizeLoading={isSceneSizeComputing}
+										sizeLeavesOut={sizeLeavesOut}
+										statusText={optimizerStatusText}
+										isPublished={Boolean(publishedAt)}
+										onOpenPublishPanel={handleOpenPublishPanel}
+										onOpenOptimization={handleOpenOptimizationDrawer}
+										disabled={arePublisherActionsDisabled}
+									/>
+								),
+								// Only the surfaces in the column take the pointer: the
+								// canvas under its empty space must stay draggable.
+								// Below the tool bar, so the save progress, which grows up
+								// this column, caps there and scrolls inside rather than
+								// sliding its controls under the bar. 63 is the card's 60
+								// plus the 3 the inset takes inside the column.
+								collapsedClassName: cn(
+									'inset-y-0 right-0 w-63 justify-end gap-2',
+									PUBLISHER_BELOW_TOOL_BAR_RIGHT
+								),
+								collapsedBoxClassName: cn(
+									'gap-2 p-2',
+									arePublisherActionsDisabled &&
+										'pointer-events-none opacity-45 saturate-50'
+								),
+								collapsedLayer: PUBLISHER_LAYER.card,
+								// Preview, the Publish view and looking through a camera
+								// are about seeing the shot.
+								hidden: showsVisitorChrome || isLookingThrough,
+								above: (
+									<SaveProgressPanel
+										onRetry={() => void handleSaveScene()}
+										// Only the open scene's own failure: retrying publishes what is open.
+										onRetryPublish={
+											publish.error ? () => void publish.publish() : undefined
+										}
+										// The publish panel's footer shows the run while it is open.
+										docked={showPublishPanel}
+									/>
+								),
+								media: <PublishPanelThumbnail />
+							}}
 						>
 							<PublishSidebarProvider value={publishSidebarValue}>
 								<PublishSidebarContent />

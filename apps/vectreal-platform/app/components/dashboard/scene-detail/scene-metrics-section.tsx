@@ -4,26 +4,6 @@ import { DetailPanelSection, StatGrid, StatTile } from '../../layout-components'
 
 import type { SceneDetailsSummary } from '../../../types/dashboard'
 
-/**
- * Texture weight, or the count when the weight was never recorded.
- *
- * Both figures come from optimizer stats that predate each other, so a scene
- * saved before `currentTextureBytes` existed has only a count. Saying
- * "4 textures" under a heading that reads Texture Size is worse than a dash
- * only if the dash is the truth, and it is not.
- */
-function describeTextures(details: SceneDetailsSummary): string {
-	if (details.textureBytes != null) {
-		return formatFileSize(details.textureBytes)
-	}
-
-	if (details.textureCount != null) {
-		return `${details.textureCount} textures`
-	}
-
-	return '-'
-}
-
 interface SceneMetricsSectionProps {
 	details: SceneDetailsSummary
 	/**
@@ -66,9 +46,15 @@ export function SceneMetricsSection({
 			className={className}
 		>
 			<StatGrid>
-				<StatTile label="Size" value={formatFileSize(details.fileSizeBytes)} />
+				{/*
+				  Everything the scene keeps, what the Assets list sums to. What a
+				  visitor downloads is the publishing card's figure, and the
+				  draft's texture weight no longer sits beside it: it described
+				  the draft, not the file a visitor gets.
+				*/}
+				<StatTile label="Stored" value={formatFileSize(details.storedBytes)} />
 				<StatTile label="Assets" value={details.assetCount} />
-				<StatTile label="Texture Size" value={describeTextures(details)} />
+				<StatTile label="Textures" value={details.textureCount ?? '-'} />
 				<StatTile
 					label="Meshes / Vertices"
 					value={`${details.meshesCount ?? '-'} / ${details.verticesCount ?? '-'}`}

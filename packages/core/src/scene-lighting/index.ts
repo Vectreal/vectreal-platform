@@ -4,6 +4,7 @@ export {
 	LEGACY_LIGHTING_DEFAULTS,
 	resolveLighting,
 	type ResolvedLighting,
+	type ResolvedLocalLight,
 	type ResolvedSceneLight
 } from './resolve-lighting'
 export {
@@ -34,6 +35,7 @@ export {
 	type EnvironmentLight
 } from './environment-lights'
 export { environmentIrradiance } from './environment-irradiance'
+export { freeBrightSpot } from './free-bright-spot'
 export {
 	DEFAULT_LIGHTING_SETUP,
 	LIGHTING_SETUPS,

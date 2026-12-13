@@ -4,6 +4,8 @@ import {
 	scaleOrbitDistanceLimits
 } from '@vctrl/core/scene-camera'
 
+import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
+
 import type { SceneCameraSnapshot } from '../../types/viewer-types'
 import type { CameraConfig, CameraProps } from '@vctrl/core'
 import type {
@@ -64,7 +66,9 @@ export function viewCaptureCamera(view: SceneCameraSnapshot): CameraConfig {
 		rotation: view.rotation,
 		target: view.target,
 		fov: view.fov,
-		framingAspect: view.framingAspect
+		framingAspect: view.framingAspect,
+		// Fitted as the camera it was on, so a later resize does the same.
+		...(view.narrowScreens && { narrowScreens: view.narrowScreens })
 	}
 }
 
@@ -138,6 +142,8 @@ export function buildCaptureCamera(
 	aspect: number
 ): PerspectiveCamera {
 	const capture = live.clone()
+	// What the editor draws over the scene is not part of the picture.
+	capture.layers.disable(CAMERA_LIMITS_LAYER)
 	capture.aspect = aspect
 	if ('lookAt' in pose) {
 		capture.position.copy(

@@ -1,13 +1,10 @@
-import { data, Outlet, useRouteError, type MetaFunction } from 'react-router'
+import { data, Outlet, useRouteError } from 'react-router'
 
-import { Route } from './+types/embed-layout'
 import { EmbedErrorState } from '../../components/scene-embed/embed-error-state'
-import { validatePreviewApiKeyForProject } from '../../lib/domain/auth/preview-api-key-auth.server'
+import { resolveDeploymentOrigin } from '../../lib/deployment-origin'
+import { authorizeEmbedAccess } from '../../lib/domain/auth/preview-api-key-auth.server'
 import { hasEntitlement } from '../../lib/domain/billing/entitlement-service.server'
-import {
-	hasPreviewTokenCredential,
-	resolveRequestHostContext
-} from '../../lib/domain/embed/embed-access-policy'
+import { resolveRequestHostContext } from '../../lib/domain/embed/embed-access-policy'
 import {
 	resolveEmbedBranding,
 	shouldShowVectrealBranding
@@ -24,6 +21,7 @@ import {
 	buildInlineEmbedManifest,
 	EmbedSettingsReadFailure
 } from '../../lib/domain/embed/inline-embed-manifest.server'
+import { buildOEmbedDiscoveryUrl } from '../../lib/domain/embed/oembed'
 import { parseSceneRouteParams } from '../../lib/domain/scene/scene-route-params'
 import { readEmbedSceneSettings } from '../../lib/domain/scene/server/scene-manifest.server'
 import { getPublishedScenePreview } from '../../lib/domain/scene/server/scene-preview-repository.server'
@@ -33,25 +31,46 @@ import {
 } from '../../lib/errors/error-state-copy'
 import { useErrorReport } from '../../lib/observability/use-error-report'
 import { buildMeta } from '../../lib/seo'
+import { Route } from './+types/embed-layout'
 
 import type { SceneEmbedManifestResponse } from '../../types/api'
 
-export const meta: MetaFunction = () =>
-	buildMeta(
-		[
-			{ title: 'Embed - Vectreal' },
-			{ property: 'og:title', content: 'Embed - Vectreal' }
-		],
-		undefined,
-		{ private: true }
-	)
+/**
+ * Private as before (`noindex`), but named for the scene, and pointing oEmbed
+ * consumers at the scene's oEmbed: Iframely (Notion) and Slack read a pasted
+ * link's page for exactly this `<link>`.
+ */
+export const meta: Route.MetaFunction = ({ loaderData }) => {
+	const sceneName = loaderData?.manifest?.meta?.name?.trim()
+	const title = sceneName ? `${sceneName} - Vectreal` : 'Embed - Vectreal'
+
+	return [
+		...buildMeta(
+			[{ title }, { property: 'og:title', content: title }],
+			undefined,
+			{ private: true }
+		),
+		...(loaderData
+			? [
+					{
+						tagName: 'link',
+						rel: 'alternate',
+						type: 'application/json+oembed',
+						href: loaderData.oembedUrl,
+						title
+					}
+				]
+			: [])
+	]
+}
 
 /**
- * External embeds authenticate by preview API key and nothing else.
+ * External embeds show published scenes, with or without a key, and never
+ * read the session.
  *
- * A request without a token gets 404 rather than falling back to session auth,
- * so a signed-in user opening an embed URL sees exactly what an anonymous
- * visitor sees. The internal, session-authenticated view lives at `/preview`.
+ * A signed-in user opening an embed URL sees exactly what an anonymous
+ * visitor sees: a draft is a 404 here even to its owner. The internal,
+ * session-authenticated view lives at `/preview`.
  */
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const parsedParams = parseSceneRouteParams(params)
@@ -62,15 +81,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	const { projectId, sceneId } = parsedParams.value
 	const url = new URL(request.url)
 	const tokenFromQuery = url.searchParams.get('token')?.trim() || null
-	const hasTokenCredential = hasPreviewTokenCredential(request)
 
-	if (!hasTokenCredential) {
-		throw embedRefusal('not_available')
-	}
-
-	const authResult = await validatePreviewApiKeyForProject({
+	const authResult = await authorizeEmbedAccess({
 		request,
-		projectId
+		projectId,
+		sceneId
 	})
 
 	if (!authResult.ok) {
@@ -93,15 +108,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	}
 
 	/*
-	  Read together rather than in turn: each depends only on what the key
+	  Read together rather than in turn: each depends only on what the access
 	  check already established. The settings are read before the scene is
 	  known to be published and dropped unread if it is not, so a refusal
 	  costs one query and discloses nothing.
 
 	  The branding answer stays here rather than in the manifest, because this
 	  is the only response on the embed path that already knows the owning
-	  organization - the key lookup selects it and `decideEmbedAccess` compares
-	  it - and because these headers are `no-store`, while the manifest is
+	  organization - both access lookups select it - and because these headers are `no-store`, while the manifest is
 	  cached against an ETag keyed on the scene; putting a plan answer behind
 	  that tag would leave an org that upgrades serving the old one until it
 	  next edited the scene.
@@ -123,7 +137,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		previewScene,
 		settingsData,
 		token: tokenFromQuery,
-		allowUnsignedWithoutToken: false
+		// A keyless embed's unsigned asset URLs authenticate as a published
+		// scene's, so there is always a credential to serve them with.
+		allowUnsignedWithoutToken: true
 	})
 
 	/*
@@ -132,6 +148,18 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	  marked `no-store` - while being the only one whose body embeds the token
 	  and the id of the key that authorized it.
 	*/
+	/*
+	  Built from the keyless embed URL, never the one requested, so a key in
+	  the request never reaches the consumer that follows the link. Also sent
+	  as a `Link` header, which a consumer reading only part of the page
+	  still sees.
+	*/
+	const oembedUrl = buildOEmbedDiscoveryUrl({
+		origin: resolveDeploymentOrigin(),
+		projectId,
+		sceneId
+	})
+
 	return data(
 		{
 			projectId,
@@ -139,9 +167,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			tokenFromQuery,
 			authenticatedByApiKeyId: authResult.apiKeyId,
 			showsVectrealBranding: shouldShowVectrealBranding(brandingRemoval),
-			manifest
+			manifest,
+			oembedUrl
 		},
-		{ headers: EMBED_RESPONSE_HEADERS }
+		{
+			headers: {
+				...EMBED_RESPONSE_HEADERS,
+				Link: `<${oembedUrl}>; rel="alternate"; type="application/json+oembed"`
+			}
+		}
 	)
 }
 

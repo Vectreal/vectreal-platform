@@ -154,15 +154,30 @@ export interface SceneAssetSummary {
 	type: string
 	fileSize: number | null
 	mimeType: string | null
+	/** What this stored copy is, when its name does not say it. */
+	note?: string
+}
+
+/**
+ * The groups the scene page lists stored files under; `groupSceneFiles`
+ * decides which file goes where.
+ */
+export type SceneFileGroupKey = 'live' | 'draft' | 'original' | 'finish'
+
+export interface SceneFileGroup {
+	key: SceneFileGroupKey
+	files: SceneAssetSummary[]
+	/** The group's files together. */
+	bytes: number
 }
 
 /** Everything the "what this scene is" surface renders, as the loader ships it. */
 export interface SceneDetailsSummary {
-	fileSizeBytes: number | null
+	/** Every file the scene stores, the sum of `fileGroups`. */
+	storedBytes: number
 	assetCount: number
-	textureBytes: number | null
 	textureCount: number | null
 	meshesCount: number | null
 	verticesCount: number | null
-	assets: SceneAssetSummary[]
+	fileGroups: SceneFileGroup[]
 }

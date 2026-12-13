@@ -1,3 +1,4 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { cn } from '@shared/utils'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
@@ -54,11 +55,12 @@ export const ModelLinkRow: FC<Props> = ({
 		  `alt=""`: the link is named by the text beside it. Lazy, because it is
 		  never what a page opens on.
 		*/}
-		<img
+		<ProgressiveImage
 			src={previewUrl}
 			alt=""
 			loading="lazy"
-			className="size-11 shrink-0 object-contain transition-transform duration-200 group-hover/row:scale-105 motion-reduce:transition-none"
+			fit="contain"
+			className="size-11 shrink-0 transition-transform duration-200 group-hover/row:scale-105 motion-reduce:transition-none"
 		/>
 		<span className="min-w-0">
 			<span className="text-foreground text-body-sm block truncate font-medium">

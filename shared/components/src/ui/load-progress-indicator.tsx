@@ -20,6 +20,11 @@ interface LoadProgressIndicatorProps {
 	words?: LoadProgressWords
 	/** Milliseconds before it shows. */
 	delayMs?: number
+	/**
+	 * False when another indicator on screen already announces the same load,
+	 * so a screen reader hears it once.
+	 */
+	announce?: boolean
 	className?: string
 }
 
@@ -41,6 +46,7 @@ export const LoadProgressIndicator: FC<LoadProgressIndicatorProps> = ({
 	subject,
 	words = LOAD_PROGRESS_WORDS,
 	delayMs = LOAD_PROGRESS_DELAY_MS,
+	announce = true,
 	className
 }) => {
 	const visible = useDelayedVisible(delayMs)
@@ -62,7 +68,7 @@ export const LoadProgressIndicator: FC<LoadProgressIndicatorProps> = ({
 			  region that appears and fills in one commit is often not read.
 			*/}
 			<span aria-live="polite" className="sr-only">
-				{visible && regionMounted ? title : ''}
+				{announce && visible && regionMounted ? title : ''}
 			</span>
 			<div
 				className={cn(

@@ -14,15 +14,22 @@ import { renderHook } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { describe, expect, it } from 'vitest'
 
-import { useApplySceneSettings, useResetSceneState } from './use-scene-settings'
-import { lastSavedSettingsAtom } from '../../lib/stores/publisher-config-store'
+import { newSceneCameraOptions } from '../../constants/viewer-defaults'
+import {
+	cameraToolPathAtom,
+	lastSavedSettingsAtom
+} from '../../lib/stores/publisher-config-store'
+import { sceneHistoryAtom } from '../../lib/stores/scene-history-store'
 import {
 	animationAtom,
 	animationDriftAtom,
+	cameraAtom,
 	hotspotsAtom,
 	lightingAtom
 } from '../../lib/stores/scene-settings-store'
+import { useApplySceneSettings, useResetSceneState } from './use-scene-settings'
 
+import type { SceneHistory } from '../../lib/domain/scene/client/scene-history'
 import type {
 	AnimationSettings,
 	HotspotDefinition,
@@ -54,7 +61,7 @@ describe('useApplySceneSettings', () => {
 	it('puts the settings into the atoms either way', () => {
 		const { store, apply } = arrange()
 
-		apply(settings, { isSavedBaseline: false })
+		apply(settings, { isSavedBaseline: false, history: 'start' })
 
 		expect(store.get(hotspotsAtom)).toEqual([hotspot])
 	})
@@ -62,15 +69,42 @@ describe('useApplySceneSettings', () => {
 	it('adopts a manifest load as the baseline', () => {
 		const { store, apply } = arrange()
 
-		apply(settings, { isSavedBaseline: true })
+		apply(settings, { isSavedBaseline: true, history: 'start' })
 
 		expect(store.get(lastSavedSettingsAtom)).not.toBeNull()
+	})
+
+	it('starts a new undo history from the scene it opens, with nothing to undo', () => {
+		const { store, apply } = arrange()
+		store.set(sceneHistoryAtom, {
+			past: [{} as SceneHistory['past'][number]],
+			future: [],
+			present: null
+		})
+
+		apply(settings, { isSavedBaseline: true, history: 'start' })
+
+		const history = store.get(sceneHistoryAtom)
+		expect(history.past).toEqual([])
+		expect(history.present?.settings.hotspots).toEqual([hotspot])
+	})
+
+	it('keeps the undo history for the scene a first save just made', () => {
+		const { store, apply } = arrange()
+		const step = {} as SceneHistory['past'][number]
+		store.set(sceneHistoryAtom, { past: [step], future: [], present: null })
+
+		apply(settings, { isSavedBaseline: true, history: 'keep' })
+
+		const history = store.get(sceneHistoryAtom)
+		expect(history.past).toEqual([step])
+		expect(history.present?.settings.hotspots).toEqual([hotspot])
 	})
 
 	it('leaves a restored draft with no baseline, so it still reads unsaved', () => {
 		const { store, apply } = arrange()
 
-		apply(settings, { isSavedBaseline: false })
+		apply(settings, { isSavedBaseline: false, history: 'start' })
 
 		expect(store.get(lastSavedSettingsAtom)).toBeNull()
 	})
@@ -84,7 +118,7 @@ describe('a scene saved before lighting', () => {
 			shadows: { enabled: true }
 		}
 
-		apply(legacy, { isSavedBaseline: true })
+		apply(legacy, { isSavedBaseline: true, history: 'start' })
 
 		const lighting = store.get(lightingAtom)
 		expect(lighting.environment?.map).toBe('night-city')
@@ -107,7 +141,7 @@ describe('a scene\u2019s animation settings', () => {
 		const { store, apply } = arrange()
 		store.set(animationDriftAtom, { added: ['x'], dropped: [], remapped: [] })
 
-		apply({ animation }, { isSavedBaseline: true })
+		apply({ animation }, { isSavedBaseline: true, history: 'start' })
 
 		expect(store.get(animationAtom)).toBe(animation)
 		expect(store.get(lastSavedSettingsAtom)?.animation).toBe(animation)
@@ -124,9 +158,56 @@ describe('a scene\u2019s animation settings', () => {
 			)
 		})
 
+		store.set(sceneHistoryAtom, {
+			past: [{} as SceneHistory['past'][number]],
+			future: [],
+			present: null
+		})
+
 		result.current()
 
 		expect(store.get(animationAtom)).toBeUndefined()
 		expect(store.get(animationDriftAtom)).toBeNull()
+		// The scene that came before took its undo history with it.
+		expect(store.get(sceneHistoryAtom).past).toEqual([])
+	})
+})
+
+describe('a new scene', () => {
+	it('opens with them before any reset, as a generation does', () => {
+		expect(createStore().get(cameraAtom)).toBe(newSceneCameraOptions)
+	})
+
+	it('starts with the new-scene cameras, which carry the default limits', () => {
+		const store = createStore()
+		store.set(cameraAtom, { cameras: [{ cameraId: 'old', name: 'Old' }] })
+		const { result } = renderHook(() => useResetSceneState(), {
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
+		})
+
+		result.current()
+
+		expect(store.get(cameraAtom)).toBe(newSceneCameraOptions)
+	})
+})
+
+describe('the Camera tool’s open view', () => {
+	it('belongs to the scene it was opened in', () => {
+		const opened = arrange()
+		opened.store.set(cameraToolPathAtom, ['camera'])
+		opened.apply(settings, { isSavedBaseline: true, history: 'start' })
+		expect(opened.store.get(cameraToolPathAtom)).toEqual([])
+
+		const store = createStore()
+		store.set(cameraToolPathAtom, ['camera', 'limits'])
+		const { result } = renderHook(() => useResetSceneState(), {
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
+		})
+		result.current()
+		expect(store.get(cameraToolPathAtom)).toEqual([])
 	})
 })

@@ -27,7 +27,7 @@ export type IntakeAttachmentActionResult =
 	{ ok: true; uploadUrl?: string } | { error: string }
 
 const megabytes = (bytes: number) =>
-	`${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
+	`${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`
 
 /**
  * Sends the file straight to storage with the signed URL, reporting progress:

@@ -4,7 +4,6 @@ import { join, relative, resolve } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { DEAD_CLICKS_CONFIG, RAGECLICK_CONFIG } from './frustration-signals'
 import {
 	isDynamicImport,
 	sourceFiles,
@@ -15,6 +14,7 @@ import {
 	CONSENT_POLICY_VERSION,
 	encodeConsentCookieValue
 } from '../consent/consent-cookie'
+import { DEAD_CLICKS_CONFIG, RAGECLICK_CONFIG } from './frustration-signals'
 
 /**
  * posthog-js is about 75 KB, and a page that never starts PostHog must not
@@ -28,10 +28,14 @@ const LOADER = join(import.meta.dirname, 'posthog-browser.ts')
 const { evaluated, client } = vi.hoisted(() => ({
 	evaluated: vi.fn(),
 	client: {
+		config: {},
 		init: vi.fn(),
-		register: vi.fn(),
+		reloadFeatureFlags: vi.fn(),
 		set_config: vi.fn(),
-		opt_in_capturing: vi.fn()
+		opt_in_capturing: vi.fn(),
+		opt_out_capturing: vi.fn(),
+		clear_opt_in_out_capturing: vi.fn(),
+		has_opted_in_capturing: vi.fn(() => false)
 	}
 }))
 
@@ -77,11 +81,12 @@ describe('loadPostHog', () => {
 	})
 
 	it.each(['/', '/preview/p1/s1', '/publisher'])(
-		'starts PostHog opted out on a first-party page (%s)',
+		'starts PostHog counting without cookies on a first-party page (%s)',
 		async (pathname) => {
 			expect(await load(pathname)).toBe(client)
 			expect(client.init).toHaveBeenCalledTimes(1)
 			expect(client.init.mock.calls[0][1]).toMatchObject({
+				cookieless_mode: 'on_reject',
 				opt_out_capturing_by_default: true,
 				persistence: 'memory',
 				capture_pageview: false,
@@ -90,6 +95,8 @@ describe('loadPostHog', () => {
 				capture_dead_clicks: DEAD_CLICKS_CONFIG
 			})
 			expect(client.opt_in_capturing).not.toHaveBeenCalled()
+			// Declining is never reported: opting out writes a cookie.
+			expect(client.opt_out_capturing).not.toHaveBeenCalled()
 		}
 	)
 
@@ -109,6 +116,137 @@ describe('loadPostHog', () => {
 		})
 
 		expect(JSON.stringify(sent)).not.toContain('vctrl_liveSecret')
+		expect(sent.properties.client_type).toBe('web')
+	})
+
+	/*
+	  Email addresses are kept out of analytics whatever the visitor chose.
+	  With consent the full event goes out, so the rule has to run on it; the
+	  identify call PostHog turns into `$set` is one of those events.
+	*/
+	it('removes email addresses from a consented event', async () => {
+		await load('/')
+		const { before_send } = client.init.mock.calls[0][1]
+
+		const sent = before_send({
+			event: '$identify',
+			properties: {
+				$current_url: 'https://vectreal.com/x?email=jane.doe%40example.com',
+				$set: { email: 'jane.doe@example.com' }
+			}
+		})
+
+		expect(JSON.stringify(sent)).not.toMatch(/jane\.doe/)
+	})
+
+	it('removes email addresses from a cookieless event', async () => {
+		await load('/')
+		const { before_send } = client.init.mock.calls[0][1]
+
+		const sent = before_send({
+			event: '$pageview',
+			properties: {
+				$cookieless_mode: true,
+				$pathname: '/u/jane.doe@example.com',
+				$current_url: 'https://vectreal.com/u/jane.doe@example.com'
+			}
+		})
+
+		expect(JSON.stringify(sent)).not.toMatch(/jane\.doe/)
+	})
+
+	/*
+	  One PostHog project takes every deployment's exceptions, so each says
+	  where it came from. The browser knows only the host that served it.
+	  Vitest's jsdom instance moves the page to another host for a case.
+	*/
+	describe('exceptions', () => {
+		const page = (
+			globalThis as unknown as {
+				jsdom: { reconfigure: (options: { url: string }) => void }
+			}
+		).jsdom
+		const original = window.location.href
+
+		afterEach(() => {
+			page.reconfigure({ url: original })
+		})
+
+		const exception = { event: '$exception', properties: { $host: 'x' } }
+
+		it.each([
+			['https://vectreal.com/', 'production'],
+			['https://www.vectreal.com/pricing', 'production'],
+			['https://staging.vectreal.com/', 'staging'],
+			['https://vectreal-platform-staging.fly.dev/', 'staging']
+		])('tags one from %s as %s', async (url, environment) => {
+			page.reconfigure({ url })
+			vi.stubEnv('VITE_PUBLIC_RELEASE', '4c5d1b22b')
+			await load('/')
+			const { before_send } = client.init.mock.calls[0][1]
+
+			expect(before_send(exception).properties).toMatchObject({
+				environment,
+				release: '4c5d1b22b'
+			})
+		})
+
+		// A dev server, a worktree's preview, `nx start` on a laptop.
+		it('sends none from a development machine', async () => {
+			expect(window.location.hostname).toBe('localhost')
+			await load('/')
+			const { before_send } = client.init.mock.calls[0][1]
+
+			expect(before_send(exception)).toBeNull()
+			// Only exceptions: analytics someone switched on locally still flow.
+			expect(before_send({ event: '$pageview', properties: {} })).not.toBeNull()
+		})
+
+		it('leaves every other event untagged', async () => {
+			page.reconfigure({ url: 'https://vectreal.com/' })
+			await load('/')
+			const { before_send } = client.init.mock.calls[0][1]
+
+			expect(
+				before_send({ event: '$pageview', properties: {} }).properties
+			).not.toHaveProperty('environment')
+		})
+	})
+
+	// Without consent only the cookieless allowlist leaves.
+	it('cuts down every event PostHog flags as cookieless', async () => {
+		await load('/')
+		const { before_send } = client.init.mock.calls[0][1]
+
+		expect(
+			before_send({
+				event: '$autocapture',
+				properties: { $cookieless_mode: true }
+			})
+		).toBeNull()
+		expect(
+			before_send({
+				event: '$pageview',
+				properties: {
+					$cookieless_mode: true,
+					$current_url:
+						'https://vectreal.com/auth/confirm-pending?email=a%40b.c'
+				}
+			}).properties.$current_url
+		).toBe('https://vectreal.com/auth/confirm-pending')
+	})
+
+	/*
+	  The visitor's own cookie is the record. A grant PostHog still holds
+	  from an earlier visit is withdrawn when that cookie does not say yes.
+	*/
+	it('withdraws a grant PostHog remembers but the consent cookie does not', async () => {
+		client.has_opted_in_capturing.mockReturnValueOnce(true)
+
+		expect(await load('/')).toBe(client)
+		expect(client.opt_out_capturing).toHaveBeenCalledTimes(1)
+		expect(client.clear_opt_in_out_capturing).toHaveBeenCalledTimes(1)
+		expect(client.opt_in_capturing).not.toHaveBeenCalled()
 	})
 
 	// Before the client reaches React, so the first `$pageview` is not dropped.
@@ -124,9 +262,9 @@ describe('loadPostHog', () => {
 		})}`
 
 		expect(await load('/')).toBe(client)
-		expect(client.set_config).toHaveBeenCalledWith({
-			persistence: 'localStorage+cookie'
-		})
+		expect(client.set_config).toHaveBeenCalledWith(
+			expect.objectContaining({ persistence: 'localStorage+cookie' })
+		)
 		expect(client.opt_in_capturing).toHaveBeenCalledTimes(1)
 	})
 

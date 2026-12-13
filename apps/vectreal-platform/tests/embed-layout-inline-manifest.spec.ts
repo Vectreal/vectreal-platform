@@ -5,15 +5,14 @@
  * Null tells the client to fetch the manifest itself, so every case where an
  * inline manifest would be wrong must come back null rather than as a
  * manifest: one built from a failed settings read renders the published model
- * with default lighting and no shadow, and one whose unsigned asset URLs need
- * a key the client never sends fails every asset request.
+ * with default lighting and no shadow.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../app/db/client', () => ({ getDbClient: () => ({}) }))
 
 vi.mock('../app/lib/domain/auth/preview-api-key-auth.server', () => ({
-	validatePreviewApiKeyForProject: vi.fn(async () => ({
+	authorizeEmbedAccess: vi.fn(async () => ({
 		ok: true,
 		organizationId: 'org-1',
 		apiKeyId: 'key-1'
@@ -46,7 +45,7 @@ vi.mock('../app/lib/observability/report-server-error.server', () => ({
 import { getPublishedScenePreview } from '../app/lib/domain/scene/server/scene-preview-repository.server'
 import { sceneSettingsService } from '../app/lib/domain/scene/server/scene-settings-service.server'
 import { reportServerError } from '../app/lib/observability/report-server-error.server'
-import { loader } from '../app/routes/layouts/embed-layout'
+import { loader, meta } from '../app/routes/layouts/embed-layout'
 
 import type { Route } from '../app/routes/layouts/+types/embed-layout'
 
@@ -91,6 +90,61 @@ afterEach(() => {
 	vi.unstubAllEnvs()
 })
 
+describe('the oEmbed discovery', () => {
+	const loadResponse = async (query: string) =>
+		(await loader({
+			request: new Request(
+				`https://vectreal.test/embed/${PROJECT_ID}/${SCENE_ID}${query}`
+			),
+			params: { projectId: PROJECT_ID, sceneId: SCENE_ID }
+		} as unknown as Route.LoaderArgs)) as unknown as {
+			data: { oembedUrl: string }
+			init: { headers: Record<string, string> }
+		}
+
+	it('points at the keyless embed, even from a URL that carries a key', async () => {
+		vi.stubEnv('APPLICATION_URL', 'https://vectreal.com')
+		const { data: loaded, init } = await loadResponse('?token=vctrl_key')
+
+		const oembed = new URL(loaded.oembedUrl)
+		expect(oembed.origin + oembed.pathname).toBe('https://vectreal.com/oembed')
+		expect(oembed.searchParams.get('url')).toBe(
+			`https://vectreal.com/embed/${PROJECT_ID}/${SCENE_ID}`
+		)
+		expect(loaded.oembedUrl).not.toContain('vctrl_key')
+		expect(init.headers.Link).toBe(
+			`<${loaded.oembedUrl}>; rel="alternate"; type="application/json+oembed"`
+		)
+		// The embed header contract still holds alongside it.
+		expect(init.headers['Cache-Control']).toBe('no-store')
+	})
+
+	it('is advertised from the document head, named for the scene', () => {
+		const tags = meta({
+			loaderData: {
+				oembedUrl: 'https://vectreal.com/oembed?url=x&format=json',
+				manifest: { meta: { name: 'Chair' } }
+			}
+		} as unknown as Route.MetaArgs)
+
+		expect(tags).toContainEqual({
+			tagName: 'link',
+			rel: 'alternate',
+			type: 'application/json+oembed',
+			href: 'https://vectreal.com/oembed?url=x&format=json',
+			title: 'Chair - Vectreal'
+		})
+		expect(tags).toContainEqual({ title: 'Chair - Vectreal' })
+	})
+
+	it('is not advertised from a refusal, which has no scene to describe', () => {
+		const tags = meta({ loaderData: undefined } as unknown as Route.MetaArgs)
+
+		expect(tags.some((tag) => 'tagName' in tag)).toBe(false)
+		expect(tags).toContainEqual({ title: 'Embed - Vectreal' })
+	})
+})
+
 describe('the inline embed manifest', () => {
 	it('is left to the client when the settings cannot be read', async () => {
 		vi.stubEnv('EMBED_ASSET_SIGNING_SECRET', 'secret')
@@ -102,14 +156,21 @@ describe('the inline embed manifest', () => {
 		expect(reportServerError).toHaveBeenCalledOnce()
 	})
 
-	it('is left to the client when unsigned URLs would need a header-only key', async () => {
+	/*
+	  Keyless unsigned URLs authenticate as a published scene's, so an embed
+	  with no key in its URL, or one whose key came in a header the client
+	  never repeats, still gets its manifest inline.
+	*/
+	it.each([
+		['no key at all', {}],
+		['a header-only key', { headers: { authorization: 'Bearer vctrl_key' } }]
+	])('serves keyless unsigned asset URLs for %s', async (_case, init) => {
 		vi.stubEnv('EMBED_ASSET_SIGNING_SECRET', '')
 
-		const manifest = await loadEmbed('', {
-			headers: { authorization: 'Bearer vctrl_key' }
-		})
+		const manifest = await loadEmbed('', init)
 
-		expect(manifest).toBeNull()
+		expect(manifest?.publishedModel.url).toContain(`projectId=${PROJECT_ID}`)
+		expect(manifest?.publishedModel.url).not.toContain('token=')
 	})
 
 	it('carries the query key in unsigned asset URLs', async () => {

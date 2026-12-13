@@ -1,58 +1,69 @@
 import { formatFileSize } from '@shared/utils'
-import { Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowUpRight, Sparkles } from 'lucide-react'
 
 import {
 	DELIVERY_ESTIMATE_EXPLANATION,
 	DELIVERY_REFERENCE_LABEL,
 	estimateDeliveryTime
 } from '../../../../../lib/domain/scene/scene-delivery-estimate'
-import { sceneDownloadBytes } from '../../../../../lib/domain/scene/scene-environment-bytes'
+import {
+	NO_DOWNLOAD_EXTRAS,
+	sceneDownloadBytes,
+	type DownloadExtras
+} from '../../../../../lib/domain/scene/scene-environment-bytes'
 import { InfoTooltip } from '../../../../info-tooltip'
+import { useOptimizationSummary } from '../../../optimization/use-optimization-summary'
+import {
+	leftOutExplanation,
+	leftOutSuffix,
+	type SizePartLeftOut
+} from '../../../optimization/use-publish-size-projection'
+import { PanelRowButton } from '../../panel-row-button'
 
 import type { FC } from 'react'
-
-const TEXTURE_ENCODING_EXPLANATION =
-	'GPU-compressed textures are encoded when you publish, so their size is only known then. The rest of this figure is exact.'
 
 interface DeliverySummaryProps {
 	/** The published model, or what publishing would ship. */
 	modelBytes?: null | number
-	/** The environment map at the scene's quality, when its size is known. */
-	environmentBytes?: null | number
+	/** What a visitor downloads besides the model. */
+	downloadExtras?: DownloadExtras
+	/**
+	 * The live scene's download size while the next publish would ship
+	 * something else, or might. It leads, and the model's figure follows as
+	 * the next publish.
+	 */
+	liveBytes?: null | number
 	sizeReductionPercent: null | number
-	sizeDeltaLabel: null | string
-	/** The size leaves out GPU texture encoding, which only publishing measures. */
-	sizeExcludesTextureEncoding?: boolean
-	onOpenOptimization?: () => void
+	/** The original upload, which the model is compared against once optimized. */
+	originalBytes?: null | number
+	/** What the size leaves out, which only publishing or a bake measures. */
+	sizeLeavesOut?: readonly SizePartLeftOut[]
+	onOpenOptimization: () => void
 }
 
 /**
- * What the scene costs a viewer, and the offer to reduce it.
- *
- * Sits at the top of the publish sidebar because it gates everything below:
- * optimization is only worth thinking about at the moment you decide to ship,
- * and that is exactly where the user is standing when they open this panel.
- *
- * The optimize call to action is loud only while there is headroom. Once a pass
- * has run it demotes itself to a confirmation with a quiet re-run link, so it
- * stops competing with the publish action it is supposed to lead into.
- *
- * Deliberately not gated on the scene being saved or the user being signed in.
- * Optimization is a local pass over the loaded model that needs neither, and
- * gating it made it unreachable exactly when it matters most: on a fresh upload
- * that is over the plan's size limit and therefore cannot be published until
- * it shrinks.
+ * What the scene costs a viewer: the download size and its load time, and
+ * the way to reduce it. Optimize is a row of this group rather than a card of
+ * its own, since what it changes is the size above it; it is the panel's one
+ * way into the optimization drawer, and the stage card's Optimize steps aside
+ * while the panel is open.
  */
 export const DeliverySummary: FC<DeliverySummaryProps> = ({
 	modelBytes,
-	environmentBytes = null,
+	downloadExtras = NO_DOWNLOAD_EXTRAS,
+	liveBytes = null,
 	sizeReductionPercent,
-	sizeDeltaLabel,
-	sizeExcludesTextureEncoding = false,
+	originalBytes = null,
+	sizeLeavesOut = [],
 	onOpenOptimization
 }) => {
-	// What a visitor downloads: the model and the map that lights it.
-	const sceneBytes = sceneDownloadBytes(modelBytes, environmentBytes)
+	const optimizationSummary = useOptimizationSummary()
+	const nextBytes = sceneDownloadBytes(modelBytes, downloadExtras)
+	// The live file leads while there is one that differs: visitors get it
+	// until the next publish, and it is measured, so its load time is exact.
+	const sceneBytes = liveBytes ?? nextBytes
+	const headlineLeavesOut = liveBytes === null && sizeLeavesOut.length > 0
+	const environmentBytes = downloadExtras.environmentBytes
 	const estimate = estimateDeliveryTime(sceneBytes)
 	const hasOptimized = sizeReductionPercent !== null
 	const includesMap =
@@ -63,11 +74,13 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 	return (
 		<div className="space-y-3">
 			<div className="flex items-center justify-between gap-2">
-				<p className="text-muted-foreground text-eyebrow">Delivery</p>
-				{sizeExcludesTextureEncoding ? (
+				<p className="text-muted-foreground text-eyebrow">Download size</p>
+				{headlineLeavesOut ? (
 					<span className="text-muted-foreground text-label-xs flex items-center gap-1">
-						+ GPU textures
-						<InfoTooltip content={TEXTURE_ENCODING_EXPLANATION + includesMap} />
+						{leftOutSuffix(sizeLeavesOut).trim()}
+						<InfoTooltip
+							content={leftOutExplanation(sizeLeavesOut) + includesMap}
+						/>
 					</span>
 				) : estimate ? (
 					<span className="text-muted-foreground text-label-xs flex items-center gap-1">
@@ -88,46 +101,40 @@ export const DeliverySummary: FC<DeliverySummaryProps> = ({
 				<span className="text-2xl font-medium tracking-tight tabular-nums">
 					{typeof sceneBytes === 'number' ? formatFileSize(sceneBytes) : '-'}
 				</span>
-				{hasOptimized && sizeDeltaLabel ? (
+				{hasOptimized && typeof originalBytes === 'number' ? (
 					<span className="text-muted-foreground text-xs tabular-nums">
-						/ {sizeDeltaLabel}
+						/ from {formatFileSize(originalBytes)} original
 					</span>
 				) : null}
 			</p>
 
-			{/*
-			  Only offered while there is still headroom. Once a pass has run the
-			  Optimization section below owns the controls, so repeating a call to
-			  action here would just compete with the publish action this section
-			  is meant to lead into.
-			*/}
-			{onOpenOptimization && !hasOptimized ? (
-				<button
-					type="button"
-					onClick={onOpenOptimization}
-					className="shell-focus shell-nested-interactive w-full rounded-xl p-3 text-left"
-				>
-					{/*
-					  A slow scene changes the urgency of this control, not its identity.
-					  It used to swap the whole surface to an amber tint, which read as a
-					  different kind of element and also cost it its hover state, since
-					  the tint and the surface class set the same property.
-					*/}
-					<span className="flex items-center gap-2">
-						{estimate?.isSlow ? (
-							<TriangleAlert className="text-warning h-4 w-4 shrink-0" />
-						) : (
-							<Sparkles className="text-orange h-4 w-4 shrink-0" />
-						)}
-						<span className="text-sm font-medium">Optimize scene</span>
-					</span>
-					<span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
-						{estimate?.isSlow
-							? 'This scene is slow to load. Geometry and texture compression typically cuts 40 to 70%.'
-							: 'Geometry and texture compression, typically cutting 40 to 70% before you publish.'}
-					</span>
-				</button>
+			{liveBytes !== null && typeof nextBytes === 'number' ? (
+				<p className="text-muted-foreground text-xs tabular-nums">
+					Next publish: {formatFileSize(nextBytes)}
+					{leftOutSuffix(sizeLeavesOut)}
+				</p>
 			) : null}
+
+			<PanelRowButton
+				onClick={onOpenOptimization}
+				icon={<Sparkles aria-hidden />}
+				label="Optimize"
+				summary={
+					<span className="flex items-center gap-1.5">
+						{estimate?.isSlow && (
+							<span
+								className="size-1.5 shrink-0 rounded-full bg-amber-500"
+								aria-hidden
+							/>
+						)}
+						<span className="truncate">{optimizationSummary}</span>
+						{estimate?.isSlow && (
+							<span className="sr-only">, slow to load</span>
+						)}
+					</span>
+				}
+				trailingIcon={<ArrowUpRight aria-hidden />}
+			/>
 		</div>
 	)
 }

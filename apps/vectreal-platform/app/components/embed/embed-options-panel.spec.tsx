@@ -12,10 +12,10 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { Accordion } from '@shared/components/ui/accordion'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { EmbedOptionsPanel } from './embed-options-panel'
 import {
 	isEmbedKeyUsable,
 	type EmbedApiKeyOption
@@ -24,6 +24,10 @@ import {
 	EMBED_COPY,
 	EMBED_DOCS_PATH
 } from '../../lib/domain/embed/embed-snippet'
+import { EmbedAccessSection } from './embed-access-section'
+import { EmbedCodeSection } from './embed-code-section'
+import { EmbedOptionsPanel } from './embed-options-panel'
+import { useEmbedApiKeys } from './use-embed-api-keys'
 
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
 
@@ -76,6 +80,15 @@ let selectedKeyId = ''
 let hasAnswer = true
 let loadError: string | null = null
 let allowedDomains: string[] = ['shop.example.com']
+let embedRestricted = true
+/*
+  Most of this file is about the keyed snippet, so `renderPanel` turns on
+  "Use an API key" unless a test says otherwise. The keyless default has its
+  own block below.
+*/
+let withKeyOption = true
+// What the panel asked the hook for, one entry per call.
+const hookCalls: unknown[] = []
 
 /*
   Reset between tests. These are module-level so the mock factory can read them,
@@ -88,6 +101,9 @@ beforeEach(() => {
 	hasAnswer = true
 	loadError = null
 	allowedDomains = ['shop.example.com']
+	embedRestricted = true
+	withKeyOption = true
+	hookCalls.length = 0
 	writeText.mockClear()
 })
 
@@ -97,12 +113,14 @@ vi.mock('./use-embed-api-keys', () => ({
 	  read by the panel arrives `undefined` here with no type error, and every
 	  test in this file keeps passing against a shape the hook cannot produce.
 	*/
-	useEmbedApiKeys: (): EmbedApiKeysApi => {
+	useEmbedApiKeys: (params: unknown): EmbedApiKeysApi => {
+		hookCalls.push(params)
 		const selected = keys.find((key) => key.id === selectedKeyId)
 
 		return {
 			keys,
 			allowedDomains,
+			embedRestricted,
 			canCreateKey: true,
 			loadError,
 			/*
@@ -176,24 +194,98 @@ function withLiveKey() {
 	selectedKeyId = LIVE_KEY.id
 }
 
+const keyOption = () =>
+	screen.getByRole('switch', { name: EMBED_COPY.useKeyLabel })
+
 function renderPanel() {
-	return render(<EmbedOptionsPanel projectId={PROJECT_ID} sceneId={SCENE_ID} />)
+	const result = render(
+		<EmbedOptionsPanel projectId={PROJECT_ID} sceneId={SCENE_ID} />
+	)
+	if (withKeyOption) fireEvent.click(keyOption())
+	return result
 }
+
+describe('the snippet by default', () => {
+	beforeEach(() => {
+		withKeyOption = false
+	})
+
+	it('carries no key and is ready before the keys answer', () => {
+		hasAnswer = false
+		const { container } = renderPanel()
+
+		const snippet = container.querySelector('pre')?.textContent ?? ''
+		expect(snippet).toContain(`/embed/${PROJECT_ID}/${SCENE_ID}`)
+		expect(snippet).not.toContain('token=')
+		expect(button(EMBED_COPY.copyHtml)).toHaveProperty('disabled', false)
+	})
+
+	it('hides the key picker until a key is asked for', () => {
+		withLiveKey()
+		renderPanel()
+
+		expect(keyOption().getAttribute('aria-checked')).toBe('false')
+		expect(screen.queryByText(EMBED_COPY.keyLabel)).toBeNull()
+
+		fireEvent.click(keyOption())
+
+		expect(screen.getByText(EMBED_COPY.keyLabel)).not.toBeNull()
+		expect(document.querySelector('pre')?.textContent).toContain(
+			`token=${LIVE_KEY.value}`
+		)
+	})
+
+	it.each([
+		['while the keys load', () => (hasAnswer = false)],
+		[
+			'when they fail to load',
+			() => (loadError = 'You do not have permission to view API keys')
+		]
+	])('claims nothing about where it shows %s', async (_case, arrange) => {
+		arrange()
+		allowedDomains = []
+		embedRestricted = false
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole('button', { name: EMBED_COPY.copyAgentPrompt })
+			)
+		})
+		const prompt = writeText.mock.calls.at(-1)?.[0] ?? ''
+
+		expect(prompt).not.toContain('It loads on any site.')
+		expect(prompt).toContain('Where it may show is set in the project settings')
+	})
+
+	it('copies a prompt that keeps the URL as given, with no token to keep', async () => {
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole('button', { name: EMBED_COPY.copyAgentPrompt })
+			)
+		})
+		const prompt = writeText.mock.calls.at(-1)?.[0] ?? ''
+
+		expect(prompt).toContain('Keep the embed URL exactly as given.')
+		expect(prompt).not.toContain('token')
+	})
+})
 
 describe('the copy actions wait for a key', () => {
 	it('offers nothing to copy while no key is selected', () => {
 		renderPanel()
 
 		/*
-		  The whole section, not three disabled controls inside it.
+		  The whole snippet, not three disabled controls inside it.
 
-		  Disabling was the previous enforcement, and it left a heading, a tab row,
-		  a toolbar and an empty box on screen - the rule was right and the surface
+		  Disabling was the previous enforcement, and it left a tab row, a
+		  toolbar and an empty box on screen - the rule was right and the surface
 		  read as broken. Asserting only on `pre` passes with all of that still
 		  rendered, which is exactly the state this replaced, so the chrome is
-		  named here too.
+		  named here too. The section itself stays, holding the key picker.
 		*/
-		expect(screen.queryByText(EMBED_COPY.embedCodeLabel)).toBeNull()
 		expect(screen.queryAllByRole('tab')).toHaveLength(0)
 		expect(screen.queryByRole('button', { name: /copy/i })).toBeNull()
 		expect(document.querySelector('pre')).toBeNull()
@@ -235,7 +327,7 @@ describe('the copy actions wait for a key', () => {
 		  which is not the fix, it is a different bug.
 		*/
 		expect(screen.getByText(EMBED_COPY.accessTitle)).not.toBeNull()
-		expect(screen.queryByText(EMBED_COPY.embedCodeLabel)).toBeNull()
+		expect(screen.getByText(EMBED_COPY.embedCodeLabel)).not.toBeNull()
 		expect(document.querySelector('pre')).toBeNull()
 	})
 })
@@ -356,7 +448,7 @@ describe('the split copy button', () => {
 		})
 
 		expect(items[0].isConnected).toBe(false)
-		expect(screen.queryByText(EMBED_COPY.embedCodeLabel)).toBeNull()
+		expect(document.querySelector('pre')).toBeNull()
 		expect(writeText).not.toHaveBeenCalled()
 	})
 
@@ -394,19 +486,27 @@ describe('the panel groups what it offers', () => {
 		])
 	})
 
-	it('is one section until a key can build a snippet', () => {
+	it('keeps the key beside the snippet it goes into, before there is one', () => {
+		/*
+		  Choosing a key is choosing which snippet you get, so the picker is in
+		  Embed Code, and Access is left with the domains a site has to match.
+		*/
 		const { container } = renderPanel()
 
 		expect(headingsOf(container).map((h) => h.textContent)).toEqual([
-			EMBED_COPY.accessTitle
+			EMBED_COPY.accessTitle,
+			EMBED_COPY.embedCodeLabel
 		])
+		const picker = screen.getByRole('button', { name: EMBED_COPY.createKey })
+		expect(sectionOf(EMBED_COPY.embedCodeLabel)?.contains(picker)).toBe(true)
+		expect(sectionOf(EMBED_COPY.accessTitle)?.contains(picker)).toBe(false)
 	})
 
 	it('puts every section on the rung both hosts leave open', () => {
 		withLiveKey()
 		/*
-		  h4 in both: the publisher nests the panel under an accordion trigger that
-		  Radix wraps in an h3, and the drawer nests it under `h3 Publishing` in a
+		  h4 in both: the publisher nests the panel under its Embed view, whose
+		  title is an h3, and the drawer nests it under `h3 Publishing` in a
 		  wrapper that is deliberately untitled (`scene.tsx`). The drawer's wrapper
 		  did carry `title="Embed"`, which put a fourth h4 above these and made
 		  them read as its peers rather than its parts.
@@ -419,7 +519,7 @@ describe('the panel groups what it offers', () => {
 	})
 
 	it('sends the detail it no longer inlines to the embedding guide', () => {
-		// With a key: the guide sits on the Embed Code heading row, and that row
+		// With a key: in the non-collapsible panel, the guide sits on the Embed Code heading row, and that row
 		// only exists once there is code beneath it.
 		withLiveKey()
 		renderPanel()
@@ -441,6 +541,60 @@ describe('the panel groups what it offers', () => {
 		const settings = screen.getByRole('link', { name: EMBED_COPY.editProject })
 
 		expect(settings.getAttribute('target')).toBe('_blank')
+	})
+})
+
+/*
+  Moritz, 29 Nov: in the Publisher these are accordion items, and a link beside
+  the chevron was one slip away from leaving the editor. There the whole row
+  is the toggle and each link waits at the end of the open content, still in a
+  new tab for the same unsaved-work reason as above.
+*/
+describe('the links when the sections are accordion items', () => {
+	function Items() {
+		const keysApi = useEmbedApiKeys({ projectId: PROJECT_ID, enabled: true })
+		return (
+			<Accordion type="multiple">
+				<EmbedAccessSection
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'access' }}
+				/>
+				<EmbedCodeSection
+					sceneId={SCENE_ID}
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'embed-code' }}
+				/>
+			</Accordion>
+		)
+	}
+
+	it('keeps them off the toggle rows, inside the open content', () => {
+		withLiveKey()
+		render(<Items />)
+
+		expect(
+			screen.queryByRole('link', { name: EMBED_COPY.editProject })
+		).toBeNull()
+		expect(screen.queryByRole('link', { name: EMBED_COPY.docsLink })).toBeNull()
+
+		fireEvent.click(
+			screen.getByRole('button', { name: EMBED_COPY.accessTitle })
+		)
+		fireEvent.click(
+			screen.getByRole('button', { name: EMBED_COPY.embedCodeLabel })
+		)
+
+		const settings = screen.getByRole('link', { name: EMBED_COPY.editProject })
+		const guide = screen.getByRole('link', { name: EMBED_COPY.docsLink })
+		for (const link of [settings, guide]) {
+			expect(link.closest('[data-slot="accordion-content"]')).not.toBeNull()
+			expect(link.getAttribute('target')).toBe('_blank')
+			// No button padding: it would sit outside the content's clip.
+			expect(link.className).toContain('px-0')
+		}
+		expect(guide.getAttribute('href')).toBe(EMBED_DOCS_PATH)
 	})
 })
 
@@ -549,15 +703,51 @@ describe('the snippet without the size fields', () => {
 	})
 })
 
+const sectionOf = (title: string) =>
+	screen.getByRole('heading', { name: title }).closest('section')
+
+describe('the keys', () => {
+	it('are read once, for this project, only while there is a scene to embed', () => {
+		renderPanel()
+
+		expect(hookCalls).toEqual([{ projectId: PROJECT_ID, enabled: true }])
+	})
+
+	it('are not read without a scene to embed', () => {
+		render(<EmbedOptionsPanel projectId={PROJECT_ID} />)
+
+		expect(hookCalls).toEqual([{ projectId: PROJECT_ID, enabled: false }])
+		expect(screen.getByText(EMBED_COPY.unavailableUntilSaved)).not.toBeNull()
+	})
+})
+
 describe('the allowed-domains readout', () => {
 	const chipList = () =>
 		screen.queryByRole('list', { name: EMBED_COPY.allowedDomainsLabel })
+
+	it('says an open project shows on any site, and lists no sites', () => {
+		embedRestricted = false
+		renderPanel()
+
+		expect(screen.getByText(EMBED_COPY.embedAnywhere)).not.toBeNull()
+		expect(chipList()).toBeNull()
+		expect(screen.queryByText(EMBED_COPY.allowedDomainsEmpty)).toBeNull()
+	})
 
 	it('says the project allows none only when it actually knows that', () => {
 		allowedDomains = []
 		renderPanel()
 
 		expect(screen.getByText(EMBED_COPY.allowedDomainsEmpty)).not.toBeNull()
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsUnavailable
+		)
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
 	})
 
 	it('claims nothing before an answer has arrived', () => {
@@ -571,19 +761,30 @@ describe('the allowed-domains readout', () => {
 		renderPanel()
 
 		expect(screen.queryByText(EMBED_COPY.allowedDomainsEmpty)).toBeNull()
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
 	})
 
 	it('claims nothing about domains it could not load', () => {
 		/*
 		  A failed load reports zero domains. Telling a member who may not read
-		  keys that their project allows none - directly under the notice saying
-		  they are not allowed to know - is a false statement, not an empty state.
+		  keys that their project allows none - in the same panel as the notice
+		  saying they are not allowed to know - is a false statement, not an
+		  empty state. Access says it could not load them; the reason and the
+		  retry are with the key picker in Embed Code.
 		*/
 		allowedDomains = []
 		loadError = 'You do not have permission to view API keys'
 		renderPanel()
 
 		expect(screen.queryByText(EMBED_COPY.allowedDomainsEmpty)).toBeNull()
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).toContain(
+			EMBED_COPY.allowedDomainsUnavailable
+		)
+		expect(sectionOf(EMBED_COPY.embedCodeLabel)?.textContent).toContain(
+			'You do not have permission to view API keys'
+		)
 	})
 
 	it('withholds the list itself, not just the notice', () => {
@@ -608,6 +809,126 @@ describe('the allowed-domains readout', () => {
 				.getAllByRole('listitem')
 				.map((item) => item.textContent)
 		).toEqual(['shop.example.com', '*.myshop.com'])
+		expect(sectionOf(EMBED_COPY.accessTitle)?.textContent).not.toContain(
+			EMBED_COPY.allowedDomainsLoading
+		)
+	})
+})
+
+/*
+  Moritz, 29 Nov: the sections loaded in and pushed the rows around. Until the
+  keys answer, each holds the place of what it will show: the closed rows
+  their hint's line, Access its chips, Embed Code its snippet. An error is an
+  answer of its own, so it holds nothing.
+*/
+describe('the place held while the keys load', () => {
+	const skeletonsIn = (title: string) =>
+		sectionOf(title)?.querySelectorAll('[data-slot="skeleton"]').length ?? 0
+
+	it('holds the chips and the snippet until an answer arrives', () => {
+		hasAnswer = false
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.accessTitle)).toBeGreaterThan(0)
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBeGreaterThan(0)
+	})
+
+	it('lets them go once it does', () => {
+		withLiveKey()
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.accessTitle)).toBe(0)
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBe(0)
+	})
+
+	it('lets the snippet go for an answer with no usable key', () => {
+		// keys = [] by default: the project answered and has none.
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBe(0)
+	})
+
+	it('holds nothing for a load that failed', () => {
+		loadError = 'You do not have permission to view API keys'
+		renderPanel()
+
+		expect(skeletonsIn(EMBED_COPY.accessTitle)).toBe(0)
+		expect(skeletonsIn(EMBED_COPY.embedCodeLabel)).toBe(0)
+	})
+
+	function ClosedItems() {
+		const keysApi = useEmbedApiKeys({ projectId: PROJECT_ID, enabled: true })
+		return (
+			<Accordion type="multiple">
+				<EmbedAccessSection
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'access' }}
+				/>
+				<EmbedCodeSection
+					sceneId={SCENE_ID}
+					projectId={PROJECT_ID}
+					keysApi={keysApi}
+					collapsible={{ value: 'embed-code' }}
+				/>
+			</Accordion>
+		)
+	}
+	it('holds Access its hint line while loading', () => {
+		hasAnswer = false
+		render(<ClosedItems />)
+
+		const trigger = screen.getByRole('button', { name: EMBED_COPY.accessTitle })
+		// A span: a button may only hold phrasing content.
+		expect(trigger.querySelector('[data-slot="skeleton"]')?.tagName).toBe(
+			'SPAN'
+		)
+	})
+
+	it('holds Access no hint line for a load that failed', () => {
+		loadError = 'You do not have permission to view API keys'
+		render(<ClosedItems />)
+
+		const trigger = screen.getByRole('button', { name: EMBED_COPY.accessTitle })
+		expect(trigger.querySelector('[data-slot="skeleton"]')).toBeNull()
+		expect(trigger.hasAttribute('aria-describedby')).toBe(false)
+	})
+
+	/*
+	  The keyless snippet needs no key, so Embed code has its answer before the
+	  keys do, and whether or not they load at all.
+	*/
+	it('holds the keyed hint once a key is asked for, until the keys answer', () => {
+		hasAnswer = false
+		render(<ClosedItems />)
+
+		const trigger = () =>
+			screen.getByRole('button', {
+				name: new RegExp(EMBED_COPY.embedCodeLabel)
+			})
+		fireEvent.click(trigger())
+		fireEvent.click(keyOption())
+		fireEvent.click(trigger())
+
+		expect(trigger().textContent).not.toContain('Ready to copy')
+		expect(trigger().querySelector('[data-slot="skeleton"]')).not.toBeNull()
+	})
+
+	it.each([
+		['while the keys load', () => (hasAnswer = false)],
+		[
+			'when they fail to load',
+			() => (loadError = 'You do not have permission to view API keys')
+		]
+	])('says Embed code is ready to copy %s', (_case, arrange) => {
+		arrange()
+		render(<ClosedItems />)
+
+		const trigger = screen.getByRole('button', {
+			name: new RegExp(EMBED_COPY.embedCodeLabel)
+		})
+		expect(trigger.querySelector('[data-slot="skeleton"]')).toBeNull()
+		expect(trigger.textContent).toContain('Ready to copy')
 	})
 })
 
@@ -684,7 +1005,21 @@ describe('the coding agent prompt', () => {
 			fireEvent.click(agentPromptButton())
 		})
 
-		expect(writeText.mock.calls.at(-1)?.[0]).toMatch(/allows no domains yet/)
+		expect(writeText.mock.calls.at(-1)?.[0]).toMatch(
+			/lists none yet, so the embed will be refused on every site/
+		)
+	})
+
+	it('tells the agent an open project loads on any site', async () => {
+		withLiveKey()
+		embedRestricted = false
+		renderPanel()
+
+		await act(async () => {
+			fireEvent.click(agentPromptButton())
+		})
+
+		expect(writeText.mock.calls.at(-1)?.[0]).toContain('It loads on any site.')
 	})
 
 	it('is not offered while there is no key to put in it', () => {

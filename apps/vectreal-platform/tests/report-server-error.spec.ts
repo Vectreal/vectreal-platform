@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
  * The server sink, exercised rather than inspected.
@@ -45,6 +45,12 @@ describe('reportServerError', () => {
 	beforeEach(() => {
 		captureException.mockClear()
 		logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+		// Production unless a case says otherwise: development sends nothing.
+		vi.stubEnv('FLY_APP_NAME', 'vectreal-platform')
+	})
+
+	afterEach(() => {
+		vi.unstubAllEnvs()
 	})
 
 	it('captures an error thrown while serving a request', () => {
@@ -65,7 +71,7 @@ describe('reportServerError', () => {
 			serving('https://vectreal.io/api/scenes/s1/assets/a1', { method: 'GET' })
 		)
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			error_source: 'server',
 			on_critical_path: true,
 			critical_flows: ['publish-scene', 'authorize-embed'],
@@ -87,7 +93,7 @@ describe('reportServerError', () => {
 			})
 		)
 
-		expect(captureException.mock.calls[0][1]).toBe('visitor-9')
+		expect(captureException.mock.calls[0][1].distinctId).toBe('visitor-9')
 	})
 
 	/*
@@ -132,7 +138,7 @@ describe('reportServerError', () => {
 		})
 
 		expect(captureException).toHaveBeenCalledTimes(1)
-		const [error, distinctId, properties] = captureException.mock.calls[0]
+		const [error, { distinctId, properties }] = captureException.mock.calls[0]
 		expect(error).toMatchObject({ message: 'cancel failed' })
 		expect(distinctId).toBeUndefined()
 		expect(properties).toMatchObject({
@@ -153,7 +159,7 @@ describe('reportServerError', () => {
 			properties: { sceneId: 's1', assetId: 'a1' }
 		})
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			sceneId: 's1',
 			assetId: 'a1',
 			pathname: '/api/scenes/s1'
@@ -170,7 +176,7 @@ describe('reportServerError', () => {
 			properties: { on_critical_path: false, error_source: 'client-boundary' }
 		})
 
-		expect(captureException.mock.calls[0][2]).toMatchObject({
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
 			on_critical_path: true,
 			error_source: 'server'
 		})
@@ -185,9 +191,9 @@ describe('reportServerError', () => {
 			properties: { sourceUrl: '/embed/p/s?token=vk_live_secret' }
 		})
 
-		expect(JSON.stringify(captureException.mock.calls[0][2])).not.toContain(
-			'vk_live_secret'
-		)
+		expect(
+			JSON.stringify(captureException.mock.calls[0][1].properties)
+		).not.toContain('vk_live_secret')
 	})
 
 	/*
@@ -219,10 +225,70 @@ describe('reportServerError', () => {
 			serving('https://vectreal.io/embed/p/s?token=vk_live_secret')
 		)
 
-		const [error, , properties] = captureException.mock.calls[0]
+		const [error, { properties }] = captureException.mock.calls[0]
 		expect(
 			JSON.stringify([error.message, error.stack, properties])
 		).not.toContain('vk_live_secret')
 		expect(JSON.stringify(logged.mock.calls)).not.toContain('vk_live_secret')
+	})
+
+	/*
+	  One PostHog project takes every deployment's exceptions, so each says
+	  which one it came from and which build. Fly names the app on every
+	  machine; the release is the commit the image was built from.
+	*/
+	it.each([
+		['vectreal-platform', 'production'],
+		['vectreal-platform-staging', 'staging']
+	])('tags a report from %s as %s', (app, environment) => {
+		vi.stubEnv('FLY_APP_NAME', app)
+		vi.stubEnv('VITE_PUBLIC_RELEASE', '4c5d1b22b')
+
+		reportServerError(new Error('boom'), serving('https://vectreal.io/pricing'))
+
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
+			environment,
+			release: '4c5d1b22b'
+		})
+	})
+
+	it('sends no release from a build that has none', () => {
+		vi.stubEnv('VITE_PUBLIC_RELEASE', '')
+
+		reportServerError(new Error('boom'), serving('https://vectreal.io/pricing'))
+
+		expect(captureException.mock.calls[0][1].properties).not.toHaveProperty(
+			'release'
+		)
+	})
+
+	/*
+	  A laptop, a worktree's dev server or a CI job runs with no Fly app. Its
+	  exceptions stay in its own log rather than opening issues next to
+	  production's.
+	*/
+	it.each([undefined, 'someone-elses-app'])(
+		'keeps a development report on the machine (FLY_APP_NAME=%s)',
+		(app) => {
+			vi.stubEnv('FLY_APP_NAME', app)
+
+			reportServerError(new Error('boom'), serving('https://localhost/pricing'))
+
+			expect(captureException).not.toHaveBeenCalled()
+			expect(logged).toHaveBeenCalledTimes(1)
+		}
+	)
+
+	it('does not let a call site relabel the environment', () => {
+		vi.stubEnv('VITE_PUBLIC_RELEASE', 'real')
+
+		reportServerError(new Error('boom'), {
+			properties: { environment: 'development', release: 'fake' }
+		})
+
+		expect(captureException.mock.calls[0][1].properties).toMatchObject({
+			environment: 'production',
+			release: 'real'
+		})
 	})
 })

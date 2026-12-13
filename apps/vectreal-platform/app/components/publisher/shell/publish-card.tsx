@@ -1,6 +1,7 @@
+import { ProgressiveImage } from '@shared/components/ui/progressive-image'
 import { Skeleton } from '@shared/components/ui/skeleton'
 import { cn, formatFileSize } from '@shared/utils'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { useAtomValue } from 'jotai/react'
 import { ArrowUpRight, Image as ImageIcon } from 'lucide-react'
 
@@ -8,11 +9,14 @@ import {
 	DELIVERY_REFERENCE_LABEL,
 	estimateDeliveryTime
 } from '../../../lib/domain/scene/scene-delivery-estimate'
+import { duration } from '../../../lib/motion/motion-tokens'
+import { sceneMetaAtom } from '../../../lib/stores/publisher-config-store'
 import {
-	isPreviewModeAtom,
-	sceneMetaAtom
-} from '../../../lib/stores/publisher-config-store'
-import { usePublishedFileIsCurrent } from '../optimization/use-publish-size-projection'
+	leftOutSuffix,
+	usePublishedFileState,
+	type SizePartLeftOut
+} from '../optimization/use-publish-size-projection'
+import { useSidebarMorphTransition } from '../sidebars/dynamic-sidebar'
 
 import type { FC, ReactNode } from 'react'
 
@@ -24,19 +28,31 @@ import type { FC, ReactNode } from 'react'
 */
 const INNER_RADIUS = 'rounded-[calc(var(--radius-xl)-0.5rem)]'
 
+/**
+ * What travels as the card grows into the publish panel: the thumbnail, to
+ * the panel's top under its header. Everything else fades.
+ */
+export const PUBLISH_MORPH_IDS = {
+	thumbnail: 'publish-thumbnail'
+} as const
+
 /** One of the card's two doors: what it opens, and the scene's state there. */
 const CardTrigger = ({
 	title,
 	status,
 	onClick,
-	disabled
+	disabled,
+	isMorphReturn = false
 }: {
 	title: string
 	status: ReactNode
 	onClick: () => void
 	disabled: boolean
+	/** Where focus returns as the panel closes back into the card. */
+	isMorphReturn?: boolean
 }) => (
 	<button
+		data-morph-return={isMorphReturn || undefined}
 		type="button"
 		onClick={onClick}
 		disabled={disabled}
@@ -56,14 +72,59 @@ const CardTrigger = ({
 	</button>
 )
 
+/**
+ * The scene's thumbnail. The card's, and the publish panel's top once the
+ * card grows into it: one `layoutId`, so the picture travels between them.
+ */
+export const SceneThumbnail = ({
+	layoutId,
+	className
+}: {
+	layoutId?: string
+	className?: string
+}) => {
+	const { thumbnailUrl } = useAtomValue(sceneMetaAtom)
+	const transition = useSidebarMorphTransition()
+	return (
+		<motion.div
+			layoutId={layoutId}
+			transition={transition}
+			className={cn(
+				'bg-shell-surface-soft relative aspect-video w-full shrink-0 overflow-hidden',
+				INNER_RADIUS,
+				className
+			)}
+		>
+			<ProgressiveImage
+				src={thumbnailUrl}
+				alt=""
+				loading="lazy"
+				className="h-full w-full"
+				fallback={
+					<div className="text-muted-foreground/40 flex h-full w-full items-center justify-center">
+						<ImageIcon className="h-6 w-6" />
+					</div>
+				}
+			/>
+		</motion.div>
+	)
+}
+
 interface PublishCardProps {
+	/** What publishing now would ship, or the live file while it is current. */
 	sceneBytes?: null | number
+	/**
+	 * The live scene's download size while the next publish would ship
+	 * something else, or might; it leads, and `sceneBytes` follows as the next
+	 * publish.
+	 */
+	liveBytes?: null | number
 	isSceneSizeLoading?: boolean
 	/**
-	 * The size leaves out GPU texture encoding, which only publishing measures,
-	 * so no honest load time can be read from it.
+	 * What the size leaves out, which only publishing or a bake measures, so
+	 * no honest load time can be read from it.
 	 */
-	sizeExcludesTextureEncoding?: boolean
+	sizeLeavesOut?: readonly SizePartLeftOut[]
 	/** Transient loader/optimizer status; replaces the metric line while set. */
 	statusText?: null | string
 	isPublished: boolean
@@ -71,6 +132,20 @@ interface PublishCardProps {
 	onOpenOptimization: () => void
 	disabled: boolean
 }
+
+/**
+ * The thumbnail under the open publish panel's header, where the card's own
+ * travels to. On a short stage it keeps the card's width, so the panel's body
+ * still has room to scroll and its footer stays in view.
+ */
+export const PublishPanelThumbnail = () => (
+	<div className="shrink-0 px-4 pt-4">
+		<SceneThumbnail
+			layoutId={PUBLISH_MORPH_IDS.thumbnail}
+			className="mx-auto [@media(max-height:47.5rem)]:w-56"
+		/>
+	</div>
+)
 
 /**
  * The publisher's outbound affordance, at the foot of the canvas stage's
@@ -83,120 +158,133 @@ interface PublishCardProps {
  * button nested on top of it and a status badge over the thumbnail, so the
  * card's target and its parts were hard to tell apart; now each is a button of
  * its own and the thumbnail is just the picture.
+ *
+ * The card's box is the publish panel's (`DynamicSidebar`'s `morph`), which
+ * grows into the panel; these are its contents while it is a card.
  */
 export const PublishCard: FC<PublishCardProps> = ({
 	sceneBytes,
+	liveBytes = null,
 	isSceneSizeLoading = false,
-	sizeExcludesTextureEncoding = false,
+	sizeLeavesOut = [],
 	statusText = null,
 	isPublished,
 	onOpenPublishPanel,
 	onOpenOptimization,
 	disabled
 }) => {
-	const { thumbnailUrl } = useAtomValue(sceneMetaAtom)
-	const publishedFileIsCurrent = usePublishedFileIsCurrent()
-	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const publishedFile = usePublishedFileState()
+	const morphTransition = useSidebarMorphTransition()
+	const reduceMotion = useReducedMotion()
 
-	const estimate = estimateDeliveryTime(sceneBytes)
+	// The live file leads while there is one that differs: visitors get it
+	// until the next publish, and it is measured, so its load time is exact.
+	const headlineBytes = liveBytes ?? sceneBytes
+	const nextPublishBytes = liveBytes === null ? null : sceneBytes
+	const estimate = estimateDeliveryTime(headlineBytes)
+	const headlineLeavesOut = liveBytes === null && sizeLeavesOut.length > 0
+	// Only a change the server or this tab can name is called one; a publish
+	// it cannot match stays "Published".
 	const statusLabel = isPublished
-		? publishedFileIsCurrent
-			? 'Published'
-			: 'Unpublished changes'
+		? publishedFile === 'changed'
+			? 'Unpublished changes'
+			: 'Published'
 		: 'Draft'
 
 	return (
-		<motion.div
-			initial={{ opacity: 0, y: 12 }}
-			// Preview mode is about seeing the scene, so the card leaves rather than
-			// dimming. `animate` (not `exit`) keeps it mounted, so its own publish
-			// state survives the round trip.
-			animate={isPreviewMode ? { opacity: 0, y: 12 } : { opacity: 1, y: 0 }}
-			transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-			aria-hidden={isPreviewMode}
-			className={cn(
-				'shell-panel pointer-events-auto flex w-full shrink-0 flex-col gap-2 overflow-hidden p-2',
-				isPreviewMode && 'pointer-events-none',
-				disabled && 'pointer-events-none opacity-45 saturate-50'
-			)}
-		>
-			<div
-				className={cn(
-					'bg-shell-surface-soft relative aspect-video w-full overflow-hidden',
-					INNER_RADIUS
-				)}
+		<>
+			<SceneThumbnail layoutId={PUBLISH_MORPH_IDS.thumbnail} />
+
+			{/*
+			  Both doors fade in together once the box is a card again; only the
+			  thumbnail travels. `layout` keeps them from stretching with the
+			  box, on the box's own timing. Under reduced motion they are simply
+			  there, since closing hands focus to Publish at once.
+			*/}
+			<motion.div
+				layout
+				initial={reduceMotion ? false : { opacity: 0 }}
+				animate={{ opacity: 1 }}
+				transition={{
+					duration: duration.base,
+					delay: duration.base,
+					layout: morphTransition
+				}}
+				className="flex flex-col gap-2"
 			>
-				{thumbnailUrl ? (
-					<img
-						src={thumbnailUrl}
-						alt=""
-						className="h-full w-full object-cover"
-						loading="lazy"
-					/>
-				) : (
-					<div className="text-muted-foreground/40 flex h-full w-full items-center justify-center">
-						<ImageIcon className="h-6 w-6" />
-					</div>
-				)}
-			</div>
-
-			<CardTrigger
-				title="Publish"
-				onClick={onOpenPublishPanel}
-				disabled={disabled}
-				status={
-					<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-						{isPublished && publishedFileIsCurrent && (
-							<span
-								aria-hidden
-								className="bg-foreground size-1.5 shrink-0 rounded-full"
-							/>
-						)}
-						{statusLabel}
-					</span>
-				}
-			/>
-
-			<CardTrigger
-				title="Optimize"
-				onClick={onOpenOptimization}
-				disabled={disabled}
-				status={
-					statusText ? (
-						<span className="text-muted-foreground block truncate text-[11px]">
-							{statusText}
-						</span>
-					) : isSceneSizeLoading ? (
-						<Skeleton className="mt-1 h-3 w-28 rounded-sm" />
-					) : estimate && typeof sceneBytes === 'number' ? (
-						<span className="text-muted-foreground flex items-center gap-1.5 text-[11px] tabular-nums">
-							{estimate.isSlow && (
+				<CardTrigger
+					title="Publish"
+					isMorphReturn
+					onClick={onOpenPublishPanel}
+					disabled={disabled}
+					status={
+						<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+							{isPublished && publishedFile !== 'changed' && (
 								<span
-									className="size-1.5 shrink-0 rounded-full bg-amber-500"
 									aria-hidden
+									className="bg-foreground size-1.5 shrink-0 rounded-full"
 								/>
 							)}
-							<span className="truncate">
-								{sizeExcludesTextureEncoding ? (
-									<>{formatFileSize(sceneBytes)} + GPU textures</>
-								) : (
-									<>
-										{formatFileSize(sceneBytes)} · {estimate.label} on{' '}
-										{DELIVERY_REFERENCE_LABEL}
-									</>
-								)}
+							{statusLabel}
+						</span>
+					}
+				/>
+
+				<CardTrigger
+					title="Optimize"
+					onClick={onOpenOptimization}
+					disabled={disabled}
+					status={
+						statusText ? (
+							<span className="text-muted-foreground block truncate text-[11px]">
+								{statusText}
 							</span>
-							{estimate.isSlow && (
-								<span className="sr-only">, slow to load</span>
-							)}
-						</span>
-					) : (
-						<span className="text-muted-foreground block text-[11px]">
-							Size not measured yet
-						</span>
-					)
-				}
-			/>
-		</motion.div>
+						) : isSceneSizeLoading && liveBytes === null ? (
+							<Skeleton className="mt-1 h-3 w-28 rounded-sm" />
+						) : estimate && typeof headlineBytes === 'number' ? (
+							<>
+								<span className="text-muted-foreground flex items-center gap-1.5 text-[11px] tabular-nums">
+									{estimate.isSlow && (
+										<span
+											className="size-1.5 shrink-0 rounded-full bg-amber-500"
+											aria-hidden
+										/>
+									)}
+									<span className="truncate">
+										{headlineLeavesOut ? (
+											<>
+												{formatFileSize(headlineBytes)}
+												{leftOutSuffix(sizeLeavesOut)}
+											</>
+										) : (
+											<>
+												{formatFileSize(headlineBytes)} · {estimate.label} on{' '}
+												{DELIVERY_REFERENCE_LABEL}
+											</>
+										)}
+									</span>
+									{estimate.isSlow && (
+										<span className="sr-only">, slow to load</span>
+									)}
+								</span>
+								{liveBytes !== null &&
+									(isSceneSizeLoading ? (
+										<Skeleton className="mt-1 h-3 w-24 rounded-sm" />
+									) : typeof nextPublishBytes === 'number' ? (
+										<span className="text-muted-foreground block truncate text-[11px] tabular-nums">
+											Next publish: {formatFileSize(nextPublishBytes)}
+											{leftOutSuffix(sizeLeavesOut)}
+										</span>
+									) : null)}
+							</>
+						) : (
+							<span className="text-muted-foreground block text-[11px]">
+								Size not measured yet
+							</span>
+						)
+					}
+				/>
+			</motion.div>
+		</>
 	)
 }

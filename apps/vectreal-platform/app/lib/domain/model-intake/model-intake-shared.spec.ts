@@ -333,13 +333,13 @@ describe('cleanup and retention arithmetic', () => {
 
 describe('isIntakeBodyAcceptable', () => {
 	it('reads a body that declares a length within three full photos', () => {
-		expect(isIntakeBodyAcceptable(String(45 * 1024 * 1024))).toBe(true)
+		expect(isIntakeBodyAcceptable(String(45_000_000))).toBe(true)
 	})
 
 	it.each([
 		['no declared length', null],
 		['a malformed length', '12abc'],
-		['a body over the cap', String(47 * 1024 * 1024)]
+		['a body over the cap', String(47_000_000)]
 	])('refuses %s', (_, header) => {
 		expect(isIntakeBodyAcceptable(header)).toBe(false)
 	})

@@ -1,5 +1,45 @@
 # Changelog
 
+## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/embed-v3.5.0...embed-v3.6.0) (2026-12-05)
+
+
+### Features
+
+* **embed:** a scene set to load on click shows its poster and loads nothing until the click ([#1479](https://github.com/Vectreal/vectreal-platform/issues/1479)) ([1ffbcec](https://github.com/Vectreal/vectreal-platform/commit/1ffbcec1bbc5f5ff18e6d7b82087f223fa95a5e7))
+
+
+### Bug Fixes
+
+* **embed:** a click-to-load scene draws its thumbnail once, as the poster ([#1529](https://github.com/Vectreal/vectreal-platform/issues/1529)) ([0700940](https://github.com/Vectreal/vectreal-platform/commit/07009404ba41f5abe8f7205449d77f1b70ea7115))
+
+
+### Performance Improvements
+
+* **packages:** remove whitespace from the published ES output ([#1527](https://github.com/Vectreal/vectreal-platform/issues/1527)) ([cf6d32a](https://github.com/Vectreal/vectreal-platform/commit/cf6d32a6e580c18d94eec36ccb0f5706f53f3a6c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @vctrl/viewer bumped to 3.6.0
+
+## [3.5.0](https://github.com/Vectreal/vectreal-platform/compare/embed-v3.4.0...embed-v3.5.0) (2026-11-27)
+
+
+### Features
+
+* **embed:** a host page hears a failed load, and ready() waits out silence, not a slow scene ([#1394](https://github.com/Vectreal/vectreal-platform/issues/1394)) ([2943848](https://github.com/Vectreal/vectreal-platform/commit/29438487e38f3d53ffc94b3e65ecaddd6305e92a))
+* **viewer:** first-time interaction hint and How to move in the info popover ([#1309](https://github.com/Vectreal/vectreal-platform/issues/1309)) ([c6d36f7](https://github.com/Vectreal/vectreal-platform/commit/c6d36f7be4ec989cf08c468b3f4f7f1d81c37a7b))
+* **viewer:** the viewer shows and reports where a load is ([#1388](https://github.com/Vectreal/vectreal-platform/issues/1388)) ([e8a6127](https://github.com/Vectreal/vectreal-platform/commit/e8a6127bbaacb99e9a571a242acdc6f454055acd))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @vctrl/viewer bumped to 3.5.0
+
 ## [3.4.0](https://github.com/Vectreal/vectreal-platform/compare/embed-v3.3.0...embed-v3.4.0) (2026-11-04)
 
 

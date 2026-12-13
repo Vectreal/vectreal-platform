@@ -104,4 +104,31 @@ describe('Overlay', () => {
 		expect(tapDone?.parentElement).toBe(fullscreen?.parentElement)
 		expect(tapDone?.nextElementSibling).toBe(fullscreen)
 	})
+
+	it('places every control in the one layer a host insets from the right', () => {
+		const found = renderOverlay('ready')
+		const layer = found.popover?.closest('.vctrl-viewer-chrome')
+
+		expect(layer?.className).toContain(
+			'vv:right-[var(--vctrl-viewer-chrome-inset-right,0px)]'
+		)
+		for (const [name, element] of Object.entries(found)) {
+			if (name === 'loader') continue
+			expect(layer?.contains(element), name).toBe(true)
+		}
+	})
+
+	it('lets a drag through the layer and the hint, and presses reach the controls', () => {
+		const { popover, controls, cameras, tapStart, hint } =
+			renderOverlay('ready')
+		const layer = popover?.closest('.vctrl-viewer-chrome')
+		const takesPresses = (element: HTMLElement | null) =>
+			element?.closest('.vv\\:pointer-events-auto') != null
+
+		expect(layer?.className).toContain('vv:pointer-events-none')
+		for (const control of [popover, controls, cameras, tapStart]) {
+			expect(takesPresses(control)).toBe(true)
+		}
+		expect(takesPresses(hint)).toBe(false)
+	})
 })

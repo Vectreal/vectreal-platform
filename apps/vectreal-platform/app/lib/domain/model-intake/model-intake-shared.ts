@@ -238,11 +238,11 @@ export function mintIntakeLetterCode(): string {
 export const MODEL_INTAKE_SHORT_LINK_PREFIX = '/c/'
 
 export const MODEL_INTAKE_PHOTO_COUNT = 3
-export const MODEL_INTAKE_MAX_PHOTO_BYTES = 15 * 1024 * 1024
+export const MODEL_INTAKE_MAX_PHOTO_BYTES = 15_000_000
 
 /** Three photos at the cap, plus room for the text fields and the multipart framing. */
 const MODEL_INTAKE_MAX_BODY_BYTES =
-	MODEL_INTAKE_PHOTO_COUNT * MODEL_INTAKE_MAX_PHOTO_BYTES + 1024 * 1024
+	MODEL_INTAKE_PHOTO_COUNT * MODEL_INTAKE_MAX_PHOTO_BYTES + 1_000_000
 
 /**
  * Whether a submit may be read at all, from its declared length.
@@ -330,10 +330,10 @@ export const MODEL_INTAKE_ATTACHMENT_EXTENSIONS = [
  * 50 MB by default on Pro) caps every bucket above whatever a bucket says, so
  * this must not exceed it. To allow more, raise that setting first, then this.
  */
-export const MODEL_INTAKE_MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024
+export const MODEL_INTAKE_MAX_ATTACHMENT_BYTES = 50_000_000
 
 /** The limit as a person reads it, for the card and the refusal. */
-export const MODEL_INTAKE_MAX_ATTACHMENT_LABEL = `${MODEL_INTAKE_MAX_ATTACHMENT_BYTES / (1024 * 1024)} MB`
+export const MODEL_INTAKE_MAX_ATTACHMENT_LABEL = `${MODEL_INTAKE_MAX_ATTACHMENT_BYTES / 1_000_000} MB`
 
 /** What the browser and the server both say to a file above the limit. */
 export const MODEL_INTAKE_ATTACHMENT_TOO_LARGE_MESSAGE = `Files up to ${MODEL_INTAKE_MAX_ATTACHMENT_LABEL} can be attached.`

@@ -17,11 +17,12 @@ const read = (file: string) =>
 
 const viewer = read('../../vectreal-viewer.tsx')
 const lights = read('scene-lights.tsx')
+const localLights = read('scene-local-lights.tsx')
 
 describe('the scene lights', () => {
 	it('are mounted from the resolved lighting, with the map the scene loads', () => {
 		expect(viewer).toMatch(
-			/<SceneLights\s+lighting=\{resolvedLighting\}\s+environmentFiles=\{sceneFiles\}/
+			/<SceneLights\s+lighting=\{resolvedLighting\}\s+environmentFiles=\{shownEnvironment\.files\}\s+environmentMap=\{shownEnvironment\.map\}/
 		)
 		expect(viewer).toMatch(/<SceneShadows\s+lighting=\{resolvedLighting\}/)
 	})
@@ -41,6 +42,19 @@ describe('the scene lights', () => {
 		)
 	})
 
+	it('draw the local lights at the same environment light, with or without studio lights', () => {
+		expect(lights).toMatch(/if \(!isLit && !hasLocalLights[^)]*\) return null/)
+		expect(lights).toContain('const localLights = drawnLocalLights(lighting)')
+		expect(lights).toMatch(
+			/<SceneLocalLights\s+lights=\{localLights\}\s+environmentLight=\{irradiance \* lighting\.environment\.intensity\}/
+		)
+		expect(localLights).toContain(
+			'light ? localLightCandela(light, environmentLight) : 0'
+		)
+		// No shadows: the studio lights own every shadow.
+		expect(localLights).not.toContain('castShadow')
+	})
+
 	it('turn with the environment', () => {
 		expect(lights).toContain('rotation={lighting.environment.rotation}')
 		expect(lights).toContain('lightDirection(light, rotation)')
@@ -54,5 +68,62 @@ describe('the scene lights', () => {
 		expect(lights).toContain(
 			'useMemo(() => drawnLightsSignature(lighting), [lighting])'
 		)
+	})
+})
+
+describe('a host that edits lights', () => {
+	it('reserves a slot for each, so editing them recompiles nothing', () => {
+		expect(viewer).toMatch(
+			/reserveLights=\{onShownLocalLightMove !== undefined\}/
+		)
+		expect(lights).toMatch(/reserve=\{reserveLights\}/)
+		expect(lights).toMatch(
+			/const slots = studioLightSlots\(lighting, reserveLights\)/
+		)
+		expect(localLights).toMatch(
+			/const \{ glows, spots \} = localLightSlots\(lights, reserve\)/
+		)
+	})
+
+	it('draws a three light in every slot, a dark one included, which three counts', () => {
+		// three counts every visible light, at any intensity.
+		expect(localLights).not.toMatch(/visible/)
+		expect(localLights).toMatch(
+			/const GlowLight = \(\{ light, intensity \}: SlotProps\) => \(\s*<pointLight/
+		)
+		expect(localLights).toMatch(
+			/const SpotLight = \(\{ light, intensity \}: SlotProps\) => \{\s*const \[target\] = useState\(\(\) => new Object3D\(\)\)\s*return \(\s*<>\s*<primitive object=\{target\}[^>]*\/>\s*<spotLight/
+		)
+	})
+
+	it('keeps the slots mounted before any light is added', () => {
+		expect(lights).toMatch(
+			/if \(!isLit && !hasLocalLights && !props\.reserveLights\) return null/
+		)
+		expect(lights).toMatch(
+			/\{\(reserveLights \|\| litLights\(lighting\)\.length > 0\) && \(\s*<StudioLightRig/
+		)
+	})
+
+	it('draws a shadow-casting three light in every studio slot, an empty one included', () => {
+		// three counts every visible light and every shadow, at any intensity.
+		expect(lights).toMatch(
+			/<EmptyLightSlot key=\{slot\} center=\{center\} target=\{target\} \/>/
+		)
+		const empty = lights.slice(lights.indexOf('const EmptyLightSlot'))
+		expect(empty).toMatch(/<directionalLight[^>]*intensity=\{0\}\s+castShadow/)
+		// Its shadow map is drawn once, never each frame.
+		expect(empty).toMatch(/shadow-autoUpdate=\{false\}\s+shadow-needsUpdate/)
+		// A scene light's own `beamVisible` field is not a light's prop.
+		expect(lights).not.toMatch(/\bvisible\b/)
+	})
+
+	it('keys each lit studio light by its slot while reserving', () => {
+		expect(lights).toContain('key={reserveLights ? slot : light.role}')
+	})
+
+	it('keys each light by its slot, so a slot’s three light outlives the light in it', () => {
+		expect(localLights).toMatch(/key=\{`glow-\$\{slot\}`\}/)
+		expect(localLights).toMatch(/key=\{`spot-\$\{slot\}`\}/)
 	})
 })

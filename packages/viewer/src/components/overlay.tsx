@@ -1,9 +1,9 @@
+import { VIEWER_LOADING_FADE_DURATION_MS } from '../hooks/viewer-loading.constants'
 import { CHROME_PLACEMENT } from './chrome-classes'
 import { cn } from './class-names'
 import LoadingShadowPlane from './loading-shadow-plane'
 import LoadingThumbnailBackdrop from './loading-thumbnail-backdrop'
 import { isViewerChromeVisible } from './overlay-chrome-visibility'
-import { VIEWER_LOADING_FADE_DURATION_MS } from '../hooks/viewer-loading.constants'
 
 import type { LoadingState } from '../hooks/use-viewer-loading'
 import type { ViewerLoadingThumbnail } from '../types/viewer-types'
@@ -22,6 +22,8 @@ interface OverlayProps {
 	fullscreenControl?: React.ReactNode
 	/** The first-time line on how to move the scene. */
 	interactionHint?: React.ReactNode
+	/** The first-time hand that turns the scene a little and back. */
+	interactionHand?: React.ReactNode
 	/** A scene that waits for a tap: its start button, in the middle. */
 	tapToActivate?: React.ReactNode
 	/** Its way back to scrolling once started, on top of the corner stack. */
@@ -39,6 +41,7 @@ const Overlay = ({
 	sceneViewReturn,
 	fullscreenControl,
 	interactionHint,
+	interactionHand,
 	tapToActivate,
 	tapToDeactivate,
 	loader,
@@ -102,19 +105,26 @@ const Overlay = ({
 			  `absolute inset-0` with no z-index of its own, so the popover won on
 			  stacking whatever the source order was.
 			*/}
-			{showChrome &&
-				(tapToDeactivate || fullscreenControl || animationControls) && (
-					<div className={CHROME_PLACEMENT.cornerStack}>
-						{tapToDeactivate}
-						{fullscreenControl}
-						{animationControls}
+			{showChrome && (
+				<div className={CHROME_PLACEMENT.layer}>
+					{/* Presses reach the controls; drags pass the hint and hand. */}
+					<div className="vv:pointer-events-auto vv:contents">
+						{(tapToDeactivate || fullscreenControl || animationControls) && (
+							<div className={CHROME_PLACEMENT.cornerStack}>
+								{tapToDeactivate}
+								{fullscreenControl}
+								{animationControls}
+							</div>
+						)}
+						{cameraControls}
+						{sceneViewReturn}
+						{tapToActivate}
+						{popover}
 					</div>
-				)}
-			{showChrome && cameraControls}
-			{showChrome && sceneViewReturn}
-			{showChrome && interactionHint}
-			{showChrome && tapToActivate}
-			{showChrome && popover}
+					{interactionHand}
+					{interactionHint}
+				</div>
+			)}
 		</>
 	)
 }

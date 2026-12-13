@@ -36,6 +36,8 @@ type Envelope<T> =
 export interface EmbedApiKeysApi {
 	keys: EmbedApiKeyOption[]
 	allowedDomains: string[]
+	/** Whether the embed only shows on `allowedDomains`; else on any site. */
+	embedRestricted: boolean
 	canCreateKey: boolean
 	loadError: string | null
 	/**
@@ -348,6 +350,7 @@ export function useEmbedApiKeys(params: {
 	return {
 		keys,
 		allowedDomains: payload?.allowedDomains ?? EMPTY_DOMAINS,
+		embedRestricted: payload?.embedRestricted ?? false,
 		canCreateKey: payload?.canCreateKey ?? false,
 		loadError,
 		hasAnswer,

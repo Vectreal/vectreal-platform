@@ -112,6 +112,17 @@ export interface ViewerReadyInteractionEvent {
 }
 
 /**
+ * Emitted each time the loader has left and the finished scene is on screen:
+ * framed, its shaders compiled, its ground drawn. `viewer_ready` comes
+ * earlier, once the camera is framed and takes commands, while the loader
+ * still covers the scene. A scene that cannot be drawn sends `render_failed`
+ * instead.
+ */
+export interface SceneShownInteractionEvent {
+	type: 'scene_shown'
+}
+
+/**
  * Emitted once per model, the moment it reaches the viewer: parsed, before
  * the environment, shaders and framing that `viewer_ready` waits on.
  */
@@ -164,6 +175,25 @@ export interface HotspotActivatedInteractionEvent {
 	type: 'hotspot_activated'
 	hotspotId: string
 	cameraId: null | string
+}
+
+/**
+ * Emitted when a visitor clicks or taps a part of the model that is drawn.
+ *
+ * A press that moves further than a click before it lifts is a drag that
+ * turned the view, and picks nothing. So does a click on the background.
+ */
+export interface NodePickedInteractionEvent {
+	type: 'node_picked'
+	/** The name of the mesh under the pointer, as the model file gives it. */
+	node: string
+	/**
+	 * The names from the model's root down to that mesh, both included. A node
+	 * the file leaves unnamed is an empty string.
+	 */
+	path: string[]
+	/** Where the pointer met the mesh, in the model's own coordinates. */
+	point: [number, number, number]
 }
 
 /**
@@ -274,7 +304,9 @@ export type ViewerInteractionEvent =
 	| InitialFramingCompletedInteractionEvent
 	| LoadProgressInteractionEvent
 	| ModelLoadedInteractionEvent
+	| NodePickedInteractionEvent
 	| RenderFailedInteractionEvent
+	| SceneShownInteractionEvent
 	| ShadowBakeSkippedInteractionEvent
 	| ViewerReadyInteractionEvent
 

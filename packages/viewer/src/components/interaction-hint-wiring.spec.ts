@@ -46,7 +46,46 @@ describe('the interaction hint is wired into the viewer', () => {
 
 	it('hands it to the overlay only while it is visible and has something to say', () => {
 		expect(source).toMatch(
-			/interactionHint=\{\s*interactionHint\.visible && interactionHintText \? \(\s*<InteractionHint text=\{interactionHintText\} \/>/
+			/interactionHint=\{\s*interactionHint\.visible && interactionHintText \? \(\s*<InteractionHint\s+text=\{interactionHintText\}/
 		)
+	})
+
+	it('raises it above the camera switcher whenever the switcher shows', () => {
+		expect(source).toMatch(
+			/<InteractionHint\s+text=\{interactionHintText\}\s+aboveSwitcher=\{showCameraSwitcher\}/
+		)
+		expect(source).toMatch(/cameraControls=\{\s*showCameraSwitcher \?/)
+	})
+
+	it('lets the hand play only where the scene turns, and not by itself', () => {
+		expect(source).toMatch(
+			/useInteractionHint\(\{[^]*?demo: viewerKeys\.rotate && !autoRotating,/
+		)
+		expect(source).toMatch(
+			/const autoRotating =\s*\(autoRotateOverride !== null\s*\?\s*autoRotateOverride\.enabled\s*:\s*activeMotion\.autoRotate && !activeConstraints\.azimuth\.relative\) &&\s*!prefersReducedMotion\(\)/
+		)
+	})
+
+	it("takes the host's mode, once per page view unless it asks otherwise", () => {
+		expect(source).toMatch(/interactionHintMode = 'once',/)
+		expect(source).toMatch(
+			/useInteractionHint\(\{[^]*?mode: interactionHintMode\s*\}\)/
+		)
+	})
+
+	it('turns the view and draws the hand from the one demo state', () => {
+		expect(source).toMatch(
+			/\{interactionHint\.visible && \(\s*<Suspense fallback=\{null\}>\s*<InteractionDemo\s+playing=\{interactionHint\.demo\.playing\}\s+live=\{interactionHint\.demo\.live\}\s+visitorActed=\{interactionHint\.demo\.visitorActed\}\s+hand=\{interactionHand\}\s+onEnd=\{interactionHint\.demo\.end\}/
+		)
+		expect(source).toMatch(
+			/interactionHand=\{\s*interactionHint\.demo\.playing \? \(\s*<Suspense fallback=\{null\}>\s*<InteractionHand ref=\{interactionHand\} \/>/
+		)
+	})
+
+	it('keeps the hand out of the first paint, in a chunk of its own', () => {
+		expect(source).toMatch(
+			/const InteractionDemo = lazy\(\s*\(\) => import\('\.\/components\/scene\/interaction-demo'\)\s*\)/
+		)
+		expect(source).not.toMatch(/^import .*interaction-(demo|hand)'/m)
 	})
 })

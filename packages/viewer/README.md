@@ -15,6 +15,10 @@ npm install @vctrl/viewer
 pnpm add @vctrl/viewer
 ```
 
+**Peer dependencies:** `react` 19, `three` and `@react-three/fiber`. npm and pnpm
+install them automatically. If your package manager doesn't install peer
+dependencies automatically (e.g. Yarn), add them to your own dependencies.
+
 **Module format:** ES modules only. Import it from any bundler or browser.
 
 ---
@@ -59,6 +63,7 @@ Or, with a model already hosted somewhere, give it the address:
 | `boundsOptions`                | `BoundsProps`                                           | No       | Scene bounds and framing behavior                                                |
 | `cameraOptions`                | `CameraProps`                                           | No       | Perspective camera configuration                                                 |
 | `controlsOptions`              | `ControlsProps`                                         | No       | OrbitControls configuration                                                      |
+| `freeCamera` | `boolean` | No | The host's own editing view: each camera's own limits, the orbit point's clamp to the model and the guard that keeps the camera out of it are off. `controlsOptions` still applies. Default `false`, what a visitor gets; see [Camera limits](#camera-limits) |
 | `envOptions`                   | `EnvironmentProps`                                      | No       | Drei `Environment` configuration                                                 |
 | `shadowsOptions`               | `ShadowsProps`                                          | No       | Shadow behavior configuration                                                    |
 | `normalizationOptions`         | `NormalizationOptions`                                  | No       | Clamps the model's bounding-box diagonal at runtime, without touching the model data |
@@ -69,9 +74,10 @@ Or, with a model already hosted somewhere, give it the address:
 | `label` | `string` | No | The viewer's accessible name: what the scene shows, in a sentence. A screen reader announces it as a 3D viewer, with the keys it takes: while its controls are on, Tab reaches it, the arrows orbit, Shift and the arrows pan, plus and minus zoom, and Home returns to the camera in use |
 | `showSceneViewReturn` | `boolean` | No | Draws a "Back to scene view" control while the view stands at a camera a hotspot flew it to, and lets Escape inside the viewer do the same. Default `true`. Both return to the scene camera the visitor was on before, or the scene's default |
 | `showFullscreenButton` | `boolean` | No | Draws a button in the bottom-right corner, above any playback controls, that shows the viewer full screen, where the browser allows it (an iframe needs `allowfullscreen`). Default `false` |
-| `showInteractionHint` | `boolean` | No | Shows a short line on how to move the scene once it is ready, worded for touch, mouse or keys and the controls that are on, gone on the first interaction or after a few seconds, once per page view. Default `false`; `set_interaction_hint` withdraws it |
+| `showInteractionHint` | `boolean` | No | Shows a short line on how to move the scene on its lower edge once it is ready, worded for touch, mouse or keys and the controls that are on, gone on the first interaction and not before, once per page view. A moment later, if nobody has acted, a hand turns the scene a little and back (not by keyboard, not where the scene cannot turn or turns by itself; in place under reduced motion). Default `false`; `set_interaction_hint` withdraws both |
+| `interactionHintMode` | `'once' \| 'whileEnabled'` | No | How long the `showInteractionHint` line stays. `once` (default): gone for good on the first interaction. `whileEnabled`, for an authoring preview: shown whenever `showInteractionHint` is on, whatever the visitor does, and again, with the hand, each time it is turned back on |
 | `unloadWhenOffscreen` | `boolean` | No | With viewport rendering on, frees the WebGL context while the viewer is out of view and shows its last frame on return until it draws again. `false` keeps the scene in memory and only stops drawing off-screen. Default `true` |
-| `interactionStart` | `'immediate' \| 'tap'` | No | `tap` holds every input until the visitor presses a "Tap to rotate" button in the middle of the scene: until then touches, swipes and the wheel scroll the page, and auto-rotate keeps turning. Once started, a "Done" button in the bottom-right corner hands scrolling back. A host's `set_controls_enabled` takes over from the button. Default `immediate` |
+| `interactionStart` | `'immediate' \| 'tap'` | No | Deprecated, and still supported with no removal scheduled: show a `ViewerPoster` (below) until the visitor asks for the scene instead. `tap` holds orbit, zoom and pan until the visitor presses a "Tap to rotate" button, and a "Done" button hands scrolling back. Default `immediate` |
 | `locale` | `string` | No | A BCP 47 tag for the language of the viewer's own words: its buttons, the first-time hint, "How to move" and what screen readers hear. `de` or `de-AT` loads the German catalog the first time it is needed, and English shows meanwhile and for a language with no catalog. Default: the browser's language. See [Languages](#languages) |
 | `messages` | `Partial<ViewerMessages>` | No | Words to show instead of the catalog's, by key. Keys left out come from the catalog `locale` picked. See [Languages](#languages) |
 | `animations` | `AnimationClip[]` | No | The model's animation clips, as parsed from the same glTF. Without them no animation runtime is mounted |
@@ -84,7 +90,7 @@ Or, with a model already hosted somewhere, give it the address:
 | `onHotspotSelect`              | `(id: string) => void`                                  | No       | Picks a marker instead of activating it. Passing it makes selection win over both content and camera |
 | `revealedHotspotId`            | `string \| null`                                        | No       | Holds this marker's card open, or every card closed with `null`. Undefined leaves cards to visitors' clicks. Editing surfaces only |
 | `onHotspotPositionSetterReady`  | `(setter: HotspotPositionSetter \| null) => void`        | No       | Receives a setter that moves a marker without moving the hotspot, for a drag gizmo. Editing surfaces only |
-| `shadowLightEditable`          | `boolean`                                               | No       | Renders an in-scene draggable handle for aiming the shadow light. Editing surfaces only. Deprecated: turn `lighting.environment.rotation` instead, which moves every light with the environment |
+| `shadowLightEditable`          | `boolean`                                               | No       | Renders an in-scene draggable handle for aiming the shadow light. Editing surfaces only. Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `staticShadowBake`             | `boolean`                                               | No       | Bakes the accumulative shadow in one pass on mount instead of fading it in, default `false` |
 | `bakedShadow`                  | `BakedShadow`                                           | No       | A persisted shadow bake to render instead of recomputing one                     |
 | `popover`                      | `React.ReactNode`                                       | No       | Optional info popover slot. Its content is unmounted until the viewer reaches `ready`, after the loader's cross-fade |
@@ -95,10 +101,12 @@ Or, with a model already hosted somewhere, give it the address:
 | `onScreenshotCaptureReady`     | `(capture: SceneScreenshotCapture \| null) => void`     | No       | Receives a capture function for on-demand screenshots                            |
 | `onCameraSnapshotCaptureReady` | `(capture: SceneCameraSnapshotCapture \| null) => void` | No       | Receives a capture function for the current camera pose                          |
 | `onInteractionEvent`           | `(event: ViewerInteractionEvent) => void`               | No       | Receives viewer lifecycle and runtime interaction events                         |
-| `onCommandExecutorReady`       | `(executor: ViewerCommandExecutor \| null) => void`     | No       | Receives a minimal imperative runtime command executor                           |
+| `onCommandExecutorReady`       | `(executor: ViewerHostExecutor \| null) => void`        | No       | Receives a minimal imperative runtime command executor, with `redraw()`          |
+| `enablePicking` | `boolean` | No | Lets a click or tap on a part of the model emit `node_picked`. Default `false` |
+| `onScreenAnchorTrackerReady` | `(tracker: ScreenAnchorTracker \| null) => void` | No | Receives a tracker that follows a node or a model-space point on screen each frame, with whether the model hides it |
 | `onShadowBakeReady`            | `(capture: ShadowBakeCapture \| null) => void`          | No       | Receives a function that captures the settled shadow bake as a density PNG       |
-| `onShadowLightChange`          | `(position: [number, number, number]) => void`          | No       | Called with a new shadow light position, in model-size units, while the handle is dragged. Deprecated: turn `lighting.environment.rotation` instead, which moves every light with the environment |
-| `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the scene's lights measure them. Turns under half a degree are not reported. Pass a stable function |
+| `onShadowLightChange`          | `(position: [number, number, number]) => void`          | No       | Called with a new shadow light position, in model-size units, while the handle is dragged. Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
+| `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the environment lights measure them. Turns under half a degree are not reported. Pass a stable function |
 | `onRawDiagonalComputed`        | `(diagonal: number) => void`                            | No       | Called with the pre-normalization bounding-box diagonal whenever the model changes |
 
 ### Notes on content source
@@ -122,7 +130,48 @@ A still viewer stops drawing. Once the camera stops it renders a few dozen extra
 
 The editor affordances exist for editing surfaces such as the Publisher: `staticShadowBake`, `bakedShadow`, `onShadowBakeReady`, and the hotspot props above - `selectedHotspotId`, `showInternalHotspots`, `showHiddenHotspots`, `onHotspotSelect`, `revealedHotspotId` and `onHotspotPositionSetterReady`. Public and embedded viewers omit them.
 
-`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated and go in the next major version: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which moves every light with the environment.
+`shadowLightEditable`, `editableLightRole` and `onShadowLightChange` are deprecated, and still supported with no removal scheduled: a light aimed on its own leaves the environment's bright region it was set against. Turn `lighting.environment.rotation` instead, which turns every environment light with it.
+
+### Showing a poster until the visitor asks
+
+`ViewerPoster`, from `@vctrl/viewer/poster`, is the scene's still image with one
+**View in 3D** button. That entry imports React and the viewer's words and
+stylesheet, not three.js, so a page that shows the poster first downloads the
+viewer only once someone presses it. Nothing of the scene is mounted behind it:
+no hotspot, control or key responds, and the page scrolls as usual.
+
+```tsx
+import { ViewerPoster } from '@vctrl/viewer/poster'
+import { lazy, Suspense, useState } from 'react'
+
+const VectrealViewer = lazy(() =>
+  import('@vctrl/viewer').then((module) => ({ default: module.VectrealViewer }))
+)
+
+function Scene() {
+  const [started, setStarted] = useState(false)
+  const poster = (
+    <ViewerPoster
+      thumbnail="/scene-thumbnail.webp"
+      label="A ceramic vase"
+      state={started ? 'loading' : 'idle'}
+      onActivate={() => setStarted(true)}
+    />
+  )
+  if (!started) return poster
+  return (
+    <Suspense fallback={poster}>
+      <VectrealViewer src="/vase.glb" label="A ceramic vase" />
+    </Suspense>
+  )
+}
+```
+
+`state` is `idle`, `loading` (the viewer's loader where the button was) or
+`failed` (a "Couldn't load, try again" button); `loader` replaces the loader,
+and `locale`, `messages` and `theme` work as on `VectrealViewer`. The image is
+laid out as the viewer lays out a contained `loadingThumbnail`, so passing the
+same image there lines the two up.
 
 ---
 
@@ -165,6 +214,7 @@ type CameraProps = {
 			kind?: 'scene' | 'hotspot'
 			initial?: boolean
 			target?: [number, number, number]
+			constraints?: CameraConstraints
 		}
 	>
 	sceneTransition?: {
@@ -224,13 +274,42 @@ const { position, target, fov, quaternion } = sampleCameraFlight(flight, rawProg
 
 `quaternion` looks at `target`, so it can be applied to a camera directly. Pass a reused frame object as the third argument to sample without allocating. `easeFlightProgress` is the easing on its own.
 
+
+### Camera limits
+
+A camera can carry `constraints`: the limits a visitor is held to while it is the camera in view.
+
+```ts
+type CameraConstraints = {
+	zoom?: { enabled?: boolean; closer?: number; farther?: number }
+	pan?: boolean
+	tilt?: { lowest?: number; highest?: number }
+	orbit?: { left: number; right: number }
+}
+```
+
+- `zoom.closer` and `zoom.farther` are multiples of the camera's own distance to its target, at least 1. Left out, that side has no limit. `zoom.enabled: false` turns zoom off.
+- `pan: false` keeps the orbit point where the camera put it. While pan is on, the orbit point stays inside the model's box.
+- `tilt` is the elevation visitors can look from, in degrees: 0 is level, 90 looks straight down, -90 straight up.
+- `orbit` is how far visitors can turn to the camera's own left and right, 0 to 180 degrees each. Left out, they can turn all the way round. A camera limited in orbit does not auto rotate unless the host turns it on with `set_auto_rotate`.
+
+A camera's `autoRotate` and `focusOnDoubleClick` say whether the view turns by itself and whether a double-click moves the orbit point while that camera is in view. Left out, the camera takes `controlsOptions.autoRotate` and `controlsOptions.focusOnDoubleClick`, so every camera saved before they existed behaves as before. With `freeCamera`, only `controlsOptions` applies.
+
+A camera with `constraints` owns all of its limits, and a kind it leaves out is not limited. A camera without them, which includes every camera saved before they existed, is held to `controlsOptions` as before: `enableZoom`, `enablePan`, the distance limits and the polar and azimuth angles. `enableRotate` always comes from `controlsOptions`. The limits apply when a camera is landed on; while the view flies between cameras they are open.
+
+Whatever the limits, a visitor's move does not take the camera inside the model: a move that would end inside the model's bounding box, grown by 2% of its diagonal, or pass through it, stops at the last pose outside. A camera saved inside the box, an interior shot, is left free. A camera's own `keepOutside` replaces that choice: `true` keeps it out wherever it was saved (a view that starts inside the box moves freely until it leaves it), `false` leaves it free (`keepsOutside` in `@vctrl/core/scene-camera`). The viewer reads it on every move, so a change applies without selecting the camera again.
+
+`freeCamera` is for a host's own editing view: each camera's own limits, the pan clamp and the guard are off, and `controlsOptions` still applies. The Publisher's editor uses it, and turns it off in Preview.
+
 ---
 
 ## Controls options (`ControlsProps`)
 
 Based on [@react-three/drei OrbitControls](https://github.com/pmndrs/drei#orbitcontrols).
 
-`controlsOptions` extends OrbitControls props and adds:
+`controlsOptions` extends OrbitControls props and adds the option below. Its zoom and pan switches and its distance and angle limits hold visitors only at a camera with no [limits of its own](#camera-limits).
+
+The option it adds:
 
 | Option            | Type     | Description                                                                                                                                     |
 | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -250,9 +329,9 @@ Based on [@react-three/drei OrbitControls](https://github.com/pmndrs/drei#orbitc
 
 ## Camera snapshot callback
 
-`onCameraSnapshotCaptureReady(capture)` gives you a function that captures the current viewer camera pose as `{ position, rotation, target, fov, framingAspect }`.
+`onCameraSnapshotCaptureReady(capture)` gives you a function that captures the current viewer camera pose as `{ position, rotation, target, fov, framingAspect }`, plus `narrowScreens` when the camera the view is on made that choice. A snapshot handed back to `onCameraSnapshotRestoreReady`'s function then fits a narrower viewport as that camera does.
 
-`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9.
+`framingAspect` is the viewport's width over its height at capture. Save it on the camera with the pose: on a narrower viewport (a phone, a slim embed) the viewer backs the camera off its target until the width you framed fits again, keeping the field of view, and scales any `minDistance` and `maxDistance` you set by the same factor. A wider viewport shows the pose as stored. Cameras without it are treated as framed at 16:9. A camera saved inside the model (an interior shot) is the exception: backing it off would put it through the model's walls, so it keeps its position and widens its field of view instead, up to 110° (or its own field of view, if wider). Past that the sides are cropped, centered. A camera's own `narrowScreens` replaces that choice: `'move-back'`, `'widen'` or `'keep'` (shown as stored, the sides cropped). Left out, the viewer decides as above.
 
 ---
 
@@ -281,6 +360,15 @@ Current commands:
 | `set_controls_options` | `{ zoom?: boolean; pan?: boolean }`                                                                | Enables or disables zoom/pan interaction at runtime |
 | `set_interaction_hint` | `{ enabled: boolean }` | Shows or withholds the first-time hint on how to move the scene |
 
+### Redrawing after a change to the model
+
+A still viewer draws nothing until something moves. A host that changes the model it passed in without re-rendering the viewer, a material swapped or a mesh hidden, calls `executor.redraw()` to see the change on the next frame. The executor is a `ViewerHostExecutor`: a `ViewerCommandExecutor` plus `redraw()`, which only a page holding the model can use, so the embed SDK has no equivalent.
+
+```tsx
+mesh.material = chrome
+executorRef.current?.redraw()
+```
+
 ### Events
 
 `onInteractionEvent(event)` receives a `ViewerInteractionEvent`. The runtime emits six
@@ -292,6 +380,7 @@ of them:
 | `initial_framing_completed` | `{ cameraId: string \| null }` | Initial framing and stabilization completed |
 | `camera_changed`            | `{ cameraId: string }`         | Active camera changed                       |
 | `hotspot_activated` | `{ hotspotId: string; cameraId: string \| null }` | A visitor activated a hotspot |
+| `node_picked` | `{ node: string; path: string[]; point: [number, number, number] }` | With `enablePicking`, a visitor clicked a drawn part of the model; a drag picks nothing |
 | `animation_state_changed` | `{ playing: boolean; activeClipId: string \| null; complete: boolean; posed: boolean }` | Animation playback started, stopped or advanced. `posed` is true while a clip holds the model off its bind pose: playing, paused, scrubbed or held at its end |
 | `animation_clip_finished` | `{ clipId: string }` | One animation clip ran to its end |
 

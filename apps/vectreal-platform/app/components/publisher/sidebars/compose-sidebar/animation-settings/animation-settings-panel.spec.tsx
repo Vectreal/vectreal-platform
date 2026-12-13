@@ -10,11 +10,12 @@ import { createStore, Provider } from 'jotai'
 import { AnimationClip } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import AnimationSettingsPanel from './animation-settings-panel'
+import { pendingSceneEditsAtom } from '../../../../../lib/stores/scene-history-store'
 import {
 	animationAtom,
 	animationDriftAtom
 } from '../../../../../lib/stores/scene-settings-store'
+import AnimationSettingsPanel from './animation-settings-panel'
 
 import type { AnimationSettings } from '@vctrl/core'
 import type { ViewerCommand } from '@vctrl/viewer'
@@ -168,6 +169,17 @@ describe('AnimationSettingsPanel', () => {
 			expect(walkSpeed(store)).toBe(1)
 
 			unmount()
+
+			expect(walkSpeed(store)).toBe(1.05)
+		})
+
+		it('lands when an undo comes before the delay runs out', async () => {
+			const store = createStore()
+			await dragSpeedOnWalk(store)
+
+			act(() => {
+				for (const flush of store.get(pendingSceneEditsAtom).drafts) flush()
+			})
 
 			expect(walkSpeed(store)).toBe(1.05)
 		})

@@ -1,5 +1,5 @@
 {
-	"version": "3.4.0",
+	"version": "3.6.0",
 	"name": "@vctrl/core",
 	"description": "vctrl/core is the foundational package providing isomorphic 3D model processing capabilities. It contains the core classes for loading, optimizing, and exporting 3D models using glTF-Transform and Three.js, and runs in Node.js, browsers and Web Workers alike.",
 	"bugs": {
@@ -69,13 +69,18 @@
 			"types": "./camera-schema/index.d.ts",
 			"default": "./camera-schema/index.js"
 		},
+		"./viewer-locale": {
+			"types": "./viewer-locale/index.d.ts",
+			"default": "./viewer-locale/index.js"
+		},
 		"./node": {
 			"types": "./node/index.d.ts",
 			"default": "./node/index.js"
 		}
 	},
 	"peerDependencies": {
-		"@react-three/drei": "catalog:"
+		"@react-three/drei": "catalog:",
+		"three": "catalog:"
 	},
 	"peerDependenciesMeta": {
 		"@react-three/drei": {
@@ -90,13 +95,13 @@
 		"jszip": "catalog:",
 		"ktx2-encoder": "catalog:",
 		"meshoptimizer": "catalog:",
-		"three": "catalog:",
 		"three-mesh-bvh": "catalog:",
 		"watlas": "1.0.1",
 		"zod": "catalog:"
 	},
 	"devDependencies": {
 		"@nx/vite": "catalog:",
+		"three": "catalog:",
 		"vite": "catalog:",
 		"vite-plugin-dts": "catalog:"
 	}
