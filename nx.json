@@ -4,7 +4,8 @@
 		"sharedGlobals": [
 			"{workspaceRoot}/vitest.shared.mts",
 			"{workspaceRoot}/vitest.setup.mts",
-			"{workspaceRoot}/vite.library.mts"
+			"{workspaceRoot}/vite.library.mts",
+			"{workspaceRoot}/bundle-graph.mts"
 		],
 		"default": ["{projectRoot}/**/*", "sharedGlobals"],
 		"production": [
