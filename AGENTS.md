@@ -58,6 +58,9 @@ packages/viewer/         @vctrl/viewer, React 3D viewer
 packages/hooks/          @vctrl/hooks, browser-side loading and optimization
 packages/core/           @vctrl/core, isomorphic model processing
 packages/embed/          @vctrl/embed, SDK for embedded previews
+packages/sdk/            @vctrl/sdk, typed client and zod schemas for the /api/v1 agent API
+packages/cli/            @vctrl/cli, the `vectreal` command and its MCP server
+plugins/vectreal/        the customer Claude Code plugin (MCP server + publishing skill), listed by .claude-plugin/marketplace.json
 shared/components/       shadcn/Radix component library, imported as @shared/components/ui/*
 shared/utils/            shared utilities
 storybook/               Storybook host; aggregates shared/components, packages/viewer, app/components
