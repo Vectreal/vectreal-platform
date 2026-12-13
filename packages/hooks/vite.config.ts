@@ -3,6 +3,7 @@ import * as path from 'path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+import { bundleGraph } from '../../bundle-graph.mts'
 import {
 	manifestExternals,
 	publishedDeclarations,
@@ -18,6 +19,7 @@ export default defineConfig({
 		react(),
 		publishedDeclarations(import.meta.dirname),
 		manifestExternals(import.meta.dirname),
+		bundleGraph(),
 		whitespaceMinified()
 	],
 

@@ -3,6 +3,7 @@ import * as path from 'path'
 
 import { defineConfig, type Plugin } from 'vite'
 
+import { bundleGraph } from '../../bundle-graph.mts'
 import {
 	declarationImports,
 	manifestExternals,
@@ -59,6 +60,7 @@ export default defineConfig({
 			})
 		}),
 		manifestExternals(import.meta.dirname),
+		bundleGraph(),
 		whitespaceMinified()
 	],
 

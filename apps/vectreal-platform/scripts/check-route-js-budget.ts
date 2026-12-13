@@ -13,10 +13,11 @@
  *
  * A route's first load is the client entry, the route's chunk and the chunk of
  * every layout above it up to root, plus every chunk those import statically,
- * gzipped. Counting the route alone let the nav layout, which every marketing
- * page loads, grow 4.7 KB with no budget moving. Dynamic imports are not
- * followed: they load later, on a condition, which is how the 3D on these pages
- * stays off the first load.
+ * gzipped, read from the build's import graph (`bundle-graph.mts`). Counting
+ * the route alone let the nav layout, which every marketing page loads, grow
+ * 4.7 KB with no budget moving. Dynamic imports load later, on a condition,
+ * which is how the 3D on the marketing pages stays off their first load; on
+ * the embed, each is capped on its own (`EMBED_ON_DEMAND_KB`).
  *
  * A budget is a limit. A route over its budget fails the build; a route within
  * 3% of it passes with a warning on the PR and a line in the job summary, so
@@ -30,16 +31,27 @@
  *
  * The budgets sit a little above the sizes measured on 18 Oct 2026.
  */
-import { appendFileSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gzipSync } from 'node:zlib'
+
+import {
+	firstLoad,
+	gzBytes,
+	lowerBudgetTo,
+	onDemand,
+	onDemandCapKB,
+	readBundleGraph,
+	verdict,
+	warnNearBudget
+} from '../../../bundle-graph.mts'
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
-const ASSETS = path.resolve(
+const CLIENT = path.resolve(
 	scriptDir,
-	'../../../build/apps/vectreal-platform/client/assets'
+	'../../../build/apps/vectreal-platform/client'
 )
+const ASSETS = path.join(CLIENT, 'assets')
 
 /**
  * Route id, as `app/routes.tsx` gives it, and its budget in KB gzipped.
@@ -62,36 +74,39 @@ const BUDGETS_KB: Record<string, number> = {
 
 /**
  * The embed, which runs on merchants' pages, on phones, cold every time.
- * Three.js is its job, so only the size is checked. Measured on 9 Nov 2026
- * at 833.7 KB, once posthog-js left it and app code stopped sharing one
- * catch-all chunk (`vite.config.ts`); 1,054 KB before. Raised from 845 to
- * 850 on 27 Nov 2026 at 845.2 KB, for the read check that drops a camera's
- * unreadable stored limits (#1461): a soft tracker, and validation is never
- * cut to fit it. Raised from 850 to 855 on 29 Nov 2026 at 850.9 KB, for the
- * poster a click-to-load scene shows (#1479). Such a scene now fetches
- * nothing past this chunk until the click; this chunk still carries
- * three.js, and splitting it out is what brings the figure down. Raised from
- * 855 to 856 on 29 Nov 2026 at 855.1 KB, for the poster and loading thumbnail
- * drawing the thumbnail's sizes over its blurred placeholder (#1512).
- * Raised from 856 to 857 on 2 Dec 2026 at 856.1 KB, for the react-router
- * group bump (#1542). Raised from 857 to 858 on 3 Dec 2026 at 857.4 KB,
- * for the hand that shows a first-time visitor how to turn the scene; its
- * motion is a lazy chunk, loaded only while the hint shows. Raised from 858
- * to 859 on 3 Dec 2026 at 858.5 KB (857.5 before), for the ground shadow
- * following a lighting change from the shadow it shows instead of fading out
- * and in: the bake ships in the embed, and the live shadow is part of it.
- * Raised from 859 to 860 on 4 Dec 2026 at 859.4 KB (858.9 before), for
- * cameras inside the model widening their lens on a narrower screen instead
- * of backing off through it.
+ * Three.js is its job, so only the size is checked.
+ *
+ * The promise is 800 KB gz before the first frame. The budget starts at 861,
+ * main's first load rounded up to the next KB: 860.0 at f7fc6f185 on 12 Dec
+ * 2026, a few bytes over the 860 the old budget held. From there it only
+ * comes down: a change that cuts the first load lowers it to the new
+ * measurement in the same PR (the gate fails a route more than
+ * `EMBED_SLACK_KB` under it), until it reaches 800. A raise is a decision
+ * with Moritz's OK, with the reason in the PR.
  */
 const EMBED_ROUTE = 'routes/embed-page/embed-scene'
-const EMBED_BUDGET_KB = 860
+const EMBED_BUDGET_KB = 861
+const EMBED_TARGET_KB = 800
+const EMBED_SLACK_KB = 1
 
 /**
- * The share of its budget at which a route starts to warn: 3% is about 12 KB on
- * a 400 KB route, one component's worth, so the warning arrives a PR early.
+ * On-demand chunks the embed may load past `ON_DEMAND_CAP_KB`, each by the
+ * module its `import()` names, at its 12 Dec 2026 size plus a margin clear of
+ * the 3% warning.
  */
-const WARN_AT = 0.97
+const EMBED_ON_DEMAND_KB: Record<string, number> = {
+	// Analytics, loaded once a visitor consents; PostHog never starts on the
+	// embed itself, but the entry every page shares holds the `import()`.
+	// 115.3.
+	'posthog-js/dist/module.mjs': 120,
+	// Live ambient occlusion, loaded only for a scene whose author turns it on.
+	// 103.0.
+	'n8ao/dist/N8AO.js': 108,
+	// The GLB exporter and JSZip, loaded only to convert an FBX, OBJ or STL
+	// source; a published scene is already GLB, so a visitor never loads it.
+	// 31.7.
+	'packages/core/src/model-exporter/index.ts': 34
+}
 
 /*
   Which chunk is a route's module comes from React Router's own manifest, not
@@ -123,26 +138,17 @@ const FORBIDDEN: Record<string, RegExp> = {
 	'the newsroom articles': /news-room-page\/articles\/[^"]+\.mdx":(?!\(\)=>)/
 }
 
-const STATIC_IMPORT = /(?:from|import)\s*"\.\/([^"]+\.js)"/g
-
-function staticClosure(files: string[], entries: string[]) {
-	const seen = new Set<string>()
-	const todo = [...entries]
-	while (todo.length) {
-		const file = todo.pop() as string
-		if (seen.has(file) || !files.includes(file)) continue
-		seen.add(file)
-		const source = readFileSync(path.join(ASSETS, file), 'utf8')
-		for (const [, next] of source.matchAll(STATIC_IMPORT)) todo.push(next)
-	}
-	return seen
-}
-
 function main() {
-	const files = readdirSync(ASSETS).filter((file) => file.endsWith('.js'))
+	const graph = readBundleGraph(CLIENT)
 	const { entry, routes } = routeManifest()
 	const failures: string[] = []
 	const nearBudget: string[] = []
+	const check = (line: string, bytes: number, limitKB: number) => {
+		console.log(line)
+		const result = verdict(bytes, limitKB)
+		if (result === 'over') failures.push(`${line}, over it`)
+		else if (result === 'near') nearBudget.push(`${line}, within 3% of it`)
+	}
 
 	for (const [route, budget] of Object.entries({
 		...BUDGETS_KB,
@@ -155,60 +161,49 @@ function main() {
 		const modules = [entry.module]
 		for (let id: string | undefined = route; id; id = routes[id].parentId)
 			modules.push(routes[id].module)
-		const closure = staticClosure(
-			files,
-			modules.map((module) => path.basename(module))
-		)
-		let bytes = 0
-		const found = new Map<string, string>()
-		for (const file of closure) {
-			const source = readFileSync(path.join(ASSETS, file))
-			bytes += gzipSync(source).length
-			const text = source.toString('utf8')
-			if (route === EMBED_ROUTE) continue
-			for (const [what, marker] of Object.entries(FORBIDDEN))
-				if (!found.has(what) && marker.test(text)) found.set(what, file)
-		}
-		// Compared in bytes: rounded to whole KB first, a route up to half a KB
-		// over its budget read as on it and passed.
+		// The manifest names modules by URL, the graph by file in the output.
+		const entries = modules.map((module) => module.replace(/^\//, ''))
+		const closure = firstLoad(graph, entries)
+		const bytes = gzBytes(CLIENT, closure)
 		const kb = (bytes / 1024).toFixed(1)
-		console.log(
-			`${route.padEnd(34)} ${kb.padStart(6)} KB gz of ${budget}, ${closure.size} chunks`
-		)
-		if (bytes > budget * 1024)
-			failures.push(`${route}: ${kb} KB gz is over its ${budget} KB budget`)
-		else if (bytes > budget * WARN_AT * 1024)
-			nearBudget.push(
-				`${route}: ${kb} KB gz is within ${Math.round((1 - WARN_AT) * 100)}% of its ${budget} KB budget`
+		const line = `${route}: ${kb} KB gz of ${budget}, ${closure.length} chunks`
+		if (route !== EMBED_ROUTE) {
+			check(line, bytes, budget)
+			const found = new Map<string, string>()
+			for (const file of closure) {
+				const text = readFileSync(path.join(CLIENT, file), 'utf8')
+				for (const [what, marker] of Object.entries(FORBIDDEN))
+					if (!found.has(what) && marker.test(text)) found.set(what, file)
+			}
+			for (const [what, file] of found)
+				failures.push(`${route}: ${what} on its first load, via ${file}`)
+			continue
+		}
+
+		// The embed's budget sits at its measurement, so only over it fails.
+		console.log(`${line}, aiming for ${EMBED_TARGET_KB}`)
+		if (verdict(bytes, budget) === 'over') failures.push(`${line}, over it`)
+		const lower = lowerBudgetTo(bytes, budget, EMBED_SLACK_KB)
+		if (lower !== undefined)
+			failures.push(
+				`${line}: the first load came down, so EMBED_BUDGET_KB comes down to ${lower}`
 			)
-		for (const [what, file] of found)
-			failures.push(`${route}: ${what} on its first load, via ${file}`)
+		for (const { module, importers, files } of onDemand(graph, entries)) {
+			const chunkBytes = gzBytes(CLIENT, files)
+			const capKB = onDemandCapKB(module, EMBED_ON_DEMAND_KB)
+			check(
+				`${route} on demand ${module}, by import() in ${importers.join(', ')}: ${(chunkBytes / 1024).toFixed(1)} KB gz of ${capKB}`,
+				chunkBytes,
+				capKB
+			)
+		}
 	}
 
-	if (nearBudget.length) warnNearBudget(nearBudget)
+	if (nearBudget.length) warnNearBudget('Route JS near its budget', nearBudget)
 	if (failures.length) {
 		console.error(`\n${failures.join('\n')}`)
 		process.exit(1)
 	}
-}
-
-/*
-  A warning annotation lands on the PR's checks; the summary line stays on the
-  run page. Outside GitHub Actions the console line is all there is.
-*/
-function warnNearBudget(lines: string[]) {
-	console.warn(`\n${lines.join('\n')}`)
-	if (process.env['GITHUB_ACTIONS'])
-		for (const line of lines)
-			console.log(
-				`::warning title=Route JS near its budget::${line}. The next growth fails the build.`
-			)
-	const summary = process.env['GITHUB_STEP_SUMMARY']
-	if (summary)
-		appendFileSync(
-			summary,
-			lines.map((line) => `- Route JS near its budget: ${line}\n`).join('')
-		)
 }
 
 main()
