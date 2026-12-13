@@ -613,6 +613,12 @@ export class VectrealEmbed {
 					cameraId: event.cameraId
 				})
 				break
+			case 'node_picked':
+				/*
+				  Picking is a viewer prop the embed route does not set, so no
+				  frame sends this. Re-emit it once a frame can.
+				*/
+				break
 			case 'auto_rotate_changed':
 				this.emit('auto_rotate_changed', { enabled: event.enabled })
 				break
