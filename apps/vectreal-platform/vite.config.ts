@@ -12,6 +12,8 @@ import remarkMdxFrontmatter from 'remark-mdx-frontmatter'
 import { defineConfig, type PluginOption, type Rolldown } from 'vite'
 import devtoolsJson from 'vite-plugin-devtools-json'
 
+import { bundleGraph } from '../../bundle-graph.mts'
+
 import { mdxMarkdownPlugin } from './app/lib/markdown/mdx-to-markdown.ts'
 import {
 	newsArticleBodiesPlugin,
@@ -279,7 +281,9 @@ export default defineConfig(({ command }) => {
 				projectRoot: import.meta.dirname
 			}),
 			!process.env.VITEST && reactRouter(),
-			reactCompilerPlugin(reactCompilerEnabled)
+			reactCompilerPlugin(reactCompilerEnabled),
+			// What `scripts/check-route-js-budget.ts` measures each route by.
+			bundleGraph()
 		],
 		build: {
 			emptyOutDir: true,
