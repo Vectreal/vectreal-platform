@@ -78,7 +78,7 @@ const BUDGETS_KB: Record<string, number> = {
  * The promise is 800 KB gz before the first frame, and the budget is that
  * promise. The loaders a published scene needs load by `import()` once its
  * file is fetched, so they are capped on demand, not here (glTF and Draco at
- * the default cap, KTX2 in the table below); a scene's first frame with them
+ * the default cap, KTX2 under the ceiling below); a scene's first frame with them
  * stays under 800. A raise is a decision with Moritz's OK, with the reason in
  * the PR.
  */
@@ -88,33 +88,36 @@ const EMBED_TARGET_KB = 800
 
 /**
  * On-demand chunks the embed may load past `ON_DEMAND_CAP_KB`, each by the
- * module its `import()` names, at the size in its comment (measured 12 and 13
- * Dec 2026) plus a margin clear of the 3% warning.
+ * module its `import()` names. They load after the first frame, by `import()`,
+ * so they do not touch the 800 KB promise: one ceiling against a runaway, not
+ * a pin to today's size (measured 12 and 13 Dec 2026, in each comment).
  */
+const ON_DEMAND_CEILING_KB = 150
 const EMBED_ON_DEMAND_KB: Record<string, number> = {
 	// Analytics, loaded once a visitor consents; PostHog never starts on the
 	// embed itself, but the entry every page shares holds the `import()`.
 	// 115.3.
-	'posthog-js/dist/module.mjs': 120,
+	'posthog-js/dist/module.mjs': ON_DEMAND_CEILING_KB,
 	// The consent banner and preferences dialog with framer-motion and Radix's
 	// dialog. The root renders them only off the embed, so a visitor of one
 	// never loads them. 63.2.
-	'apps/vectreal-platform/app/components/consent/consent-chrome.tsx': 66,
+	'apps/vectreal-platform/app/components/consent/consent-chrome.tsx':
+		ON_DEMAND_CEILING_KB,
 	// Live ambient occlusion, loaded only for a scene whose author turns it on.
 	// 103.0.
-	'n8ao/dist/N8AO.js': 108,
+	'n8ao/dist/N8AO.js': ON_DEMAND_CEILING_KB,
 	// The GLB exporter and JSZip, loaded only to convert an FBX, OBJ or STL
 	// source; a published scene is already GLB, so a visitor never loads it.
 	// 41.6 since three's GLTFExporter left the first load for it, 31.7 before.
-	'packages/core/src/model-exporter/index.ts': 44,
+	'packages/core/src/model-exporter/index.ts': ON_DEMAND_CEILING_KB,
 	// The KTX2 loader with its zstd decoder, for a scene with KTX2 textures.
 	// 23.4.
-	'three/examples/jsm/loaders/KTX2Loader.js': 25,
+	'three/examples/jsm/loaders/KTX2Loader.js': ON_DEMAND_CEILING_KB,
 	// The FBX loader, only to import an FBX source. 19.2.
-	'three/examples/jsm/loaders/FBXLoader.js': 21,
+	'three/examples/jsm/loaders/FBXLoader.js': ON_DEMAND_CEILING_KB,
 	// The TIFF loader and UTIF, only for a TIFF texture beside an FBX or OBJ
 	// source. 25.1.
-	'three/examples/jsm/loaders/TIFFLoader.js': 27
+	'three/examples/jsm/loaders/TIFFLoader.js': ON_DEMAND_CEILING_KB
 }
 
 /*
