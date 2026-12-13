@@ -36,7 +36,10 @@
 		},
 		"build": {
 			"executor": "@nx/vite:build",
-			"outputs": ["{options.outputPath}"],
+			"outputs": [
+				"{options.outputPath}",
+				"{options.outputPath}.bundle-graph.json"
+			],
 			"defaultConfiguration": "production",
 			"options": {
 				"outputPath": "build/packages/vctrl/core"
@@ -52,7 +55,10 @@
 		},
 		"build-ci": {
 			"executor": "@nx/vite:build",
-			"outputs": ["{options.outputPath}"],
+			"outputs": [
+				"{options.outputPath}",
+				"{options.outputPath}.bundle-graph.json"
+			],
 			"defaultConfiguration": "production",
 			"options": {
 				"outputPath": "build/packages/vctrl/core"
@@ -69,11 +75,7 @@
 		"check-size": {
 			"dependsOn": ["build-ci"],
 			"executor": "nx:run-commands",
-			"inputs": [
-				"default",
-				"{workspaceRoot}/check-package-size.mts",
-				"{workspaceRoot}/package-code-paths.mts"
-			],
+			"inputs": ["default", "{workspaceRoot}/check-package-size.mts"],
 			"options": {
 				"command": "pnpm exec tsx check-package-size.mts core"
 			}
