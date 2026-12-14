@@ -39,8 +39,8 @@
 			"inputs": ["default", "{workspaceRoot}/eslint.config.mts"]
 		},
 		"typecheck": {
-			"executor": "@nx/js:tsc",
-			"cache": true
+			"cache": true,
+			"inputs": ["default", "^production", "{workspaceRoot}/tsconfig.base.json"]
 		},
 		"build": {
 			"dependsOn": ["lint", "typecheck"],
