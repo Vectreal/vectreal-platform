@@ -398,7 +398,7 @@
 			}
 		},
 		"test": {
-			"inputs": ["default", "^production", "agentInstructions"]
+			"inputs": ["default", "^production", "agentInstructions", "repoContracts"]
 		}
 	}
 }

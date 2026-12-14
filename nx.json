@@ -18,6 +18,13 @@
 			"!{projectRoot}/vitest.integration.config.ts",
 			"!{projectRoot}/tests/**"
 		],
+		"repoContracts": [
+			"{workspaceRoot}/.github/**/*",
+			"{workspaceRoot}/.claude/settings.json",
+			"{workspaceRoot}/terraform/scripts/**/*",
+			"{workspaceRoot}/eslint.config.mts",
+			"{workspaceRoot}/vitest.config.mts"
+		],
 		"agentInstructions": [
 			"{workspaceRoot}/.agents/skills/**/*",
 			"{workspaceRoot}/.agents/hooks/**/*",
@@ -28,7 +35,8 @@
 	"targetDefaults": {
 		"lint": {
 			"executor": "@nx/eslint:lint",
-			"cache": true
+			"cache": true,
+			"inputs": ["default", "{workspaceRoot}/eslint.config.mts"]
 		},
 		"typecheck": {
 			"executor": "@nx/js:tsc",
