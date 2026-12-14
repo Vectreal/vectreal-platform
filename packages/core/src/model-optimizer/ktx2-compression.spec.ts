@@ -229,16 +229,28 @@ describe('compressTexturesToKtx2', () => {
 			.createTexture('roughness')
 			.setImage(webpHeader(256, 256))
 			.setMimeType('image/webp')
-		// Each texture finishes after the one behind it in the document.
-		const delays = new Map([
-			[1024, 10],
-			[2048, 5],
-			[256, 0]
+		// Each texture finishes after the one behind it in the document: the
+		// last starts finishing once all three run, and each finish releases
+		// the one before it. No timers, so a slow runner cannot reorder them.
+		const releases = new Map<number, () => void>()
+		const gates = new Map(
+			[1024, 2048, 256].map((width) => [
+				width,
+				new Promise<void>((resolve) => releases.set(width, resolve))
+			])
+		)
+		const releasedBy = new Map([
+			[256, 2048],
+			[2048, 1024]
 		])
+		let started = 0
 		const finished: number[] = []
 		const encode = vi.fn(async ({ width }: { width: number }) => {
-			await new Promise((resolve) => setTimeout(resolve, delays.get(width)))
+			if (++started === 3) releases.get(256)?.()
+			await gates.get(width)
 			finished.push(width)
+			const next = releasedBy.get(width)
+			if (next !== undefined) releases.get(next)?.()
 			return new Uint8Array([width >> 8, width & 0xff])
 		})
 		const onProgress = vi.fn()
