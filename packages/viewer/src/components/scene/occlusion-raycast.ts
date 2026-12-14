@@ -95,9 +95,9 @@ function buildTree(geometry: BufferGeometry): MeshBVH {
  * changing the stored ones, so they fall through too.
  *
  * So does a material array. three tests each group with its own material, and
- * three-mesh-bvh 0.8 pairs materials with its roots by position rather than by
- * group, which goes wrong for groups that leave gaps, overlap, are out of
- * order or run to `Infinity`. glTF never produces an array - each primitive is
+ * the tree is built without the host's groups (`buildTree`), so it has no
+ * groups to pair an array with, while a tree built with them leaves out the
+ * triangles no group covers. glTF never produces an array - each primitive is
  * a mesh of its own - so this costs the formats that do, FBX and OBJ, only the
  * speed they had before.
  */
