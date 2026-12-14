@@ -35,6 +35,22 @@ The catalogue is the Notion **Vectreal Work Items** database, data source
 rank. `skills-plan-gate.mjs` refuses `ExitPlanMode` until this skill has run and
 the plan carries a `## Work items` heading.
 
+## Plan review
+
+The method is the `delivery` skill's Plan review. `skills-plan-gate.mjs` also
+refuses `ExitPlanMode` until the plan carries a `## Plan review` heading. Under
+that heading, list what the review changed and what was rejected and why, or
+write the one line `none: <reason>` for a fix too small to need a review.
+
+The prior art to name in the reviewer brief, by area:
+
+| Area | Compare with |
+| --- | --- |
+| Editing a model in the Publisher | Sketchfab 3D settings, Babylon.js Inspector, PlayCanvas editor, three.js editor, Spline, Unreal material instances, USD layering |
+| Baking, lighting, shadows | Unity Progressive Lightmapper, Unreal GPU Lightmass, Blender Cycles bake, Bakery, three.js ProgressiveLightMap |
+| Optimizing and delivering models | glTF-Transform, gltfpack, Khronos glTF validator, model-viewer |
+| Editor interaction | Figma and Linear: undo, keyboard, instant feedback |
+
 ## Gates
 
 Run before pushing, from the repository root:
@@ -73,6 +89,8 @@ present  .github/workflows/ci-quality.yaml                     build-ci
 exists   .agents/hooks/skills-plan-gate.mjs
 present  .agents/hooks/skills-plan-gate.mjs                   planCarriesWorkItems
 present  .agents/hooks/skills-invoked.mjs                     export function planCarriesWorkItems
+present  .agents/hooks/skills-plan-gate.mjs                   planCarriesReview
+present  .agents/hooks/skills-invoked.mjs                     export function planCarriesReview
 present  .claude/settings.json                                  skills-plan-gate.mjs
 exists   apps/vectreal-platform/tests/agent-hooks.spec.ts
 exists   apps/vectreal-platform/tests/critical-path.spec.ts

@@ -13,8 +13,18 @@
  * open after their PR merged: nothing in the loop owned the close, so on
  * 2026-09-13 the sellable-artifact lane carried eight rows whose PRs had been on
  * main for a week. A plan that names its rows up front gives the close an owner.
+ *
+ * The plan-review check exists because the first draft of a plan is anchored
+ * on its author's reading. On 2026-12-14 one devil's-advocate pass over the
+ * material-tool plan found missing undo, a preview that was not what publishes,
+ * a re-bake on every edit and a wrong claim about bake sizes, before any code.
  */
-import { planCarriesWorkItems, skillsInvoked, readPayload } from './skills-invoked.mjs'
+import {
+	planCarriesReview,
+	planCarriesWorkItems,
+	skillsInvoked,
+	readPayload,
+} from './skills-invoked.mjs'
 
 const REQUIRED = 'vectreal-iterative-delivery'
 
@@ -54,6 +64,18 @@ try {
 				'the scope implements or touches (link, status now, status after this',
 				'PR), or the single line `none` when no open row matches. The Work',
 				`items section of ${REQUIRED} has the query and the table shape.`,
+			])
+		} else if (planCarriesReview(payload.transcript_path) === false) {
+			deny([
+				'Blocked: the plan has no "Plan review" section. A plan is challenged',
+				'by one fresh devil\'s-advocate reviewer before it is presented, so the',
+				'first draft is not also the last.',
+				'',
+				'Run the review, verify its findings against the code, fold in what',
+				'holds up, then add a `## Plan review` heading listing what changed and',
+				'what was rejected and why, or the single line `none: <reason>` for a',
+				'change too small to need one. The `delivery` skill has the reviewer',
+				`brief and ${REQUIRED} the prior art to compare against.`,
 			])
 		}
 	}

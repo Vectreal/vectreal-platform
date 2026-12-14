@@ -33,6 +33,7 @@ const SLASH_COMMAND = /<command-name>\/?(vectreal-[a-z-]+)<\/command-name>/g
 const PLAN_FILE = /\/plans\/[^/]+\.md$/
 
 export const WORK_ITEMS_HEADING = /^#{1,6}[ \t]+work items\b/im
+export const PLAN_REVIEW_HEADING = /^#{1,6}[ \t]+plan review\b/im
 
 function collectSlashCommands(text, into) {
 	if (typeof text !== 'string') return
@@ -126,18 +127,18 @@ export function skillsInvoked(transcriptPath) {
 }
 
 /**
- * Whether the plan written this session carries a "Work items" section.
+ * The text of the plan written this session, as far as headings go.
  *
  * Reconstructs the plan file from its Write and Edit calls, since the file
  * itself lives outside the repository and its path is not in the hook payload.
  * A Write replaces the text and an Edit appends what it inserted, so a section
  * added after the first draft counts and one dropped by a rewrite does not.
  *
- * @returns `true` or `false` for the plan file written last, or `null` when no
- * plan file write was found: no plan yet, an unreadable transcript, or a plans
+ * @returns the text for the plan file written last, or `null` when no plan
+ * file write was found: no plan yet, an unreadable transcript, or a plans
  * directory this cannot recognise. `null` is "cannot tell" and must not deny.
  */
-export function planCarriesWorkItems(transcriptPath) {
+function planText(transcriptPath) {
 	const lines = transcriptLines(transcriptPath)
 	if (!lines) return null
 
@@ -167,12 +168,23 @@ export function planCarriesWorkItems(transcriptPath) {
 	}
 
 	if (!latest) return null
-	const text = written
+	return written
 		.get(latest)
 		.filter((piece) => !failed.has(piece.id))
 		.map((piece) => piece.text)
 		.join('\n')
-	return WORK_ITEMS_HEADING.test(text)
+}
+
+/** Whether the plan carries a "Work items" section; `null` when it cannot tell. */
+export function planCarriesWorkItems(transcriptPath) {
+	const text = planText(transcriptPath)
+	return text === null ? null : WORK_ITEMS_HEADING.test(text)
+}
+
+/** Whether the plan carries a "Plan review" section; `null` when it cannot tell. */
+export function planCarriesReview(transcriptPath) {
+	const text = planText(transcriptPath)
+	return text === null ? null : PLAN_REVIEW_HEADING.test(text)
 }
 
 /** Read one JSON payload from stdin. */

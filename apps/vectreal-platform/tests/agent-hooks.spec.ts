@@ -1,10 +1,12 @@
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
 import {
+	planCarriesReview,
 	planCarriesWorkItems,
 	skillsInvoked
 } from '../../../.agents/hooks/skills-invoked.mjs'
@@ -136,6 +138,39 @@ describe('planCarriesWorkItems', () => {
 	})
 })
 
+describe('planCarriesReview', () => {
+	it('cannot tell without a plan', () => {
+		expect(planCarriesReview(undefined)).toBeNull()
+	})
+
+	it('refuses a plan that carries work items but no review', () => {
+		const write = toolUse('Write', { file_path: PLAN, content: HEADED_PLAN })
+		expect(
+			planCarriesReview(transcript([record('assistant', [write.block])]))
+		).toBe(false)
+	})
+
+	it('accepts a review section, including the one-line waiver', () => {
+		const write = toolUse('Write', {
+			file_path: PLAN,
+			content: `${HEADED_PLAN}\n## Plan review\n\nnone: one-line typo fix\n`
+		})
+		expect(
+			planCarriesReview(transcript([record('assistant', [write.block])]))
+		).toBe(true)
+	})
+
+	it('does not read the heading out of prose', () => {
+		const write = toolUse('Write', {
+			file_path: PLAN,
+			content: '# Plan\n\nThe plan review happens later.\n'
+		})
+		expect(
+			planCarriesReview(transcript([record('assistant', [write.block])]))
+		).toBe(false)
+	})
+})
+
 describe('skillsInvoked', () => {
 	it('counts a Skill call once its result is not an error', () => {
 		const ok = toolUse('Skill', { skill: 'vectreal-iterative-delivery' })
@@ -155,5 +190,35 @@ describe('skillsInvoked', () => {
 				'vectreal-extension-architecture'
 			])
 		)
+	})
+})
+
+describe('skills-plan-gate', () => {
+	const gate = resolve(__dirname, '../../../.agents/hooks/skills-plan-gate.mjs')
+	const leavePlanMode = (plan: string) => {
+		const skill = toolUse('Skill', { skill: 'vectreal-iterative-delivery' })
+		const write = toolUse('Write', { file_path: PLAN, content: plan })
+		const transcript_path = transcript([
+			record('assistant', [skill.block]),
+			record('assistant', [write.block])
+		])
+		return spawnSync('node', [gate], {
+			input: JSON.stringify({ tool_name: 'ExitPlanMode', transcript_path }),
+			encoding: 'utf8'
+		}).stdout
+	}
+
+	it('denies a plan without a review section', () => {
+		const { hookSpecificOutput } = JSON.parse(leavePlanMode(HEADED_PLAN))
+		expect(hookSpecificOutput.permissionDecision).toBe('deny')
+		expect(hookSpecificOutput.permissionDecisionReason).toContain(
+			'"Plan review" section'
+		)
+	})
+
+	it('lets a reviewed plan through', () => {
+		expect(
+			leavePlanMode(`${HEADED_PLAN}\n## Plan review\n\nnone: typo fix\n`)
+		).toBe('')
 	})
 })

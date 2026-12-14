@@ -4,6 +4,8 @@
  */
 export declare const SKILLS: Record<string, string>
 export declare const WORK_ITEMS_HEADING: RegExp
+export declare const PLAN_REVIEW_HEADING: RegExp
 export declare function skillsInvoked(transcriptPath: string | undefined): Set<string> | null
 export declare function planCarriesWorkItems(transcriptPath: string | undefined): boolean | null
+export declare function planCarriesReview(transcriptPath: string | undefined): boolean | null
 export declare function readPayload(): Promise<Record<string, unknown>>
