@@ -20,6 +20,7 @@
 		],
 		"agentInstructions": [
 			"{workspaceRoot}/.agents/skills/**/*",
+			"{workspaceRoot}/.agents/hooks/**/*",
 			"{workspaceRoot}/CLAUDE.md",
 			"{workspaceRoot}/AGENTS.md"
 		]
