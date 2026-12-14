@@ -40,7 +40,7 @@ underlying tool. `pnpm test:brief` is the one exception.
 
 ```bash
 pnpm nx dev vectreal-platform                   # dev server
-pnpm test:brief                                 # every project's unit tests, failures only (vitest filters work)
+pnpm test:brief <path>                          # one spec or a filter while iterating; the gate is in vectreal-iterative-delivery
 pnpm nx typecheck vectreal-platform             # react-router typegen + tsc --noEmit
 pnpm nx lint vectreal-platform
 pnpm nx build-ci vectreal-platform              # what CI builds (not `build`)

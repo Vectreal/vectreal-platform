@@ -56,24 +56,42 @@ The prior art to name in the reviewer brief, by area:
 Run before pushing, from the repository root:
 
 ```bash
-npx prettier --check .
-pnpm nx run-many --target=typecheck,lint -p vctrl/core,vctrl/hooks,vctrl/viewer,vectreal-platform,shared/utils,shared/components
-pnpm test:brief
+git fetch origin main
+pnpm nx format:check --base=origin/main
+pnpm nx affected -t lint,typecheck,test --base=origin/main
 ```
 
-- **Prettier** is the gate most often missed: CI runs it repo-wide
-  (`.github/workflows/ci-quality.yaml`), and a class-string edit reorders under
-  the Tailwind plugin with nothing local noticing.
-- **Six projects, twelve tasks.** `shared/utils` and `shared/components` lint on
-  their own. `nx run-many -p <name>` exits 0 when the name matches nothing, so
-  check the task count. Project names: `vectreal-platform`, `shared/components`,
-  `shared/utils`, `vctrl/core`, `vctrl/hooks`, `vctrl/viewer`, `vctrl/embed`,
-  `storybook`, `terraform`.
-- **CI builds `build-ci`, not `build`**, with job-level env vars.
+The gate runs what the diff can reach, by the project graph and each target's
+declared inputs, and takes everything else from the Nx cache. A second round
+after a small fix costs seconds, not the whole suite.
+
+- **While iterating,** run the narrowest check: one spec with
+  `pnpm test:brief <path>`, or one project with `pnpm nx test <project>`. The
+  gate runs before each push.
+- **Format** checks changed, uncommitted and untracked files. CI checks the whole
+  tree (`.github/workflows/ci-quality.yaml`), so run `npx prettier --check .`
+  after changing `.prettierrc*` or `.prettierignore`, or bumping prettier or a
+  prettier plugin: those reformat files the diff never touched.
+- **A spec that reads a file outside its project** needs that file declared as
+  an input (`repoContracts` in `nx.json`), or `nx affected` never reruns it.
+  `tests/repo-contract-inputs.spec.ts` fails when an app spec reads an
+  undeclared repo file. The nightly CI run, uncached and over everything, is the
+  backstop for what that spec cannot see.
+- **Never `nx reset` to fix a test.** Every worktree shares one Nx cache, and a
+  reset empties it for all of them. For a dependency bug, `pnpm install`, then
+  the one target with `--skip-nx-cache`. Reset only when the project graph
+  itself fails to build.
+- **Coverage runs in CI only.** A failure that shows only there (a 5 s timeout,
+  a reporter crash) reproduces locally with `--coverage.enabled=true` on that
+  spec or project.
+- **The Python runtime** (`img-to-3d-runtime`) is in scope whenever shared
+  config changes, and its tests need `uv`. Without it, add
+  `--exclude=img-to-3d-runtime` and say so in the PR; CI runs it.
+- **CI builds `build-ci`, not `build`**, with job-level env vars, and runs
+  `check-size`. Run them locally only when the change touches a bundle or a
+  budget.
 - **Integration tests** need `pnpm nx run vectreal-platform:supabase-start`, then
   `pnpm nx run vectreal-platform:test-integration`.
-- **Worktrees** keep stale `node_modules`: reinstall (`pnpm install`, then
-  `pnpm nx reset`) before trusting a test on a dependency bug.
 
 After the PR is open, check its diff holds only the files this step names and CI
 is green on the actual head.
@@ -86,6 +104,9 @@ CI run.
 ```claims
 present  .github/workflows/ci-quality.yaml                    prettier --check
 present  .github/workflows/ci-quality.yaml                     build-ci
+present  .github/workflows/ci-quality.yaml                    nx affected -t lint,typecheck,test
+present  nx.json                                              "repoContracts"
+exists   apps/vectreal-platform/tests/repo-contract-inputs.spec.ts
 exists   .agents/hooks/skills-plan-gate.mjs
 present  .agents/hooks/skills-plan-gate.mjs                   planCarriesWorkItems
 present  .agents/hooks/skills-invoked.mjs                     export function planCarriesWorkItems

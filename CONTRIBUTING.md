@@ -12,6 +12,7 @@ Thank you for your interest in contributing! This guide will get you from zero t
 | pnpm    | >= 10.x         | `npm i -g pnpm`                    |
 | Docker  | any recent      | [docker.com](https://docker.com)   |
 | Git     | any recent      | [git-scm.com](https://git-scm.com) |
+| uv      | any recent      | [docs.astral.sh/uv](https://docs.astral.sh/uv/) |
 
 The Supabase CLI is installed by `pnpm install`; a global install is not supported.
 
@@ -128,7 +129,8 @@ pnpm nx affected --target=<target>
 # Explore available targets
 pnpm nx show project <project-name> --web
 
-# Clear Nx cache
+# Clear Nx cache: only when the project graph itself fails to build.
+# Every worktree shares one cache, so this empties it for all of them.
 pnpm nx reset
 ```
 
