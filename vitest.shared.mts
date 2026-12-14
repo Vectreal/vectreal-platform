@@ -75,8 +75,16 @@ export default defineConfig({
 		  run still shows progress.
 		*/
 		reporters: isCI ? ['minimal', 'github-actions'] : ['default'],
+		/*
+		  Coverage costs every local run its instrumentation and changes timing,
+		  so it runs in CI only: `CI` rather than `GITHUB_ACTIONS` because every
+		  inferred test target already hashes `CI`, so a result computed without
+		  coverage is never reused where coverage is expected. A failure that
+		  only shows with coverage (a 5 s timeout, a reporter crash) reproduces
+		  locally with `--coverage.enabled=true`.
+		*/
 		coverage: {
-			enabled: true,
+			enabled: Boolean(process.env['CI']),
 			provider: 'v8',
 			/*
 			  `text-summary` is four lines; `text` was a table of every file.

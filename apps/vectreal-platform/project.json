@@ -398,7 +398,13 @@
 			}
 		},
 		"test": {
-			"inputs": ["default", "^production", "agentInstructions", "repoContracts"]
+			"inputs": [
+				"default",
+				"^production",
+				"agentInstructions",
+				"repoContracts",
+				{ "env": "CI" }
+			]
 		}
 	}
 }
