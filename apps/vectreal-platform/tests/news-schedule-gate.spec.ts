@@ -32,6 +32,17 @@ import {
 } from '../app/lib/news/news-manifest.server'
 import { resolvePublishedAt } from '../app/lib/news/news-schedule'
 import { redactUrlSecrets } from '../app/lib/posthog/redact-url-secrets'
+/*
+  Imported here rather than inside each test: the markdown twin route eagerly
+  compiles every docs page and article, and a cold import in the test body
+  spent the test's 5s timeout on a loaded CI runner. Each loader reads the
+  deployment per call, so importing before `deployAs` changes nothing.
+*/
+import { loader as llmsLoader } from '../app/routes/llms[.]txt'
+import { loader as articleLoader } from '../app/routes/news-room-page/news-room-article-page'
+import { loader as newsIndexLoader } from '../app/routes/news-room-page/news-room-page'
+import { loader as markdownTwinLoader } from '../app/routes/page-markdown[.]md'
+import { loader as sitemapLoader } from '../app/routes/sitemap[.]xml'
 // @ts-expect-error -- plain JavaScript, run by Node directly in production.
 import { createServerApp } from '../server-app.mjs'
 import { getStandInArticles } from './news-stand-in'
@@ -315,8 +326,7 @@ describe('the server gate, in front of the prerendered files', () => {
 
 describe('the routes that answer for an article or list them', () => {
 	it('the article loader is a 404 on production before the time, a page after', async () => {
-		const { loader } =
-			await import('../app/routes/news-room-page/news-room-article-page')
+		const loader = articleLoader
 		const args = {
 			params: { slug: scheduled.slug },
 			request: new Request(`${PRODUCTION}/news-room/${scheduled.slug}`),
@@ -336,8 +346,7 @@ describe('the routes that answer for an article or list them', () => {
 	})
 
 	it('the article cross-links name only published articles, even on staging', async () => {
-		const { loader } =
-			await import('../app/routes/news-room-page/news-room-article-page')
+		const loader = articleLoader
 		deployAs(STAGING, BEFORE)
 		const { adjacent, related } = (
 			await loader({
@@ -354,7 +363,7 @@ describe('the routes that answer for an article or list them', () => {
 	})
 
 	it('the markdown twin is a no-store 404 on production before the time', async () => {
-		const { loader } = await import('../app/routes/page-markdown[.]md')
+		const loader = markdownTwinLoader
 		const request = new Request(`${PRODUCTION}/news-room/${scheduled.slug}.md`)
 
 		deployAs(PRODUCTION, BEFORE)
@@ -377,8 +386,7 @@ describe('the routes that answer for an article or list them', () => {
 	})
 
 	it('the index lists it on staging and on production only after the time', async () => {
-		const { loader } =
-			await import('../app/routes/news-room-page/news-room-page')
+		const loader = newsIndexLoader
 		const list = async () =>
 			slugs(
 				(
@@ -400,7 +408,7 @@ describe('the routes that answer for an article or list them', () => {
 	})
 
 	it('the sitemap lists it on production only after the time, for five minutes at the edge', async () => {
-		const { loader } = await import('../app/routes/sitemap[.]xml')
+		const loader = sitemapLoader
 		const path = `/news-room/${scheduled.slug}</loc>`
 
 		deployAs(PRODUCTION, BEFORE)
@@ -413,7 +421,7 @@ describe('the routes that answer for an article or list them', () => {
 	})
 
 	it('llms.txt lists it only after the time, on staging too, for five minutes at the edge', async () => {
-		const { loader } = await import('../app/routes/llms[.]txt')
+		const loader = llmsLoader
 		const twin = `/news-room/${scheduled.slug}.md)`
 
 		for (const deployment of [PRODUCTION, STAGING]) {
