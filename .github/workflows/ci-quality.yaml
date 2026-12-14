@@ -20,6 +20,15 @@ on:
   push:
     branches:
       - 'main'
+  # Every other run checks only what `nx affected` reaches, and reuses cached
+  # results. Both rest on each project declaring the files its targets read; a
+  # file nobody declared is never checked again once it changes alone. The
+  # nightly run is the backstop: every target, nothing from the cache, so an
+  # undeclared input shows up as a failure here instead of staying invisible.
+  # It is not a push run, so the production deploy's gate never reads it.
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,7 +51,8 @@ permissions:
 # #1387 when the next merge landed. GitHub keeps only one pending run per group,
 # so even `cancel-in-progress: false` on a shared group drops the middle of
 # three quick merges; a group per run is what checks every one. A called run is
-# the same case.
+# the same case. The nightly and manual runs fall through to the ref's group,
+# so a manual run replaces a nightly one still in progress.
 concurrency:
   group: >-
     ${{
@@ -69,6 +79,8 @@ jobs:
       # Each run restores the previous entry and adds to it; Nx evicts the
       # oldest artifacts past this size, so the chain cannot grow unbounded.
       NX_MAX_CACHE_SIZE: 500MB
+      # The nightly and manual runs recompute everything; Nx reads only 'true'.
+      NX_SKIP_NX_CACHE: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || '' }}
       # Plain logs. Both, because tools disagree: tinyrainbow (vitest) and
       # picocolors (nx) read NO_COLOR, chalk's supports-color reads only
       # FORCE_COLOR.
