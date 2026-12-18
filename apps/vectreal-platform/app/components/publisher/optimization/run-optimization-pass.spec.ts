@@ -809,6 +809,32 @@ describe('runOptimizationPass', () => {
 			expect(model.applyMaterialOverrides).not.toHaveBeenCalled()
 		})
 
+		// Stating the kept original changes the source, not the model.
+		it('keeps the edits on a fallback whose source was stated meanwhile', async () => {
+			runGeometryOptimizationsInWorker.mockRejectedValue(new Error('boom'))
+			let sourceUnchanged = true
+			const { deps, model } = createDeps(onlyEnable(['dedup']), {
+				restoreSource: vi.fn(async () => {
+					callOrder.push('restoreSource')
+					if (
+						callOrder.filter((call) => call === 'restoreSource').length === 2
+					) {
+						sourceUnchanged = false
+					}
+				})
+			})
+			deps.isCurrent = () => sourceUnchanged
+			deps.materials = { overrides: [disc], byFingerprint: false }
+
+			await runOptimizationPass(deps)
+
+			expect(model.applyMaterialOverrides).toHaveBeenCalledTimes(2)
+			expect(callOrder.slice(-2)).toEqual([
+				'applyMaterialOverrides',
+				'applyOptimization'
+			])
+		})
+
 		it("leaves a newer load's document alone after a failure", async () => {
 			runGeometryOptimizationsInWorker.mockRejectedValue(new Error('boom'))
 			let current = true
