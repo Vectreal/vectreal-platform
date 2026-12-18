@@ -53,6 +53,10 @@
 			"types": "./model-exporter/index.d.ts",
 			"default": "./model-exporter/index.js"
 		},
+		"./material-overrides": {
+			"types": "./material-overrides/index.d.ts",
+			"default": "./material-overrides/index.js"
+		},
 		"./light-bake": {
 			"types": "./light-bake/index.d.ts",
 			"default": "./light-bake/index.js"

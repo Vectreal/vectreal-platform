@@ -28,6 +28,7 @@ import {
 	resolveCaptureSize
 } from './capture-render'
 import { resolveClipPlanes, type ClipExtentRegistry } from './clip-planes'
+import { meshShadows } from './material-shadows'
 import { readModelCameras, type ModelCamera } from './model-cameras'
 import { useModelFrame, type ModelFrame, type ModelKey } from './model-frame'
 import { worldBounds } from './model-measurement'
@@ -601,8 +602,9 @@ const SceneModel = memo((props: ModelProps) => {
 		for (const drawn of drawnObjects) {
 			drawn.traverse((child) => {
 				if (child instanceof Mesh) {
-					child.castShadow = enableShadows
-					child.receiveShadow = enableShadows
+					const { cast, receive } = meshShadows(child)
+					child.castShadow = enableShadows && cast
+					child.receiveShadow = enableShadows && receive
 				}
 			})
 		}

@@ -356,6 +356,55 @@ export interface BakedShadowRef {
 }
 
 /**
+ * An author's edit to one of the model's own materials. Every field but the
+ * three that find the material is optional, and only a field that is set
+ * changes anything: the rest stays as the model has it.
+ *
+ * Applied to the source model each time the scene's model is derived from it,
+ * before any optimization runs, so an edit survives every re-optimization.
+ */
+export interface MaterialOverride {
+	/** The material's name in the source model. */
+	name: string
+	/** Its place in the source model's material list. */
+	index: number
+	/**
+	 * A digest of the source material as it was when the edit was made
+	 * (`materialFingerprint`), so an edit never lands on a different material
+	 * that took the name or the place.
+	 */
+	fingerprint: string
+	/**
+	 * Base color, linear RGB, each 0 to 1, as glTF stores it: a color picked in
+	 * sRGB is converted first. Multiplies the base color texture.
+	 */
+	baseColor?: [number, number, number]
+	/** 0 is a dielectric, 1 a metal. Multiplies the metallic texture. */
+	metallic?: number
+	/** 0 is a mirror, 1 fully rough. Multiplies the roughness texture. */
+	roughness?: number
+	/** Strength of a clear lacquer layer over the surface, 0 to 1. */
+	clearcoat?: number
+	clearcoatRoughness?: number
+	/** Emitted color, linear RGB, each 0 to 1, as glTF stores it. */
+	emissive?: [number, number, number]
+	/** Multiplies the emitted color past 1, for light that blooms. */
+	emissiveStrength?: number
+	/**
+	 * The base color's alpha. `BLEND` draws 0 as invisible and 1 as solid;
+	 * `MASK` draws a pixel only at or above the material's alpha cutoff;
+	 * `OPAQUE` ignores it.
+	 */
+	opacity?: number
+	alphaMode?: 'OPAQUE' | 'MASK' | 'BLEND'
+	doubleSided?: boolean
+	/** Whether surfaces with this material cast shadows. Absent means yes. */
+	castShadow?: boolean
+	/** Whether surfaces with this material show shadows cast on them. Absent means yes. */
+	receiveShadow?: boolean
+}
+
+/**
  * The model measurements a shadow bake was computed against.
  *
  * Stored because the model an embed loads cannot reproduce them: publishing
@@ -367,6 +416,11 @@ export interface BakeBasis {
 	footprint: number
 	radius: number
 	vertexCount: number
+	/**
+	 * How many of the model's meshes cast no shadow, by their materials'
+	 * choice. Unlike the vertex count, publishing keeps it. Absent means none.
+	 */
+	nonCasting?: number
 }
 
 /**

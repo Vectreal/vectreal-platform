@@ -16,7 +16,7 @@ import {
 	useRef,
 	useState
 } from 'react'
-import { Object3D, Vector3 } from 'three'
+import { Object3D, Vector3, type Mesh } from 'three'
 
 import LoadFailureBoundary from '../load-failure-boundary'
 import AccumulativeShadowBake, {
@@ -35,6 +35,7 @@ import {
 	liveBakeSkipReason,
 	type LiveShadowBake
 } from './live-bake-budget'
+import { hideForRender, nonCastingMeshes } from './material-shadows'
 import { measureModel, worldBounds } from './model-measurement'
 import SceneBakedShadow from './scene-baked-shadow'
 import {
@@ -414,6 +415,18 @@ export const useModelMetrics = (
 		: { ...measurement.metrics, measured: false, sized: false }
 }
 
+/**
+ * The contact shadow draws the whole scene from below and reads no
+ * `castShadow` flag, so a material that chose not to cast would still cast
+ * there. A pair of these hides its meshes around that draw. Frame callbacks
+ * of one priority run in the order they subscribed, which is mount order, so
+ * the pair has to stay mounted on either side of the contact shadow, together.
+ */
+function NonCasters({ meshes, hide }: { meshes: Mesh[]; hide: boolean }) {
+	useFrame(() => hideForRender(meshes, hide))
+	return null
+}
+
 interface ShadowBakeCaptureProps {
 	apiRef: RefObject<ShadowBakeApi | null>
 	/** Signature of the live bake inputs, measured on the loaded model. */
@@ -534,6 +547,11 @@ const SceneShadows = memo(
 			model,
 			normalizationOptions
 		)
+		// Kept per model, so a material's choice has to arrive as a new model,
+		// derived with it, never as an edit to the one on stage. Derived before
+		// staging, the count here is the one the published model gives.
+		const nonCasters = useMemo(() => nonCastingMeshes(model), [model])
+		const nonCasting = measured ? nonCasters.length : 0
 		const apiRef = useRef<ShadowBakeApi | null>(null)
 		// While the light handle is dragged, bake a coarse, fast preview so the
 		// shadow tracks the light, then settle to full quality on release.
@@ -658,12 +676,24 @@ const SceneShadows = memo(
 			[bakeLights, rotation]
 		)
 		const bakeBasis = useMemo(
-			() => ({ footprint, radius, vertexCount }),
-			[footprint, radius, vertexCount]
+			() => ({
+				footprint,
+				radius,
+				vertexCount,
+				...(nonCasting > 0 ? { nonCasting } : {})
+			}),
+			[footprint, radius, vertexCount, nonCasting]
 		)
 		const bakeSignature = useMemo(
-			() => computeBakeSignature(bakeOptions, footprint, radius, vertexCount),
-			[bakeOptions, footprint, radius, vertexCount]
+			() =>
+				computeBakeSignature(
+					bakeOptions,
+					footprint,
+					radius,
+					vertexCount,
+					nonCasting
+				),
+			[bakeOptions, footprint, radius, vertexCount, nonCasting]
 		)
 		// A surface that saves bakes is one whose settings can move on from the
 		// stored bake's, so only a surface that never saves keeps an older
@@ -803,6 +833,7 @@ const SceneShadows = memo(
 		// meshes about five times a frame, for as long as the page was open.
 		const contactShadow = (frames: number) => (
 			<>
+				<NonCasters meshes={nonCasters} hide />
 				<ContactShadows
 					frames={frames}
 					// As dark as ground every light is blocked from.
@@ -812,6 +843,7 @@ const SceneShadows = memo(
 					blur={defaultContactFallback.blur}
 					far={defaultContactFallback.far * radius}
 				/>
+				<NonCasters meshes={nonCasters} hide={false} />
 				<AfterFirstFrame onDrawn={markDrawn} />
 			</>
 		)
