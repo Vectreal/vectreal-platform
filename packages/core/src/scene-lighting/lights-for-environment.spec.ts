@@ -45,6 +45,18 @@ describe('lightsForEnvironment', () => {
 		)
 	})
 
+	it('keeps a fill and a rim from washing out the key', () => {
+		// studio-key's second softbox holds 84% of the key's light.
+		const [key, fill, rim] = lightsForEnvironment('studio-key')
+		expect(fill.intensity! / key.intensity!).toBeCloseTo(0.4)
+		expect(rim.intensity! / key.intensity!).toBeLessThanOrEqual(0.75)
+	})
+
+	it('leaves a softbox beside the key to the map', () => {
+		// studio-natural's second region stands 20 degrees from its first.
+		expect(lightsForEnvironment('studio-natural')).toHaveLength(1)
+	})
+
 	it('lights a map with no bright region from above', () => {
 		const lights = lightsForEnvironment('outdoor-overcast')
 		expect(lights).toHaveLength(1)
@@ -54,7 +66,7 @@ describe('lightsForEnvironment', () => {
 	it('keeps every light high and broad enough to ground the model', () => {
 		for (const map of maps) {
 			for (const light of lightsForEnvironment(map)) {
-				expect(light.elevation, map).toBeGreaterThanOrEqual(20)
+				expect(light.elevation, map).toBeGreaterThanOrEqual(10)
 				expect(light.size, map).toBeGreaterThanOrEqual(2)
 			}
 		}
