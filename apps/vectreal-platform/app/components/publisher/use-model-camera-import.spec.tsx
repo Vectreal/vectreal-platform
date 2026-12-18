@@ -6,11 +6,18 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	lastSavedSettingsAtom,
-	skippedModelCamerasAtom
+	modelCamerasAtom
 } from '../../lib/stores/publisher-config-store'
 import { nextUndoStepAtom } from '../../lib/stores/scene-history-store'
-import { cameraAtom } from '../../lib/stores/scene-settings-store'
-import { useModelCameraImport } from './use-model-camera-import'
+import {
+	cameraAtom,
+	writeSceneSettingsAtom,
+	newSceneSettings
+} from '../../lib/stores/scene-settings-store'
+import {
+	applyModelCamerasAtom,
+	useModelCameraImport
+} from './use-model-camera-import'
 
 import type { ModelCamera } from '@vctrl/viewer'
 import type { ReactNode } from 'react'
@@ -34,7 +41,7 @@ describe('useModelCameraImport', () => {
 
 		expect(store.get(cameraAtom).cameras?.map((c) => c.name)).toContain('Hero')
 		expect(store.get(nextUndoStepAtom)).toBeNull()
-		expect(store.get(skippedModelCamerasAtom)).toEqual([cameras[1]])
+		expect(store.get(modelCamerasAtom)).toEqual(cameras)
 	})
 
 	it('leaves a saved scene with the cameras its author kept', () => {
@@ -44,5 +51,19 @@ describe('useModelCameraImport', () => {
 		importInto(store)
 
 		expect(store.get(cameraAtom)).toBe(before)
+	})
+
+	// An upload reports its cameras while it is ingested, then resets the
+	// scene; the upload applies them again after the reset.
+	it('applies them again after an upload resets the scene', () => {
+		const store = createStore()
+		importInto(store)
+		store.set(writeSceneSettingsAtom, newSceneSettings)
+		expect(store.get(cameraAtom).cameras?.map((c) => c.name)).not.toContain(
+			'Hero'
+		)
+
+		store.set(applyModelCamerasAtom)
+		expect(store.get(cameraAtom).cameras?.map((c) => c.name)).toContain('Hero')
 	})
 })

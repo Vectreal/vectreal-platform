@@ -75,7 +75,12 @@ export function readModelCameras(
 
 	model.updateWorldMatrix(true, true)
 	return cameras.map((camera, index): ModelCamera => {
-		const name = camera.name || `Camera ${index + 1}`
+		// GLTFLoader sanitizes node names ("Main Cam" to "Main_Cam") and keeps the
+		// author's in `userData.name`; the sanitized one is what tracks target.
+		const name =
+			(typeof camera.userData.name === 'string' && camera.userData.name) ||
+			camera.name ||
+			`Camera ${index + 1}`
 		if (isAnimated(camera, model, clips)) return { name, skipped: 'animated' }
 		if (!(camera instanceof PerspectiveCamera)) {
 			return { name, skipped: 'orthographic' }

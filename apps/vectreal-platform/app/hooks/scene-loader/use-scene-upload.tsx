@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useConsent } from '../../components/consent/consent-context'
+import { applyModelCamerasAtom } from '../../components/publisher/use-model-camera-import'
 import { buildSceneUploadFailedAnalyticsProps } from '../../lib/domain/analytics/scene-events'
 import { getSceneNameFromFileName } from '../../lib/domain/scene'
 import {
@@ -20,6 +21,7 @@ import {
 	sceneMetaAtom,
 	sceneMetaInitialState
 } from '../../lib/stores/publisher-config-store'
+import { modelCamerasAtom } from '../../lib/stores/publisher-config-store'
 import { useResetSceneState } from './use-scene-settings'
 
 import type {
@@ -53,6 +55,8 @@ export function useSceneUpload() {
 	const resetSceneState = useResetSceneState()
 	const setSceneMeta = useSetAtom(sceneMetaAtom)
 	const setCurrentSceneId = useSetAtom(currentSceneIdAtom)
+	const setModelCameras = useSetAtom(modelCamerasAtom)
+	const applyModelCameras = useSetAtom(applyModelCamerasAtom)
 
 	/** What is being opened, for the loading surface's title; null for a drop. */
 	const [opening, setOpening] = useState<{
@@ -79,6 +83,8 @@ export function useSceneUpload() {
 
 			const thisOpen = ++lastOpen.current
 			setOpening(label ? { label, kind: source.kind } : null)
+			// The model this open loads reports its own cameras during the load.
+			setModelCameras([])
 			const result = await load(source)
 			// Before the currency check: a newer open has set its own, and a
 			// saved scene's load, which does not come through here, has none.
@@ -136,6 +142,8 @@ export function useSceneUpload() {
 			await clearPendingSceneDraft()
 			resetSceneState()
 			setCurrentSceneId(null)
+			// Reported while the model was ingested, before the reset cleared them.
+			applyModelCameras()
 
 			// Replace rather than merge: a dropped file is new content, so keeping
 			// the previous thumbnail would both show the wrong image and let the
@@ -169,11 +177,13 @@ export function useSceneUpload() {
 			return result
 		},
 		[
+			applyModelCameras,
 			consent?.analytics,
 			load,
 			posthog,
 			resetSceneState,
 			setCurrentSceneId,
+			setModelCameras,
 			setSceneMeta
 		]
 	)

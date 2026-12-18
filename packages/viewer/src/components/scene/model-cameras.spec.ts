@@ -62,4 +62,11 @@ describe('readModelCameras', () => {
 	it('reads nothing from a model without cameras', () => {
 		expect(readModelCameras(new Group(), [], new Vector3())).toEqual([])
 	})
+
+	it('names a camera as its author did, not as three sanitized it', () => {
+		const { model, camera } = centeredModel()
+		camera.name = 'Main_Cam'
+		camera.userData.name = 'Main Cam'
+		expect(readModelCameras(model, [], new Vector3())[0].name).toBe('Main Cam')
+	})
 })

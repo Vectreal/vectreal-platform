@@ -353,13 +353,12 @@ const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
  */
 const cameraToolPathAtom = atom<string[]>([])
 /**
- * The cameras the open model carries that were not added as scene cameras,
- * and why, for the Camera tool to name. Replaced each time a model reports
- * its cameras, so it always describes the model on screen.
+ * The cameras the model on stage carries, as the viewer last reported them.
+ * Kept rather than consumed on arrival: an upload reports them while it is
+ * still being ingested, then resets the scene, and they are applied again
+ * after the reset. Emptied when the next open starts.
  */
-const skippedModelCamerasAtom = atom<
-	Array<Extract<ModelCamera, { skipped: unknown }>>
->([])
+const modelCamerasAtom = atom<ModelCamera[]>([])
 
 /**
  * The camera the editor may draw: the selected one, while its detail or
@@ -754,7 +753,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
-	skippedModelCamerasAtom,
+	modelCamerasAtom,
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,
 	sceneLightOpenAtom,

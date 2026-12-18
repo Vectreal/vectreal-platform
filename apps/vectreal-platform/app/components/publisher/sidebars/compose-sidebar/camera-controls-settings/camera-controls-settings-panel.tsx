@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect } from 'react'
 import {
 	cameraToolOpenRequestAtom,
 	cameraToolPathAtom,
-	skippedModelCamerasAtom
+	modelCamerasAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { exitHotspotCameraAtom } from '../../../../../lib/stores/scene-settings-store'
 import {
@@ -90,7 +90,9 @@ const SKIP_REASONS = {
 
 /** The model's own cameras that were not added, each with why. */
 function SkippedModelCameras() {
-	const skipped = useAtomValue(skippedModelCamerasAtom)
+	const skipped = useAtomValue(modelCamerasAtom).filter(
+		(camera) => 'skipped' in camera
+	)
 	if (skipped.length === 0) return null
 	return (
 		<p className="text-muted-foreground text-label-xs px-1">

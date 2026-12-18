@@ -62,3 +62,29 @@ describe('the model’s own cameras', () => {
 		expect(page).toContain('onModelCameras={importModelCameras}')
 	})
 })
+
+describe('an upload and the model’s cameras', () => {
+	const upload = readFileSync(
+		join(
+			import.meta.dirname,
+			'..',
+			'app',
+			'hooks',
+			'scene-loader',
+			'use-scene-upload.tsx'
+		),
+		'utf8'
+	)
+
+	it('applies them again after the reset that starts the new scene', () => {
+		expect(upload).toMatch(
+			/resetSceneState\(\)\s*setCurrentSceneId\(null\)[\s\S]{0,120}applyModelCameras\(\)/
+		)
+	})
+
+	it('forgets the previous model’s before loading the next', () => {
+		expect(upload).toMatch(
+			/setModelCameras\(\[\]\)[\s\S]{0,80}await load\(source\)/
+		)
+	})
+})
