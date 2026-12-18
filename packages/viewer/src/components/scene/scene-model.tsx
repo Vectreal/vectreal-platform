@@ -28,7 +28,8 @@ import {
 	resolveCaptureSize
 } from './capture-render'
 import { resolveClipPlanes, type ClipExtentRegistry } from './clip-planes'
-import { useModelFrame, type ModelKey } from './model-frame'
+import { readModelCameras, type ModelCamera } from './model-cameras'
+import { useModelFrame, type ModelFrame, type ModelKey } from './model-frame'
 import { worldBounds } from './model-measurement'
 import { defaultControlsOptions } from './scene-controls'
 import {
@@ -57,6 +58,7 @@ import type {
 	OrbitDistanceLimits,
 	OrbitLimits
 } from '@vctrl/core/scene-camera'
+import type { AnimationClip } from 'three'
 
 /**
  * Anisotropic filtering keeps textures sharp on surfaces seen at a glancing
@@ -94,6 +96,10 @@ interface ModelProps {
 	 * Called with the raw (pre-normalization) bounding-box diagonal whenever the model object changes.
 	 */
 	onRawDiagonalComputed?: (diagonal: number) => void
+	/** Clips that may move the model's own cameras. */
+	animations?: AnimationClip[]
+	/** Called once per model with the cameras it carries; see the viewer prop. */
+	onModelCameras?: (cameras: ModelCamera[]) => void
 	/**
 	 * Camera configuration containing the list of available cameras.
 	 * Used to resolve target camera positions when capturing with targetCameraId.
@@ -279,6 +285,8 @@ const SceneModel = memo((props: ModelProps) => {
 		enableShadows = false,
 		normalizationOptions,
 		onRawDiagonalComputed,
+		animations,
+		onModelCameras,
 		clipExtents,
 		distanceLimits,
 		captureControls,
@@ -376,6 +384,26 @@ const SceneModel = memo((props: ModelProps) => {
 	useEffect(() => {
 		if (rawDiagonal > 0) onRawDiagonalComputed?.(rawDiagonal)
 	}, [rawDiagonal, onRawDiagonalComputed])
+
+	// Read on the first frame a model is drawn, once its centering is applied,
+	// and once per model: a new rendition under the same key carries the same
+	// cameras.
+	const camerasReportedFor = useRef<ModelFrame['key'] | null>(null)
+	useFrame(() => {
+		if (!onModelCameras || !frame || camerasReportedFor.current === frame.key) {
+			return
+		}
+		const bounds = worldBounds(object)
+		if (bounds.isEmpty()) return
+		camerasReportedFor.current = frame.key
+		onModelCameras(
+			readModelCameras(
+				object,
+				animations ?? [],
+				bounds.getCenter(new Vector3())
+			)
+		)
+	})
 
 	const captureScreenshot = useCallback<SceneScreenshotCapture>(
 		async (inputOptions) => {

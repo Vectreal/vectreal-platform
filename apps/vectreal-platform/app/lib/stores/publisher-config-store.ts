@@ -46,6 +46,7 @@ import type {
 	SceneSettings
 } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
+import type { ModelCamera } from '@vctrl/viewer'
 import type { LightBalloonTurn, LocalLightMove } from '@vctrl/viewer'
 import type { CameraLimitsFocus, SceneCameraSnapshot } from '@vctrl/viewer'
 import type { Getter } from 'jotai'
@@ -351,6 +352,14 @@ const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
  * camera only while one of those two is open (`cameraDrawingCameraId`).
  */
 const cameraToolPathAtom = atom<string[]>([])
+/**
+ * The cameras the open model carries that were not added as scene cameras,
+ * and why, for the Camera tool to name. Replaced each time a model reports
+ * its cameras, so it always describes the model on screen.
+ */
+const skippedModelCamerasAtom = atom<
+	Array<Extract<ModelCamera, { skipped: unknown }>>
+>([])
 
 /**
  * The camera the editor may draw: the selected one, while its detail or
@@ -745,6 +754,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	skippedModelCamerasAtom,
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,
 	sceneLightOpenAtom,

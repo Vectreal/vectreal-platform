@@ -4,6 +4,7 @@ import './utilities.css'
 export {
 	default as VectrealViewer,
 	type BakedShadow,
+	type ModelCamera,
 	type SceneScreenshotCapture,
 	type SceneCameraSnapshot,
 	type SceneCameraSnapshotCapture,

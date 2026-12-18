@@ -140,6 +140,7 @@ import { useViewerLoading } from './hooks/use-viewer-loading'
 
 import type { HotspotPositionSetter } from './components/scene'
 import type { CameraGizmos } from './components/scene/camera-gizmos'
+import type { ModelCamera } from './components/scene/model-cameras'
 import type { ViewerTheme } from './hooks/use-viewer-color-scheme'
 import type { SrcLoadOptions, SrcModel } from './load-src'
 import type { ViewerMessages } from './locales/en'
@@ -177,6 +178,8 @@ export type {
 	ViewerInteractionEvent,
 	ViewerLoadingThumbnail
 } from './types/viewer-types'
+
+export type { ModelCamera }
 
 export interface VectrealViewerProps extends PropsWithChildren {
 	// --- Content ---
@@ -236,6 +239,14 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * Without these no animation runtime is mounted.
 	 */
 	animations?: AnimationClip[]
+	/**
+	 * Called once per model with the cameras its glTF carries, each in the
+	 * scene's space (after the viewer centers the model), aimed at the model's
+	 * center, with its field of view in degrees. An animated or orthographic
+	 * camera comes back skipped, with the reason. A host can offer them as the
+	 * scene's own cameras; the viewer itself keeps its framing.
+	 */
+	onModelCameras?: (cameras: ModelCamera[]) => void
 
 	/**
 	 * Playback configuration for `animations`.
@@ -1016,6 +1027,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		enablePicking = false,
 		onCommandExecutorReady,
 		onRawDiagonalComputed,
+		onModelCameras,
 		onViewChange
 	} = props
 
@@ -2107,6 +2119,8 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														enableShadows={shadowsEnabled}
 														normalizationOptions={normalizationOptions}
 														onRawDiagonalComputed={onRawDiagonalComputed}
+														animations={animations}
+														onModelCameras={onModelCameras}
 														clipExtents={clipExtents}
 														distanceLimits={orbitDistanceLimits}
 														captureControls={captureControlsOptions}

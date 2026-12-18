@@ -56,3 +56,9 @@ describe('the publisher canvas', () => {
 		)
 	})
 })
+
+describe('the model’s own cameras', () => {
+	it('reach the scene when the viewer reports them', () => {
+		expect(page).toContain('onModelCameras={importModelCameras}')
+	})
+})

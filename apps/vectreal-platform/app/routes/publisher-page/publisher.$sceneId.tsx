@@ -24,6 +24,7 @@ import {
 import { useLightBalloon } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/light-balloon-state'
 import { useShownBake } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
+import { useModelCameraImport } from '../../components/publisher/use-model-camera-import'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
 import { VISITOR_CONTROLS } from '../../components/publisher/visitor-controls'
 import SceneEmbedInfoPopover from '../../components/scene-embed/scene-embed-info-popover'
@@ -132,6 +133,7 @@ const PublisherPage = () => {
 	// The stage still shows an earlier map while the one asked for loads.
 	const environmentLoading = useAtomValue(environmentLoadingAtom)
 	const setRawDiagonal = useSetAtom(rawModelDiagonalAtom)
+	const importModelCameras = useModelCameraImport()
 	const sceneSettings = useAtomValue(sceneViewerSettingsAtom)
 	const { animation, camera, controls, hotspots } = sceneSettings
 
@@ -488,6 +490,7 @@ const PublisherPage = () => {
 						onBalloonTurn={onBalloonTurn}
 						onCommandExecutorReady={registerCommandExecutor}
 						onRawDiagonalComputed={setRawDiagonal}
+						onModelCameras={importModelCameras}
 						onInteractionEvent={handleInteractionEvent}
 						/*
 						  While the viewer's code arrives the model is already here, so
