@@ -569,8 +569,9 @@ const SceneShadows = memo(
 			model,
 			normalizationOptions
 		)
-		// Kept per model: the Publisher applies a material's choice by deriving
-		// a new model, never by editing the one on stage.
+		// Kept per model, so a material's choice has to arrive as a new model,
+		// derived with it, never as an edit to the one on stage. Derived before
+		// staging, the count here is the one the published model gives.
 		const nonCasters = useMemo(() => nonCastingMeshes(model), [model])
 		const nonCasting = measured ? nonCasters.length : 0
 		const restoreNonCasters = useRef<(() => void) | null>(null)
