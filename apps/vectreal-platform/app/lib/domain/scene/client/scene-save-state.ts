@@ -1,5 +1,10 @@
 export type SaveAvailabilityReason =
-	'ready' | 'opening' | 'no-model' | 'no-user' | 'no-unsaved-changes'
+	| 'ready'
+	| 'opening'
+	| 'no-model'
+	| 'no-user'
+	| 'updating-model'
+	| 'no-unsaved-changes'
 
 export interface SaveAvailabilityState {
 	canSave: boolean
@@ -16,6 +21,12 @@ interface SaveAvailabilityArgs {
 	 */
 	isOpeningSavedScene: boolean
 	userId?: string
+	/**
+	 * The model on stage is still becoming what the settings describe: a pass
+	 * is running, or material edits are not on it yet. A save uploads the
+	 * model, so it would store one the settings do not describe.
+	 */
+	isModelUpdating: boolean
 	hasChanges: boolean
 }
 
@@ -23,6 +34,7 @@ export const resolveSaveAvailability = ({
 	hasModel,
 	isOpeningSavedScene,
 	userId,
+	isModelUpdating,
 	hasChanges
 }: SaveAvailabilityArgs): SaveAvailabilityState => {
 	if (isOpeningSavedScene) {
@@ -44,6 +56,10 @@ export const resolveSaveAvailability = ({
 
 	if (!hasChanges) {
 		return { canSave: false, reason: 'no-unsaved-changes' }
+	}
+
+	if (isModelUpdating) {
+		return { canSave: false, reason: 'updating-model' }
 	}
 
 	return { canSave: true, reason: 'ready' }

@@ -5,28 +5,42 @@ import { optimizationsMatch } from './optimization-inference'
 import type { MaterialOverride, Optimizations } from '@vctrl/core'
 
 /**
- * The optimizations to re-derive the document with so it carries the scene's
- * material edits, or null when it already does or those edits were asked for
- * already (a pass that failed would fail the same way again).
+ * The optimizations to derive the document with so it comes to carry the
+ * scene's material edits, or null when nothing needs to run.
  *
- * The document keeps the optimizations it has: none when it is just its
- * source, since every pass starts from the source, otherwise the ones it was
- * derived from. Never the panel's unapplied settings.
+ * - A derive still on its way decides: if it carries these edits, wait for
+ *   it; if not, derive again with its settings, so a preset on its way is
+ *   kept.
+ * - Otherwise the document keeps the optimizations it has: none when it is
+ *   just its source, since every pass starts from the source, else the ones
+ *   it was derived from. Never the panel's unapplied settings.
+ * - Edits a pass on this scene failed on are not asked for again.
  */
 export const materialRederiveSettings = ({
 	materials,
 	derivedMaterials,
 	derivedFrom,
 	sourceSettings,
-	alreadyRequested
+	pending,
+	failedMaterials
 }: {
 	materials: readonly MaterialOverride[]
 	derivedMaterials: readonly MaterialOverride[]
 	derivedFrom: Optimizations
 	sourceSettings: Optimizations
-	alreadyRequested: boolean
+	pending: {
+		settings: Optimizations
+		materials: readonly MaterialOverride[]
+	} | null
+	failedMaterials: readonly MaterialOverride[] | null
 }): Optimizations | null => {
-	if (alreadyRequested || materialEditsMatch(materials, derivedMaterials)) {
+	if (pending) {
+		return materialEditsMatch(materials, pending.materials)
+			? null
+			: pending.settings
+	}
+	if (materialEditsMatch(materials, derivedMaterials)) return null
+	if (failedMaterials && materialEditsMatch(materials, failedMaterials)) {
 		return null
 	}
 	return optimizationsMatch(derivedFrom, sourceSettings)

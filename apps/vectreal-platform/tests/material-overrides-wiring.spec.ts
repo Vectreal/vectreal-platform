@@ -21,12 +21,12 @@ describe('material edits and the derive', () => {
 
 	it('re-derives when the edits differ from the document, as the rule decides', () => {
 		expect(process).toMatch(
-			/const settings = materialRederiveSettings\(\{[\s\S]*?\}\)\s*if \(settings\) void derive\(settings\)/
+			/const settings = materialRederiveSettings\(\{[\s\S]*?pending: pendingRequestRef\.current,\s*failedMaterials: failedMaterialsRef\.current\s*\}\)\s*if \(settings\) void derive\(settings\)/
 		)
 	})
 
 	it('hands every pass the scene edits and records what the document carries', () => {
-		expect(process).toMatch(/const materials = store\.get\(materialsAtom\)/)
+		expect(process).toMatch(/materials: store\.get\(materialsAtom\)/)
 		expect(process).toMatch(/materials: \{\s*overrides: materials,/)
 		expect(process).toMatch(
 			/derivedMaterials: result\.succeeded \? materials : prev\.sourceMaterials/
@@ -39,9 +39,15 @@ describe('material edits and the derive', () => {
 		)
 	})
 
-	it('saves the edits the document carries, not the ones still deriving', () => {
+	it('lets no save run while the model is not yet what the settings say', () => {
 		expect(read('hooks', 'use-publisher-scene.ts')).toMatch(
-			/materials: optimization\.derivedMaterials\s*\}/
+			/isModelUpdating:\s*optimizationRuntime\.isPending \|\|\s*!materialEditsMatch\(\s*viewerSettings\.materials,\s*optimization\.derivedMaterials\s*\)/
+		)
+	})
+
+	it('records a failure only for a pass that ran on the scene on screen', () => {
+		expect(process).toMatch(
+			/if \(!isCurrent\(\)\) return\s*failedMaterialsRef\.current = result\.succeeded \? null : materials/
 		)
 	})
 })

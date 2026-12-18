@@ -75,9 +75,12 @@ export function matchMaterialOverrides(
 		const fits = (index: number) =>
 			materials[index]?.getName() === override.name &&
 			(!byFingerprint || digests[index] === override.fingerprint)
-		const candidates = fits(override.index)
-			? [override.index]
-			: materials.flatMap((_, index) => (fits(index) ? [index] : []))
+		// By name alone, the place proves nothing: optimization may have
+		// removed or merged materials before it, and a name can repeat.
+		const candidates =
+			byFingerprint && fits(override.index)
+				? [override.index]
+				: materials.flatMap((_, index) => (fits(index) ? [index] : []))
 		return candidates.length === 1 ? candidates[0] : null
 	})
 	// Two edits for one material cannot both be the author's last word on it.

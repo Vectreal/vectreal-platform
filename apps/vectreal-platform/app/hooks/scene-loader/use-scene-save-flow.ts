@@ -38,6 +38,7 @@ export const useSceneSaveFlow = ({
 	const {
 		hasModel,
 		isOpeningSavedScene,
+		isModelUpdating,
 		userId,
 		currentSceneId,
 		setCurrentSceneId,
@@ -489,9 +490,10 @@ export const useSceneSaveFlow = ({
 				hasModel,
 				isOpeningSavedScene,
 				userId,
+				isModelUpdating,
 				hasChanges
 			}),
-		[hasModel, isOpeningSavedScene, userId, hasChanges]
+		[hasModel, isOpeningSavedScene, userId, isModelUpdating, hasChanges]
 	)
 
 	return {

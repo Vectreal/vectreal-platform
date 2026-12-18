@@ -219,3 +219,19 @@ describe('matching on a source that already carries the edits', () => {
 		).toBe(disc)
 	})
 })
+
+describe('matching by name alone', () => {
+	it('never takes the material at the old place for a repeated name', () => {
+		const { document, disc } = car()
+		const twin = document.createMaterial('BrakeDisc')
+		const override = overrideOf(disc, 0, { metallic: 0 })
+		expect(
+			matchMaterialOverrides(document, [override], { byFingerprint: false })
+		).toEqual({ matched: [], unmatched: [override] })
+		twin.dispose()
+		expect(
+			matchMaterialOverrides(document, [override], { byFingerprint: false })
+				.matched[0].material
+		).toBe(disc)
+	})
+})

@@ -142,7 +142,22 @@ export const useOptimizationProcess = ({
 	 * or a pass that settles after the scene changed, never describes the scene
 	 * that replaced it.
 	 */
-	const derivePass = useCallback(
+	/**
+	 * The derive asked for last and not settled yet, queued or running. A
+	 * material edit made meanwhile is derived with its settings, so a preset
+	 * on its way is kept rather than replaced by the document's older ones.
+	 */
+	const pendingRequestRef = useRef<DeriveRequest | null>(null)
+	/**
+	 * The material edits a pass for the scene on screen failed on. Asked for
+	 * again, they would fail again, forever; a request that was dropped or
+	 * superseded never ran, so it is not here and is asked for again.
+	 */
+	const failedMaterialsRef = useRef<MaterialOverride[] | null>(null)
+	// Settling a request can change nothing else the trigger below reads.
+	const [settledRequests, setSettledRequests] = useState(0)
+
+	const runDerive = useCallback(
 		async ({
 			settings,
 			materials,
@@ -193,6 +208,7 @@ export const useOptimizationProcess = ({
 
 			if (!isCurrent()) return
 
+			failedMaterialsRef.current = result.succeeded ? null : materials
 			// A failed pass puts the source back on screen, so the source is what
 			// describes the document then.
 			setOptimizationState((prev) => ({
@@ -232,6 +248,20 @@ export const useOptimizationProcess = ({
 			setOptimizationState,
 			refreshOptimizedSizeInfo
 		]
+	)
+
+	const derivePass = useCallback(
+		async (request: DeriveRequest) => {
+			try {
+				await runDerive(request)
+			} finally {
+				if (pendingRequestRef.current === request) {
+					pendingRequestRef.current = null
+				}
+				setSettledRequests((count) => count + 1)
+			}
+		},
+		[runDerive]
 	)
 
 	// Choosing presets faster than a pass runs derives the last one once more,
@@ -344,22 +374,17 @@ export const useOptimizationProcess = ({
 		store.set(keptOriginalAtom, (prev) => ({ ...prev, unreadable: false }))
 	}, [store])
 
-	/**
-	 * The material edits last asked for, so an edit is derived once: a pass
-	 * that fails leaves the document on its source, and asking again for the
-	 * same edits would fail the same way, forever.
-	 */
-	const requestedMaterialsRef = useRef<{
-		materials: MaterialOverride[]
-		loadId: number | null
-	} | null>(null)
-
 	/** Makes the document the current source plus `settings` and the material edits. */
 	const derive = useCallback(
 		(settings: Optimizations) => {
-			const materials = store.get(materialsAtom)
-			requestedMaterialsRef.current = { materials, loadId }
-			return deriveLatest({ settings, materials, loadId, source: getSource() })
+			const request: DeriveRequest = {
+				settings,
+				materials: store.get(materialsAtom),
+				loadId,
+				source: getSource()
+			}
+			pendingRequestRef.current = request
+			return deriveLatest(request)
 		},
 		[deriveLatest, loadId, getSource, store]
 	)
@@ -375,14 +400,13 @@ export const useOptimizationProcess = ({
 		useAtomValue(optimizationAtom)
 	useEffect(() => {
 		if (loadId === null || isPreparing || !isReady) return
-		const requested = requestedMaterialsRef.current
 		const settings = materialRederiveSettings({
 			materials,
 			derivedMaterials,
 			derivedFrom,
 			sourceSettings,
-			alreadyRequested:
-				requested?.materials === materials && requested.loadId === loadId
+			pending: pendingRequestRef.current,
+			failedMaterials: failedMaterialsRef.current
 		})
 		if (settings) void derive(settings)
 	}, [
@@ -390,6 +414,7 @@ export const useOptimizationProcess = ({
 		derivedMaterials,
 		derivedFrom,
 		sourceSettings,
+		settledRequests,
 		loadId,
 		isPreparing,
 		isReady,

@@ -25,7 +25,8 @@ const ask = (
 		derivedMaterials: [],
 		derivedFrom: originalPreset,
 		sourceSettings: originalPreset,
-		alreadyRequested: false,
+		pending: null,
+		failedMaterials: null,
 		...overrides
 	})
 
@@ -61,7 +62,24 @@ describe('materialRederiveSettings', () => {
 		expect(ask({ derivedMaterials: [reordered] })).toBeNull()
 	})
 
-	it('asks for the same edits once', () => {
-		expect(ask({ alreadyRequested: true })).toBeNull()
+	it('does not ask again for edits a pass on this scene failed on', () => {
+		expect(ask({ failedMaterials: [{ ...disc }] })).toBeNull()
+		expect(ask({ failedMaterials: [rougher] })).toBe(originalPreset)
+	})
+
+	it('waits for a derive on its way that carries the edits', () => {
+		expect(
+			ask({ pending: { settings: balancedPreset, materials: [disc] } })
+		).toBeNull()
+	})
+
+	// A preset chosen, then a material edited before its pass landed.
+	it('keeps the settings of a derive on its way that lacks the edits', () => {
+		expect(
+			ask({
+				derivedFrom: originalPreset,
+				pending: { settings: smallestPreset, materials: [] }
+			})
+		).toBe(smallestPreset)
 	})
 })

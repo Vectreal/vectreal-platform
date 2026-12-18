@@ -12,6 +12,7 @@ import {
 	resolveSourceToSave,
 	wouldKeepOriginal
 } from '../lib/domain/scene/client/scene-source-to-save'
+import { materialEditsMatch } from '../lib/domain/scene/material-edits'
 import { clearPendingSceneDraft } from '../lib/persistence/pending-scene-idb'
 import {
 	currentSceneIdAtom,
@@ -126,12 +127,7 @@ export function usePublisherScene({
 	const currentSettings: SceneSettings = {
 		...viewerSettings,
 		hotspots:
-			viewerSettings.hotspots.length > 0 ? viewerSettings.hotspots : undefined,
-		// The edits the document on screen carries, not the ones still being
-		// derived: a save describes the model it uploads, and a scene opened
-		// again trusts its model to carry these. One saved mid-derive stays
-		// unsaved until the derive lands.
-		materials: optimization.derivedMaterials
+			viewerSettings.hotspots.length > 0 ? viewerSettings.hotspots : undefined
 	}
 
 	const setHasUnsavedChanges = useCallback(
@@ -219,6 +215,14 @@ export function usePublisherScene({
 				!isRestoringDraft &&
 				(status === 'empty' ||
 					(status === 'loading' && loadingSource === 'scene-data')),
+			// A save stores the model with the settings, and a scene opened again
+			// trusts its model to carry the edits they name.
+			isModelUpdating:
+				optimizationRuntime.isPending ||
+				!materialEditsMatch(
+					viewerSettings.materials,
+					optimization.derivedMaterials
+				),
 			userId,
 			currentSceneId,
 			setCurrentSceneId,
