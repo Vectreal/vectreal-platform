@@ -1,18 +1,13 @@
-import { Box3, Mesh, type Material, type Object3D } from 'three'
-
-import { meshShadows } from './material-shadows'
+import { Box3, type Material, type Mesh, type Object3D } from 'three'
 
 /**
- * Cheap geometric fingerprint of the model: the vertex count of what casts a
- * shadow. Combined with the measured footprint/radius it distinguishes models
- * that happen to share a bounding box, so a different model, or a material
- * that stopped or started casting, invalidates a persisted bake. A model no
- * one edited counts every vertex, as bakes saved before the choice existed did.
+ * Cheap geometric fingerprint of the model: total vertex count. Combined with
+ * the measured footprint/radius it distinguishes models that happen to share a
+ * bounding box, so a different model invalidates a persisted bake.
  */
 export const computeModelFingerprint = (model: Object3D): number => {
 	let vertices = 0
 	model.traverse((object) => {
-		if (object instanceof Mesh && !meshShadows(object).cast) return
 		const geometry = (object as Mesh).geometry
 		const position = geometry?.attributes?.position
 		if (position) vertices += position.count
@@ -24,7 +19,7 @@ export const computeModelFingerprint = (model: Object3D): number => {
 export interface ModelMeasurement {
 	/** The model's bounds in its parent's space: its own transform, no ancestor's. */
 	bounds: Box3
-	/** Vertices of what casts a shadow, the bake signature's geometric fingerprint. */
+	/** Total vertex count, the bake signature's geometric fingerprint. */
 	vertexCount: number
 	/** Meshes, each one draw in every pass that draws the model. */
 	meshCount: number

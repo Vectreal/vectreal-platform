@@ -66,15 +66,20 @@ export function toRealSize(
 	let rebake = false
 	let realBaked = baked
 	if (baked?.basis) {
-		const { footprint, radius, vertexCount } = baked.basis
+		const { footprint, radius, vertexCount, nonCasting } = baked.basis
 		const options = groundBakeSignatureOptions(resolveLighting(settings))
 		const wasValid =
-			computeBakeSignature(options, footprint, radius, vertexCount) ===
-			baked.signature
+			computeBakeSignature(
+				options,
+				footprint,
+				radius,
+				vertexCount,
+				nonCasting
+			) === baked.signature
 		const basis = {
+			...baked.basis,
 			footprint: footprint * ratio,
-			radius: radius * ratio,
-			vertexCount
+			radius: radius * ratio
 		}
 		realBaked = {
 			...baked,
@@ -86,7 +91,8 @@ export function toRealSize(
 						options,
 						basis.footprint,
 						basis.radius,
-						vertexCount
+						vertexCount,
+						nonCasting
 					)
 				: baked.signature
 		}

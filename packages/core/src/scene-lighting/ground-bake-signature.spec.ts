@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
 	computeBakeSignature,
+	GROUND_BAKE_SIGNATURE_INPUTS,
 	groundBakeSignatureOptions,
 	isGroundBakeMissing,
 	isPersistedBakeValid,
@@ -216,5 +217,47 @@ describe('isGroundBakeMissing', () => {
 				}
 			})
 		).toBe(false)
+	})
+})
+
+describe('a material that stops or starts casting', () => {
+	const options = {
+		lights: [{ azimuth: 30, elevation: 50, size: 4, intensity: 1 }],
+		rotation: 0,
+		...GROUND_BAKE_SIGNATURE_INPUTS
+	}
+	const basis = { footprint: 2, radius: 1.5, vertexCount: 900 }
+
+	it('leaves every token from before the choice as it was', () => {
+		expect(computeBakeSignature(options, 2, 1.5, 900, 0)).toBe(
+			computeBakeSignature(options, 2, 1.5, 900)
+		)
+	})
+
+	it('invalidates a stored bake with a basis', () => {
+		const baked = {
+			signature: computeBakeSignature(options, 2, 1.5, 900),
+			basis
+		}
+		const loaded = { ...basis, vertexCount: 640, measured: true }
+		expect(isPersistedBakeValid(baked, options, loaded)).toBe(true)
+		expect(
+			isPersistedBakeValid(baked, options, { ...loaded, nonCasting: 1 })
+		).toBe(false)
+	})
+
+	it('keeps a bake that was made with the same meshes opted out', () => {
+		const baked = {
+			signature: computeBakeSignature(options, 2, 1.5, 900, 2),
+			basis: { ...basis, nonCasting: 2 }
+		}
+		expect(
+			isPersistedBakeValid(baked, options, {
+				...basis,
+				vertexCount: 640,
+				nonCasting: 2,
+				measured: true
+			})
+		).toBe(true)
 	})
 })

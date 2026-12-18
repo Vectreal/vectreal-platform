@@ -416,6 +416,11 @@ export interface BakeBasis {
 	footprint: number
 	radius: number
 	vertexCount: number
+	/**
+	 * How many of the model's meshes cast no shadow, by their materials'
+	 * choice. Unlike the vertex count, publishing keeps it. Absent means none.
+	 */
+	nonCasting?: number
 }
 
 /**

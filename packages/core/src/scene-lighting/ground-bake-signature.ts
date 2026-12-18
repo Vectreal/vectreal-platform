@@ -51,7 +51,8 @@ export interface BakeSignatureOptions {
  * Deterministic signature of everything that changes the BAKED shadow density,
  * hashed into a compact token: the lights the bake samples, the environment's
  * rotation, the bake's frame count, plane scale and resolution, and the model
- * fingerprint (footprint, radius, vertex count). Hashing a complete,
+ * fingerprint (footprint, radius, vertex count, and how many meshes cast no
+ * shadow). Hashing a complete,
  * canonically ordered serialization means no input can be silently left out.
  *
  * A light's color and the environment's brightness are not in it: the stored
@@ -62,10 +63,14 @@ export const computeBakeSignature = (
 	options: BakeSignatureOptions,
 	footprint: number,
 	radius: number,
-	fingerprint: number
+	fingerprint: number,
+	nonCasting = 0
 ): string => {
 	const canonical = [
 		`fp:${fingerprint}`,
+		// Only when some mesh opts out, so every token from before the choice
+		// existed still matches.
+		...(nonCasting > 0 ? [`nc:${nonCasting}`] : []),
 		`ft:${footprint.toFixed(3)}`,
 		`rd:${radius.toFixed(3)}`,
 		`fr:${options.frames}`,
@@ -92,7 +97,8 @@ const isOlderFormat = (signature: string) => {
  * Whether a persisted bake still shows what a live bake would.
  *
  * With a stored basis, the bake is checked against the measurements it was
- * baked on, so only a change to the shadow settings invalidates it.
+ * baked on, so only a change to the shadow settings, or to which meshes cast,
+ * invalidates it.
  *
  * A token from an earlier format cannot be recomputed. Where the settings are
  * the ones it was saved with - a published scene, read back as saved -
@@ -115,10 +121,18 @@ export const isPersistedBakeValid = (
 ): boolean => {
 	if (baked.basis) {
 		if (isOlderFormat(baked.signature)) return acceptOlderFormat
-		const { footprint, radius, vertexCount } = baked.basis
+		const { footprint, radius, vertexCount, nonCasting = 0 } = baked.basis
+		// The one model figure publishing keeps, so the loaded model is held to
+		// it: a material that stopped or started casting changes the shadow.
+		if (model?.measured && (model.nonCasting ?? 0) !== nonCasting) return false
 		return (
-			computeBakeSignature(options, footprint, radius, vertexCount) ===
-			baked.signature
+			computeBakeSignature(
+				options,
+				footprint,
+				radius,
+				vertexCount,
+				nonCasting
+			) === baked.signature
 		)
 	}
 	if (!model) return false
@@ -128,7 +142,8 @@ export const isPersistedBakeValid = (
 			options,
 			model.footprint,
 			model.radius,
-			model.vertexCount
+			model.vertexCount,
+			model.nonCasting
 		) === baked.signature
 	)
 }

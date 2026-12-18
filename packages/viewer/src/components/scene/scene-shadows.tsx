@@ -430,7 +430,9 @@ function NonCastersHidden({
 	restoreRef: RefObject<(() => void) | null>
 }) {
 	useFrame(() => {
-		if (meshes.length > 0) restoreRef.current = hideForRender(meshes)
+		// A frame that threw before its restore left them hidden.
+		restoreRef.current?.()
+		restoreRef.current = meshes.length > 0 ? hideForRender(meshes) : null
 	})
 	return null
 }
@@ -567,7 +569,10 @@ const SceneShadows = memo(
 			model,
 			normalizationOptions
 		)
+		// Kept per model: the Publisher applies a material's choice by deriving
+		// a new model, never by editing the one on stage.
 		const nonCasters = useMemo(() => nonCastingMeshes(model), [model])
+		const nonCasting = measured ? nonCasters.length : 0
 		const restoreNonCasters = useRef<(() => void) | null>(null)
 		const apiRef = useRef<ShadowBakeApi | null>(null)
 		// While the light handle is dragged, bake a coarse, fast preview so the
@@ -693,12 +698,24 @@ const SceneShadows = memo(
 			[bakeLights, rotation]
 		)
 		const bakeBasis = useMemo(
-			() => ({ footprint, radius, vertexCount }),
-			[footprint, radius, vertexCount]
+			() => ({
+				footprint,
+				radius,
+				vertexCount,
+				...(nonCasting > 0 ? { nonCasting } : {})
+			}),
+			[footprint, radius, vertexCount, nonCasting]
 		)
 		const bakeSignature = useMemo(
-			() => computeBakeSignature(bakeOptions, footprint, radius, vertexCount),
-			[bakeOptions, footprint, radius, vertexCount]
+			() =>
+				computeBakeSignature(
+					bakeOptions,
+					footprint,
+					radius,
+					vertexCount,
+					nonCasting
+				),
+			[bakeOptions, footprint, radius, vertexCount, nonCasting]
 		)
 		// A surface that saves bakes is one whose settings can move on from the
 		// stored bake's, so only a surface that never saves keeps an older

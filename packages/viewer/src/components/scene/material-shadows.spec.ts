@@ -7,7 +7,6 @@ import {
 	meshShadows,
 	nonCastingMeshes
 } from './material-shadows'
-import { computeModelFingerprint } from './model-measurement'
 
 const material = (vectreal?: object) => {
 	const result = new MeshStandardMaterial()
@@ -49,13 +48,6 @@ describe('a material that casts no shadow', () => {
 		return { group, body, glass }
 	}
 
-	it('leaves the bake fingerprint, so a stored bake re-bakes', () => {
-		const { group, body } = model()
-		expect(computeModelFingerprint(group)).toBe(
-			body.geometry.attributes.position.count
-		)
-	})
-
 	it('is hidden for the contact shadow, then put back as it was', () => {
 		const { group, glass } = model()
 		const hidden = new Mesh(new BoxGeometry(), material({ castShadow: false }))
@@ -81,5 +73,20 @@ describe('the contact shadow and non-casting materials', () => {
 		expect(source).toMatch(
 			/<NonCastersHidden[^>]*\/>\s*<ContactShadows[\s\S]*?\/>\s*<NonCastersRestored[^>]*\/>/
 		)
+	})
+
+	it('counts them into the bake basis and signature', async () => {
+		const { readFileSync } = await import('node:fs')
+		const source = readFileSync(
+			new URL('./scene-shadows.tsx', import.meta.url),
+			'utf8'
+		)
+		expect(source).toMatch(
+			/const nonCasting = measured \? nonCasters\.length : 0/
+		)
+		expect(source).toMatch(
+			/\.\.\.\(nonCasting > 0 \? \{ nonCasting \} : \{\}\)/
+		)
+		expect(source).toMatch(/vertexCount,\s*nonCasting\s*\)/)
 	})
 })

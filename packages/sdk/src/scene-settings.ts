@@ -160,7 +160,8 @@ export const sceneShadowsSchema = z.object({
 				.object({
 					footprint: finite,
 					radius: finite,
-					vertexCount: nonNegative
+					vertexCount: nonNegative,
+					nonCasting: nonNegative.optional()
 				})
 				.optional()
 		})
