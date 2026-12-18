@@ -76,7 +76,11 @@ const mount = (root: Group) => {
 const loaded = async () => {
 	await import('./occlusion-raycast')
 	await Promise.resolve()
+	// The tree build is budgeted by the wall clock, so on a slow runner it can
+	// spill into a second frame. A clock held still builds every tree in this one.
+	const now = vi.spyOn(performance, 'now').mockReturnValue(0)
 	frame()
+	now.mockRestore()
 }
 
 beforeEach(() => {

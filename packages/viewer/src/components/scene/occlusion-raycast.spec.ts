@@ -348,8 +348,8 @@ describe('isRayBlocked', () => {
 
 		/*
 		  three tests each group with its own material. These are the group
-		  layouts three-mesh-bvh 0.8 maps to the wrong material, throws on, or
-		  never finishes building for.
+		  layouts a per-group tree gets wrong: gaps, overlaps, groups out of
+		  order and groups that run to Infinity.
 		*/
 		it.each([
 			['no groups', []],

@@ -458,7 +458,7 @@ const SceneHotspots = ({
 	  The occlusion query, loaded the first time a drawn marker asks to be
 	  occluded rather than with the viewer.
 
-	  It brings three-mesh-bvh, about 13KB gzipped, and most scenes have no
+	  It brings three-mesh-bvh, a chunk of about 15KB gzipped, and most scenes have no
 	  hotspots at all - every published embed would pay for it on a product
 	  page that never casts a ray. Until it arrives the pass treats every
 	  marker as unoccluded, the same reading it gives a marker being dragged,

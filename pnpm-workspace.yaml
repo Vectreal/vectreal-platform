@@ -31,7 +31,7 @@ catalog:
   react: 19.2.9
   react-dom: 19.2.9
   three: ^0.185.1
-  three-mesh-bvh: ^0.9.17
+  three-mesh-bvh: ^0.10.1
   vite: ^8.3.3
   vite-plugin-dts: 5.1.2
   zod: ^4.6.6
