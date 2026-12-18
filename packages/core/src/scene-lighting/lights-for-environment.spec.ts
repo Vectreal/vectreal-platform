@@ -19,6 +19,13 @@ describe('lightsForEnvironment', () => {
 		])
 	})
 
+	it('keeps a fill broad, so it lifts the shadow rather than casting one', () => {
+		const fill = lightsForEnvironment('studio-soft').find(
+			(light) => light.role === 'fill'
+		)
+		expect(fill?.size).toBeGreaterThanOrEqual(40)
+	})
+
 	it('gives a studio a light for each softbox bright enough to read', () => {
 		expect(lightsForEnvironment('studio-soft').map((l) => l.role)).toEqual([
 			'key',
@@ -47,7 +54,7 @@ describe('lightsForEnvironment', () => {
 	it('keeps every light high and broad enough to ground the model', () => {
 		for (const map of maps) {
 			for (const light of lightsForEnvironment(map)) {
-				expect(light.elevation, map).toBeGreaterThanOrEqual(10)
+				expect(light.elevation, map).toBeGreaterThanOrEqual(20)
 				expect(light.size, map).toBeGreaterThanOrEqual(2)
 			}
 		}

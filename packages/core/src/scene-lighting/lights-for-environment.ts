@@ -19,10 +19,13 @@ const KEY_INTENSITY = 0.8
 /**
  * Floors so the lights cast a shadow the model stands on. A sun is under a
  * degree across and sits near the horizon at golden hour: as measured, its
- * shadow would be a hard line running off the ground.
+ * shadow would be a hard line several times the model's length. At 20 degrees
+ * a shadow is under three times the model's height. Each role keeps the size
+ * the setups give it: a key may stay as crisp as a sun, a fill is broad so it
+ * lifts the shadow rather than casting its own, a rim is a small accent.
  */
-const MIN_SIZE = 2
-const MIN_ELEVATION = 10
+const MIN_ELEVATION = 20
+const MIN_SIZE: Record<SceneLightRole, number> = { key: 2, fill: 40, rim: 8 }
 
 /**
  * For a map with no bright region, an overcast sky: one broad light from
@@ -50,11 +53,14 @@ export function lightsForEnvironment(map: EnvironmentKey): SceneLight[] {
 	return regions
 		.filter((region) => region.share >= brightest.share * MIN_RELATIVE_SHARE)
 		.slice(0, ROLES.length)
-		.map((region, index) => ({
-			role: ROLES[index],
-			azimuth: region.azimuth,
-			elevation: Math.max(region.elevation, MIN_ELEVATION),
-			size: Math.max(region.size, MIN_SIZE),
-			intensity: KEY_INTENSITY * (region.share / brightest.share)
-		}))
+		.map((region, index) => {
+			const role = ROLES[index]
+			return {
+				role,
+				azimuth: region.azimuth,
+				elevation: Math.max(region.elevation, MIN_ELEVATION),
+				size: Math.max(region.size, MIN_SIZE[role]),
+				intensity: KEY_INTENSITY * (region.share / brightest.share)
+			}
+		})
 }
