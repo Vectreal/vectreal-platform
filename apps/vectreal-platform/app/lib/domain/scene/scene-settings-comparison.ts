@@ -59,17 +59,6 @@ const sectionsStoredAs = (storage: 'column' | 'table') =>
 
 const COLUMN_SECTIONS = sectionsStoredAs('column') as ColumnSection[]
 
-/** The sections of `settings`, and nothing else it carries. */
-export function pickSceneSettings(settings: SceneSettings): SceneSettings {
-	const picked: Record<string, unknown> = {}
-	for (const section of Object.keys(SCENE_SETTINGS_SECTIONS)) {
-		if (Object.hasOwn(settings, section)) {
-			picked[section] = settings[section as keyof SceneSettings]
-		}
-	}
-	return picked as SceneSettings
-}
-
 /**
  * The settings the `scene_settings` row itself carries: the column sections,
  * picked rather than spread, so a stray key never becomes a column write.

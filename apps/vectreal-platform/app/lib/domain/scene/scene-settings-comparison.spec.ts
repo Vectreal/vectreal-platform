@@ -1,7 +1,6 @@
 import {
 	columnBackedSceneSettings,
 	haveSceneSettingsChanged,
-	pickSceneSettings,
 	SCENE_SETTINGS_SECTIONS
 } from './scene-settings-comparison'
 
@@ -177,11 +176,6 @@ describe('what a save may write', () => {
 		createdBy: 'someone-else',
 		studioFinish: { assetId: 'an-asset' }
 	}
-
-	it('keeps the sections and drops every other key', () => {
-		const sent = { ...settings(), ...stray } as SceneSettings
-		expect(pickSceneSettings(sent)).toEqual(settings())
-	})
 
 	it('builds the row from column sections only', () => {
 		const sent = {

@@ -17,11 +17,8 @@ import { withSceneCameraKinds } from '../scene-camera'
 import { columnBackedSceneSettings } from '../scene-settings-comparison'
 import { withVectorTuples } from '../scene-vector'
 
-import type {
-	HotspotDefinition,
-	ScenePresentationSettings,
-	SceneSettings
-} from '@vctrl/core'
+import type { EverySceneSettingsSection } from '../scene-settings-sections'
+import type { HotspotDefinition, ScenePresentationSettings } from '@vctrl/core'
 import type { ExtractTablesWithRelations } from 'drizzle-orm'
 import type { PgTransaction } from 'drizzle-orm/pg-core'
 import type { PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js'
@@ -37,9 +34,9 @@ type SceneSettingsRow = typeof sceneSettings.$inferSelect
 /**
  * Maps a DB row to a SceneSettings object.
  *
- * This is the single source of truth for the read direction. When a new JSON
- * column is added to the `scene_settings` table and the corresponding field is
- * added to `SceneSettings`, update this function — not every call site.
+ * The single source of truth for the read direction. It names every section,
+ * so a section added to `SceneSettings` fails to compile here until it is read
+ * from its column.
  *
  * hotspots are stored in a separate table and must be merged in by the caller.
  * DB nullable JSON columns are coerced from null → undefined.
@@ -47,7 +44,7 @@ type SceneSettingsRow = typeof sceneSettings.$inferSelect
 export function rowToSceneSettings(
 	row: SceneSettingsRow,
 	hotspots: HotspotDefinition[] = []
-): SceneSettings {
+): EverySceneSettingsSection {
 	return {
 		animation: row.animation ?? undefined,
 		bounds: row.bounds ?? undefined,
