@@ -4,8 +4,10 @@ import { useCallback, type FC, type ReactNode } from 'react'
 
 import { hasUnsavedChangesAtom } from '../../../../../lib/stores/publisher-config-store'
 import { runningOperationAtom } from '../../../../../lib/stores/save-progress-store'
-import { isModelUpdatingAtom } from '../../../../../lib/stores/scene-optimization-store'
-import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
+import {
+	isModelUpdatingAtom,
+	optimizationRuntimeAtom
+} from '../../../../../lib/stores/scene-optimization-store'
 import { PublishingSection } from '../../../../publishing/scene-publish-sections/publishing-section'
 import {
 	useDownloadExtras,

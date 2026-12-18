@@ -416,7 +416,7 @@ export async function runOptimizationPass(
 				? error.message
 				: 'Optimization failed. Please retry.'
 		)
-		const materialsApplied = await showOriginal(model, deps.materials)
+		const materialsApplied = await showOriginal(deps)
 		return { ...FAILED, materialsApplied }
 	} finally {
 		// Only while no newer pass has started: lowering its flag would read
@@ -447,16 +447,22 @@ export async function runOptimizationPass(
  * Either way the user is told, since the two cannot be told apart here. A
  * restore that fails changes nothing the user has not already been told.
  */
-async function showOriginal(
-	model: OptimizationPassDeps['model'],
-	materials: OptimizationPassDeps['materials']
-): Promise<boolean> {
+async function showOriginal({
+	model,
+	materials,
+	isCurrent
+}: Pick<
+	OptimizationPassDeps,
+	'model' | 'materials' | 'isCurrent'
+>): Promise<boolean> {
 	try {
 		await model.restoreSource()
 	} catch (error) {
 		console.error('Could not restore the original after a failure:', error)
 		return false
 	}
+	// A load meanwhile owns the optimizer: these edits are not its model's.
+	if (!isCurrent()) return false
 	// The author's edits are not what failed: an optimization step did. Put
 	// on the source, they run no step that could fail the same way.
 	let materialsApplied = true

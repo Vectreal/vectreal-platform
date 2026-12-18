@@ -808,6 +808,28 @@ describe('runOptimizationPass', () => {
 			expect(model.applyMaterialOverrides).not.toHaveBeenCalled()
 		})
 
+		it("leaves a newer load's document alone after a failure", async () => {
+			runGeometryOptimizationsInWorker.mockRejectedValue(new Error('boom'))
+			let current = true
+			const { deps, model } = createDeps(onlyEnable(['dedup']), {
+				restoreSource: vi.fn(async () => {
+					callOrder.push('restoreSource')
+					// The second restore is the fallback's; a load lands during it.
+					if (
+						callOrder.filter((call) => call === 'restoreSource').length === 2
+					) {
+						current = false
+					}
+				})
+			})
+			deps.isCurrent = () => current
+			deps.materials = { overrides: [disc], byFingerprint: false }
+
+			await runOptimizationPass(deps)
+
+			expect(model.applyMaterialOverrides).toHaveBeenCalledTimes(1)
+		})
+
 		// A step failed, not the edits: the fallback keeps them, so the scene
 		// is not left unsavable over an optimization that did not work.
 		it('keeps them on the source a failed pass falls back to', async () => {
