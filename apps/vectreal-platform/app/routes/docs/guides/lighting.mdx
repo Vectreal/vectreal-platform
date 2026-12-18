@@ -17,7 +17,7 @@ thumbnail shows a chrome ball and a grey ball lit by it.
 
 | Setup | Looks like |
 |---|---|
-| **Soft studio** | Even, wrapping light with a gentle shadow. The default. |
+| **Soft studio** | Even, wrapping light with a gentle shadow |
 | **Product** | A smaller key with a fill and a rim, for crisp highlights and a defined shadow |
 | **Dramatic** | A small, strong key and a rim over a dim environment |
 | **Overhead** | A key from almost straight above, the shadow pooled under the model |
@@ -30,6 +30,15 @@ Picking a setup keeps the background, the environment's resolution and quality,
 the studio finish you chose and your scene lights. Change an environment light,
 the environment or the ground afterwards and the label above the grid reads
 **Custom**; scene lights do not count. Pick the setup again to go back to it.
+
+A new scene starts on the soft studio environment, lit **from the map**: an
+environment light on each of the map's bright spots that holds a fair share of
+its light, at most three. A sunlit sky gets one light on the sun, a studio two
+or three on its softboxes, and a sky with no bright spot one broad light from
+above, so the model still stands on a shadow. The label reads **From the map**.
+Pick another environment while it does and the lights move to that
+environment's own bright spots; once you change a light or pick a setup, a
+new environment keeps your lights where they are.
 
 **Turn** is the globe at the top of **Environment lights**: the sky around the
 model, seen from where the camera is, so it follows as you orbit the scene. It
@@ -320,6 +329,8 @@ shows.
 {/* claims
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/compose-tools.ts label: 'Lighting',
 present packages/core/src/scene-lighting/lighting-setups.ts export const DEFAULT_LIGHTING_SETUP: LightingSetupId = 'soft-studio'
+present packages/core/src/scene-lighting/lights-for-environment.ts const MIN_RELATIVE_SHARE = 0.2
+present apps/vectreal-platform/app/constants/viewer-defaults.ts lights: lightsForEnvironment(
 present packages/sdk/src/scene-settings.ts lighting: sceneLightingSchema.optional(),
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/color-temperature.ts export const NEUTRAL_KELVIN = 6600
 present apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lighting-settings-panel.tsx label="Ground shadow"

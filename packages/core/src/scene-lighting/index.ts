@@ -36,6 +36,7 @@ export {
 } from './environment-lights'
 export { environmentIrradiance } from './environment-irradiance'
 export { freeBrightSpot } from './free-bright-spot'
+export { lightsForEnvironment } from './lights-for-environment'
 export {
 	DEFAULT_LIGHTING_SETUP,
 	LIGHTING_SETUPS,
