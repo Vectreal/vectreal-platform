@@ -110,7 +110,7 @@ export function toRealSize(
 					...(isPoint(entry.position)
 						? { position: point(entry.position) }
 						: {}),
-					...(entry.target ? { target: point(entry.target) } : {}),
+					...(isPoint(entry.target) ? { target: point(entry.target) } : {}),
 					// Older cameras aim here when they have no `target`.
 					...(isPoint(entry.lookAt) ? { lookAt: point(entry.lookAt) } : {})
 				}))

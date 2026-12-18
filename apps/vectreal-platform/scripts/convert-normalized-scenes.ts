@@ -49,6 +49,7 @@ import {
 	measureModelDiagonal,
 	referenceIn,
 	referencedUris,
+	resolutionKey,
 	type ModelDiagonal
 } from '@vctrl/core'
 import { createNodeModelReader } from '@vctrl/core/node'
@@ -124,7 +125,12 @@ async function measureSaved(
 	const byName = new Map<string, Uint8Array>()
 	for (const row of rows) {
 		const file = files.get(row.id)
-		if (row.id !== gltf.id && file) byName.set(row.name, file.data)
+		if (row.id === gltf.id || !file) continue
+		// Keyed as the loaders key them. Two files under one key are two the
+		// loaders hold as one, by an order this read cannot reproduce.
+		const key = resolutionKey(row.name)
+		if (byName.has(key)) return { refused: `two files resolve as ${row.name}` }
+		byName.set(key, file.data)
 	}
 
 	try {
