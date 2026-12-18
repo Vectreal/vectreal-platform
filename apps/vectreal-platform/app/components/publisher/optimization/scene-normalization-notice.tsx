@@ -5,7 +5,6 @@ import { motion } from 'framer-motion'
 import { useAtom, useAtomValue, useStore } from 'jotai/react'
 import { useCallback } from 'react'
 
-import { defaultNormalizationOptions } from '../../../constants/viewer-defaults'
 import { applySceneReanchor } from '../../../lib/domain/scene/client/apply-hotspot-reanchor'
 import {
 	normalizationAtom,
@@ -31,29 +30,22 @@ export const SceneNormalizationNotice: FC = () => {
 	// Rescaling the model moves it out from under every hotspot, which stores a
 	// world-space point captured under the previous scale. Both scales are known
 	// right here, so the markers move with the geometry instead of detaching.
-	const setNormalizationEnabled = useCallback(
-		(enabled: boolean) => {
-			// Read through the store rather than the render-time closure: the
-			// manifest effect can write `normalizationAtom` between this render and
-			// the click, and a snapshot would put the stale bounds back.
-			const current = store.get(normalizationAtom)
-			const next = { ...current, enabled }
-			applySceneReanchor(
-				store,
-				resolveNormalizedScale(rawDiagonal, current),
-				resolveNormalizedScale(rawDiagonal, next)
-			)
-			setNormalization(next)
-		},
-		[rawDiagonal, setNormalization, store]
-	)
+	const revertNormalization = useCallback(() => {
+		// Read through the store rather than the render-time closure: the
+		// manifest effect can write `normalizationAtom` between this render and
+		// the click, and a snapshot would put the stale bounds back.
+		const current = store.get(normalizationAtom)
+		const next = { ...current, enabled: false }
+		applySceneReanchor(
+			store,
+			resolveNormalizedScale(rawDiagonal, current),
+			resolveNormalizedScale(rawDiagonal, next)
+		)
+		setNormalization(next)
+	}, [rawDiagonal, setNormalization, store])
 
-	const minSize = normalization.minSize ?? defaultNormalizationOptions.minSize
-	const maxSize = normalization.maxSize ?? defaultNormalizationOptions.maxSize
-	const isExtremeSize =
-		rawDiagonal > 0 && (rawDiagonal < minSize || rawDiagonal > maxSize)
-
-	if (!normalization.enabled || !isExtremeSize) return null
+	// Shown exactly when the viewer rescales, by the viewer's own rule.
+	if (resolveNormalizedScale(rawDiagonal, normalization) === 1) return null
 
 	return (
 		<motion.div
@@ -66,11 +58,7 @@ export const SceneNormalizationNotice: FC = () => {
 				<Label className="text-sm font-medium">Size normalized</Label>
 				<InfoTooltip content="This model has extreme dimensions. Normalization has been applied to keep it workable. Reverting restores the original scale." />
 			</div>
-			<Button
-				variant="outline"
-				size="sm"
-				onClick={() => setNormalizationEnabled(false)}
-			>
+			<Button variant="outline" size="sm" onClick={revertNormalization}>
 				Revert to original size
 			</Button>
 		</motion.div>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The toggle that rescales the model also moves the markers placed on it.
+ * Reverting a normalized scene to its model's own size also moves the markers
+ * placed on it.
  *
  * The reason this exists rather than a comment: passing the same normalization
  * object for both scales - or reversing the two arguments - makes
@@ -76,7 +77,8 @@ beforeEach(() => {
 
 describe('SceneNormalizationNotice', () => {
 	it('renders nothing for a model of unremarkable size', () => {
-		arrange(false)
+		// Normalized, so only the size can keep it hidden.
+		arrange(true)
 		store.set(rawModelDiagonalAtom, 2)
 
 		const { container } = render(<SceneNormalizationNotice />)
