@@ -6,6 +6,7 @@ import {
 import { sceneLookSchema } from '@vctrl/sdk'
 
 import { normalizePresentationSettings } from '../scene-presentation'
+import { pickSceneSettings } from '../scene-settings-comparison'
 import { parseCameraSettings } from './scene-settings-camera.parser.server'
 import { normalizeHotspots } from './scene-settings-hotspots.parser.server'
 
@@ -124,7 +125,8 @@ export function parseSettingsData(
 	}
 
 	return {
-		...sceneSettings,
+		// Only sections: the rest of the client's object never reaches a row.
+		...pickSceneSettings(sceneSettings),
 		...lookSections,
 		animation: normalizedAnimation,
 		camera: normalizedCamera,

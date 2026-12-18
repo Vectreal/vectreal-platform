@@ -1,4 +1,9 @@
-import { haveSceneSettingsChanged } from './scene-settings-comparison'
+import {
+	columnBackedSceneSettings,
+	haveSceneSettingsChanged,
+	pickSceneSettings,
+	SCENE_SETTINGS_SECTIONS
+} from './scene-settings-comparison'
 
 import type { HotspotDefinition, SceneSettings } from '@vctrl/core'
 
@@ -70,21 +75,37 @@ describe('haveSceneSettingsChanged', () => {
 		).toBe(true)
 	})
 
-	// Nothing in the comparison names a field, so a field added to
-	// SceneSettings is compared from the moment it exists rather than the day
-	// someone remembers to add it here.
-	it('compares a field the comparison was never told about', () => {
+	// The comparison reads the sections from SCENE_SETTINGS_SECTIONS, which
+	// fails to compile until a field added to SceneSettings is placed there, so
+	// no section can be left out of the comparison. Every column section counts.
+	it('compares every section stored in a column', () => {
+		const columnSections = (
+			Object.keys(SCENE_SETTINGS_SECTIONS) as Array<
+				keyof typeof SCENE_SETTINGS_SECTIONS
+			>
+		).filter((section) => SCENE_SETTINGS_SECTIONS[section] === 'column')
+		for (const section of columnSections) {
+			const current = {
+				...settings(),
+				[section]: { probe: 1 }
+			} as SceneSettings
+			expect(
+				haveSceneSettingsChanged(current, row({ [section]: { probe: 1 } }), [])
+			).toBe(false)
+			expect(
+				haveSceneSettingsChanged(current, row({ [section]: { probe: 2 } }), [])
+			).toBe(true)
+		}
+	})
+
+	it('ignores a key that is not a section', () => {
 		const current = {
 			...settings(),
 			somethingNew: { size: 2 }
 		} as SceneSettings
-
-		expect(
-			haveSceneSettingsChanged(current, row({ somethingNew: { size: 2 } }), [])
-		).toBe(false)
 		expect(
 			haveSceneSettingsChanged(current, row({ somethingNew: { size: 3 } }), [])
-		).toBe(true)
+		).toBe(false)
 	})
 
 	// The client omits an unset field, the column holds null. Treating those as
@@ -145,5 +166,30 @@ describe('haveSceneSettingsChanged', () => {
 		expect(
 			haveSceneSettingsChanged(settings(), row({ updatedAt: new Date(1) }), [])
 		).toBe(false)
+	})
+})
+
+describe('what a save may write', () => {
+	// Keys a client could send that share a `scene_settings` column's name.
+	const stray = {
+		sceneId: 'another-scene',
+		id: 'another-row',
+		createdBy: 'someone-else',
+		studioFinish: { assetId: 'an-asset' }
+	}
+
+	it('keeps the sections and drops every other key', () => {
+		const sent = { ...settings(), ...stray } as SceneSettings
+		expect(pickSceneSettings(sent)).toEqual(settings())
+	})
+
+	it('builds the row from column sections only', () => {
+		const sent = {
+			...settings({ hotspots: [hotspot('a')] }),
+			...stray
+		} as SceneSettings
+		expect(Object.keys(columnBackedSceneSettings(sent)).sort()).toEqual(
+			Object.keys(settings()).sort()
+		)
 	})
 })
