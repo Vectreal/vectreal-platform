@@ -108,8 +108,12 @@ export function useApplySceneSettings() {
 
 			writeSceneSettings(edit)
 			setAnimationDrift(null)
-			// The scene's settings hold its cameras; the model's are not imported.
-			setModelCameras((previous) => ({ ...previous, import: 'none' }))
+			// Another scene's settings hold its own cameras: the model's are not
+			// imported. A first save keeps the scene on stage, and with it the
+			// import's note.
+			if (history === 'start') {
+				setModelCameras((previous) => ({ ...previous, import: 'none' }))
+			}
 			// The scene opens on its default camera, which is also the one selected.
 			const openingCameraId =
 				resolveDefaultSceneCameraId(camera.cameras) ??
