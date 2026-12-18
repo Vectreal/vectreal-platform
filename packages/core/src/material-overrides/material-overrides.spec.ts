@@ -1,0 +1,173 @@
+import { Document } from '@gltf-transform/core'
+import {
+	KHRMaterialsClearcoat,
+	type Clearcoat
+} from '@gltf-transform/extensions'
+import { describe, expect, it } from 'vitest'
+
+import {
+	applyMaterialOverrides,
+	matchMaterialOverrides,
+	materialFingerprint
+} from './material-overrides'
+
+import type { MaterialOverride } from '../types/scene-types'
+
+/** The F40's trouble: brake discs default to metallic 1, tires near it. */
+function car() {
+	const document = new Document()
+	const disc = document.createMaterial('BrakeDisc').setRoughnessFactor(0.13)
+	const tire = document.createMaterial('Tires').setMetallicFactor(0.76)
+	const paint = document
+		.createMaterial('Paint')
+		.setBaseColorFactor([0.8, 0, 0, 1])
+	return { document, disc, tire, paint }
+}
+
+const overrideOf = (
+	material: ReturnType<typeof car>['disc'],
+	index: number,
+	fields: Partial<MaterialOverride>
+): MaterialOverride => ({
+	name: material.getName(),
+	index,
+	fingerprint: materialFingerprint(material),
+	...fields
+})
+
+describe('matchMaterialOverrides', () => {
+	it('finds a material at its place by name and digest', () => {
+		const { document, disc } = car()
+		const override = overrideOf(disc, 0, { metallic: 0 })
+		expect(matchMaterialOverrides(document, [override]).matched).toEqual([
+			{ material: disc, override }
+		])
+	})
+
+	it('finds a material that moved, by its unique name and digest', () => {
+		const { document, tire } = car()
+		const override = overrideOf(tire, 5, { metallic: 0 })
+		expect(
+			matchMaterialOverrides(document, [override]).matched[0].material
+		).toBe(tire)
+	})
+
+	it('reports, never guesses, an edit two materials could take', () => {
+		const { document, disc } = car()
+		document.createMaterial('BrakeDisc').setRoughnessFactor(0.13)
+		const override = overrideOf(disc, 9, { metallic: 0 })
+		expect(matchMaterialOverrides(document, [override])).toEqual({
+			matched: [],
+			unmatched: [override]
+		})
+	})
+
+	it('reports an edit whose material changed or is gone', () => {
+		const { document, disc } = car()
+		const changed = overrideOf(disc, 0, { fingerprint: 'other' })
+		const gone = { ...overrideOf(disc, 0, {}), name: 'Spoiler' }
+		expect(matchMaterialOverrides(document, [changed, gone]).unmatched).toEqual(
+			[changed, gone]
+		)
+	})
+})
+
+describe('applyMaterialOverrides', () => {
+	it('sets only the fields an override sets', () => {
+		const { document, paint } = car()
+		applyMaterialOverrides(
+			document,
+			matchMaterialOverrides(document, [
+				overrideOf(paint, 2, { roughness: 0.3, opacity: 0.5 })
+			]).matched
+		)
+		expect(paint.getRoughnessFactor()).toBe(0.3)
+		expect(paint.getBaseColorFactor()).toEqual([0.8, 0, 0, 0.5])
+		expect(paint.getMetallicFactor()).toBe(1)
+	})
+
+	it('adds a clearcoat layer and the shadow choices', () => {
+		const { document, paint } = car()
+		applyMaterialOverrides(
+			document,
+			matchMaterialOverrides(document, [
+				overrideOf(paint, 2, {
+					clearcoat: 1,
+					clearcoatRoughness: 0.05,
+					castShadow: false
+				})
+			]).matched
+		)
+		const layer = paint.getExtension<Clearcoat>(
+			KHRMaterialsClearcoat.EXTENSION_NAME
+		)
+		expect(layer?.getClearcoatFactor()).toBe(1)
+		expect(layer?.getClearcoatRoughnessFactor()).toBe(0.05)
+		expect(paint.getExtras()).toEqual({ vectreal: { castShadow: false } })
+	})
+
+	it('changes nothing more when applied twice', () => {
+		const { document, disc } = car()
+		const { matched } = matchMaterialOverrides(document, [
+			overrideOf(disc, 0, { metallic: 0, clearcoat: 0.5, castShadow: false })
+		])
+		applyMaterialOverrides(document, matched)
+		const once = JSON.stringify([
+			disc.getMetallicFactor(),
+			disc.getExtras(),
+			document.getRoot().listExtensionsUsed().length
+		])
+		applyMaterialOverrides(document, matched)
+		expect(
+			JSON.stringify([
+				disc.getMetallicFactor(),
+				disc.getExtras(),
+				document.getRoot().listExtensionsUsed().length
+			])
+		).toBe(once)
+	})
+})
+
+describe('the shadow choices through optimization', () => {
+	it('survive dedup, flatten and join', async () => {
+		const { dedup, flatten, join } = await import('@gltf-transform/functions')
+		const document = new Document()
+		const buffer = document.createBuffer()
+		const scene = document.createScene()
+		const glass = document.createMaterial('Glass')
+		const twin = document.createMaterial('Glass')
+		for (const material of [glass, twin]) {
+			const position = document
+				.createAccessor()
+				.setType('VEC3')
+				.setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]))
+				.setBuffer(buffer)
+			const mesh = document
+				.createMesh()
+				.addPrimitive(
+					document
+						.createPrimitive()
+						.setAttribute('POSITION', position)
+						.setMaterial(material)
+				)
+			scene.addChild(
+				document.createNode().addChild(document.createNode().setMesh(mesh))
+			)
+		}
+		applyMaterialOverrides(
+			document,
+			matchMaterialOverrides(document, [
+				{ ...overrideOf(glass, 0, { castShadow: false }) }
+			]).matched
+		)
+
+		await document.transform(dedup(), flatten(), join())
+
+		const materials = document.getRoot().listMaterials()
+		// The edited material is not merged into its unedited twin.
+		expect(materials).toHaveLength(2)
+		expect(materials.map((material) => material.getExtras())).toContainEqual({
+			vectreal: { castShadow: false }
+		})
+	})
+})
