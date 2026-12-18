@@ -33,43 +33,76 @@ import type { UpdateSceneSettingsInput } from '@vctrl/sdk'
  *
  * The result is unchecked; it goes through `parseSettingsData` like any save.
  */
+type PatchSection = keyof UpdateSceneSettingsInput
+
+/*
+  Each writable section's sent value. Mapped over the alias so every key is
+  required, which keeps a generic section tied to its own rule in `MERGE`.
+*/
+type PatchValues = {
+	[K in PatchSection]: NonNullable<UpdateSceneSettingsInput[K]>
+}
+
+/*
+  How each section the API may write lands on the stored one. Keyed by every
+  writable section, so one added to the SDK's write schema fails to compile
+  here until it has a rule, rather than being accepted and silently dropped.
+*/
+const MERGE: {
+	[K in keyof PatchValues]: (
+		stored: SceneSettings,
+		sent: PatchValues[K]
+	) => Partial<SceneSettings>
+} = {
+	bounds: (_stored, sent) => ({ bounds: { ...defaultBoundsOptions, ...sent } }),
+	controls: (_stored, sent) => ({
+		controls: { ...defaultControlsOptions, ...sent }
+	}),
+	// Stored as sent: `resolveLighting` is its only reader and fills what it
+	// leaves out the same way for every surface.
+	lighting: (_stored, sent) => ({ lighting: sent }),
+	environment: (_stored, sent) => ({
+		environment: { ...defaultEnvOptions, ...sent }
+	}),
+	shadows: (stored, { baked: _sent, ...sent }) => {
+		const shadows = normalizeShadowOptions(sent)
+		const baked = stored.shadows?.baked
+		return { shadows: baked ? { ...shadows, baked } : shadows }
+	},
+	camera: (_stored, sent) => ({ camera: sent as SceneSettings['camera'] }),
+	hotspots: (_stored, sent) => ({
+		hotspots: sent as unknown as SceneSettings['hotspots']
+	}),
+	presentation: (stored, { compressTexturesForGpu: _sent, ...sent }) => {
+		const compress = stored.presentation?.compressTexturesForGpu
+		// A patch that leaves out when the scene loads keeps the stored choice.
+		const start = sent.interactionStart ?? stored.presentation?.interactionStart
+		return {
+			presentation: {
+				...defaultPresentationOptions,
+				...sent,
+				...(start === undefined ? {} : { interactionStart: start }),
+				...(compress === undefined ? {} : { compressTexturesForGpu: compress })
+			}
+		}
+	}
+}
+
 export function applySceneSettingsPatch(
 	stored: SceneSettings,
 	patch: UpdateSceneSettingsInput
 ): SceneSettings {
-	const merged = { ...stored }
-
-	if (patch.bounds) merged.bounds = { ...defaultBoundsOptions, ...patch.bounds }
-	if (patch.controls) {
-		merged.controls = { ...defaultControlsOptions, ...patch.controls }
-	}
-	// Stored as sent: `resolveLighting` is its only reader and fills what it
-	// leaves out the same way for every surface.
-	if (patch.lighting) merged.lighting = patch.lighting
-	if (patch.environment) {
-		merged.environment = { ...defaultEnvOptions, ...patch.environment }
-	}
-	if (patch.shadows) {
-		const { baked: _sent, ...sent } = patch.shadows
-		const shadows = normalizeShadowOptions(sent)
-		const baked = stored.shadows?.baked
-		merged.shadows = baked ? { ...shadows, baked } : shadows
-	}
-	if (patch.camera) merged.camera = patch.camera as SceneSettings['camera']
-	if (patch.hotspots) {
-		merged.hotspots = patch.hotspots as unknown as SceneSettings['hotspots']
-	}
-	if (patch.presentation) {
-		const { compressTexturesForGpu: _sent, ...sent } = patch.presentation
-		const compress = stored.presentation?.compressTexturesForGpu
-		// A patch that leaves out when the scene loads keeps the stored choice.
-		const start = sent.interactionStart ?? stored.presentation?.interactionStart
-		merged.presentation = {
-			...defaultPresentationOptions,
-			...sent,
-			...(start === undefined ? {} : { interactionStart: start }),
-			...(compress === undefined ? {} : { compressTexturesForGpu: compress })
-		}
+	let merged: SceneSettings = { ...stored }
+	for (const section of Object.keys(MERGE) as PatchSection[]) {
+		merged = { ...merged, ...mergeSection(stored, section, patch[section]) }
 	}
 	return merged
+}
+
+function mergeSection<K extends keyof PatchValues>(
+	stored: SceneSettings,
+	section: K,
+	sent: PatchValues[K] | undefined
+): Partial<SceneSettings> {
+	return sent ? MERGE[section](stored, sent) : {}
 }

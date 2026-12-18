@@ -6,10 +6,10 @@ import {
 import { sceneLookSchema } from '@vctrl/sdk'
 
 import { normalizePresentationSettings } from '../scene-presentation'
-import { pickSceneSettings } from '../scene-settings-comparison'
 import { parseCameraSettings } from './scene-settings-camera.parser.server'
 import { normalizeHotspots } from './scene-settings-hotspots.parser.server'
 
+import type { EverySceneSettingsSection } from '../scene-settings-sections'
 import type { SceneSettings } from '@vctrl/core'
 
 type LookSections = Pick<
@@ -124,14 +124,23 @@ export function parseSettingsData(
 		return normalizedHotspots
 	}
 
-	return {
-		// Only sections: the rest of the client's object never reaches a row.
-		...pickSceneSettings(sceneSettings),
-		...lookSections,
+	/*
+	  Every section named, each from its own parser, and nothing else: the
+	  client's object never reaches a row, and a section added to
+	  `SceneSettings` fails to compile here until it is given one.
+	*/
+	const parsed: EverySceneSettingsSection = {
+		bounds: lookSections.bounds,
+		controls: lookSections.controls,
+		lighting: lookSections.lighting,
+		environment: lookSections.environment,
+		shadows: lookSections.shadows,
+		normalization: lookSections.normalization,
 		animation: normalizedAnimation,
 		camera: normalizedCamera,
 		interactions: normalizedInteractions,
 		hotspots: normalizedHotspots,
 		presentation: normalizePresentationSettings(sceneSettings.presentation)
 	}
+	return parsed
 }
