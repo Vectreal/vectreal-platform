@@ -3,8 +3,10 @@ import {
 	DEFAULT_SCENE_TRANSITION,
 	defaultCameraConstraints,
 	LIGHTING_SETUPS,
+	lightsForEnvironment,
 	NORMALIZATION_DEFAULT_MAX_SIZE,
-	NORMALIZATION_DEFAULT_MIN_SIZE
+	NORMALIZATION_DEFAULT_MIN_SIZE,
+	resolveLighting
 } from '@vctrl/core'
 
 import { withSceneCameraKinds } from '../lib/domain/scene/scene-camera'
@@ -236,13 +238,18 @@ const defaultSetup = LIGHTING_SETUPS.find(
 )!.lighting
 
 /**
- * The lighting a new scene starts with: the default setup, with its map
- * compressed. Only a new scene: one saved before the choice existed has no
- * quality and reads as lossless, the HDR it was published with.
+ * The lighting a new scene starts with: the default setup's map, compressed,
+ * lit by the lights the map itself holds (`lightsForEnvironment`), so a map
+ * switched to later brings its own. Only a new scene: one saved before the
+ * choice existed has no quality and reads as lossless, the HDR it was
+ * published with.
  */
 export const defaultLighting: LightingSettings = {
 	...defaultSetup,
-	environment: { ...defaultSetup.environment, quality: 'compressed' }
+	environment: { ...defaultSetup.environment, quality: 'compressed' },
+	lights: lightsForEnvironment(
+		resolveLighting({ lighting: defaultSetup }).environment.map
+	)
 }
 
 /**

@@ -11,6 +11,11 @@
  * regions are measured rather than eyeballed, which is this script's job.
  * Rerun it whenever a hosted map changes; the output is committed.
  *
+ * A new scene's lights are derived from these regions too
+ * (`lightsForEnvironment`), and a scene whose lights still equal that
+ * derivation reads "From the map" in the Lighting tool. Changed regions leave
+ * scenes saved before reading "Custom", their look unchanged.
+ *
  * A pixel belongs to a light when it is brighter than both 8 times the upper
  * hemisphere's 90th percentile, so a uniformly bright sky (overcast) has no
  * lights, and 2% of the brightest pixel, so a sun leaves the sky around it

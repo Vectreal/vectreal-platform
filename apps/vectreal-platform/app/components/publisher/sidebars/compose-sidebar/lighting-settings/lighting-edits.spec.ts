@@ -1,14 +1,18 @@
 import {
 	ENVIRONMENT_LIGHTS,
 	LIGHTING_SETUPS,
+	lightsForEnvironment,
 	type LightingSettings
 } from '@vctrl/core'
 import { describe, expect, it } from 'vitest'
 
+import { defaultLighting } from '../../../../../constants/viewer-defaults'
 import { hexToKelvin, kelvinToHex, NEUTRAL_KELVIN } from './color-temperature'
 import {
 	backgroundOfType,
 	finishAddition,
+	followsEnvironment,
+	withEnvironmentMap,
 	withFinish,
 	withoutFinish,
 	matchingSetup,
@@ -299,6 +303,34 @@ describe('withoutFinish', () => {
 	it('leaves occlusion that was not baked as it was', () => {
 		expect(withoutFinish({ occlusion: { mode: 'off' } }).occlusion?.mode).toBe(
 			'off'
+		)
+	})
+})
+
+describe('lights that follow the map', () => {
+	it('start a new scene', () => {
+		expect(followsEnvironment(defaultLighting)).toBe(true)
+	})
+
+	it('move to the new map when the map changes', () => {
+		const switched = withEnvironmentMap(defaultLighting, 'outdoor-noon')
+		expect(switched.environment?.map).toBe('outdoor-noon')
+		expect(switched.lights).toEqual(lightsForEnvironment('outdoor-noon'))
+		expect(followsEnvironment(switched)).toBe(true)
+	})
+
+	it('stay where the author put them once one is changed', () => {
+		const edited = withLight(defaultLighting, 'key', { intensity: 2 })
+		expect(followsEnvironment(edited)).toBe(false)
+		expect(withEnvironmentMap(edited, 'outdoor-noon').lights).toEqual(
+			edited.lights
+		)
+	})
+
+	it("stay a setup's when a setup was picked", () => {
+		const picked = withSetup(defaultLighting, softStudio)
+		expect(withEnvironmentMap(picked, 'outdoor-noon').lights).toEqual(
+			picked.lights
 		)
 	})
 })

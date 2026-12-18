@@ -1,8 +1,10 @@
 import {
 	freeBrightSpot,
 	LIGHTING_SETUPS,
+	lightsForEnvironment,
 	litLights,
 	resolveLighting,
+	type EnvironmentKey,
 	type LightingSettings,
 	type LightingSetup,
 	type SceneLight,
@@ -41,6 +43,43 @@ export function matchingSetup(
 ): LightingSetup | undefined {
 	const look = lookOf(lighting)
 	return LIGHTING_SETUPS.find((setup) => lookOf(setup.lighting) === look)
+}
+
+const lightsOf = (lights: readonly SceneLight[]) =>
+	JSON.stringify(
+		[...lights].sort(
+			(a, b) => LIGHT_ROLES.indexOf(a.role) - LIGHT_ROLES.indexOf(b.role)
+		)
+	)
+
+/**
+ * Whether the lights are still the ones the map itself holds
+ * (`lightsForEnvironment`), untouched since: what a new scene starts with.
+ */
+export function followsEnvironment(lighting: LightingSettings): boolean {
+	const { environment, lights } = resolveLighting({ lighting })
+	// Both resolved, so a default either side leaves out compares as filled.
+	const derived = resolveLighting({
+		lighting: { ...lighting, lights: lightsForEnvironment(environment.map) }
+	}).lights
+	return lightsOf(lights) === lightsOf(derived)
+}
+
+/**
+ * The lighting on another map. Lights that follow the map move to the new
+ * map's own bright regions, one for a sun, up to three for a studio; lights
+ * the author placed or a setup chose stay as they are.
+ */
+export function withEnvironmentMap(
+	lighting: LightingSettings,
+	map: EnvironmentKey
+): LightingSettings {
+	const follows = followsEnvironment(lighting)
+	return {
+		...lighting,
+		environment: { ...lighting.environment, map },
+		...(follows ? { lights: lightsForEnvironment(map) } : {})
+	}
 }
 
 /**

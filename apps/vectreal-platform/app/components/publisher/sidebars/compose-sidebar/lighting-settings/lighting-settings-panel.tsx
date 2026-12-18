@@ -49,8 +49,10 @@ import {
 import {
 	LIGHT_ROLES,
 	finishAddition,
+	followsEnvironment,
 	matchingSetup,
 	withFinish,
+	withEnvironmentMap,
 	withSetup,
 	wrapDegrees
 } from './lighting-edits'
@@ -273,7 +275,13 @@ const LightingSettings = () => {
 	return (
 		<DrillDown path={path} onPathChange={navigate} rootTitle="Lighting">
 			<DrillDownView id="root">
-				<SettingGroup label="Setup" value={setup?.label ?? 'Custom'}>
+				<SettingGroup
+					label="Setup"
+					value={
+						setup?.label ??
+						(followsEnvironment(lighting) ? 'From the map' : 'Custom')
+					}
+				>
 					<ThumbnailGrid
 						label="Lighting setup"
 						options={SETUP_OPTIONS}
@@ -355,10 +363,7 @@ const LightingSettings = () => {
 							options={options}
 							value={environment.map}
 							onSelect={(map) =>
-								commit((prev) => ({
-									...prev,
-									environment: { ...prev.environment, map }
-								}))
+								commit((prev) => withEnvironmentMap(prev, map))
 							}
 						/>
 					</SettingGroup>
