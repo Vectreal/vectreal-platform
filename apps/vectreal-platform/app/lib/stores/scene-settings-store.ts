@@ -17,6 +17,7 @@ import {
 } from '../domain/scene/scene-camera'
 
 import type { SceneEditSettings } from '../domain/scene/client/scene-history'
+import type { SceneSettingsKey } from '../domain/scene/scene-settings-sections'
 import type {
 	AnimationReconciliation,
 	AnimationSettings,
@@ -204,22 +205,8 @@ const resetHotspotEditingAtom = atom(null, (_get, set) => {
 // signature), or null when the scene has none. Set during hydration so the viewer
 // can render the stored shadow instead of recomputing the bake.
 const bakedShadowSourceAtom = atom<BakedShadow | null>(null)
-/**
- * Every settings section's atom: the one place the Publisher's store names
- * the sections. Typed as a total record over `SceneSettings`, so a section
- * added to core fails to compile here until it has an atom, and everything
- * that reads or writes "all the settings" (the aggregate below, undo and
- * redo, opening a scene, a new scene) goes through this list instead of
- * naming the sections again.
- */
-type SceneSettingsKey = keyof SceneSettings
 
-/**
- * Each section's value as its atom holds it, every key required. Mapped over
- * the key alias, not `keyof SceneSettings` directly: a mapped type over
- * `keyof X` copies X's optional marks, and `-?` would strip the `undefined`
- * that `animation` and `interactions` may hold.
- */
+/** Each section's value as its atom holds it, every key required. */
 type SceneSettingsValues = {
 	[K in SceneSettingsKey]: SceneEditSettings[K]
 }
@@ -235,6 +222,14 @@ type SceneSettingsAtoms = {
 	[K in keyof SceneSettingsValues]: PrimitiveAtom<SceneSettingsValues[K]>
 }
 
+/**
+ * Every settings section's atom: the one place the Publisher's store names
+ * the sections. Typed as a total record over `SceneSettings`, so a section
+ * added to core fails to compile here until it has an atom, and everything
+ * that reads or writes "all the settings" (the aggregate below, undo and
+ * redo, opening a scene, a new scene) goes through this list instead of
+ * naming the sections again.
+ */
 const sceneSettingsAtoms: SceneSettingsAtoms = {
 	animation: animationAtom,
 	bounds: boundsAtom,
