@@ -3,17 +3,10 @@ import {
 	KHRMaterialsEmissiveStrength
 } from '@gltf-transform/extensions'
 
+import { MATERIAL_EXTRAS_KEY } from './material-extras'
+
 import type { MaterialOverride } from '../types/scene-types'
 import type { Document, Material } from '@gltf-transform/core'
-
-/** Where a material's shadow choices travel: its glTF `extras`. */
-export const MATERIAL_EXTRAS_KEY = 'vectreal'
-
-/** What a material's `extras.vectreal` may carry. */
-export interface VectrealMaterialExtras {
-	castShadow?: boolean
-	receiveShadow?: boolean
-}
 
 const round = (value: number) => Math.round(value * 1e4) / 1e4
 
@@ -54,8 +47,9 @@ export interface MaterialOverrideMatch {
 /**
  * Pairs each override with the material it was made on: the one at its place
  * when name and digest agree there, otherwise the one material anywhere with
- * its name and digest. An override that finds neither, or finds two, is
- * unmatched: reported, never dropped, never guessed.
+ * its name and digest. An override that finds neither, finds two, or shares
+ * its material with another override is unmatched: reported, never dropped,
+ * never guessed.
  */
 export function matchMaterialOverrides(
 	document: Document,
@@ -66,19 +60,29 @@ export function matchMaterialOverrides(
 	const matched: MaterialOverrideMatch['matched'] = []
 	const unmatched: MaterialOverride[] = []
 
-	for (const override of overrides) {
+	const found = overrides.map((override) => {
 		const fits = (index: number) =>
 			materials[index]?.getName() === override.name &&
 			digests[index] === override.fingerprint
 		const candidates = fits(override.index)
 			? [override.index]
 			: materials.flatMap((_, index) => (fits(index) ? [index] : []))
-		if (candidates.length === 1) {
-			matched.push({ material: materials[candidates[0]], override })
+		return candidates.length === 1 ? candidates[0] : null
+	})
+	// Two edits for one material cannot both be the author's last word on it.
+	const claims = new Map<number, number>()
+	for (const index of found) {
+		if (index !== null) claims.set(index, (claims.get(index) ?? 0) + 1)
+	}
+
+	overrides.forEach((override, i) => {
+		const index = found[i]
+		if (index !== null && claims.get(index) === 1) {
+			matched.push({ material: materials[index], override })
 		} else {
 			unmatched.push(override)
 		}
-	}
+	})
 	return { matched, unmatched }
 }
 
@@ -148,8 +152,12 @@ export function applyMaterialOverrides(
 
 		if (castShadow !== undefined || receiveShadow !== undefined) {
 			const extras = material.getExtras()
-			const previous = (extras[MATERIAL_EXTRAS_KEY] ??
-				{}) as VectrealMaterialExtras
+			const stored = extras[MATERIAL_EXTRAS_KEY]
+			// Anything else a source left under the key is not ours to keep.
+			const previous =
+				typeof stored === 'object' && stored !== null && !Array.isArray(stored)
+					? stored
+					: {}
 			material.setExtras({
 				...extras,
 				[MATERIAL_EXTRAS_KEY]: {

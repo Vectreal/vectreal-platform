@@ -356,14 +356,6 @@ export interface BakedShadowRef {
 }
 
 /**
- * The model measurements a shadow bake was computed against.
- *
- * Stored because the model an embed loads cannot reproduce them: publishing
- * Draco-compresses the GLB, and Draco's weld changes the vertex count, so a
- * signature recomputed from the published model never matched the one the
- * publisher saved, and every embed of a Draco-published scene re-baked.
- */
-/**
  * An author's edit to one of the model's own materials. Every field but the
  * three that find the material is optional, and only a field that is set
  * changes anything: the rest stays as the model has it.
@@ -382,7 +374,10 @@ export interface MaterialOverride {
 	 * that took the name or the place.
 	 */
 	fingerprint: string
-	/** Base color, linear RGB, each 0 to 1. Multiplies the base color texture. */
+	/**
+	 * Base color, linear RGB, each 0 to 1, as glTF stores it: a color picked in
+	 * sRGB is converted first. Multiplies the base color texture.
+	 */
 	baseColor?: [number, number, number]
 	/** 0 is a dielectric, 1 a metal. Multiplies the metallic texture. */
 	metallic?: number
@@ -391,11 +386,15 @@ export interface MaterialOverride {
 	/** Strength of a clear lacquer layer over the surface, 0 to 1. */
 	clearcoat?: number
 	clearcoatRoughness?: number
-	/** Emitted color, linear RGB, each 0 to 1. */
+	/** Emitted color, linear RGB, each 0 to 1, as glTF stores it. */
 	emissive?: [number, number, number]
 	/** Multiplies the emitted color past 1, for light that blooms. */
 	emissiveStrength?: number
-	/** 0 is invisible, 1 solid. Read only when `alphaMode` is not `OPAQUE`. */
+	/**
+	 * The base color's alpha. `BLEND` draws 0 as invisible and 1 as solid;
+	 * `MASK` draws a pixel only at or above the material's alpha cutoff;
+	 * `OPAQUE` ignores it.
+	 */
 	opacity?: number
 	alphaMode?: 'OPAQUE' | 'MASK' | 'BLEND'
 	doubleSided?: boolean
@@ -405,6 +404,14 @@ export interface MaterialOverride {
 	receiveShadow?: boolean
 }
 
+/**
+ * The model measurements a shadow bake was computed against.
+ *
+ * Stored because the model an embed loads cannot reproduce them: publishing
+ * Draco-compresses the GLB, and Draco's weld changes the vertex count, so a
+ * signature recomputed from the published model never matched the one the
+ * publisher saved, and every embed of a Draco-published scene re-baked.
+ */
 export interface BakeBasis {
 	footprint: number
 	radius: number

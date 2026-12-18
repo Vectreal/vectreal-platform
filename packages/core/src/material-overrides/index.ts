@@ -1,8 +1,10 @@
 export {
 	applyMaterialOverrides,
-	MATERIAL_EXTRAS_KEY,
 	matchMaterialOverrides,
 	materialFingerprint,
-	type MaterialOverrideMatch,
-	type VectrealMaterialExtras
+	type MaterialOverrideMatch
 } from './material-overrides'
+export {
+	MATERIAL_EXTRAS_KEY,
+	type VectrealMaterialExtras
+} from './material-extras'

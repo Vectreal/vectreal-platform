@@ -1,7 +1,13 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
+import { Group } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { meshShadows } from './material-shadows'
+import {
+	hideForRender,
+	meshShadows,
+	nonCastingMeshes
+} from './material-shadows'
+import { computeModelFingerprint } from './model-measurement'
 
 const material = (vectreal?: object) => {
 	const result = new MeshStandardMaterial()
@@ -31,5 +37,49 @@ describe('meshShadows', () => {
 			material()
 		])
 		expect(meshShadows(mesh)).toEqual({ cast: true, receive: false })
+	})
+})
+
+describe('a material that casts no shadow', () => {
+	const model = () => {
+		const group = new Group()
+		const body = new Mesh(new BoxGeometry(), material())
+		const glass = new Mesh(new BoxGeometry(), material({ castShadow: false }))
+		group.add(body, glass)
+		return { group, body, glass }
+	}
+
+	it('leaves the bake fingerprint, so a stored bake re-bakes', () => {
+		const { group, body } = model()
+		expect(computeModelFingerprint(group)).toBe(
+			body.geometry.attributes.position.count
+		)
+	})
+
+	it('is hidden for the contact shadow, then put back as it was', () => {
+		const { group, glass } = model()
+		const hidden = new Mesh(new BoxGeometry(), material({ castShadow: false }))
+		hidden.visible = false
+		group.add(hidden)
+
+		const meshes = nonCastingMeshes(group)
+		expect(meshes).toEqual([glass, hidden])
+		const restore = hideForRender(meshes)
+		expect(glass.visible).toBe(false)
+		restore()
+		expect([glass.visible, hidden.visible]).toEqual([true, false])
+	})
+})
+
+describe('the contact shadow and non-casting materials', () => {
+	it('draws between hiding them and putting them back', async () => {
+		const { readFileSync } = await import('node:fs')
+		const source = readFileSync(
+			new URL('./scene-shadows.tsx', import.meta.url),
+			'utf8'
+		)
+		expect(source).toMatch(
+			/<NonCastersHidden[^>]*\/>\s*<ContactShadows[\s\S]*?\/>\s*<NonCastersRestored[^>]*\/>/
+		)
 	})
 })

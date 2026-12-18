@@ -171,3 +171,32 @@ describe('the shadow choices through optimization', () => {
 		})
 	})
 })
+
+describe('matchMaterialOverrides with two edits for one material', () => {
+	it('reports both rather than pick one', () => {
+		const { document, disc } = car()
+		const first = overrideOf(disc, 0, { metallic: 0 })
+		const second = overrideOf(disc, 7, { metallic: 1 })
+		expect(matchMaterialOverrides(document, [first, second])).toEqual({
+			matched: [],
+			unmatched: [first, second]
+		})
+	})
+})
+
+describe('applyMaterialOverrides over extras the source already had', () => {
+	it('keeps other extras and replaces a value that is not ours', () => {
+		const { document, paint } = car()
+		paint.setExtras({ author: 'studio', vectreal: 'legacy' })
+		applyMaterialOverrides(
+			document,
+			matchMaterialOverrides(document, [
+				overrideOf(paint, 2, { receiveShadow: false })
+			]).matched
+		)
+		expect(paint.getExtras()).toEqual({
+			author: 'studio',
+			vectreal: { receiveShadow: false }
+		})
+	})
+})

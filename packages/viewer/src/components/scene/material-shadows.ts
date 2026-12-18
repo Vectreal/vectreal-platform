@@ -1,4 +1,5 @@
-import type { Material, Mesh } from 'three'
+import { MATERIAL_EXTRAS_KEY } from '@vctrl/core'
+import { Mesh, type Material, type Object3D } from 'three'
 
 /**
  * A material's own shadow choice, from the `extras.vectreal` the Publisher
@@ -6,7 +7,7 @@ import type { Material, Mesh } from 'three'
  * `userData`. Absent means yes, so a model nobody edited is unchanged.
  */
 function chooses(material: Material, choice: 'castShadow' | 'receiveShadow') {
-	const extras: unknown = material.userData.vectreal
+	const extras: unknown = material.userData[MATERIAL_EXTRAS_KEY]
 	if (typeof extras !== 'object' || extras === null || !(choice in extras)) {
 		return true
 	}
@@ -27,4 +28,23 @@ export function meshShadows(mesh: Mesh): { cast: boolean; receive: boolean } {
 		cast: materials.some((material) => chooses(material, 'castShadow')),
 		receive: materials.every((material) => chooses(material, 'receiveShadow'))
 	}
+}
+
+/** The model's meshes whose materials all chose not to cast a shadow. */
+export function nonCastingMeshes(model: Object3D | undefined): Mesh[] {
+	const meshes: Mesh[] = []
+	model?.traverse((object) => {
+		if (object instanceof Mesh && !meshShadows(object).cast) meshes.push(object)
+	})
+	return meshes
+}
+
+/**
+ * Hides the meshes for a render that reads no `castShadow` flag, such as the
+ * contact shadow's, and returns what puts each back as it was.
+ */
+export function hideForRender(meshes: readonly Mesh[]): () => void {
+	const wasVisible = meshes.map((mesh) => mesh.visible)
+	for (const mesh of meshes) mesh.visible = false
+	return () => meshes.forEach((mesh, i) => (mesh.visible = wasVisible[i]))
 }

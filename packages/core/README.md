@@ -35,6 +35,7 @@ Yarn), add `three` to your own dependencies.
 | Remote models       | `@vctrl/core/model-loader`    | A model at a URL, as the files a drop would give: `fetchModelFiles`, `ModelFetchError`            |
 | Scene asset helpers | `@vctrl/core`                 | Free functions for asset URI, MIME type and base64 handling, plus the shared server payload types |
 | Scene cameras       | `@vctrl/core/scene-camera`    | Which camera a scene opens on, what a stored camera resolves to, and the flight between two: `resolveCameraPose`, `sampleCameraFlight`, `isSceneCamera` |
+| Material overrides  | `@vctrl/core/material-overrides` | An author's edits to a model's own materials, applied to a glTF-Transform `Document`: `matchMaterialOverrides`, `applyMaterialOverrides`, `materialFingerprint`. A material's shadow choices travel in its glTF `extras.vectreal` (`castShadow`, `receiveShadow`, absent means yes), which `@vctrl/viewer` honors |
 
 ---
 

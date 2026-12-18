@@ -16,7 +16,7 @@ import {
 	useRef,
 	useState
 } from 'react'
-import { Object3D, Vector3 } from 'three'
+import { Object3D, Vector3, type Mesh } from 'three'
 
 import LoadFailureBoundary from '../load-failure-boundary'
 import AccumulativeShadowBake, {
@@ -35,6 +35,7 @@ import {
 	liveBakeSkipReason,
 	type LiveShadowBake
 } from './live-bake-budget'
+import { hideForRender, nonCastingMeshes } from './material-shadows'
 import { measureModel, worldBounds } from './model-measurement'
 import SceneBakedShadow from './scene-baked-shadow'
 import {
@@ -414,6 +415,38 @@ export const useModelMetrics = (
 		: { ...measurement.metrics, measured: false, sized: false }
 }
 
+/**
+ * The contact shadow draws the whole scene from below and reads no
+ * `castShadow` flag, so a material that chose not to cast would still cast
+ * there. These two hide its meshes around that draw. Frame callbacks of one
+ * priority run in the order they subscribed, which is mount order, so the
+ * pair has to stay mounted on either side of the contact shadow, together.
+ */
+function NonCastersHidden({
+	meshes,
+	restoreRef
+}: {
+	meshes: Mesh[]
+	restoreRef: RefObject<(() => void) | null>
+}) {
+	useFrame(() => {
+		if (meshes.length > 0) restoreRef.current = hideForRender(meshes)
+	})
+	return null
+}
+
+function NonCastersRestored({
+	restoreRef
+}: {
+	restoreRef: RefObject<(() => void) | null>
+}) {
+	useFrame(() => {
+		restoreRef.current?.()
+		restoreRef.current = null
+	})
+	return null
+}
+
 interface ShadowBakeCaptureProps {
 	apiRef: RefObject<ShadowBakeApi | null>
 	/** Signature of the live bake inputs, measured on the loaded model. */
@@ -534,6 +567,8 @@ const SceneShadows = memo(
 			model,
 			normalizationOptions
 		)
+		const nonCasters = useMemo(() => nonCastingMeshes(model), [model])
+		const restoreNonCasters = useRef<(() => void) | null>(null)
 		const apiRef = useRef<ShadowBakeApi | null>(null)
 		// While the light handle is dragged, bake a coarse, fast preview so the
 		// shadow tracks the light, then settle to full quality on release.
@@ -803,6 +838,7 @@ const SceneShadows = memo(
 		// meshes about five times a frame, for as long as the page was open.
 		const contactShadow = (frames: number) => (
 			<>
+				<NonCastersHidden meshes={nonCasters} restoreRef={restoreNonCasters} />
 				<ContactShadows
 					frames={frames}
 					// As dark as ground every light is blocked from.
@@ -812,6 +848,7 @@ const SceneShadows = memo(
 					blur={defaultContactFallback.blur}
 					far={defaultContactFallback.far * radius}
 				/>
+				<NonCastersRestored restoreRef={restoreNonCasters} />
 				<AfterFirstFrame onDrawn={markDrawn} />
 			</>
 		)
