@@ -13,6 +13,12 @@ import { reanchorLocalLightsForScale } from './scene-local-light-placement'
 
 type Point = [number, number, number]
 
+/** A stored vector is JSON, so a tuple; the wider three.js forms never persist. */
+const isPoint = (value: unknown): value is Point =>
+	Array.isArray(value) &&
+	value.length === 3 &&
+	value.every((n) => typeof n === 'number')
+
 /** What converting a scene to its model's own size gives, and leaves undone. */
 export interface RealSizeConversion {
 	settings: SceneSettings
@@ -38,7 +44,8 @@ export interface RealSizeConversion {
  * right for an author moving a marker and wrong for a conversion that must
  * leave each view exactly as it was framed.
  *
- * What moves: hotspots, every stored camera position and target, the local
+ * What moves: hotspots, every stored camera position, target and legacy
+ * `lookAt`, the local
  * lights and their reach, the legacy absolute camera distances, and the
  * ground bake's measured basis. What does not: a camera's zoom limits, which
  * are relative to its own distance, and the environment lights, which stand
@@ -100,10 +107,12 @@ export function toRealSize(
 				...camera,
 				cameras: camera.cameras?.map((entry) => ({
 					...entry,
-					...(Array.isArray(entry.position) && entry.position.length === 3
-						? { position: point(entry.position as Point) }
+					...(isPoint(entry.position)
+						? { position: point(entry.position) }
 						: {}),
-					...(entry.target ? { target: point(entry.target) } : {})
+					...(entry.target ? { target: point(entry.target) } : {}),
+					// Older cameras aim here when they have no `target`.
+					...(isPoint(entry.lookAt) ? { lookAt: point(entry.lookAt) } : {})
 				}))
 			},
 			controls: controls && {

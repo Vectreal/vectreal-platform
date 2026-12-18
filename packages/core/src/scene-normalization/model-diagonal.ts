@@ -18,9 +18,9 @@ const transform = (x: number, y: number, z: number, m: mat4): vec3 => [
  * the viewer, and a size derived from the viewer's measure would be off by the
  * difference.
  *
- * A skinned or morphing mesh is refused rather than measured: three bounds
- * those from the bind pose and the morph weights, which a box of the stored
- * positions does not reproduce.
+ * A skinned, morphing or instanced mesh is refused rather than measured:
+ * three bounds those from the bind pose, the morph weights or every instance,
+ * which a box of the stored positions does not reproduce.
  */
 export function measureModelDiagonal(document: Document): ModelDiagonal {
 	const root = document.getRoot()
@@ -36,6 +36,11 @@ export function measureModelDiagonal(document: Document): ModelDiagonal {
 		if (!mesh || refused) return
 		if (node.getSkin()) {
 			refused = `node "${node.getName()}" is skinned`
+			return
+		}
+		// three bounds an instanced mesh over every instance it draws.
+		if (node.getExtension('EXT_mesh_gpu_instancing')) {
+			refused = `node "${node.getName()}" is instanced`
 			return
 		}
 		const world = node.getWorldMatrix()

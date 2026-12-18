@@ -38,7 +38,8 @@ const normalized = (baked?: SceneSettings['shadows']): SceneSettings => ({
 				kind: 'hotspot',
 				position: [4, 5, 6],
 				target: [1, 2, 3]
-			}
+			},
+			{ cameraId: 'old', name: 'old', kind: 'scene', lookAt: [2, 0, 0] }
 		]
 	},
 	controls: { minDistance: 1, maxDistance: 4 },
@@ -64,6 +65,7 @@ describe('toRealSize', () => {
 			position: [40, 50, 60],
 			target: [10, 20, 30]
 		})
+		expect(settings.camera?.cameras?.[1].lookAt).toEqual([20, 0, 0])
 		expect(settings.controls).toMatchObject({
 			minDistance: 10,
 			maxDistance: 40

@@ -1,4 +1,5 @@
 import { Document } from '@gltf-transform/core'
+import { EXTMeshGPUInstancing } from '@gltf-transform/extensions'
 import {
 	Box3,
 	BufferAttribute,
@@ -90,6 +91,21 @@ describe('measureModelDiagonal', () => {
 		primitive.addTarget(document.createPrimitiveTarget())
 		expect(measureModelDiagonal(document)).toEqual({
 			refused: 'mesh "part" has morph targets'
+		})
+	})
+
+	it('refuses an instanced mesh, which three bounds over every instance', () => {
+		const document = asDocument()
+		const [child] = document
+			.getRoot()
+			.listNodes()
+			.filter((node) => node.getMesh())
+		child.setExtension(
+			'EXT_mesh_gpu_instancing',
+			document.createExtension(EXTMeshGPUInstancing).createInstancedMesh()
+		)
+		expect(measureModelDiagonal(document)).toEqual({
+			refused: 'node "child" is instanced'
 		})
 	})
 })

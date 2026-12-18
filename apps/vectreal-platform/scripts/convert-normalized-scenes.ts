@@ -45,7 +45,12 @@
  */
 import { writeFile } from 'node:fs/promises'
 
-import { measureModelDiagonal, type ModelDiagonal } from '@vctrl/core'
+import {
+	measureModelDiagonal,
+	referenceIn,
+	referencedUris,
+	type ModelDiagonal
+} from '@vctrl/core'
 import { createNodeModelReader } from '@vctrl/core/node'
 import { eq, inArray } from 'drizzle-orm'
 
@@ -111,18 +116,25 @@ async function measureSaved(
 	const json = files.get(gltf.id)
 	if (!json) return { refused: 'the glTF is missing from the bucket' }
 
-	const resources: Record<string, Uint8Array<ArrayBuffer>> = {}
+	/*
+	  Keyed by the URI the glTF writes, resolved from the stored names by the
+	  ladder the Publisher's loader climbs (`referenceIn`), so a scene saved
+	  under flat or decoded names reads here exactly as it opens there.
+	*/
+	const byName = new Map<string, Uint8Array>()
 	for (const row of rows) {
 		const file = files.get(row.id)
-		if (row.id !== gltf.id && file)
-			resources[row.name] = new Uint8Array(file.data)
+		if (row.id !== gltf.id && file) byName.set(row.name, file.data)
 	}
 
 	try {
-		const document = await reader.readGltf(
-			JSON.parse(new TextDecoder().decode(json.data)),
-			resources
-		)
+		const gltfJson = JSON.parse(new TextDecoder().decode(json.data))
+		const resources: Record<string, Uint8Array<ArrayBuffer>> = {}
+		for (const uri of referencedUris(gltfJson)) {
+			const bytes = referenceIn(byName, uri)
+			if (bytes) resources[uri] = new Uint8Array(bytes)
+		}
+		const document = await reader.readGltf(gltfJson, resources)
 		return measureModelDiagonal(document)
 	} catch (error) {
 		return {
