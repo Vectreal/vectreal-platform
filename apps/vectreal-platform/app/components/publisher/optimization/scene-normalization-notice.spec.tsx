@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The toggle that rescales the model also moves the markers placed on it.
+ * Reverting a normalized scene to its model's own size also moves the markers
+ * placed on it.
  *
  * The reason this exists rather than a comment: passing the same normalization
  * object for both scales - or reversing the two arguments - makes
@@ -28,8 +29,6 @@ const store = getDefaultStore()
 
 /** Outside [0.5, 5], so the notice renders at all. */
 const RAW_DIAGONAL = 50
-/** What `resolveNormalizedScale` gives for that diagonal: 5 / 50. */
-const ENABLED_SCALE = 0.1
 
 const hotspot: HotspotDefinition = {
 	id: '00000000-0000-4000-8000-000000000001',
@@ -47,6 +46,7 @@ const arrange = (enabled: boolean) => {
 	store.set(hotspotsAtom, [
 		{
 			...hotspot,
+			// Normalized: stored at `resolveNormalizedScale`'s 5 / 50.
 			worldPosition: enabled ? [1, 2, 3] : [10, 20, 30]
 		}
 	])
@@ -77,7 +77,8 @@ beforeEach(() => {
 
 describe('SceneNormalizationNotice', () => {
 	it('renders nothing for a model of unremarkable size', () => {
-		arrange(false)
+		// Normalized, so only the size can keep it hidden.
+		arrange(true)
 		store.set(rawModelDiagonalAtom, 2)
 
 		const { container } = render(<SceneNormalizationNotice />)
@@ -85,27 +86,14 @@ describe('SceneNormalizationNotice', () => {
 		expect(container).toBeEmptyDOMElement()
 	})
 
-	it('moves the markers with the model when normalization is switched on', () => {
+	// A scene shows its model as delivered: an extreme size is no longer
+	// something the Publisher offers to change.
+	it('offers nothing for an extreme model that is not normalized', () => {
 		arrange(false)
-		render(<SceneNormalizationNotice />)
 
-		click('Normalize size')
+		const { container } = render(<SceneNormalizationNotice />)
 
-		expect(store.get(normalizationAtom).enabled).toBe(true)
-		expect(positionOf()).toEqual([
-			10 * ENABLED_SCALE,
-			20 * ENABLED_SCALE,
-			30 * ENABLED_SCALE
-		])
-	})
-
-	it('turns the camera a moved marker owns', () => {
-		arrange(false)
-		render(<SceneNormalizationNotice />)
-
-		click('Normalize size')
-
-		expect(targetOf()).toEqual([1, 2, 3])
+		expect(container).toBeEmptyDOMElement()
 	})
 
 	it('moves them back when normalization is reverted', () => {
