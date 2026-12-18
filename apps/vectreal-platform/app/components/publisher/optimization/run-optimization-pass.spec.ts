@@ -106,6 +106,7 @@ function createDeps(
 		optimizations,
 		materials: { overrides: [], byFingerprint: true },
 		isCurrent: () => true,
+		isSameLoad: () => true,
 		steps: steps.controller,
 		model,
 		baseline: {
@@ -822,12 +823,14 @@ describe('runOptimizationPass', () => {
 					}
 				})
 			})
-			deps.isCurrent = () => current
+			deps.isSameLoad = () => current
 			deps.materials = { overrides: [disc], byFingerprint: false }
 
 			await runOptimizationPass(deps)
 
 			expect(model.applyMaterialOverrides).toHaveBeenCalledTimes(1)
+			// Nor is the viewer shown a document that is not its scene's.
+			expect(callOrder.at(-1)).toBe('restoreSource')
 		})
 
 		// A step failed, not the edits: the fallback keeps them, so the scene

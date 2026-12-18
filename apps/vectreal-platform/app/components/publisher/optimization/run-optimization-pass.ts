@@ -54,6 +54,12 @@ export interface OptimizationPassDeps {
 	 * next change to it rather than writing its result into the next scene.
 	 */
 	isCurrent: () => boolean
+	/**
+	 * Whether the load this pass ran for is still the newest. Unlike
+	 * `isCurrent`, a kept original stated as the source meanwhile does not
+	 * end it: the model, and the edits that belong on it, are the same.
+	 */
+	isSameLoad: () => boolean
 	steps: OptimizationStepsController
 	model: {
 		/**
@@ -450,10 +456,10 @@ export async function runOptimizationPass(
 async function showOriginal({
 	model,
 	materials,
-	isCurrent
+	isSameLoad
 }: Pick<
 	OptimizationPassDeps,
-	'model' | 'materials' | 'isCurrent'
+	'model' | 'materials' | 'isSameLoad'
 >): Promise<boolean> {
 	try {
 		await model.restoreSource()
@@ -462,7 +468,7 @@ async function showOriginal({
 		return false
 	}
 	// A load meanwhile owns the optimizer: these edits are not its model's.
-	if (!isCurrent()) return false
+	if (!isSameLoad()) return false
 	// The author's edits are not what failed: an optimization step did. Put
 	// on the source, they run no step that could fail the same way.
 	let materialsApplied = true

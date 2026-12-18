@@ -181,6 +181,7 @@ export const useOptimizationProcess = ({
 
 			const result = await runOptimizationPass({
 				optimizations: settings,
+				isSameLoad: () => loadId !== null && isLatestLoad(loadId),
 				materials: {
 					overrides: materials,
 					// A source that carries edits digests as edited.
