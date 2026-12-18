@@ -16,10 +16,11 @@ vi.mock('./scene-draft-serialization', () => ({
 import { smallestPreset } from '../../../../constants/optimizations'
 import {
 	persistPendingSceneDraftOrchestrator,
+	resolveRestoredDraftOptimization,
 	restoreDraftSource
 } from './scene-draft-persistence'
 
-import type { SceneSettings } from '@vctrl/core'
+import type { MaterialOverride, SceneSettings } from '@vctrl/core'
 
 const hotspot = {
 	id: '11111111-1111-4111-8111-111111111111',
@@ -50,6 +51,13 @@ const currentSettings = {
 
 const sourceGlb = new Uint8Array([0x67, 0x6c, 0x54, 0x46])
 
+const edit: MaterialOverride = {
+	name: 'BrakeDisc',
+	index: 0,
+	fingerprint: 'a1',
+	metallic: 0
+}
+
 const persist = () =>
 	persistPendingSceneDraftOrchestrator({
 		modelAvailable: true,
@@ -59,6 +67,8 @@ const persist = () =>
 		optimizationSettings: null,
 		sourceGlb,
 		sourceSettings: smallestPreset,
+		sourceMaterials: [],
+		derivedMaterials: [edit],
 		keepOriginal: false
 	})
 
@@ -197,5 +207,35 @@ describe('restoreDraftSource', () => {
 		).resolves.toBe(false)
 		expect(warn).not.toHaveBeenCalled()
 		warn.mockRestore()
+	})
+})
+
+describe('a draft and its material edits', () => {
+	it('keeps which edits the source and the document carry', async () => {
+		const draft = await persistedSettings()
+		expect(draft).toMatchObject({
+			sourceMaterials: [],
+			derivedMaterials: [edit]
+		})
+	})
+
+	it('reads an upload draft as edits on top of an unedited original', () => {
+		expect(
+			resolveRestoredDraftOptimization({
+				optimizationSettings: null,
+				sourceGlb,
+				sceneData: { materials: [edit] }
+			})
+		).toMatchObject({ sourceMaterials: [], derivedMaterials: [edit] })
+	})
+
+	it('reads a draft without its original as a source that carries them', () => {
+		expect(
+			resolveRestoredDraftOptimization({
+				optimizationSettings: null,
+				sourceGlb: null,
+				sceneData: { materials: [edit] }
+			})
+		).toMatchObject({ sourceMaterials: [edit], derivedMaterials: [edit] })
 	})
 })

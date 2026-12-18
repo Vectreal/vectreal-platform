@@ -107,6 +107,20 @@ const redact = (
 ) => redactSettingsForEmbed(settings, { bakeAssetId })
 
 describe('embed settings policy', () => {
+	// The published model already carries them; the material names and how
+	// the author's source differed are theirs.
+	it('never publishes the material edits', () => {
+		const result = redact(
+			buildSettings({
+				materials: [
+					{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 }
+				]
+			})
+		)
+		expect(result).not.toHaveProperty('materials', expect.anything())
+		expect(JSON.stringify(result)).not.toContain('BrakeDisc')
+	})
+
 	it('drops internalOnly hotspots', () => {
 		const result = redact(buildSettings())
 

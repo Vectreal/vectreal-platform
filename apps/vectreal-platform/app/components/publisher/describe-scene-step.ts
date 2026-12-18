@@ -331,6 +331,7 @@ const SECTIONS: { [K in keyof Required<SceneEditSettings>]: DescribeSection } =
 		camera: (before, after) => describeCameras(before.camera, after.camera),
 		controls: () => 'Camera movement',
 		presentation: () => 'Viewer options',
+		materials: () => 'Materials',
 		environment: () => 'Environment',
 		shadows: () => 'Shadows',
 		bounds: () => 'Model bounds'

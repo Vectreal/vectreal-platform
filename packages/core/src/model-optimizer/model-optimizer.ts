@@ -25,7 +25,12 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 
 import { GeometryCodecs } from '../geometry-codecs/geometry-codecs'
 import { IO_EXTENSIONS } from '../io-extensions'
-import { OperationProgress } from '../types'
+import {
+	applyMaterialOverrides,
+	matchMaterialOverrides,
+	type MaterialMatchOptions
+} from '../material-overrides/material-overrides'
+import { OperationProgress, type MaterialOverride } from '../types'
 import {
 	DocumentCurrency,
 	SupersededError,
@@ -253,6 +258,29 @@ export class ModelOptimizer {
 	 */
 	public async place(options: PlacementOptions = {}): Promise<void> {
 		await this.runPass(placementPass, options)
+	}
+
+	/**
+	 * Writes an author's material edits onto the working document, in place,
+	 * and returns the edits that found no material. Synchronous, so nothing
+	 * can replace the document halfway. Not an optimization: the applied-steps
+	 * list and the baseline are unchanged.
+	 *
+	 * @param overrides - The edits, as the scene's settings hold them
+	 * @param options - How a material is found; see {@link MaterialMatchOptions}
+	 */
+	public applyMaterialOverrides(
+		overrides: readonly MaterialOverride[],
+		options?: MaterialMatchOptions
+	): MaterialOverride[] {
+		const document = this.ensureModelLoaded()
+		const { matched, unmatched } = matchMaterialOverrides(
+			document,
+			overrides,
+			options
+		)
+		applyMaterialOverrides(document, matched)
+		return unmatched
 	}
 
 	private async runPass<Options>(

@@ -200,3 +200,22 @@ describe('applyMaterialOverrides over extras the source already had', () => {
 		})
 	})
 })
+
+describe('matching on a source that already carries the edits', () => {
+	it('finds an edited material by name and place, not by its digest', () => {
+		const { document, disc } = car()
+		const override = overrideOf(disc, 0, { metallic: 0 })
+		applyMaterialOverrides(
+			document,
+			matchMaterialOverrides(document, [override]).matched
+		)
+		// Edited, the material no longer digests as it did.
+		expect(matchMaterialOverrides(document, [override]).unmatched).toEqual([
+			override
+		])
+		expect(
+			matchMaterialOverrides(document, [override], { byFingerprint: false })
+				.matched[0].material
+		).toBe(disc)
+	})
+})

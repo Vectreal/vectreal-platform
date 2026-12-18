@@ -126,4 +126,25 @@ describe('a settings save stores only the known sections', () => {
 		expect(ownAfter.studioFinish).toEqual(ownBefore.studioFinish)
 		expect(ownAfter.bounds).toEqual({ margin: 2 })
 	})
+
+	it('stores the material edits, held to their schema', async () => {
+		const edit = {
+			name: 'BrakeDisc',
+			index: 0,
+			fingerprint: 'a1b2c3d4',
+			metallic: 0,
+			baseColor: [0.2, 0.2, 0.2],
+			castShadow: false
+		}
+		await save(sceneId, {
+			materials: [{ ...edit, unknownField: 'dropped' }]
+		})
+		const row = await rowOf(sceneId)
+		expect(row.materials).toEqual([edit])
+		expect(repository.rowToSceneSettings(row).materials).toEqual([edit])
+
+		expect(() =>
+			save(sceneId, { materials: [{ ...edit, metallic: 4 }] })
+		).toThrow('the parser refused it')
+	})
 })

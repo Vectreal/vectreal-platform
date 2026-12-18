@@ -23,7 +23,11 @@ import {
 import type { SceneOptimizationRuntimeState } from '../../../types/scene-optimization'
 import type { OptimizationStepsController } from './use-optimization-steps'
 import type { GeometryOptimizationResult } from './utils'
-import type { DracoCompressionReport, Optimizations } from '@vctrl/core'
+import type {
+	DracoCompressionReport,
+	MaterialOverride,
+	Optimizations
+} from '@vctrl/core'
 
 /**
  * Everything the pass touches, passed in rather than closed over.
@@ -34,6 +38,16 @@ import type { DracoCompressionReport, Optimizations } from '@vctrl/core'
  */
 export interface OptimizationPassDeps {
 	optimizations: Optimizations
+	/**
+	 * The author's material edits, put on the restored source before any
+	 * step, so every step works on the edited materials and a re-optimization
+	 * never loses them.
+	 */
+	materials: {
+		overrides: MaterialOverride[]
+		/** False when the source already carries edits; see `MaterialMatchOptions`. */
+		byFingerprint: boolean
+	}
 	/**
 	 * Whether the scene this pass started on is still loaded. The optimizer is
 	 * shared and long-lived, so a pass that outlives its scene stops before its
@@ -47,6 +61,10 @@ export interface OptimizationPassDeps {
 		 * so its result is the original plus `optimizations` and nothing else.
 		 */
 		restoreSource: () => Promise<unknown>
+		applyMaterialOverrides: (
+			overrides: readonly MaterialOverride[],
+			options: { byFingerprint: boolean }
+		) => MaterialOverride[]
 		loadFromGlbBuffer: (
 			buffer: Uint8Array,
 			meta: {
@@ -99,6 +117,8 @@ export interface OptimizationPassResult {
 	succeeded: boolean
 	/** Null unless Draco ran in this pass. Never carried over from a previous one. */
 	dracoReport: DracoCompressionReport | null
+	/** The material edits that found no material; none when the pass failed. */
+	unmatchedMaterials: MaterialOverride[]
 }
 
 /** Thrown at a checkpoint once the pass's scene has been replaced. */
@@ -111,7 +131,8 @@ const ensureCurrent = (deps: Pick<OptimizationPassDeps, 'isCurrent'>) => {
 
 const FAILED: OptimizationPassResult = {
 	succeeded: false,
-	dracoReport: null
+	dracoReport: null,
+	unmatchedMaterials: []
 }
 
 /**
@@ -334,9 +355,17 @@ export async function runOptimizationPass(
 	steps.plan(allSteps, PREPARE_STEP)
 
 	let dracoReport: DracoCompressionReport | null = null
+	let unmatchedMaterials: MaterialOverride[] = []
 
 	try {
 		await model.restoreSource()
+		if (deps.materials.overrides.length > 0) {
+			ensureCurrent(deps)
+			unmatchedMaterials = model.applyMaterialOverrides(
+				deps.materials.overrides,
+				{ byFingerprint: deps.materials.byFingerprint }
+			)
+		}
 		await establishBaselines(deps)
 
 		if (geometryKeys.length > 0) {
@@ -392,7 +421,7 @@ export async function runOptimizationPass(
 		steps.reset()
 	}
 
-	return { succeeded: true, dracoReport }
+	return { succeeded: true, dracoReport, unmatchedMaterials }
 }
 
 /**

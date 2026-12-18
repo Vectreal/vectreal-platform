@@ -1,11 +1,12 @@
 import { originalPreset } from '../../../../constants/optimizations'
 import { MAX_STORED_FILE_BYTES } from '../../../../constants/utility-constants'
+import { materialEditsMatch } from '../material-edits'
 import { optimizationsMatch } from './optimization-inference'
 
 import type { SceneSourceRef } from '../../../../types/api'
 import type { KeptOriginalState } from '../../../../types/scene-optimization'
 import type { KeptOriginalRef } from './scene-save-orchestrator'
-import type { Optimizations } from '@vctrl/core'
+import type { MaterialOverride, Optimizations } from '@vctrl/core'
 
 /** What a save does with the scene's original. */
 export type SourceToSave =
@@ -23,17 +24,31 @@ interface SourceState {
 	sourceSettings: Optimizations
 	/** What the document on screen was derived from. */
 	derivedFrom: Optimizations
+	/** The material edits the optimizer's source carries. */
+	sourceMaterials: MaterialOverride[]
+	/** The material edits the document on screen carries. */
+	derivedMaterials: MaterialOverride[]
 	/** The optimizer's source, which a save sends as the original. */
 	source: Uint8Array | null
 }
 
-/** An untouched source the document on screen was optimized from. */
-const isUntouchedOriginal = ({
+/** Whether the source is the model as uploaded: no optimization, no edits. */
+const sourceIsUntouched = ({
 	sourceSettings,
-	derivedFrom
-}: Pick<SourceState, 'sourceSettings' | 'derivedFrom'>) =>
+	sourceMaterials
+}: Pick<SourceState, 'sourceSettings' | 'sourceMaterials'>) =>
 	optimizationsMatch(sourceSettings, originalPreset) &&
-	!optimizationsMatch(derivedFrom, originalPreset)
+	sourceMaterials.length === 0
+
+/**
+ * An untouched source the document on screen was derived from, by an
+ * optimization or by a material edit: either way the document alone cannot
+ * give it back.
+ */
+const isUntouchedOriginal = (state: Omit<SourceState, 'stored' | 'source'>) =>
+	sourceIsUntouched(state) &&
+	(!optimizationsMatch(state.derivedFrom, originalPreset) ||
+		state.derivedMaterials.length > 0)
 
 /**
  * Whether the scene has an original worth keeping: one the server already
@@ -67,12 +82,10 @@ export const isOriginalTooLargeToKeep = (state: SourceState): boolean =>
 export const derivesFromSavedVersion = ({
 	stored,
 	unreadable,
-	sourceSettings
-}: Pick<SourceState, 'stored' | 'sourceSettings'> & {
+	...source
+}: Pick<SourceState, 'stored' | 'sourceSettings' | 'sourceMaterials'> & {
 	unreadable: boolean
-}): boolean =>
-	(stored === null || unreadable) &&
-	!optimizationsMatch(sourceSettings, originalPreset)
+}): boolean => (stored === null || unreadable) && !sourceIsUntouched(source)
 
 /** Whether the next save keeps an original. */
 export const wouldKeepOriginal = ({
@@ -127,8 +140,10 @@ export const canCompareWithSource = ({
 	isLoadingOriginal,
 	isSaving,
 	sourceSettings,
-	derivedFrom
-}: Pick<SourceState, 'sourceSettings' | 'derivedFrom'> & {
+	derivedFrom,
+	sourceMaterials,
+	derivedMaterials
+}: Omit<SourceState, 'stored' | 'source'> & {
 	isOpen: boolean
 	isPending: boolean
 	isLoadingOriginal: boolean
@@ -138,4 +153,5 @@ export const canCompareWithSource = ({
 	!isPending &&
 	!isLoadingOriginal &&
 	!isSaving &&
-	!optimizationsMatch(derivedFrom, sourceSettings)
+	(!optimizationsMatch(derivedFrom, sourceSettings) ||
+		!materialEditsMatch(derivedMaterials, sourceMaterials))

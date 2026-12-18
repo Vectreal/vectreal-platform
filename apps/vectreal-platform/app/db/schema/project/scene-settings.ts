@@ -5,6 +5,7 @@ import {
 	ControlsProps,
 	EnvironmentProps,
 	LightingSettings,
+	MaterialOverride,
 	NormalizationOptions,
 	ScenePresentationSettings,
 	SceneSettings,
@@ -46,6 +47,7 @@ export const sceneSettings = pgTable(
 		shadows: json('shadows').$type<ShadowsProps>(), // shadowsAtom data
 		normalization: json('normalization').$type<NormalizationOptions>(), // normalizationAtom data
 		presentation: json('presentation').$type<ScenePresentationSettings>(), // presentationAtom data
+		materials: json('materials').$type<MaterialOverride[]>(), // materialsAtom data
 		animation: json('animation').$type<AnimationSettings>(), // animationAtom data
 		// The saved studio finish's fingerprint and reports; its file is the
 		// `studio-finish` scene asset. Not a setting: no embed reads it.

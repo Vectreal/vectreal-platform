@@ -36,7 +36,8 @@ const SCENE_SETTINGS_FIELDS = {
 	shadows: true,
 	normalization: true,
 	hotspots: true,
-	presentation: true
+	presentation: true,
+	materials: true
 } as const satisfies Record<keyof SceneSettings, true>
 
 /** A flat field wins over its nested twin; null and undefined defer to it. */

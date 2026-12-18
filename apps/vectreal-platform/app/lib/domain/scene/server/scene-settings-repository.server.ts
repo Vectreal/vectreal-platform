@@ -59,6 +59,7 @@ export function rowToSceneSettings(
 		normalization: row.normalization ?? undefined,
 		presentation: row.presentation ?? undefined,
 		shadows: row.shadows ?? undefined,
+		materials: row.materials ?? undefined,
 		hotspots: hotspots.length > 0 ? hotspots : undefined
 	}
 }

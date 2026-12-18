@@ -38,6 +38,16 @@ export function materialFingerprint(material: Material): string {
 	return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
+export interface MaterialMatchOptions {
+	/**
+	 * Whether a material must still digest as it did when the edit was made.
+	 * Off only for a document that already carries these edits, such as a
+	 * scene saved without its original: its edited materials digest as edited,
+	 * so name and place are all that can find them.
+	 */
+	byFingerprint?: boolean
+}
+
 export interface MaterialOverrideMatch {
 	matched: Array<{ material: Material; override: MaterialOverride }>
 	/** Edits whose material the model no longer has, kept for the author to see. */
@@ -53,7 +63,8 @@ export interface MaterialOverrideMatch {
  */
 export function matchMaterialOverrides(
 	document: Document,
-	overrides: readonly MaterialOverride[]
+	overrides: readonly MaterialOverride[],
+	{ byFingerprint = true }: MaterialMatchOptions = {}
 ): MaterialOverrideMatch {
 	const materials = document.getRoot().listMaterials()
 	const digests = materials.map(materialFingerprint)
@@ -63,7 +74,7 @@ export function matchMaterialOverrides(
 	const found = overrides.map((override) => {
 		const fits = (index: number) =>
 			materials[index]?.getName() === override.name &&
-			digests[index] === override.fingerprint
+			(!byFingerprint || digests[index] === override.fingerprint)
 		const candidates = fits(override.index)
 			? [override.index]
 			: materials.flatMap((_, index) => (fits(index) ? [index] : []))

@@ -57,7 +57,7 @@ describe('scene settings sections against the SDK', () => {
 	  from the loaded model (clips matched to the model's, positions moved to a
 	  new scale), which the server cannot.
 	*/
-	const readOnly = ['animation', 'interactions', 'normalization']
+	const readOnly = ['animation', 'interactions', 'materials', 'normalization']
 
 	it('lets every other section be written', () => {
 		const writable = Object.keys(updateSceneSettingsInputSchema.shape)

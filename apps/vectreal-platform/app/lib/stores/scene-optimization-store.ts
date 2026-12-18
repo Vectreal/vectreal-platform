@@ -19,7 +19,9 @@ const optimizationInitialState: OptimizationState = {
 	optimizations: optimizationPresets[DEFAULT_PRESET_ID],
 	optimizationPreset: DEFAULT_PRESET_ID,
 	sourceSettings: originalPreset,
-	derivedFrom: originalPreset
+	derivedFrom: originalPreset,
+	sourceMaterials: [],
+	derivedMaterials: []
 }
 
 const optimizationRuntimeInitialState: SceneOptimizationRuntimeState = {
@@ -34,6 +36,7 @@ const optimizationRuntimeInitialState: SceneOptimizationRuntimeState = {
 	lastSavedReportSignature: null,
 	latestSceneStats: null,
 	dracoReport: null,
+	unmatchedMaterials: [],
 	publishedEncoding: null,
 	passRevision: 0,
 	savedPassRevision: 0

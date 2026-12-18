@@ -23,11 +23,11 @@ import {
  */
 export function KeepOriginalToggle() {
 	const [{ keep, stored, saved }, setKeptOriginal] = useAtom(keptOriginalAtom)
-	const { sourceSettings, derivedFrom } = useAtomValue(optimizationAtom)
+	const optimization = useAtomValue(optimizationAtom)
 	const { optimizer } = useModelContext(true)
 
 	const source = optimizer.getSource()
-	const state = { stored, sourceSettings, derivedFrom, source }
+	const state = { ...optimization, stored, source }
 
 	if (isOriginalTooLargeToKeep(state)) {
 		return (

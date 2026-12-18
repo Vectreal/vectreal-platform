@@ -44,6 +44,7 @@ function hydrate(stats: {
 }): OptimizationState {
 	let state = optimizationInitialState
 	executeOptimizationStateHydration({
+		savedMaterials: [],
 		manifest: { stats } as unknown as SceneManifestResponse,
 		calculateManifestReferencedBytes: () => ({
 			sourcePackageBytes: null,
@@ -102,7 +103,12 @@ describe('resolveRestoredDraftOptimization', () => {
 				optimizationSettings: smallestPreset,
 				sourceGlb: new Uint8Array([1])
 			})
-		).toEqual({ sourceSettings: originalPreset, derivedFrom: smallestPreset })
+		).toEqual({
+			sourceSettings: originalPreset,
+			derivedFrom: smallestPreset,
+			sourceMaterials: [],
+			derivedMaterials: []
+		})
 	})
 
 	it('treats an older draft without its original as its own source', () => {
@@ -111,7 +117,12 @@ describe('resolveRestoredDraftOptimization', () => {
 				optimizationSettings: smallestPreset,
 				sourceGlb: null
 			})
-		).toEqual({ sourceSettings: smallestPreset, derivedFrom: smallestPreset })
+		).toEqual({
+			sourceSettings: smallestPreset,
+			derivedFrom: smallestPreset,
+			sourceMaterials: [],
+			derivedMaterials: []
+		})
 	})
 
 	it('treats a draft without settings as the original', () => {
@@ -120,7 +131,12 @@ describe('resolveRestoredDraftOptimization', () => {
 				optimizationSettings: null,
 				sourceGlb: null
 			})
-		).toEqual({ sourceSettings: originalPreset, derivedFrom: originalPreset })
+		).toEqual({
+			sourceSettings: originalPreset,
+			derivedFrom: originalPreset,
+			sourceMaterials: [],
+			derivedMaterials: []
+		})
 	})
 
 	// A session that expires on a reopened saved version hands its saved
@@ -132,7 +148,12 @@ describe('resolveRestoredDraftOptimization', () => {
 				sourceGlb: new Uint8Array([1]),
 				sourceSettings: smallestPreset
 			})
-		).toEqual({ sourceSettings: smallestPreset, derivedFrom: balancedPreset })
+		).toEqual({
+			sourceSettings: smallestPreset,
+			derivedFrom: balancedPreset,
+			sourceMaterials: [],
+			derivedMaterials: []
+		})
 	})
 
 	// Opening a scene makes its document the saved one, whatever passes the
@@ -143,6 +164,7 @@ describe('resolveRestoredDraftOptimization', () => {
 			passRevision: 5
 		}
 		executeOptimizationStateHydration({
+			savedMaterials: [],
 			manifest: {
 				stats: {
 					optimizationSettings: balancedPreset,
@@ -172,6 +194,7 @@ it('counts a scene it opens without saved stats as saved too', () => {
 		passRevision: 5
 	}
 	executeOptimizationStateHydration({
+		savedMaterials: [],
 		manifest: { stats: null } as unknown as SceneManifestResponse,
 		calculateManifestReferencedBytes: () => ({
 			sourcePackageBytes: null,
@@ -198,6 +221,7 @@ it('keeps what the save recorded when it hydrates a scene this tab saved', () =>
 		savedPassRevision: 3
 	}
 	executeOptimizationStateHydration({
+		savedMaterials: [],
 		manifest: {
 			stats: { optimizationSettings: balancedPreset, appliedOptimizations: [] }
 		} as unknown as SceneManifestResponse,
@@ -231,6 +255,7 @@ describe('measured sizes on hydration', () => {
 	const hydrate = (isSourceLoaded: boolean) => {
 		let runtime = measured
 		executeOptimizationStateHydration({
+			savedMaterials: [],
 			manifest: {
 				stats: {
 					optimizationSettings: balancedPreset,

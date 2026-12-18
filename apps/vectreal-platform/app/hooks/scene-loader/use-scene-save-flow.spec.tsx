@@ -141,6 +141,7 @@ function SceneSaveFlowHarness({
 			lastSavedReportSignature: null,
 			latestSceneStats: null,
 			dracoReport: null,
+			unmatchedMaterials: [],
 			publishedEncoding: null,
 			passRevision: 0,
 			savedPassRevision: 0

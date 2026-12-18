@@ -110,6 +110,7 @@ export function usePublisherScene({
 	// What the document on screen was derived from, not the panel's unapplied
 	// edits: a save describes the document it uploads.
 	const optimizationSettings = useAtomValue(documentOptimizationsAtom)
+	const optimization = useAtomValue(optimizationAtom)
 	const [optimizationRuntime, setOptimizationRuntime] = useAtom(
 		optimizationRuntimeAtom
 	)
@@ -125,7 +126,12 @@ export function usePublisherScene({
 	const currentSettings: SceneSettings = {
 		...viewerSettings,
 		hotspots:
-			viewerSettings.hotspots.length > 0 ? viewerSettings.hotspots : undefined
+			viewerSettings.hotspots.length > 0 ? viewerSettings.hotspots : undefined,
+		// The edits the document on screen carries, not the ones still being
+		// derived: a save describes the model it uploads, and a scene opened
+		// again trusts its model to carry these. One saved mid-derive stays
+		// unsaved until the derive lands.
+		materials: optimization.derivedMaterials
 	}
 
 	const setHasUnsavedChanges = useCallback(
@@ -180,12 +186,10 @@ export function usePublisherScene({
 	// original changes these between renders.
 	const resolveSource = useCallback(() => {
 		const { keep, stored } = store.get(keptOriginalAtom)
-		const { sourceSettings, derivedFrom } = store.get(optimizationAtom)
 		return resolveSourceToSave({
+			...store.get(optimizationAtom),
 			keep,
 			stored,
-			sourceSettings,
-			derivedFrom,
 			source: optimizer?.getSource() ?? null
 		})
 	}, [store, optimizer])
@@ -195,12 +199,10 @@ export function usePublisherScene({
 		[store]
 	)
 	const keptOriginal = useAtomValue(keptOriginalAtom)
-	const { sourceSettings, derivedFrom } = useAtomValue(optimizationAtom)
 	const hasUnsavedOriginalChoice =
 		wouldKeepOriginal({
+			...optimization,
 			...keptOriginal,
-			sourceSettings,
-			derivedFrom,
 			source: optimizer?.getSource() ?? null
 		}) !== keptOriginal.saved
 
