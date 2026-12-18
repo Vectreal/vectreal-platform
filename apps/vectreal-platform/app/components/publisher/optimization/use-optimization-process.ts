@@ -154,6 +154,10 @@ export const useOptimizationProcess = ({
 	 * superseded never ran, so it is not here and is asked for again.
 	 */
 	const failedMaterialsRef = useRef<MaterialOverride[] | null>(null)
+	// A failure on another model says nothing about this one.
+	useEffect(() => {
+		failedMaterialsRef.current = null
+	}, [loadId])
 	// Settling a request can change nothing else the trigger below reads.
 	const [settledRequests, setSettledRequests] = useState(0)
 
@@ -208,7 +212,7 @@ export const useOptimizationProcess = ({
 
 			if (!isCurrent()) return
 
-			failedMaterialsRef.current = result.succeeded ? null : materials
+			failedMaterialsRef.current = result.materialsApplied ? null : materials
 			// A failed pass puts the source back on screen, so the source is what
 			// describes the document then.
 			setOptimizationState((prev) => ({
@@ -216,7 +220,9 @@ export const useOptimizationProcess = ({
 				derivedFrom: result.succeeded
 					? resolveDerivedSettings(settings, prev.sourceSettings)
 					: prev.sourceSettings,
-				derivedMaterials: result.succeeded ? materials : prev.sourceMaterials
+				derivedMaterials: result.materialsApplied
+					? materials
+					: prev.sourceMaterials
 			}))
 			writeRuntime((prev) => ({
 				...prev,

@@ -257,5 +257,13 @@ describe('scene save state', () => {
 			canSave: false,
 			reason: 'no-unsaved-changes'
 		})
+		// Signing in to save hands the model over as a draft.
+		const signedOut = resolveSaveAvailability({
+			...args,
+			userId: undefined,
+			hasChanges: true
+		})
+		expect(signedOut).toEqual({ canSave: false, reason: 'updating-model' })
+		expect(isSaveActionBlocked(signedOut)).toBe(true)
 	})
 })

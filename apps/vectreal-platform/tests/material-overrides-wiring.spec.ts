@@ -29,7 +29,7 @@ describe('material edits and the derive', () => {
 		expect(process).toMatch(/materials: store\.get\(materialsAtom\)/)
 		expect(process).toMatch(/materials: \{\s*overrides: materials,/)
 		expect(process).toMatch(
-			/derivedMaterials: result\.succeeded \? materials : prev\.sourceMaterials/
+			/derivedMaterials: result\.materialsApplied\s*\?\s*materials\s*:\s*prev\.sourceMaterials/
 		)
 	})
 
@@ -39,15 +39,37 @@ describe('material edits and the derive', () => {
 		)
 	})
 
-	it('lets no save run while the model is not yet what the settings say', () => {
+	it('lets no save, publish or draft run while the model updates', () => {
+		const store = read('lib', 'stores', 'scene-optimization-store.ts')
+		expect(store).toMatch(
+			/const isModelUpdatingAtom = atom\(\s*\(get\) =>\s*!materialEditsMatch\(\s*get\(materialsAtom\),\s*get\(optimizationAtom\)\.derivedMaterials/
+		)
 		expect(read('hooks', 'use-publisher-scene.ts')).toMatch(
-			/isModelUpdating:\s*optimizationRuntime\.isPending \|\|\s*!materialEditsMatch\(\s*viewerSettings\.materials,\s*optimization\.derivedMaterials\s*\)/
+			/const isModelUpdating = useAtomValue\(isModelUpdatingAtom\)[\s\S]*?isModelUpdating,\s*userId,/
+		)
+		expect(
+			read(
+				'components',
+				'publisher',
+				'sidebars',
+				'publish-sidebar',
+				'sections',
+				'use-publish-scene.ts'
+			)
+		).toMatch(
+			/const publish = useCallback\(async \(\) => \{[\s\S]{0,200}if \(store\.get\(isModelUpdatingAtom\)\)/
 		)
 	})
 
 	it('records a failure only for a pass that ran on the scene on screen', () => {
 		expect(process).toMatch(
-			/if \(!isCurrent\(\)\) return\s*failedMaterialsRef\.current = result\.succeeded \? null : materials/
+			/if \(!isCurrent\(\)\) return\s*failedMaterialsRef\.current = result\.materialsApplied \? null : materials/
+		)
+	})
+
+	it('forgets a failure when another model loads', () => {
+		expect(process).toMatch(
+			/useEffect\(\(\) => \{\s*failedMaterialsRef\.current = null\s*\}, \[loadId\]\)/
 		)
 	})
 })

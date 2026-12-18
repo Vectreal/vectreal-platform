@@ -376,7 +376,9 @@ describe('runOptimizationPass', () => {
 		expect(result).toEqual({
 			succeeded: false,
 			dracoReport: null,
-			unmatchedMaterials: []
+			unmatchedMaterials: [],
+			// No edits to take, so the source carries all there are.
+			materialsApplied: true
 		})
 		expect(steps.calls).toContain('reset')
 		expect(steps.calls).not.toContain('settleAll')
@@ -410,7 +412,9 @@ describe('runOptimizationPass', () => {
 		expect(result).toEqual({
 			succeeded: false,
 			dracoReport: null,
-			unmatchedMaterials: []
+			unmatchedMaterials: [],
+			// No edits to take, so the source carries all there are.
+			materialsApplied: true
 		})
 		expect(toast.error).toHaveBeenCalledWith(
 			'The optimized model could not be shown.'
@@ -802,6 +806,23 @@ describe('runOptimizationPass', () => {
 			const { deps, model } = createDeps(onlyEnable([]))
 			await runOptimizationPass(deps)
 			expect(model.applyMaterialOverrides).not.toHaveBeenCalled()
+		})
+
+		// A step failed, not the edits: the fallback keeps them, so the scene
+		// is not left unsavable over an optimization that did not work.
+		it('keeps them on the source a failed pass falls back to', async () => {
+			runGeometryOptimizationsInWorker.mockRejectedValue(new Error('boom'))
+			const { deps, model } = createDeps(onlyEnable(['dedup']))
+			deps.materials = { overrides: [disc], byFingerprint: true }
+
+			const result = await runOptimizationPass(deps)
+
+			expect(result).toMatchObject({ succeeded: false, materialsApplied: true })
+			expect(model.applyMaterialOverrides).toHaveBeenCalledTimes(2)
+			expect(callOrder.slice(-3, -1)).toEqual([
+				'restoreSource',
+				'applyMaterialOverrides'
+			])
 		})
 	})
 })

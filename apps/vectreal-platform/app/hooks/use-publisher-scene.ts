@@ -12,7 +12,6 @@ import {
 	resolveSourceToSave,
 	wouldKeepOriginal
 } from '../lib/domain/scene/client/scene-source-to-save'
-import { materialEditsMatch } from '../lib/domain/scene/material-edits'
 import { clearPendingSceneDraft } from '../lib/persistence/pending-scene-idb'
 import {
 	currentSceneIdAtom,
@@ -25,6 +24,7 @@ import {
 import {
 	documentOptimizationsAtom,
 	keptOriginalAtom,
+	isModelUpdatingAtom,
 	optimizationAtom,
 	optimizationRuntimeAtom
 } from '../lib/stores/scene-optimization-store'
@@ -112,6 +112,7 @@ export function usePublisherScene({
 	// edits: a save describes the document it uploads.
 	const optimizationSettings = useAtomValue(documentOptimizationsAtom)
 	const optimization = useAtomValue(optimizationAtom)
+	const isModelUpdating = useAtomValue(isModelUpdatingAtom)
 	const [optimizationRuntime, setOptimizationRuntime] = useAtom(
 		optimizationRuntimeAtom
 	)
@@ -217,12 +218,7 @@ export function usePublisherScene({
 					(status === 'loading' && loadingSource === 'scene-data')),
 			// A save stores the model with the settings, and a scene opened again
 			// trusts its model to carry the edits they name.
-			isModelUpdating:
-				optimizationRuntime.isPending ||
-				!materialEditsMatch(
-					viewerSettings.materials,
-					optimization.derivedMaterials
-				),
+			isModelUpdating,
 			userId,
 			currentSceneId,
 			setCurrentSceneId,

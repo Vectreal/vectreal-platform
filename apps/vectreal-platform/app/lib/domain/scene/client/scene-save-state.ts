@@ -21,11 +21,7 @@ interface SaveAvailabilityArgs {
 	 */
 	isOpeningSavedScene: boolean
 	userId?: string
-	/**
-	 * The model on stage is still becoming what the settings describe: a pass
-	 * is running, or material edits are not on it yet. A save uploads the
-	 * model, so it would store one the settings do not describe.
-	 */
+	/** See `isModelUpdatingAtom`: the material edits are not on the model yet. */
 	isModelUpdating: boolean
 	hasChanges: boolean
 }
@@ -50,8 +46,12 @@ export const resolveSaveAvailability = ({
 		return { canSave: false, reason: 'no-model' }
 	}
 
+	// Signing in to save hands the model over as a draft, which waits too.
 	if (!userId) {
-		return { canSave: false, reason: 'no-user' }
+		return {
+			canSave: false,
+			reason: isModelUpdating ? 'updating-model' : 'no-user'
+		}
 	}
 
 	if (!hasChanges) {

@@ -119,6 +119,11 @@ export interface OptimizationPassResult {
 	dracoReport: DracoCompressionReport | null
 	/** The material edits that found no material; none when the pass failed. */
 	unmatchedMaterials: MaterialOverride[]
+	/**
+	 * Whether the document carries the material edits: after a success, and
+	 * after a failure whose fallback, the source, took them again.
+	 */
+	materialsApplied: boolean
 }
 
 /** Thrown at a checkpoint once the pass's scene has been replaced. */
@@ -132,7 +137,8 @@ const ensureCurrent = (deps: Pick<OptimizationPassDeps, 'isCurrent'>) => {
 const FAILED: OptimizationPassResult = {
 	succeeded: false,
 	dracoReport: null,
-	unmatchedMaterials: []
+	unmatchedMaterials: [],
+	materialsApplied: false
 }
 
 /**
@@ -410,8 +416,8 @@ export async function runOptimizationPass(
 				? error.message
 				: 'Optimization failed. Please retry.'
 		)
-		await showOriginal(model)
-		return FAILED
+		const materialsApplied = await showOriginal(model, deps.materials)
+		return { ...FAILED, materialsApplied }
 	} finally {
 		// Only while no newer pass has started: lowering its flag would read
 		// as idle in the middle of its work.
@@ -421,7 +427,12 @@ export async function runOptimizationPass(
 		steps.reset()
 	}
 
-	return { succeeded: true, dracoReport, unmatchedMaterials }
+	return {
+		succeeded: true,
+		dracoReport,
+		unmatchedMaterials,
+		materialsApplied: true
+	}
 }
 
 /**
@@ -436,21 +447,41 @@ export async function runOptimizationPass(
  * Either way the user is told, since the two cannot be told apart here. A
  * restore that fails changes nothing the user has not already been told.
  */
-async function showOriginal(model: OptimizationPassDeps['model']) {
+async function showOriginal(
+	model: OptimizationPassDeps['model'],
+	materials: OptimizationPassDeps['materials']
+): Promise<boolean> {
 	try {
 		await model.restoreSource()
 	} catch (error) {
 		console.error('Could not restore the original after a failure:', error)
-		return
+		return false
+	}
+	// The author's edits are not what failed: an optimization step did. Put
+	// on the source, they run no step that could fail the same way.
+	let materialsApplied = true
+	if (materials.overrides.length > 0) {
+		try {
+			model.applyMaterialOverrides(materials.overrides, {
+				byFingerprint: materials.byFingerprint
+			})
+		} catch (error) {
+			console.error(
+				'Could not apply the material edits after a failure:',
+				error
+			)
+			materialsApplied = false
+		}
 	}
 	try {
 		await syncViewer(model)
 	} catch (error) {
 		// A newer sync or model owns the viewer now.
-		if (error instanceof SupersededError) return
+		if (error instanceof SupersededError) return materialsApplied
 		console.error('Could not show the original after a failure:', error)
 		toast.error(
 			'The viewer may not be showing the original model. Reload the scene before saving.'
 		)
 	}
+	return materialsApplied
 }
