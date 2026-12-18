@@ -74,7 +74,7 @@ const azimuthGap = (a: number, b: number) => {
 
 /**
  * The lights `map` itself holds, placed on its bright regions: one for a sun,
- * two or three for a studio, as many as the map has regions bright enough and
+ * up to three for a studio, as many as the map has regions bright enough and
  * far enough apart to read as lights of their own. Each stands on its region,
  * raised to at least ten degrees, so its highlight lands on the reflection of
  * the map's own light and its shadow falls the way that light would cast it.

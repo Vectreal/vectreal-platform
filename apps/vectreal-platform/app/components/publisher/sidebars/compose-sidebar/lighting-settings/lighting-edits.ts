@@ -67,7 +67,7 @@ export function followsEnvironment(lighting: LightingSettings): boolean {
 
 /**
  * The lighting on another map. Lights that follow the map move to the new
- * map's own bright regions, one for a sun, two or three for a studio; lights
+ * map's own bright regions, one for a sun, up to three for a studio; lights
  * the author placed or a setup chose stay as they are.
  */
 export function withEnvironmentMap(
