@@ -47,17 +47,19 @@ import { writeFile } from 'node:fs/promises'
 
 import {
 	measureModelDiagonal,
+	PERSISTED_BAKE_FILENAME,
 	referenceIn,
 	referencedUris,
 	resolutionKey,
 	type ModelDiagonal
 } from '@vctrl/core'
 import { createNodeModelReader } from '@vctrl/core/node'
-import { eq, inArray } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 
 import { getDbClient } from '../app/db/client'
-import { assets, sceneAssets, scenePublished } from '../app/db/schema'
+import { scenePublished } from '../app/db/schema'
 import { downloadAssets } from '../app/lib/domain/asset/asset-storage.server'
+import { isUrlServedSceneAsset } from '../app/lib/domain/scene/scene-asset-roles'
 import {
 	planRealSize,
 	type RealSizePlan
@@ -67,6 +69,7 @@ import {
 	readNormalizedScenes,
 	type NormalizedScene
 } from '../app/lib/domain/scene/server/scene-real-size.server'
+import { getSceneSettingsWithAssetsRow } from '../app/lib/domain/scene/server/scene-settings-repository.server'
 
 const GLTF_MIME_TYPE = 'model/gltf+json'
 
@@ -97,19 +100,20 @@ function parseArgs(argv: string[]): Options {
 async function measureSaved(
 	db: Db,
 	reader: Reader,
-	settingsId: string
+	sceneId: string
 ): Promise<ModelDiagonal> {
-	const links = await db
-		.select({ assetId: sceneAssets.assetId })
-		.from(sceneAssets)
-		.where(eq(sceneAssets.sceneSettingsId, settingsId))
-	const ids = links.map((link) => link.assetId)
-	if (ids.length === 0) return { refused: 'no linked assets' }
-
-	const rows = await db
-		.select({ id: assets.id, name: assets.name, mimeType: assets.mimeType })
-		.from(assets)
-		.where(inArray(assets.id, ids))
+	/*
+	  The files the Publisher opens the scene from, as it reads them: its
+	  model's links, without the ones it serves by URL (thumbnails, artwork)
+	  or the shadow bake, so a reference resolves here only as it does there.
+	*/
+	const stored = await db.transaction((tx) =>
+		getSceneSettingsWithAssetsRow(tx, sceneId)
+	)
+	const rows = (stored?.assets ?? []).filter(
+		(asset) =>
+			!isUrlServedSceneAsset(asset) && asset.name !== PERSISTED_BAKE_FILENAME
+	)
 	const gltf = rows.find((row) => row.mimeType === GLTF_MIME_TYPE)
 	if (!gltf) return { refused: 'no saved glTF' }
 
@@ -204,7 +208,7 @@ async function main() {
 	for (const scene of scenes) {
 		const plan = planRealSize(
 			scene.settings,
-			await measureSaved(db, reader, scene.settingsId),
+			await measureSaved(db, reader, scene.sceneId),
 			await measurePublished(db, reader, scene.sceneId)
 		)
 		reports.push({ sceneId: scene.sceneId, plan, scene })
