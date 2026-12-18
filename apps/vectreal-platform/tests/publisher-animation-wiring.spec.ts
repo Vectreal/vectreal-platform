@@ -84,7 +84,7 @@ describe('an upload and the model’s cameras', () => {
 
 	it('forgets the previous model’s before loading the next', () => {
 		expect(upload).toMatch(
-			/setModelCameras\(\{\s*cameras: \[\],\s*import: importModelCameras \? 'loading' : 'none'\s*\}\)\s*const result = await load\(source\)/
+			/setModelCameras\(\{\s*cameras: \[\],\s*reported: false,\s*import: importModelCameras \? 'loading' : 'none'\s*\}\)\s*const result = await load\(source\)/
 		)
 	})
 })

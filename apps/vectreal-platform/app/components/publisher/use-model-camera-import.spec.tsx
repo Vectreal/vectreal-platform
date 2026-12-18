@@ -4,6 +4,7 @@ import { createStore } from 'jotai'
 import { Provider } from 'jotai/react'
 import { describe, expect, it } from 'vitest'
 
+import { useApplySceneSettings } from '../../hooks/scene-loader/use-scene-settings'
 import { modelCamerasAtom } from '../../lib/stores/publisher-config-store'
 import { nextUndoStepAtom } from '../../lib/stores/scene-history-store'
 import {
@@ -38,7 +39,11 @@ const names = (store: Store) =>
 
 /** What `openModel` does around the load: start, then the new scene. */
 const startUpload = (store: Store) =>
-	store.set(modelCamerasAtom, { cameras: [], import: 'loading' })
+	store.set(modelCamerasAtom, {
+		cameras: [],
+		reported: false,
+		import: 'loading'
+	})
 const finishUpload = (store: Store) => {
 	store.set(writeSceneSettingsAtom, newSceneSettings)
 	store.set(modelCamerasAtom, (previous) => ({ ...previous, import: 'ready' }))
@@ -80,6 +85,34 @@ describe("an upload's own cameras", () => {
 	it('are never added by a load that is not an upload', () => {
 		const store = createStore()
 		reporter(store)(cameras)
+		expect(names(store)).not.toContain('Hero')
+	})
+
+	it("settle with an upload that has none, so the next model's stay out", () => {
+		const store = createStore()
+		const report = reporter(store)
+		startUpload(store)
+		finishUpload(store)
+		report([])
+
+		report(cameras)
+		expect(names(store)).not.toContain('Hero')
+	})
+
+	it('stay out of a saved scene opened before the upload reported', () => {
+		const store = createStore()
+		const report = reporter(store)
+		startUpload(store)
+		finishUpload(store)
+		const wrapper = ({ children }: { children: ReactNode }) => (
+			<Provider store={store}>{children}</Provider>
+		)
+		renderHook(() => useApplySceneSettings(), { wrapper }).result.current(
+			{},
+			{ isSavedBaseline: true, history: 'start' }
+		)
+
+		report(cameras)
 		expect(names(store)).not.toContain('Hero')
 	})
 })

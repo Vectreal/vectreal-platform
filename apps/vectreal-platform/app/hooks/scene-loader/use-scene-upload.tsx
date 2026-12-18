@@ -92,6 +92,7 @@ export function useSceneUpload() {
 			// The model this open loads reports its own cameras during the load.
 			setModelCameras({
 				cameras: [],
+				reported: false,
 				import: importModelCameras ? 'loading' : 'none'
 			})
 			const result = await load(source)
@@ -149,6 +150,8 @@ export function useSceneUpload() {
 			// A drop always starts a new unsaved scene: the stage only takes a drop
 			// while it is empty, so there is nothing to merge with.
 			await clearPendingSceneDraft()
+			// A scene opened while the draft cleared is the one on stage now.
+			if (!result.stillCurrent()) return result
 			resetSceneState()
 			setCurrentSceneId(null)
 			// The new scene stands: cameras reported during the ingest go in now,

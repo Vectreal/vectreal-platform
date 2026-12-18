@@ -16,9 +16,11 @@ import type { ModelCamera } from '@vctrl/viewer'
  * does not take them away.
  */
 const applyModelCamerasAtom = atom(null, (get, set) => {
-	const { cameras, import: phase } = get(modelCamerasAtom)
-	if (phase !== 'ready' || cameras.length === 0) return
-	set(modelCamerasAtom, { cameras, import: 'done' })
+	const { cameras, import: phase, reported } = get(modelCamerasAtom)
+	// The first report from the upload's model settles it, cameras or none:
+	// a later report is another model's.
+	if (phase !== 'ready' || !reported) return
+	set(modelCamerasAtom, { cameras, reported, import: 'done' })
 	set(amendSceneHistoryAtom, (settings) => ({
 		...settings,
 		camera: withModelCameras(settings.camera, cameras)
@@ -31,7 +33,7 @@ export function useModelCameraImport() {
 	const apply = useSetAtom(applyModelCamerasAtom)
 	return useCallback(
 		(cameras: ModelCamera[]) => {
-			setModelCameras((previous) => ({ ...previous, cameras }))
+			setModelCameras((previous) => ({ ...previous, cameras, reported: true }))
 			apply()
 		},
 		[apply, setModelCameras]

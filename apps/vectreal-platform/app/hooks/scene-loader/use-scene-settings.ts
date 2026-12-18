@@ -11,6 +11,7 @@ import {
 	lastSavedSceneIdAtom,
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
+	modelCamerasAtom,
 	sceneMetaAtom,
 	sceneMetaInitialState,
 	cameraToolPathAtom
@@ -52,6 +53,7 @@ import type { SceneSettings } from '@vctrl/core'
  */
 export function useApplySceneSettings() {
 	const writeSceneSettings = useSetAtom(writeSceneSettingsAtom)
+	const setModelCameras = useSetAtom(modelCamerasAtom)
 	const setAnimationDrift = useSetAtom(animationDriftAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
@@ -106,6 +108,8 @@ export function useApplySceneSettings() {
 
 			writeSceneSettings(edit)
 			setAnimationDrift(null)
+			// The scene's settings hold its cameras; the model's are not imported.
+			setModelCameras((previous) => ({ ...previous, import: 'none' }))
 			// The scene opens on its default camera, which is also the one selected.
 			const openingCameraId =
 				resolveDefaultSceneCameraId(camera.cameras) ??
@@ -130,6 +134,7 @@ export function useApplySceneSettings() {
 			setAnimationDrift,
 			setLastSavedSettings,
 			setLookThrough,
+			setModelCameras,
 			setCameraToolPath,
 			setSelectedCameraId,
 			setViewCameraId,
@@ -149,6 +154,7 @@ export function useApplySceneSettings() {
  */
 export function useResetSceneState() {
 	const writeSceneSettings = useSetAtom(writeSceneSettingsAtom)
+	const setModelCameras = useSetAtom(modelCamerasAtom)
 	const setAnimationDrift = useSetAtom(animationDriftAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
@@ -172,6 +178,8 @@ export function useResetSceneState() {
 	return useCallback(() => {
 		writeSceneSettings(newSceneSettings)
 		setAnimationDrift(null)
+		// An upload sets its import going again after this; anything else does not.
+		setModelCameras((previous) => ({ ...previous, import: 'none' }))
 		const openingCameraId =
 			defaultCameraOptions.activeCameraId ??
 			defaultCameraOptions.cameras?.[0]?.cameraId ??
@@ -202,6 +210,7 @@ export function useResetSceneState() {
 		setLastSavedSceneMeta,
 		setLastSavedSettings,
 		setLookThrough,
+		setModelCameras,
 		setOptimizationRuntime,
 		setOptimizationState,
 		setRawModelDiagonal,
