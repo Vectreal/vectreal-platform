@@ -3,6 +3,7 @@ import { isSceneCamera } from '@vctrl/core'
 import { isHotspotArtworkPath } from './hotspot-artwork'
 import { isPairedHotspotCamera } from './scene-camera'
 
+import type { EverySceneSettingsSection } from './scene-settings-sections'
 import type { SceneSettings } from '@vctrl/core'
 
 /**
@@ -178,11 +179,23 @@ export function redactSettingsForEmbed(
 			}
 		: settings.shadows
 
-	return {
-		...settings,
+	/*
+	  Every section named, so a section added to `SceneSettings` fails to
+	  compile here until someone decides whether an anonymous embed may see it.
+	  A spread of `settings` published whatever it held.
+	*/
+	const published: EverySceneSettingsSection = {
+		animation: settings.animation,
+		bounds: settings.bounds,
+		controls: settings.controls,
+		environment: settings.environment,
+		lighting: settings.lighting,
+		normalization: settings.normalization,
+		presentation: settings.presentation,
 		hotspots: visibleHotspots,
 		camera,
 		interactions,
 		shadows
 	}
+	return published
 }

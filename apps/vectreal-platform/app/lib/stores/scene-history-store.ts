@@ -15,22 +15,12 @@ import {
 } from './publisher-config-store'
 import {
 	activeHotspotIdAtom,
-	animationAtom,
-	boundsAtom,
-	cameraAtom,
-	controlsAtom,
-	environmentAtom,
 	heldHotspotCardIdAtom,
 	hotspotCameraModeAtom,
-	hotspotsAtom,
-	interactionsAtom,
-	lightingAtom,
-	normalizationAtom,
-	presentationAtom,
 	sceneViewerSettingsAtom,
 	selectedCameraIdAtom,
-	shadowsAtom,
-	viewCameraIdAtom
+	viewCameraIdAtom,
+	writeSceneSettingsAtom
 } from './scene-settings-store'
 
 import type {
@@ -40,7 +30,7 @@ import type {
 	SceneHistoryStep,
 	SceneSnapshot
 } from '../domain/scene/client/scene-history'
-import type { Getter, PrimitiveAtom, Setter } from 'jotai'
+import type { Getter, Setter } from 'jotai'
 
 /**
  * The Publisher's undo history: steps of the saved scene settings, recorded
@@ -58,28 +48,6 @@ const readSceneSnapshot = (get: Getter): SceneSnapshot => ({
 	}
 })
 
-/** Writes settings into the atoms, skipping every value that is unchanged. */
-function writeSceneSettings(
-	get: Getter,
-	set: Setter,
-	settings: SceneEditSettings
-) {
-	function put<Value>(target: PrimitiveAtom<Value>, value: Value) {
-		if (!Object.is(get(target), value)) set(target, value)
-	}
-	put(animationAtom, settings.animation)
-	put(boundsAtom, settings.bounds)
-	put(cameraAtom, settings.camera)
-	put(controlsAtom, settings.controls)
-	put(environmentAtom, settings.environment)
-	put(lightingAtom, settings.lighting)
-	put(interactionsAtom, settings.interactions)
-	put(shadowsAtom, settings.shadows)
-	put(normalizationAtom, settings.normalization)
-	put(presentationAtom, settings.presentation)
-	put(hotspotsAtom, settings.hotspots)
-}
-
 /**
  * Puts a step's scene on screen. The selection is not part of a step, so a
  * camera or hotspot an undo removed gives way to the default camera or to
@@ -90,7 +58,7 @@ function restoreSceneSnapshot(
 	set: Setter,
 	snapshot: SceneSnapshot
 ) {
-	writeSceneSettings(get, set, snapshot.settings)
+	set(writeSceneSettingsAtom, snapshot.settings)
 
 	const { url, frame } = snapshot.thumbnail
 	if (get(sceneMetaAtom).thumbnailUrl !== url) {
@@ -175,7 +143,7 @@ const rebaseSceneHistoryAtom = atom(null, (get, set) => {
 const amendSceneHistoryAtom = atom(
 	null,
 	(get, set, transform: (settings: SceneEditSettings) => SceneEditSettings) => {
-		writeSceneSettings(get, set, transform(get(sceneViewerSettingsAtom)))
+		set(writeSceneSettingsAtom, transform(get(sceneViewerSettingsAtom)))
 		set(sceneHistoryAtom, amendSceneHistory(get(sceneHistoryAtom), transform))
 	}
 )

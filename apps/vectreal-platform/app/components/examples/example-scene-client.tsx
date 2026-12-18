@@ -5,6 +5,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 
 import { withSceneSettingsDefaults } from '../../constants/viewer-defaults'
 import { useAppColorScheme } from '../../hooks/use-app-color-scheme'
+import { sceneViewerProps } from '../../lib/domain/scene/scene-viewer-props'
 
 import type { ExampleScene } from '../../lib/samples/example-scenes'
 
@@ -40,14 +41,7 @@ export default function ExampleSceneClient({
 			className="h-full w-full"
 			theme={theme}
 			model={model}
-			animationOptions={settings.animation}
-			boundsOptions={settings.bounds}
-			cameraOptions={settings.camera}
-			controlsOptions={settings.controls}
-			lighting={settings.lighting}
-			envOptions={settings.environment}
-			shadowsOptions={settings.shadows}
-			normalizationOptions={settings.normalization}
+			{...sceneViewerProps(settings)}
 		/>
 	)
 }

@@ -9,6 +9,8 @@ import {
 
 import { withSceneCameraKinds } from '../lib/domain/scene/scene-camera'
 
+import type { SceneEditSettings } from '../lib/domain/scene/client/scene-history'
+import type { SceneSettingsKey } from '../lib/domain/scene/scene-settings-sections'
 import type {
 	BoundsProps,
 	CameraProps,
@@ -250,7 +252,22 @@ export const defaultLighting: LightingSettings = {
  * into its atoms, and an example scene in an article renders it, so the scene a
  * reader drags and the one that opens in the publisher cannot disagree.
  */
-export function withSceneSettingsDefaults(settings: SceneSettings) {
+/*
+  Every section but `hotspots`, which lives in its own table and is added by
+  each caller. Annotated rather than inferred, so a section added to
+  `SceneSettings` fails to compile here instead of being dropped from every
+  scene this fills. `lighting` stays absent when the scene has none: this also
+  runs on server reads, and a filled value would be stored on the next save.
+*/
+type SceneSettingsWithDefaults = {
+	[
+		K in Exclude<SceneSettingsKey, 'hotspots' | 'lighting'>
+	]: SceneEditSettings[K]
+} & { lighting: SceneSettings['lighting'] }
+
+export function withSceneSettingsDefaults(
+	settings: SceneSettings
+): SceneSettingsWithDefaults {
 	return {
 		animation: settings.animation,
 		bounds: settings.bounds ?? defaultBoundsOptions,
