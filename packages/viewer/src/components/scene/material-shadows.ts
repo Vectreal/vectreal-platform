@@ -6,13 +6,10 @@ import { Mesh, type Material, type Object3D } from 'three'
  * writes (`applyMaterialOverrides`), which GLTFLoader carries into
  * `userData`. Absent means yes, so a model nobody edited is unchanged.
  */
-function chooses(material: Material, choice: 'castShadow' | 'receiveShadow') {
-	const extras: unknown = material.userData[MATERIAL_EXTRAS_KEY]
-	if (typeof extras !== 'object' || extras === null || !(choice in extras)) {
-		return true
-	}
-	return Reflect.get(extras, choice) !== false
-}
+const chooses = (
+	material: Material,
+	choice: 'castShadow' | 'receiveShadow'
+): boolean => material.userData[MATERIAL_EXTRAS_KEY]?.[choice] !== false
 
 /**
  * Whether a mesh casts and receives shadows, by its materials' choices. One
@@ -39,12 +36,24 @@ export function nonCastingMeshes(model: Object3D | undefined): Mesh[] {
 	return meshes
 }
 
+/** Each mesh hidden for a render, and whether it was visible before. */
+const hiddenVisibility = new WeakMap<Object3D, boolean>()
+
 /**
  * Hides the meshes for a render that reads no `castShadow` flag, such as the
- * contact shadow's, and returns what puts each back as it was.
+ * contact shadow's, or puts each back as it was. Hiding a mesh twice keeps
+ * what it was the first time, so a frame that threw before its restore
+ * leaves nothing hidden for good.
  */
-export function hideForRender(meshes: readonly Mesh[]): () => void {
-	const wasVisible = meshes.map((mesh) => mesh.visible)
-	for (const mesh of meshes) mesh.visible = false
-	return () => meshes.forEach((mesh, i) => (mesh.visible = wasVisible[i]))
+export function hideForRender(meshes: readonly Mesh[], hide: boolean): void {
+	for (const mesh of meshes) {
+		const wasVisible = hiddenVisibility.get(mesh)
+		if (hide) {
+			if (wasVisible === undefined) hiddenVisibility.set(mesh, mesh.visible)
+			mesh.visible = false
+		} else if (wasVisible !== undefined) {
+			mesh.visible = wasVisible
+			hiddenVisibility.delete(mesh)
+		}
+	}
 }

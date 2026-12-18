@@ -56,9 +56,11 @@ describe('a material that casts no shadow', () => {
 
 		const meshes = nonCastingMeshes(group)
 		expect(meshes).toEqual([glass, hidden])
-		const restore = hideForRender(meshes)
+		hideForRender(meshes, true)
+		// A frame that threw before its restore hides them again.
+		hideForRender(meshes, true)
 		expect(glass.visible).toBe(false)
-		restore()
+		hideForRender(meshes, false)
 		expect([glass.visible, hidden.visible]).toEqual([true, false])
 	})
 })
@@ -71,7 +73,7 @@ describe('the contact shadow and non-casting materials', () => {
 			'utf8'
 		)
 		expect(source).toMatch(
-			/<NonCastersHidden[^>]*\/>\s*<ContactShadows[\s\S]*?\/>\s*<NonCastersRestored[^>]*\/>/
+			/<NonCasters meshes=\{nonCasters\} hide \/>\s*<ContactShadows[\s\S]*?\/>\s*<NonCasters meshes=\{nonCasters\} hide=\{false\} \/>/
 		)
 	})
 
