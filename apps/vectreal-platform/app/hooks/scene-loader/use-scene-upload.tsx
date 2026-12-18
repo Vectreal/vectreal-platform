@@ -71,12 +71,18 @@ export function useSceneUpload() {
 			source: AddedModelSource,
 			{
 				label,
-				failureMessage
+				failureMessage,
+				importModelCameras = true
 			}: {
 				/** What is being opened, for the loading surface: "Downloading Rocket". */
 				label?: string
 				/** The caller's own words for a failure it knows more about; null for the loader's. */
 				failureMessage?: (error: StructuredLoadError | null) => string | null
+				/**
+				 * Whether the model's own cameras become scene cameras. Off for a
+				 * scene that brings its own settings, such as an example.
+				 */
+				importModelCameras?: boolean
 			} = {}
 		) => {
 			const startedAt = Date.now()
@@ -84,7 +90,10 @@ export function useSceneUpload() {
 			const thisOpen = ++lastOpen.current
 			setOpening(label ? { label, kind: source.kind } : null)
 			// The model this open loads reports its own cameras during the load.
-			setModelCameras([])
+			setModelCameras({
+				cameras: [],
+				import: importModelCameras ? 'loading' : 'none'
+			})
 			const result = await load(source)
 			// Before the currency check: a newer open has set its own, and a
 			// saved scene's load, which does not come through here, has none.
@@ -142,8 +151,12 @@ export function useSceneUpload() {
 			await clearPendingSceneDraft()
 			resetSceneState()
 			setCurrentSceneId(null)
-			// Reported while the model was ingested, before the reset cleared them.
-			applyModelCameras()
+			// The new scene stands: cameras reported during the ingest go in now,
+			// and ones reported later go in when they arrive.
+			if (importModelCameras) {
+				setModelCameras((previous) => ({ ...previous, import: 'ready' }))
+				applyModelCameras()
+			}
 
 			// Replace rather than merge: a dropped file is new content, so keeping
 			// the previous thumbnail would both show the wrong image and let the

@@ -4,15 +4,12 @@ import { createStore } from 'jotai'
 import { Provider } from 'jotai/react'
 import { describe, expect, it } from 'vitest'
 
-import {
-	lastSavedSettingsAtom,
-	modelCamerasAtom
-} from '../../lib/stores/publisher-config-store'
+import { modelCamerasAtom } from '../../lib/stores/publisher-config-store'
 import { nextUndoStepAtom } from '../../lib/stores/scene-history-store'
 import {
 	cameraAtom,
-	writeSceneSettingsAtom,
-	newSceneSettings
+	newSceneSettings,
+	writeSceneSettingsAtom
 } from '../../lib/stores/scene-settings-store'
 import {
 	applyModelCamerasAtom,
@@ -27,43 +24,62 @@ const cameras: ModelCamera[] = [
 	{ name: 'Fly-in', skipped: 'animated' }
 ]
 
-const importInto = (store: ReturnType<typeof createStore>) => {
+type Store = ReturnType<typeof createStore>
+
+const reporter = (store: Store) => {
 	const wrapper = ({ children }: { children: ReactNode }) => (
 		<Provider store={store}>{children}</Provider>
 	)
-	renderHook(() => useModelCameraImport(), { wrapper }).result.current(cameras)
+	return renderHook(() => useModelCameraImport(), { wrapper }).result.current
 }
 
-describe('useModelCameraImport', () => {
-	it("adds a new upload's cameras without an undo step", () => {
-		const store = createStore()
-		importInto(store)
+const names = (store: Store) =>
+	store.get(cameraAtom).cameras?.map((camera) => camera.name)
 
-		expect(store.get(cameraAtom).cameras?.map((c) => c.name)).toContain('Hero')
+/** What `openModel` does around the load: start, then the new scene. */
+const startUpload = (store: Store) =>
+	store.set(modelCamerasAtom, { cameras: [], import: 'loading' })
+const finishUpload = (store: Store) => {
+	store.set(writeSceneSettingsAtom, newSceneSettings)
+	store.set(modelCamerasAtom, (previous) => ({ ...previous, import: 'ready' }))
+	store.set(applyModelCamerasAtom)
+}
+
+describe("an upload's own cameras", () => {
+	it('are added once the new scene stands, though reported before it', () => {
+		const store = createStore()
+		startUpload(store)
+		reporter(store)(cameras)
+		expect(names(store)).not.toContain('Hero')
+
+		finishUpload(store)
+		expect(names(store)).toContain('Hero')
 		expect(store.get(nextUndoStepAtom)).toBeNull()
-		expect(store.get(modelCamerasAtom)).toEqual(cameras)
 	})
 
-	it('leaves a saved scene with the cameras its author kept', () => {
+	it('are added when reported after the new scene stands', () => {
 		const store = createStore()
-		store.set(lastSavedSettingsAtom, {})
-		const before = store.get(cameraAtom)
-		importInto(store)
-
-		expect(store.get(cameraAtom)).toBe(before)
+		startUpload(store)
+		finishUpload(store)
+		reporter(store)(cameras)
+		expect(names(store)).toContain('Hero')
 	})
 
-	// An upload reports its cameras while it is ingested, then resets the
-	// scene; the upload applies them again after the reset.
-	it('applies them again after an upload resets the scene', () => {
+	it('are added once, so a camera deleted afterwards stays deleted', () => {
 		const store = createStore()
-		importInto(store)
+		const report = reporter(store)
+		startUpload(store)
+		finishUpload(store)
+		report(cameras)
 		store.set(writeSceneSettingsAtom, newSceneSettings)
-		expect(store.get(cameraAtom).cameras?.map((c) => c.name)).not.toContain(
-			'Hero'
-		)
 
-		store.set(applyModelCamerasAtom)
-		expect(store.get(cameraAtom).cameras?.map((c) => c.name)).toContain('Hero')
+		report(cameras)
+		expect(names(store)).not.toContain('Hero')
+	})
+
+	it('are never added by a load that is not an upload', () => {
+		const store = createStore()
+		reporter(store)(cameras)
+		expect(names(store)).not.toContain('Hero')
 	})
 })

@@ -3,27 +3,22 @@ import { useSetAtom } from 'jotai/react'
 import { useCallback } from 'react'
 
 import { withModelCameras } from '../../lib/domain/scene/scene-model-cameras'
-import {
-	lastSavedSettingsAtom,
-	modelCamerasAtom
-} from '../../lib/stores/publisher-config-store'
+import { modelCamerasAtom } from '../../lib/stores/publisher-config-store'
 import { amendSceneHistoryAtom } from '../../lib/stores/scene-history-store'
 
 import type { ModelCamera } from '@vctrl/viewer'
 
 /**
- * Adds the reported model cameras to a scene never saved: an upload's first
- * open. A saved scene already holds whatever the author kept of them, so it
- * is left alone, and a camera they deleted does not come back.
+ * Adds the reported cameras to the new scene of an upload, once both have
+ * arrived, in either order (see `modelCamerasAtom`).
  *
  * An amendment rather than a step: the cameras arrive with the model, so undo
- * does not take them away. Safe to run again: `withModelCameras` adds each
- * camera once.
+ * does not take them away.
  */
 const applyModelCamerasAtom = atom(null, (get, set) => {
-	if (get(lastSavedSettingsAtom)) return
-	const cameras = get(modelCamerasAtom)
-	if (!cameras.some((camera) => !('skipped' in camera))) return
+	const { cameras, import: phase } = get(modelCamerasAtom)
+	if (phase !== 'ready' || cameras.length === 0) return
+	set(modelCamerasAtom, { cameras, import: 'done' })
 	set(amendSceneHistoryAtom, (settings) => ({
 		...settings,
 		camera: withModelCameras(settings.camera, cameras)
@@ -36,7 +31,7 @@ export function useModelCameraImport() {
 	const apply = useSetAtom(applyModelCamerasAtom)
 	return useCallback(
 		(cameras: ModelCamera[]) => {
-			setModelCameras(cameras)
+			setModelCameras((previous) => ({ ...previous, cameras }))
 			apply()
 		},
 		[apply, setModelCameras]

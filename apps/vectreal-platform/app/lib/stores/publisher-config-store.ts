@@ -353,12 +353,17 @@ const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
  */
 const cameraToolPathAtom = atom<string[]>([])
 /**
- * The cameras the model on stage carries, as the viewer last reported them.
- * Kept rather than consumed on arrival: an upload reports them while it is
- * still being ingested, then resets the scene, and they are applied again
- * after the reset. Emptied when the next open starts.
+ * The cameras the model on stage carries, as the viewer last reported them,
+ * and how far the open that may import them has come. Only an upload's open
+ * imports them, once: `loading` while it loads (an upload reports them
+ * during its ingest, then resets the scene), `ready` once the new scene
+ * stands, `done` once they are in it. Any other load (a saved scene, a draft,
+ * a failed open that puts the previous model back) never reaches `ready`.
  */
-const modelCamerasAtom = atom<ModelCamera[]>([])
+const modelCamerasAtom = atom<{
+	cameras: ModelCamera[]
+	import: 'none' | 'loading' | 'ready' | 'done'
+}>({ cameras: [], import: 'none' })
 
 /**
  * The camera the editor may draw: the selected one, while its detail or

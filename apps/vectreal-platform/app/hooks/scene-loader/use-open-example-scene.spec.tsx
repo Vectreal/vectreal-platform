@@ -47,7 +47,10 @@ describe('useOpenExampleScene', () => {
 		await open(example)
 
 		// By its URL, so the download is the loader's own load.
-		expect(openModel).toHaveBeenCalledWith(sampleModelSource(example.model))
+		// Without the model's own cameras: the example's settings are its scene.
+		expect(openModel).toHaveBeenCalledWith(sampleModelSource(example.model), {
+			importModelCameras: false
+		})
 		expect(store.get(shadowsAtom).enabled).toBe(true)
 		expect(store.get(shadowsAtom).contact?.enabled).toBe(true)
 		expect(store.get(lastSavedSettingsAtom)).toBeNull()

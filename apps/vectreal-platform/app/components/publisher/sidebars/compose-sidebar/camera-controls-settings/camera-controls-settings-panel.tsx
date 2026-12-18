@@ -90,9 +90,10 @@ const SKIP_REASONS = {
 
 /** The model's own cameras that were not added, each with why. */
 function SkippedModelCameras() {
-	const skipped = useAtomValue(modelCamerasAtom).filter(
-		(camera) => 'skipped' in camera
-	)
+	const { cameras, import: phase } = useAtomValue(modelCamerasAtom)
+	// Only where the others were added: an upload's first open.
+	if (phase !== 'done') return null
+	const skipped = cameras.filter((camera) => 'skipped' in camera)
 	if (skipped.length === 0) return null
 	return (
 		<p className="text-muted-foreground text-label-xs px-1">

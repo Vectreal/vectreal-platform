@@ -78,13 +78,13 @@ describe('an upload and the model’s cameras', () => {
 
 	it('applies them again after the reset that starts the new scene', () => {
 		expect(upload).toMatch(
-			/resetSceneState\(\)\s*setCurrentSceneId\(null\)[\s\S]{0,120}applyModelCameras\(\)/
+			/resetSceneState\(\)\s*setCurrentSceneId\(null\)[\s\S]{0,320}import: 'ready'[\s\S]{0,40}applyModelCameras\(\)/
 		)
 	})
 
 	it('forgets the previous model’s before loading the next', () => {
 		expect(upload).toMatch(
-			/setModelCameras\(\[\]\)[\s\S]{0,80}await load\(source\)/
+			/setModelCameras\(\{\s*cameras: \[\],\s*import: importModelCameras \? 'loading' : 'none'\s*\}\)\s*const result = await load\(source\)/
 		)
 	})
 })
