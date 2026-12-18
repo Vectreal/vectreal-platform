@@ -30,6 +30,7 @@ along with this program. If not, see <http://www.gnu.org/licenses/>. */
 // ambient module declaration has no import form.
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./draco3d.d.ts" />
+import { NodeIO, type Document, type GLTF } from '@gltf-transform/core'
 import draco3d from 'draco3d'
 /*
   Resolved through the package's `node` condition, which loads its own Basis
@@ -37,6 +38,9 @@ import draco3d from 'draco3d'
   export is the one used here.
 */
 import { encodeToKTX2 } from 'ktx2-encoder'
+
+import { IO_EXTENSIONS } from '../io-extensions'
+import { loadMeshoptDecoder } from '../meshopt/meshopt-codec'
 
 import type { DracoModules } from '../geometry-codecs/geometry-codecs'
 import type { Ktx2Encoder } from '../model-optimizer/ktx2-compression'
@@ -164,5 +168,29 @@ export function createNodePublishCodecs(): NodePublishCodecs {
 				...options,
 				imageDecoder: (bytes) => decodeRgba(bytes, width, height)
 			})
+	}
+}
+
+/**
+ * Reads a model as the Publisher stores it, a glTF and the files it names, or
+ * as it publishes it, a GLB, with every extension the platform writes and the
+ * Draco and meshopt decoders, so its geometry is there to measure.
+ */
+export async function createNodeModelReader(): Promise<{
+	readGltf: (
+		json: GLTF.IGLTF,
+		resources: Record<string, Uint8Array<ArrayBuffer>>
+	) => Promise<Document>
+	readGlb: (glb: Uint8Array) => Promise<Document>
+}> {
+	const io = new NodeIO()
+		.registerExtensions(IO_EXTENSIONS)
+		.registerDependencies({
+			'draco3d.decoder': await draco3d.createDecoderModule(),
+			'meshopt.decoder': await loadMeshoptDecoder()
+		})
+	return {
+		readGltf: (json, resources) => io.readJSON({ json, resources }),
+		readGlb: (glb) => io.readBinary(glb)
 	}
 }
