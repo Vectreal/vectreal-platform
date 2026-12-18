@@ -16,13 +16,12 @@ import { InfoTooltip } from '../../info-tooltip'
 import type { FC } from 'react'
 
 /**
- * Offers uniform rescaling for models whose dimensions are far outside a
- * workable range.
+ * Lets a scene that was normalized go back to its model's own size.
  *
- * Not an optimization — it changes nothing about file size — but it shares the
- * drawer because an extreme scale is usually noticed at the same moment, and
- * it breaks shadows and camera framing if left alone. Renders nothing when the
- * model's scale is unremarkable.
+ * Normalizing is no longer offered: a scene shows the model as delivered, and
+ * the cameras and lighting adapt to its size. Scenes normalized before that
+ * keep the way back until they are converted to their real size. Renders
+ * nothing for any other scene.
  */
 export const SceneNormalizationNotice: FC = () => {
 	const [normalization, setNormalization] = useAtom(normalizationAtom)
@@ -54,7 +53,7 @@ export const SceneNormalizationNotice: FC = () => {
 	const isExtremeSize =
 		rawDiagonal > 0 && (rawDiagonal < minSize || rawDiagonal > maxSize)
 
-	if (!isExtremeSize) return null
+	if (!normalization.enabled || !isExtremeSize) return null
 
 	return (
 		<motion.div
@@ -63,35 +62,17 @@ export const SceneNormalizationNotice: FC = () => {
 			transition={{ duration: 0.2, delay: 0.01 }}
 			className="shell-nested flex items-center justify-between gap-3 rounded-xl px-4 py-3"
 		>
-			{normalization.enabled ? (
-				<>
-					<div className="flex items-center gap-2">
-						<Label className="text-sm font-medium">Size normalized</Label>
-						<InfoTooltip content="This model has extreme dimensions. Normalization has been applied to keep it workable. Reverting restores the original scale." />
-					</div>
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => setNormalizationEnabled(false)}
-					>
-						Revert to original size
-					</Button>
-				</>
-			) : (
-				<>
-					<div className="flex items-center gap-2">
-						<Label className="text-sm font-medium">Extreme model size</Label>
-						<InfoTooltip content="This model's dimensions are outside a workable range. Normalizing scales it uniformly so shadows and camera framing work correctly." />
-					</div>
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => setNormalizationEnabled(true)}
-					>
-						Normalize size
-					</Button>
-				</>
-			)}
+			<div className="flex items-center gap-2">
+				<Label className="text-sm font-medium">Size normalized</Label>
+				<InfoTooltip content="This model has extreme dimensions. Normalization has been applied to keep it workable. Reverting restores the original scale." />
+			</div>
+			<Button
+				variant="outline"
+				size="sm"
+				onClick={() => setNormalizationEnabled(false)}
+			>
+				Revert to original size
+			</Button>
 		</motion.div>
 	)
 }
