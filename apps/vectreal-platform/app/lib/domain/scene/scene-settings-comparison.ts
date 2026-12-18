@@ -24,17 +24,67 @@ import { haveHotspotsChanged } from './scene-hotspot-comparison'
 import type { HotspotDefinition, SceneSettings } from '@vctrl/core'
 
 /**
- * The settings the `scene_settings` row itself carries. `hotspots` is the one
- * field with no column of its own: it lives in the `scene_hotspots` table, so
- * the write path stores it through `replaceHotspots` and the comparison holds
- * it against the separately loaded list.
+ * Every settings section and where it is stored: a `scene_settings` column of
+ * the same name, or `hotspots`' own table. A total record, so a section added
+ * to `SceneSettings` fails to compile here until it is placed.
+ *
+ * It is also the whole of what a save may write. The settings object comes
+ * from the client, and the row is built from it: anything but a section, a key
+ * that merely shares a column's name such as `sceneId`, must never reach it.
+ */
+export const SCENE_SETTINGS_SECTIONS = {
+	animation: 'column',
+	bounds: 'column',
+	camera: 'column',
+	controls: 'column',
+	environment: 'column',
+	interactions: 'column',
+	lighting: 'column',
+	normalization: 'column',
+	presentation: 'column',
+	shadows: 'column',
+	hotspots: 'table'
+} as const satisfies Record<keyof SceneSettings, 'column' | 'table'>
+
+type ColumnSection = {
+	[
+		K in keyof typeof SCENE_SETTINGS_SECTIONS
+	]: (typeof SCENE_SETTINGS_SECTIONS)[K] extends 'column' ? K : never
+}[keyof typeof SCENE_SETTINGS_SECTIONS]
+
+const sectionsStoredAs = (storage: 'column' | 'table') =>
+	(Object.keys(SCENE_SETTINGS_SECTIONS) as Array<keyof SceneSettings>).filter(
+		(section) => SCENE_SETTINGS_SECTIONS[section] === storage
+	)
+
+const COLUMN_SECTIONS = sectionsStoredAs('column') as ColumnSection[]
+
+/** The sections of `settings`, and nothing else it carries. */
+export function pickSceneSettings(settings: SceneSettings): SceneSettings {
+	const picked: Record<string, unknown> = {}
+	for (const section of Object.keys(SCENE_SETTINGS_SECTIONS)) {
+		if (Object.hasOwn(settings, section)) {
+			picked[section] = settings[section as keyof SceneSettings]
+		}
+	}
+	return picked as SceneSettings
+}
+
+/**
+ * The settings the `scene_settings` row itself carries: the column sections,
+ * picked rather than spread, so a stray key never becomes a column write.
+ * `hotspots` lives in the `scene_hotspots` table, so the write path stores it
+ * through `replaceHotspots` and the comparison holds it against the separately
+ * loaded list.
  */
 export const columnBackedSceneSettings = (
 	settings: SceneSettings
-): Omit<SceneSettings, 'hotspots'> => {
-	const { hotspots: _hotspots, ...columnSettings } = settings
-
-	return columnSettings
+): Pick<SceneSettings, ColumnSection> => {
+	const columns: Record<string, unknown> = {}
+	for (const section of COLUMN_SECTIONS) {
+		if (Object.hasOwn(settings, section)) columns[section] = settings[section]
+	}
+	return columns as Pick<SceneSettings, ColumnSection>
 }
 
 /**
