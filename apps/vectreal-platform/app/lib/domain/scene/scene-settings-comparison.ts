@@ -62,6 +62,8 @@ const COLUMN_SECTIONS = sectionsStoredAs('column') as ColumnSection[]
 /**
  * The settings the `scene_settings` row itself carries: the column sections,
  * picked rather than spread, so a stray key never becomes a column write.
+ * A section left undefined was not sent: the upsert leaves its column as it
+ * is, so the comparison must not count it as a change either.
  * `hotspots` lives in the `scene_hotspots` table, so the write path stores it
  * through `replaceHotspots` and the comparison holds it against the separately
  * loaded list.
@@ -71,7 +73,7 @@ export const columnBackedSceneSettings = (
 ): Pick<SceneSettings, ColumnSection> => {
 	const columns: Record<string, unknown> = {}
 	for (const section of COLUMN_SECTIONS) {
-		if (Object.hasOwn(settings, section)) columns[section] = settings[section]
+		if (settings[section] !== undefined) columns[section] = settings[section]
 	}
 	return columns as Pick<SceneSettings, ColumnSection>
 }

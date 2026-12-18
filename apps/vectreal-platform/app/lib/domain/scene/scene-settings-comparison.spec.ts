@@ -97,6 +97,14 @@ describe('haveSceneSettingsChanged', () => {
 		}
 	})
 
+	// The parser names every section, so one the save left out arrives as
+	// undefined. The upsert keeps its column, so it is no change.
+	it('treats a section the save left undefined as unchanged', () => {
+		expect(
+			haveSceneSettingsChanged(settings({ environment: undefined }), row(), [])
+		).toBe(false)
+	})
+
 	it('ignores a key that is not a section', () => {
 		const current = {
 			...settings(),
