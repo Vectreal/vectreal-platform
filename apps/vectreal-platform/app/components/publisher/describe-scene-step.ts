@@ -304,39 +304,37 @@ function describeHotspots(before: SceneEditSettings, after: SceneEditSettings) {
 	)
 }
 
+type DescribeSection = (
+	before: SceneEditSettings,
+	after: SceneEditSettings
+) => string
+
 /**
  * The section a step belongs to, and how to name what changed in it. First
- * match wins: rescaling the model also moves hotspots and cameras, and a
- * hotspot edit also writes its camera and interactions.
+ * match wins, in declaration order (object keys keep it): rescaling the model
+ * also moves hotspots and cameras, and a hotspot edit also writes its camera
+ * and interactions. Keyed by every section, so a section added to
+ * `SceneSettings` fails to compile here until it has a label.
  */
-const SECTIONS: ReadonlyArray<
-	[
-		keyof SceneEditSettings,
-		(before: SceneEditSettings, after: SceneEditSettings) => string
-	]
-> = [
-	['normalization', () => 'Model size'],
-	['hotspots', describeHotspots],
-	['interactions', () => 'Hotspots'],
-	[
-		'animation',
-		(before, after) =>
+const SECTIONS: { [K in keyof Required<SceneEditSettings>]: DescribeSection } =
+	{
+		normalization: () => 'Model size',
+		hotspots: describeHotspots,
+		interactions: () => 'Hotspots',
+		animation: (before, after) =>
 			changedKeys(before.animation ?? {}, after.animation ?? {}).join() ===
 			'enabled'
 				? `Turn animation ${after.animation?.enabled ? 'on' : 'off'}`
-				: 'Animation'
-	],
-	[
-		'lighting',
-		(before, after) => describeLighting(before.lighting, after.lighting)
-	],
-	['camera', (before, after) => describeCameras(before.camera, after.camera)],
-	['controls', () => 'Camera movement'],
-	['presentation', () => 'Viewer options'],
-	['environment', () => 'Environment'],
-	['shadows', () => 'Shadows'],
-	['bounds', () => 'Model bounds']
-]
+				: 'Animation',
+		lighting: (before, after) =>
+			describeLighting(before.lighting, after.lighting),
+		camera: (before, after) => describeCameras(before.camera, after.camera),
+		controls: () => 'Camera movement',
+		presentation: () => 'Viewer options',
+		environment: () => 'Environment',
+		shadows: () => 'Shadows',
+		bounds: () => 'Model bounds'
+	}
 
 /**
  * What a step changed, in the words the Publisher's panels use, for the undo
@@ -364,7 +362,9 @@ export function describeSceneStep(step: SceneHistoryStep): string {
 	) {
 		return describeCameras(before.camera, after.camera)
 	}
-	const section = SECTIONS.find(([key]) => sections.has(key))
+	const section = (Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>).find(
+		(key) => sections.has(key)
+	)
 	if (!section) return 'Scene change'
-	return section[1](before, after)
+	return SECTIONS[section](before, after)
 }
