@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useConsent } from '../../components/consent/consent-context'
+import { applyModelCamerasAtom } from '../../components/publisher/use-model-camera-import'
 import { buildSceneUploadFailedAnalyticsProps } from '../../lib/domain/analytics/scene-events'
 import { getSceneNameFromFileName } from '../../lib/domain/scene'
 import {
@@ -20,6 +21,7 @@ import {
 	sceneMetaAtom,
 	sceneMetaInitialState
 } from '../../lib/stores/publisher-config-store'
+import { modelCamerasAtom } from '../../lib/stores/publisher-config-store'
 import { useResetSceneState } from './use-scene-settings'
 
 import type {
@@ -53,6 +55,8 @@ export function useSceneUpload() {
 	const resetSceneState = useResetSceneState()
 	const setSceneMeta = useSetAtom(sceneMetaAtom)
 	const setCurrentSceneId = useSetAtom(currentSceneIdAtom)
+	const setModelCameras = useSetAtom(modelCamerasAtom)
+	const applyModelCameras = useSetAtom(applyModelCamerasAtom)
 
 	/** What is being opened, for the loading surface's title; null for a drop. */
 	const [opening, setOpening] = useState<{
@@ -67,18 +71,30 @@ export function useSceneUpload() {
 			source: AddedModelSource,
 			{
 				label,
-				failureMessage
+				failureMessage,
+				importModelCameras = true
 			}: {
 				/** What is being opened, for the loading surface: "Downloading Rocket". */
 				label?: string
 				/** The caller's own words for a failure it knows more about; null for the loader's. */
 				failureMessage?: (error: StructuredLoadError | null) => string | null
+				/**
+				 * Whether the model's own cameras become scene cameras. Off for a
+				 * scene that brings its own settings, such as an example.
+				 */
+				importModelCameras?: boolean
 			} = {}
 		) => {
 			const startedAt = Date.now()
 
 			const thisOpen = ++lastOpen.current
 			setOpening(label ? { label, kind: source.kind } : null)
+			// The model this open loads reports its own cameras during the load.
+			setModelCameras({
+				cameras: [],
+				reported: false,
+				import: importModelCameras ? 'loading' : 'none'
+			})
 			const result = await load(source)
 			// Before the currency check: a newer open has set its own, and a
 			// saved scene's load, which does not come through here, has none.
@@ -134,8 +150,16 @@ export function useSceneUpload() {
 			// A drop always starts a new unsaved scene: the stage only takes a drop
 			// while it is empty, so there is nothing to merge with.
 			await clearPendingSceneDraft()
+			// A scene opened while the draft cleared is the one on stage now.
+			if (!result.stillCurrent()) return result
 			resetSceneState()
 			setCurrentSceneId(null)
+			// The new scene stands: cameras reported during the ingest go in now,
+			// and ones reported later go in when they arrive.
+			if (importModelCameras) {
+				setModelCameras((previous) => ({ ...previous, import: 'ready' }))
+				applyModelCameras()
+			}
 
 			// Replace rather than merge: a dropped file is new content, so keeping
 			// the previous thumbnail would both show the wrong image and let the
@@ -169,11 +193,13 @@ export function useSceneUpload() {
 			return result
 		},
 		[
+			applyModelCameras,
 			consent?.analytics,
 			load,
 			posthog,
 			resetSceneState,
 			setCurrentSceneId,
+			setModelCameras,
 			setSceneMeta
 		]
 	)

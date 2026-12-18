@@ -56,3 +56,35 @@ describe('the publisher canvas', () => {
 		)
 	})
 })
+
+describe('the model’s own cameras', () => {
+	it('reach the scene when the viewer reports them', () => {
+		expect(page).toContain('onModelCameras={importModelCameras}')
+	})
+})
+
+describe('an upload and the model’s cameras', () => {
+	const upload = readFileSync(
+		join(
+			import.meta.dirname,
+			'..',
+			'app',
+			'hooks',
+			'scene-loader',
+			'use-scene-upload.tsx'
+		),
+		'utf8'
+	)
+
+	it('applies them again after the reset that starts the new scene', () => {
+		expect(upload).toMatch(
+			/resetSceneState\(\)\s*setCurrentSceneId\(null\)[\s\S]{0,320}import: 'ready'[\s\S]{0,40}applyModelCameras\(\)/
+		)
+	})
+
+	it('forgets the previous model’s before loading the next', () => {
+		expect(upload).toMatch(
+			/setModelCameras\(\{\s*cameras: \[\],\s*reported: false,\s*import: importModelCameras \? 'loading' : 'none'\s*\}\)\s*const result = await load\(source\)/
+		)
+	})
+})

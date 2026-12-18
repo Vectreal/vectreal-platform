@@ -24,7 +24,10 @@ export function useOpenExampleScene(
 
 	return useCallback(
 		async (example: ExampleScene) => {
-			const result = await openModel(sampleModelSource(example.model))
+			// The example's settings are its whole scene, cameras included.
+			const result = await openModel(sampleModelSource(example.model), {
+				importModelCameras: false
+			})
 			if (result.status !== 'ready' || !result.stillCurrent()) return
 			applySceneSettings(example.settings, {
 				isSavedBaseline: false,

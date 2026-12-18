@@ -1,10 +1,11 @@
 import { Toggle } from '@shared/components/ui/toggle'
-import { useAtom, useSetAtom } from 'jotai/react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { memo, useCallback, useEffect } from 'react'
 
 import {
 	cameraToolOpenRequestAtom,
-	cameraToolPathAtom
+	cameraToolPathAtom,
+	modelCamerasAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { exitHotspotCameraAtom } from '../../../../../lib/stores/scene-settings-store'
 import {
@@ -32,6 +33,8 @@ import {
 import { TransitionSettings } from './transition-settings'
 import { useCameraSwitcherSetting } from './use-camera-switcher-setting'
 import { useSceneCameras } from './use-scene-cameras'
+
+import type { ModelCamera } from '@vctrl/viewer'
 
 /**
  * Opens the camera another tool linked to, once, as the panel mounts. It goes
@@ -77,6 +80,32 @@ function useCameraToolPath() {
 	return { path, onPathChange }
 }
 
+const SKIP_REASONS = {
+	animated: 'it moves in an animation',
+	orthographic: 'it has no perspective'
+} as const satisfies Record<
+	Extract<ModelCamera, { skipped: unknown }>['skipped'],
+	string
+>
+
+/** The model's own cameras that were not added, each with why. */
+function SkippedModelCameras() {
+	const { cameras, import: phase } = useAtomValue(modelCamerasAtom)
+	// Only where the others were added: an upload's first open.
+	if (phase !== 'done') return null
+	const skipped = cameras.filter((camera) => 'skipped' in camera)
+	if (skipped.length === 0) return null
+	return (
+		<p className="text-muted-foreground text-label-xs px-1">
+			Not added from the model:{' '}
+			{skipped
+				.map(({ name, skipped: reason }) => `${name}, ${SKIP_REASONS[reason]}`)
+				.join('; ')}
+			.
+		</p>
+	)
+}
+
 const CameraControlsSettingsPanel = memo(() => {
 	const { path, onPathChange } = useCameraToolPath()
 	const cameras = useSceneCameras()
@@ -99,6 +128,7 @@ const CameraControlsSettingsPanel = memo(() => {
 				<DrillDownView id="root">
 					<OpenRequestedCamera />
 					<CameraList cameras={cameras} announce={announce} />
+					<SkippedModelCameras />
 					<SidebarSection title="Between cameras">
 						<TransitionsTrigger />
 					</SidebarSection>

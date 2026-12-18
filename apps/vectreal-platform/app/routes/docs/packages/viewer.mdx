@@ -171,6 +171,7 @@ present packages/viewer/src/components/animation-controls.tsx className={withHos
 | `onShadowLightChange` | `(position: [number, number, number]) => void` | No | Called with the key light's new position, in units of the model's bounding radius, while the handle is dragged (the legacy `shadowsOptions.light.position`). Deprecated: turn `lighting.environment.rotation` instead, which turns every environment light with it |
 | `onViewChange` | `(view: ViewerView) => void` | No | Called as the orbit camera moves, with where it looks from: `azimuth` in degrees around the vertical axis (0 from +Z, 90 from +X) and `elevation` above the horizon, as the scene's lights measure them. Turns under half a degree are not reported. Pass a stable function |
 | `onRawDiagonalComputed` | `(diagonal: number) => void` | No | Called with the pre-normalization bounding-box diagonal whenever the model changes |
+| `onModelCameras` | `(cameras: ModelCamera[]) => void` | No | Called once per model with the cameras its glTF carries, in the scene's space after centering: each with its `name`, `position`, a `target` straight ahead at the model's center, its `fov` in degrees and its authored `aspect`. An animated or orthographic camera comes back as `{ name, skipped }` with the reason. The viewer keeps its own framing; a host decides whether to offer them |
 
 ### Notes on content source
 

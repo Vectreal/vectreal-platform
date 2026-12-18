@@ -46,6 +46,7 @@ import type {
 	SceneSettings
 } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
+import type { ModelCamera } from '@vctrl/viewer'
 import type { LightBalloonTurn, LocalLightMove } from '@vctrl/viewer'
 import type { CameraLimitsFocus, SceneCameraSnapshot } from '@vctrl/viewer'
 import type { Getter } from 'jotai'
@@ -351,6 +352,21 @@ const cameraLimitsFocusAtom = atom<Omit<CameraLimitsFocus, 'cameraId'> | null>(
  * camera only while one of those two is open (`cameraDrawingCameraId`).
  */
 const cameraToolPathAtom = atom<string[]>([])
+/**
+ * The cameras the model on stage carries, as the viewer last reported them,
+ * and how far the open that may import them has come. Only an upload's open
+ * imports them, once: `loading` while it loads (an upload reports them
+ * during its ingest, then resets the scene), `ready` once the new scene
+ * stands, `done` once they are in it. Any other load (a saved scene, a draft,
+ * a failed open that puts the previous model back) never reaches `ready`, and
+ * putting a scene's settings on stage or resetting it sets `none`.
+ */
+const modelCamerasAtom = atom<{
+	cameras: ModelCamera[]
+	/** Whether the model on stage has reported since the open began. */
+	reported: boolean
+	import: 'none' | 'loading' | 'ready' | 'done'
+}>({ cameras: [], reported: false, import: 'none' })
 
 /**
  * The camera the editor may draw: the selected one, while its detail or
@@ -745,6 +761,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	modelCamerasAtom,
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,
 	sceneLightOpenAtom,
