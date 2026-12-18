@@ -563,12 +563,15 @@ describe('legacy lighting in the embed manifest', () => {
 describe('lighting reaches the app viewers', () => {
 	it('draws a published scene from its lighting, not the legacy keys', () => {
 		// The manifest carries both; the legacy keys are for old viewers only.
-		expect(read('components/scene-embed/scene-embed-viewer.tsx')).toContain(
-			'lighting={sceneData?.lighting}'
-		)
-		expect(read('components/examples/example-scene-client.tsx')).toContain(
-			'lighting={settings.lighting}'
-		)
+		// `sceneViewerProps` passes `lighting` through (its spec holds that); each
+		// surface must spread it and must not pass the lighting from elsewhere.
+		const embed = read('components/scene-embed/scene-embed-viewer.tsx')
+		const example = read('components/examples/example-scene-client.tsx')
+		expect(embed).toContain('{...(sceneData && sceneViewerProps(sceneData))}')
+		expect(example).toContain('{...sceneViewerProps(settings)}')
+		for (const surface of [embed, example]) {
+			expect(surface).not.toMatch(/\blighting=/)
+		}
 	})
 })
 

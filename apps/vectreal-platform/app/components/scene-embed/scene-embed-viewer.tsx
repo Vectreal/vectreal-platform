@@ -12,6 +12,7 @@ import {
 	shouldUnloadWhenOffscreen,
 	shouldShowSceneViewReturn
 } from '../../lib/domain/scene/scene-presentation'
+import { sceneViewerProps } from '../../lib/domain/scene/scene-viewer-props'
 import { useErrorReport } from '../../lib/observability/use-error-report'
 import { ClientVectrealViewer } from '../viewer/client-vectreal-viewer'
 
@@ -160,15 +161,12 @@ const SceneEmbedViewer = memo(
 				<ClientVectrealViewer
 					model={file?.model}
 					animations={file?.animations}
-					animationOptions={sceneData?.animation}
-					boundsOptions={sceneData?.bounds}
-					cameraOptions={sceneData?.camera}
-					controlsOptions={sceneData?.controls}
+					{...(sceneData && sceneViewerProps(sceneData))}
+					// The surface's own map while no scene has arrived.
 					envOptions={sceneData ? sceneData.environment : environment}
-					lighting={sceneData?.lighting}
-					normalizationOptions={sceneData?.normalization}
 					/*
-					  Straight from the scene's own settings, and never with
+					  `hotspots` comes straight from the scene's own settings, through
+					  `sceneViewerProps` above, and never with
 					  `showInternalHotspots` or `showHiddenHotspots` beside it.
 
 					  That omission is load-bearing rather than tidy. A draft is served
@@ -180,7 +178,6 @@ const SceneEmbedViewer = memo(
 					  `redactSettingsForEmbed` has already stripped server-side; these
 					  are two independent gates, and this surface must never open either.
 					*/
-					hotspots={sceneData?.hotspots}
 					/*
 					  Undefined where the surface passed no presentation, so the
 					  viewer's own defaults apply and nothing here has to restate
@@ -210,6 +207,8 @@ const SceneEmbedViewer = memo(
 					)}
 					locale={sceneData?.presentation?.locale}
 					label={resolveSceneAltText(sceneData?.presentation, sceneData?.meta)}
+					// Normalized, so a scene saved before a shadow field existed
+					// renders the way it was authored.
 					shadowsOptions={shadowsOptions}
 					bakedShadow={bakedShadow}
 					/*

@@ -27,10 +27,13 @@ const page = readFileSync(
 describe('the publisher canvas', () => {
 	it("hands the viewer the model's clips and the edited settings", () => {
 		expect(page).toContain('animations={file?.animations}')
-		expect(page).toContain('animationOptions={animation}')
-		expect(page).toMatch(
-			/const \{\s*animation,[\s\S]*?\} = useAtomValue\(sceneViewerSettingsAtom\)/
+		// `sceneViewerProps` maps `animation` to `animationOptions`; its own
+		// spec holds that, this holds that the canvas spreads the edited settings.
+		expect(page).toContain(
+			'const sceneSettings = useAtomValue(sceneViewerSettingsAtom)'
 		)
+		expect(page).toContain('{...sceneViewerProps(sceneSettings)}')
+		expect(page).not.toMatch(/\banimationOptions=/)
 	})
 
 	it('reconciles a saved config with the loaded clips', () => {

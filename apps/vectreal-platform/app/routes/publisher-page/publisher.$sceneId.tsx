@@ -35,6 +35,7 @@ import {
 	shouldShowInteractionHint,
 	shouldShowSceneViewReturn
 } from '../../lib/domain/scene/scene-presentation'
+import { sceneViewerProps } from '../../lib/domain/scene/scene-viewer-props'
 import {
 	comparedEnvironmentQualityAtom,
 	environmentLoadingAtom,
@@ -131,16 +132,8 @@ const PublisherPage = () => {
 	// The stage still shows an earlier map while the one asked for loads.
 	const environmentLoading = useAtomValue(environmentLoadingAtom)
 	const setRawDiagonal = useSetAtom(rawModelDiagonalAtom)
-	const {
-		animation,
-		bounds,
-		camera,
-		controls,
-		environment,
-		shadows,
-		normalization,
-		hotspots
-	} = useAtomValue(sceneViewerSettingsAtom)
+	const sceneSettings = useAtomValue(sceneViewerSettingsAtom)
+	const { animation, camera, controls, hotspots } = sceneSettings
 
 	const viewCameraId = useAtomValue(viewCameraIdAtom)
 	const [activeHotspotId, setActiveHotspotId] = useAtom(activeHotspotIdAtom)
@@ -367,6 +360,9 @@ const PublisherPage = () => {
 				<PhoneFrame active={isPhoneFrame}>
 					<ClientVectrealViewer
 						model={file?.model}
+						{...sceneViewerProps(sceneSettings)}
+						// Overridden below where the editor shows more than the saved
+						// scene: its own camera and controls, and the stage lighting.
 						modelKey={modelKey}
 						/*
 						  Holding to compare an optimization wins over a bake preview: it
@@ -375,7 +371,6 @@ const PublisherPage = () => {
 						displayedModel={comparedModel?.model ?? shownBake.model}
 						onViewChange={setViewDirection}
 						animations={file?.animations}
-						animationOptions={animation}
 						/*
 						  The built-in controls are the published scene's, set by the
 						  author's "Visitor controls" choice, so they show in preview. The
@@ -392,11 +387,8 @@ const PublisherPage = () => {
 						// Thumbnails and opening views are what a visitor opens on.
 						captureControlsOptions={controls}
 						lighting={lighting}
-						envOptions={environment}
-						shadowsOptions={shadows}
 						bakedShadow={bakedShadow}
 						onShadowBakeReady={registerShadowBakeCapture}
-						hotspots={hotspots}
 						/*
 						  The publisher is the surface those two flags exist for: it is where
 						  `internalOnly` hotspots are authored, and where a hidden one has to
@@ -467,8 +459,6 @@ const PublisherPage = () => {
 						interactionHintMode="whileEnabled"
 						label={resolveSceneAltText(presentation, sceneMeta)}
 						onHotspotPositionSetterReady={registerHotspotPositionSetter}
-						normalizationOptions={normalization}
-						boundsOptions={bounds}
 						loadingThumbnail={loadingThumbnail}
 						/*
 						  How a scene is delivered stays the embed's: Preview loads at once
