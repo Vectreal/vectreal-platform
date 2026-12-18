@@ -3,15 +3,7 @@ import { useSetAtom } from 'jotai/react'
 import { useCallback } from 'react'
 
 import {
-	defaultBoundsOptions,
 	defaultCameraOptions,
-	newSceneCameraOptions,
-	defaultControlsOptions,
-	defaultEnvOptions,
-	defaultLighting,
-	defaultNormalizationOptions,
-	defaultPresentationOptions,
-	defaultShadowsOptions,
 	withSceneSettingsDefaults
 } from '../../constants/viewer-defaults'
 import { resolveDefaultSceneCameraId } from '../../lib/domain/scene/scene-camera'
@@ -36,26 +28,18 @@ import {
 	optimizationRuntimeInitialState
 } from '../../lib/stores/scene-optimization-store'
 import {
-	animationAtom,
 	animationDriftAtom,
 	bakedShadowSourceAtom,
-	boundsAtom,
-	cameraAtom,
-	controlsAtom,
-	environmentAtom,
-	hotspotsAtom,
-	interactionsAtom,
-	lightingAtom,
-	normalizationAtom,
-	presentationAtom,
+	newSceneSettings,
 	rawModelDiagonalAtom,
 	resetHotspotEditingAtom,
 	lookThroughAtom,
 	selectedCameraIdAtom,
 	viewCameraIdAtom,
-	shadowsAtom
+	writeSceneSettingsAtom
 } from '../../lib/stores/scene-settings-store'
 
+import type { SceneEditSettings } from '../../lib/domain/scene/client/scene-history'
 import type { SceneSettings } from '@vctrl/core'
 
 /**
@@ -67,18 +51,8 @@ import type { SceneSettings } from '@vctrl/core'
  * otherwise keep the previous scene's selected camera and open hotspot.
  */
 export function useApplySceneSettings() {
-	const setAnimation = useSetAtom(animationAtom)
+	const writeSceneSettings = useSetAtom(writeSceneSettingsAtom)
 	const setAnimationDrift = useSetAtom(animationDriftAtom)
-	const setBounds = useSetAtom(boundsAtom)
-	const setEnv = useSetAtom(environmentAtom)
-	const setLighting = useSetAtom(lightingAtom)
-	const setInteractions = useSetAtom(interactionsAtom)
-	const setCamera = useSetAtom(cameraAtom)
-	const setControls = useSetAtom(controlsAtom)
-	const setShadows = useSetAtom(shadowsAtom)
-	const setNormalization = useSetAtom(normalizationAtom)
-	const setPresentation = useSetAtom(presentationAtom)
-	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
 	const setLookThrough = useSetAtom(lookThroughAtom)
@@ -118,34 +92,20 @@ export function useApplySceneSettings() {
 				history: 'keep' | 'start'
 			}
 		) => {
-			const {
-				bounds,
-				environment,
-				camera,
-				controls,
-				shadows,
-				normalization,
-				presentation
-			} = withSceneSettingsDefaults(settings)
 			// A scene saved before `lighting` opens with the lighting it meant, so
 			// the Lighting tool edits it from there and a save writes `lighting`.
 			// Only here, in the editor: a server read that filled it would store
 			// a frozen copy of the old settings on the next write, and an edit to
 			// `environment` or `shadows` would stop showing.
-			const lighting = settings.lighting ?? resolveLighting(settings)
+			const edit: SceneEditSettings = {
+				...withSceneSettingsDefaults(settings),
+				lighting: settings.lighting ?? resolveLighting(settings),
+				hotspots: settings.hotspots ?? []
+			}
+			const { camera } = edit
 
-			setAnimation(settings.animation)
+			writeSceneSettings(edit)
 			setAnimationDrift(null)
-			setBounds(bounds)
-			setEnv(environment)
-			setLighting(lighting)
-			setInteractions(settings.interactions)
-			setCamera(camera)
-			setControls(controls)
-			setShadows(shadows)
-			setNormalization(normalization)
-			setPresentation(presentation)
-			setHotspots(settings.hotspots ?? [])
 			// The scene opens on its default camera, which is also the one selected.
 			const openingCameraId =
 				resolveDefaultSceneCameraId(camera.cameras) ??
@@ -158,21 +118,7 @@ export function useApplySceneSettings() {
 			setCameraToolPath([])
 			resetHotspotEditing()
 			setLastSavedSettings(
-				isSavedBaseline
-					? {
-							animation: settings.animation,
-							bounds,
-							environment,
-							lighting,
-							interactions: settings.interactions,
-							camera,
-							controls,
-							shadows,
-							normalization,
-							presentation,
-							hotspots: settings.hotspots
-						}
-					: null
+				isSavedBaseline ? { ...edit, hotspots: settings.hotspots } : null
 			)
 			if (history === 'start') resetSceneHistory()
 			else rebaseSceneHistory()
@@ -181,23 +127,13 @@ export function useApplySceneSettings() {
 			rebaseSceneHistory,
 			resetHotspotEditing,
 			resetSceneHistory,
-			setAnimation,
 			setAnimationDrift,
-			setBounds,
-			setCamera,
-			setControls,
-			setEnv,
-			setHotspots,
-			setInteractions,
 			setLastSavedSettings,
-			setLighting,
-			setNormalization,
-			setPresentation,
 			setLookThrough,
 			setCameraToolPath,
 			setSelectedCameraId,
-			setShadows,
-			setViewCameraId
+			setViewCameraId,
+			writeSceneSettings
 		]
 	)
 }
@@ -212,18 +148,8 @@ export function useApplySceneSettings() {
  * to /publisher, which is the same route.
  */
 export function useResetSceneState() {
-	const setAnimation = useSetAtom(animationAtom)
+	const writeSceneSettings = useSetAtom(writeSceneSettingsAtom)
 	const setAnimationDrift = useSetAtom(animationDriftAtom)
-	const setBounds = useSetAtom(boundsAtom)
-	const setEnv = useSetAtom(environmentAtom)
-	const setLighting = useSetAtom(lightingAtom)
-	const setInteractions = useSetAtom(interactionsAtom)
-	const setCamera = useSetAtom(cameraAtom)
-	const setControls = useSetAtom(controlsAtom)
-	const setShadows = useSetAtom(shadowsAtom)
-	const setNormalization = useSetAtom(normalizationAtom)
-	const setPresentation = useSetAtom(presentationAtom)
-	const setHotspots = useSetAtom(hotspotsAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
 	const setViewCameraId = useSetAtom(viewCameraIdAtom)
 	const setLookThrough = useSetAtom(lookThroughAtom)
@@ -244,18 +170,8 @@ export function useResetSceneState() {
 	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
 
 	return useCallback(() => {
-		setAnimation(undefined)
+		writeSceneSettings(newSceneSettings)
 		setAnimationDrift(null)
-		setBounds(defaultBoundsOptions)
-		setEnv(defaultEnvOptions)
-		setLighting(defaultLighting)
-		setInteractions(undefined)
-		setCamera(newSceneCameraOptions)
-		setControls(defaultControlsOptions)
-		setShadows(defaultShadowsOptions)
-		setNormalization(defaultNormalizationOptions)
-		setPresentation(defaultPresentationOptions)
-		setHotspots([])
 		const openingCameraId =
 			defaultCameraOptions.activeCameraId ??
 			defaultCameraOptions.cameras?.[0]?.cameraId ??
@@ -278,30 +194,20 @@ export function useResetSceneState() {
 	}, [
 		resetHotspotEditing,
 		resetSceneHistory,
-		setAnimation,
 		setAnimationDrift,
 		setBakedShadowSource,
-		setBounds,
-		setCamera,
-		setControls,
-		setEnv,
-		setLighting,
-		setHotspots,
-		setInteractions,
+		setCameraToolPath,
 		setKeptOriginal,
 		setLastSavedSceneId,
 		setLastSavedSceneMeta,
 		setLastSavedSettings,
-		setNormalization,
+		setLookThrough,
 		setOptimizationRuntime,
 		setOptimizationState,
-		setPresentation,
 		setRawModelDiagonal,
 		setSceneMetaState,
-		setLookThrough,
-		setCameraToolPath,
 		setSelectedCameraId,
 		setViewCameraId,
-		setShadows
+		writeSceneSettings
 	])
 }

@@ -16,6 +16,7 @@ import {
 	resolveDefaultSceneCameraId
 } from '../domain/scene/scene-camera'
 
+import type { SceneEditSettings } from '../domain/scene/client/scene-history'
 import type {
 	AnimationReconciliation,
 	AnimationSettings,
@@ -32,6 +33,7 @@ import type {
 	ShadowsProps
 } from '@vctrl/core'
 import type { BakedShadow, SceneCameraSnapshot } from '@vctrl/viewer'
+import type { Getter, PrimitiveAtom, Setter } from 'jotai'
 
 /**
  * Absent until the author turns animation on, and absent means off: a model
@@ -202,37 +204,116 @@ const resetHotspotEditingAtom = atom(null, (_get, set) => {
 // signature), or null when the scene has none. Set during hydration so the viewer
 // can render the stored shadow instead of recomputing the bake.
 const bakedShadowSourceAtom = atom<BakedShadow | null>(null)
-/*
-  Shaped as `SceneSettings`, field for field, deliberately. This used to name
-  the environment `env`, so every consumer hand-wrote the mapping back to
-  `SceneSettings` - and two of the three then enumerated the rest of the fields
-  by hand and dropped whatever had been added since. Matching the type means a
-  consumer spreads instead of transcribing.
+/**
+ * Every settings section's atom: the one place the Publisher's store names
+ * the sections. Typed as a total record over `SceneSettings`, so a section
+ * added to core fails to compile here until it has an atom, and everything
+ * that reads or writes "all the settings" (the aggregate below, undo and
+ * redo, opening a scene, a new scene) goes through this list instead of
+ * naming the sections again.
+ */
+type SceneSettingsKey = keyof SceneSettings
 
-  `satisfies` rather than a type annotation, and it is load-bearing: a spread
-  of this object into a `SceneSettings` type-checks even when a key is
-  misnamed, because every field is optional and a spread gets no excess
-  property check. `satisfies` is what rejects the misnamed key here, at the one
-  place it can still be seen.
+/**
+ * Each section's value as its atom holds it, every key required. Mapped over
+ * the key alias, not `keyof SceneSettings` directly: a mapped type over
+ * `keyof X` copies X's optional marks, and `-?` would strip the `undefined`
+ * that `animation` and `interactions` may hold.
+ */
+type SceneSettingsValues = {
+	[K in SceneSettingsKey]: SceneEditSettings[K]
+}
+
+/*
+  Mapped over `SceneSettingsValues`, whose keys are all required, rather than
+  over `SceneSettings` with `-?`: only then does TypeScript keep a generic key
+  tied to its own atom (`SceneSettingsAtoms[K]`) instead of widening to the
+  union of every section's atom, which is what lets `writeSection` go without
+  a cast.
 */
-const sceneViewerSettingsAtom = atom(
-	(get) =>
-		({
-			animation: get(animationAtom),
-			bounds: get(boundsAtom),
-			camera: get(cameraAtom),
-			controls: get(controlsAtom),
-			environment: get(environmentAtom),
-			lighting: get(lightingAtom),
-			interactions: get(interactionsAtom),
-			shadows: get(shadowsAtom),
-			normalization: get(normalizationAtom),
-			presentation: get(presentationAtom),
-			hotspots: get(hotspotsAtom)
-		}) satisfies SceneSettings
+type SceneSettingsAtoms = {
+	[K in keyof SceneSettingsValues]: PrimitiveAtom<SceneSettingsValues[K]>
+}
+
+const sceneSettingsAtoms: SceneSettingsAtoms = {
+	animation: animationAtom,
+	bounds: boundsAtom,
+	camera: cameraAtom,
+	controls: controlsAtom,
+	environment: environmentAtom,
+	lighting: lightingAtom,
+	interactions: interactionsAtom,
+	shadows: shadowsAtom,
+	normalization: normalizationAtom,
+	presentation: presentationAtom,
+	hotspots: hotspotsAtom
+}
+
+// `Object.keys` is typed `string[]`; on this total record the keys are
+// exactly `keyof SceneSettings`, so the narrowing is sound.
+const sceneSettingsKeys = Object.keys(sceneSettingsAtoms) as Array<
+	keyof SceneSettings
+>
+
+/** The settings of a new scene, before anything is chosen. */
+const newSceneSettings: SceneEditSettings = {
+	animation: undefined,
+	bounds: defaultBoundsOptions,
+	camera: newSceneCameraOptions,
+	controls: defaultControlsOptions,
+	environment: defaultEnvOptions,
+	lighting: defaultLighting,
+	interactions: undefined,
+	shadows: defaultShadowsOptions,
+	normalization: defaultNormalizationOptions,
+	presentation: defaultPresentationOptions,
+	hotspots: []
+}
+
+/**
+ * The scene's settings as the atoms hold them. Annotated rather than built
+ * from `sceneSettingsAtoms`, so the compiler checks it: `SceneEditSettings`
+ * requires every section, and each value must be its atom's type.
+ */
+const sceneViewerSettingsAtom = atom((get): SceneEditSettings => ({
+	animation: get(animationAtom),
+	bounds: get(boundsAtom),
+	camera: get(cameraAtom),
+	controls: get(controlsAtom),
+	environment: get(environmentAtom),
+	lighting: get(lightingAtom),
+	interactions: get(interactionsAtom),
+	shadows: get(shadowsAtom),
+	normalization: get(normalizationAtom),
+	presentation: get(presentationAtom),
+	hotspots: get(hotspotsAtom)
+}))
+
+/** Writes one section, keeping the key and its value's type together. */
+function writeSection<K extends keyof SceneSettingsValues>(
+	get: Getter,
+	set: Setter,
+	key: K,
+	value: SceneSettingsValues[K]
+) {
+	const target = sceneSettingsAtoms[key]
+	if (!Object.is(get(target), value)) set(target, value)
+}
+
+/** Writes settings into the atoms, skipping every value that is unchanged. */
+const writeSceneSettingsAtom = atom(
+	null,
+	(get, set, settings: SceneEditSettings) => {
+		for (const key of sceneSettingsKeys) {
+			writeSection(get, set, key, settings[key])
+		}
+	}
 )
 
 export {
+	newSceneSettings,
+	sceneSettingsAtoms,
+	writeSceneSettingsAtom,
 	// Vectreal viewer settings atoms
 	activeHotspotIdAtom,
 	heldHotspotCardIdAtom,
