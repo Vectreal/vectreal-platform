@@ -20,6 +20,7 @@ export function occlusionBakeSignature(
 	hash.numbers([
 		OCCLUSION_BAKE_VERSION,
 		options.resolution,
+		options.texelDensity ?? -1,
 		options.samples,
 		options.distance
 	])

@@ -63,6 +63,13 @@ describe('occlusionBakeSignature', () => {
 	it('changes with anything that changes the pixels', () => {
 		const base = signatureOf(quadDocument())
 
+		expect(
+			signatureOf(quadDocument(), {
+				...DEFAULT_OCCLUSION_BAKE_OPTIONS,
+				texelDensity: 1024
+			})
+		).not.toBe(base)
+
 		expect(signatureOf(quadDocument({ translation: [0, 1, 0] }))).not.toBe(base)
 		expect(signatureOf(quadDocument({ uvMax: 0.5 }))).not.toBe(base)
 		expect(signatureOf(quadDocument({ alphaMode: 'BLEND' }))).not.toBe(base)

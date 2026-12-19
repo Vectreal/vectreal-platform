@@ -218,6 +218,14 @@ describe('bakeWithRecovery', () => {
 })
 
 describe('lowerDetail', () => {
+	it('halves the texel density too, when a bake sizes its maps by it', () => {
+		expect(lowerDetail({ ...OPTIONS, texelDensity: 512 })).toMatchObject({
+			resolution: 256,
+			texelDensity: 256
+		})
+		expect(lowerDetail(OPTIONS)).not.toHaveProperty('texelDensity')
+	})
+
 	it('halves resolution and samples and keeps the rest', () => {
 		expect(lowerDetail(OPTIONS)).toEqual({
 			resolution: 256,
