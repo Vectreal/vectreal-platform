@@ -22,6 +22,10 @@ import {
 } from '../../../../../lib/domain/scene/material-edit'
 import { materialEditsMatch } from '../../../../../lib/domain/scene/material-edits'
 import {
+	materialWarningCount,
+	materialWarnings
+} from '../../../../../lib/domain/scene/material-warnings'
+import {
 	materialHighlightAtom,
 	materialPickAtom,
 	materialPreviewAtom
@@ -96,6 +100,15 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 		next.focus()
 	}
 }
+
+/** A row's state in a few words: its edits, and the values worth a look. */
+const rowSummary = (edits: number, warnings: number) =>
+	[
+		edits === 0 ? null : edits === 1 ? '1 edit' : `${edits} edits`,
+		warnings === 0 ? null : `${warnings} to check`
+	]
+		.filter(Boolean)
+		.join(' · ') || undefined
 
 /**
  * One material's values: the source's, with the author's edits on top, and
@@ -328,6 +341,25 @@ function MaterialEditor({
 		<>
 			<MaterialsStatus progress />
 
+			{materialWarnings(material, edit).map((warning) => (
+				<InlineNotice key={warning.kind} tone="warning">
+					<p>{warning.reason}</p>
+					<div className="mt-2 flex flex-wrap gap-2">
+						{warning.fixes.map((fix) => (
+							<Button
+								key={fix.label}
+								variant="outline"
+								size="sm"
+								onClick={() => commit(fix.patch)}
+								className="shell-focus h-7 px-2"
+							>
+								{fix.label}
+							</Button>
+						))}
+					</div>
+				</InlineNotice>
+			))}
+
 			{colorField(
 				'baseColor',
 				material.textures.baseColor
@@ -464,6 +496,19 @@ const MaterialsSettings = () => {
 	const setHighlight = useSetAtom(materialHighlightAtom)
 	// Leaving the tool leaves nothing lit.
 	useEffect(() => () => setHighlight(null), [setHighlight])
+	/**
+	 * Whether an edit can find the material at `place`: none is contested for
+	 * it, and it has one or a first one would find it.
+	 */
+	const isEditable = (place: number) => {
+		const material = materials[place]
+		return (
+			material !== undefined &&
+			!bySource[place]?.contested &&
+			(bySource[place]?.edit !== undefined ||
+				canEditMaterial(materials, material, byFingerprint))
+		)
+	}
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const material = materials.find((entry) => entry.index === selected)
@@ -517,6 +562,7 @@ const MaterialsSettings = () => {
 					}}
 				>
 					{materials.map((entry, place) => {
+						const editable = isEditable(place)
 						const count = editedFields(bySource[place]?.edit).length
 						return (
 							<div
@@ -542,13 +588,12 @@ const MaterialsSettings = () => {
 											className="ring-foreground/30 block size-4 rounded-full ring-1"
 										/>
 									}
-									summary={
-										count === 0
-											? undefined
-											: count === 1
-												? '1 edit'
-												: `${count} edits`
-									}
+									summary={rowSummary(
+										count,
+										editable
+											? materialWarningCount(entry, bySource[place]?.edit)
+											: 0
+									)}
 								/>
 							</div>
 						)
@@ -571,11 +616,7 @@ const MaterialsSettings = () => {
 						key={material.index}
 						material={material}
 						sources={{ sources: materials, byFingerprint }}
-						editable={
-							!bySource[materials.indexOf(material)]?.contested &&
-							(bySource[materials.indexOf(material)]?.edit !== undefined ||
-								canEditMaterial(materials, material, byFingerprint))
-						}
+						editable={isEditable(materials.indexOf(material))}
 					/>
 				)}
 			</DrillDownView>

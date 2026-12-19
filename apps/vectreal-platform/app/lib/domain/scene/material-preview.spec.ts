@@ -80,6 +80,8 @@ describe('materialPreviewPatches', () => {
 		clearcoat: 0,
 		clearcoatRoughness: 0,
 		alphaMode: 'OPAQUE',
+		alphaCutoff: 0.5,
+		transmission: 0,
 		doubleSided: false,
 		castShadow: true,
 		receiveShadow: true,

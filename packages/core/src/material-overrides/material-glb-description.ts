@@ -1,5 +1,6 @@
 import {
 	KHRMaterialsClearcoat,
+	KHRMaterialsTransmission,
 	KHRMaterialsEmissiveStrength
 } from '@gltf-transform/extensions'
 
@@ -49,6 +50,9 @@ export function describeGlbMaterials(bytes: Uint8Array): MaterialDescription[] {
 		)
 		const [r, g, b, opacity] = numbersOr(pbr['baseColorFactor'], [1, 1, 1, 1])
 		const alphaMode = material['alphaMode']
+		const transmission = record(
+			extensions[KHRMaterialsTransmission.EXTENSION_NAME]
+		)
 		const has = (slot: unknown) => record(slot)['index'] !== undefined
 		return describe(
 			index,
@@ -63,6 +67,8 @@ export function describeGlbMaterials(bytes: Uint8Array): MaterialDescription[] {
 				clearcoat: numberOr(clearcoat['clearcoatFactor'], 0),
 				clearcoatRoughness: numberOr(clearcoat['clearcoatRoughnessFactor'], 0),
 				alphaMode: isAlphaMode(alphaMode) ? alphaMode : 'OPAQUE',
+				alphaCutoff: numberOr(material['alphaCutoff'], 0.5),
+				transmission: numberOr(transmission['transmissionFactor'], 0),
 				doubleSided: material['doubleSided'] === true,
 				castShadow: shadowChoice(material['extras'], 'castShadow'),
 				receiveShadow: shadowChoice(material['extras'], 'receiveShadow'),
