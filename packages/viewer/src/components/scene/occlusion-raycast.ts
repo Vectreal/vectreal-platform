@@ -203,8 +203,8 @@ function nearestOnMesh(
 
 /**
  * Hands `visit` the hits in `root` along the raycaster's ray, with the object
- * hit, each object's nearest first where a tree answers for it, until `visit`
- * returns true.
+ * hit and the index of its material the face is drawn with, each object's
+ * nearest first where a tree answers for it, until `visit` returns true.
  *
  * The walk follows `Raycaster.intersectObject`: layers are tested per
  * object, invisible objects still count unless `visibleOnly` says otherwise,
@@ -215,7 +215,7 @@ function nearestOnMesh(
 function visitHits(
 	root: Object3D,
 	raycaster: Raycaster,
-	visit: (point: Vector3, object: Object3D) => boolean,
+	visit: (point: Vector3, object: Object3D, materialIndex: number) => boolean,
 	{ visibleOnly = false, buildMissing = true }: RaycastOptions = {}
 ): void {
 	const pending: Object3D[] = [root]
@@ -236,14 +236,24 @@ function visitHits(
 					tree,
 					raycaster
 				)
-				if (point && visit(point, object)) return
+				// A tree answers only for a mesh with one material (`isAccelerable`).
+				if (point && visit(point, object, 0)) return
 			} else {
 				hits.length = 0
 				// Typed as void, but three's own walk reads `false` from it.
 				const result = object.raycast(raycaster, hits) as unknown
-				const found = hits.map((hit) => [hit.point, hit.object] as const)
+				const found = hits.map(
+					(hit) =>
+						[hit.point, hit.object, hit.face?.materialIndex ?? 0] as const
+				)
 				hits.length = 0
-				if (found.some(([point, hitObject]) => visit(point, hitObject))) return
+				if (
+					found.some(([point, hitObject, materialIndex]) =>
+						visit(point, hitObject, materialIndex)
+					)
+				) {
+					return
+				}
 				if (result === false) descend = false
 			}
 		}
@@ -275,27 +285,39 @@ export function isRayBlocked(
 	return blocked
 }
 
+/** Where a ray first meets a model, as `nearestIntersection` finds it. */
+export interface NearestIntersection {
+	/** In world space. */
+	point: Vector3
+	object: Object3D
+	/**
+	 * The face's index into the object's materials, as three's
+	 * `Intersection.face.materialIndex`: 0 for an object with one material.
+	 */
+	materialIndex: number
+}
+
 /**
- * Where the raycaster's ray first meets `root`, in world space, and the
- * object it meets there, or null: what `raycaster.intersectObject(root,
- * true)[0]` would give, for a raycaster whose `near` is 0, on the same bounds
- * trees as `isRayBlocked`.
+ * Where the raycaster's ray first meets `root`, the object it meets there and
+ * which of its materials the face is drawn with, or null: what
+ * `raycaster.intersectObject(root, true)[0]` would give, for a raycaster whose
+ * `near` is 0, on the same bounds trees as `isRayBlocked`.
  */
 export function nearestIntersection(
 	root: Object3D,
 	raycaster: Raycaster,
 	options?: RaycastOptions
-): { point: Vector3; object: Object3D } | null {
-	let nearest: { point: Vector3; object: Object3D } | null = null
+): NearestIntersection | null {
+	let nearest: NearestIntersection | null = null
 	let nearestDistance = Infinity
 	visitHits(
 		root,
 		raycaster,
-		(point, object) => {
+		(point, object, materialIndex) => {
 			const distance = raycaster.ray.origin.distanceTo(point)
 			if (distance < nearestDistance) {
 				nearestDistance = distance
-				nearest = { point: point.clone(), object }
+				nearest = { point: point.clone(), object, materialIndex }
 			}
 			return false
 		},

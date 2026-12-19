@@ -20,6 +20,7 @@ const layer = readFileSync(
 )
 
 const viewerSrc = join(import.meta.dirname, '..', '..')
+const raycastEntry = join(viewerSrc, 'raycast.ts')
 
 /** Every viewer source module, specs and stories aside. */
 const sources = (directory: string): string[] =>
@@ -66,6 +67,9 @@ describe('the hotspot occlusion pass', () => {
 		// pattern free to cross a line start would run from an unrelated import
 		// into the type-only one.
 		const staticImporters = sources(viewerSrc).filter((path) => {
+			// The `@vctrl/viewer/raycast` entry: a bundle of its own, which no
+			// viewer module imports (checked below).
+			if (path === raycastEntry) return false
 			const source = readFileSync(path, 'utf8')
 			return (
 				/^(?:import|export)(?!\s+type\b)(?:(?!^(?:import|export)\b)[\s\S])*?from\s+['"][^'"]*occlusion-raycast['"]/m.test(
@@ -77,6 +81,15 @@ describe('the hotspot occlusion pass', () => {
 		})
 
 		expect(staticImporters).toEqual([])
+	})
+
+	it('reaches a host only through its own entry, which no viewer module imports', () => {
+		const importers = sources(viewerSrc).filter((path) =>
+			/(?:from\s+|import\s*\(?\s*)['"][^'"]*\/raycast(?:\.[jt]sx?)?['"]/.test(
+				readFileSync(path, 'utf8')
+			)
+		)
+		expect(importers).toEqual([])
 	})
 
 	it('never falls back to a brute-force raycast of the model', () => {

@@ -50,6 +50,9 @@ export default defineConfig({
 				// React only: the still a scene shows until a visitor asks for it,
 				// for a page that must not download three before then.
 				poster: path.resolve(import.meta.dirname, 'src/poster.ts'),
+				// three and three-mesh-bvh: the model raycast, for a host that casts
+				// every frame. Its own entry, as the viewer loads it on demand.
+				raycast: path.resolve(import.meta.dirname, 'src/raycast.ts'),
 				// Each language its own file, `@vctrl/viewer/locales/de`, which the
 				// viewer also loads on demand: a page gets only the one it shows.
 				...Object.fromEntries(

@@ -21,6 +21,7 @@ import {
 	Uint16BufferAttribute,
 	Vector3
 } from 'three'
+import { MeshBVH } from 'three-mesh-bvh'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -457,6 +458,51 @@ describe('nearestIntersection', () => {
 			if (expected) hit++
 		}
 		expect(hit).toBeGreaterThan(100)
+	})
+
+	it('names the material the face is drawn with, as three does', () => {
+		// Two groups on one geometry, a material each: three's own raycast
+		// answers for it, and says which face, so which material.
+		const geometry = new BoxGeometry(1, 1, 1)
+		geometry.clearGroups()
+		const half = geometry.index!.count / 2
+		geometry.addGroup(0, half, 0)
+		geometry.addGroup(half, half, 1)
+		const box = new Mesh(geometry, [material(), material()])
+		const single = new Mesh(new PlaneGeometry(1, 1), material())
+		single.position.x = 3
+		const root = new Group()
+		root.add(box, single)
+		root.updateMatrixWorld(true)
+		const raycaster = new Raycaster()
+		const next = random(7)
+		const seen = new Set<number>()
+
+		for (let i = 0; i < 200; i++) {
+			const origin = new Vector3(
+				next() - 0.5,
+				next() - 0.5,
+				next() - 0.5
+			).setLength(4)
+			aim(raycaster, origin, new Vector3(0, 0, 0))
+			const expected = raycaster.intersectObject(root, true)[0]
+			const found = nearestIntersection(root, raycaster)
+			expect(found?.materialIndex, `ray ${i}`).toBe(
+				expected?.face?.materialIndex
+			)
+			if (found) seen.add(found.materialIndex)
+		}
+		expect([...seen].sort()).toEqual([0, 1])
+
+		// One material: a tree answers, and the index is 0.
+		const treeCast = vi.spyOn(MeshBVH.prototype, 'raycastFirst')
+		aim(raycaster, new Vector3(3, 0, 4), new Vector3(3, 0, 0))
+		expect(nearestIntersection(root, raycaster)).toMatchObject({
+			object: single,
+			materialIndex: 0
+		})
+		expect(treeCast).toHaveBeenCalled()
+		treeCast.mockRestore()
 	})
 
 	describe('visibleOnly', () => {
