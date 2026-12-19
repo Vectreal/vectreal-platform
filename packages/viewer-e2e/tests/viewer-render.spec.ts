@@ -682,10 +682,10 @@ test('publishing bakes occlusion on the GPU into the GLB, from the published cor
 	const bake = await page.evaluate(() => window.__BAKE_E2E__)
 	if (bake?.status !== 'baked') throw new Error(bake?.error ?? 'no bake')
 
-	// The floor and leaf are baked; the box and canopy have no UVs, so they
-	// only cast.
+	// The floor and leaf are baked; the box, canopy and decal have no UVs, so
+	// they only cast.
 	expect(bake.baked).toEqual(['floor', 'leaf'])
-	expect(bake.skipped).toEqual(['box:no-uv0', 'canopy:no-uv0'])
+	expect(bake.skipped).toEqual(['box:no-uv0', 'canopy:no-uv0', 'decal:no-uv0'])
 
 	// Dark under the box, partly open beside it, open far from it. The open
 	// texel at the box's mirror image across v = 0.5 proves the bake is read
@@ -699,6 +699,9 @@ test('publishing bakes occlusion on the GPU into the GLB, from the published cor
 	// kept only some of its samples, or aimed them all one way, misses this.
 	expect(bake.canopy).toBeGreaterThan(70)
 	expect(bake.canopy).toBeLessThan(170)
+	// A second shell 1 mm over the floor hides nothing from the sky: the
+	// floor under it is as open as the floor far from everything.
+	expect(bake.decal).toBeGreaterThan(245)
 
 	// Every texel above was read from the published GLB: a PNG in the floor's
 	// occlusion slot, on the first UV set.
@@ -713,6 +716,7 @@ test('publishing bakes occlusion on the GPU into the GLB, from the published cor
 	expect(bake.lights.mirrored).toBeGreaterThan(245)
 	expect(bake.lights.under).toBeLessThan(10)
 	expect(bake.lights.canopy).toBeLessThan(10)
+	expect(bake.lights.decal).toBeGreaterThan(245)
 	// The leaf shades the floor only under its opaque quadrant, the one at
 	// low v: read upside down, the shadow lands on leafClearV instead. The
 	// occlusion bake casts through the same ray test, but one quadrant of a
@@ -833,6 +837,7 @@ declare global {
 					far: number
 					mirrored: number
 					canopy: number
+					decal: number
 					storedPng: boolean
 					lights: {
 						baked: string[]
@@ -841,6 +846,7 @@ declare global {
 						far: number
 						mirrored: number
 						canopy: number
+						decal: number
 						shared: number
 						loaded: boolean
 					}
