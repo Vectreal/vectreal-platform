@@ -60,18 +60,18 @@ function spread(image: Uint8Array) {
 }
 
 describe('smoothing a bake', () => {
-	it('takes the grain out of a surface the rays saw as evenly open', () => {
+	it('takes the grain out of a surface the rays saw as evenly open', async () => {
 		let seed = 7
 		const noise = () =>
 			((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 80
 		const noisy = pixels(() => Math.round(128 + noise()))
 		const before = spread(noisy)
-		const after = spread(smoothBake(noisy, SIZE, flat))
+		const after = spread(await smoothBake(noisy, SIZE, flat))
 		expect(after.deviation).toBeLessThan(before.deviation / 4)
 		expect(Math.abs(after.mean - before.mean)).toBeLessThan(2)
 	})
 
-	it('keeps a crease: texels facing another way are not averaged in', () => {
+	it('keeps a crease: texels facing another way are not averaged in', async () => {
 		// Left half the floor, right half a wall rising from its edge.
 		const crease = guide((x, y) =>
 			x < SIZE / 2
@@ -81,7 +81,7 @@ describe('smoothing a bake', () => {
 						normal: [-1, 0, 0]
 					}
 		)
-		const image = smoothBake(
+		const image = await smoothBake(
 			pixels((x) => (x < SIZE / 2 ? 0 : 255)),
 			SIZE,
 			crease
@@ -90,13 +90,13 @@ describe('smoothing a bake', () => {
 		expect(at(image, SIZE / 2, 10)).toBe(255)
 	})
 
-	it('keeps islands apart that only neighbor in the map', () => {
+	it('keeps islands apart that only neighbor in the map', async () => {
 		// The right half is another part, a meter away on the model.
 		const islands = guide((x, y) => ({
 			at: [x * STEP + (x < SIZE / 2 ? 0 : 1), y * STEP, 0],
 			normal: [0, 0, 1]
 		}))
-		const image = smoothBake(
+		const image = await smoothBake(
 			pixels((x) => (x < SIZE / 2 ? 0 : 255)),
 			SIZE,
 			islands
@@ -105,12 +105,12 @@ describe('smoothing a bake', () => {
 		expect(at(image, SIZE / 2, 10)).toBe(255)
 	})
 
-	it('keeps a step: a surface a few texels below is not averaged in', () => {
+	it('keeps a step: a surface a few texels below is not averaged in', async () => {
 		const step = guide((x, y) => ({
 			at: [x * STEP, y * STEP, x < SIZE / 2 ? 0 : -3 * STEP],
 			normal: [0, 0, 1]
 		}))
-		const image = smoothBake(
+		const image = await smoothBake(
 			pixels((x) => (x < SIZE / 2 ? 255 : 0)),
 			SIZE,
 			step
@@ -119,13 +119,50 @@ describe('smoothing a bake', () => {
 		expect(at(image, SIZE / 2, 10)).toBe(0)
 	})
 
-	it('leaves texels no triangle covers as they are', () => {
+	it('leaves texels no triangle covers as they are', async () => {
 		const half = guide((x, y) =>
 			x < SIZE / 2 ? { at: [x * STEP, y * STEP, 0], normal: [0, 0, 1] } : null
 		)
 		const image = pixels((x) => (x < SIZE / 2 ? 200 : 9))
-		const smoothed = smoothBake(image, SIZE, half)
+		const smoothed = await smoothBake(image, SIZE, half)
 		expect(at(smoothed, SIZE / 2 + 1, 10)).toBe(9)
 		expect(at(smoothed, SIZE / 2 - 1, 10)).toBe(200)
+	})
+
+	it('keeps a texel whose normal is undefined as it was', async () => {
+		const flatless = guide((x, y) => ({
+			at: [x * STEP, y * STEP, 0],
+			normal: x === 10 && y === 10 ? [0, 0, 0] : [0, 0, 1]
+		}))
+		const image = await smoothBake(
+			pixels(() => 180),
+			SIZE,
+			flatless
+		)
+		expect(at(image, 10, 10)).toBe(180)
+	})
+
+	it('yields every few rows, so a large map reports as it goes', async () => {
+		const side = 96
+		const positions = new Float32Array(side * side * 4)
+		const normals = new Float32Array(side * side * 4)
+		for (let i = 0; i < side * side; i++) {
+			positions.set(
+				[(i % side) * STEP, Math.floor(i / side) * STEP, 0, 1],
+				i * 4
+			)
+			normals.set([0, 0, 1, 0], i * 4)
+		}
+		let yields = 0
+		await smoothBake(
+			new Uint8Array(side * side * 4).fill(200),
+			side,
+			{ positions, normals },
+			async () => {
+				yields++
+			}
+		)
+		// After rows 32 and 64.
+		expect(yields).toBe(2)
 	})
 })

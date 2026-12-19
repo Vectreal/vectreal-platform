@@ -98,6 +98,8 @@ function idleRenderer({
 		autoClear: true,
 		domElement: new EventTarget(),
 		getContext: () => gl,
+		// Float targets read back, so the occlusion bake smooths.
+		extensions: { has: () => true },
 		getRenderTarget: () => null,
 		getClearColor: (color: unknown) => color,
 		getClearAlpha: () => 1,

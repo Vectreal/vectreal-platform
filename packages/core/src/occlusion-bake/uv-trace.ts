@@ -452,7 +452,9 @@ export async function traceInUvSpace(
 			let pixels: Uint8Array = new Uint8Array(size * size * 4)
 			renderer.readRenderTargetPixels(resolved, 0, 0, size, size, pixels)
 			throwIfLost()
-			if (trace.smooth) {
+			// Positions need full floats to be read back: without them the bake
+			// keeps its grain rather than smooth on a guide it cannot read.
+			if (trace.smooth && renderer.extensions.has('EXT_color_buffer_float')) {
 				guide.setSize(size, size)
 				const read = (material: ShaderMaterial) => {
 					for (const child of scene.children)
@@ -467,7 +469,16 @@ export async function traceInUvSpace(
 				const positions = read(positionMaterial)
 				const normals = read(normalMaterial)
 				throwIfLost()
-				pixels = smoothBake(pixels, size, { positions, normals })
+				pixels = await smoothBake(
+					pixels,
+					size,
+					{ positions, normals },
+					async () => {
+						// The same share again: a report the worker's stall limit counts.
+						trace.onProgress?.(worked / work)
+						await nextTask()
+					}
+				)
 			}
 			fillGutter(pixels, size, trace.empty)
 			for (const material of sheet.materials) {
