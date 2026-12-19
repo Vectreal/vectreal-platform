@@ -210,4 +210,19 @@ describe('materialWarnings', () => {
 			'metal-dark'
 		])
 	})
+
+	it('settles a fix without undoing what it sets', () => {
+		const material = {
+			...base,
+			metallic: 0.6,
+			roughness: 1,
+			baseColor: rgb(0.8, 0.8, 0.8)
+		}
+		const [partial] = materialWarnings(material, undefined)
+		expect(partial.fixes[0]).toMatchObject({
+			label: 'Make it metal',
+			patch: { metallic: 1, roughness: 0.9 }
+		})
+		expect(kinds(material, edited(partial.fixes[0].patch))).toEqual([])
+	})
 })

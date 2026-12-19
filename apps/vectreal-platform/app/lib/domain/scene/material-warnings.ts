@@ -204,7 +204,8 @@ const SETTLE_LIMIT = 6
  * `patch` with the warnings it would raise put right too, by each one's
  * first fix, so a fix never lands the material in a new warning: making a
  * white metal non-metal also darkens it out of too-bright. A warning already
- * there before is left to the author, whose choice it is.
+ * there before is left to the author, whose choice it is, and nothing the
+ * fix itself sets is changed on the way.
  */
 function settled(
 	material: MaterialDescription,
@@ -218,8 +219,12 @@ function settled(
 			...base(material, edit),
 			...next
 		}).find(({ kind }) => !before.has(kind))
-		if (!raised) break
-		next = { ...next, ...raised.fixes[0].patch }
+		// Never by changing a field set so far: "Make it metal" stays metal.
+		const keeps = raised?.fixes.find((fix) =>
+			Object.keys(fix.patch).every((field) => !(field in next))
+		)
+		if (!keeps) break
+		next = { ...next, ...keeps.patch }
 	}
 	return next
 }
