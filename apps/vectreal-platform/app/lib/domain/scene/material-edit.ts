@@ -1,4 +1,7 @@
-import { resolveMaterialOverrides } from '@vctrl/core/material-overrides'
+import {
+	materialOverrideFits,
+	resolveMaterialOverrides
+} from '@vctrl/core/material-overrides'
 
 import type { MaterialOverride } from '@vctrl/core'
 import type { MaterialDescription } from '@vctrl/core/material-overrides'
@@ -90,8 +93,8 @@ const sameValue = (a: unknown, b: unknown) =>
 
 /**
  * Each source material's edit, as a pass finds it: `resolveMaterialOverrides`
- * over the source's materials. `contested` marks a material some edit names
- * but cannot be told to belong to (its name repeats, or two edits claim it):
+ * over the source's materials. `contested` marks a material an unresolved
+ * edit could have been made on (its name repeats, or two edits claim it):
  * the pass applies none of them, so an editor must not show one as its value.
  * `byFingerprint` is off for a source already carrying its edits.
  */
@@ -106,7 +109,9 @@ export function materialEditsBySource(
 		return {
 			edit: own[0],
 			contested: edits.some(
-				(edit, i) => resolved[i] === null && edit.name === source.name
+				(edit, i) =>
+					resolved[i] === null &&
+					materialOverrideFits(source, edit, { byFingerprint })
 			)
 		}
 	})

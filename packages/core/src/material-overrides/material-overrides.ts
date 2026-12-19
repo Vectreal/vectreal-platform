@@ -26,6 +26,23 @@ export interface MaterialOverrideMatch {
 }
 
 /**
+ * Whether `override` could have been made on `material`: same name, and the
+ * same digest where digests are checked and the override recorded one.
+ */
+export function materialOverrideFits(
+	material: { name: string; fingerprint: string },
+	override: MaterialOverride,
+	{ byFingerprint = true }: MaterialMatchOptions = {}
+): boolean {
+	return (
+		material.name === override.name &&
+		(!byFingerprint ||
+			!override.fingerprint ||
+			material.fingerprint === override.fingerprint)
+	)
+}
+
+/**
  * Which material each override was made on, by its place in `materials`, or
  * null: the one at its place when name and digest agree there, otherwise the
  * one material anywhere with its name and digest. An override made with no
@@ -45,10 +62,8 @@ export function resolveMaterialOverrides(
 ): Array<number | null> {
 	const found = overrides.map((override) => {
 		const fits = (index: number) =>
-			materials[index]?.name === override.name &&
-			(!byFingerprint ||
-				!override.fingerprint ||
-				materials[index].fingerprint === override.fingerprint)
+			index in materials &&
+			materialOverrideFits(materials[index], override, { byFingerprint })
 		// By name alone, the place proves nothing: optimization may have
 		// removed or merged materials before it, and a name can repeat.
 		const candidates =

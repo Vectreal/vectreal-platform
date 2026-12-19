@@ -1,6 +1,7 @@
 export {
 	applyMaterialOverrides,
 	matchMaterialOverrides,
+	materialOverrideFits,
 	resolveMaterialOverrides,
 	type MaterialMatchOptions,
 	type MaterialOverrideMatch

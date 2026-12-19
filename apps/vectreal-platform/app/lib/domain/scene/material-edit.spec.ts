@@ -67,10 +67,11 @@ describe('materialEditsBySource', () => {
 			contested: false
 		})
 		// The original digests differently: not its edit, and not contested,
-		// since no other material is named for it.
-		expect(materialEditsBySource([disc, tire], saved, true)[0].edit).toBe(
-			undefined
-		)
+		// since the stale edit could not have been made on it.
+		expect(materialEditsBySource([disc, tire], saved, true)[0]).toEqual({
+			edit: undefined,
+			contested: false
+		})
 	})
 
 	it('shows no edit on a material the pass cannot tell apart', () => {
