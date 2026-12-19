@@ -11,7 +11,8 @@ import {
 } from './plan'
 import { triangleIndices, type ScenePrimitive } from './scene-primitives'
 
-import type { Document, Material } from '@gltf-transform/core'
+import type { Document, Material, Primitive } from '@gltf-transform/core'
+import type { MappingList, Transform } from '@gltf-transform/extensions'
 
 /** The last UV set three.js reads, TEXCOORD_3: a layout past it would not draw. */
 const LAST_UV_SET = 3
@@ -34,8 +35,10 @@ export interface PlannedBakeUvs extends BakeUvLayout {
  * whose own UVs cannot, for a UV reason alone, and in which set. Pure, so it
  * can say so before any layout is made. Undefined when no material needs one.
  *
- * The set is the first one none of those parts carries, so nothing a material
- * reads is replaced. A material with a texture whose UV set one of its parts
+ * The set is the first one no texture of those parts' materials reads, so
+ * nothing a material reads is replaced. A set a part carries but nothing
+ * reads is free, and is laid out over: one part's spare sets would otherwise
+ * push the set past the last one three.js reads, for every part. A material with a texture whose UV set one of its parts
  * lacks is left out: the layout would fill that set too, and the texture
  * would move. Past {@link MAX_LAYOUT_TRIANGLES}, or past the last set three.js
  * reads, every one of them says why instead.
@@ -65,9 +68,10 @@ export function planBakeUvs(
 	const drawnBy = (material: Material) =>
 		plan.primitives.filter((part) => part.material === material)
 	for (const { material, reason } of needing) {
-		const reads = readSets(material)
 		const lacksOne = drawnBy(material).some(({ primitive }) =>
-			reads.some((set) => !primitive.getAttribute(`TEXCOORD_${set}`))
+			partReads(primitive).some(
+				(set) => !primitive.getAttribute(`TEXCOORD_${set}`)
+			)
 		)
 		// Its own reason stands: the layout would fill a set its texture reads.
 		materials.set(material, lacksOne ? reason : undefined)
@@ -75,14 +79,11 @@ export function planBakeUvs(
 
 	const laidOut = [...materials].filter(([, reason]) => !reason)
 	const primitives = laidOut.flatMap(([material]) => drawnBy(material))
+	const read = new Set(
+		primitives.flatMap(({ primitive }) => partReads(primitive))
+	)
 	let texCoord = 1
-	while (
-		primitives.some(({ primitive }) =>
-			primitive.getAttribute(`TEXCOORD_${texCoord}`)
-		)
-	) {
-		texCoord++
-	}
+	while (read.has(texCoord)) texCoord++
 	const triangles = primitives.reduce(
 		(sum, { primitive }) => sum + triangleIndices(primitive).length / 3,
 		0
@@ -155,16 +156,45 @@ export async function writeBakeUvs(
 		{
 			watlas: module,
 			texcoord: planned.texCoord,
-			overwrite: false,
+			// The planned set may hold data nothing reads; a part that carries
+			// it would otherwise be skipped, and keep it.
+			overwrite: true,
 			weights: planned.primitives.map(({ worldMatrix }) => scaleOf(worldMatrix))
 		}
 	)
 }
 
-/** The UV sets a material's textures read, its extensions' included. */
+/**
+ * The UV sets a part's textures read: its material's, and those of every
+ * material a KHR_materials_variants mapping can switch it to.
+ */
+const partReads = (primitive: Primitive) => [
+	...new Set(
+		[
+			primitive.getMaterial(),
+			...(primitive
+				.getExtension<MappingList>('KHR_materials_variants')
+				?.listMappings()
+				.map((mapping) => mapping.getMaterial()) ?? [])
+		].flatMap((material) => (material ? readSets(material) : []))
+	)
+]
+
+/**
+ * The UV sets a material's textures read, its extensions' included. A
+ * KHR_texture_transform may name its own set, which a viewer that reads the
+ * extension uses instead; both count.
+ */
 const readSets = (material: Material) => [
 	...new Set(
-		listTextureInfoByMaterial(material).map((info) => info.getTexCoord())
+		listTextureInfoByMaterial(material).flatMap((info) => {
+			const override = info
+				.getExtension<Transform>('KHR_texture_transform')
+				?.getTexCoord()
+			return override == null
+				? [info.getTexCoord()]
+				: [info.getTexCoord(), override]
+		})
 	)
 ]
 

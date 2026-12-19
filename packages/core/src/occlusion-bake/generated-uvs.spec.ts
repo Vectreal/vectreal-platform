@@ -5,10 +5,15 @@
  * watlas.
  */
 import { Document, type Material, type Primitive } from '@gltf-transform/core'
-import { KHRMaterialsUnlit } from '@gltf-transform/extensions'
+import {
+	KHRMaterialsUnlit,
+	KHRMaterialsVariants,
+	KHRTextureTransform
+} from '@gltf-transform/extensions'
 import { describe, expect, it, vi } from 'vitest'
 
 import { planBakeUvsFor } from '../light-bake/bake-into-document'
+import { ModelExporter } from '../model-exporter/model-exporter'
 import {
 	planBakeUvs,
 	withoutBakeUvs,
@@ -178,12 +183,82 @@ describe('planBakeUvs', () => {
 		expect(planBakeUvs(document)).toBeUndefined()
 	})
 
-	it('takes the first set none of its parts carries, so nothing is replaced', () => {
-		expect(planBakeUvs(model({ extraSets: 1 }).document)!.texCoord).toBe(2)
+	it('lays out over a set its parts carry but no texture reads', () => {
+		const { document, tiled } = model({ extraSets: 1 })
+
+		const planned = planBakeUvs(document)!
+
+		expect(planned.texCoord).toBe(1)
+		expect(planned.materials.get(tiled)).toBeUndefined()
 	})
 
-	it('says so when every set a viewer reads is in use', () => {
+	it('is not pushed past the last set three.js reads by one part’s spare sets', () => {
+		// As the F40's headlights: sets 1 to 6 carried, none read.
+		const { document, tiled } = model({ extraSets: 6 })
+
+		const planned = planBakeUvs(document)!
+
+		expect(planned.texCoord).toBe(1)
+		expect(planned.materials.get(tiled)).toBeUndefined()
+		expect(planned.primitives).toHaveLength(2)
+	})
+
+	it('takes the first set no texture reads, so nothing a material reads is replaced', () => {
+		const { document, tiled } = model({ extraSets: 2 })
+		tiled.setNormalTexture(document.createTexture())
+		tiled.getNormalTextureInfo()!.setTexCoord(1)
+
+		expect(planBakeUvs(document)!.texCoord).toBe(2)
+	})
+
+	it('counts the sets a part’s material variants read', () => {
+		const { document } = model({ extraSets: 2 })
+		const variant = document.createMaterial('variant')
+		variant.setNormalTexture(document.createTexture())
+		variant.getNormalTextureInfo()!.setTexCoord(1)
+		const variants = document.createExtension(KHRMaterialsVariants)
+		for (const primitive of tiledPrimitives(document)) {
+			primitive.setExtension(
+				'KHR_materials_variants',
+				variants
+					.createMappingList()
+					.addMapping(
+						variants
+							.createMapping()
+							.setMaterial(variant)
+							.addVariant(variants.createVariant('alt'))
+					)
+			)
+		}
+
+		expect(planBakeUvs(document)!.texCoord).toBe(2)
+	})
+
+	it('counts the set a texture transform names as read', () => {
+		const { document, tiled } = model({ extraSets: 2 })
+		tiled.setNormalTexture(document.createTexture())
+		tiled
+			.getNormalTextureInfo()!
+			.setExtension(
+				'KHR_texture_transform',
+				document
+					.createExtension(KHRTextureTransform)
+					.createTransform()
+					.setTexCoord(1)
+			)
+
+		expect(planBakeUvs(document)!.texCoord).toBe(2)
+	})
+
+	it('says so when every set a viewer reads is read', () => {
 		const { document, tiled } = model({ extraSets: 3 })
+		const reads = (set: number) => document.createTexture(`reads ${set}`)
+		tiled.setNormalTexture(reads(1)).getNormalTextureInfo()!.setTexCoord(1)
+		tiled
+			.setMetallicRoughnessTexture(reads(2))
+			.getMetallicRoughnessTextureInfo()!
+			.setTexCoord(2)
+		tiled.setEmissiveTexture(reads(3)).getEmissiveTextureInfo()!.setTexCoord(3)
 
 		const planned = planBakeUvs(document)!
 
@@ -234,6 +309,57 @@ describe('planBakeUvs', () => {
 })
 
 describe('writeBakeUvs', () => {
+	it('lays out over a spare set only in the published copy, never in the model it was given', async () => {
+		const { document } = model({ extraSets: 1 })
+		// Written to a GLB, which needs the buffer the fixture leaves out.
+		const buffer = document.createBuffer()
+		for (const accessor of document.getRoot().listAccessors()) {
+			accessor.setBuffer(buffer)
+		}
+		const own = tiledPrimitives(document).map((primitive) =>
+			corners(primitive, 'TEXCOORD_1')
+		)
+		const watlas = await freshWatlas()
+
+		// As the publish worker bakes: the layout written into the copy it ships.
+		const published = await new ModelExporter().exportDocumentGLBForPublish(
+			document,
+			{
+				textures: (copy) => writeBakeUvs(planBakeUvs(copy)!, watlas)
+			}
+		)
+
+		tiledPrimitives(document).forEach((primitive, i) => {
+			expect(corners(primitive, 'TEXCOORD_1')).toEqual(own[i])
+		})
+		const shipped = tiledPrimitives(
+			await new ModelExporter().readGlbDocument(published.data)
+		)
+		expect(shipped).toHaveLength(own.length)
+		for (const primitive of shipped) {
+			// The spare set held 0.5 everywhere; the layout spread it out.
+			expect(
+				new Set(corners(primitive, 'TEXCOORD_1').flat()).size
+			).toBeGreaterThan(2)
+		}
+	})
+
+	it('lays out over a set nothing reads, and keeps the sets textures read', async () => {
+		const { document } = model({ extraSets: 1 })
+		const before = tiledPrimitives(document).map((primitive) =>
+			corners(primitive, 'TEXCOORD_0')
+		)
+
+		await writeBakeUvs(planBakeUvs(document)!, await freshWatlas())
+
+		tiledPrimitives(document).forEach((primitive, i) => {
+			expect(corners(primitive, 'TEXCOORD_0')).toEqual(before[i])
+			// The spare set held 0.5 everywhere; the layout spreads it out.
+			const laid = corners(primitive, 'TEXCOORD_1').flat()
+			expect(new Set(laid).size).toBeGreaterThan(2)
+		})
+	})
+
 	it('lays out one atlas across every part, in the planned set, without moving what they draw', async () => {
 		const { document } = model()
 		const before = tiledPrimitives(document).map((primitive) => ({
@@ -292,35 +418,6 @@ describe('writeBakeUvs', () => {
 			)
 		}
 		expect(planOcclusionBake(merged).skipped).toEqual([])
-	})
-
-	it('leaves a set a part already carries alone', async () => {
-		const { document } = model({ extraSets: 1 })
-		const own = tiledPrimitives(document).map((primitive) =>
-			readUvs(primitive, 1)
-		)
-
-		await writeBakeUvs(planBakeUvs(document)!, await freshWatlas())
-
-		tiledPrimitives(document).forEach((primitive, i) => {
-			// The layout went into TEXCOORD_2; TEXCOORD_1 keeps its values.
-			expect(primitive.getAttribute('TEXCOORD_2')).not.toBeNull()
-			expect(new Set(readUvs(primitive, 1))).toEqual(new Set(own[i]))
-		})
-	})
-
-	it('never overwrites the set it is given, even one a part carries', async () => {
-		const { document } = model({ extraSets: 1 })
-		const own = tiledPrimitives(document).map((primitive) =>
-			readUvs(primitive, 1)
-		)
-		const planned = { ...planBakeUvs(document)!, texCoord: 1 }
-
-		await writeBakeUvs(planned, await freshWatlas())
-
-		tiledPrimitives(document).forEach((primitive, i) => {
-			expect(new Set(readUvs(primitive, 1))).toEqual(new Set(own[i]))
-		})
 	})
 
 	it('keeps a part that had no UVs on the layout, though the layout fills its first set too', async () => {
@@ -463,6 +560,13 @@ describe('planBakeUvsFor', () => {
 
 	it('says so for every material when no set is left', async () => {
 		const { document, tiled } = model({ extraSets: 3 })
+		const reads = (set: number) => document.createTexture(`reads ${set}`)
+		tiled.setNormalTexture(reads(1)).getNormalTextureInfo()!.setTexCoord(1)
+		tiled
+			.setMetallicRoughnessTexture(reads(2))
+			.getMetallicRoughnessTextureInfo()!
+			.setTexCoord(2)
+		tiled.setEmissiveTexture(reads(3)).getEmissiveTextureInfo()!.setTexCoord(3)
 
 		const planned = await planBakeUvsFor(document, {
 			occlusion: true,
