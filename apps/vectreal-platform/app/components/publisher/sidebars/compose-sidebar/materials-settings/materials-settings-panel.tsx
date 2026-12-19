@@ -41,13 +41,23 @@ import {
 import { materialsAtom } from '../../../../../lib/stores/scene-settings-store'
 import { InlineNotice } from '../../../../layout-components'
 import { useSourceMaterials } from '../../../use-source-materials'
+import { useThumbCache, type ThumbCache } from '../../../use-texture-thumbs'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { ListRow, ListRows, useRowSelection } from '../../list-row'
 import { PanelCaption, SettingGroup } from '../../sidebar-section'
 import { fromHex, toHex } from './material-color'
+import {
+	MaterialTexturesList,
+	TextureChip,
+	materialImages
+} from './material-textures'
 
 import type { MaterialOverride } from '@vctrl/core'
-import type { MaterialDescription } from '@vctrl/core/material-overrides'
+import type {
+	MaterialDescription,
+	MaterialTextureInfo,
+	TextureSlot
+} from '@vctrl/core/material-overrides'
 
 /** The source's materials, and whether a pass checks their digests. */
 interface MaterialSources {
@@ -56,6 +66,7 @@ interface MaterialSources {
 }
 
 const MATERIAL_VIEW = 'material'
+const TEXTURES_VIEW = 'material-textures'
 
 const materialName = (material: MaterialDescription) =>
 	material.name || `Unnamed material ${material.index + 1}`
@@ -81,6 +92,19 @@ const SLIDERS: Array<{
 	{ field: 'opacity', max: 1, step: 0.01 },
 	{ field: 'emissiveStrength', max: 10, step: 0.1 }
 ]
+
+/** The slot whose image a slider's value multiplies, if any. */
+const SLIDER_SLOTS: Record<
+	(typeof SLIDERS)[number]['field'],
+	TextureSlot | undefined
+> = {
+	metallic: 'metallicRoughness',
+	roughness: 'metallicRoughness',
+	clearcoat: 'clearcoat',
+	clearcoatRoughness: 'clearcoatRoughness',
+	opacity: undefined,
+	emissiveStrength: undefined
+}
 
 const ALPHA_MODES = [
 	{ value: 'OPAQUE', label: 'Solid' },
@@ -299,11 +323,16 @@ function MaterialsStatus({ progress }: { progress: boolean }) {
 function MaterialEditor({
 	materials,
 	sources,
+	textures,
+	thumbs,
 	editable
 }: {
 	/** One material, or several edited together. */
 	materials: readonly MaterialDescription[]
 	sources: MaterialSources
+	/** The images one material's slots read; none for several. */
+	textures: MaterialTextureInfo
+	thumbs: ThumbCache | null
 	/**
 	 * Whether an edit can find every one of them: no edit is contested for
 	 * it, and a first one would find it. Edits that find nothing apply
@@ -364,17 +393,27 @@ function MaterialEditor({
 			/>
 		) : undefined
 
-	const colorField = (
-		field: 'baseColor' | 'emissive',
-		description?: string
-	) => {
+	/** The image that drives a value, shown beside its label. */
+	const chipFor = (slot: TextureSlot) => {
+		const texture = textures[slot]
+		return texture ? (
+			<TextureChip slot={slot} texture={texture} cache={thumbs} />
+		) : undefined
+	}
+	const images = materialImages(textures).length
+
+	const colorField = (field: 'baseColor' | 'emissive') => {
 		const label = MATERIAL_FIELD_LABELS[field]
 		const hex = toHex(valueOf(field))
 		return (
 			<SettingGroup
 				label={label}
-				value={shown(field, hex.toUpperCase())}
-				description={description}
+				value={
+					<span className="inline-flex items-center gap-2">
+						{chipFor(field)}
+						{shown(field, hex.toUpperCase())}
+					</span>
+				}
 				action={resetFor(field, toHex(material[field]).toUpperCase())}
 			>
 				<MaterialColorInput
@@ -430,12 +469,7 @@ function MaterialEditor({
 				</InlineNotice>
 			))}
 
-			{colorField(
-				'baseColor',
-				material.textures.baseColor
-					? "Tints the model's color texture."
-					: undefined
-			)}
+			{colorField('baseColor')}
 
 			{SLIDERS.map(({ field, max, step }) => {
 				const label = MATERIAL_FIELD_LABELS[field]
@@ -444,13 +478,11 @@ function MaterialEditor({
 					<SettingGroup
 						key={field}
 						label={label}
+						value={SLIDER_SLOTS[field] && chipFor(SLIDER_SLOTS[field])}
 						description={
-							(field === 'metallic' || field === 'roughness') &&
-							material.textures.metallicRoughness
-								? "Scales the model's metal and roughness texture."
-								: field === 'opacity' && anySolid
-									? 'Shows once Transparency is Cutout or Blend.'
-									: undefined
+							field === 'opacity' && anySolid
+								? 'Shows once Transparency is Cutout or Blend.'
+								: undefined
 						}
 						action={resetFor(field, source)}
 					>
@@ -532,6 +564,16 @@ function MaterialEditor({
 				onCheckedChange={(receiveShadow) => commit({ receiveShadow })}
 			/>
 
+			{images > 0 && (
+				<ListRows>
+					<ListRow
+						to={TEXTURES_VIEW}
+						label="Textures"
+						summary={images === 1 ? '1 image' : `${images} images`}
+					/>
+				</ListRows>
+			)}
+
 			<div className="flex flex-wrap gap-2">
 				{single && (
 					<Button
@@ -578,7 +620,8 @@ const MaterialsSettings = () => {
 	const [path, setPath] = useState<string[]>([])
 	/** The places, in the source's list, of the materials the editor opens. */
 	const [open, setOpen] = useState<number[]>([])
-	const { materials, byFingerprint } = useSourceMaterials()
+	const { materials, textures, source, byFingerprint } = useSourceMaterials()
+	const thumbs = useThumbCache(source)
 	const store = useStore()
 	const setEdits = useSetAtom(materialsAtom)
 	const clipboard = useAtomValue(materialClipboardAtom)
@@ -811,7 +854,23 @@ const MaterialsSettings = () => {
 						key={open.join(',')}
 						materials={opened}
 						sources={{ sources: materials, byFingerprint }}
+						textures={
+							opened.length === 1 ? (textures[opened[0].index] ?? {}) : {}
+						}
+						thumbs={thumbs}
 						editable={open.every(isEditable)}
+					/>
+				)}
+			</DrillDownView>
+			<DrillDownView
+				id={TEXTURES_VIEW}
+				title="Textures"
+				caption="The images this material reads, and what each one drives."
+			>
+				{opened.length === 1 && (
+					<MaterialTexturesList
+						info={textures[opened[0].index] ?? {}}
+						cache={thumbs}
 					/>
 				)}
 			</DrillDownView>

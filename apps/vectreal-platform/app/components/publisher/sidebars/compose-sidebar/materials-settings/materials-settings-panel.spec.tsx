@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MATERIAL_FIELD_LABELS } from '../../../../../lib/domain/scene/material-edit'
 import {
 	materialClipboardAtom,
 	materialHighlightAtom,
@@ -22,17 +23,39 @@ import { materialsAtom } from '../../../../../lib/stores/scene-settings-store'
 import { COMPOSE_TOOL_DEFINITIONS } from '../compose-tools'
 import MaterialsSettings from './materials-settings-panel'
 
-import type { MaterialDescription } from '@vctrl/core/material-overrides'
+import type {
+	MaterialDescription,
+	MaterialTextureInfo
+} from '@vctrl/core/material-overrides'
 
 const sourceMaterials = vi.hoisted(() => ({
 	current: [] as unknown[],
+	textures: [] as MaterialTextureInfo[],
 	byFingerprint: true
 }))
 vi.mock('../../../use-source-materials', () => ({
 	useSourceMaterials: () => ({
 		materials: sourceMaterials.current,
+		textures: sourceMaterials.textures,
+		source: null,
 		byFingerprint: sourceMaterials.byFingerprint
 	})
+}))
+/** Image 0 is a PNG drawn as a thumbnail; image 1 a KTX2, which draws none. */
+vi.mock('../../../use-texture-thumbs', () => ({
+	useThumbCache: () => null,
+	useTextureThumb: (_cache: unknown, image: number) =>
+		image === 1
+			? {
+					url: null,
+					size: { width: 1024, height: 1024 },
+					mimeType: 'image/ktx2'
+				}
+			: {
+					url: `blob:${image}`,
+					size: { width: 2048, height: 2048 },
+					mimeType: 'image/png'
+				}
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -75,6 +98,7 @@ const unnamed: MaterialDescription = {
 }
 
 beforeEach(() => {
+	sourceMaterials.textures = []
 	sourceMaterials.current = [disc, unnamed]
 	sourceMaterials.byFingerprint = true
 })
@@ -548,5 +572,144 @@ describe('the Materials tool', () => {
 				roughness: 0.9
 			}
 		])
+	})
+
+	describe('textures', () => {
+		const png = (image: number, name: string, texCoord = 0) => ({
+			image,
+			texCoord,
+			mimeType: image === 1 ? 'image/ktx2' : 'image/png',
+			name
+		})
+		const chips = () =>
+			[...document.querySelectorAll('[data-texture-chip]')].map((chip) =>
+				chip.getAttribute('data-texture-chip')
+			)
+
+		it('shows a chip on exactly the values a texture drives', async () => {
+			sourceMaterials.textures = [
+				{
+					baseColor: png(0, 'Disc_color.png'),
+					metallicRoughness: png(2, 'Disc_orm.png', 1),
+					occlusion: png(2, 'Disc_orm.png', 1)
+				}
+			]
+			renderPanel()
+			await openDisc()
+			// Metal and roughness both scale the one packed image.
+			expect(chips()).toEqual([
+				'baseColor',
+				'metallicRoughness',
+				'metallicRoughness'
+			])
+			expect(
+				screen.getByRole('img', { name: 'Base color texture: Disc_color.png' })
+			).toBeTruthy()
+			// The chip says it; the old lines are gone.
+			expect(screen.queryByText(/Tints the model/)).toBeNull()
+			expect(screen.queryByText(/Scales the model/)).toBeNull()
+		})
+
+		it('puts each chip inside the setting its image drives', async () => {
+			sourceMaterials.textures = [
+				{
+					baseColor: png(0, 'Disc_color.png'),
+					metallicRoughness: png(2, 'Disc_orm.png'),
+					emissive: png(3, 'Disc_glow.png'),
+					clearcoat: png(4, 'Disc_coat.png'),
+					clearcoatRoughness: png(5, 'Disc_coat_rough.png')
+				}
+			]
+			renderPanel()
+			await openDisc()
+			const placed = [...document.querySelectorAll('[data-texture-chip]')].map(
+				(chip) => [
+					chip.getAttribute('data-texture-chip'),
+					chip.closest('.space-y-2')?.querySelector('label')?.textContent
+				]
+			)
+			expect(placed).toEqual([
+				['baseColor', MATERIAL_FIELD_LABELS.baseColor],
+				['metallicRoughness', MATERIAL_FIELD_LABELS.metallic],
+				['metallicRoughness', MATERIAL_FIELD_LABELS.roughness],
+				['clearcoat', MATERIAL_FIELD_LABELS.clearcoat],
+				['clearcoatRoughness', MATERIAL_FIELD_LABELS.clearcoatRoughness],
+				['emissive', MATERIAL_FIELD_LABELS.emissive]
+			])
+		})
+
+		it('shows no chip and no Textures row for a material without textures', async () => {
+			renderPanel()
+			await openDisc()
+			expect(chips()).toEqual([])
+			expect(screen.queryByRole('button', { name: /^Textures/ })).toBeNull()
+		})
+
+		it('draws no picture of a KTX2 texture, naming its format', async () => {
+			sourceMaterials.textures = [{ baseColor: png(1, 'Disc_color') }]
+			renderPanel()
+			await openDisc()
+			const chip = screen.getByRole('img', { name: /Base color texture/ })
+			expect(chip.querySelector('img')).toBeNull()
+			fireEvent.focus(chip)
+			expect(
+				(await screen.findAllByText(/Disc_color · 1024 × 1024 · UV 0 · KTX2/))
+					.length
+			).toBeGreaterThan(0)
+		})
+
+		it('lists each image once in the Textures view, with every slot it drives', async () => {
+			sourceMaterials.textures = [
+				{
+					baseColor: png(0, 'Disc_color.png'),
+					metallicRoughness: png(2, 'Disc_orm.png'),
+					occlusion: png(2, 'Disc_orm.png')
+				}
+			]
+			renderPanel()
+			await openDisc()
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Textures, 2 images' })
+			)
+			await screen.findByRole('heading', { name: 'Textures' })
+			const rows = [...document.querySelectorAll('[data-texture-image]')]
+			expect(rows.map((row) => row.textContent)).toEqual([
+				'Disc_color.pngBase color2048 × 2048 · UV 0 · PNG',
+				'Disc_orm.pngMetal and roughness, Occlusion2048 × 2048 · UV 0 · PNG'
+			])
+		})
+
+		it('names every UV set that reads a shared image', async () => {
+			sourceMaterials.textures = [
+				{
+					metallicRoughness: png(2, 'Disc_orm.png'),
+					occlusion: png(2, 'Disc_orm.png', 1)
+				}
+			]
+			renderPanel()
+			await openDisc()
+			fireEvent.click(screen.getByRole('button', { name: 'Textures, 1 image' }))
+			await screen.findByRole('heading', { name: 'Textures' })
+			expect(
+				document.querySelector('[data-texture-image]')?.textContent
+			).toContain('UV 0, 1')
+		})
+
+		it('shows no chips when several materials are edited together', async () => {
+			sourceMaterials.textures = [
+				{ baseColor: png(0, 'Disc_color.png') },
+				{ baseColor: png(0, 'Disc_color.png') }
+			]
+			renderPanel()
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select BrakeDisc' })
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select Unnamed material 2' })
+			)
+			fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+			await screen.findByRole('heading', { name: '2 materials' })
+			expect(chips()).toEqual([])
+		})
 	})
 })

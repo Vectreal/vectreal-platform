@@ -18,3 +18,11 @@ export {
 	type MaterialTextures
 } from './material-description'
 export { describeGlbMaterials } from './material-glb-description'
+export {
+	describeDocumentTextures,
+	describeGlbTextures,
+	type MaterialTextureInfo,
+	type SlotTexture,
+	type TextureSlot
+} from './material-texture-info'
+export { readGlbImage } from './material-glb-image'
