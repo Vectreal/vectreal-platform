@@ -23,7 +23,6 @@ export interface LightBakeOptions {
 
 export const DEFAULT_LIGHT_BAKE_OPTIONS: LightBakeOptions = {
 	resolution: 512,
-	texelDensity: 512,
 	samples: 128
 }
 

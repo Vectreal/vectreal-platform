@@ -5,6 +5,8 @@
   The maps of one bake then fit its budgets, of GPU memory and of file size.
 */
 
+/** Texels along the scene diagonal the publisher bakes at: see `OcclusionBakeOptions.texelDensity`. */
+export const DEFAULT_TEXEL_DENSITY = 512
 /** The smallest side a map takes: below it, a gutter would be most of the map. */
 export const MIN_SHEET_SIZE = 64
 /** The largest side a map takes, whatever its surface: 16 MB of GPU memory with mips. */
@@ -15,10 +17,11 @@ export const MAX_SHEET_SIZE = 2048
  */
 export const BAKE_GPU_BUDGET_BYTES = 64 * 1024 * 1024
 /**
- * Encoded bytes one bake's maps may add to the published file. A PNG's size
- * is known only once encoded, so it is held as texels: bake maps encoded at
- * most `ENCODED_BYTES_PER_TEXEL` on the F40, occlusion on its paint at 1024
- * the densest at 0.59. 3 MB leaves room for one `MAX_SHEET_SIZE` map.
+ * Encoded bytes one bake's maps (occlusion's, or the lights') should add to
+ * the published file, about. A PNG's size is known only once encoded, so it
+ * is held as texels at `ENCODED_BYTES_PER_TEXEL`: the densest map on the
+ * F40, occlusion on its paint at 1024, encoded at 0.59 bytes a texel, its
+ * light map at 0.33. 3 MB leaves room for one `MAX_SHEET_SIZE` map.
  */
 export const BAKE_FILE_BUDGET_BYTES = 3 * 1024 * 1024
 const ENCODED_BYTES_PER_TEXEL = 0.6
@@ -57,33 +60,39 @@ export interface SheetTriangles {
  * its surface. Deterministic, so the same model is always sized the same.
  */
 export function sheetSurface(
-	parts: readonly SheetTriangles[],
+	triangles: readonly SheetTriangles[],
 	blocked: (origin: Vec3, direction: Vec3) => boolean,
 	lift: number
 ): SheetSurface {
-	const triangles: Array<{ part: SheetTriangles; at: number; area: number }> =
-		[]
+	// The triangles with any area, as their part, first index and area.
+	const parts: number[] = []
+	const starts: number[] = []
+	const areas: number[] = []
 	let worldArea = 0
 	let uvArea = 0
-	for (const part of parts) {
+	triangles.forEach((part, p) => {
 		for (let at = 0; at + 2 < part.indices.length; at += 3) {
 			const [a, b, c] = corners(part.positions, part.indices, at, 3)
 			const area = triangleArea(a, b, c)
+			if (area === 0) continue
 			const [ua, ub, uc] = corners(part.uvs, part.indices, at, 2)
 			uvArea += triangleArea(ua, ub, uc)
-			if (area === 0) continue
 			worldArea += area
-			triangles.push({ part, at, area })
+			parts.push(p)
+			starts.push(at)
+			areas.push(area)
 		}
-	}
+	})
 	if (worldArea === 0) return { worldArea: 0, uvArea, visibility: 0 }
 
 	let escaped = 0
 	let cast = 0
 	let cumulative = 0
 	let next = 0
-	for (const { part, at, area } of triangles) {
-		cumulative += area
+	for (let t = 0; t < areas.length; t++) {
+		const part = triangles[parts[t]]
+		const at = starts[t]
+		cumulative += areas[t]
 		// Points fall on triangles by area: the (k + 0.5)/N quantiles.
 		while (
 			next < VISIBILITY_POINTS &&

@@ -38,6 +38,9 @@ const mocks = vi.hoisted(() => ({
 /** The options the worker bakes with, as core's defaults stand in the mock. */
 const OCCLUSION_OPTIONS = { resolution: 512, samples: 256, distance: 0.25 }
 const LIGHT_OPTIONS = { resolution: 512, samples: 128 }
+/** What the worker bakes with: the defaults, sized by texel density. */
+const BAKED_OCCLUSION = { ...OCCLUSION_OPTIONS, texelDensity: 512 }
+const BAKED_LIGHTS = { ...LIGHT_OPTIONS, texelDensity: 512 }
 
 /** A renderer the mock made, whose context a test can lose. */
 interface FakeRenderer {
@@ -64,7 +67,8 @@ vi.mock('@vctrl/core/occlusion-bake', async () => {
 		planBakeUvs: core.planBakeUvs,
 		withoutBakeUvs: core.withoutBakeUvs,
 		writeBakeUvs: mocks.writeBakeUvs,
-		DEFAULT_OCCLUSION_BAKE_OPTIONS: OCCLUSION_OPTIONS
+		DEFAULT_OCCLUSION_BAKE_OPTIONS: OCCLUSION_OPTIONS,
+		DEFAULT_TEXEL_DENSITY: 512
 	}
 })
 vi.mock('@vctrl/core/light-bake', async () => {
@@ -255,7 +259,7 @@ describe('the publish export worker', () => {
 		expect(mocks.bakeOcclusionIntoDocument).toHaveBeenCalledWith(
 			exportedDocument,
 			expect.any(Function),
-			OCCLUSION_OPTIONS,
+			BAKED_OCCLUSION,
 			expect.any(Function),
 			// Every material bakes on its own UVs, so there is no layout.
 			undefined
@@ -573,7 +577,7 @@ describe('the publish export worker', () => {
 			exportedDocument,
 			lighting,
 			expect.any(Function),
-			LIGHT_OPTIONS,
+			BAKED_LIGHTS,
 			expect.any(Function),
 			undefined
 		)
@@ -669,9 +673,9 @@ describe('the publish export worker', () => {
 		})
 
 		expect(options).toEqual([
-			OCCLUSION_OPTIONS,
-			OCCLUSION_OPTIONS,
-			{ ...OCCLUSION_OPTIONS, resolution: 256, samples: 128 }
+			BAKED_OCCLUSION,
+			BAKED_OCCLUSION,
+			{ ...BAKED_OCCLUSION, resolution: 256, texelDensity: 256, samples: 128 }
 		])
 		// The defaults the next bake starts from are as they were.
 		expect(OCCLUSION_OPTIONS).toEqual({

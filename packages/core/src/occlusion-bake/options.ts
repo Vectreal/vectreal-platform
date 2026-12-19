@@ -3,9 +3,10 @@ export interface OcclusionBakeOptions {
 	resolution: number
 	/**
 	 * Texels along the scene's bounding box diagonal, over a surface seen
-	 * whole. Given, each map's side follows from the surface it holds and how
-	 * much of it is seen (`sheetSide`), and `resolution` only names the side
-	 * of a map that has nothing to draw.
+	 * whole (`DEFAULT_TEXEL_DENSITY` is what the publisher bakes at). Given,
+	 * each map's side follows from the surface it holds and how much of it is
+	 * seen (`sheetSide`), and `resolution` is not read. Absent, every map is
+	 * `resolution` a side, as before it existed.
 	 */
 	texelDensity?: number
 	/** Rays per texel. More is smoother and slower. */
@@ -25,7 +26,6 @@ export interface OcclusionBakeOptions {
 */
 export const DEFAULT_OCCLUSION_BAKE_OPTIONS: OcclusionBakeOptions = {
 	resolution: 512,
-	texelDensity: 512,
 	samples: 64,
 	distance: 0.25
 }

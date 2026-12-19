@@ -56,6 +56,11 @@ const signatureOf = (
 ) => occlusionBakeSignature(planOcclusionBake(document), options)
 
 describe('occlusionBakeSignature', () => {
+	it('is what it was before texel density, for a bake without it', () => {
+		// 3.6.0's signature of this quad at the default options.
+		expect(signatureOf(quadDocument())).toBe('5f196acf1771cc3d')
+	})
+
 	it('is the same for the same scene and options', () => {
 		expect(signatureOf(quadDocument())).toBe(signatureOf(quadDocument()))
 	})

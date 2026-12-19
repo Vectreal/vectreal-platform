@@ -20,10 +20,11 @@ export function occlusionBakeSignature(
 	hash.numbers([
 		OCCLUSION_BAKE_VERSION,
 		options.resolution,
-		options.texelDensity ?? -1,
 		options.samples,
 		options.distance
 	])
+	// Only when given, so a bake without it keeps the signature it had.
+	if (options.texelDensity !== undefined) hash.numbers([options.texelDensity])
 	hashPlan(hash, plan)
 	return hash.digest()
 }
