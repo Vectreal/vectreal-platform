@@ -491,6 +491,28 @@ interface DrillDownTriggerProps {
 	className?: string
 }
 
+/**
+ * What makes a button open a view: the click that opens it, and the
+ * `data-drill-down-trigger` key that going back focuses it again by. Every
+ * trigger spreads these, so focus return has one owner whatever the row looks
+ * like.
+ */
+function useDrillDownTrigger({
+	to,
+	focusKey,
+	onSelect
+}: Pick<DrillDownTriggerProps, 'to' | 'focusKey' | 'onSelect'>) {
+	const { push } = useDrillDown()
+	const triggerKey = focusKey ?? to
+	return {
+		'data-drill-down-trigger': triggerKey,
+		onClick: () => {
+			onSelect?.()
+			push(to, triggerKey)
+		}
+	}
+}
+
 function DrillDownTrigger({
 	to,
 	label,
@@ -501,17 +523,12 @@ function DrillDownTrigger({
 	disabled,
 	className
 }: DrillDownTriggerProps) {
-	const { push } = useDrillDown()
-	const triggerKey = focusKey ?? to
+	const trigger = useDrillDownTrigger({ to, focusKey, onSelect })
 
 	return (
 		<PanelRowButton
-			data-drill-down-trigger={triggerKey}
+			{...trigger}
 			disabled={disabled}
-			onClick={() => {
-				onSelect?.()
-				push(to, triggerKey)
-			}}
 			label={label}
 			icon={icon}
 			summary={summary}
@@ -537,6 +554,7 @@ export {
 	DrillDownTrigger,
 	DrillDownView,
 	isEditableTarget,
-	useDrillDownNavigation
+	useDrillDownNavigation,
+	useDrillDownTrigger
 }
 export type { DrillDownController }
