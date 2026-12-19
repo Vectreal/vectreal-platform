@@ -589,7 +589,7 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 
 /** How long a picked material stays lit on the model, so the eye finds it. */
 const PICK_HIGHLIGHT_MS = 900
-/** Two clicks at one place closer than this are a double-click. */
+/** Two clicks closer than this are a double-click. */
 const DOUBLE_CLICK_MS = 500
 
 /**
@@ -625,10 +625,11 @@ function MaterialPicker({
 			if (!model) return
 			const now = performance.now()
 			const last = lastRef.current
+			// The second click of a double-click (or tap) focuses the view on the
+			// part; it is not a pick. A double-tap may land a finger's width off,
+			// so time alone tells it, not place.
+			if (last !== null && now - last.at < DOUBLE_CLICK_MS) return
 			const again = last !== null && sameRay(last.ray, raycaster.ray)
-			// The second click of a double-click focuses the view on the part;
-			// it is not a request for the material behind it.
-			if (last !== null && again && now - last.at < DOUBLE_CLICK_MS) return
 			const place = pickedMaterial({
 				underRay: materialsUnderRay(raycaster, model),
 				sources,

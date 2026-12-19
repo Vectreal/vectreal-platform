@@ -125,7 +125,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('reads the second click of a double-click as no pick', () => {
 		expect(scene).toMatch(
-			/if \(last !== null && again && now - last\.at < DOUBLE_CLICK_MS\) return/
+			/if \(last !== null && now - last\.at < DOUBLE_CLICK_MS\) return/
 		)
 	})
 
