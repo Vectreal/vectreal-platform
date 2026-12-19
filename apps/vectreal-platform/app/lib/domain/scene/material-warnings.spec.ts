@@ -135,10 +135,14 @@ describe('materialWarnings', () => {
 		for (const material of cases) {
 			const warnings = materialWarnings(material, undefined)
 			expect(warnings.length).toBeGreaterThan(0)
-			for (const fix of warnings.flatMap((warning) => warning.fixes)) {
-				// Clears its warning, and lands in no other.
-				expect(kinds(material, edited(fix.patch))).toEqual([])
-			}
+			for (const warning of warnings)
+				for (const fix of warning.fixes) {
+					// Clears its warning, and raises none that was not there.
+					const after = kinds(material, edited(fix.patch))
+					const had = kinds(material)
+					expect(after.every((kind) => had.includes(kind))).toBe(true)
+					expect(after).not.toContain(warning.kind)
+				}
 		}
 	})
 
@@ -188,5 +192,22 @@ describe('materialWarnings', () => {
 			(fix) => fix.label === 'Make it non-metal'
 		)
 		expect(kinds(black, edited(nonMetal?.patch ?? {}))).toEqual([])
+	})
+
+	it("leaves a warning that was already there to the author's choice", () => {
+		// A mirror-smooth dark metal: roughening it does not also lighten it.
+		const material = {
+			...base,
+			metallic: 1,
+			roughness: 0.01,
+			baseColor: rgb(0.1, 0.1, 0.1)
+		}
+		const mirror = materialWarnings(material, undefined).find(
+			(warning) => warning.kind === 'metal-mirror'
+		)
+		expect(mirror?.fixes[0].patch).toEqual({ roughness: 0.2 })
+		expect(kinds(material, edited(mirror?.fixes[0].patch ?? {}))).toEqual([
+			'metal-dark'
+		])
 	})
 })

@@ -21,7 +21,10 @@ import {
 	type MaterialPatch
 } from '../../../../../lib/domain/scene/material-edit'
 import { materialEditsMatch } from '../../../../../lib/domain/scene/material-edits'
-import { materialWarnings } from '../../../../../lib/domain/scene/material-warnings'
+import {
+	materialWarningCount,
+	materialWarnings
+} from '../../../../../lib/domain/scene/material-warnings'
 import {
 	materialHighlightAtom,
 	materialPickAtom,
@@ -588,7 +591,7 @@ const MaterialsSettings = () => {
 									summary={rowSummary(
 										count,
 										editable
-											? materialWarnings(entry, bySource[place]?.edit).length
+											? materialWarningCount(entry, bySource[place]?.edit)
 											: 0
 									)}
 								/>

@@ -201,20 +201,25 @@ function rawWarnings(
 const SETTLE_LIMIT = 6
 
 /**
- * `patch` with what it leaves implausible put right too, by the first fix of
- * each warning left, so a fix never lands the material in another warning:
- * making a white metal non-metal also darkens it out of too-bright.
+ * `patch` with the warnings it would raise put right too, by each one's
+ * first fix, so a fix never lands the material in a new warning: making a
+ * white metal non-metal also darkens it out of too-bright. A warning already
+ * there before is left to the author, whose choice it is.
  */
 function settled(
 	material: MaterialDescription,
 	edit: MaterialOverride | undefined,
 	patch: MaterialPatch
 ): MaterialPatch {
+	const before = new Set(rawWarnings(material, edit).map(({ kind }) => kind))
 	let next = patch
 	for (let i = 0; i < SETTLE_LIMIT; i++) {
-		const [left] = rawWarnings(material, { ...base(material, edit), ...next })
-		if (!left) break
-		next = { ...next, ...left.fixes[0].patch }
+		const raised = rawWarnings(material, {
+			...base(material, edit),
+			...next
+		}).find(({ kind }) => !before.has(kind))
+		if (!raised) break
+		next = { ...next, ...raised.fixes[0].patch }
 	}
 	return next
 }
@@ -249,3 +254,9 @@ export function materialWarnings(
 		}))
 	}))
 }
+
+/** How many warnings a material has, without working out their fixes. */
+export const materialWarningCount = (
+	material: MaterialDescription,
+	edit: MaterialOverride | undefined
+) => rawWarnings(material, edit).length
