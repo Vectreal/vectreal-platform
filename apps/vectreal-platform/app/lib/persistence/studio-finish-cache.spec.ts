@@ -66,6 +66,13 @@ describe('the finish this device keeps', () => {
 		expect(new Uint8Array(kept!.file)).toEqual(new Uint8Array(8).fill(7))
 	})
 
+	it('reads back what its bakes read, so a later edit can keep it', async () => {
+		const finishInput = { signature: 'read', occlusion: true, lights: false }
+		await writeCachedFinish('s1', { ...finish(), finishInput })
+
+		expect((await readCachedFinish('s1'))?.finishInput).toEqual(finishInput)
+	})
+
 	it('keeps one per scene, the newest', async () => {
 		await writeCachedFinish('s1', finish(8, 'old'))
 		await writeCachedFinish('s1', finish(8, 'new'))

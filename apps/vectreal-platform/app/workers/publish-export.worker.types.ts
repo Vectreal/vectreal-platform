@@ -15,6 +15,7 @@ You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>. */
 
 import type { ResolvedLighting } from '@vctrl/core'
+import type { FinishBakes } from '@vctrl/core/light-bake'
 import type {
 	GeometryCodec,
 	GeometryCodecSizes,
@@ -92,6 +93,17 @@ export interface PublishExportOutcome {
 	 * author, unless no bake had anything left to take.
 	 */
 	uvLayoutFailure?: string
+	/** What the bakes read, once a bake ran; see `StudioFinishInput`. */
+	finishInput?: StudioFinishInput
+}
+
+/**
+ * What a finish's bakes read from the model (`finishInputSignature`), and
+ * which bakes it holds: a finish whose model changed only in what no bake
+ * reads is rewritten with this, not baked again.
+ */
+export interface StudioFinishInput extends FinishBakes {
+	signature: string
 }
 
 /** Messages received FROM the worker. */
@@ -118,3 +130,21 @@ export interface StudioFinishPlan {
 
 export type StudioFinishPlanMessage =
 	({ type: 'done' } & StudioFinishPlan) | { type: 'error'; message: string }
+
+/**
+ * Puts the working model's material values on a finish baked from an
+ * earlier version of it, when nothing the bakes read has changed since.
+ */
+export interface StudioFinishRewriteRequest {
+	type: 'rewrite'
+	/** The finish, as its preview holds it: baked, no codec applied. */
+	finish: ArrayBuffer
+	/** The working document as an uncompressed GLB. */
+	working: ArrayBuffer
+	input: StudioFinishInput
+}
+
+/** The rewritten finish, or null when its bakes would read something new. */
+export type StudioFinishRewriteMessage =
+	| { type: 'done'; buffer: ArrayBuffer | null }
+	| { type: 'error'; message: string }

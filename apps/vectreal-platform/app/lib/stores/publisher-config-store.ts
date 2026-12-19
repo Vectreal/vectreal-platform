@@ -731,6 +731,8 @@ interface BakePreview {
 	file?: ArrayBuffer
 	/** Why the UV set laid out for the bakes failed, for error tracking. */
 	uvLayoutFailure?: string
+	/** What its bakes read, so a model changed in nothing else keeps it. */
+	finishInput?: PublishExportOutcome['finishInput']
 	/**
 	 * The saved scene and finish source this device keeps this finish under,
 	 * once restored from it or written to it, so it is not written again.

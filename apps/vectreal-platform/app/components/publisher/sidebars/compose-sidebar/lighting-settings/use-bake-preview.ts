@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import {
 	resolvePublishGeometryOptions,
+	rewriteStudioFinishInWorker,
 	runPublishExportInWorker
 } from '../../../../../lib/domain/scene/client/publish-export'
 import {
@@ -198,6 +199,89 @@ export async function settledPreview(
 }
 
 /*
+  A finish gone stale is cleared, unless all that changed is the document
+  and nothing its bakes read: a material's color or roughness, say. Then the
+  new values are written onto it in the worker, a moment instead of a bake,
+  while it reads as drawing; if the bakes would read something new it is
+  cleared after all. One that failed is cleared, to be baked again.
+*/
+function useFinishRewrite(current: BakePreview | null) {
+	const [preview, setPreview] = useAtom(bakePreviewAtom)
+	const { optimizer } = useModelContext(true)
+	const { passRevision, isPending } = useAtomValue(optimizationRuntimeAtom)
+	const { finishKey } = usePublishExport()
+	const exporter = useMemo(() => new ModelExporter(), [])
+	const loader = useMemo(() => new ModelLoader(), [])
+	const document = optimizer?._getDocument?.()
+
+	useEffect(() => {
+		if (!preview || current) return
+		const { file, finishInput } = preview
+		if (
+			preview.status !== 'ready' ||
+			!file ||
+			!finishInput ||
+			anyBakeFailed(preview.reports) ||
+			preview.source.bakes !== finishKey ||
+			!document
+		) {
+			setPreview(null)
+			return
+		}
+		// A pass rewrites the document in place: wait for the one it lands on.
+		if (isPending) return
+		const source = { document, passRevision, bakes: finishKey }
+		const { reports, uvLayoutFailure, durationMs, shown } = preview
+		setPreview({ status: 'baking', source, shown, reports, finishInput })
+		const stale = () =>
+			setPreview((now) => (now?.source === source ? null : now))
+		void (async () => {
+			try {
+				const { data } = await exporter.exportDocumentGLB(document)
+				const buffer = await rewriteStudioFinishInWorker({
+					finish: file,
+					working: data,
+					input: finishInput
+				})
+				if (!buffer) return stale()
+				const next = await finishedPreview(
+					loader,
+					source,
+					{
+						buffer,
+						occlusion: reports?.occlusion,
+						lights: reports?.lights,
+						uvLayoutFailure,
+						finishInput
+					},
+					durationMs
+				)
+				setPreview((now) => {
+					if (now?.source !== source) {
+						if (next.model) disposeModel(next.model)
+						return now
+					}
+					return { ...next, shown: now.shown }
+				})
+			} catch (error) {
+				console.warn('Studio finish failed: could not rewrite it,', error)
+				stale()
+			}
+		})()
+	}, [
+		current,
+		preview,
+		document,
+		passRevision,
+		isPending,
+		finishKey,
+		exporter,
+		loader,
+		setPreview
+	])
+}
+
+/*
   Owns the preview's lifetime from the publisher route, which outlives the
   panel: a preview gone stale is cleared, and a baked model is freed only once
   the viewer has stopped drawing it, after the commit that replaced it.
@@ -225,9 +309,7 @@ function usePreviewLifetime(current: BakePreview | null) {
 	}, [failure, reports, uvLayoutFailure])
 	useErrorReport(reportable, 'client-fallback')
 
-	useEffect(() => {
-		if (preview && !current) setPreview(null)
-	}, [current, preview, setPreview])
+	useFinishRewrite(current)
 
 	useEffect(() => {
 		const previous = drawnRef.current
@@ -268,7 +350,10 @@ export const drawingLabel = (progress: BakePreview['progress']) => {
 async function finishedPreview(
 	loader: ModelLoader,
 	source: BakePreview['source'],
-	outcome: PublishExportOutcome,
+	outcome: Pick<
+		PublishExportOutcome,
+		'buffer' | 'occlusion' | 'lights' | 'uvLayoutFailure' | 'finishInput'
+	>,
 	durationMs?: number
 ): Promise<BakePreview> {
 	const reports = { occlusion: outcome.occlusion, lights: outcome.lights }
@@ -292,6 +377,7 @@ async function finishedPreview(
 		reports,
 		file: outcome.buffer,
 		uvLayoutFailure: outcome.uvLayoutFailure,
+		finishInput: outcome.finishInput,
 		durationMs
 	}
 }
@@ -398,6 +484,7 @@ export function useDeviceFinish() {
 						model: scene,
 						reports: kept.reports,
 						file: kept.file,
+						finishInput: kept.finishInput,
 						keptAs: key
 					}
 				})
@@ -436,7 +523,8 @@ export function useDeviceFinish() {
 		void writeCachedFinish(sceneId, {
 			source,
 			reports: finish.reports,
-			file
+			file,
+			finishInput: current?.finishInput
 		}).then((kept) => {
 			if (!kept) return
 			setPreview((now) => (now?.file === file ? { ...now, keptAs: key } : now))

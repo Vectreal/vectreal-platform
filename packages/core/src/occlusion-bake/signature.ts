@@ -7,10 +7,9 @@ import type { OcclusionBakeOptions } from './options'
 const OCCLUSION_BAKE_VERSION = 4
 
 /*
-  Identifies a bake by everything that changes its pixels: where every
-  triangle is, its normals and the UVs it is baked in, which materials are baked and which cast
-  no occlusion, the mask each cutout casts through, and the options. A bake made for a preview is reused at publish
-  only while this still matches.
+  Identifies a bake by everything that changes its pixels: what the model
+  gives it (see `hashPlan`) and the options. A bake made for a preview is
+  reused at publish only while this still matches.
 */
 export function occlusionBakeSignature(
 	plan: OcclusionBakePlan,
@@ -23,7 +22,29 @@ export function occlusionBakeSignature(
 		options.samples,
 		options.distance
 	])
+	hashPlan(hash, plan)
+	return hash.digest()
+}
 
+/**
+ * What a bake planned on `plan` reads from the model, and nothing it does
+ * not: so a model changed in only what the bakes never read (a color, how
+ * metal or rough a surface is) keeps its signature. Both bakes plan this
+ * way, so it stands for either.
+ */
+export function bakeInputSignature(plan: OcclusionBakePlan): string {
+	const hash = new Hash()
+	hash.numbers([OCCLUSION_BAKE_VERSION])
+	hashPlan(hash, plan)
+	return hash.digest()
+}
+
+/*
+  Where every triangle is, its normals and the UVs it is baked in, which
+  materials are baked and which cast no occlusion, and the mask each cutout
+  casts through.
+*/
+function hashPlan(hash: Hash, plan: OcclusionBakePlan) {
 	// The UV set each target is baked in, its own or one laid out for the bake.
 	const targets = new Map<unknown, number>(
 		plan.targets.map(({ material, texCoord = 0 }) => [material, texCoord])
@@ -68,7 +89,6 @@ export function occlusionBakeSignature(
 		}
 		hash.array(primitive.getIndices()?.getArray())
 	}
-	return hash.digest()
 }
 
 /** cyrb53: two 32-bit lanes, fast and well mixed, not cryptographic. */
