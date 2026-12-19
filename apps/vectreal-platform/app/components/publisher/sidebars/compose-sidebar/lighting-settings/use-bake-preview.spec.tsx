@@ -48,6 +48,7 @@ const mocks = vi.hoisted(() => ({
 	document: {} as object | null,
 	modelFile: { name: 'chair.glb' } as object,
 	runPublishExportInWorker: vi.fn(),
+	rewriteStudioFinishInWorker: vi.fn(),
 	loadToThreeJS: vi.fn(),
 	exportDocumentGLB: vi.fn(),
 	disposeModel: vi.fn(),
@@ -77,7 +78,8 @@ vi.mock(
 	'../../../../../lib/domain/scene/client/publish-export',
 	async (importOriginal) => ({
 		...(await importOriginal<object>()),
-		runPublishExportInWorker: mocks.runPublishExportInWorker
+		runPublishExportInWorker: mocks.runPublishExportInWorker,
+		rewriteStudioFinishInWorker: mocks.rewriteStudioFinishInWorker
 	})
 )
 vi.mock('../../../optimization/use-hold-to-compare', () => ({
@@ -144,6 +146,7 @@ beforeEach(() => {
 		buffer: new ArrayBuffer(8),
 		occlusion: report
 	})
+	mocks.rewriteStudioFinishInWorker.mockResolvedValue(null)
 	mocks.loadToThreeJS.mockImplementation(async () => ({ scene: new Group() }))
 	mocks.readCachedFinish.mockResolvedValue(null)
 	mocks.writeCachedFinish.mockResolvedValue(true)
@@ -154,7 +157,9 @@ beforeEach(() => {
 afterEach(() => {
 	/* A finish that fails is logged with its reason. That, and nothing else. */
 	for (const args of consoleWarn.mock.calls) {
-		expect(format(...args)).toMatch(/^Studio finish failed:/)
+		expect(format(...args)).toMatch(
+			/^(Studio finish failed|Rewriting the studio finish failed):/
+		)
 	}
 })
 
@@ -716,6 +721,136 @@ describe('the bake preview', () => {
 		expect(mocks.disposeModel).toHaveBeenCalledWith(baked)
 	})
 
+	describe('a finish whose model changed in what no bake reads', () => {
+		const finishInput = { signature: 'read', occlusion: true, lights: false }
+		const bakeWithInput = async (hook: ReturnType<typeof setup>['hook']) => {
+			mocks.runPublishExportInWorker.mockResolvedValueOnce({
+				buffer: new ArrayBuffer(8),
+				occlusion: report,
+				finishInput
+			})
+			await act(() => hook.result.current.preview.bake())
+		}
+		const newDocument = (store: Store) =>
+			act(() => {
+				mocks.document = {}
+				store.set(optimizationRuntimeAtom, (runtime) => ({
+					...runtime,
+					passRevision: runtime.passRevision + 1
+				}))
+			})
+
+		it('is rewritten in the worker and stays, instead of being baked again', async () => {
+			const { store, hook } = setup()
+			await bakeWithInput(hook)
+			const baked = store.get(bakePreviewAtom)?.file
+			const rewritten = new ArrayBuffer(16)
+			mocks.rewriteStudioFinishInWorker.mockResolvedValueOnce(rewritten)
+
+			newDocument(store)
+
+			await waitFor(() =>
+				expect(store.get(bakePreviewAtom)?.status).toBe('ready')
+			)
+			expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledWith(
+				{
+					finish: baked,
+					working: new Uint8Array(4),
+					input: finishInput
+				},
+				expect.any(AbortSignal)
+			)
+			const preview = store.get(bakePreviewAtom)
+			expect(preview?.file).toBe(rewritten)
+			expect(preview?.source.document).toBe(mocks.document)
+			expect(preview?.reports).toEqual({ occlusion: report, lights: undefined })
+			expect(preview?.finishInput).toEqual(finishInput)
+			expect(mocks.runPublishExportInWorker).toHaveBeenCalledTimes(1)
+		})
+
+		it('is rewritten again, from its own file, when the model changes mid-rewrite', async () => {
+			const { store, hook } = setup()
+			await bakeWithInput(hook)
+			const baked = store.get(bakePreviewAtom)?.file
+			let first: (value: ArrayBuffer | null) => void = () => {}
+			mocks.rewriteStudioFinishInWorker
+				.mockImplementationOnce(
+					() => new Promise((resolve) => (first = resolve))
+				)
+				.mockResolvedValueOnce(new ArrayBuffer(32))
+
+			newDocument(store)
+			await waitFor(() =>
+				expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledTimes(1)
+			)
+			newDocument(store)
+
+			await waitFor(() =>
+				expect(store.get(bakePreviewAtom)?.file?.byteLength).toBe(32)
+			)
+			expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledTimes(2)
+			expect(mocks.rewriteStudioFinishInWorker.mock.calls[1][0].finish).toBe(
+				baked
+			)
+			// The one it superseded is stopped, its worker with it.
+			expect(mocks.rewriteStudioFinishInWorker.mock.calls[0][1].aborted).toBe(
+				true
+			)
+			expect(mocks.rewriteStudioFinishInWorker.mock.calls[1][1].aborted).toBe(
+				false
+			)
+			// The rewrite it superseded lands for an old document, and is dropped.
+			await act(async () => first(new ArrayBuffer(16)))
+			expect(store.get(bakePreviewAtom)?.file?.byteLength).toBe(32)
+			expect(store.get(bakePreviewAtom)?.source.document).toBe(mocks.document)
+		})
+
+		it('is cleared when the worker says a bake would read something new', async () => {
+			const { store, hook } = setup()
+			await bakeWithInput(hook)
+
+			newDocument(store)
+
+			await waitFor(() => expect(store.get(bakePreviewAtom)).toBeNull())
+			expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledTimes(1)
+		})
+
+		it('waits for a pass to land before rewriting', async () => {
+			const { store, hook } = setup()
+			await bakeWithInput(hook)
+			act(() =>
+				store.set(optimizationRuntimeAtom, (runtime) => ({
+					...runtime,
+					isPending: true,
+					passRevision: runtime.passRevision + 1
+				}))
+			)
+			await act(async () => {})
+			expect(mocks.rewriteStudioFinishInWorker).not.toHaveBeenCalled()
+			expect(store.get(bakePreviewAtom)).not.toBeNull()
+
+			act(() =>
+				store.set(optimizationRuntimeAtom, (runtime) => ({
+					...runtime,
+					isPending: false
+				}))
+			)
+			await waitFor(() =>
+				expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledTimes(1)
+			)
+		})
+
+		it('is cleared, not rewritten, once the lighting asks for other bakes', async () => {
+			const { store, hook } = setup()
+			await bakeWithInput(hook)
+
+			act(() => store.set(lightingAtom, litLighting))
+
+			await waitFor(() => expect(store.get(bakePreviewAtom)).toBeNull())
+			expect(mocks.rewriteStudioFinishInWorker).not.toHaveBeenCalled()
+		})
+	})
+
 	it('frees a replaced bake only after the viewer has let go of it', async () => {
 		const { store, hook, rendered } = setup()
 		await act(() => hook.result.current.preview.bake())
@@ -1010,10 +1145,13 @@ describe('the finish this device keeps', () => {
 	const lighting = { occlusion: { mode: 'baked' as const } }
 	const source = JSON.stringify({ model: ['a'], bakes: bakesKey(lighting) })
 	const key = `s1\n${source}`
+	// What its bakes read, kept with it so a later edit can rewrite it.
+	const finishInput = { signature: 'read', occlusion: true, lights: false }
 	const kept = () => ({
 		source,
 		reports: { occlusion: report },
-		file: new ArrayBuffer(8)
+		file: new ArrayBuffer(8),
+		finishInput
 	})
 
 	const mount = (
@@ -1045,7 +1183,8 @@ describe('the finish this device keeps', () => {
 		shown: true,
 		model: new Group(),
 		reports: { occlusion: report },
-		file
+		file,
+		finishInput
 	})
 
 	it('restores a kept finish while the saved scene is still what it was drawn from', async () => {
@@ -1057,7 +1196,8 @@ describe('the finish this device keeps', () => {
 			expect(store.get(bakePreviewAtom)).toMatchObject({
 				status: 'ready',
 				keptAs: key,
-				reports: { occlusion: report }
+				reports: { occlusion: report },
+				finishInput
 			})
 		)
 		expect(mocks.readCachedFinish).toHaveBeenCalledWith('s1')
@@ -1177,7 +1317,8 @@ describe('the finish this device keeps', () => {
 		expect(mocks.writeCachedFinish).toHaveBeenCalledWith('s1', {
 			source,
 			reports: { occlusion: report },
-			file
+			file,
+			finishInput
 		})
 		// Showing or hiding it is no reason to write it again.
 		await act(async () =>

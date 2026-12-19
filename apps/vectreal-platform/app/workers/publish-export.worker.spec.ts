@@ -1,10 +1,14 @@
 import { Document, WebIO } from '@gltf-transform/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { planBakeUvsFor } from '../../../../packages/core/src/light-bake/bake-into-document'
+import { finishInputSignature } from '../../../../packages/core/src/light-bake/finish-input'
+
 import type {
 	PublishExportMessage,
 	PublishExportRequest,
-	StudioFinishPlanRequest
+	StudioFinishPlanRequest,
+	StudioFinishRewriteRequest
 } from './publish-export.worker.types'
 
 /**
@@ -15,6 +19,7 @@ import type {
 const mocks = vi.hoisted(() => ({
 	exportGlbForPublish: vi.fn(),
 	readGlbDocument: vi.fn(),
+	exportDocumentGLB: vi.fn(),
 	/** Stands in for the KTX2 pass, handed what the worker passed as `ktx2`. */
 	compressTextures: vi.fn(),
 	createEncoderPool: vi.fn(),
@@ -43,6 +48,7 @@ vi.mock('@vctrl/core/model-exporter', () => ({
 	ModelExporter: class {
 		exportGlbForPublish = mocks.exportGlbForPublish
 		readGlbDocument = mocks.readGlbDocument
+		exportDocumentGLB = mocks.exportDocumentGLB
 	}
 }))
 // The real recovery and planners, so these cover how the worker relies on them.
@@ -65,10 +71,15 @@ vi.mock('@vctrl/core/light-bake', async () => {
 	const core = await vi.importActual<
 		typeof import('../../../../packages/core/src/light-bake/bake-into-document')
 	>('../../../../packages/core/src/light-bake/bake-into-document')
+	const finish = await vi.importActual<
+		typeof import('../../../../packages/core/src/light-bake/finish-input')
+	>('../../../../packages/core/src/light-bake/finish-input')
 	return {
 		bakeLightsIntoDocument: mocks.bakeLightsIntoDocument,
 		planLightBake: core.planLightBake,
 		planBakeUvsFor: core.planBakeUvsFor,
+		finishInputSignature: finish.finishInputSignature,
+		rewriteFinishMaterials: finish.rewriteFinishMaterials,
 		DEFAULT_LIGHT_BAKE_OPTIONS: LIGHT_OPTIONS
 	}
 })
@@ -389,6 +400,8 @@ describe('the publish export worker', () => {
 					lights: { baked: ['card'], skipped },
 					uvLayoutFailure: detail
 				})
+				// Baked without the layout it planned, so no change keeps it.
+				expect(messages.at(-1)).not.toHaveProperty('finishInput.signature')
 			})
 
 			it('is the outcome when nothing is left to bake', async () => {
@@ -869,5 +882,103 @@ describe('planning the studio finish in the publish worker', () => {
 		const { messages } = await sendPlan()
 
 		expect(messages).toEqual([{ type: 'error', message: 'Not a GLB' }])
+	})
+})
+
+async function sendRewrite(input: StudioFinishRewriteRequest['input']) {
+	const finish = new ArrayBuffer(4)
+	const working = new ArrayBuffer(8)
+	await (
+		self.onmessage as (
+			event: MessageEvent<StudioFinishRewriteRequest>
+		) => unknown
+	)({
+		data: { type: 'rewrite', finish, working, input }
+	} as MessageEvent)
+	return posted.map(({ message }) => message)
+}
+
+describe('rewriting a studio finish in the publish worker', () => {
+	const bakes = { occlusion: true, lights: true }
+	const signatureOf = async (document: Document) =>
+		finishInputSignature(document, await planBakeUvsFor(document, bakes), bakes)
+
+	it("writes the working model's material values onto the finish", async () => {
+		const finish = quadDocument({ uvs: true })
+		const working = quadDocument({ uvs: true })
+		working.getRoot().listMaterials()[0].setMetallicFactor(0)
+		const signature = await signatureOf(quadDocument({ uvs: true }))
+		mocks.readGlbDocument
+			.mockResolvedValueOnce(working)
+			.mockResolvedValueOnce(finish)
+		mocks.exportDocumentGLB.mockResolvedValue({
+			data: new Uint8Array([4, 5])
+		})
+
+		const messages = await sendRewrite({ signature, ...bakes })
+
+		expect(finish.getRoot().listMaterials()[0].getMetallicFactor()).toBe(0)
+		expect(mocks.exportDocumentGLB).toHaveBeenCalledWith(finish)
+		expect(messages).toEqual([
+			{ type: 'done', buffer: new Uint8Array([4, 5]).buffer }
+		])
+	})
+
+	it('answers null when the finish lists other materials', async () => {
+		const working = quadDocument({ uvs: true })
+		const signature = await signatureOf(quadDocument({ uvs: true }))
+		const finish = quadDocument({ uvs: true })
+		finish.getRoot().listMaterials()[0].setName('other')
+		mocks.readGlbDocument
+			.mockResolvedValueOnce(working)
+			.mockResolvedValueOnce(finish)
+
+		const messages = await sendRewrite({ signature, ...bakes })
+
+		expect(messages).toEqual([{ type: 'done', buffer: null }])
+		expect(mocks.exportDocumentGLB).not.toHaveBeenCalled()
+	})
+
+	it('answers null, writing nothing, when the bakes would read something new', async () => {
+		const signature = await signatureOf(quadDocument({ uvs: true }))
+		const moved = quadDocument({ uvs: true })
+		moved.getRoot().listNodes()[0].setTranslation([0, 1, 0])
+		mocks.readGlbDocument.mockResolvedValueOnce(moved)
+
+		const messages = await sendRewrite({ signature, ...bakes })
+
+		expect(messages).toEqual([{ type: 'done', buffer: null }])
+		expect(mocks.exportDocumentGLB).not.toHaveBeenCalled()
+	})
+
+	it('records with each bake what it read, as a rewrite plans it again', async () => {
+		const document = quadDocument({ uvs: true })
+		mocks.exportGlbForPublish.mockImplementationOnce(
+			async (
+				_glb: Uint8Array,
+				options: { bake?: (document: Document) => Promise<void> }
+			) => {
+				await options.bake?.(document)
+				return {
+					data: new Uint8Array([1]),
+					geometryCodec: 'none',
+					textureBytes: 0
+				}
+			}
+		)
+
+		const messages = await send({
+			dracoWorthApplying: false,
+			ktx2: false,
+			occlusion: true,
+			lights: lighting
+		})
+
+		expect(messages.find(({ type }) => type === 'done')).toMatchObject({
+			finishInput: {
+				signature: await signatureOf(quadDocument({ uvs: true })),
+				...bakes
+			}
+		})
 	})
 })

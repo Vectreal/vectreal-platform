@@ -1,5 +1,6 @@
 import { openDB } from 'idb'
 
+import type { StudioFinishInput } from '../../workers/publish-export.worker.types'
 import type { SavedStudioFinish } from '../domain/scene/studio-finish'
 
 /**
@@ -19,6 +20,8 @@ export interface CachedStudioFinish {
 	source: string
 	reports: SavedStudioFinish['reports']
 	file: ArrayBuffer
+	/** What its bakes read; absent on a finish kept before it was recorded. */
+	finishInput?: StudioFinishInput
 }
 
 /** The finish itself, read only when it is used. */
@@ -27,6 +30,7 @@ interface FinishFile {
 	source: string
 	reports: SavedStudioFinish['reports']
 	blob: Blob
+	finishInput?: StudioFinishInput
 }
 
 /**
@@ -107,7 +111,8 @@ export async function readCachedFinish(
 		return {
 			source: row.source,
 			reports: row.reports,
-			file: await row.blob.arrayBuffer()
+			file: await row.blob.arrayBuffer(),
+			finishInput: row.finishInput
 		}
 	} catch {
 		return null
@@ -134,6 +139,7 @@ export async function writeCachedFinish(
 			sceneId,
 			source: finish.source,
 			reports: finish.reports,
+			finishInput: finish.finishInput,
 			blob: new Blob([finish.file], { type: 'model/gltf-binary' })
 		} satisfies FinishFile)
 		await db.put(USAGE, next)

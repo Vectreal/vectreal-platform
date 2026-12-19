@@ -12,7 +12,9 @@ import type {
 	PublishExportRequest,
 	StudioFinishPlan,
 	StudioFinishPlanMessage,
-	StudioFinishPlanRequest
+	StudioFinishPlanRequest,
+	StudioFinishRewriteMessage,
+	StudioFinishRewriteRequest
 } from '../../../../workers/publish-export.worker.types'
 import type { DracoCompressionReport, Optimizations } from '@vctrl/core'
 
@@ -140,6 +142,50 @@ export function planStudioFinishInWorker(
 			toResult: ({ occlusion, lights }) => ({ occlusion, lights }),
 			errors: {
 				timedOut: `Planning the studio finish timed out after ${timeoutMs / 1000}s`,
+				undeserializable: 'Publish worker sent an undeserializable message',
+				crashed: 'Publish worker crashed'
+			}
+		}
+	)
+}
+
+/**
+ * A finish with the working GLB's material values written on it, in the
+ * publish worker, or null when the model changed in something a bake reads
+ * and the finish must be baked again. Reading and writing both files takes a
+ * moment on a large model, so it stays off the main thread too.
+ */
+export function rewriteStudioFinishInWorker(
+	{
+		finish,
+		working,
+		...request
+	}: Omit<StudioFinishRewriteRequest, 'type' | 'finish' | 'working'> & {
+		finish: ArrayBuffer
+		working: Uint8Array
+	},
+	/** Stops the worker: a newer change has a rewrite of its own. */
+	signal?: AbortSignal,
+	timeoutMs = PUBLISH_EXPORT_TIMEOUT_MS
+): Promise<ArrayBuffer | null> {
+	// The preview keeps its own file; the worker is handed copies.
+	const message: StudioFinishRewriteRequest = {
+		type: 'rewrite',
+		finish: finish.slice(0),
+		working: working.slice().buffer as ArrayBuffer,
+		...request
+	}
+	return runWorker<StudioFinishRewriteMessage, ArrayBuffer | null>(
+		createPublishWorker,
+		{
+			message,
+			transfer: [message.finish, message.working],
+			timeoutMs,
+			signal,
+			onProgress: () => {},
+			toResult: ({ buffer }) => buffer,
+			errors: {
+				timedOut: `Rewriting the studio finish timed out after ${timeoutMs / 1000}s`,
 				undeserializable: 'Publish worker sent an undeserializable message',
 				crashed: 'Publish worker crashed'
 			}

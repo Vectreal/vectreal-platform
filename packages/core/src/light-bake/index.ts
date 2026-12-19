@@ -14,4 +14,9 @@ export {
 	type LightBakeOptions
 } from './bake-lights'
 export { Lightmap, VectrealLightmap } from './extension'
+export {
+	finishInputSignature,
+	rewriteFinishMaterials,
+	type FinishBakes
+} from './finish-input'
 export { IO_EXTENSIONS } from '../io-extensions'

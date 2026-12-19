@@ -31,6 +31,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>. */
 import {
 	bakeLightsIntoDocument,
 	DEFAULT_LIGHT_BAKE_OPTIONS,
+	finishInputSignature,
+	rewriteFinishMaterials,
 	planBakeUvsFor,
 	planLightBake
 } from '@vctrl/core/light-bake'
@@ -56,12 +58,15 @@ import type {
 	PublishExportOutcome,
 	PublishExportRequest,
 	StudioFinishPlanMessage,
-	StudioFinishPlanRequest
+	StudioFinishPlanRequest,
+	StudioFinishRewriteMessage,
+	StudioFinishRewriteRequest
 } from './publish-export.worker.types'
 import type { BakeFailure } from '@vctrl/core/occlusion-bake'
 
 function post(
-	message: PublishExportMessage | StudioFinishPlanMessage,
+	message:
+		PublishExportMessage | StudioFinishPlanMessage | StudioFinishRewriteMessage,
 	transfer: Transferable[] = []
 ) {
 	self.postMessage(message, { transfer })
@@ -97,9 +102,12 @@ function bakeProgress(
 }
 
 self.onmessage = (
-	event: MessageEvent<PublishExportRequest | StudioFinishPlanRequest>
+	event: MessageEvent<
+		PublishExportRequest | StudioFinishPlanRequest | StudioFinishRewriteRequest
+	>
 ) => {
 	if (event.data.type === 'plan') return planStudioFinish(event.data)
+	if (event.data.type === 'rewrite') return rewriteStudioFinish(event.data)
 	if (event.data.type === 'export') return exportForPublish(event.data)
 }
 
@@ -134,6 +142,41 @@ async function planStudioFinish({ buffer }: StudioFinishPlanRequest) {
 	}
 }
 
+/**
+ * The finish with the working model's material values on it, when the model
+ * changed only in what no bake reads: planned as the bake planned it, so the
+ * signatures compare. Null when they differ, and the finish is baked again.
+ */
+async function rewriteStudioFinish({
+	finish,
+	working,
+	input: { signature, ...bakes }
+}: StudioFinishRewriteRequest) {
+	try {
+		const exporter = new ModelExporter()
+		const from = await exporter.readGlbDocument(new Uint8Array(working))
+		const layout = await planBakeUvsFor(from, bakes)
+		const now = await finishInputSignature(from, layout, bakes)
+		if (now !== signature) return post({ type: 'done', buffer: null })
+		const document = await exporter.readGlbDocument(new Uint8Array(finish))
+		if (!rewriteFinishMaterials(document, from)) {
+			return post({ type: 'done', buffer: null })
+		}
+		const { data } = await exporter.exportDocumentGLB(document)
+		const buffer = data.buffer.slice(
+			data.byteOffset,
+			data.byteOffset + data.byteLength
+		) as ArrayBuffer
+		post({ type: 'done', buffer }, [buffer])
+	} catch (error) {
+		post({
+			type: 'error',
+			message:
+				error instanceof Error ? error.message : 'Studio finish rewrite failed'
+		})
+	}
+}
+
 async function exportForPublish({
 	buffer,
 	draco,
@@ -146,6 +189,7 @@ async function exportForPublish({
 	let occlusionReport: PublishExportOutcome['occlusion']
 	let lightsReport: PublishExportOutcome['lights']
 	let uvLayoutFailure: string | undefined
+	let finishInput: PublishExportOutcome['finishInput']
 	// On a canvas nothing displays. Each bake attempt makes its own, only when
 	// it has something to bake, and `bakeWithRecovery` disposes it, so a GPU
 	// reset in one bake never reaches the next. A failed bake publishes the
@@ -182,6 +226,16 @@ async function exportForPublish({
 								if (layout && !generateUvs) {
 									layout = withoutBakeUvs(layout, 'too-detailed')
 								}
+								// Before the layout is written, as a rewrite plans it again.
+								const bakes = { occlusion, lights: Boolean(lights) }
+								finishInput = {
+									signature: await finishInputSignature(
+										document,
+										layout,
+										bakes
+									),
+									...bakes
+								}
 								if (layout?.primitives.length) {
 									post({ type: 'progress', stage: 'uvs' })
 									try {
@@ -197,6 +251,9 @@ async function exportForPublish({
 										uvLayoutFailure =
 											error instanceof Error ? error.message : String(error)
 										layout = undefined
+										// Baked without the layout it was signed with, and the
+										// failure may not repeat: the next change bakes again.
+										finishInput = undefined
 									}
 								}
 								/*
@@ -290,7 +347,8 @@ async function exportForPublish({
 				textures: result.textures,
 				occlusion: occlusionReport,
 				lights: lightsReport,
-				uvLayoutFailure
+				uvLayoutFailure,
+				finishInput
 			},
 			[output]
 		)
