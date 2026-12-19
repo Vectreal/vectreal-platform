@@ -5,7 +5,7 @@ import type { OcclusionBakeOptions } from './options'
 import type { Document } from '@gltf-transform/core'
 
 /** Raised whenever the baker's output changes for the same input. */
-const OCCLUSION_BAKE_VERSION = 4
+const OCCLUSION_BAKE_VERSION = 5
 
 /*
   Identifies a bake by everything that changes its pixels: what the model

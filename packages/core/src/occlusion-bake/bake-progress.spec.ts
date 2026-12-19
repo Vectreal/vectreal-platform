@@ -98,6 +98,8 @@ function idleRenderer({
 		autoClear: true,
 		domElement: new EventTarget(),
 		getContext: () => gl,
+		// The float gate passes; the guide reads back empty, so smoothing does nothing here.
+		extensions: { has: () => true },
 		getRenderTarget: () => null,
 		getClearColor: (color: unknown) => color,
 		getClearAlpha: () => 1,
