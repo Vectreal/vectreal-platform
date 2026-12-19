@@ -95,6 +95,13 @@ const materialPreviewAtom = atom<MaterialDrag | null>(null)
 const materialHighlightAtom = atom<number | null>(null)
 
 /**
+ * The source material under the pointer on the model while the Materials tool
+ * is open: what a click there would pick. Lit more softly than the highlight,
+ * which outranks it.
+ */
+const materialHoverAtom = atom<number | null>(null)
+
+/**
  * The source material a click on the model picked, for the Materials tool to
  * open. An object, so a second pick of the same material is a change too.
  */
@@ -793,6 +800,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 export {
 	materialClipboardAtom,
 	materialHighlightAtom,
+	materialHoverAtom,
 	materialPickAtom,
 	materialPreviewAtom,
 	modelCamerasAtom,

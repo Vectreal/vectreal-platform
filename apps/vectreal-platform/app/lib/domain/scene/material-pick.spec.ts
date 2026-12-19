@@ -9,6 +9,7 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import {
+	hitMaterials,
 	materialsUnderRay,
 	pickedMaterial,
 	sameRay,
@@ -64,6 +65,24 @@ describe('materialsUnderRay', () => {
 		model.updateMatrixWorld(true)
 		const ray = new Raycaster(new Vector3(0, 0, 10), new Vector3(0, 0, -1))
 		expect(materialsUnderRay(ray, model)[0]).toBe(sides[4])
+	})
+})
+
+describe('hitMaterials', () => {
+	it("names the material the hit face is drawn with, from an object's list too", () => {
+		const paint = named('Paint')
+		const chrome = named('Chrome')
+		const several = new Mesh(new BoxGeometry(), [paint, chrome])
+		expect(hitMaterials({ object: several, materialIndex: 1 })).toEqual([
+			chrome
+		])
+		const one = new Mesh(new BoxGeometry(), paint)
+		expect(hitMaterials({ object: one, materialIndex: 0 })).toEqual([paint])
+	})
+
+	it('is empty for no hit, or an object with no material', () => {
+		expect(hitMaterials(null)).toEqual([])
+		expect(hitMaterials({ object: new Group(), materialIndex: 0 })).toEqual([])
 	})
 })
 

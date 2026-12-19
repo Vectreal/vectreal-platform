@@ -85,7 +85,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('shows what the rule says the model lacks, and puts it back after', () => {
 		expect(scene).toMatch(
-			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*highlight,\s*byFingerprint\s*\}\)/
+			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*highlight,\s*hover,\s*byFingerprint\s*\}\)/
 		)
 		expect(scene).toMatch(
 			/const restores = patches\.map\(\(\{ name, patch \}\) =>\s*previewMaterialPatch\(materialsNamed\(model, name\), patch\)\s*\)\s*invalidate\(\)\s*return \(\) => \{\s*for \(const restore of restores\.reverse\(\)\) restore\(\)\s*invalidate\(\)/
@@ -107,8 +107,51 @@ describe('a material field being changed, on the model', () => {
 		)
 	})
 
-	it('lights the highlighted material through the one preview', () => {
-		expect(scene).toMatch(/drag,\s*highlight,\s*byFingerprint\s*\}\)/)
+	it('lights the highlighted and the hovered material through the one preview', () => {
+		expect(scene).toMatch(/drag,\s*highlight,\s*hover,\s*byFingerprint\s*\}\)/)
+	})
+
+	it('glows what a click would pick, while the tool is open, with a pointer cursor', () => {
+		expect(scene).toMatch(
+			/if \(!isActive \|\| !model\) return[\s\S]*?const hover = trackMaterialHover\(canvas, \{[\s\S]*?pickedMaterial\(\{\s*underRay: hitMaterials\(\s*raycast\.nearestIntersection\(model, hoverRay, \{\s*visibleOnly: true,\s*buildMissing: false\s*\}\)\s*\),\s*sources,\s*current: null,\s*again: false\s*\}\)[\s\S]*?onChange: setHover/
+		)
+		expect(scene).toMatch(
+			/stopped = true\s*cancelAnimationFrame\(frame\)\s*controls\?\.removeEventListener\?\.\('change', hover\.refresh\)\s*hover\.stop\(\)/
+		)
+		expect(scene).toMatch(
+			/useCanvasCursor\(isActive && hover !== null \? 'pointer' : null\)/
+		)
+	})
+
+	it("sets the canvas cursor only through the viewer's one owner", async () => {
+		const { readdirSync } = await import('node:fs')
+		const appRoot = join(import.meta.dirname, '..', 'app')
+		const writers = readdirSync(appRoot, { recursive: true, encoding: 'utf8' })
+			.filter((path) => /\.tsx?$/.test(path) && !/\.spec\.tsx?$/.test(path))
+			.filter((path) =>
+				/style(?:\.cursor|\[['"]cursor['"]\])\s*=(?!=)|setProperty\(\s*['"]cursor['"]/.test(
+					read(path)
+				)
+			)
+		expect(writers).toEqual([])
+	})
+
+	it("hovers on the viewer's bounds trees, built a slice a frame, never a ray through every triangle", () => {
+		expect(scene).toMatch(
+			/void import\('@vctrl\/viewer\/raycast'\)\.then\(\(loaded\) => \{\s*const build = \(\) => \{\s*if \(stopped\) return\s*if \(loaded\.buildTrees\(model\)\) \{\s*raycast = loaded[\s\S]*?hover\.refresh\(\)\s*\} else frame = requestAnimationFrame\(build\)/
+		)
+	})
+
+	it('looks again when the view moves under a still pointer', () => {
+		expect(scene).toMatch(
+			/controls\?\.addEventListener\?\.\('change', hover\.refresh\)/
+		)
+	})
+
+	it('clears the hover with the scene', () => {
+		expect(read('hooks', 'scene-loader', 'use-scene-settings.ts')).toMatch(
+			/setMaterialHover\(null\)/
+		)
 	})
 
 	it('does not read a press on the view cube as a pick', () => {

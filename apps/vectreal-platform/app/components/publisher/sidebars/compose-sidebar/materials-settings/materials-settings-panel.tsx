@@ -679,6 +679,15 @@ const MaterialsSettings = () => {
 					</InlineNotice>
 				)}
 				<MaterialsStatus progress={false} />
+				<PanelCaption>
+					{/* Chosen in CSS by pointer: a finger has no hover to point with. */}
+					<span className="pointer-coarse:hidden">
+						Point at a part of the model to find its material; click to open it.
+					</span>
+					<span className="hidden pointer-coarse:inline">
+						Tap a part of the model to open its material.
+					</span>
+				</PanelCaption>
 				{!byFingerprint && (
 					<PanelCaption>
 						{unreadable

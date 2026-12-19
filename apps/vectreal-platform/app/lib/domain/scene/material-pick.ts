@@ -43,6 +43,20 @@ export function materialsUnderRay(
 	return found
 }
 
+/**
+ * The material a hit's face is drawn with, as the list `pickedMaterial` reads:
+ * empty for no hit. For the viewer's `nearestIntersection`, which finds only
+ * the nearest hit, already passing what is not drawn.
+ */
+export function hitMaterials(
+	hit: { object: Object3D; materialIndex: number } | null
+): Material[] {
+	if (!hit) return []
+	const material: unknown = Reflect.get(hit.object, 'material')
+	const drawn = Array.isArray(material) ? material[hit.materialIndex] : material
+	return isMaterial(drawn) ? [drawn] : []
+}
+
 const isMaterial = (value: unknown): value is Material =>
 	typeof value === 'object' &&
 	value !== null &&
