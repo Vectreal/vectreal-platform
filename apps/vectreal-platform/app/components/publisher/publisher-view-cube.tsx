@@ -10,7 +10,18 @@ import { useThree } from '@react-three/fiber'
  * `onTurn` runs on every frame of a turn. drei calls the default controls'
  * `update` only when no `onUpdate` is given, so it is called here too.
  */
-export const PublisherViewCube = ({ onTurn }: { onTurn: () => void }) => {
+export const PublisherViewCube = ({
+	onTurn,
+	grabbedRef
+}: {
+	onTurn: () => void
+	/**
+	 * Set when a press lands on the cube. The cube's faces stop only R3F's own
+	 * propagation, so a click-to-pick listening on the canvas reads the same
+	 * click; it checks this, as it checks the transform gizmo.
+	 */
+	grabbedRef: { current: boolean }
+}) => {
 	const controls = useThree((state) => state.controls) as null | {
 		update?: () => void
 	}
@@ -31,12 +42,18 @@ export const PublisherViewCube = ({ onTurn }: { onTurn: () => void }) => {
 				onTurn()
 			}}
 		>
-			<GizmoViewcube
-				color="#f4f4f5"
-				textColor="#52525b"
-				strokeColor="#d4d4d8"
-				hoverColor="#fbbf24"
-			/>
+			<group
+				onPointerDown={() => {
+					grabbedRef.current = true
+				}}
+			>
+				<GizmoViewcube
+					color="#f4f4f5"
+					textColor="#52525b"
+					strokeColor="#d4d4d8"
+					hoverColor="#fbbf24"
+				/>
+			</group>
 		</GizmoHelper>
 	)
 }

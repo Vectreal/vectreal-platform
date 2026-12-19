@@ -453,12 +453,14 @@ const MaterialsSettings = () => {
 		setSelected(null)
 	}, [materials])
 	// A material picked on the model opens here.
-	const pick = useAtomValue(materialPickAtom)
+	const [pick, setPick] = useAtom(materialPickAtom)
 	useEffect(() => {
 		if (!pick) return
 		setSelected(pick.place)
 		setPath([MATERIAL_VIEW])
-	}, [pick])
+		// Taken: reopening the tool, or another model, must not open it again.
+		setPick(null)
+	}, [pick, setPick])
 	const setHighlight = useSetAtom(materialHighlightAtom)
 	// Leaving the tool leaves nothing lit.
 	useEffect(() => () => setHighlight(null), [setHighlight])
@@ -526,7 +528,12 @@ const MaterialsSettings = () => {
 								<DrillDownTrigger
 									to={MATERIAL_VIEW}
 									focusKey={`material-${entry.index}`}
-									onSelect={() => setSelected(entry.index)}
+									onSelect={() => {
+										setSelected(entry.index)
+										// The row leaves the screen without a pointer or focus
+										// leaving it, so its light is put out here.
+										setHighlight(null)
+									}}
 									label={materialName(entry)}
 									icon={
 										<span

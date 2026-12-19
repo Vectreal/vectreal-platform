@@ -90,7 +90,7 @@ describe('pickedMaterial', () => {
 		).toBe(1)
 	})
 
-	it('skips what it cannot trace to one source material', () => {
+	it('picks nothing when the nearest material cannot be traced, rather than one behind it', () => {
 		const shared = [
 			source(0, 'Hub'),
 			source(1, 'Paint'),
@@ -99,7 +99,22 @@ describe('pickedMaterial', () => {
 		]
 		expect(
 			pickedMaterial({ underRay, sources: shared, current: null, again: false })
-		).toBe(3)
+		).toBeNull()
+		// Behind a traceable pick, an untraceable one is passed over.
+		const noPaint = [
+			source(0, 'Hub'),
+			source(1, 'Paint'),
+			source(2, 'X'),
+			source(3, 'X')
+		]
+		expect(
+			pickedMaterial({
+				underRay: [underRay[0], underRay[2]],
+				sources: noPaint,
+				current: 1,
+				again: true
+			})
+		).toBe(0)
 		expect(
 			pickedMaterial({ underRay, sources: [], current: null, again: false })
 		).toBeNull()
@@ -117,6 +132,12 @@ describe('sameRay', () => {
 			new Vector3(0.01, 0, -1).normalize()
 		).ray
 		expect(sameRay(a, a.clone())).toBe(true)
+		// A pixel of jitter, from a camera still settling a hair.
+		const jittered = new Raycaster(
+			new Vector3(0, 0, 10.001),
+			new Vector3(0.001, 0, -1).normalize()
+		).ray
+		expect(sameRay(a, jittered)).toBe(true)
 		expect(sameRay(a, b)).toBe(false)
 	})
 })

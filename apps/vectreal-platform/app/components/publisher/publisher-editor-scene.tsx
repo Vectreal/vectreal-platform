@@ -589,6 +589,8 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 
 /** How long a picked material stays lit on the model, so the eye finds it. */
 const PICK_HIGHLIGHT_MS = 900
+/** Two clicks at one place closer than this are a double-click. */
+const DOUBLE_CLICK_MS = 500
 
 /**
  * Picks a material by clicking the model while the Materials tool is open:
@@ -598,32 +600,42 @@ const PICK_HIGHLIGHT_MS = 900
  */
 function MaterialPicker({
 	isActive,
-	model
+	model,
+	cubeGrabbedRef
 }: {
 	isActive: boolean
 	model: THREE.Object3D | null
+	/** Set by a press on the view cube, which stays on screen while picking. */
+	cubeGrabbedRef: { current: boolean }
 }) {
 	const { materials: sources } = useSourceMaterials()
 	const setPick = useSetAtom(materialPickAtom)
 	const setHighlight = useSetAtom(materialHighlightAtom)
 	const store = useStore()
-	const noGizmoRef = useRef(false)
-	const lastRef = useRef<{ ray: THREE.Ray; place: number } | null>(null)
+	const lastRef = useRef<{
+		ray: THREE.Ray
+		place: number | null
+		at: number
+	} | null>(null)
 	const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 	useEffect(() => () => clearTimeout(timerRef.current), [])
 
 	const pick = useCallback(
 		(raycaster: THREE.Raycaster) => {
 			if (!model) return
+			const now = performance.now()
 			const last = lastRef.current
+			const again = last !== null && sameRay(last.ray, raycaster.ray)
+			// The second click of a double-click focuses the view on the part;
+			// it is not a request for the material behind it.
+			if (last !== null && again && now - last.at < DOUBLE_CLICK_MS) return
 			const place = pickedMaterial({
 				underRay: materialsUnderRay(raycaster, model),
 				sources,
 				current: last?.place ?? null,
-				again: last !== null && sameRay(last.ray, raycaster.ray)
+				again
 			})
-			lastRef.current =
-				place === null ? null : { ray: raycaster.ray.clone(), place }
+			lastRef.current = { ray: raycaster.ray.clone(), place, at: now }
 			if (place === null) return
 			setPick({ place })
 			setHighlight(place)
@@ -638,7 +650,7 @@ function MaterialPicker({
 	return (
 		<ClickToPlace
 			isActive={isActive}
-			gizmoGrabbedRef={noGizmoRef}
+			gizmoGrabbedRef={cubeGrabbedRef}
 			onPick={pick}
 		/>
 	)
@@ -676,6 +688,7 @@ export const PublisherEditorScene = memo(() => {
 	const { file } = useModelContext()
 	const modelRoot = file?.model ?? null
 	const gizmoGrabbedRef = useRef(false)
+	const cubeGrabbedRef = useRef(false)
 	/*
 	  The edit needs both atoms at once - which camera a hotspot owns is a fact
 	  about the two together - and this callback has to keep a stable identity:
@@ -778,6 +791,7 @@ export const PublisherEditorScene = memo(() => {
 			<MaterialPicker
 				isActive={openComposeTool === 'materials'}
 				model={modelRoot}
+				cubeGrabbedRef={cubeGrabbedRef}
 			/>
 
 			{/*
@@ -792,7 +806,12 @@ export const PublisherEditorScene = memo(() => {
 			{!isPlacementArmed &&
 				!isLightPlacementArmed &&
 				!isCameraAimArmed &&
-				!showsVisitorChrome && <PublisherViewCube onTurn={markViewMoved} />}
+				!showsVisitorChrome && (
+					<PublisherViewCube
+						onTurn={markViewMoved}
+						grabbedRef={cubeGrabbedRef}
+					/>
+				)}
 		</>
 	)
 })

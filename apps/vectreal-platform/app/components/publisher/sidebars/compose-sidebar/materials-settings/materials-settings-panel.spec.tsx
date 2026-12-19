@@ -320,5 +320,16 @@ describe('the Materials tool', () => {
 		expect(
 			await screen.findByRole('heading', { name: 'BrakeDisc' })
 		).toBeTruthy()
+		// Taken, so the tool does not open it again when reopened.
+		expect(store.get(materialPickAtom)).toBeNull()
+	})
+
+	it("puts out a row's light when the row opens its material", async () => {
+		const store = renderPanel()
+		const row = screen.getByRole('button', { name: /BrakeDisc/ })
+		fireEvent.focus(row)
+		expect(store.get(materialHighlightAtom)).toBe(0)
+		await openDisc()
+		expect(store.get(materialHighlightAtom)).toBeNull()
 	})
 })

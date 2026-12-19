@@ -12,6 +12,7 @@ import {
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
 	materialHighlightAtom,
+	materialPickAtom,
 	materialPreviewAtom,
 	modelCamerasAtom,
 	sceneMetaAtom,
@@ -162,6 +163,7 @@ export function useResetSceneState() {
 	const writeSceneSettings = useSetAtom(writeSceneSettingsAtom)
 	const setMaterialPreview = useSetAtom(materialPreviewAtom)
 	const setMaterialHighlight = useSetAtom(materialHighlightAtom)
+	const setMaterialPick = useSetAtom(materialPickAtom)
 	const setModelCameras = useSetAtom(modelCamerasAtom)
 	const setAnimationDrift = useSetAtom(animationDriftAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
@@ -190,6 +192,7 @@ export function useResetSceneState() {
 		setModelCameras((previous) => ({ ...previous, import: 'none' }))
 		setMaterialPreview(null)
 		setMaterialHighlight(null)
+		setMaterialPick(null)
 		const openingCameraId =
 			defaultCameraOptions.activeCameraId ??
 			defaultCameraOptions.cameras?.[0]?.cameraId ??
@@ -221,6 +224,7 @@ export function useResetSceneState() {
 		setLastSavedSettings,
 		setMaterialPreview,
 		setMaterialHighlight,
+		setMaterialPick,
 		setLookThrough,
 		setModelCameras,
 		setOptimizationRuntime,

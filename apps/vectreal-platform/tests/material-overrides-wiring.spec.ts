@@ -100,7 +100,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('picks a material by a click on the model while the Materials tool is open', () => {
 		expect(scene).toMatch(
-			/<MaterialPicker\s*isActive=\{openComposeTool === 'materials'\}\s*model=\{modelRoot\}\s*\/>/
+			/<MaterialPicker\s*isActive=\{openComposeTool === 'materials'\}\s*model=\{modelRoot\}\s*cubeGrabbedRef=\{cubeGrabbedRef\}\s*\/>/
 		)
 		expect(scene).toMatch(
 			/pickedMaterial\(\{\s*underRay: materialsUnderRay\(raycaster, model\),/
@@ -109,5 +109,29 @@ describe('a material field being changed, on the model', () => {
 
 	it('lights the highlighted material through the one preview', () => {
 		expect(scene).toMatch(/drag,\s*highlight,\s*byFingerprint\s*\}\)/)
+	})
+
+	it('does not read a press on the view cube as a pick', () => {
+		expect(scene).toMatch(
+			/gizmoGrabbedRef=\{cubeGrabbedRef\}\s*onPick=\{pick\}/
+		)
+		expect(scene).toMatch(
+			/<PublisherViewCube\s*onTurn=\{markViewMoved\}\s*grabbedRef=\{cubeGrabbedRef\}/
+		)
+		expect(read('components', 'publisher', 'publisher-view-cube.tsx')).toMatch(
+			/onPointerDown=\{\(\) => \{\s*grabbedRef\.current = true\s*\}\}/
+		)
+	})
+
+	it('reads the second click of a double-click as no pick', () => {
+		expect(scene).toMatch(
+			/if \(last !== null && again && now - last\.at < DOUBLE_CLICK_MS\) return/
+		)
+	})
+
+	it('forgets the pick with the scene', () => {
+		expect(read('hooks', 'scene-loader', 'use-scene-settings.ts')).toMatch(
+			/setMaterialPick\(null\)/
+		)
 	})
 })
