@@ -57,6 +57,9 @@ describe('withMaterialEdit', () => {
 		])
 		expect(withoutMaterialEdit(saved, moved, 'name')).toEqual([])
 		expect(withMaterialEdit(saved, moved, { roughness: 0.5 })).toHaveLength(2)
+		expect(withMaterialEdit([], moved, { roughness: 0.5 }, 'name')).toEqual([
+			{ name: 'BrakeDisc', index: 0, fingerprint: '', roughness: 0.5 }
+		])
 	})
 
 	it("keeps a shadow turned back on when the source's material casts none", () => {

@@ -244,6 +244,8 @@ describe('the Materials tool', () => {
 		expect(
 			screen.getByText(/could not be updated with these edits/)
 		).toBeTruthy()
+		await openDisc()
+		expect(screen.getByRole('status').textContent).toMatch(/Not on the model/)
 	})
 
 	it("finds a saved source's edits by name, and refuses a name that is shared", async () => {
@@ -261,6 +263,18 @@ describe('the Materials tool', () => {
 		fireEvent.click(screen.getAllByRole('button', { name: /BrakeDisc/ })[0])
 		expect(await screen.findByText(/share this name/)).toBeTruthy()
 		expect(screen.queryByRole('slider')).toBeNull()
+		cleanup()
+
+		// Two edits for one material in a saved model: neither applies.
+		sourceMaterials.current = [disc]
+		renderPanel((store) =>
+			store.set(materialsAtom, [
+				{ name: 'BrakeDisc', index: 0, fingerprint: '', metallic: 0 },
+				{ name: 'BrakeDisc', index: 2, fingerprint: '', roughness: 1 }
+			])
+		)
+		await openDisc()
+		expect(screen.getByText(/share this name/)).toBeTruthy()
 	})
 
 	it("edits a saved source's edit where the pass recorded it", async () => {

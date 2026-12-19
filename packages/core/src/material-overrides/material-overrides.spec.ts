@@ -220,6 +220,19 @@ describe('matching on a source that already carries the edits', () => {
 	})
 })
 
+describe('an edit made with no digest', () => {
+	it('finds the original material by name once the original is the source', () => {
+		const { document, disc } = car()
+		const override = {
+			...overrideOf(disc, 5, { metallic: 0 }),
+			fingerprint: ''
+		}
+		expect(
+			matchMaterialOverrides(document, [override]).matched[0].material
+		).toBe(disc)
+	})
+})
+
 describe('matching by name alone', () => {
 	it('never takes the material at the old place for a repeated name', () => {
 		const { document, disc } = car()

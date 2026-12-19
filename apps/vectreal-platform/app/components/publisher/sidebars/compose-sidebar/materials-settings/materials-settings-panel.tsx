@@ -5,6 +5,7 @@ import {
 	ToggleGroup,
 	ToggleGroupItem
 } from '@shared/components/ui/toggle-group'
+import { cn } from '@shared/utils'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
@@ -217,7 +218,7 @@ function MaterialsStatus({ progress }: { progress: boolean }) {
 	const failed =
 		failedMaterials !== null && materialEditsMatch(edits, failedMaterials)
 
-	if (failed) {
+	if (failed && !progress) {
 		return (
 			<InlineNotice tone="warning">
 				The model could not be updated with these edits, so it shows them
@@ -227,8 +228,18 @@ function MaterialsStatus({ progress }: { progress: boolean }) {
 	}
 	if (!progress) return null
 	return (
-		<p role="status" className="text-muted-foreground min-h-4 text-xs">
-			{isUpdating ? 'Applying to the model…' : ''}
+		<p
+			role="status"
+			className={cn(
+				'min-h-4 text-xs',
+				failed ? 'text-warning-muted-foreground' : 'text-muted-foreground'
+			)}
+		>
+			{failed
+				? 'Not on the model. Undo the last edit to save again.'
+				: isUpdating
+					? 'Applying to the model…'
+					: ''}
 		</p>
 	)
 }
@@ -504,7 +515,8 @@ const MaterialsSettings = () => {
 							match === 'name' &&
 							(!material.name ||
 								materials.filter((entry) => entry.name === material.name)
-									.length > 1)
+									.length > 1 ||
+								edits.filter((edit) => edit.name === material.name).length > 1)
 						}
 					/>
 				)}

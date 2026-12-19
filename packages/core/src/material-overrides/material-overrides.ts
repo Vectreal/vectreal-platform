@@ -28,7 +28,8 @@ export interface MaterialOverrideMatch {
 /**
  * Pairs each override with the material it was made on: the one at its place
  * when name and digest agree there, otherwise the one material anywhere with
- * its name and digest. An override that finds neither, finds two, or shares
+ * its name and digest. An override made with no digest (on a model already
+ * carrying edits, whose digests describe no original) is found by name. An override that finds neither, finds two, or shares
  * its material with another override is unmatched: reported, never dropped,
  * never guessed.
  */
@@ -45,7 +46,9 @@ export function matchMaterialOverrides(
 	const found = overrides.map((override) => {
 		const fits = (index: number) =>
 			materials[index]?.getName() === override.name &&
-			(!byFingerprint || digests[index] === override.fingerprint)
+			(!byFingerprint ||
+				!override.fingerprint ||
+				digests[index] === override.fingerprint)
 		// By name alone, the place proves nothing: optimization may have
 		// removed or merged materials before it, and a name can repeat.
 		const candidates =

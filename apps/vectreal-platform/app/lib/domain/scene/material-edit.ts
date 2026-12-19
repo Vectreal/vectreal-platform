@@ -113,7 +113,9 @@ export const editedFields = (edit: MaterialOverride | undefined) =>
  * The edits with `patch` made on `material`. A field set back to the source's
  * value is dropped rather than kept as an edit, and an edit left with no
  * field goes, so the list only ever holds changes. A first edit records the
- * material's name, place and digest; later ones keep what it recorded.
+ * material's name, place and digest; later ones keep what it recorded. Made
+ * on a source carrying edits, it records no digest: the source's describes
+ * an edited material, which the original, once it is the source, is not.
  */
 export function withMaterialEdit(
 	edits: readonly MaterialOverride[],
@@ -127,7 +129,7 @@ export function withMaterialEdit(
 		: {
 				name: material.name,
 				index: material.index,
-				fingerprint: material.fingerprint
+				fingerprint: match === 'name' ? '' : material.fingerprint
 			}
 	for (const field of MATERIAL_FIELDS.filter((key) => key in patch)) {
 		const value = patch[field]
