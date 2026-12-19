@@ -97,8 +97,8 @@ export async function bakeLights(
 		label: 'the studio lights',
 		onProgress
 	})
-	// Undefined when nothing casts, so every target is glass: it throws no
-	// shadow to bake, and the live lights draw it as well as a map would.
+	// Undefined when nothing casts. `planLightBake` skips every target as
+	// `no-shadows` then, so a plan it made never gets here.
 	return (baked ?? []).map((bake) => ({ ...bake, scale }))
 }
 

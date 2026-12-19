@@ -122,6 +122,7 @@ export const BAKE_SKIP_REASONS = {
 	'moving-shadows': 'Another part moves, so light here stays live.',
 	'cutout-shadows': "A cutout mask can't be read, so light here stays live.",
 	unlit: "Unlit, so there's no light to bake.",
+	'no-shadows': 'Nothing casts a shadow on it, so light here stays live.',
 	'too-detailed':
 		'Too detailed to prepare here. Simplify it in the optimizer, then try again.',
 	'no-free-uv-set': "Uses every UV set, so there's none to bake into."
@@ -219,10 +220,13 @@ export function lightBakeWarning(
 		}
 	}
 	if (!('baked' in lights)) return null
-	const [first, ...rest] = lights.skipped
+	// Nothing casts a shadow: the live lights draw what a map would, as the
+	// author chose.
+	const missed = lights.skipped.filter(({ reason }) => reason !== 'no-shadows')
+	const [first, ...rest] = missed
 	if (!first) return null
 	return {
-		message: `${lights.skipped.length} material${rest.length === 0 ? '' : 's'} could not take the studio finish's lights and keep${rest.length === 0 ? 's' : ''} them live.`,
+		message: `${missed.length} material${rest.length === 0 ? '' : 's'} could not take the studio finish's lights and keep${rest.length === 0 ? 's' : ''} them live.`,
 		description: `${first.material}: ${BAKE_SKIP_REASONS[first.reason]}`
 	}
 }

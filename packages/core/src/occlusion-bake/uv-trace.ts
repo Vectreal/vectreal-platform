@@ -56,7 +56,12 @@ import {
 	UNFENCED_SLICE_BUDGET,
 	wallClockSliceTimer
 } from './gpu-slices'
-import { castsOcclusion, readUvs, type OcclusionBakeTarget } from './plan'
+import {
+	castsOcclusion,
+	readUvs,
+	receivesOcclusion,
+	type OcclusionBakeTarget
+} from './plan'
 import { triangleIndices, type ScenePrimitive } from './scene-primitives'
 import { sheetSide, sheetSurface, withinBudget } from './sheet-size'
 import { smoothBake } from './smooth'
@@ -637,10 +642,8 @@ function concat(parts: Float32Array[]): Float32Array {
 }
 
 /** One target primitive in world space with the normals and the UV set the tracer reads. */
-function surfaceGeometry(
-	{ primitive, worldMatrix }: ScenePrimitive,
-	texCoord: number
-) {
+function surfaceGeometry(entry: ScenePrimitive, texCoord: number) {
+	const { primitive, worldMatrix } = entry
 	const geometry = new BufferGeometry()
 		.setAttribute(
 			'position',
@@ -650,6 +653,15 @@ function surfaceGeometry(
 		.setIndex(
 			new BufferAttribute(Uint32Array.from(triangleIndices(primitive)), 1)
 		)
+	// Per vertex because one sheet draws several materials in one pass.
+	const vertices = geometry.getAttribute('position').count
+	geometry.setAttribute(
+		'receives',
+		new BufferAttribute(
+			new Float32Array(vertices).fill(receivesOcclusion(entry) ? 1 : 0),
+			1
+		)
+	)
 	const normals = readVec3s(primitive, 'NORMAL')
 	if (normals) {
 		const attribute = new BufferAttribute(normals, 3)
@@ -706,12 +718,15 @@ function fillGutter(pixels: Uint8Array, size: number, empty: UvTrace['empty']) {
 }
 
 const TRACE_VERTEX = /* glsl */ `
+in float receives;
 out vec3 vPosition;
 out vec3 vNormal;
+flat out float vReceives;
 
 void main() {
 	vPosition = position;
 	vNormal = normal;
+	vReceives = receives;
 	// Drawn at its UVs: v = 0 lands on the first row the bake reads back.
 	gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }
@@ -738,6 +753,7 @@ uniform int totalSamples;
 
 in vec3 vPosition;
 in vec3 vNormal;
+flat in float vReceives;
 out vec4 fragColor;
 
 uint pcg(uint v) {
@@ -784,6 +800,8 @@ float wrapped(float x, float mode) {
 // through, and so is a second shell: a surface parallel to the one left,
 // within SHELL_BIASES above it. The ray goes on from there.
 bool blocked(vec3 origin, vec3 direction, float maxDistance, vec3 surfaceNormal) {
+	// A surface whose material receives no shadow is blocked by nothing.
+	if (vReceives < 0.5) return false;
 	uvec4 faceIndices;
 	vec3 faceNormal;
 	vec3 barycoord;

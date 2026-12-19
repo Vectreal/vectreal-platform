@@ -12,7 +12,8 @@ function quadDocument({
 	cutoff = 0.5,
 	mask = undefined as Uint8Array | undefined,
 	wrapS = 10497 as 10497 | 33071,
-	vertexAlpha = undefined as number | undefined
+	vertexAlpha = undefined as number | undefined,
+	extras = {} as Record<string, unknown>
 } = {}) {
 	const document = new Document()
 	const vec = (type: 'VEC2' | 'VEC3' | 'VEC4', values: number[]) =>
@@ -30,6 +31,7 @@ function quadDocument({
 	primitive.setMaterial(
 		document
 			.createMaterial('m')
+			.setExtras(extras)
 			.setAlphaMode(alphaMode)
 			.setAlphaCutoff(cutoff)
 			.setBaseColorTexture(
@@ -61,6 +63,40 @@ describe('occlusionBakeSignature', () => {
 		// change here makes every kept finish bake again: raise
 		// OCCLUSION_BAKE_VERSION when the output changes, and nothing else.
 		expect(signatureOf(quadDocument())).toBe('b7d4e3486206ad50')
+	})
+
+	it("changes with the Materials tool's shadow choices, and only when one is made", () => {
+		const base = signatureOf(quadDocument())
+		const castOff = signatureOf(
+			quadDocument({ extras: { vectreal: { castShadow: false } } })
+		)
+		const receiveOff = signatureOf(
+			quadDocument({ extras: { vectreal: { receiveShadow: false } } })
+		)
+
+		// Saying yes is no change: a finish baked before these were read holds.
+		expect(
+			signatureOf(
+				quadDocument({
+					extras: { vectreal: { castShadow: true, receiveShadow: true } }
+				})
+			)
+		).toBe(base)
+		expect(castOff).not.toBe(base)
+		expect(receiveOff).not.toBe(base)
+		expect(receiveOff).not.toBe(castOff)
+	})
+
+	it('ignores a receive choice on a part no bake writes a map for', () => {
+		// UVs past the unit square: the quad casts, but takes no map.
+		expect(
+			signatureOf(
+				quadDocument({
+					uvMax: 2,
+					extras: { vectreal: { receiveShadow: false } }
+				})
+			)
+		).toBe(signatureOf(quadDocument({ uvMax: 2 })))
 	})
 
 	it('is the same for the same scene and options', () => {

@@ -42,6 +42,7 @@ export {
 	matchMaterialOverrides,
 	materialFingerprint,
 	MATERIAL_EXTRAS_KEY,
+	materialShadows,
 	type MaterialMatchOptions,
 	type MaterialOverrideMatch,
 	type VectrealMaterialExtras

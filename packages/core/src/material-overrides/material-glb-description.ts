@@ -8,10 +8,10 @@ import { readGlbJson } from '../model-loader/glb-extensions'
 import {
 	describe,
 	record,
-	shadowChoice,
 	type Described,
 	type MaterialDescription
 } from './material-description'
+import { shadowChoice } from './material-extras'
 
 /*
   Apart from the document describers, so the matcher (which the package root

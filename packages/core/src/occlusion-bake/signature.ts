@@ -1,5 +1,9 @@
 import { readableCutout } from './cutouts'
-import { castsOcclusion, type OcclusionBakePlan } from './plan'
+import {
+	castsOcclusion,
+	receivesOcclusion,
+	type OcclusionBakePlan
+} from './plan'
 
 import type { OcclusionBakeOptions } from './options'
 import type { Document } from '@gltf-transform/core'
@@ -97,7 +101,11 @@ function hashPlan(hash: Hash, plan: OcclusionBakePlan) {
 			materialIndex.get(material) ?? -1,
 			targets.has(material) ? 1 : 0,
 			targets.get(material) ?? -1,
-			castsOcclusion(entry) ? 1 : 0
+			// A part that receives hashes as it did before receiving was read,
+			// so a model nobody edited keeps its signature. Only a target's
+			// choice changes a map; any other part's is no reason to bake again.
+			(castsOcclusion(entry) ? 1 : 0) +
+				(targets.has(material) && !receivesOcclusion(entry) ? 2 : 0)
 		])
 		for (const semantic of [
 			'POSITION',

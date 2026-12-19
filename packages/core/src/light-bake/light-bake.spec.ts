@@ -216,7 +216,8 @@ function cardDocument({
 	ktx2Mask = false,
 	brokenMask = false,
 	glass = false,
-	unlit = false
+	unlit = false,
+	castsNoShadow = false
 } = {}) {
 	const document = new Document()
 	const buffer = document.createBuffer()
@@ -272,6 +273,9 @@ function cardDocument({
 					.createTransmission()
 					.setTransmissionFactor(1)
 			)
+	}
+	if (castsNoShadow) {
+		primitive.getMaterial()!.setExtras({ vectreal: { castShadow: false } })
 	}
 	if (unlit) {
 		primitive
@@ -488,6 +492,34 @@ describe('planLightBake', () => {
 				])
 			).toEqual(skipped)
 		}
+	})
+
+	it('leaves everything to the live lights while nothing casts a shadow', async () => {
+		for (const options of [{ castsNoShadow: true }, { glass: true }]) {
+			const plan = await planLightBake(cardDocument(options))
+
+			expect(plan.targets).toEqual([])
+			expect(
+				plan.skipped.map(({ material, reason }) => [material.getName(), reason])
+			).toEqual([['label', 'no-shadows']])
+		}
+	})
+
+	it('bakes the rest past a moving part that chose not to cast', async () => {
+		const plan = await planLightBake(
+			cardDocument({
+				animatedParent: true,
+				staticBody: true,
+				castsNoShadow: true
+			})
+		)
+
+		expect(plan.targets.map(({ material }) => material.getName())).toEqual([
+			'body'
+		])
+		expect(
+			plan.skipped.map(({ material, reason }) => [material.getName(), reason])
+		).toEqual([['label', 'animated']])
 	})
 
 	it('is the plan the bake runs', async () => {

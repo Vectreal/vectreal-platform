@@ -189,6 +189,13 @@ describe('lightBakeWarning', () => {
 
 	it('stays quiet when everything took the bake, or nothing was asked', () => {
 		expect(lightBakeWarning({ baked: ['body'], skipped: [] })).toBeNull()
+		// Nothing casts, as the author chose: live light is what a map holds.
+		expect(
+			lightBakeWarning({
+				baked: [],
+				skipped: [{ material: 'glass', reason: 'no-shadows' }]
+			})
+		).toBeNull()
 		expect(lightBakeWarning(undefined)).toBeNull()
 	})
 })

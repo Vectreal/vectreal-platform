@@ -10,6 +10,7 @@ import {
 } from '../occlusion-bake/generated-uvs'
 import {
 	castsOcclusion,
+	choosesToCast,
 	planOcclusionBake,
 	type BakeUvLayout,
 	type OcclusionBakePlan,
@@ -88,7 +89,11 @@ export async function planLightBake(
 		({ material }) =>
 			material?.getAlphaMode() === 'MASK' && !layerOf.has(material)
 	)
-	const skipReason = lightSkipReasons(planned, castsSolidCutout)
+	const skipReason = lightSkipReasons(
+		planned,
+		castsSolidCutout,
+		casting.length === 0
+	)
 	const plan: OcclusionBakePlan = {
 		...planned,
 		targets: [],
@@ -144,24 +149,30 @@ export async function planBakeUvsFor(
   map holds every shadow on a surface in place of the live lights' own: a part
   that moves would leave its rest-pose shadow behind, and one drawn several
   times casts nothing in the bake, so while any part does either, the rest is
-  left to the live lights too. So is it while a cutout casts as solid, its
+  left to the live lights too, unless that part chose not to cast. So is it
+  while a cutout casts as solid, its
   mask unread: KTX2, an image that does not decode, or one past the layers
-  the bake reads. An unlit material draws no light, baked or live.
+  the bake reads. An unlit material draws no light, baked or live. And while
+  nothing casts at all (every part glass, or chose not to cast), a map would
+  hold no shadow the live lights do not already draw.
 */
 function lightSkipReasons(
 	plan: OcclusionBakePlan,
-	castsSolidCutout: boolean
+	castsSolidCutout: boolean,
+	castsNothing: boolean
 ): (target: OcclusionBakeTarget) => OcclusionBakeSkipReason | undefined {
 	const castsUnbakeable = plan.primitives.some(
 		(part) =>
-			part.animated ||
-			part.node.getSkin() !== null ||
-			part.node.getExtension('EXT_mesh_gpu_instancing') !== null
+			choosesToCast(part.material) &&
+			(part.animated ||
+				part.node.getSkin() !== null ||
+				part.node.getExtension('EXT_mesh_gpu_instancing') !== null)
 	)
 	return ({ material }) => {
 		if (material.getExtension('KHR_materials_unlit')) return 'unlit'
 		if (castsUnbakeable) return 'moving-shadows'
 		if (castsSolidCutout) return 'cutout-shadows'
+		if (castsNothing) return 'no-shadows'
 		return undefined
 	}
 }
