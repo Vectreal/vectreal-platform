@@ -164,6 +164,8 @@ export function rewriteStudioFinishInWorker(
 		finish: ArrayBuffer
 		working: Uint8Array
 	},
+	/** Stops the worker: a newer change has a rewrite of its own. */
+	signal?: AbortSignal,
 	timeoutMs = PUBLISH_EXPORT_TIMEOUT_MS
 ): Promise<ArrayBuffer | null> {
 	// The preview keeps its own file; the worker is handed copies.
@@ -179,6 +181,7 @@ export function rewriteStudioFinishInWorker(
 			message,
 			transfer: [message.finish, message.working],
 			timeoutMs,
+			signal,
 			onProgress: () => {},
 			toResult: ({ buffer }) => buffer,
 			errors: {

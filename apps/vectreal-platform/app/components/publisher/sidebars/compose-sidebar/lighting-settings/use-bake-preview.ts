@@ -213,6 +213,10 @@ function useFinishRewrite(current: BakePreview | null) {
 	const exporter = useMemo(() => new ModelExporter(), [])
 	const loader = useMemo(() => new ModelLoader(), [])
 	const document = optimizer?._getDocument?.()
+	// The rewrite in flight: a newer one stops it, so workers never pile up
+	// while edits come faster than a rewrite.
+	const runningRef = useRef<AbortController | null>(null)
+	useEffect(() => () => runningRef.current?.abort(), [])
 
 	useEffect(() => {
 		if (!preview || current) return
@@ -246,14 +250,17 @@ function useFinishRewrite(current: BakePreview | null) {
 		})
 		const stale = () =>
 			setPreview((now) => (now?.source === source ? null : now))
+		runningRef.current?.abort()
+		const running = new AbortController()
+		runningRef.current = running
 		void (async () => {
 			try {
 				const { data } = await exporter.exportDocumentGLB(document)
-				const buffer = await rewriteStudioFinishInWorker({
-					finish: file,
-					working: data,
-					input: finishInput
-				})
+				if (running.signal.aborted) return
+				const buffer = await rewriteStudioFinishInWorker(
+					{ finish: file, working: data, input: finishInput },
+					running.signal
+				)
 				if (!buffer) return stale()
 				const next = await finishedPreview(
 					loader,
@@ -275,6 +282,8 @@ function useFinishRewrite(current: BakePreview | null) {
 					return { ...next, shown: now.shown }
 				})
 			} catch (error) {
+				// Stopped for a newer one, which owns the preview now.
+				if (running.signal.aborted) return
 				console.warn('Rewriting the studio finish failed:', error)
 				stale()
 			}

@@ -752,11 +752,14 @@ describe('the bake preview', () => {
 			await waitFor(() =>
 				expect(store.get(bakePreviewAtom)?.status).toBe('ready')
 			)
-			expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledWith({
-				finish: baked,
-				working: new Uint8Array(4),
-				input: finishInput
-			})
+			expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledWith(
+				{
+					finish: baked,
+					working: new Uint8Array(4),
+					input: finishInput
+				},
+				expect.any(AbortSignal)
+			)
 			const preview = store.get(bakePreviewAtom)
 			expect(preview?.file).toBe(rewritten)
 			expect(preview?.source.document).toBe(mocks.document)
@@ -788,6 +791,13 @@ describe('the bake preview', () => {
 			expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledTimes(2)
 			expect(mocks.rewriteStudioFinishInWorker.mock.calls[1][0].finish).toBe(
 				baked
+			)
+			// The one it superseded is stopped, its worker with it.
+			expect(mocks.rewriteStudioFinishInWorker.mock.calls[0][1].aborted).toBe(
+				true
+			)
+			expect(mocks.rewriteStudioFinishInWorker.mock.calls[1][1].aborted).toBe(
+				false
 			)
 			// The rewrite it superseded lands for an old document, and is dropped.
 			await act(async () => first(new ArrayBuffer(16)))
