@@ -296,7 +296,7 @@ const linearColor = z.tuple([unitInterval, unitInterval, unitInterval])
  * One edit to one of the model's own materials, as `@vctrl/core`'s
  * `MaterialOverride` holds it. Colors are linear, as glTF stores them.
  */
-export const sceneMaterialOverrideSchema = z.object({
+const materialOverrideShape = {
 	name: z.string(),
 	index: z.number().int().nonnegative(),
 	fingerprint: z.string(),
@@ -312,7 +312,18 @@ export const sceneMaterialOverrideSchema = z.object({
 	doubleSided: z.boolean().optional(),
 	castShadow: z.boolean().optional(),
 	receiveShadow: z.boolean().optional()
-})
+}
+
+/**
+ * The schema's type, named, so the declarations of every schema holding it
+ * refer to it rather than spelling it out again.
+ */
+export interface SceneMaterialOverrideSchema extends z.ZodObject<
+	typeof materialOverrideShape
+> {}
+
+export const sceneMaterialOverrideSchema: SceneMaterialOverrideSchema =
+	z.object(materialOverrideShape)
 
 /** The look sections of a scene's settings; each one may be left out. */
 export const sceneLookSchema = z.object({
