@@ -217,8 +217,10 @@ function useFinishRewrite(current: BakePreview | null) {
 	useEffect(() => {
 		if (!preview || current) return
 		const { file, finishInput } = preview
+		// A rewrite in flight holds its file, so a newer change supersedes it
+		// rather than losing the finish; a bake in flight holds none.
 		if (
-			preview.status !== 'ready' ||
+			preview.status === 'failed' ||
 			!file ||
 			!finishInput ||
 			anyBakeFailed(preview.reports) ||
@@ -232,7 +234,16 @@ function useFinishRewrite(current: BakePreview | null) {
 		if (isPending) return
 		const source = { document, passRevision, bakes: finishKey }
 		const { reports, uvLayoutFailure, durationMs, shown } = preview
-		setPreview({ status: 'baking', source, shown, reports, finishInput })
+		setPreview({
+			status: 'baking',
+			source,
+			shown,
+			reports,
+			file,
+			uvLayoutFailure,
+			finishInput,
+			durationMs
+		})
 		const stale = () =>
 			setPreview((now) => (now?.source === source ? null : now))
 		void (async () => {
@@ -264,7 +275,7 @@ function useFinishRewrite(current: BakePreview | null) {
 					return { ...next, shown: now.shown }
 				})
 			} catch (error) {
-				console.warn('Studio finish failed: could not rewrite it,', error)
+				console.warn('Rewriting the studio finish failed:', error)
 				stale()
 			}
 		})()

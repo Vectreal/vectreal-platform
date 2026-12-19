@@ -74,6 +74,23 @@ describe('finishInputSignature', () => {
 		).not.toBe(base)
 	})
 
+	it('changes when a texture the finish ships changes, though no bake reads it', async () => {
+		const textured = (image: number) => {
+			const document = model()
+			const [paint] = document.getRoot().listMaterials()
+			paint.setNormalTexture(
+				document
+					.createTexture()
+					.setImage(new Uint8Array([image]))
+					.setMimeType('image/png')
+			)
+			return document
+		}
+		const base = await signatureOf(textured(1))
+		expect(await signatureOf(textured(1))).toBe(base)
+		expect(await signatureOf(textured(2))).not.toBe(base)
+	})
+
 	it('names only the bakes the finish holds', async () => {
 		const occlusionOnly = await finishInputSignature(model(), undefined, {
 			occlusion: true,

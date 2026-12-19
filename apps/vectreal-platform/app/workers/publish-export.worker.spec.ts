@@ -400,6 +400,8 @@ describe('the publish export worker', () => {
 					lights: { baked: ['card'], skipped },
 					uvLayoutFailure: detail
 				})
+				// Baked without the layout it planned, so no change keeps it.
+				expect(messages.at(-1)).not.toHaveProperty('finishInput.signature')
 			})
 
 			it('is the outcome when nothing is left to bake', async () => {
@@ -920,6 +922,21 @@ describe('rewriting a studio finish in the publish worker', () => {
 		expect(messages).toEqual([
 			{ type: 'done', buffer: new Uint8Array([4, 5]).buffer }
 		])
+	})
+
+	it('answers null when the finish lists other materials', async () => {
+		const working = quadDocument({ uvs: true })
+		const signature = await signatureOf(quadDocument({ uvs: true }))
+		const finish = quadDocument({ uvs: true })
+		finish.getRoot().listMaterials()[0].setName('other')
+		mocks.readGlbDocument
+			.mockResolvedValueOnce(working)
+			.mockResolvedValueOnce(finish)
+
+		const messages = await sendRewrite({ signature, ...bakes })
+
+		expect(messages).toEqual([{ type: 'done', buffer: null }])
+		expect(mocks.exportDocumentGLB).not.toHaveBeenCalled()
 	})
 
 	it('answers null, writing nothing, when the bakes would read something new', async () => {

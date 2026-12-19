@@ -4,7 +4,10 @@ import {
 	type MaterialOverrideMatch
 } from '../material-overrides/material-overrides'
 import { planOcclusionBake, type BakeUvLayout } from '../occlusion-bake/plan'
-import { bakeInputSignature } from '../occlusion-bake/signature'
+import {
+	bakeInputSignature,
+	materialTexturesSignature
+} from '../occlusion-bake/signature'
 import { planLightBake } from './bake-into-document'
 
 import type { MaterialOverride } from '../types/scene-types'
@@ -18,9 +21,10 @@ export interface FinishBakes {
 
 /**
  * What a studio finish's bakes read from `document`, planned in `layout`
- * before any UV set is written: so the same model planned again gives the
- * same signature, without laying the UVs out again. A model changed only in
- * what no bake reads keeps it, and its finish still holds.
+ * before any UV set is written, and the textures the finish ships: so the
+ * same model planned again gives the same signature, without laying the UVs
+ * out again. A model changed only in material values no bake reads keeps it,
+ * and its finish still holds once those values are written onto it.
  */
 export async function finishInputSignature(
 	document: Document,
@@ -28,6 +32,7 @@ export async function finishInputSignature(
 	{ occlusion, lights }: FinishBakes
 ): Promise<string> {
 	return [
+		`textures:${materialTexturesSignature(document)}`,
 		occlusion
 			? `occlusion:${bakeInputSignature(planOcclusionBake(document, { layout }))}`
 			: '',

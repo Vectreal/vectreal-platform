@@ -2,6 +2,7 @@ import { readableCutout } from './cutouts'
 import { castsOcclusion, type OcclusionBakePlan } from './plan'
 
 import type { OcclusionBakeOptions } from './options'
+import type { Document } from '@gltf-transform/core'
 
 /** Raised whenever the baker's output changes for the same input. */
 const OCCLUSION_BAKE_VERSION = 4
@@ -36,6 +37,39 @@ export function bakeInputSignature(plan: OcclusionBakePlan): string {
 	const hash = new Hash()
 	hash.numbers([OCCLUSION_BAKE_VERSION])
 	hashPlan(hash, plan)
+	return hash.digest()
+}
+
+/**
+ * Every texture a document's materials draw with, and where: the images, and
+ * which slot of which material takes which, in which UV set. A bake reads few
+ * of them, but a finish ships them all, so a finish whose model's textures
+ * changed (resized, re-encoded) is made again rather than kept.
+ */
+export function materialTexturesSignature(document: Document): string {
+	const hash = new Hash()
+	const textures = document.getRoot().listTextures()
+	for (const texture of textures) {
+		hash.array(texture.getImage())
+		hash.numbers([...(texture.getMimeType() ?? '')].map((c) => c.charCodeAt(0)))
+	}
+	for (const material of document.getRoot().listMaterials()) {
+		for (const [texture, info] of [
+			[material.getBaseColorTexture(), material.getBaseColorTextureInfo()],
+			[
+				material.getMetallicRoughnessTexture(),
+				material.getMetallicRoughnessTextureInfo()
+			],
+			[material.getNormalTexture(), material.getNormalTextureInfo()],
+			[material.getEmissiveTexture(), material.getEmissiveTextureInfo()],
+			[material.getOcclusionTexture(), material.getOcclusionTextureInfo()]
+		] as const) {
+			hash.numbers([
+				texture ? textures.indexOf(texture) : -1,
+				info?.getTexCoord() ?? -1
+			])
+		}
+	}
 	return hash.digest()
 }
 

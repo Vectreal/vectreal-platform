@@ -40,5 +40,9 @@ export {
 	type Watlas
 } from './generated-uvs'
 export { type ScenePrimitive } from './scene-primitives'
-export { bakeInputSignature, occlusionBakeSignature } from './signature'
+export {
+	bakeInputSignature,
+	materialTexturesSignature,
+	occlusionBakeSignature
+} from './signature'
 export { writeOcclusionBake, type BakedOcclusionImage } from './write-occlusion'

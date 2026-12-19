@@ -251,6 +251,9 @@ async function exportForPublish({
 										uvLayoutFailure =
 											error instanceof Error ? error.message : String(error)
 										layout = undefined
+										// Baked without the layout it was signed with, and the
+										// failure may not repeat: the next change bakes again.
+										finishInput = undefined
 									}
 								}
 								/*

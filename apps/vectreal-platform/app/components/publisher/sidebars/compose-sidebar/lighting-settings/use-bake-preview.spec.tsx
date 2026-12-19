@@ -157,7 +157,9 @@ beforeEach(() => {
 afterEach(() => {
 	/* A finish that fails is logged with its reason. That, and nothing else. */
 	for (const args of consoleWarn.mock.calls) {
-		expect(format(...args)).toMatch(/^Studio finish failed:/)
+		expect(format(...args)).toMatch(
+			/^(Studio finish failed|Rewriting the studio finish failed):/
+		)
 	}
 })
 
@@ -761,6 +763,36 @@ describe('the bake preview', () => {
 			expect(preview?.reports).toEqual({ occlusion: report, lights: undefined })
 			expect(preview?.finishInput).toEqual(finishInput)
 			expect(mocks.runPublishExportInWorker).toHaveBeenCalledTimes(1)
+		})
+
+		it('is rewritten again, from its own file, when the model changes mid-rewrite', async () => {
+			const { store, hook } = setup()
+			await bakeWithInput(hook)
+			const baked = store.get(bakePreviewAtom)?.file
+			let first: (value: ArrayBuffer | null) => void = () => {}
+			mocks.rewriteStudioFinishInWorker
+				.mockImplementationOnce(
+					() => new Promise((resolve) => (first = resolve))
+				)
+				.mockResolvedValueOnce(new ArrayBuffer(32))
+
+			newDocument(store)
+			await waitFor(() =>
+				expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledTimes(1)
+			)
+			newDocument(store)
+
+			await waitFor(() =>
+				expect(store.get(bakePreviewAtom)?.file?.byteLength).toBe(32)
+			)
+			expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledTimes(2)
+			expect(mocks.rewriteStudioFinishInWorker.mock.calls[1][0].finish).toBe(
+				baked
+			)
+			// The rewrite it superseded lands for an old document, and is dropped.
+			await act(async () => first(new ArrayBuffer(16)))
+			expect(store.get(bakePreviewAtom)?.file?.byteLength).toBe(32)
+			expect(store.get(bakePreviewAtom)?.source.document).toBe(mocks.document)
 		})
 
 		it('is cleared when the worker says a bake would read something new', async () => {
