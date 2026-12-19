@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/cli-v3.6.0...cli-v3.7.0) (2026-12-19)
+
+
+### Miscellaneous Chores
+
+* **cli:** Synchronize vectreal-monorepo versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.7.0
+    * @vctrl/sdk bumped to 3.7.0
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/cli-v3.5.0...cli-v3.6.0) (2026-12-05)
 
 

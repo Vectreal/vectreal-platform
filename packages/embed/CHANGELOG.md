@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/embed-v3.6.0...embed-v3.7.0) (2026-12-19)
+
+
+### Features
+
+* **viewer:** emit node_picked when a visitor clicks a part of the model ([#1653](https://github.com/Vectreal/vectreal-platform/issues/1653)) ([39de415](https://github.com/Vectreal/vectreal-platform/commit/39de4157cd9e3db017d66d3ddb68c5b8ec131e03))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @vctrl/viewer bumped to 3.7.0
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/embed-v3.5.0...embed-v3.6.0) (2026-12-05)
 
 
