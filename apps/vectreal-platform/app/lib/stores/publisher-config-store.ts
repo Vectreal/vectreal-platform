@@ -86,6 +86,19 @@ const capturedThumbnailFrameAtom = atom<CapturedThumbnailFrame | null>(null)
  */
 const materialPreviewAtom = atom<MaterialDrag | null>(null)
 
+/**
+ * The source material (its place in the source's list) pointed out on the
+ * model: the row under the pointer or focus in the Materials tool, or the
+ * material a click on the model just picked.
+ */
+const materialHighlightAtom = atom<number | null>(null)
+
+/**
+ * The source material a click on the model picked, for the Materials tool to
+ * open. An object, so a second pick of the same material is a change too.
+ */
+const materialPickAtom = atom<{ place: number } | null>(null)
+
 // Last-saved baselines. Atoms rather than component state so they survive a
 // route transition between /publisher and /publisher/:sceneId, which does not
 // remount the page.
@@ -769,6 +782,8 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	materialHighlightAtom,
+	materialPickAtom,
 	materialPreviewAtom,
 	modelCamerasAtom,
 	lightingPanelStateAtom,

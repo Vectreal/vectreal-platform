@@ -85,7 +85,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('shows what the rule says the model lacks, and puts it back after', () => {
 		expect(scene).toMatch(
-			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*byFingerprint\s*\}\)/
+			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*highlight,\s*byFingerprint\s*\}\)/
 		)
 		expect(scene).toMatch(
 			/const restores = patches\.map\(\(\{ name, patch \}\) =>\s*previewMaterialPatch\(materialsNamed\(model, name\), patch\)\s*\)\s*invalidate\(\)\s*return \(\) => \{\s*for \(const restore of restores\.reverse\(\)\) restore\(\)\s*invalidate\(\)/
@@ -96,5 +96,18 @@ describe('a material field being changed, on the model', () => {
 		expect(read('hooks', 'scene-loader', 'use-scene-settings.ts')).toMatch(
 			/setMaterialPreview\(null\)/
 		)
+	})
+
+	it('picks a material by a click on the model while the Materials tool is open', () => {
+		expect(scene).toMatch(
+			/<MaterialPicker\s*isActive=\{openComposeTool === 'materials'\}\s*model=\{modelRoot\}\s*\/>/
+		)
+		expect(scene).toMatch(
+			/pickedMaterial\(\{\s*underRay: materialsUnderRay\(raycaster, model\),/
+		)
+	})
+
+	it('lights the highlighted material through the one preview', () => {
+		expect(scene).toMatch(/drag,\s*highlight,\s*byFingerprint\s*\}\)/)
 	})
 })

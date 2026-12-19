@@ -1,7 +1,13 @@
-import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import {
+	Color,
+	MeshPhysicalMaterial,
+	MeshStandardMaterial,
+	SRGBColorSpace
+} from 'three'
 
 import { materialEditsBySource, patchOf, sourceValue } from './material-edit'
 import { materialEditsMatch } from './material-edits'
+import { uniquelyNamed } from './material-pick'
 
 import type { MaterialField, MaterialPatch } from './material-edit'
 import type { MaterialOverride } from '@vctrl/core'
@@ -86,6 +92,17 @@ export function previewMaterialPatch(
 	}
 }
 
+/**
+ * A material pointed out on the model: lit in the brand orange (`--orange`,
+ * #fc6c18, as the linear color an emissive takes), strongly enough to read
+ * on a dark part and not so much that a light one turns to a flat blob.
+ */
+const brand = new Color().setStyle('#fc6c18', SRGBColorSpace)
+const HIGHLIGHT: MaterialPatch = {
+	emissive: [brand.r, brand.g, brand.b],
+	emissiveStrength: 0.6
+}
+
 /** A field being dragged on one source material, not yet an edit. */
 export interface MaterialDrag {
 	index: number
@@ -102,7 +119,8 @@ const sameEdit = (a?: MaterialOverride, b?: MaterialOverride) =>
  * dragged on top. Nothing for an edit a pass failed on, since the model then
  * is without it, and nothing for a material the shown model cannot tell from
  * another (no name, or a name shared): showing on the wrong part would be
- * worse than showing on release.
+ * worse than showing on release. A `highlight`ed material glows in the brand
+ * color over all of that, steadily, so it can be found on the model.
  */
 export function materialPreviewPatches({
 	sources,
@@ -110,6 +128,7 @@ export function materialPreviewPatches({
 	derived,
 	failed,
 	drag,
+	highlight,
 	byFingerprint
 }: {
 	sources: readonly MaterialDescription[]
@@ -117,19 +136,20 @@ export function materialPreviewPatches({
 	derived: readonly MaterialOverride[]
 	failed: readonly MaterialOverride[] | null
 	drag: MaterialDrag | null
+	/** The place in `sources` of the material to point out, if any. */
+	highlight: number | null
 	byFingerprint: boolean
 }): Array<{ name: string; patch: MaterialPatch }> {
 	const pending =
 		!materialEditsMatch(edits, derived) &&
 		!(failed && materialEditsMatch(edits, failed))
-	const named = new Map<string, number>()
-	for (const { name } of sources) named.set(name, (named.get(name) ?? 0) + 1)
+	const traceable = uniquelyNamed(sources)
 
 	const wanted = materialEditsBySource(sources, edits, byFingerprint)
 	const carried = materialEditsBySource(sources, derived, byFingerprint)
 
 	return sources.flatMap((source, place) => {
-		if (!source.name || named.get(source.name) !== 1) return []
+		if (traceable.get(source.name) !== place) return []
 		const { edit } = wanted[place]
 		let patch: MaterialPatch = {}
 		if (pending && !sameEdit(edit, carried[place].edit)) {
@@ -143,6 +163,7 @@ export function materialPreviewPatches({
 		if (drag?.index === source.index && drag.name === source.name) {
 			patch = { ...patch, ...drag.patch }
 		}
+		if (highlight === place) patch = { ...patch, ...HIGHLIGHT }
 		return Object.keys(patch).length > 0 ? [{ name: source.name, patch }] : []
 	})
 }

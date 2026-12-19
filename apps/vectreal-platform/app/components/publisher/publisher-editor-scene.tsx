@@ -8,6 +8,11 @@ import * as THREE from 'three'
 import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import { applyHotspotPlacement } from '../../lib/domain/scene/client/apply-hotspot-placement'
 import {
+	materialsUnderRay,
+	pickedMaterial,
+	sameRay
+} from '../../lib/domain/scene/material-pick'
+import {
 	materialPreviewPatches,
 	materialsNamed,
 	previewMaterialPatch
@@ -23,6 +28,8 @@ import {
 	isClickToPlaceActiveAtom,
 	isPreviewModeAtom,
 	localLightPlacementAtom,
+	materialHighlightAtom,
+	materialPickAtom,
 	materialPreviewAtom,
 	showsVisitorChromeAtom,
 	cameraAimArmedAtom,
@@ -536,6 +543,7 @@ export function EditorViewTracker() {
  */
 function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 	const drag = useAtomValue(materialPreviewAtom)
+	const highlight = useAtomValue(materialHighlightAtom)
 	const edits = useAtomValue(materialsAtom)
 	const { derivedMaterials } = useAtomValue(optimizationAtom)
 	const { failedMaterials } = useAtomValue(optimizationRuntimeAtom)
@@ -550,9 +558,18 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 				derived: derivedMaterials,
 				failed: failedMaterials,
 				drag,
+				highlight,
 				byFingerprint
 			}),
-		[sources, edits, derivedMaterials, failedMaterials, drag, byFingerprint]
+		[
+			sources,
+			edits,
+			derivedMaterials,
+			failedMaterials,
+			drag,
+			highlight,
+			byFingerprint
+		]
 	)
 
 	useEffect(() => {
@@ -568,6 +585,63 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 	}, [patches, model, invalidate])
 
 	return null
+}
+
+/** How long a picked material stays lit on the model, so the eye finds it. */
+const PICK_HIGHLIGHT_MS = 900
+
+/**
+ * Picks a material by clicking the model while the Materials tool is open:
+ * the nearest one under the click, or, clicked again at the same place, the
+ * one behind it. The pick opens in the tool and lights up on the model for a
+ * moment.
+ */
+function MaterialPicker({
+	isActive,
+	model
+}: {
+	isActive: boolean
+	model: THREE.Object3D | null
+}) {
+	const { materials: sources } = useSourceMaterials()
+	const setPick = useSetAtom(materialPickAtom)
+	const setHighlight = useSetAtom(materialHighlightAtom)
+	const store = useStore()
+	const noGizmoRef = useRef(false)
+	const lastRef = useRef<{ ray: THREE.Ray; place: number } | null>(null)
+	const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+	useEffect(() => () => clearTimeout(timerRef.current), [])
+
+	const pick = useCallback(
+		(raycaster: THREE.Raycaster) => {
+			if (!model) return
+			const last = lastRef.current
+			const place = pickedMaterial({
+				underRay: materialsUnderRay(raycaster, model),
+				sources,
+				current: last?.place ?? null,
+				again: last !== null && sameRay(last.ray, raycaster.ray)
+			})
+			lastRef.current =
+				place === null ? null : { ray: raycaster.ray.clone(), place }
+			if (place === null) return
+			setPick({ place })
+			setHighlight(place)
+			clearTimeout(timerRef.current)
+			timerRef.current = setTimeout(() => {
+				if (store.get(materialHighlightAtom) === place) setHighlight(null)
+			}, PICK_HIGHLIGHT_MS)
+		},
+		[model, sources, setPick, setHighlight, store]
+	)
+
+	return (
+		<ClickToPlace
+			isActive={isActive}
+			gizmoGrabbedRef={noGizmoRef}
+			onPick={pick}
+		/>
+	)
 }
 
 // ---------------------------------------------------------------------------
@@ -700,6 +774,10 @@ export const PublisherEditorScene = memo(() => {
 				isActive={isCameraAimArmed}
 				gizmoGrabbedRef={noGizmoRef}
 				onPick={pickCameraAim}
+			/>
+			<MaterialPicker
+				isActive={openComposeTool === 'materials'}
+				model={modelRoot}
 			/>
 
 			{/*

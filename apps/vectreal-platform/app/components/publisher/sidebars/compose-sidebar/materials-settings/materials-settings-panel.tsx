@@ -21,7 +21,11 @@ import {
 	type MaterialPatch
 } from '../../../../../lib/domain/scene/material-edit'
 import { materialEditsMatch } from '../../../../../lib/domain/scene/material-edits'
-import { materialPreviewAtom } from '../../../../../lib/stores/publisher-config-store'
+import {
+	materialHighlightAtom,
+	materialPickAtom,
+	materialPreviewAtom
+} from '../../../../../lib/stores/publisher-config-store'
 import {
 	isModelUpdatingAtom,
 	keptOriginalAtom,
@@ -448,6 +452,16 @@ const MaterialsSettings = () => {
 		setPath([])
 		setSelected(null)
 	}, [materials])
+	// A material picked on the model opens here.
+	const pick = useAtomValue(materialPickAtom)
+	useEffect(() => {
+		if (!pick) return
+		setSelected(pick.place)
+		setPath([MATERIAL_VIEW])
+	}, [pick])
+	const setHighlight = useSetAtom(materialHighlightAtom)
+	// Leaving the tool leaves nothing lit.
+	useEffect(() => () => setHighlight(null), [setHighlight])
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const material = materials.find((entry) => entry.index === selected)
@@ -490,31 +504,46 @@ const MaterialsSettings = () => {
 							: 'This scene keeps no original, so a reset returns to the saved version.'}
 					</PanelCaption>
 				)}
-				<div className="space-y-1" onKeyDown={moveFocus}>
+				<div
+					className="space-y-1"
+					onKeyDown={moveFocus}
+					onPointerLeave={() => setHighlight(null)}
+					onBlur={(event) => {
+						if (!event.currentTarget.contains(event.relatedTarget)) {
+							setHighlight(null)
+						}
+					}}
+				>
 					{materials.map((entry, place) => {
 						const count = editedFields(bySource[place]?.edit).length
 						return (
-							<DrillDownTrigger
+							<div
 								key={entry.index}
-								to={MATERIAL_VIEW}
-								focusKey={`material-${entry.index}`}
-								onSelect={() => setSelected(entry.index)}
-								label={materialName(entry)}
-								icon={
-									<span
-										aria-hidden
-										style={{ backgroundColor: toHex(entry.baseColor) }}
-										className="ring-foreground/30 block size-4 rounded-full ring-1"
-									/>
-								}
-								summary={
-									count === 0
-										? undefined
-										: count === 1
-											? '1 edit'
-											: `${count} edits`
-								}
-							/>
+								// Points the row's material out on the model.
+								onPointerEnter={() => setHighlight(place)}
+								onFocus={() => setHighlight(place)}
+							>
+								<DrillDownTrigger
+									to={MATERIAL_VIEW}
+									focusKey={`material-${entry.index}`}
+									onSelect={() => setSelected(entry.index)}
+									label={materialName(entry)}
+									icon={
+										<span
+											aria-hidden
+											style={{ backgroundColor: toHex(entry.baseColor) }}
+											className="ring-foreground/30 block size-4 rounded-full ring-1"
+										/>
+									}
+									summary={
+										count === 0
+											? undefined
+											: count === 1
+												? '1 edit'
+												: `${count} edits`
+									}
+								/>
+							</div>
 						)
 					})}
 				</div>
