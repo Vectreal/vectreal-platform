@@ -8,6 +8,7 @@ export {
 } from './material-overrides'
 export {
 	MATERIAL_EXTRAS_KEY,
+	materialShadows,
 	type VectrealMaterialExtras
 } from './material-extras'
 export {

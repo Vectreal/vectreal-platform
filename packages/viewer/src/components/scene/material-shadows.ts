@@ -1,30 +1,17 @@
-import { MATERIAL_EXTRAS_KEY } from '@vctrl/core'
-import { Mesh, type Material, type Object3D } from 'three'
+import { materialShadows } from '@vctrl/core'
+import { Mesh, type Object3D } from 'three'
 
 /**
- * A material's own shadow choice, from the `extras.vectreal` the Publisher
- * writes (`applyMaterialOverrides`), which GLTFLoader carries into
- * `userData`. Absent means yes, so a model nobody edited is unchanged.
- */
-const chooses = (
-	material: Material,
-	choice: 'castShadow' | 'receiveShadow'
-): boolean => material.userData[MATERIAL_EXTRAS_KEY]?.[choice] !== false
-
-/**
- * Whether a mesh casts and receives shadows, by its materials' choices. One
- * mesh is one shadow caster whatever its materials, so it casts if any of
- * them casts, and receives only if all of them receive: a part that opted
- * out of receiving would otherwise be darkened by its neighbor's choice.
+ * Whether a mesh casts and receives shadows, by the `extras.vectreal` the
+ * Publisher writes (`applyMaterialOverrides`), which GLTFLoader carries into
+ * each material's `userData`. Core owns the rule, so the studio finish bakes
+ * the same choice the live shadow draws.
  */
 export function meshShadows(mesh: Mesh): { cast: boolean; receive: boolean } {
 	const materials = Array.isArray(mesh.material)
 		? mesh.material
 		: [mesh.material]
-	return {
-		cast: materials.some((material) => chooses(material, 'castShadow')),
-		receive: materials.every((material) => chooses(material, 'receiveShadow'))
-	}
+	return materialShadows(materials.map((material) => material.userData))
 }
 
 /** The model's meshes whose materials all chose not to cast a shadow. */

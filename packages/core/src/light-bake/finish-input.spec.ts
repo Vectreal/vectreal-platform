@@ -60,7 +60,7 @@ describe('finishInputSignature', () => {
 			{ metallic: 0, roughness: 0.2 },
 			{ clearcoat: 1, clearcoatRoughness: 0.05 },
 			{ emissive: [1, 1, 0] as [number, number, number], emissiveStrength: 4 },
-			{ receiveShadow: false }
+			{ castShadow: true, receiveShadow: true }
 		]) {
 			expect(await signatureOf(edited(edit))).toBe(base)
 		}
@@ -72,6 +72,15 @@ describe('finishInputSignature', () => {
 		expect(
 			await signatureOf(edited({ alphaMode: 'BLEND', opacity: 0.3 }))
 		).not.toBe(base)
+	})
+
+	it('changes when a part stops casting or receiving shadows, which the bakes honor', async () => {
+		const base = await signatureOf(model())
+		const castOff = await signatureOf(edited({ castShadow: false }))
+		const receiveOff = await signatureOf(edited({ receiveShadow: false }))
+		expect(castOff).not.toBe(base)
+		expect(receiveOff).not.toBe(base)
+		expect(receiveOff).not.toBe(castOff)
 	})
 
 	it('changes when a texture the finish ships changes, though no bake reads it', async () => {

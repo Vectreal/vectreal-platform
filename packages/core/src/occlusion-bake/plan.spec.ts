@@ -1,11 +1,19 @@
-import { Document, Primitive } from '@gltf-transform/core'
+import { Document, Primitive, WebIO } from '@gltf-transform/core'
 import {
 	EXTMeshGPUInstancing,
 	KHRMaterialsTransmission
 } from '@gltf-transform/extensions'
+import { Mesh, type Material } from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 
-import { castsOcclusion, isGlass, planOcclusionBake } from './plan'
+import { materialShadows } from '../material-overrides/material-extras'
+import {
+	castsOcclusion,
+	isGlass,
+	planOcclusionBake,
+	receivesOcclusion
+} from './plan'
 
 /*
   A flat grid of `side` by `side` vertices. Its UVs run from `uvMin` to
@@ -508,5 +516,108 @@ describe('castsOcclusion', () => {
 			['never drawn', false],
 			['animated', false]
 		])
+	})
+})
+
+describe("the Materials tool's shadow choices", () => {
+	it('keep a part that chose not to cast from darkening the others', () => {
+		const document = new Document()
+		const ghost = document
+			.createMaterial('ghost')
+			.setExtras({ vectreal: { castShadow: false } })
+		document
+			.createScene()
+			.addChild(
+				document
+					.createNode()
+					.setMesh(
+						document
+							.createMesh()
+							.addPrimitive(grid(document).setMaterial(ghost))
+					)
+			)
+
+		const [entry] = planOcclusionBake(document).primitives
+
+		expect(castsOcclusion(entry)).toBe(false)
+		expect(receivesOcclusion(entry)).toBe(true)
+	})
+
+	it('keep a part that chose not to receive from being darkened', () => {
+		const document = new Document()
+		const shy = document
+			.createMaterial('shy')
+			.setExtras({ vectreal: { receiveShadow: false } })
+		document
+			.createScene()
+			.addChild(
+				document
+					.createNode()
+					.setMesh(
+						document.createMesh().addPrimitive(grid(document).setMaterial(shy))
+					)
+			)
+
+		const [entry] = planOcclusionBake(document).primitives
+
+		expect(castsOcclusion(entry)).toBe(true)
+		expect(receivesOcclusion(entry)).toBe(false)
+	})
+
+	/*
+	  The contract between the bake and the live shadow. GLTFLoader draws each
+	  glTF primitive as its own three.js mesh, so the viewer's rule (cast if
+	  any material casts, receive only if all receive) runs per primitive. A
+	  glTF mesh whose two primitives choose differently must bake each by its
+	  own choice, or the bake and the live shadow disagree on that part.
+	*/
+	it('are read per primitive, as the viewer draws a two-material mesh', async () => {
+		const document = new Document()
+		document.createBuffer()
+		const body = document.createMaterial('body')
+		const glass = document
+			.createMaterial('glass-panel')
+			.setExtras({ vectreal: { castShadow: false, receiveShadow: false } })
+		document
+			.createScene()
+			.addChild(
+				document
+					.createNode()
+					.setMesh(
+						document
+							.createMesh()
+							.addPrimitive(grid(document).setMaterial(body))
+							.addPrimitive(grid(document).setMaterial(glass))
+					)
+			)
+
+		const baked = planOcclusionBake(document).primitives.map((entry) => ({
+			material: entry.material?.getName(),
+			cast: castsOcclusion(entry),
+			receive: receivesOcclusion(entry)
+		}))
+
+		const glb = await new WebIO().writeBinary(document)
+		const { scene } = await new GLTFLoader().parseAsync(
+			glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength),
+			''
+		)
+		const drawn: { material: string; cast: boolean; receive: boolean }[] = []
+		scene.traverse((object) => {
+			if (!(object instanceof Mesh)) return
+			const materials: Material[] = Array.isArray(object.material)
+				? object.material
+				: [object.material]
+			drawn.push({
+				material: materials.map(({ name }) => name).join('+'),
+				...materialShadows(materials.map(({ userData }) => userData))
+			})
+		})
+
+		expect(baked).toEqual([
+			{ material: 'body', cast: true, receive: true },
+			{ material: 'glass-panel', cast: false, receive: false }
+		])
+		expect(drawn).toEqual(baked)
 	})
 })

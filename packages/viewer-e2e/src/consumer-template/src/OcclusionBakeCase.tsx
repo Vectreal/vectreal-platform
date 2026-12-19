@@ -74,6 +74,11 @@ const boxCorners = (
   measured as height.
   With `mask`, a leaf card hangs over a third spot, alpha-masked by that
   image, so only its opaque texels may shade the floor.
+  Two parts carry the Materials tool's shadow choices, as
+  `applyMaterialOverrides` writes them. A ghost box stands on an open spot
+  but casts no shadow, so the floor under it bakes open. A shy patch hangs
+  under the canopy, neither casting nor receiving, so it bakes open and
+  fully lit there and leaves the floor under it as it was.
 */
 function floorScene(mask?: Uint8Array) {
 	const document = new Document()
@@ -91,6 +96,24 @@ function floorScene(mask?: Uint8Array) {
 			.setAttribute('POSITION', accessor('VEC3', corners))
 			.setIndices(accessor('SCALAR', BOX_TRIANGLES))
 			.setMaterial(document.createMaterial(name))
+	const ghost = caster('ghost', boxCorners([0.85, 0.95], [0, 0.1], [0.6, 0.7]))
+	ghost.getMaterial()!.setExtras({ vectreal: { castShadow: false } })
+	const shy = document
+		.createPrimitive()
+		.setAttribute(
+			'POSITION',
+			accessor(
+				'VEC3',
+				[0.2, 0.05, 0.45, 0.3, 0.05, 0.45, 0.3, 0.05, 0.55, 0.2, 0.05, 0.55]
+			)
+		)
+		.setAttribute('TEXCOORD_0', accessor('VEC2', [0, 0, 1, 0, 1, 1, 0, 1]))
+		.setIndices(accessor('SCALAR', [0, 2, 1, 0, 3, 2]))
+		.setMaterial(
+			document
+				.createMaterial('shy')
+				.setExtras({ vectreal: { castShadow: false, receiveShadow: false } })
+		)
 
 	const floor = document
 		.createPrimitive()
@@ -137,6 +160,8 @@ function floorScene(mask?: Uint8Array) {
 							boxCorners([0.4, 0.5], [0.0025, 0.0027], [0.75, 0.85])
 						)
 					)
+					.addPrimitive(ghost)
+					.addPrimitive(shy)
 			)
 	)
 	if (mask) {
@@ -268,14 +293,16 @@ async function bake() {
 				)
 			}
 		})
-		const floor = (
+		const publishedMaterials = (
 			await new WebIO()
 				.registerExtensions([...ALL_EXTENSIONS, VectrealLightmap])
 				.readBinary(published.data)
 		)
 			.getRoot()
 			.listMaterials()
-			.find((material) => material.getName() === 'floor')
+		const materialNamed = (name: string) =>
+			publishedMaterials.find((material) => material.getName() === name)
+		const floor = materialNamed('floor')
 		const texture = floor?.getOcclusionTexture()
 		const image = texture?.getImage()
 		if (!report || !image) throw new Error('No occlusion map was published')
@@ -288,6 +315,15 @@ async function bake() {
 			throw new Error('No light map was published')
 		}
 		const light = await decodePng(lightImage)
+		const shy = materialNamed('shy')
+		const shyOcclusion = shy?.getOcclusionTexture()?.getImage()
+		const shyLight = shy
+			?.getExtension<Lightmap>(VectrealLightmap.EXTENSION_NAME)
+			?.getTexture()
+			?.getImage()
+		if (!shyOcclusion || !shyLight) {
+			throw new Error('The shy patch was not baked')
+		}
 
 		// Read the way a published scene is: three's loader, with the plugin.
 		const { scene } = await new ModelLoader().parseGLBToThreeJS(published.data)
@@ -312,6 +348,8 @@ async function bake() {
 			mirrored: texelAt(pixels, 0.7, 0.8),
 			canopy: texelAt(pixels, 0.25, 0.5),
 			decal: texelAt(pixels, 0.45, 0.8),
+			ghost: texelAt(pixels, 0.9, 0.65),
+			shy: texelAt(await decodePng(shyOcclusion), 0.5, 0.5),
 			storedPng:
 				texture?.getMimeType() === 'image/png' &&
 				floor?.getOcclusionTextureInfo()?.getTexCoord() === 0,
@@ -323,6 +361,8 @@ async function bake() {
 				mirrored: texelAt(light, 0.7, 0.8),
 				canopy: texelAt(light, 0.25, 0.5),
 				decal: texelAt(light, 0.45, 0.8),
+				ghost: texelAt(light, 0.9, 0.65),
+				shy: texelAt(await decodePng(shyLight), 0.5, 0.5),
 				leafSolid: texelAt(light, 0.25, 0.1),
 				leafClearU: texelAt(light, 0.15, 0.1),
 				leafClearV: texelAt(light, 0.25, 0.2),

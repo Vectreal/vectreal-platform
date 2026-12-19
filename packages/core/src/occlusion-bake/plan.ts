@@ -1,3 +1,4 @@
+import { materialShadows } from '../material-overrides/material-extras'
 import {
 	listScenePrimitives,
 	triangleIndices,
@@ -106,8 +107,9 @@ export function isGlass(material: Material | null): boolean {
 }
 
 /*
-  Whether a part darkens the others. Glass lets light through, and so does a
-  cutout whose cutoff no alpha reaches: it is never drawn. A skinned,
+  Whether a part darkens the others. Its material may choose not to cast, as
+  the live shadow honors (`materialShadows`). Glass lets light through, and
+  so does a cutout whose cutoff no alpha reaches: it is never drawn. A skinned,
   animated or GPU-instanced part is not always drawn where its node puts it,
   so casting from there would darken the wrong place; it casts nothing rather
   than that.
@@ -118,12 +120,23 @@ export function castsOcclusion({
 	animated
 }: ScenePrimitive): boolean {
 	return (
+		materialShadows([material?.getExtras() ?? {}]).cast &&
 		!isGlass(material) &&
 		!(material?.getAlphaMode() === 'MASK' && material.getAlphaCutoff() > 1) &&
 		!animated &&
 		!node.getSkin() &&
 		!node.getExtension('EXT_mesh_gpu_instancing')
 	)
+}
+
+/*
+  Whether a part is darkened by the others. Its material may choose not to
+  receive shadows, as the live shadow honors (`materialShadows`): it bakes
+  open and fully lit, and still takes a map, so its diffuse is drawn as its
+  neighbors' is.
+*/
+export function receivesOcclusion({ material }: ScenePrimitive): boolean {
+	return materialShadows([material?.getExtras() ?? {}]).receive
 }
 
 /** How far outside the unit square a UV may sit and still count as inside. */

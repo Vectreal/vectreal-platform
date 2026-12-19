@@ -556,6 +556,13 @@ format, such as KTX2, one that does not decode, and any past the first 64
 readable masks cast as solid. A masked part whose cutoff is above 1 is never
 drawn, so it casts nothing. A skinned, animated or GPU-instanced part casts nothing, because the
 viewer does not always draw it where its node puts it.
+A part whose material chose not to cast a shadow (`castShadow: false` in its
+`extras.vectreal`, as the Publisher's Materials tool writes it) casts nothing,
+and one that chose not to receive one bakes open and, in the light map,
+unshadowed. It still gets a map. **`materialShadows(extras)`**, from the root,
+decides both, for the bake per glTF primitive and for the viewer per drawn
+mesh, which GLTFLoader makes one primitive each, so the finish and the live
+shadow agree.
 
 **`bakeOcclusion(plan, renderer, options?)`** needs a browser or a worker with a
 `WebGLRenderer` (an `OffscreenCanvas` one works). It returns RGBA bytes per
@@ -611,6 +618,8 @@ present packages/core/src/model-exporter/model-exporter.ts await bake?.(clone)
 present packages/core/src/types/scene-types.ts mode?: 'off' | 'live' | 'baked'
 present packages/core/src/occlusion-bake/plan.ts node.getExtension('EXT_mesh_gpu_instancing')
 present packages/core/src/occlusion-bake/uv-trace.ts trace.primitives.filter(castsOcclusion)
+present packages/core/src/occlusion-bake/plan.ts materialShadows([material?.getExtras() ?? {}]).cast
+present packages/core/src/occlusion-bake/uv-trace.ts if (vReceives < 0.5) return false;
 present packages/core/src/occlusion-bake/generated-uvs.ts export const MAX_LAYOUT_TRIANGLES = 1_000_000
 present packages/core/src/occlusion-bake/generated-uvs.ts const LAST_UV_SET = 3
 present packages/core/src/occlusion-bake/generated-uvs.ts overwrite: false
