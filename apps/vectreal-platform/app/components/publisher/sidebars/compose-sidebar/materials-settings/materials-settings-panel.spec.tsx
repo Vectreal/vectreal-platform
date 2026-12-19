@@ -332,4 +332,19 @@ describe('the Materials tool', () => {
 		await openDisc()
 		expect(store.get(materialHighlightAtom)).toBeNull()
 	})
+
+	it('says which values look wrong, and applies a fix as one edit', async () => {
+		const store = renderPanel()
+		// The disc is a mirror-smooth, dark metal, as the F40's files have it.
+		expect(
+			screen.getByRole('button', { name: /BrakeDisc/ }).textContent
+		).toContain('2 to check')
+		await openDisc()
+		expect(screen.getByText(/mirror finish/)).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Roughen to 0.35' }))
+		expect(store.get(materialsAtom)).toEqual([
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', roughness: 0.35 }
+		])
+		expect(screen.queryByText(/mirror finish/)).toBeNull()
+	})
 })

@@ -1,0 +1,157 @@
+import { patchOf, sourceValue } from './material-edit'
+
+import type { MaterialField, MaterialPatch } from './material-edit'
+import type { MaterialOverride } from '@vctrl/core'
+import type { MaterialDescription } from '@vctrl/core/material-overrides'
+
+type Rgb = [number, number, number]
+
+/** An 8-bit sRGB level as the linear value glTF stores. */
+const linear = (srgb8: number) => ((srgb8 / 255 + 0.055) / 1.055) ** 2.4
+
+/*
+  Bounds from the PBR references (Adobe's PBR guide, Filament's material
+  notes), at their tolerant ends so a warning means a value is plainly off:
+  a non-metal's color between 30 and 240 sRGB, a metal's at least 170.
+*/
+const DIELECTRIC_DARKEST = linear(30)
+const DIELECTRIC_BRIGHTEST = linear(240)
+const METAL_DARKEST = linear(170)
+/** Where a fix puts a color: inside the bounds, at their strict ends. */
+const DIELECTRIC_DARK_FIX = linear(50)
+const DIELECTRIC_BRIGHT_FIX = linear(230)
+/** Below this a metal reads as a mirror, which few real parts are. */
+const MIRROR_ROUGHNESS = 0.15
+/** Metallic between these is a blend real surfaces rarely are. */
+const PARTIAL_METALLIC = [0.1, 0.9] as const
+/** Opacity under which a blended or cut-out material draws nothing. */
+const INVISIBLE_OPACITY = 0.02
+
+const luminance = ([r, g, b]: Rgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+/** `color` scaled, hue kept, to `target` luminance, each channel at most 1. */
+const scaledTo = (color: Rgb, target: number): Rgb => {
+	const now = luminance(color)
+	const factor = now > 0 ? target / now : 1
+	const scaled =
+		now > 0 ? color.map((c) => c * factor) : [target, target, target]
+	const [r, g, b] = scaled.map((c) => Math.min(1, Number(c.toFixed(4))))
+	return [r, g, b]
+}
+
+export type MaterialWarningKind =
+	| 'albedo-dark'
+	| 'albedo-bright'
+	| 'metallic-partial'
+	| 'metallic-default'
+	| 'metal-mirror'
+	| 'metal-dark'
+	| 'invisible'
+
+export interface MaterialWarning {
+	kind: MaterialWarningKind
+	/** Why the value looks wrong, in one line. */
+	reason: string
+	/** What Apply sets: a value a real surface of the kind would have. */
+	fix: MaterialPatch
+	/** The fix in a few words, for its button. */
+	fixLabel: string
+}
+
+/**
+ * What looks implausible about one source material as it now stands (its
+ * values with the author's `edit` on top): values a real surface does not
+ * have, which an exporter left or a model was authored with. A value drawn
+ * from a texture is not judged, since its factor only scales the texture.
+ */
+export function materialWarnings(
+	material: MaterialDescription,
+	edit: MaterialOverride | undefined
+): MaterialWarning[] {
+	const value = <F extends MaterialField>(field: F) =>
+		edit?.[field] ?? sourceValue(material, field)
+	const metallic = value('metallic')
+	const roughness = value('roughness')
+	const color = value('baseColor')
+	const textured = material.textures
+	const warnings: MaterialWarning[] = []
+
+	const metalFromTexture = textured.metallicRoughness
+	if (!metalFromTexture) {
+		if (metallic === 1 && roughness === 1 && edit?.metallic === undefined) {
+			warnings.push({
+				kind: 'metallic-default',
+				reason:
+					'Metallic and roughness are both 1, glTF’s defaults: the exporter likely wrote no value for this material.',
+				fix: patchOf('metallic', 0),
+				fixLabel: 'Make it non-metal'
+			})
+		} else if (
+			metallic > PARTIAL_METALLIC[0] &&
+			metallic < PARTIAL_METALLIC[1]
+		) {
+			const nearer = metallic >= 0.5 ? 1 : 0
+			warnings.push({
+				kind: 'metallic-partial',
+				reason: `Metallic is ${metallic.toFixed(2)}: a surface is metal or not, so values between are rarely right.`,
+				fix: patchOf('metallic', nearer),
+				fixLabel: nearer === 1 ? 'Make it metal' : 'Make it non-metal'
+			})
+		}
+		if (metallic >= PARTIAL_METALLIC[1] && roughness < MIRROR_ROUGHNESS) {
+			warnings.push({
+				kind: 'metal-mirror',
+				reason: `Roughness is ${roughness.toFixed(2)} on a metal, a mirror finish few real parts have.`,
+				fix: patchOf('roughness', 0.35),
+				fixLabel: 'Roughen to 0.35'
+			})
+		}
+	}
+
+	if (!textured.baseColor) {
+		const isMetal = metallic >= PARTIAL_METALLIC[1]
+		const lum = luminance(color)
+		if (isMetal && lum < METAL_DARKEST) {
+			warnings.push({
+				kind: 'metal-dark',
+				reason:
+					'Too dark for a metal: every real metal reflects most light. Dark paint or rubber is a non-metal.',
+				fix: patchOf('metallic', 0),
+				fixLabel: 'Make it non-metal'
+			})
+		} else if (!isMetal && lum < DIELECTRIC_DARKEST) {
+			warnings.push({
+				kind: 'albedo-dark',
+				reason:
+					'Darker than anything real, even charcoal: it will look like a hole under light.',
+				fix: patchOf('baseColor', scaledTo(color, DIELECTRIC_DARK_FIX)),
+				fixLabel: 'Lighten it'
+			})
+		} else if (!isMetal && lum > DIELECTRIC_BRIGHTEST) {
+			warnings.push({
+				kind: 'albedo-bright',
+				reason:
+					'Brighter than anything real, even fresh snow: it will glow flat under light.',
+				fix: patchOf('baseColor', scaledTo(color, DIELECTRIC_BRIGHT_FIX)),
+				fixLabel: 'Darken it'
+			})
+		}
+	}
+
+	const alphaMode = value('alphaMode')
+	if (
+		alphaMode !== 'OPAQUE' &&
+		value('opacity') < INVISIBLE_OPACITY &&
+		!textured.baseColor
+	) {
+		warnings.push({
+			kind: 'invisible',
+			reason:
+				'Opacity is about 0 with transparency on, so this material draws nothing.',
+			fix: patchOf('alphaMode', 'OPAQUE'),
+			fixLabel: 'Make it solid'
+		})
+	}
+
+	return warnings
+}

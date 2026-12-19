@@ -21,6 +21,7 @@ import {
 	type MaterialPatch
 } from '../../../../../lib/domain/scene/material-edit'
 import { materialEditsMatch } from '../../../../../lib/domain/scene/material-edits'
+import { materialWarnings } from '../../../../../lib/domain/scene/material-warnings'
 import {
 	materialHighlightAtom,
 	materialPickAtom,
@@ -96,6 +97,15 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 		next.focus()
 	}
 }
+
+/** A row's state in a few words: its edits, and the values worth a look. */
+const rowSummary = (edits: number, warnings: number) =>
+	[
+		edits === 0 ? null : edits === 1 ? '1 edit' : `${edits} edits`,
+		warnings === 0 ? null : `${warnings} to check`
+	]
+		.filter(Boolean)
+		.join(' · ') || undefined
 
 /**
  * One material's values: the source's, with the author's edits on top, and
@@ -328,6 +338,20 @@ function MaterialEditor({
 		<>
 			<MaterialsStatus progress />
 
+			{materialWarnings(material, edit).map((warning) => (
+				<InlineNotice key={warning.kind} tone="warning">
+					<p>{warning.reason}</p>
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => commit(warning.fix)}
+						className="shell-focus mt-2 h-7 px-2"
+					>
+						{warning.fixLabel}
+					</Button>
+				</InlineNotice>
+			))}
+
 			{colorField(
 				'baseColor',
 				material.textures.baseColor
@@ -542,13 +566,10 @@ const MaterialsSettings = () => {
 											className="ring-foreground/30 block size-4 rounded-full ring-1"
 										/>
 									}
-									summary={
-										count === 0
-											? undefined
-											: count === 1
-												? '1 edit'
-												: `${count} edits`
-									}
+									summary={rowSummary(
+										count,
+										materialWarnings(entry, bySource[place]?.edit).length
+									)}
 								/>
 							</div>
 						)
