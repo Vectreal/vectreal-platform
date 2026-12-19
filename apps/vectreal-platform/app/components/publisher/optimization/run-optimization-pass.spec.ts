@@ -11,6 +11,7 @@ import { runOptimizationPass } from './run-optimization-pass'
 
 import type { SceneOptimizationRuntimeState } from '../../../types/scene-optimization'
 import type { OptimizationPassDeps } from './run-optimization-pass'
+import type { MaterialOverride } from '@vctrl/core'
 import type { Optimizations } from '@vctrl/core'
 
 const { runGeometryOptimizationsInWorker } = vi.hoisted(() => ({
@@ -85,6 +86,15 @@ function createDeps(
 
 	const model = {
 		restoreSource: vi.fn(recorded('restoreSource', undefined)),
+		applyMaterialOverrides: vi.fn(
+			(
+				overrides: readonly MaterialOverride[],
+				_options: { byFingerprint: boolean }
+			) => {
+				callOrder.push('applyMaterialOverrides')
+				return overrides.filter((override) => override.name === 'Gone')
+			}
+		),
 		loadFromGlbBuffer: vi.fn(recorded('loadFromGlbBuffer', undefined)),
 		getModel: vi.fn(recorded('getModel', new Uint8Array([1, 2, 3]))),
 		texturesOptimization: vi.fn(recorded('texturesOptimization', undefined)),
@@ -94,7 +104,9 @@ function createDeps(
 
 	const deps: OptimizationPassDeps = {
 		optimizations,
+		materials: { overrides: [], byFingerprint: true },
 		isCurrent: () => true,
+		isSameLoad: () => true,
 		steps: steps.controller,
 		model,
 		baseline: {
@@ -362,7 +374,13 @@ describe('runOptimizationPass', () => {
 
 		const result = await runOptimizationPass(deps)
 
-		expect(result).toEqual({ succeeded: false, dracoReport: null })
+		expect(result).toEqual({
+			succeeded: false,
+			dracoReport: null,
+			unmatchedMaterials: [],
+			// No edits to take, so the source carries all there are.
+			materialsApplied: true
+		})
 		expect(steps.calls).toContain('reset')
 		expect(steps.calls).not.toContain('settleAll')
 	})
@@ -392,7 +410,13 @@ describe('runOptimizationPass', () => {
 
 		const result = await runOptimizationPass(deps)
 
-		expect(result).toEqual({ succeeded: false, dracoReport: null })
+		expect(result).toEqual({
+			succeeded: false,
+			dracoReport: null,
+			unmatchedMaterials: [],
+			// No edits to take, so the source carries all there are.
+			materialsApplied: true
+		})
 		expect(toast.error).toHaveBeenCalledWith(
 			'The optimized model could not be shown.'
 		)
@@ -749,5 +773,107 @@ describe('runOptimizationPass', () => {
 		expect(result.succeeded).toBe(false)
 		expect(toast.error).not.toHaveBeenCalled()
 		expect(model.restoreSource).toHaveBeenCalledOnce()
+	})
+
+	describe('with material edits', () => {
+		const disc: MaterialOverride = {
+			name: 'BrakeDisc',
+			index: 0,
+			fingerprint: 'a1',
+			metallic: 0
+		}
+		const gone: MaterialOverride = { ...disc, name: 'Gone', index: 4 }
+
+		it('puts them on the restored source before any step, so a preset change keeps them', async () => {
+			const { deps, model } = createDeps(onlyEnable(['quantize']))
+			deps.materials = { overrides: [disc, gone], byFingerprint: false }
+
+			const result = await runOptimizationPass(deps)
+
+			expect(callOrder.slice(0, 2)).toEqual([
+				'restoreSource',
+				'applyMaterialOverrides'
+			])
+			expect(model.applyMaterialOverrides).toHaveBeenCalledWith([disc, gone], {
+				byFingerprint: false
+			})
+			expect(result).toMatchObject({
+				succeeded: true,
+				unmatchedMaterials: [gone]
+			})
+		})
+
+		it('runs no material step for a scene without edits', async () => {
+			const { deps, model } = createDeps(onlyEnable([]))
+			await runOptimizationPass(deps)
+			expect(model.applyMaterialOverrides).not.toHaveBeenCalled()
+		})
+
+		// Stating the kept original changes the source, not the model.
+		it('keeps the edits on a fallback whose source was stated meanwhile', async () => {
+			runGeometryOptimizationsInWorker.mockRejectedValue(new Error('boom'))
+			let sourceUnchanged = true
+			const { deps, model } = createDeps(onlyEnable(['dedup']), {
+				restoreSource: vi.fn(async () => {
+					callOrder.push('restoreSource')
+					if (
+						callOrder.filter((call) => call === 'restoreSource').length === 2
+					) {
+						sourceUnchanged = false
+					}
+				})
+			})
+			deps.isCurrent = () => sourceUnchanged
+			deps.materials = { overrides: [disc], byFingerprint: false }
+
+			await runOptimizationPass(deps)
+
+			expect(model.applyMaterialOverrides).toHaveBeenCalledTimes(2)
+			expect(callOrder.slice(-2)).toEqual([
+				'applyMaterialOverrides',
+				'applyOptimization'
+			])
+		})
+
+		it("leaves a newer load's document alone after a failure", async () => {
+			runGeometryOptimizationsInWorker.mockRejectedValue(new Error('boom'))
+			let current = true
+			const { deps, model } = createDeps(onlyEnable(['dedup']), {
+				restoreSource: vi.fn(async () => {
+					callOrder.push('restoreSource')
+					// The second restore is the fallback's; a load lands during it.
+					if (
+						callOrder.filter((call) => call === 'restoreSource').length === 2
+					) {
+						current = false
+					}
+				})
+			})
+			deps.isSameLoad = () => current
+			deps.materials = { overrides: [disc], byFingerprint: false }
+
+			await runOptimizationPass(deps)
+
+			expect(model.applyMaterialOverrides).toHaveBeenCalledTimes(1)
+			// Nor is the viewer shown a document that is not its scene's.
+			expect(callOrder.at(-1)).toBe('restoreSource')
+		})
+
+		// A step failed, not the edits: the fallback keeps them, so the scene
+		// is not left unsavable over an optimization that did not work.
+		it('keeps them on the source a failed pass falls back to', async () => {
+			runGeometryOptimizationsInWorker.mockRejectedValue(new Error('boom'))
+			const { deps, model } = createDeps(onlyEnable(['dedup']))
+			deps.materials = { overrides: [disc], byFingerprint: true }
+
+			const result = await runOptimizationPass(deps)
+
+			expect(result).toMatchObject({ succeeded: false, materialsApplied: true })
+			expect(model.applyMaterialOverrides).toHaveBeenCalledTimes(2)
+			expect(callOrder.slice(-3, -1)).toEqual([
+				'restoreSource',
+				'applyMaterialOverrides'
+			])
+		})
 	})
 })

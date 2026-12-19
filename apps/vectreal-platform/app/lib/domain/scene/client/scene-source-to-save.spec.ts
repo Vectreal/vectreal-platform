@@ -17,7 +17,15 @@ import {
 	resolveSourceToSave
 } from './scene-source-to-save'
 
+import type { MaterialOverride } from '@vctrl/core'
+
 const SOURCE = new Uint8Array([1, 2, 3])
+const EDIT: MaterialOverride = {
+	name: 'BrakeDisc',
+	index: 0,
+	fingerprint: 'a1',
+	metallic: 0
+}
 const STORED = {
 	assetId: 'original-1',
 	url: '/api/scenes/s1/assets/original-1',
@@ -34,6 +42,8 @@ const resolve = (
 		stored: null,
 		sourceSettings: originalPreset,
 		derivedFrom: smallestPreset,
+		sourceMaterials: [],
+		derivedMaterials: [],
 		source: SOURCE,
 		...overrides
 	})
@@ -89,7 +99,8 @@ describe('derivesFromSavedVersion', () => {
 			derivesFromSavedVersion({
 				stored: STORED,
 				unreadable: false,
-				sourceSettings: smallestPreset
+				sourceSettings: smallestPreset,
+				sourceMaterials: []
 			})
 		).toBe(false)
 	})
@@ -99,7 +110,8 @@ describe('derivesFromSavedVersion', () => {
 			derivesFromSavedVersion({
 				stored: STORED,
 				unreadable: true,
-				sourceSettings: smallestPreset
+				sourceSettings: smallestPreset,
+				sourceMaterials: []
 			})
 		).toBe(true)
 	})
@@ -109,7 +121,8 @@ describe('derivesFromSavedVersion', () => {
 			derivesFromSavedVersion({
 				stored: null,
 				unreadable: false,
-				sourceSettings: smallestPreset
+				sourceSettings: smallestPreset,
+				sourceMaterials: []
 			})
 		).toBe(true)
 	})
@@ -119,7 +132,8 @@ describe('derivesFromSavedVersion', () => {
 			derivesFromSavedVersion({
 				stored: null,
 				unreadable: false,
-				sourceSettings: originalPreset
+				sourceSettings: originalPreset,
+				sourceMaterials: []
 			})
 		).toBe(false)
 	})
@@ -169,7 +183,9 @@ describe('canCompareWithSource', () => {
 		isLoadingOriginal: false,
 		isSaving: false,
 		sourceSettings: originalPreset,
-		derivedFrom: smallestPreset
+		derivedFrom: smallestPreset,
+		sourceMaterials: [],
+		derivedMaterials: []
 	}
 
 	it('compares a document derived from its source while the drawer is settled', () => {
@@ -193,5 +209,49 @@ describe('canCompareWithSource', () => {
 	// A save captures whatever model is mounted for its thumbnail and bake.
 	it('never compares while a save is in flight', () => {
 		expect(canCompareWithSource({ ...settled, isSaving: true })).toBe(false)
+	})
+})
+
+describe('an upload whose materials were edited but not optimized', () => {
+	// The saved document carries the edits; only the upload can undo them.
+	it('keeps the upload as its original', () => {
+		expect(
+			resolve({ derivedFrom: originalPreset, derivedMaterials: [EDIT] })
+		).toEqual({ kind: 'upload', bytes: SOURCE })
+		expect(resolve({ derivedFrom: originalPreset })).toEqual({ kind: 'none' })
+	})
+
+	it('can be held up against its source', () => {
+		expect(
+			canCompareWithSource({
+				isOpen: true,
+				isPending: false,
+				isLoadingOriginal: false,
+				isSaving: false,
+				sourceSettings: originalPreset,
+				derivedFrom: originalPreset,
+				sourceMaterials: [],
+				derivedMaterials: [EDIT]
+			})
+		).toBe(true)
+	})
+
+	it('reads a saved source that carries edits as the saved version', () => {
+		expect(
+			derivesFromSavedVersion({
+				stored: null,
+				unreadable: false,
+				sourceSettings: originalPreset,
+				sourceMaterials: [EDIT]
+			})
+		).toBe(true)
+		// Nor is such a source an original to keep.
+		expect(
+			resolve({
+				derivedFrom: originalPreset,
+				sourceMaterials: [EDIT],
+				derivedMaterials: [EDIT]
+			})
+		).toEqual({ kind: 'none' })
 	})
 })

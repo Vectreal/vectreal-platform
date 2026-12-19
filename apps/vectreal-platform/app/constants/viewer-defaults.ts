@@ -287,7 +287,8 @@ export function withSceneSettingsDefaults(
 		controls: settings.controls ?? defaultControlsOptions,
 		shadows: normalizeShadowOptions(settings.shadows),
 		normalization: settings.normalization ?? defaultNormalizationOptions,
-		presentation: settings.presentation ?? defaultPresentationOptions
+		presentation: settings.presentation ?? defaultPresentationOptions,
+		materials: settings.materials ?? []
 	}
 }
 

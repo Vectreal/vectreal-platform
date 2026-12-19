@@ -41,7 +41,8 @@ export function useSceneDraft() {
 	const sceneMetaState = useAtomValue(sceneMetaAtom)
 	const currentSettings = useAtomValue(sceneViewerSettingsAtom)
 	const documentOptimizations = useAtomValue(documentOptimizationsAtom)
-	const { sourceSettings } = useAtomValue(optimizationAtom)
+	const { sourceSettings, sourceMaterials, derivedMaterials } =
+		useAtomValue(optimizationAtom)
 	const { keep: keepOriginal } = useAtomValue(keptOriginalAtom)
 	const optimizationRuntime = useAtomValue(optimizationRuntimeAtom)
 
@@ -59,6 +60,8 @@ export function useSceneDraft() {
 				optimizationSettings: documentOptimizations,
 				sourceGlb: optimizer.getSource(),
 				sourceSettings,
+				sourceMaterials,
+				derivedMaterials,
 				keepOriginal,
 				optimizedSceneBytes: optimizationRuntime.optimizedSceneBytes,
 				clientSceneBytes: optimizationRuntime.clientSceneBytes
@@ -67,6 +70,8 @@ export function useSceneDraft() {
 			currentSettings,
 			documentOptimizations,
 			sourceSettings,
+			sourceMaterials,
+			derivedMaterials,
 			keepOriginal,
 			file,
 			optimizer,
@@ -181,18 +186,24 @@ function useRestorePendingDraft(): boolean {
 				})
 				// The source is then the restored version, which embodies the
 				// settings it was derived from.
-				if (missedOriginal) {
-					const restored = resolveRestoredDraftOptimization({
-						...draft,
-						sourceGlb: null,
-						sourceSettings: null
-					})
-					setOptimizationState((previous) => ({
-						...previous,
-						sourceSettings: restored.sourceSettings,
-						derivedFrom: restored.derivedFrom
-					}))
-				}
+				const restored = missedOriginal
+					? resolveRestoredDraftOptimization({
+							...draft,
+							sourceGlb: null,
+							sourceSettings: null,
+							sourceMaterials: null
+						})
+					: resolveRestoredDraftOptimization(draft)
+				// The material pair with the settings below, in one tick: set
+				// apart, the edits the settings hold would read as unapplied and
+				// derive the document again.
+				setOptimizationState((previous) => ({
+					...previous,
+					sourceSettings: restored.sourceSettings,
+					derivedFrom: restored.derivedFrom,
+					sourceMaterials: restored.sourceMaterials,
+					derivedMaterials: restored.derivedMaterials
+				}))
 
 				// The draft carries the composed settings, and `ServerSceneData`
 				// extends `SceneSettings`, so this is the settings object. Applying

@@ -81,9 +81,8 @@ describe('restoring a draft states its original', () => {
 
 	// Its labels would otherwise claim an original the optimizer never got.
 	it('describes the source as the restored version when that failed', () => {
-		expect(source).toContain('if (missedOriginal) {')
 		expect(source).toMatch(
-			/resolveRestoredDraftOptimization\(\{\s*\.\.\.draft,\s*sourceGlb: null,\s*sourceSettings: null/
+			/const restored = missedOriginal\s*\?\s*resolveRestoredDraftOptimization\(\{\s*\.\.\.draft,\s*sourceGlb: null,\s*sourceSettings: null,\s*sourceMaterials: null/
 		)
 	})
 })

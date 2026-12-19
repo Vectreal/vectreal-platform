@@ -193,7 +193,8 @@ export function useSceneSource({
 			setOptimizationRuntime,
 			optimizationRuntimeInitialState,
 			defaultOptimizations: optimizationPresets[DEFAULT_PRESET_ID],
-			isSourceLoaded: isJustSavedSceneRef.current
+			isSourceLoaded: isJustSavedSceneRef.current,
+			savedMaterials: getSettingsFromManifest(manifest)?.materials ?? []
 		})
 		// The save that just made this scene recorded what it kept, and the
 		// optimizer already holds that original: nothing to fetch back.

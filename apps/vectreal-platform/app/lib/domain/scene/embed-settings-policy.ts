@@ -195,7 +195,10 @@ export function redactSettingsForEmbed(
 		hotspots: visibleHotspots,
 		camera,
 		interactions,
-		shadows
+		shadows,
+		// Already in the published model; the names would only describe how
+		// the author's source differed from it.
+		materials: undefined
 	}
 	return published
 }

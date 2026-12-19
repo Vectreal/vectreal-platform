@@ -4,7 +4,10 @@ import { useCallback, type FC, type ReactNode } from 'react'
 
 import { hasUnsavedChangesAtom } from '../../../../../lib/stores/publisher-config-store'
 import { runningOperationAtom } from '../../../../../lib/stores/save-progress-store'
-import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
+import {
+	isModelUpdatingAtom,
+	optimizationRuntimeAtom
+} from '../../../../../lib/stores/scene-optimization-store'
 import { PublishingSection } from '../../../../publishing/scene-publish-sections/publishing-section'
 import {
 	useDownloadExtras,
@@ -56,6 +59,7 @@ export const PublishAction: FC<PublishActionProps> = ({
 	const canPublish = Boolean(optimizer?.isReady)
 	// A save already running finishes before a publish starts.
 	const isSaveRunning = useAtomValue(runningOperationAtom) === 'save'
+	const isModelUpdating = useAtomValue(isModelUpdatingAtom)
 	const { isPublishing, error: publishError } = publish
 
 	/*
@@ -115,7 +119,9 @@ export const PublishAction: FC<PublishActionProps> = ({
 						? 'Model is not ready yet. Load and optimize your scene first.'
 						: isSaveRunning
 							? 'Saving. Publish once the save finishes.'
-							: undefined,
+							: isModelUpdating
+								? 'The model is updating. Publish once it is done.'
+								: undefined,
 				note,
 				progress
 			}}

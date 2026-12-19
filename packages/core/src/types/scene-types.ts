@@ -922,6 +922,11 @@ export interface SceneSettings {
 	hotspots?: HotspotDefinition[]
 	/** How the viewer's own chrome is presented. */
 	presentation?: ScenePresentationSettings
+	/**
+	 * The author's edits to the model's own materials. Already applied to the
+	 * scene's model by the editor that saved it, so a viewer never reads them.
+	 */
+	materials?: MaterialOverride[]
 }
 
 /** Extended GLTF document including optional persisted asset metadata. */

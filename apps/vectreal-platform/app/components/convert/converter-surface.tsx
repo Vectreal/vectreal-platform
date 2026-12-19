@@ -661,8 +661,10 @@ export const ConverterSurface: FC<Props> = ({ pair }) => {
 				},
 				currentSettings,
 				optimizationSettings: null,
-				// As loaded, so the document is its own original.
-				sourceGlb: null
+				// As loaded, so the document is its own original, with no edits.
+				sourceGlb: null,
+				sourceMaterials: [],
+				derivedMaterials: []
 			})
 
 			if (!draftId) {

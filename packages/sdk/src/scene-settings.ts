@@ -289,6 +289,42 @@ export const sceneNormalizationSchema = z.object({
 	maxSize: nonNegative.optional()
 })
 
+const unitInterval = z.number().min(0).max(1)
+const linearColor = z.tuple([unitInterval, unitInterval, unitInterval])
+
+/**
+ * One edit to one of the model's own materials, as `@vctrl/core`'s
+ * `MaterialOverride` holds it. Colors are linear, as glTF stores them.
+ */
+const materialOverrideShape = {
+	name: z.string(),
+	index: z.number().int().nonnegative(),
+	fingerprint: z.string(),
+	baseColor: linearColor.optional(),
+	metallic: unitInterval.optional(),
+	roughness: unitInterval.optional(),
+	clearcoat: unitInterval.optional(),
+	clearcoatRoughness: unitInterval.optional(),
+	emissive: linearColor.optional(),
+	emissiveStrength: nonNegative.optional(),
+	opacity: unitInterval.optional(),
+	alphaMode: z.enum(['OPAQUE', 'MASK', 'BLEND']).optional(),
+	doubleSided: z.boolean().optional(),
+	castShadow: z.boolean().optional(),
+	receiveShadow: z.boolean().optional()
+}
+
+/**
+ * The schema's type, named, so the declarations of every schema holding it
+ * refer to it rather than spelling it out again.
+ */
+export type SceneMaterialOverrideSchema = z.ZodObject<
+	typeof materialOverrideShape
+>
+
+export const sceneMaterialOverrideSchema: SceneMaterialOverrideSchema =
+	z.object(materialOverrideShape)
+
 /** The look sections of a scene's settings; each one may be left out. */
 export const sceneLookSchema = z.object({
 	bounds: sceneBoundsSchema.optional(),
@@ -296,7 +332,8 @@ export const sceneLookSchema = z.object({
 	lighting: sceneLightingSchema.optional(),
 	environment: sceneEnvironmentSchema.optional(),
 	shadows: sceneShadowsSchema.optional(),
-	normalization: sceneNormalizationSchema.optional()
+	normalization: sceneNormalizationSchema.optional(),
+	materials: z.array(sceneMaterialOverrideSchema).optional()
 })
 
 export type SceneLook = z.infer<typeof sceneLookSchema>
@@ -337,10 +374,11 @@ export type SceneSettingsDocument = z.infer<typeof sceneSettingsSchema>
  * naming a camera that is gone, a hotspot id that is not a UUID, artwork the
  * scene does not link. Send both in one call to change a link from either end.
  *
- * Interactions, animation and normalization stay read-only. When the publisher
- * changes them it derives other state from the loaded model (clips matched to
- * the model's, positions moved to a new scale), which the server cannot, so
- * sending one is refused rather than ignored.
+ * Interactions, animation, normalization and materials stay read-only. When
+ * the publisher changes them it derives other state from the loaded model
+ * (clips matched to the model's, positions moved to a new scale, the model
+ * itself re-derived with the edits), which the server cannot, so sending one
+ * is refused rather than ignored.
  */
 export const updateSceneSettingsInputSchema = z.strictObject({
 	bounds: sceneBoundsSchema.optional(),

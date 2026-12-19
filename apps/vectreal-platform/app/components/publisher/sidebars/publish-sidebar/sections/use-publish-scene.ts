@@ -23,7 +23,10 @@ import {
 	dispatchSaveProgressAtom,
 	runningOperationAtom
 } from '../../../../../lib/stores/save-progress-store'
-import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
+import {
+	isModelUpdatingAtom,
+	optimizationRuntimeAtom
+} from '../../../../../lib/stores/scene-optimization-store'
 import {
 	buildUpgradeModalState,
 	upgradeModalAtom
@@ -114,6 +117,12 @@ export function usePublishScene({
 	}, [isPublishing])
 
 	const publish = useCallback(async () => {
+		// It saves and exports the model, which is not what the settings say
+		// until it has finished updating.
+		if (store.get(isModelUpdatingAtom)) {
+			setError('The model is updating. Publish once it is done.')
+			return
+		}
 		const document = optimizer?.isReady ? optimizer._getDocument?.() : undefined
 		if (!document) {
 			setError(

@@ -141,6 +141,7 @@ function SceneSaveFlowHarness({
 			lastSavedReportSignature: null,
 			latestSceneStats: null,
 			dracoReport: null,
+			unmatchedMaterials: [],
 			publishedEncoding: null,
 			passRevision: 0,
 			savedPassRevision: 0
@@ -163,6 +164,7 @@ function SceneSaveFlowHarness({
 	const scenePersistence: ScenePersistenceState = {
 		hasModel: true,
 		isOpeningSavedScene: false,
+		isModelUpdating: false,
 		userId: 'user-1',
 		currentSceneId,
 		setCurrentSceneId: setCurrentSceneIdState,

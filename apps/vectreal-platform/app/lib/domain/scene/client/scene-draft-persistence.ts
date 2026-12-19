@@ -5,7 +5,12 @@ import { savePendingSceneDraft } from '../../../persistence/pending-scene-idb'
 import { serializeSceneAssetData } from './scene-draft-serialization'
 
 import type { SceneMetaState } from '../../../../types/publisher-config'
-import type { Optimizations, SceneSettings, ServerSceneData } from '@vctrl/core'
+import type {
+	MaterialOverride,
+	Optimizations,
+	SceneSettings,
+	ServerSceneData
+} from '@vctrl/core'
 
 interface PersistPendingSceneDraftParams {
 	modelAvailable: boolean
@@ -17,6 +22,9 @@ interface PersistPendingSceneDraftParams {
 	sourceGlb: Uint8Array | null
 	/** What `sourceGlb` already embodies, so a restore does not mislabel it. */
 	sourceSettings?: Optimizations | null
+	/** The material edits `sourceGlb` carries, and the ones the document carries. */
+	sourceMaterials: MaterialOverride[]
+	derivedMaterials: MaterialOverride[]
 	/** Whether the author chose to keep the original on save; kept when unsaid. */
 	keepOriginal?: boolean
 	/** Byte size of the optimized scene, used to restore save-availability on hydration. */
@@ -33,6 +41,8 @@ export const persistPendingSceneDraftOrchestrator = async ({
 	optimizationSettings,
 	sourceGlb,
 	sourceSettings,
+	sourceMaterials,
+	derivedMaterials,
 	keepOriginal,
 	optimizedSceneBytes,
 	clientSceneBytes
@@ -72,6 +82,8 @@ export const persistPendingSceneDraftOrchestrator = async ({
 		optimizationSettings,
 		sourceGlb,
 		sourceSettings,
+		sourceMaterials,
+		derivedMaterials,
 		keepOriginal,
 		optimizedSceneBytes,
 		clientSceneBytes
@@ -90,17 +102,33 @@ export const persistPendingSceneDraftOrchestrator = async ({
 export const resolveRestoredDraftOptimization = ({
 	optimizationSettings,
 	sourceGlb,
-	sourceSettings
+	sourceSettings,
+	sourceMaterials,
+	derivedMaterials,
+	sceneData
 }: {
 	optimizationSettings: Optimizations | null
 	sourceGlb: Uint8Array | null | undefined
 	sourceSettings?: Optimizations | null
-}): { sourceSettings: Optimizations; derivedFrom: Optimizations } => {
+	sourceMaterials?: MaterialOverride[] | null
+	derivedMaterials?: MaterialOverride[]
+	sceneData?: Pick<SceneSettings, 'materials'>
+}): {
+	sourceSettings: Optimizations
+	derivedFrom: Optimizations
+	sourceMaterials: MaterialOverride[]
+	derivedMaterials: MaterialOverride[]
+} => {
 	const derivedFrom = optimizationSettings ?? originalPreset
+	// A draft from before these were recorded: its document was derived with
+	// the edits it holds.
+	const derived = derivedMaterials ?? sceneData?.materials ?? []
 	return {
 		sourceSettings:
 			sourceSettings ?? (sourceGlb ? originalPreset : derivedFrom),
-		derivedFrom
+		derivedFrom,
+		sourceMaterials: sourceMaterials ?? (sourceGlb ? [] : derived),
+		derivedMaterials: derived
 	}
 }
 

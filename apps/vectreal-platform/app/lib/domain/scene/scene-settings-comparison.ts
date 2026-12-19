@@ -43,6 +43,7 @@ export const SCENE_SETTINGS_SECTIONS = {
 	normalization: 'column',
 	presentation: 'column',
 	shadows: 'column',
+	materials: 'column',
 	hotspots: 'table'
 } as const satisfies Record<keyof SceneSettings, 'column' | 'table'>
 

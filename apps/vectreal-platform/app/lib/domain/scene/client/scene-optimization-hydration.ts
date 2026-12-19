@@ -10,7 +10,7 @@ import type {
 	OptimizationState,
 	SceneOptimizationRuntimeState
 } from '../../../../types/scene-optimization'
-import type { Optimizations } from '@vctrl/core'
+import type { MaterialOverride, Optimizations } from '@vctrl/core'
 
 interface ManifestByteMetrics {
 	sourcePackageBytes: null | number
@@ -39,6 +39,11 @@ interface ExecuteOptimizationStateHydrationParams {
 	 * embody is then known here, not inferred from the saved settings.
 	 */
 	isSourceLoaded?: boolean
+	/**
+	 * The material edits the scene was saved with, which its saved document
+	 * already carries.
+	 */
+	savedMaterials: MaterialOverride[]
 }
 
 export const executeOptimizationStateHydration = ({
@@ -49,8 +54,14 @@ export const executeOptimizationStateHydration = ({
 	setOptimizationRuntime,
 	optimizationRuntimeInitialState,
 	defaultOptimizations,
-	isSourceLoaded = false
+	isSourceLoaded = false,
+	savedMaterials
 }: ExecuteOptimizationStateHydrationParams) => {
+	// Until a kept original loads, the saved document is the source, and it
+	// carries the edits; the source a scene this tab just saved stays known.
+	const materialState = isSourceLoaded
+		? {}
+		: { sourceMaterials: savedMaterials, derivedMaterials: savedMaterials }
 	const persistedOptimizationSettings = manifest?.stats?.optimizationSettings
 	const latestSceneStats = manifest?.stats ?? null
 	const { sourcePackageBytes, textureBytes } =
@@ -63,7 +74,8 @@ export const executeOptimizationStateHydration = ({
 			optimizations: defaultOptimizations,
 			...(isSourceLoaded
 				? {}
-				: { sourceSettings: originalPreset, derivedFrom: originalPreset })
+				: { sourceSettings: originalPreset, derivedFrom: originalPreset }),
+			...materialState
 		}))
 
 		setOptimizationRuntime({
@@ -97,7 +109,8 @@ export const executeOptimizationStateHydration = ({
 		...prev,
 		optimizationPreset: inferredPreset,
 		optimizations: persistedOptimizationSettings,
-		...(isSourceLoaded ? {} : { sourceSettings, derivedFrom: sourceSettings })
+		...(isSourceLoaded ? {} : { sourceSettings, derivedFrom: sourceSettings }),
+		...materialState
 	}))
 
 	setOptimizationRuntime((prev) => ({

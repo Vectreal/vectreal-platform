@@ -58,6 +58,7 @@ export {
 	sceneEnvironmentSchema,
 	sceneLightingSchema,
 	sceneLookSchema,
+	sceneMaterialOverrideSchema,
 	sceneNormalizationSchema,
 	sceneSettingsSchema,
 	sceneShadowsSchema,

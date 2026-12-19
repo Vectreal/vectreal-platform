@@ -3,6 +3,7 @@ import type {
 	DracoCompressionReport,
 	GeometryCodec,
 	GeometryCodecSizes,
+	MaterialOverride,
 	Optimizations
 } from '@vctrl/core'
 import type { Object3D } from 'three'
@@ -70,6 +71,17 @@ export interface OptimizationState {
 	 * the source until a pass runs, and returns to it when a pass fails.
 	 */
 	derivedFrom: Optimizations
+	/**
+	 * The material edits the optimizer's source already carries: none for an
+	 * upload or a kept original, the saved ones for a scene saved without its
+	 * original, whose saved document is the only source there is.
+	 */
+	sourceMaterials: MaterialOverride[]
+	/**
+	 * The material edits the document on screen carries. It starts as
+	 * `sourceMaterials` and returns to it when a pass fails, like `derivedFrom`.
+	 */
+	derivedMaterials: MaterialOverride[]
 }
 
 export interface SceneOptimizationRuntimeState {
@@ -94,6 +106,11 @@ export interface SceneOptimizationRuntimeState {
 	clientTextureBytes: null | number
 	lastSavedReportSignature: null | string
 	latestSceneStats: null | SceneStatsData
+	/**
+	 * The scene's material edits that found no material in the latest pass,
+	 * kept for the author to see rather than dropped.
+	 */
+	unmatchedMaterials: MaterialOverride[]
 	/** Draco measurement from the most recent optimization pass. */
 	dracoReport: null | DracoCompressionReport
 	/**

@@ -6,6 +6,8 @@ import {
 	optimizationPresets,
 	originalPreset
 } from '../../constants/optimizations'
+import { materialEditsMatch } from '../domain/scene/material-edits'
+import { materialsAtom } from './scene-settings-store'
 
 import type {
 	ComparedModel,
@@ -19,7 +21,9 @@ const optimizationInitialState: OptimizationState = {
 	optimizations: optimizationPresets[DEFAULT_PRESET_ID],
 	optimizationPreset: DEFAULT_PRESET_ID,
 	sourceSettings: originalPreset,
-	derivedFrom: originalPreset
+	derivedFrom: originalPreset,
+	sourceMaterials: [],
+	derivedMaterials: []
 }
 
 const optimizationRuntimeInitialState: SceneOptimizationRuntimeState = {
@@ -34,6 +38,7 @@ const optimizationRuntimeInitialState: SceneOptimizationRuntimeState = {
 	lastSavedReportSignature: null,
 	latestSceneStats: null,
 	dracoReport: null,
+	unmatchedMaterials: [],
 	publishedEncoding: null,
 	passRevision: 0,
 	savedPassRevision: 0
@@ -75,6 +80,20 @@ const keptOriginalAtom = atom<KeptOriginalState>(keptOriginalInitialState)
  */
 const comparedModelAtom = atom<ComparedModel | null>(null)
 
+/**
+ * Whether the scene's material edits are not on the model yet: a derive
+ * carrying them is on its way, or a pass could not put them on. Anything that
+ * stores or hands over the model (a save, a publish, the sign-in draft)
+ * waits, or it would store a model the settings do not describe.
+ */
+const isModelUpdatingAtom = atom(
+	(get) =>
+		!materialEditsMatch(
+			get(materialsAtom),
+			get(optimizationAtom).derivedMaterials
+		)
+)
+
 const optimizationModalAtom = atomWithReset<SceneOptimizationModalState>(
 	optimizationModalInitialState
 )
@@ -82,6 +101,7 @@ const optimizationModalAtom = atomWithReset<SceneOptimizationModalState>(
 export {
 	comparedModelAtom,
 	documentOptimizationsAtom,
+	isModelUpdatingAtom,
 	keptOriginalAtom,
 	keptOriginalInitialState,
 	optimizationModalAtom,

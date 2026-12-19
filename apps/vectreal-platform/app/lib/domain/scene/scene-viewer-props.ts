@@ -32,7 +32,9 @@ const VIEWER_PROPS: ViewerPropsOf = {
 	interactions: () => ({}),
 	// Visitor chrome, which each surface decides with its own context: the
 	// Publisher shows it only in preview, the embed asks its host page.
-	presentation: () => ({})
+	presentation: () => ({}),
+	// Already applied to the model the scene loads.
+	materials: () => ({})
 }
 
 /** The viewer props of a scene's settings, as `VIEWER_PROPS` maps them. */

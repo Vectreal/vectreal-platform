@@ -20,6 +20,7 @@ type LookSections = Pick<
 	| 'environment'
 	| 'shadows'
 	| 'normalization'
+	| 'materials'
 >
 
 /**
@@ -140,7 +141,8 @@ export function parseSettingsData(
 		camera: normalizedCamera,
 		interactions: normalizedInteractions,
 		hotspots: normalizedHotspots,
-		presentation: normalizePresentationSettings(sceneSettings.presentation)
+		presentation: normalizePresentationSettings(sceneSettings.presentation),
+		materials: lookSections.materials
 	}
 	return parsed
 }

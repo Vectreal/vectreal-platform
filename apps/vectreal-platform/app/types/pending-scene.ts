@@ -1,5 +1,9 @@
 import type { SceneMetaState } from './publisher-config'
-import type { Optimizations, ServerSceneData } from '@vctrl/core'
+import type {
+	MaterialOverride,
+	Optimizations,
+	ServerSceneData
+} from '@vctrl/core'
 
 /**
  * Persisted publisher draft payload stored in IndexedDB.
@@ -25,6 +29,12 @@ export interface PendingSceneDraft {
 	 * drafts written before it existed.
 	 */
 	sourceSettings?: Optimizations | null
+	/**
+	 * The material edits `sourceGlb` already carries, and the ones the draft's
+	 * document carries. Absent on drafts written before them.
+	 */
+	sourceMaterials?: MaterialOverride[]
+	derivedMaterials?: MaterialOverride[]
 	/**
 	 * Whether the author chose to keep the original on save. Absent on drafts
 	 * written before the choice existed, which read as the default, kept.
@@ -55,6 +65,12 @@ export interface SavePendingSceneDraftInput {
 	 * drafts written before it existed.
 	 */
 	sourceSettings?: Optimizations | null
+	/**
+	 * The material edits `sourceGlb` already carries, and the ones the draft's
+	 * document carries. Absent on drafts written before them.
+	 */
+	sourceMaterials?: MaterialOverride[]
+	derivedMaterials?: MaterialOverride[]
 	/**
 	 * Whether the author chose to keep the original on save. Absent on drafts
 	 * written before the choice existed, which read as the default, kept.

@@ -29,7 +29,8 @@ import {
 import { savePanelAtom } from '../../../lib/stores/save-progress-store'
 import {
 	comparedModelAtom,
-	keptOriginalAtom
+	keptOriginalAtom,
+	optimizationAtom
 } from '../../../lib/stores/scene-optimization-store'
 import { InlineNotice } from '../../layout-components'
 import { PUBLISHER_LAYER } from '../shell/shell-layout'
@@ -144,10 +145,12 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 			: `Apply ${PRESET_META[optimizationPreset].label}`
 
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
+	const { sourceMaterials, derivedMaterials } = useAtomValue(optimizationAtom)
 	const startsFromSavedVersion = derivesFromSavedVersion({
 		stored,
 		unreadable,
-		sourceSettings
+		sourceSettings,
+		sourceMaterials
 	})
 	const isUnoptimized = optimizationsMatch(derivedFrom, originalPreset)
 	const isWaiting = sourceWait !== null
@@ -196,7 +199,9 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 		isLoadingOriginal,
 		isSaving,
 		sourceSettings,
-		derivedFrom
+		derivedFrom,
+		sourceMaterials,
+		derivedMaterials
 	})
 	const sourceIsOriginal = optimizationsMatch(sourceSettings, originalPreset)
 	// Once a kept original is the source, an optimized scene can be held up

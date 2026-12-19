@@ -36,7 +36,12 @@ import { useCalcOptimizationInfo } from './use-calc-optimization-info'
 import { optimizeTextures } from './utils'
 
 import type { JSONDocument } from '@gltf-transform/core'
-import type { DracoCompressionReport, ServerSceneData } from '@vctrl/core'
+import type {
+	DracoCompressionReport,
+	MaterialOverride,
+	ServerSceneData
+} from '@vctrl/core'
+import type { MaterialMatchOptions } from '@vctrl/core/material-overrides'
 
 /** Optimizer state produced inside the geometry Web Worker. */
 export interface WorkerResultMeta {
@@ -279,6 +284,20 @@ const useOptimizeModel = () => {
 			throw err
 		}
 	}, [])
+
+	/**
+	 * Writes material edits onto the working document, in place, and returns
+	 * the ones that found no material. Call it right after `restoreSource`, so
+	 * every later step works on the edited materials.
+	 */
+	const applyMaterialOverrides = useCallback(
+		(
+			overrides: readonly MaterialOverride[],
+			options?: MaterialMatchOptions
+		): MaterialOverride[] =>
+			optimizerRef.current.applyMaterialOverrides(overrides, options),
+		[]
+	)
 
 	/**
 	 * States the original of a model that was loaded already optimized, such as
@@ -574,6 +593,8 @@ const useOptimizeModel = () => {
 		loadFromGLTFWithAssets,
 
 		restoreSource,
+
+		applyMaterialOverrides,
 
 		setSource,
 

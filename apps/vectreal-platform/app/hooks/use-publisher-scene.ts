@@ -24,6 +24,7 @@ import {
 import {
 	documentOptimizationsAtom,
 	keptOriginalAtom,
+	isModelUpdatingAtom,
 	optimizationAtom,
 	optimizationRuntimeAtom
 } from '../lib/stores/scene-optimization-store'
@@ -110,6 +111,8 @@ export function usePublisherScene({
 	// What the document on screen was derived from, not the panel's unapplied
 	// edits: a save describes the document it uploads.
 	const optimizationSettings = useAtomValue(documentOptimizationsAtom)
+	const optimization = useAtomValue(optimizationAtom)
+	const isModelUpdating = useAtomValue(isModelUpdatingAtom)
 	const [optimizationRuntime, setOptimizationRuntime] = useAtom(
 		optimizationRuntimeAtom
 	)
@@ -180,12 +183,10 @@ export function usePublisherScene({
 	// original changes these between renders.
 	const resolveSource = useCallback(() => {
 		const { keep, stored } = store.get(keptOriginalAtom)
-		const { sourceSettings, derivedFrom } = store.get(optimizationAtom)
 		return resolveSourceToSave({
+			...store.get(optimizationAtom),
 			keep,
 			stored,
-			sourceSettings,
-			derivedFrom,
 			source: optimizer?.getSource() ?? null
 		})
 	}, [store, optimizer])
@@ -195,12 +196,10 @@ export function usePublisherScene({
 		[store]
 	)
 	const keptOriginal = useAtomValue(keptOriginalAtom)
-	const { sourceSettings, derivedFrom } = useAtomValue(optimizationAtom)
 	const hasUnsavedOriginalChoice =
 		wouldKeepOriginal({
+			...optimization,
 			...keptOriginal,
-			sourceSettings,
-			derivedFrom,
 			source: optimizer?.getSource() ?? null
 		}) !== keptOriginal.saved
 
@@ -217,6 +216,9 @@ export function usePublisherScene({
 				!isRestoringDraft &&
 				(status === 'empty' ||
 					(status === 'loading' && loadingSource === 'scene-data')),
+			// A save stores the model with the settings, and a scene opened again
+			// trusts its model to carry the edits they name.
+			isModelUpdating,
 			userId,
 			currentSceneId,
 			setCurrentSceneId,

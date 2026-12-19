@@ -15,6 +15,8 @@ export interface ScenePersistenceState {
 	hasModel: boolean
 	/** A saved scene is open and its model is still on its way to the stage. */
 	isOpeningSavedScene: boolean
+	/** See `resolveSaveAvailability`'s `isModelUpdating`. */
+	isModelUpdating: boolean
 	userId?: string
 	currentSceneId: null | string
 	setCurrentSceneId: (sceneId: null | string) => void

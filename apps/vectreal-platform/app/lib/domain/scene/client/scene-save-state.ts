@@ -1,5 +1,10 @@
 export type SaveAvailabilityReason =
-	'ready' | 'opening' | 'no-model' | 'no-user' | 'no-unsaved-changes'
+	| 'ready'
+	| 'opening'
+	| 'no-model'
+	| 'no-user'
+	| 'updating-model'
+	| 'no-unsaved-changes'
 
 export interface SaveAvailabilityState {
 	canSave: boolean
@@ -16,6 +21,8 @@ interface SaveAvailabilityArgs {
 	 */
 	isOpeningSavedScene: boolean
 	userId?: string
+	/** See `isModelUpdatingAtom`: the material edits are not on the model yet. */
+	isModelUpdating: boolean
 	hasChanges: boolean
 }
 
@@ -23,6 +30,7 @@ export const resolveSaveAvailability = ({
 	hasModel,
 	isOpeningSavedScene,
 	userId,
+	isModelUpdating,
 	hasChanges
 }: SaveAvailabilityArgs): SaveAvailabilityState => {
 	if (isOpeningSavedScene) {
@@ -38,12 +46,20 @@ export const resolveSaveAvailability = ({
 		return { canSave: false, reason: 'no-model' }
 	}
 
+	// Signing in to save hands the model over as a draft, which waits too.
 	if (!userId) {
-		return { canSave: false, reason: 'no-user' }
+		return {
+			canSave: false,
+			reason: isModelUpdating ? 'updating-model' : 'no-user'
+		}
 	}
 
 	if (!hasChanges) {
 		return { canSave: false, reason: 'no-unsaved-changes' }
+	}
+
+	if (isModelUpdating) {
+		return { canSave: false, reason: 'updating-model' }
 	}
 
 	return { canSave: true, reason: 'ready' }

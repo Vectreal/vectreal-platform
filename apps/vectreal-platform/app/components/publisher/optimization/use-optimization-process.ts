@@ -11,6 +11,7 @@ import {
 	resolveDerivedSettings,
 	resolveSceneMetrics
 } from '../../../lib/domain/scene'
+import { materialRederiveSettings } from '../../../lib/domain/scene/client/material-rederive'
 import { optimizationsMatch } from '../../../lib/domain/scene/client/optimization-inference'
 import {
 	documentOptimizationsAtom,
@@ -18,6 +19,7 @@ import {
 	optimizationAtom,
 	optimizationRuntimeAtom
 } from '../../../lib/stores/scene-optimization-store'
+import { materialsAtom } from '../../../lib/stores/scene-settings-store'
 import { resolveSimplificationOutcome } from './model/simplification-outcome'
 import { runOptimizationPass } from './run-optimization-pass'
 import { useLatestWins } from './use-latest-wins'
@@ -25,7 +27,7 @@ import { useOptimizationSteps } from './use-optimization-steps'
 import { useSceneSizeCalculator } from './utils'
 
 import type { SceneSourceRef } from '../../../types/api'
-import type { LoadProgress, Optimizations } from '@vctrl/core'
+import type { LoadProgress, MaterialOverride, Optimizations } from '@vctrl/core'
 
 export type SizeInfo = {
 	initialSceneBytes?: number | null
@@ -48,6 +50,8 @@ export type SizeInfo = {
 /** A choice of settings, bound to the scene it was made for. */
 interface DeriveRequest {
 	settings: Optimizations
+	/** The scene's material edits, put on the source before the settings run. */
+	materials: MaterialOverride[]
 	/**
 	 * The load that put the scene on screen. Opening another scene starts a new
 	 * load at once, while its source only replaces this one once it is ingested,
@@ -85,6 +89,7 @@ export const useOptimizationProcess = ({
 		texturesOptimization,
 		applyOptimization,
 		restoreSource,
+		applyMaterialOverrides,
 		getSource,
 		setSource,
 		loadFromGlbBuffer,
@@ -137,8 +142,32 @@ export const useOptimizationProcess = ({
 	 * or a pass that settles after the scene changed, never describes the scene
 	 * that replaced it.
 	 */
-	const derivePass = useCallback(
-		async ({ settings, loadId, source }: DeriveRequest): Promise<void> => {
+	/**
+	 * The derive asked for last and not settled yet, queued or running. A
+	 * material edit made meanwhile is derived with its settings, so a preset
+	 * on its way is kept rather than replaced by the document's older ones.
+	 */
+	const pendingRequestRef = useRef<DeriveRequest | null>(null)
+	/**
+	 * The material edits a pass for the scene on screen failed on. Asked for
+	 * again, they would fail again, forever; a request that was dropped or
+	 * superseded never ran, so it is not here and is asked for again.
+	 */
+	const failedMaterialsRef = useRef<MaterialOverride[] | null>(null)
+	// A failure on another model says nothing about this one.
+	useEffect(() => {
+		failedMaterialsRef.current = null
+	}, [loadId])
+	// Settling a request can change nothing else the trigger below reads.
+	const [settledRequests, setSettledRequests] = useState(0)
+
+	const runDerive = useCallback(
+		async ({
+			settings,
+			materials,
+			loadId,
+			source
+		}: DeriveRequest): Promise<void> => {
 			const isCurrent = () =>
 				loadId !== null && isLatestLoad(loadId) && getSource() === source
 			if (isPreparing || !isReady || !isCurrent()) return
@@ -152,10 +181,18 @@ export const useOptimizationProcess = ({
 
 			const result = await runOptimizationPass({
 				optimizations: settings,
+				isSameLoad: () => loadId !== null && isLatestLoad(loadId),
+				materials: {
+					overrides: materials,
+					// A source that carries edits digests as edited.
+					byFingerprint:
+						store.get(optimizationAtom).sourceMaterials.length === 0
+				},
 				isCurrent,
 				steps: stepsController,
 				model: {
 					restoreSource,
+					applyMaterialOverrides,
 					loadFromGlbBuffer,
 					getModel,
 					texturesOptimization,
@@ -176,13 +213,21 @@ export const useOptimizationProcess = ({
 
 			if (!isCurrent()) return
 
+			failedMaterialsRef.current = result.materialsApplied ? null : materials
 			// A failed pass puts the source back on screen, so the source is what
 			// describes the document then.
 			setOptimizationState((prev) => ({
 				...prev,
 				derivedFrom: result.succeeded
 					? resolveDerivedSettings(settings, prev.sourceSettings)
-					: prev.sourceSettings
+					: prev.sourceSettings,
+				derivedMaterials: result.materialsApplied
+					? materials
+					: prev.sourceMaterials
+			}))
+			writeRuntime((prev) => ({
+				...prev,
+				unmatchedMaterials: result.unmatchedMaterials
 			}))
 			void refreshOptimizedSizeInfo(writeRuntime)
 		},
@@ -192,7 +237,9 @@ export const useOptimizationProcess = ({
 			isLatestLoad,
 			getSource,
 			stepsController,
+			store,
 			restoreSource,
+			applyMaterialOverrides,
 			loadFromGlbBuffer,
 			getModel,
 			texturesOptimization,
@@ -208,6 +255,20 @@ export const useOptimizationProcess = ({
 			setOptimizationState,
 			refreshOptimizedSizeInfo
 		]
+	)
+
+	const derivePass = useCallback(
+		async (request: DeriveRequest) => {
+			try {
+				await runDerive(request)
+			} finally {
+				if (pendingRequestRef.current === request) {
+					pendingRequestRef.current = null
+				}
+				setSettledRequests((count) => count + 1)
+			}
+		},
+		[runDerive]
 	)
 
 	// Choosing presets faster than a pass runs derives the last one once more,
@@ -263,7 +324,8 @@ export const useOptimizationProcess = ({
 				if (!isOwner()) return
 				setOptimizationState((prev) => ({
 					...prev,
-					sourceSettings: originalPreset
+					sourceSettings: originalPreset,
+					sourceMaterials: []
 				}))
 				store.set(keptOriginalAtom, (prev) => ({ ...prev, stored: null }))
 			} catch (error) {
@@ -319,12 +381,52 @@ export const useOptimizationProcess = ({
 		store.set(keptOriginalAtom, (prev) => ({ ...prev, unreadable: false }))
 	}, [store])
 
-	/** Makes the document the current source plus `settings`. */
+	/** Makes the document the current source plus `settings` and the material edits. */
 	const derive = useCallback(
-		(settings: Optimizations) =>
-			deriveLatest({ settings, loadId, source: getSource() }),
-		[deriveLatest, loadId, getSource]
+		(settings: Optimizations) => {
+			const request: DeriveRequest = {
+				settings,
+				materials: store.get(materialsAtom),
+				loadId,
+				source: getSource()
+			}
+			pendingRequestRef.current = request
+			return deriveLatest(request)
+		},
+		[deriveLatest, loadId, getSource, store]
 	)
+
+	/*
+	  A material edit, its undo or redo, re-derives the document with the
+	  optimizations it already has: none when it is just its source, since every
+	  pass starts from the source. Opening a saved scene derives nothing: its
+	  document already carries the edits it was saved with.
+	*/
+	const materials = useAtomValue(materialsAtom)
+	const { derivedMaterials, derivedFrom, sourceSettings } =
+		useAtomValue(optimizationAtom)
+	useEffect(() => {
+		if (loadId === null || isPreparing || !isReady) return
+		const settings = materialRederiveSettings({
+			materials,
+			derivedMaterials,
+			derivedFrom,
+			sourceSettings,
+			pending: pendingRequestRef.current,
+			failedMaterials: failedMaterialsRef.current
+		})
+		if (settings) void derive(settings)
+	}, [
+		materials,
+		derivedMaterials,
+		derivedFrom,
+		sourceSettings,
+		settledRequests,
+		loadId,
+		isPreparing,
+		isReady,
+		derive
+	])
 
 	/** Applies what the panel shows, for edits made in the advanced controls. */
 	const applyPlanned = useCallback(

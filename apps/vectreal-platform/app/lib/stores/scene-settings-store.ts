@@ -28,6 +28,7 @@ import type {
 	EnvironmentProps,
 	HotspotDefinition,
 	LightingSettings,
+	MaterialOverride,
 	NormalizationOptions,
 	ScenePresentationSettings,
 	SceneSettings,
@@ -106,6 +107,9 @@ const presentationAtom = atom<ScenePresentationSettings>(
 )
 const rawModelDiagonalAtom = atom<number>(0)
 const hotspotsAtom = atom<HotspotDefinition[]>([])
+
+/** The author's edits to the model's own materials; none until one is made. */
+const materialsAtom = atom<MaterialOverride[]>([])
 
 const activeHotspotIdAtom = atom<string | null>(null)
 
@@ -241,7 +245,8 @@ const sceneSettingsAtoms: SceneSettingsAtoms = {
 	shadows: shadowsAtom,
 	normalization: normalizationAtom,
 	presentation: presentationAtom,
-	hotspots: hotspotsAtom
+	hotspots: hotspotsAtom,
+	materials: materialsAtom
 }
 
 // `Object.keys` is typed `string[]`; on this total record the keys are
@@ -262,7 +267,8 @@ const newSceneSettings: SceneEditSettings = {
 	shadows: defaultShadowsOptions,
 	normalization: defaultNormalizationOptions,
 	presentation: defaultPresentationOptions,
-	hotspots: []
+	hotspots: [],
+	materials: []
 }
 
 /**
@@ -281,7 +287,8 @@ const sceneViewerSettingsAtom = atom((get): SceneEditSettings => ({
 	shadows: get(shadowsAtom),
 	normalization: get(normalizationAtom),
 	presentation: get(presentationAtom),
-	hotspots: get(hotspotsAtom)
+	hotspots: get(hotspotsAtom),
+	materials: get(materialsAtom)
 }))
 
 /** Writes one section, keeping the key and its value's type together. */
@@ -328,6 +335,7 @@ export {
 	hotspotsAtom,
 	interactionsAtom,
 	lightingAtom,
+	materialsAtom,
 	normalizationAtom,
 	presentationAtom,
 	rawModelDiagonalAtom,

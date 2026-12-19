@@ -141,6 +141,8 @@ export const savePendingSceneDraft = async (
 			optimizationSettings: input.optimizationSettings,
 			sourceGlb: input.sourceGlb,
 			sourceSettings: input.sourceSettings ?? null,
+			sourceMaterials: input.sourceMaterials,
+			derivedMaterials: input.derivedMaterials,
 			keepOriginal: input.keepOriginal ?? true,
 			optimizedSceneBytes: input.optimizedSceneBytes ?? null,
 			clientSceneBytes: input.clientSceneBytes ?? null
