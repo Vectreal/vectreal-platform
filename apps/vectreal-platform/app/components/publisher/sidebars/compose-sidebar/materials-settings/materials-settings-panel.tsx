@@ -88,18 +88,19 @@ const ALPHA_MODES = [
 	{ value: 'BLEND', label: 'Blend' }
 ] as const
 
-/** Up and Down move between the rows, as in a list. */
+/** Up and Down move between the rows, as in a list, from a row's checkbox too. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 	const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-	if (step === undefined) return
+	const { target } = event
+	if (step === undefined || !(target instanceof Node)) return
 	const rows = [
-		...event.currentTarget.querySelectorAll<HTMLElement>(
-			'[data-drill-down-trigger]'
-		)
+		...event.currentTarget.querySelectorAll<HTMLElement>('[data-material-row]')
 	]
-	const at = rows.findIndex((row) => row === document.activeElement)
-	const next = rows[at + step]
-	if (next) {
+	const at = rows.findIndex((row) => row.contains(target))
+	const next = rows[at + step]?.querySelector<HTMLElement>(
+		'[data-drill-down-trigger]'
+	)
+	if (at >= 0 && next) {
 		event.preventDefault()
 		next.focus()
 	}
@@ -338,7 +339,14 @@ function MaterialEditor({
 
 	/** What a Reset returns to: the model's value, or each one's own. */
 	const sourceLabel = (value: string) =>
-		single ? `${value}, the model's` : "each material's own"
+		single ? `${value}, the model's` : "the model's value on each"
+	/** A switch's caption, saying so when the materials differ in it. */
+	const mixedNote = (field: MaterialField, description?: string) =>
+		isMixed(field)
+			? [description, 'Mixed: a change sets it on every one.']
+					.filter(Boolean)
+					.join(' ')
+			: description
 	/** A mixed value reads as such until a change sets it on every one. */
 	const shown = (field: MaterialField, value: string) =>
 		isMixed(field) ? 'Mixed' : value
@@ -451,6 +459,8 @@ function MaterialEditor({
 								step={step}
 								value={valueOf(field)}
 								formatValue={isMixed(field) ? () => 'Mixed' : undefined}
+								// A typed entry opens on the value, which mixed has none of.
+								editable={!isMixed(field)}
 								onValueChange={(value) => show(patchOf(field, value))}
 								onValueCommit={(value) => commit(patchOf(field, value))}
 							/>
@@ -463,6 +473,7 @@ function MaterialEditor({
 
 			<SettingGroup
 				label={MATERIAL_FIELD_LABELS.alphaMode}
+				value={isMixed('alphaMode') ? 'Mixed' : undefined}
 				action={resetFor(
 					'alphaMode',
 					ALPHA_MODES.find((mode) => mode.value === material.alphaMode)
@@ -489,20 +500,27 @@ function MaterialEditor({
 			<Toggle
 				layout="row"
 				label={MATERIAL_FIELD_LABELS.doubleSided}
-				description="Draws the back of each face too, for thin parts like leaves or cloth."
+				description={mixedNote(
+					'doubleSided',
+					'Draws the back of each face too, for thin parts like leaves or cloth.'
+				)}
 				checked={!isMixed('doubleSided') && valueOf('doubleSided')}
 				onCheckedChange={(doubleSided) => commit({ doubleSided })}
 			/>
 			<Toggle
 				layout="row"
 				label={MATERIAL_FIELD_LABELS.castShadow}
-				description="Off for glass and other parts that should let light through."
+				description={mixedNote(
+					'castShadow',
+					'Off for glass and other parts that should let light through.'
+				)}
 				checked={!isMixed('castShadow') && valueOf('castShadow')}
 				onCheckedChange={(castShadow) => commit({ castShadow })}
 			/>
 			<Toggle
 				layout="row"
 				label={MATERIAL_FIELD_LABELS.receiveShadow}
+				description={mixedNote('receiveShadow')}
 				checked={!isMixed('receiveShadow') && valueOf('receiveShadow')}
 				onCheckedChange={(receiveShadow) => commit({ receiveShadow })}
 			/>
@@ -514,7 +532,7 @@ function MaterialEditor({
 						size="sm"
 						disabled={!edit}
 						onClick={() => setClipboard(patchOfEdit(edit))}
-						className="shell-focus"
+						className="shell-focus h-7 px-2"
 					>
 						Copy edits
 					</Button>
@@ -524,7 +542,7 @@ function MaterialEditor({
 						variant="outline"
 						size="sm"
 						onClick={() => commit(clipboard)}
-						className="shell-focus"
+						className="shell-focus h-7 px-2"
 					>
 						Paste edits
 					</Button>
@@ -599,7 +617,8 @@ const MaterialsSettings = () => {
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const opened = open.flatMap((place) => materials[place] ?? [])
-	const ticked = [...checked].sort((a, b) => a - b)
+	// A tick on a row that stopped being editable (an undo, say) counts for nothing.
+	const ticked = [...checked].filter(isEditable).sort((a, b) => a - b)
 	const toggle = (place: number, on: boolean) =>
 		setChecked((previous) => {
 			const next = new Set(previous)
@@ -661,7 +680,10 @@ const MaterialsSettings = () => {
 				)}
 				{ticked.length > 0 && (
 					<div className="flex flex-wrap items-center gap-2">
-						<span className="text-muted-foreground mr-auto text-xs tabular-nums">
+						<span
+							aria-live="polite"
+							className="text-muted-foreground mr-auto text-xs tabular-nums"
+						>
 							{ticked.length} selected
 						</span>
 						<Button
@@ -711,6 +733,7 @@ const MaterialsSettings = () => {
 						return (
 							<div
 								key={entry.index}
+								data-material-row
 								className="flex items-center gap-2"
 								// Points the row's material out on the model.
 								onPointerEnter={() => setHighlight(place)}
@@ -721,7 +744,7 @@ const MaterialsSettings = () => {
 									checked={checked.has(place)}
 									disabled={!editable}
 									onCheckedChange={(on) => toggle(place, on === true)}
-									className="shell-focus ml-1"
+									className="ml-1"
 								/>
 								<DrillDownTrigger
 									className="min-w-0 flex-1"

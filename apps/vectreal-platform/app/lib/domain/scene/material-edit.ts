@@ -246,10 +246,12 @@ export const patchOfEdit = (
 /**
  * Starting points for common surfaces, each a partial edit: what makes the
  * surface what it is, leaving its color alone (a rubber or a paint keeps
- * the model's). Glass is see-through by blending, as an edit cannot yet
- * set transmission.
+ * the model's). Each sets every field any preset sets, a field it has no
+ * say on back to the model's, so presets replace rather than stack: rubber
+ * after glass is not see-through. Glass is see-through by blending, as an
+ * edit cannot yet set transmission.
  */
-export const MATERIAL_PRESETS: ReadonlyArray<{
+const PRESET_SURFACES: ReadonlyArray<{
 	id: string
 	label: string
 	patch: MaterialPatch
@@ -296,3 +298,21 @@ export const MATERIAL_PRESETS: ReadonlyArray<{
 		}
 	}
 ]
+
+/** Every field a preset sets, so each one can hand the rest back. */
+const PRESET_FIELDS = [
+	...new Set(PRESET_SURFACES.flatMap(({ patch }) => Object.keys(patch)))
+].filter((field): field is MaterialField =>
+	MATERIAL_FIELDS.some((known) => known === field)
+)
+
+export const MATERIAL_PRESETS = PRESET_SURFACES.map((preset) => ({
+	...preset,
+	patch: PRESET_FIELDS.reduce<MaterialPatch>(
+		(patch, field) =>
+			field in preset.patch
+				? patch
+				: { ...patch, ...patchOf(field, undefined) },
+		{ ...preset.patch }
+	)
+}))

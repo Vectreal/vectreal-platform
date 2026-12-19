@@ -429,4 +429,71 @@ describe('the Materials tool', () => {
 			{ name: 'Tires', index: 1, fingerprint: 'b2', roughness: 0.6 }
 		])
 	})
+
+	it('says where ticked materials differ, and opens no typed entry on a mixed value', async () => {
+		const tire = {
+			...disc,
+			index: 1,
+			name: 'Tires',
+			fingerprint: 'b2',
+			metallic: 0.76,
+			doubleSided: true
+		}
+		sourceMaterials.current = [disc, tire]
+		renderPanel()
+		fireEvent.click(screen.getByRole('checkbox', { name: 'Select BrakeDisc' }))
+		fireEvent.click(screen.getByRole('checkbox', { name: 'Select Tires' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+		await screen.findByRole('heading', { name: '2 materials' })
+		fireEvent.keyDown(screen.getByRole('slider', { name: 'Metallic' }), {
+			key: 'Enter'
+		})
+		expect(screen.queryByRole('textbox', { name: 'Metallic value' })).toBeNull()
+		expect(
+			screen.getByText(/Mixed: a change sets it on every one/)
+		).toBeTruthy()
+	})
+
+	it('replaces one preset with another rather than stacking them', async () => {
+		const store = renderPanel()
+		await openDisc()
+		fireEvent.click(screen.getByRole('button', { name: 'Glass' }))
+		fireEvent.click(screen.getByRole('button', { name: 'Rubber' }))
+		expect(store.get(materialsAtom)).toEqual([
+			{
+				name: 'BrakeDisc',
+				index: 0,
+				fingerprint: 'a1',
+				metallic: 0,
+				roughness: 0.9
+			}
+		])
+	})
+
+	it('moves between rows with the arrow keys from a checkbox too', () => {
+		renderPanel()
+		fireEvent.keyDown(
+			screen.getByRole('checkbox', { name: 'Select BrakeDisc' }),
+			{
+				key: 'ArrowDown'
+			}
+		)
+		expect(document.activeElement).toBe(
+			screen.getByRole('button', { name: /Unnamed material 2/ })
+		)
+	})
+
+	it('counts a tick for nothing once its row can no longer be edited', () => {
+		const store = renderPanel()
+		fireEvent.click(screen.getByRole('checkbox', { name: 'Select BrakeDisc' }))
+		expect(screen.getByText('1 selected')).toBeTruthy()
+		// Two edits now claim the disc, so neither applies and it is refused.
+		act(() =>
+			store.set(materialsAtom, [
+				{ name: 'BrakeDisc', index: 0, fingerprint: '', metallic: 0 },
+				{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', roughness: 1 }
+			])
+		)
+		expect(screen.queryByText('1 selected')).toBeNull()
+	})
 })
