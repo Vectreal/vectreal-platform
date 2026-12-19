@@ -158,7 +158,11 @@ function Slider({
 
 	const [draft, setDraft] = React.useState<null | string>(null)
 	const revertValueRef = React.useRef(value)
-	const gestureRef = React.useRef({ at: 0, valueBefore: value })
+	const gestureRef = React.useRef({
+		at: 0,
+		valueBefore: value,
+		editableBefore: editable
+	})
 	const thumbRef = React.useRef<HTMLSpanElement>(null)
 	// Selects the draft once, when the field mounts, not on every keystroke.
 	const selectOnMount = React.useCallback((input: HTMLInputElement | null) => {
@@ -224,16 +228,19 @@ function Slider({
 		const now = Date.now()
 		if (now - gestureRef.current.at > GESTURE_WINDOW_MS) {
 			gestureRef.current.valueBefore = value
+			// The first press can change what the caller allows (its commit
+			// ends a mixed value), so the double-click is judged as it began.
+			gestureRef.current.editableBefore = editable
 		}
 		gestureRef.current.at = now
-	}, [value])
+	}, [value, editable])
 
 	const handleDoubleClick = React.useCallback(() => {
 		// A double-click inside the open field selects a word; it is not a restart.
-		if (editable && !disabled && draft === null) {
+		if (gestureRef.current.editableBefore && !disabled && draft === null) {
 			startEditing(gestureRef.current.valueBefore)
 		}
-	}, [editable, disabled, draft, startEditing])
+	}, [disabled, draft, startEditing])
 
 	const finishEditing = React.useCallback(
 		(commit: boolean) => {

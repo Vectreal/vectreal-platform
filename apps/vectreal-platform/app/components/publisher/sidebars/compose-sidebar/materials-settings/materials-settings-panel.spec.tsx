@@ -496,4 +496,30 @@ describe('the Materials tool', () => {
 		)
 		expect(screen.queryByText('1 selected')).toBeNull()
 	})
+
+	it('says a preset sets its fields and hands the rest back to the model', async () => {
+		const store = renderPanel((store) =>
+			store.set(materialsAtom, [
+				{
+					name: 'BrakeDisc',
+					index: 0,
+					fingerprint: 'a1',
+					alphaMode: 'BLEND',
+					opacity: 0.5
+				}
+			])
+		)
+		await openDisc()
+		expect(screen.getByText(/goes back to the model's/)).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Rubber' }))
+		expect(store.get(materialsAtom)).toEqual([
+			{
+				name: 'BrakeDisc',
+				index: 0,
+				fingerprint: 'a1',
+				metallic: 0,
+				roughness: 0.9
+			}
+		])
+	})
 })

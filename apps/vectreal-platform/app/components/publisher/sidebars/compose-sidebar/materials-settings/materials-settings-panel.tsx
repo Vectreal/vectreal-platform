@@ -197,7 +197,17 @@ function useMaterialEditor(
 		setDrag(null)
 	}
 
-	return { edits, valueOf, isMixed, show, endDrag, commit, reset, resetAll }
+	return {
+		edits,
+		valueAt,
+		valueOf,
+		isMixed,
+		show,
+		endDrag,
+		commit,
+		reset,
+		resetAll
+	}
 }
 
 /** A field's Reset, on its label row, once the field is edited. */
@@ -319,8 +329,17 @@ function MaterialEditor({
 	 */
 	editable: boolean
 }) {
-	const { edits, valueOf, isMixed, show, endDrag, commit, reset, resetAll } =
-		useMaterialEditor(materials, sources)
+	const {
+		edits,
+		valueAt,
+		valueOf,
+		isMixed,
+		show,
+		endDrag,
+		commit,
+		reset,
+		resetAll
+	} = useMaterialEditor(materials, sources)
 	const [clipboard, setClipboard] = useAtom(materialClipboardAtom)
 	const material = materials[0]
 	const single = materials.length === 1
@@ -340,6 +359,9 @@ function MaterialEditor({
 	/** What a Reset returns to: the model's value, or each one's own. */
 	const sourceLabel = (value: string) =>
 		single ? `${value}, the model's` : "the model's value on each"
+	const anySolid = materials.some(
+		(_, at) => valueAt('alphaMode', at) === 'OPAQUE'
+	)
 	/** A switch's caption, saying so when the materials differ in it. */
 	const mixedNote = (field: MaterialField, description?: string) =>
 		isMixed(field)
@@ -388,7 +410,10 @@ function MaterialEditor({
 		<>
 			<MaterialsStatus progress />
 
-			<SettingGroup label="Preset">
+			<SettingGroup
+				label="Preset"
+				description="Sets metal, roughness, clearcoat, transparency and shadows. What a preset has no value for goes back to the model's."
+			>
 				<div className="flex flex-wrap gap-2">
 					{MATERIAL_PRESETS.map((preset) => (
 						<Button
@@ -441,7 +466,7 @@ function MaterialEditor({
 							(field === 'metallic' || field === 'roughness') &&
 							material.textures.metallicRoughness
 								? "Scales the model's metal and roughness texture."
-								: field === 'opacity' && valueOf('alphaMode') === 'OPAQUE'
+								: field === 'opacity' && anySolid
 									? 'Shows once Transparency is Cutout or Blend.'
 									: undefined
 						}
@@ -741,7 +766,7 @@ const MaterialsSettings = () => {
 							>
 								<Checkbox
 									aria-label={`Select ${materialName(entry)}`}
-									checked={checked.has(place)}
+									checked={editable && checked.has(place)}
 									disabled={!editable}
 									onCheckedChange={(on) => toggle(place, on === true)}
 									className="ml-1"
