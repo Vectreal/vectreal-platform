@@ -17,6 +17,8 @@ const base: MaterialDescription = {
 	clearcoat: 0,
 	clearcoatRoughness: 0,
 	alphaMode: 'OPAQUE',
+	alphaCutoff: 0.5,
+	transmission: 0,
 	doubleSided: false,
 	castShadow: true,
 	receiveShadow: true,
@@ -33,101 +35,89 @@ const kinds = (
 	edit?: Parameters<typeof materialWarnings>[1]
 ) => materialWarnings(material, edit).map((warning) => warning.kind)
 
+const edited = (patch: object) => ({
+	name: 'Part',
+	index: 0,
+	fingerprint: 'f',
+	...patch
+})
+const rgb = (r: number, g: number, b: number): [number, number, number] => [
+	r,
+	g,
+	b
+]
+
 describe('materialWarnings', () => {
-	it('flags the F40 tires and brake discs as their files describe them', () => {
+	it('flags the F40 tires and brake discs as their files describe them, with fixes that fit', () => {
 		const tires = {
 			...base,
 			name: 'Tires',
-			baseColor: [0.02, 0.02, 0.02] as [number, number, number],
+			baseColor: rgb(0.02, 0.02, 0.02),
 			metallic: 0.76
 		}
 		const disc = {
 			...base,
 			name: 'BrakeDisc',
-			baseColor: [0.2, 0.2, 0.2] as [number, number, number],
+			baseColor: rgb(0.2, 0.2, 0.2),
 			metallic: 1,
 			roughness: 0.13
 		}
-		expect(kinds(tires)).toContain('metallic-partial')
-		expect(kinds(disc)).toEqual(['metal-mirror', 'metal-dark'])
+		const [tire] = materialWarnings(tires, undefined)
+		expect(tire.kind).toBe('metallic-partial')
+		// Dark rubber rounds to non-metal, not to a dark metal.
+		expect(tire.fixes[0].patch).toEqual({ metallic: 0 })
+		const [iron] = materialWarnings(disc, undefined)
+		expect(iron.kind).toBe('metal-dark')
+		expect(iron.fixes.map((fix) => fix.label)).toEqual([
+			'Lighten it',
+			'Make it non-metal'
+		])
 	})
 
-	it('passes a plausible material', () => {
-		expect(kinds(base)).toEqual([])
-		expect(
-			kinds({
+	it('passes plausible materials: rough steel, chrome, gold, flake paint, glass', () => {
+		const ok = [
+			base,
+			{ ...base, metallic: 1, roughness: 0.4, baseColor: rgb(0.9, 0.9, 0.9) },
+			{ ...base, metallic: 1, roughness: 0.05, baseColor: rgb(0.9, 0.9, 0.9) },
+			{ ...base, metallic: 1, roughness: 0.3, baseColor: rgb(1, 0.77, 0.34) },
+			{ ...base, metallic: 0.6, clearcoat: 1, baseColor: rgb(0.5, 0, 0) },
+			{
 				...base,
-				metallic: 1,
-				roughness: 0.4,
-				baseColor: [0.9, 0.9, 0.9]
-			})
-		).toEqual([])
+				baseColor: rgb(1, 1, 1),
+				transmission: 1,
+				alphaMode: 'BLEND' as const,
+				opacity: 0
+			}
+		]
+		for (const material of ok) expect(kinds(material)).toEqual([])
 	})
 
-	it("flags glTF's defaults as no value written, until the author sets one", () => {
+	it("flags glTF's defaults as no value written", () => {
 		const defaulted = {
 			...base,
 			metallic: 1,
 			roughness: 1,
-			baseColor: [0.8, 0.8, 0.8] as [number, number, number]
+			baseColor: rgb(0.8, 0.8, 0.8)
 		}
 		expect(kinds(defaulted)).toEqual(['metallic-default'])
-		expect(
-			kinds(defaulted, {
-				name: 'Part',
-				index: 0,
-				fingerprint: 'f',
-				metallic: 1
-			})
-		).toEqual([])
 	})
 
-	it('suggests a fix that clears the warning, and reads edits as the material now stands', () => {
-		const dark = {
-			...base,
-			baseColor: [0.001, 0.002, 0.001] as [number, number, number]
-		}
-		const [warning] = materialWarnings(dark, undefined)
-		expect(warning.kind).toBe('albedo-dark')
-		expect(
-			kinds(dark, { name: 'Part', index: 0, fingerprint: 'f', ...warning.fix })
-		).toEqual([])
-		const bright = { ...base, baseColor: [1, 1, 1] as [number, number, number] }
-		expect(kinds(bright)).toEqual(['albedo-bright'])
-		const [tooBright] = materialWarnings(bright, undefined)
-		expect(
-			kinds(bright, {
-				name: 'Part',
-				index: 0,
-				fingerprint: 'f',
-				...tooBright.fix
-			})
-		).toEqual([])
-		// Every fix clears its own warning.
-		for (const material of [
+	it('suggests fixes that each clear their warning, and reads edits as the material now stands', () => {
+		const cases = [
+			{ ...base, baseColor: rgb(0.001, 0.002, 0.001) },
+			{ ...base, baseColor: rgb(1, 1, 1) },
 			{ ...base, metallic: 0.5 },
-			{
-				...base,
-				metallic: 1,
-				roughness: 0.05,
-				baseColor: [0.9, 0.9, 0.9] as [number, number, number]
-			},
-			{
-				...base,
-				metallic: 1,
-				baseColor: [0.1, 0.1, 0.1] as [number, number, number]
-			},
-			{ ...base, alphaMode: 'BLEND' as const, opacity: 0 }
-		]) {
+			{ ...base, metallic: 1, roughness: 0.01, baseColor: rgb(0.9, 0.9, 0.9) },
+			{ ...base, metallic: 1, baseColor: rgb(0.1, 0.1, 0.1) },
+			{ ...base, alphaMode: 'BLEND' as const, opacity: 0 },
+			{ ...base, alphaMode: 'MASK' as const, opacity: 0.3 }
+		]
+		for (const material of cases) {
 			const [first] = materialWarnings(material, undefined)
-			expect(
-				kinds(material, {
-					name: 'Part',
-					index: 0,
-					fingerprint: 'f',
-					...first.fix
-				})
-			).not.toContain(first.kind)
+			expect(first).toBeDefined()
+			for (const fix of first.fixes) {
+				expect(kinds(material, edited(fix.patch))).not.toContain(first.kind)
+			}
 		}
 	})
 
@@ -135,16 +125,26 @@ describe('materialWarnings', () => {
 		const textured = {
 			...base,
 			metallic: 0.5,
-			baseColor: [1, 1, 1] as [number, number, number],
+			baseColor: rgb(1, 1, 1),
 			textures: { ...base.textures, baseColor: true, metallicRoughness: true }
 		}
 		expect(kinds(textured)).toEqual([])
 	})
 
-	it('flags a transparent material that draws nothing', () => {
-		expect(kinds({ ...base, alphaMode: 'BLEND', opacity: 0 })).toEqual([
+	it('flags a material that draws nothing, whatever its texture', () => {
+		const textured = {
+			...base,
+			textures: { ...base.textures, baseColor: true }
+		}
+		expect(kinds({ ...textured, alphaMode: 'BLEND', opacity: 0 })).toEqual([
 			'invisible'
 		])
+		expect(kinds({ ...base, alphaMode: 'MASK', opacity: 0.3 })).toEqual([
+			'invisible'
+		])
+		expect(
+			kinds({ ...base, alphaMode: 'MASK', opacity: 0.3, alphaCutoff: 0.2 })
+		).toEqual([])
 		expect(kinds({ ...base, alphaMode: 'OPAQUE', opacity: 0 })).toEqual([])
 	})
 })

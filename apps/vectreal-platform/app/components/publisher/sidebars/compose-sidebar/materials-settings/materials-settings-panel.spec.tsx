@@ -53,6 +53,8 @@ const disc: MaterialDescription = {
 	clearcoat: 0,
 	clearcoatRoughness: 0,
 	alphaMode: 'OPAQUE',
+	alphaCutoff: 0.5,
+	transmission: 0,
 	doubleSided: false,
 	castShadow: true,
 	receiveShadow: true,
@@ -265,6 +267,10 @@ describe('the Materials tool', () => {
 		expect(
 			screen.getAllByRole('button', { name: /BrakeDisc/ })[0].textContent
 		).not.toContain('edit')
+		// Nothing to check where nothing can be edited.
+		expect(
+			screen.getAllByRole('button', { name: /BrakeDisc/ })[0].textContent
+		).not.toContain('to check')
 		fireEvent.click(screen.getAllByRole('button', { name: /BrakeDisc/ })[0])
 		expect(await screen.findByText(/shares its name/)).toBeTruthy()
 		expect(screen.queryByRole('slider')).toBeNull()
@@ -335,16 +341,16 @@ describe('the Materials tool', () => {
 
 	it('says which values look wrong, and applies a fix as one edit', async () => {
 		const store = renderPanel()
-		// The disc is a mirror-smooth, dark metal, as the F40's files have it.
+		// The disc is a dark metal, as the F40's files have it.
 		expect(
 			screen.getByRole('button', { name: /BrakeDisc/ }).textContent
-		).toContain('2 to check')
+		).toContain('1 to check')
 		await openDisc()
-		expect(screen.getByText(/mirror finish/)).toBeTruthy()
-		fireEvent.click(screen.getByRole('button', { name: 'Roughen to 0.35' }))
+		expect(screen.getByText(/Too dark for a metal/)).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Make it non-metal' }))
 		expect(store.get(materialsAtom)).toEqual([
-			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', roughness: 0.35 }
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 }
 		])
-		expect(screen.queryByText(/mirror finish/)).toBeNull()
+		expect(screen.queryByText(/Too dark for a metal/)).toBeNull()
 	})
 })

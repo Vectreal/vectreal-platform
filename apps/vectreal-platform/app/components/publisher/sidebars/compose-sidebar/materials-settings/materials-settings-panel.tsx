@@ -341,14 +341,19 @@ function MaterialEditor({
 			{materialWarnings(material, edit).map((warning) => (
 				<InlineNotice key={warning.kind} tone="warning">
 					<p>{warning.reason}</p>
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => commit(warning.fix)}
-						className="shell-focus mt-2 h-7 px-2"
-					>
-						{warning.fixLabel}
-					</Button>
+					<div className="mt-2 flex flex-wrap gap-2">
+						{warning.fixes.map((fix) => (
+							<Button
+								key={fix.label}
+								variant="outline"
+								size="sm"
+								onClick={() => commit(fix.patch)}
+								className="shell-focus h-7 px-2"
+							>
+								{fix.label}
+							</Button>
+						))}
+					</div>
 				</InlineNotice>
 			))}
 
@@ -488,6 +493,19 @@ const MaterialsSettings = () => {
 	const setHighlight = useSetAtom(materialHighlightAtom)
 	// Leaving the tool leaves nothing lit.
 	useEffect(() => () => setHighlight(null), [setHighlight])
+	/**
+	 * Whether an edit can find the material at `place`: none is contested for
+	 * it, and it has one or a first one would find it.
+	 */
+	const isEditable = (place: number) => {
+		const material = materials[place]
+		return (
+			material !== undefined &&
+			!bySource[place]?.contested &&
+			(bySource[place]?.edit !== undefined ||
+				canEditMaterial(materials, material, byFingerprint))
+		)
+	}
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const material = materials.find((entry) => entry.index === selected)
@@ -541,6 +559,7 @@ const MaterialsSettings = () => {
 					}}
 				>
 					{materials.map((entry, place) => {
+						const editable = isEditable(place)
 						const count = editedFields(bySource[place]?.edit).length
 						return (
 							<div
@@ -568,7 +587,9 @@ const MaterialsSettings = () => {
 									}
 									summary={rowSummary(
 										count,
-										materialWarnings(entry, bySource[place]?.edit).length
+										editable
+											? materialWarnings(entry, bySource[place]?.edit).length
+											: 0
 									)}
 								/>
 							</div>
@@ -592,11 +613,7 @@ const MaterialsSettings = () => {
 						key={material.index}
 						material={material}
 						sources={{ sources: materials, byFingerprint }}
-						editable={
-							!bySource[materials.indexOf(material)]?.contested &&
-							(bySource[materials.indexOf(material)]?.edit !== undefined ||
-								canEditMaterial(materials, material, byFingerprint))
-						}
+						editable={isEditable(materials.indexOf(material))}
 					/>
 				)}
 			</DrillDownView>

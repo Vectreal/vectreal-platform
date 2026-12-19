@@ -20,8 +20,9 @@ const METAL_DARKEST = linear(170)
 /** Where a fix puts a color: inside the bounds, at their strict ends. */
 const DIELECTRIC_DARK_FIX = linear(50)
 const DIELECTRIC_BRIGHT_FIX = linear(230)
-/** Below this a metal reads as a mirror, which few real parts are. */
-const MIRROR_ROUGHNESS = 0.15
+const METAL_LIGHT_FIX = linear(190)
+/** Below this a metal is smoother than polished chrome (about 0.05). */
+const MIRROR_ROUGHNESS = 0.03
 /** Metallic between these is a blend real surfaces rarely are. */
 const PARTIAL_METALLIC = [0.1, 0.9] as const
 /** Opacity under which a blended or cut-out material draws nothing. */
@@ -48,21 +49,26 @@ export type MaterialWarningKind =
 	| 'metal-dark'
 	| 'invisible'
 
+/** One way to put a warning right, as its button names it. */
+export interface MaterialFix {
+	label: string
+	patch: MaterialPatch
+}
+
 export interface MaterialWarning {
 	kind: MaterialWarningKind
 	/** Why the value looks wrong, in one line. */
 	reason: string
-	/** What Apply sets: a value a real surface of the kind would have. */
-	fix: MaterialPatch
-	/** The fix in a few words, for its button. */
-	fixLabel: string
+	/** What Apply sets: values a real surface of the kind would have. */
+	fixes: MaterialFix[]
 }
 
 /**
  * What looks implausible about one source material as it now stands (its
  * values with the author's `edit` on top): values a real surface does not
  * have, which an exporter left or a model was authored with. A value drawn
- * from a texture is not judged, since its factor only scales the texture.
+ * from a texture is not judged, since its factor only scales the texture,
+ * and glass (transmission) is not held to the rules for opaque color.
  */
 export function materialWarnings(
 	material: MaterialDescription,
@@ -73,83 +79,103 @@ export function materialWarnings(
 	const metallic = value('metallic')
 	const roughness = value('roughness')
 	const color = value('baseColor')
+	const alphaMode = value('alphaMode')
 	const textured = material.textures
+	const isGlass = material.transmission > 0 || alphaMode === 'BLEND'
+	const isMetal = metallic >= PARTIAL_METALLIC[1]
+	const lum = luminance(color)
+	const darkForMetal = !textured.baseColor && lum < METAL_DARKEST
 	const warnings: MaterialWarning[] = []
 
-	const metalFromTexture = textured.metallicRoughness
-	if (!metalFromTexture) {
-		if (metallic === 1 && roughness === 1 && edit?.metallic === undefined) {
+	if (!textured.metallicRoughness) {
+		if (metallic === 1 && roughness === 1) {
 			warnings.push({
 				kind: 'metallic-default',
 				reason:
 					'Metallic and roughness are both 1, glTF’s defaults: the exporter likely wrote no value for this material.',
-				fix: patchOf('metallic', 0),
-				fixLabel: 'Make it non-metal'
+				fixes: [{ label: 'Make it non-metal', patch: patchOf('metallic', 0) }]
 			})
 		} else if (
 			metallic > PARTIAL_METALLIC[0] &&
-			metallic < PARTIAL_METALLIC[1]
+			metallic < PARTIAL_METALLIC[1] &&
+			// Metallic-flake paint is a blend under a clear coat.
+			value('clearcoat') === 0
 		) {
-			const nearer = metallic >= 0.5 ? 1 : 0
+			// A dark surface is no metal, whatever it rounds to.
+			const nearer = metallic >= 0.5 && !darkForMetal ? 1 : 0
 			warnings.push({
 				kind: 'metallic-partial',
 				reason: `Metallic is ${metallic.toFixed(2)}: a surface is metal or not, so values between are rarely right.`,
-				fix: patchOf('metallic', nearer),
-				fixLabel: nearer === 1 ? 'Make it metal' : 'Make it non-metal'
+				fixes: [
+					{
+						label: nearer === 1 ? 'Make it metal' : 'Make it non-metal',
+						patch: patchOf('metallic', nearer)
+					}
+				]
 			})
 		}
-		if (metallic >= PARTIAL_METALLIC[1] && roughness < MIRROR_ROUGHNESS) {
+		if (isMetal && roughness < MIRROR_ROUGHNESS) {
 			warnings.push({
 				kind: 'metal-mirror',
-				reason: `Roughness is ${roughness.toFixed(2)} on a metal, a mirror finish few real parts have.`,
-				fix: patchOf('roughness', 0.35),
-				fixLabel: 'Roughen to 0.35'
+				reason: `Roughness is ${roughness.toFixed(2)} on a metal, smoother than polished chrome.`,
+				fixes: [{ label: 'Roughen to 0.2', patch: patchOf('roughness', 0.2) }]
 			})
 		}
 	}
 
-	if (!textured.baseColor) {
-		const isMetal = metallic >= PARTIAL_METALLIC[1]
-		const lum = luminance(color)
-		if (isMetal && lum < METAL_DARKEST) {
+	if (!textured.baseColor && !isGlass) {
+		if (isMetal && darkForMetal) {
 			warnings.push({
 				kind: 'metal-dark',
 				reason:
 					'Too dark for a metal: every real metal reflects most light. Dark paint or rubber is a non-metal.',
-				fix: patchOf('metallic', 0),
-				fixLabel: 'Make it non-metal'
+				fixes: [
+					{
+						label: 'Lighten it',
+						patch: patchOf('baseColor', scaledTo(color, METAL_LIGHT_FIX))
+					},
+					{ label: 'Make it non-metal', patch: patchOf('metallic', 0) }
+				]
 			})
 		} else if (!isMetal && lum < DIELECTRIC_DARKEST) {
 			warnings.push({
 				kind: 'albedo-dark',
 				reason:
 					'Darker than anything real, even charcoal: it will look like a hole under light.',
-				fix: patchOf('baseColor', scaledTo(color, DIELECTRIC_DARK_FIX)),
-				fixLabel: 'Lighten it'
+				fixes: [
+					{
+						label: 'Lighten it',
+						patch: patchOf('baseColor', scaledTo(color, DIELECTRIC_DARK_FIX))
+					}
+				]
 			})
 		} else if (!isMetal && lum > DIELECTRIC_BRIGHTEST) {
 			warnings.push({
 				kind: 'albedo-bright',
 				reason:
 					'Brighter than anything real, even fresh snow: it will glow flat under light.',
-				fix: patchOf('baseColor', scaledTo(color, DIELECTRIC_BRIGHT_FIX)),
-				fixLabel: 'Darken it'
+				fixes: [
+					{
+						label: 'Darken it',
+						patch: patchOf('baseColor', scaledTo(color, DIELECTRIC_BRIGHT_FIX))
+					}
+				]
 			})
 		}
 	}
 
-	const alphaMode = value('alphaMode')
-	if (
-		alphaMode !== 'OPAQUE' &&
-		value('opacity') < INVISIBLE_OPACITY &&
-		!textured.baseColor
-	) {
+	// The opacity factor scales a texture's alpha too, so a texture is no excuse.
+	const drawsNothing =
+		(alphaMode === 'BLEND' && value('opacity') < INVISIBLE_OPACITY) ||
+		(alphaMode === 'MASK' && value('opacity') < material.alphaCutoff)
+	if (drawsNothing && material.transmission === 0) {
 		warnings.push({
 			kind: 'invisible',
 			reason:
-				'Opacity is about 0 with transparency on, so this material draws nothing.',
-			fix: patchOf('alphaMode', 'OPAQUE'),
-			fixLabel: 'Make it solid'
+				alphaMode === 'MASK'
+					? 'Opacity is under the cutout threshold, so this material draws nothing.'
+					: 'Opacity is about 0 with transparency on, so this material draws nothing.',
+			fixes: [{ label: 'Make it solid', patch: patchOf('alphaMode', 'OPAQUE') }]
 		})
 	}
 

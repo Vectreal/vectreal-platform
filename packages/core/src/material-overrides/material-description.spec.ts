@@ -1,7 +1,8 @@
 import { Document, WebIO } from '@gltf-transform/core'
 import {
 	KHRMaterialsClearcoat,
-	KHRMaterialsEmissiveStrength
+	KHRMaterialsEmissiveStrength,
+	KHRMaterialsTransmission
 } from '@gltf-transform/extensions'
 import { describe, expect, it } from 'vitest'
 
@@ -40,6 +41,17 @@ function car() {
 		.setImage(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
 		.setMimeType('image/png')
 	disc.setBaseColorTexture(texture)
+	const glass = document
+		.createMaterial('Glass')
+		.setAlphaMode('MASK')
+		.setAlphaCutoff(0.3)
+	glass.setExtension(
+		KHRMaterialsTransmission.EXTENSION_NAME,
+		document
+			.createExtension(KHRMaterialsTransmission)
+			.createTransmission()
+			.setTransmissionFactor(0.9)
+	)
 	document.createMaterial('').setExtras({ vectreal: { castShadow: false } })
 	const position = document
 		.createAccessor()
@@ -69,14 +81,23 @@ describe('describeGlbMaterials', () => {
 	it('reads from the JSON chunk what a whole parse reads', async () => {
 		const { document } = car()
 		const bytes = await new WebIO()
-			.registerExtensions([KHRMaterialsClearcoat, KHRMaterialsEmissiveStrength])
+			.registerExtensions([
+				KHRMaterialsClearcoat,
+				KHRMaterialsEmissiveStrength,
+				KHRMaterialsTransmission
+			])
 			.writeBinary(document)
 
 		expect(describeGlbMaterials(bytes)).toEqual(describeMaterials(document))
+		expect(describeMaterials(document)[2]).toMatchObject({
+			name: 'Glass',
+			alphaCutoff: 0.3,
+			transmission: 0.9
+		})
 	})
 
 	it('fills in the glTF defaults and the textures a slot carries', () => {
-		const [disc, paint, plain] = describeMaterials(car().document)
+		const [disc, paint, , plain] = describeMaterials(car().document)
 		expect(disc).toMatchObject({
 			name: 'BrakeDisc',
 			metallic: 1,
@@ -93,8 +114,10 @@ describe('describeGlbMaterials', () => {
 		expect(plain).toMatchObject({
 			castShadow: false,
 			receiveShadow: true,
-			index: 2,
+			index: 3,
 			name: '',
+			alphaCutoff: 0.5,
+			transmission: 0,
 			baseColor: [1, 1, 1],
 			opacity: 1,
 			emissiveStrength: 1,

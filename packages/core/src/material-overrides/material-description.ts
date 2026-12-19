@@ -1,8 +1,10 @@
 import {
 	KHRMaterialsClearcoat,
 	KHRMaterialsEmissiveStrength,
+	KHRMaterialsTransmission,
 	type Clearcoat,
-	type EmissiveStrength
+	type EmissiveStrength,
+	type Transmission
 } from '@gltf-transform/extensions'
 
 import { MATERIAL_EXTRAS_KEY } from './material-extras'
@@ -40,6 +42,14 @@ export interface MaterialDescription {
 	clearcoat: number
 	clearcoatRoughness: number
 	alphaMode: 'OPAQUE' | 'MASK' | 'BLEND'
+	/** The opacity below which a `MASK` material draws nothing (glTF's 0.5). */
+	alphaCutoff: number
+	/**
+	 * How much light passes through, from KHR_materials_transmission: glass
+	 * and clear plastics. Not part of the digest, so models digested before
+	 * it was read still match.
+	 */
+	transmission: number
 	doubleSided: boolean
 	/**
 	 * The shadow choices its `extras.vectreal` carries, as a saved model's
@@ -106,6 +116,9 @@ function describeOne(material: Material, index: number): MaterialDescription {
 	const strength = material.getExtension<EmissiveStrength>(
 		KHRMaterialsEmissiveStrength.EXTENSION_NAME
 	)
+	const transmission = material.getExtension<Transmission>(
+		KHRMaterialsTransmission.EXTENSION_NAME
+	)
 	return describe(index, material.getName(), {
 		baseColor: [r, g, b],
 		opacity,
@@ -116,6 +129,8 @@ function describeOne(material: Material, index: number): MaterialDescription {
 		clearcoat: clearcoat?.getClearcoatFactor() ?? 0,
 		clearcoatRoughness: clearcoat?.getClearcoatRoughnessFactor() ?? 0,
 		alphaMode: material.getAlphaMode(),
+		alphaCutoff: material.getAlphaCutoff(),
+		transmission: transmission?.getTransmissionFactor() ?? 0,
 		doubleSided: material.getDoubleSided(),
 		castShadow: shadowChoice(material.getExtras(), 'castShadow'),
 		receiveShadow: shadowChoice(material.getExtras(), 'receiveShadow'),
