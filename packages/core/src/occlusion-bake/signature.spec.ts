@@ -57,10 +57,10 @@ const signatureOf = (
 
 describe('occlusionBakeSignature', () => {
 	it('is pinned, so it changes only when the baker says its output did', () => {
-		// This quad at the default options, at baker version 5 (smoothed). A
+		// This quad at the default options, at baker version 6 (second shells pass). A
 		// change here makes every kept finish bake again: raise
 		// OCCLUSION_BAKE_VERSION when the output changes, and nothing else.
-		expect(signatureOf(quadDocument())).toBe('9a032c3f15ea6b65')
+		expect(signatureOf(quadDocument())).toBe('b7d4e3486206ad50')
 	})
 
 	it('is the same for the same scene and options', () => {

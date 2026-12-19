@@ -65,6 +65,13 @@ const boxCorners = (
   floor carries no
   normals and the whole scene is mirrored, so the normals the baker computes
   have to survive the reversed winding.
+  A decal lies 2.5 mm over a fourth spot, parallel to the floor: a second
+  shell, as a modeled sticker or a doubled panel is, that a ray leaving the
+  floor meets before anything else. It hides nothing from the sky, so the
+  floor under it must bake as open as the floor beside it. At this scene's
+  size that is about three ray biases, far enough that a grazing ray travels
+  past the shell window before it meets the decal unless the window is
+  measured as height.
   With `mask`, a leaf card hangs over a third spot, alpha-masked by that
   image, so only its opaque texels may shade the floor.
 */
@@ -123,6 +130,12 @@ function floorScene(mask?: Uint8Array) {
 					)
 					.addPrimitive(
 						caster('canopy', boxCorners([0.15, 0.35], [0.1, 0.11], [0.4, 0.6]))
+					)
+					.addPrimitive(
+						caster(
+							'decal',
+							boxCorners([0.4, 0.5], [0.0025, 0.0027], [0.75, 0.85])
+						)
 					)
 			)
 	)
@@ -298,6 +311,7 @@ async function bake() {
 			far: texelAt(pixels, 0.95, 0.95),
 			mirrored: texelAt(pixels, 0.7, 0.8),
 			canopy: texelAt(pixels, 0.25, 0.5),
+			decal: texelAt(pixels, 0.45, 0.8),
 			storedPng:
 				texture?.getMimeType() === 'image/png' &&
 				floor?.getOcclusionTextureInfo()?.getTexCoord() === 0,
@@ -308,6 +322,7 @@ async function bake() {
 				far: texelAt(light, 0.95, 0.95),
 				mirrored: texelAt(light, 0.7, 0.8),
 				canopy: texelAt(light, 0.25, 0.5),
+				decal: texelAt(light, 0.45, 0.8),
 				leafSolid: texelAt(light, 0.25, 0.1),
 				leafClearU: texelAt(light, 0.15, 0.1),
 				leafClearV: texelAt(light, 0.25, 0.2),
