@@ -318,9 +318,9 @@ const materialOverrideShape = {
  * The schema's type, named, so the declarations of every schema holding it
  * refer to it rather than spelling it out again.
  */
-export interface SceneMaterialOverrideSchema extends z.ZodObject<
+export type SceneMaterialOverrideSchema = z.ZodObject<
 	typeof materialOverrideShape
-> {}
+>
 
 export const sceneMaterialOverrideSchema: SceneMaterialOverrideSchema =
 	z.object(materialOverrideShape)
