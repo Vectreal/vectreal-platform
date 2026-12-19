@@ -11,9 +11,9 @@ export {
 	type VectrealMaterialExtras
 } from './material-extras'
 export {
-	describeGlbMaterials,
 	describeMaterials,
 	materialFingerprint,
 	type MaterialDescription,
 	type MaterialTextures
 } from './material-description'
+export { describeGlbMaterials } from './material-glb-description'

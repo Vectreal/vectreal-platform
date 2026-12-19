@@ -5,11 +5,8 @@ import {
 } from '@gltf-transform/extensions'
 import { describe, expect, it } from 'vitest'
 
-import {
-	describeGlbMaterials,
-	describeMaterials,
-	materialFingerprint
-} from './material-description'
+import { describeMaterials, materialFingerprint } from './material-description'
+import { describeGlbMaterials } from './material-glb-description'
 
 /** A brake disc, a lacquered paint and a material with every default. */
 function car() {

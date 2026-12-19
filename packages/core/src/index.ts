@@ -34,4 +34,15 @@ export * from './scene-environment'
 export * from './scene-interaction'
 export * from './scene-lighting'
 export * from './scene-normalization'
-export * from './material-overrides'
+// What the root offered before the material tool; the material describers
+// stay on the `./material-overrides` subpath, out of the main entry's first
+// load, as nothing that loads the root reads a model's materials from JSON.
+export {
+	applyMaterialOverrides,
+	matchMaterialOverrides,
+	materialFingerprint,
+	MATERIAL_EXTRAS_KEY,
+	type MaterialMatchOptions,
+	type MaterialOverrideMatch,
+	type VectrealMaterialExtras
+} from './material-overrides'
