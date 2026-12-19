@@ -1,4 +1,5 @@
 import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
 import { Slider } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
 import {
@@ -15,8 +16,10 @@ import {
 	editedFields,
 	patchOf,
 	sourceValue,
-	withMaterialEdit,
+	MATERIAL_PRESETS,
 	materialEditsBySource,
+	patchOfEdit,
+	withMaterialsEdit,
 	type MaterialField,
 	type MaterialPatch
 } from '../../../../../lib/domain/scene/material-edit'
@@ -26,6 +29,7 @@ import {
 	materialWarnings
 } from '../../../../../lib/domain/scene/material-warnings'
 import {
+	materialClipboardAtom,
 	materialHighlightAtom,
 	materialPickAtom,
 	materialPreviewAtom
@@ -84,18 +88,19 @@ const ALPHA_MODES = [
 	{ value: 'BLEND', label: 'Blend' }
 ] as const
 
-/** Up and Down move between the rows, as in a list. */
+/** Up and Down move between the rows, as in a list, from a row's checkbox too. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 	const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-	if (step === undefined) return
+	const { target } = event
+	if (step === undefined || !(target instanceof Node)) return
 	const rows = [
-		...event.currentTarget.querySelectorAll<HTMLElement>(
-			'[data-drill-down-trigger]'
-		)
+		...event.currentTarget.querySelectorAll<HTMLElement>('[data-material-row]')
 	]
-	const at = rows.findIndex((row) => row === document.activeElement)
-	const next = rows[at + step]
-	if (next) {
+	const at = rows.findIndex((row) => row.contains(target))
+	const next = rows[at + step]?.querySelector<HTMLElement>(
+		'[data-drill-down-trigger]'
+	)
+	if (at >= 0 && next) {
 		event.preventDefault()
 		next.focus()
 	}
@@ -111,52 +116,74 @@ const rowSummary = (edits: number, warnings: number) =>
 		.join(' · ') || undefined
 
 /**
- * One material's values: the source's, with the author's edits on top, and
- * the field being dragged on top of those.
+ * The values of a set of materials, one or several edited together: each
+ * one's source, with the author's edits on top, and the field being dragged
+ * on top of those. A change goes on every one of them in one write.
  */
 function useMaterialEditor(
-	material: MaterialDescription,
+	materials: readonly MaterialDescription[],
 	{ sources, byFingerprint }: MaterialSources
 ) {
 	const store = useStore()
 	const setEdits = useSetAtom(materialsAtom)
 	const [drag, setDrag] = useAtom(materialPreviewAtom)
-	const place = sources.indexOf(material)
-	/** The material's edit in `edits`, as a pass finds it. */
-	const editIn = (edits: readonly MaterialOverride[]) =>
-		materialEditsBySource(sources, edits, byFingerprint)[place]?.edit
-	const edit = editIn(useAtomValue(materialsAtom))
-	const dragging =
-		drag?.index === material.index && drag.name === material.name
-			? drag.patch
-			: {}
+	/** Each material's edit in `edits`, as a pass finds it. */
+	const editsIn = (edits: readonly MaterialOverride[]) => {
+		const bySource = materialEditsBySource(sources, edits, byFingerprint)
+		return materials.map(
+			(material) => bySource[sources.indexOf(material)]?.edit
+		)
+	}
+	const edits = editsIn(useAtomValue(materialsAtom))
+	const dragging = drag?.materials.some(
+		({ index, name }) =>
+			index === materials[0]?.index && name === materials[0]?.name
+	)
+		? drag.patch
+		: {}
 
 	// A drag the editor closed on ends with it: nothing is left to release it.
 	useEffect(() => () => setDrag(null), [setDrag])
 
-	const valueOf = <F extends MaterialField>(
-		field: F
+	const valueAt = <F extends MaterialField>(
+		field: F,
+		at: number
 	): NonNullable<MaterialOverride[F]> =>
-		dragging[field] ?? edit?.[field] ?? sourceValue(material, field)
+		dragging[field] ?? edits[at]?.[field] ?? sourceValue(materials[at], field)
+
+	/** The field's value, the first material's where they differ. */
+	const valueOf = <F extends MaterialField>(field: F) => valueAt(field, 0)
+
+	/** Whether the materials differ in `field`, until a change sets it. */
+	const isMixed = (field: MaterialField) =>
+		materials.some(
+			(_, at) =>
+				JSON.stringify(valueAt(field, at)) !== JSON.stringify(valueAt(field, 0))
+		)
 
 	/** Shows a value on the model while it is being chosen. */
 	const show = (patch: MaterialPatch) =>
-		setDrag({ index: material.index, name: material.name, patch })
+		setDrag({
+			materials: materials.map(({ index, name }) => ({ index, name })),
+			patch
+		})
 
 	/** Ends a drag that did not become an edit: released where it began. */
 	const endDrag = () => setDrag(null)
 
 	/**
-	 * Makes a value the scene's: one undo step, one derive. The model shows it
-	 * from the edit until the derive carrying it lands.
+	 * Makes a value the scene's, on every material at once: one undo step,
+	 * one derive. The model shows it from the edits until the derive lands.
 	 */
 	const commit = (patch: MaterialPatch) => {
-		const edits = store.get(materialsAtom)
 		setEdits(
-			withMaterialEdit(edits, material, patch, {
-				existing: editIn(edits),
+			withMaterialsEdit(
+				store.get(materialsAtom),
+				sources,
+				materials,
+				patch,
 				byFingerprint
-			})
+			)
 		)
 		setDrag(null)
 	}
@@ -164,13 +191,23 @@ function useMaterialEditor(
 	const reset = (field: MaterialField) => commit(patchOf(field, undefined))
 
 	const resetAll = () => {
-		const edits = store.get(materialsAtom)
-		const existing = editIn(edits)
-		setEdits(edits.filter((entry) => entry !== existing))
+		const current = store.get(materialsAtom)
+		const own = new Set(editsIn(current))
+		setEdits(current.filter((entry) => !own.has(entry)))
 		setDrag(null)
 	}
 
-	return { edit, valueOf, show, endDrag, commit, reset, resetAll }
+	return {
+		edits,
+		valueAt,
+		valueOf,
+		isMixed,
+		show,
+		endDrag,
+		commit,
+		reset,
+		resetAll
+	}
 }
 
 /** A field's Reset, on its label row, once the field is edited. */
@@ -187,8 +224,8 @@ function ResetButton({
 		<Button
 			variant="ghost"
 			size="sm"
-			aria-label={`Reset ${label.toLowerCase()} to ${source}, the model's`}
-			title={`The model's: ${source}`}
+			aria-label={`Reset ${label.toLowerCase()} to ${source}`}
+			title={`To ${source}`}
 			onClick={onReset}
 			className="shell-focus -my-1 h-7 px-2"
 		>
@@ -278,37 +315,69 @@ function MaterialsStatus({ progress }: { progress: boolean }) {
 }
 
 function MaterialEditor({
-	material,
+	materials,
 	sources,
 	editable
 }: {
-	material: MaterialDescription
+	/** One material, or several edited together. */
+	materials: readonly MaterialDescription[]
 	sources: MaterialSources
 	/**
-	 * Whether an edit can find this material: no edit is contested for it, and
-	 * a first one would find it. Edits that find nothing apply nowhere, so the
-	 * editor would show values the model does not have.
+	 * Whether an edit can find every one of them: no edit is contested for
+	 * it, and a first one would find it. Edits that find nothing apply
+	 * nowhere, so the editor would show values the model does not have.
 	 */
 	editable: boolean
 }) {
-	const { edit, valueOf, show, endDrag, commit, reset, resetAll } =
-		useMaterialEditor(material, sources)
-	const edited = new Set(editedFields(edit))
+	const {
+		edits,
+		valueAt,
+		valueOf,
+		isMixed,
+		show,
+		endDrag,
+		commit,
+		reset,
+		resetAll
+	} = useMaterialEditor(materials, sources)
+	const [clipboard, setClipboard] = useAtom(materialClipboardAtom)
+	const material = materials[0]
+	const single = materials.length === 1
+	const edit = single ? edits[0] : undefined
+	const edited = new Set(edits.flatMap(editedFields))
 
-	if (!editable) {
+	if (!editable || !material) {
 		return (
 			<InlineNotice tone="neutral">
-				This material shares its name with another, or with an edit that no
-				longer finds its material, so an edit here could not tell it apart.
+				{single
+					? 'This material shares its name with another, or with an edit that no longer finds its material, so an edit here could not tell it apart.'
+					: 'One of these materials shares its name with another, or with an edit that no longer finds its material, so they cannot be edited together.'}
 			</InlineNotice>
 		)
 	}
+
+	/** What a Reset returns to: the model's value, or each one's own. */
+	const sourceLabel = (value: string) =>
+		single ? `${value}, the model's` : "the model's value on each"
+	const anySolid = materials.some(
+		(_, at) => valueAt('alphaMode', at) === 'OPAQUE'
+	)
+	/** A switch's caption, saying so when the materials differ in it. */
+	const mixedNote = (field: MaterialField, description?: string) =>
+		isMixed(field)
+			? [description, 'Mixed: a change sets it on every one.']
+					.filter(Boolean)
+					.join(' ')
+			: description
+	/** A mixed value reads as such until a change sets it on every one. */
+	const shown = (field: MaterialField, value: string) =>
+		isMixed(field) ? 'Mixed' : value
 
 	const resetFor = (field: MaterialField, source: string) =>
 		edited.has(field) ? (
 			<ResetButton
 				label={MATERIAL_FIELD_LABELS[field]}
-				source={source}
+				source={sourceLabel(source)}
 				onReset={() => reset(field)}
 			/>
 		) : undefined
@@ -322,7 +391,7 @@ function MaterialEditor({
 		return (
 			<SettingGroup
 				label={label}
-				value={hex.toUpperCase()}
+				value={shown(field, hex.toUpperCase())}
 				description={description}
 				action={resetFor(field, toHex(material[field]).toUpperCase())}
 			>
@@ -341,7 +410,26 @@ function MaterialEditor({
 		<>
 			<MaterialsStatus progress />
 
-			{materialWarnings(material, edit).map((warning) => (
+			<SettingGroup
+				label="Preset"
+				description="Sets metal, roughness, clearcoat, transparency and shadows. What a preset has no value for goes back to the model's."
+			>
+				<div className="flex flex-wrap gap-2">
+					{MATERIAL_PRESETS.map((preset) => (
+						<Button
+							key={preset.id}
+							variant="outline"
+							size="sm"
+							onClick={() => commit(preset.patch)}
+							className="shell-focus h-7 px-2"
+						>
+							{preset.label}
+						</Button>
+					))}
+				</div>
+			</SettingGroup>
+
+			{(single ? materialWarnings(material, edit) : []).map((warning) => (
 				<InlineNotice key={warning.kind} tone="warning">
 					<p>{warning.reason}</p>
 					<div className="mt-2 flex flex-wrap gap-2">
@@ -378,7 +466,7 @@ function MaterialEditor({
 							(field === 'metallic' || field === 'roughness') &&
 							material.textures.metallicRoughness
 								? "Scales the model's metal and roughness texture."
-								: field === 'opacity' && valueOf('alphaMode') === 'OPAQUE'
+								: field === 'opacity' && anySolid
 									? 'Shows once Transparency is Cutout or Blend.'
 									: undefined
 						}
@@ -395,6 +483,9 @@ function MaterialEditor({
 								max={max}
 								step={step}
 								value={valueOf(field)}
+								formatValue={isMixed(field) ? () => 'Mixed' : undefined}
+								// A typed entry opens on the value, which mixed has none of.
+								editable={!isMixed(field)}
 								onValueChange={(value) => show(patchOf(field, value))}
 								onValueCommit={(value) => commit(patchOf(field, value))}
 							/>
@@ -407,6 +498,7 @@ function MaterialEditor({
 
 			<SettingGroup
 				label={MATERIAL_FIELD_LABELS.alphaMode}
+				value={isMixed('alphaMode') ? 'Mixed' : undefined}
 				action={resetFor(
 					'alphaMode',
 					ALPHA_MODES.find((mode) => mode.value === material.alphaMode)
@@ -416,7 +508,7 @@ function MaterialEditor({
 				<ToggleGroup
 					type="single"
 					aria-label={MATERIAL_FIELD_LABELS.alphaMode}
-					value={valueOf('alphaMode')}
+					value={isMixed('alphaMode') ? '' : valueOf('alphaMode')}
 					onValueChange={(value) => {
 						const mode = ALPHA_MODES.find((entry) => entry.value === value)
 						if (mode) commit({ alphaMode: mode.value })
@@ -433,23 +525,54 @@ function MaterialEditor({
 			<Toggle
 				layout="row"
 				label={MATERIAL_FIELD_LABELS.doubleSided}
-				description="Draws the back of each face too, for thin parts like leaves or cloth."
-				checked={valueOf('doubleSided')}
+				description={mixedNote(
+					'doubleSided',
+					'Draws the back of each face too, for thin parts like leaves or cloth.'
+				)}
+				checked={!isMixed('doubleSided') && valueOf('doubleSided')}
 				onCheckedChange={(doubleSided) => commit({ doubleSided })}
 			/>
 			<Toggle
 				layout="row"
 				label={MATERIAL_FIELD_LABELS.castShadow}
-				description="Off for glass and other parts that should let light through."
-				checked={valueOf('castShadow')}
+				description={mixedNote(
+					'castShadow',
+					'Off for glass and other parts that should let light through.'
+				)}
+				checked={!isMixed('castShadow') && valueOf('castShadow')}
 				onCheckedChange={(castShadow) => commit({ castShadow })}
 			/>
 			<Toggle
 				layout="row"
 				label={MATERIAL_FIELD_LABELS.receiveShadow}
-				checked={valueOf('receiveShadow')}
+				description={mixedNote('receiveShadow')}
+				checked={!isMixed('receiveShadow') && valueOf('receiveShadow')}
 				onCheckedChange={(receiveShadow) => commit({ receiveShadow })}
 			/>
+
+			<div className="flex flex-wrap gap-2">
+				{single && (
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={!edit}
+						onClick={() => setClipboard(patchOfEdit(edit))}
+						className="shell-focus h-7 px-2"
+					>
+						Copy edits
+					</Button>
+				)}
+				{clipboard && (
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => commit(clipboard)}
+						className="shell-focus h-7 px-2"
+					>
+						Paste edits
+					</Button>
+				)}
+			</div>
 
 			{edited.size > 0 && (
 				<Button
@@ -457,7 +580,7 @@ function MaterialEditor({
 					onClick={resetAll}
 					className="shell-focus w-full"
 				>
-					Reset material
+					{single ? 'Reset material' : 'Reset these materials'}
 				</Button>
 			)}
 		</>
@@ -471,8 +594,14 @@ function MaterialEditor({
  */
 const MaterialsSettings = () => {
 	const [path, setPath] = useState<string[]>([])
-	const [selected, setSelected] = useState<number | null>(null)
+	/** The places, in the source's list, of the materials the editor opens. */
+	const [open, setOpen] = useState<number[]>([])
+	/** The rows ticked to edit together. */
+	const [checked, setChecked] = useState<ReadonlySet<number>>(new Set())
 	const { materials, byFingerprint } = useSourceMaterials()
+	const store = useStore()
+	const setEdits = useSetAtom(materialsAtom)
+	const clipboard = useAtomValue(materialClipboardAtom)
 	const edits = useAtomValue(materialsAtom)
 	const bySource = useMemo(
 		() => materialEditsBySource(materials, edits, byFingerprint),
@@ -482,13 +611,14 @@ const MaterialsSettings = () => {
 	// materials: a material opened on the last one is not this one's.
 	useEffect(() => {
 		setPath([])
-		setSelected(null)
+		setOpen([])
+		setChecked(new Set())
 	}, [materials])
 	// A material picked on the model opens here.
 	const [pick, setPick] = useAtom(materialPickAtom)
 	useEffect(() => {
 		if (!pick) return
-		setSelected(pick.place)
+		setOpen([pick.place])
 		setPath([MATERIAL_VIEW])
 		// Taken: reopening the tool, or another model, must not open it again.
 		setPick(null)
@@ -511,7 +641,29 @@ const MaterialsSettings = () => {
 	}
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
-	const material = materials.find((entry) => entry.index === selected)
+	const opened = open.flatMap((place) => materials[place] ?? [])
+	// A tick on a row that stopped being editable (an undo, say) counts for nothing.
+	const ticked = [...checked].filter(isEditable).sort((a, b) => a - b)
+	const toggle = (place: number, on: boolean) =>
+		setChecked((previous) => {
+			const next = new Set(previous)
+			if (on) next.add(place)
+			else next.delete(place)
+			return next
+		})
+	/** The copied edits on every ticked material, in one write. */
+	const pasteOnTicked = () => {
+		if (!clipboard) return
+		setEdits(
+			withMaterialsEdit(
+				store.get(materialsAtom),
+				materials,
+				ticked.flatMap((place) => materials[place] ?? []),
+				clipboard,
+				byFingerprint
+			)
+		)
+	}
 
 	const root = () => {
 		if (stored && !unreadable) {
@@ -551,6 +703,45 @@ const MaterialsSettings = () => {
 							: 'This scene keeps no original, so a reset returns to the saved version.'}
 					</PanelCaption>
 				)}
+				{ticked.length > 0 && (
+					<div className="flex flex-wrap items-center gap-2">
+						<span
+							aria-live="polite"
+							className="text-muted-foreground mr-auto text-xs tabular-nums"
+						>
+							{ticked.length} selected
+						</span>
+						<Button
+							size="sm"
+							onClick={() => {
+								setOpen(ticked)
+								setPath([MATERIAL_VIEW])
+								setHighlight(null)
+							}}
+							className="shell-focus h-7 px-2"
+						>
+							Edit together
+						</Button>
+						{clipboard && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={pasteOnTicked}
+								className="shell-focus h-7 px-2"
+							>
+								Paste edits
+							</Button>
+						)}
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={() => setChecked(new Set())}
+							className="shell-focus h-7 px-2"
+						>
+							Clear
+						</Button>
+					</div>
+				)}
 				<div
 					className="space-y-1"
 					onKeyDown={moveFocus}
@@ -567,15 +758,25 @@ const MaterialsSettings = () => {
 						return (
 							<div
 								key={entry.index}
+								data-material-row
+								className="flex items-center gap-2"
 								// Points the row's material out on the model.
 								onPointerEnter={() => setHighlight(place)}
 								onFocus={() => setHighlight(place)}
 							>
+								<Checkbox
+									aria-label={`Select ${materialName(entry)}`}
+									checked={editable && checked.has(place)}
+									disabled={!editable}
+									onCheckedChange={(on) => toggle(place, on === true)}
+									className="ml-1"
+								/>
 								<DrillDownTrigger
+									className="min-w-0 flex-1"
 									to={MATERIAL_VIEW}
 									focusKey={`material-${entry.index}`}
 									onSelect={() => {
-										setSelected(entry.index)
+										setOpen([place])
 										// The row leaves the screen without a pointer or focus
 										// leaving it, so its light is put out here.
 										setHighlight(null)
@@ -608,15 +809,25 @@ const MaterialsSettings = () => {
 			<DrillDownView id="root">{root()}</DrillDownView>
 			<DrillDownView
 				id={MATERIAL_VIEW}
-				title={material ? materialName(material) : 'Material'}
-				caption="Every part of the model with this material changes with it."
+				title={
+					opened.length > 1
+						? `${opened.length} materials`
+						: opened[0]
+							? materialName(opened[0])
+							: 'Material'
+				}
+				caption={
+					opened.length > 1
+						? 'A change sets it on every one of them.'
+						: 'Every part of the model with this material changes with it.'
+				}
 			>
-				{material && (
+				{opened.length > 0 && (
 					<MaterialEditor
-						key={material.index}
-						material={material}
+						key={open.join(',')}
+						materials={opened}
 						sources={{ sources: materials, byFingerprint }}
-						editable={isEditable(materials.indexOf(material))}
+						editable={open.every(isEditable)}
 					/>
 				)}
 			</DrillDownView>

@@ -210,3 +210,109 @@ export function describeMaterialEdit(
 		? `${MATERIAL_FIELD_LABELS[fields[0]]}, ${name}`
 		: name
 }
+
+/**
+ * Edits with `patch` made on each of `materials`, as one list: one write,
+ * so one undo step and one derive. Each finds its own edit as a pass does.
+ */
+export function withMaterialsEdit(
+	edits: readonly MaterialOverride[],
+	sources: readonly MaterialDescription[],
+	materials: readonly MaterialDescription[],
+	patch: MaterialPatch,
+	byFingerprint: boolean
+): MaterialOverride[] {
+	return materials.reduce<MaterialOverride[]>(
+		(list, material) =>
+			withMaterialEdit(list, material, patch, {
+				existing: materialEditsBySource(sources, list, byFingerprint)[
+					sources.indexOf(material)
+				]?.edit,
+				byFingerprint
+			}),
+		[...edits]
+	)
+}
+
+/** The fields an edit sets, as a patch to put on another material. */
+export const patchOfEdit = (
+	edit: MaterialOverride | undefined
+): MaterialPatch =>
+	editedFields(edit).reduce<MaterialPatch>(
+		(patch, field) => ({ ...patch, ...patchOf(field, edit?.[field]) }),
+		{}
+	)
+
+/**
+ * Starting points for common surfaces, each a partial edit: what makes the
+ * surface what it is, leaving its color alone (a rubber or a paint keeps
+ * the model's). Each sets every field any preset sets, a field it has no
+ * say on back to the model's, so presets replace rather than stack: rubber
+ * after glass is not see-through. Glass is see-through by blending, as an
+ * edit cannot yet set transmission.
+ */
+const PRESET_SURFACES: ReadonlyArray<{
+	id: string
+	label: string
+	patch: MaterialPatch
+}> = [
+	{
+		id: 'rubber',
+		label: 'Rubber',
+		patch: { metallic: 0, roughness: 0.9, clearcoat: 0 }
+	},
+	{
+		id: 'plastic',
+		label: 'Plastic',
+		patch: { metallic: 0, roughness: 0.4, clearcoat: 0 }
+	},
+	{
+		id: 'brushed-metal',
+		label: 'Brushed metal',
+		patch: { metallic: 1, roughness: 0.35, clearcoat: 0 }
+	},
+	{
+		id: 'polished-metal',
+		label: 'Polished metal',
+		patch: { metallic: 1, roughness: 0.08, clearcoat: 0 }
+	},
+	{
+		id: 'car-paint',
+		label: 'Car paint',
+		patch: {
+			metallic: 0,
+			roughness: 0.4,
+			clearcoat: 1,
+			clearcoatRoughness: 0.05
+		}
+	},
+	{
+		id: 'glass',
+		label: 'Glass',
+		patch: {
+			metallic: 0,
+			roughness: 0.05,
+			alphaMode: 'BLEND',
+			opacity: 0.2,
+			castShadow: false
+		}
+	}
+]
+
+/** Every field a preset sets, so each one can hand the rest back. */
+const PRESET_FIELDS = [
+	...new Set(PRESET_SURFACES.flatMap(({ patch }) => Object.keys(patch)))
+].filter((field): field is MaterialField =>
+	MATERIAL_FIELDS.some((known) => known === field)
+)
+
+export const MATERIAL_PRESETS = PRESET_SURFACES.map((preset) => ({
+	...preset,
+	patch: PRESET_FIELDS.reduce<MaterialPatch>(
+		(patch, field) =>
+			field in preset.patch
+				? patch
+				: { ...patch, ...patchOf(field, undefined) },
+		{ ...preset.patch }
+	)
+}))

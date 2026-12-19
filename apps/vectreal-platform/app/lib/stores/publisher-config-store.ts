@@ -35,6 +35,7 @@ import type {
 	StudioFinishPlan
 } from '../../workers/publish-export.worker.types'
 import type { StudioFinishFailure } from '../domain/scene/client/studio-finish-reasons'
+import type { MaterialPatch } from '../domain/scene/material-edit'
 import type { MaterialDrag } from '../domain/scene/material-preview'
 import type {
 	LocalLightPick,
@@ -98,6 +99,12 @@ const materialHighlightAtom = atom<number | null>(null)
  * open. An object, so a second pick of the same material is a change too.
  */
 const materialPickAtom = atom<{ place: number } | null>(null)
+
+/**
+ * A material's edits copied in the Materials tool, to paste onto others. Kept
+ * for the session, so edits can be carried from one scene to the next.
+ */
+const materialClipboardAtom = atom<MaterialPatch | null>(null)
 
 // Last-saved baselines. Atoms rather than component state so they survive a
 // route transition between /publisher and /publisher/:sceneId, which does not
@@ -782,6 +789,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	materialClipboardAtom,
 	materialHighlightAtom,
 	materialPickAtom,
 	materialPreviewAtom,

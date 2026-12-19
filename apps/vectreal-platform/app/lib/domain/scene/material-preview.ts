@@ -103,10 +103,9 @@ const HIGHLIGHT: MaterialPatch = {
 	emissiveStrength: 0.6
 }
 
-/** A field being dragged on one source material, not yet an edit. */
+/** A field being dragged on source materials, one or several, not yet an edit. */
 export interface MaterialDrag {
-	index: number
-	name: string
+	materials: ReadonlyArray<{ index: number; name: string }>
 	patch: MaterialPatch
 }
 
@@ -160,7 +159,11 @@ export function materialPreviewPatches({
 				)
 			}
 		}
-		if (drag?.index === source.index && drag.name === source.name) {
+		if (
+			drag?.materials.some(
+				({ index, name }) => index === source.index && name === source.name
+			)
+		) {
 			patch = { ...patch, ...drag.patch }
 		}
 		if (highlight === place) patch = { ...patch, ...HIGHLIGHT }
