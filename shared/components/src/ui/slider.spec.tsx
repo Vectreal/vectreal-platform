@@ -8,6 +8,11 @@ import { Slider } from './slider'
 afterEach(cleanup)
 
 // jsdom has no layout; Radix measures the thumb.
+// jsdom has no pointer capture; Radix takes the pointer on a press.
+Element.prototype.setPointerCapture ??= () => undefined
+Element.prototype.releasePointerCapture ??= () => undefined
+Element.prototype.hasPointerCapture ??= () => false
+
 globalThis.ResizeObserver ??= class {
 	observe() {}
 	unobserve() {}
