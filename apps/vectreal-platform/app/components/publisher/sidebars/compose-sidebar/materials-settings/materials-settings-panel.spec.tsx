@@ -21,12 +21,12 @@ import type { MaterialDescription } from '@vctrl/core/material-overrides'
 
 const sourceMaterials = vi.hoisted(() => ({
 	current: [] as unknown[],
-	match: 'place'
+	byFingerprint: true
 }))
 vi.mock('../../../use-source-materials', () => ({
 	useSourceMaterials: () => ({
 		materials: sourceMaterials.current,
-		match: sourceMaterials.match
+		byFingerprint: sourceMaterials.byFingerprint
 	})
 }))
 
@@ -69,7 +69,7 @@ const unnamed: MaterialDescription = {
 
 beforeEach(() => {
 	sourceMaterials.current = [disc, unnamed]
-	sourceMaterials.match = 'place'
+	sourceMaterials.byFingerprint = true
 })
 afterEach(cleanup)
 
@@ -248,8 +248,8 @@ describe('the Materials tool', () => {
 		expect(screen.getByRole('status').textContent).toMatch(/Not on the model/)
 	})
 
-	it("finds a saved source's edits by name, and refuses a name that is shared", async () => {
-		sourceMaterials.match = 'name'
+	it("refuses a material a saved source's edits cannot tell apart", async () => {
+		sourceMaterials.byFingerprint = false
 		sourceMaterials.current = [disc, { ...disc, index: 1, fingerprint: 'c3' }]
 		renderPanel((store) =>
 			store.set(materialsAtom, [
@@ -257,11 +257,12 @@ describe('the Materials tool', () => {
 			])
 		)
 		expect(screen.getByText(/keeps no original/)).toBeTruthy()
+		// The pass applies the edit to neither, so no row claims it.
 		expect(
 			screen.getAllByRole('button', { name: /BrakeDisc/ })[0].textContent
-		).toContain('1 edit')
+		).not.toContain('edit')
 		fireEvent.click(screen.getAllByRole('button', { name: /BrakeDisc/ })[0])
-		expect(await screen.findByText(/share this name/)).toBeTruthy()
+		expect(await screen.findByText(/shares its name/)).toBeTruthy()
 		expect(screen.queryByRole('slider')).toBeNull()
 		cleanup()
 
@@ -274,11 +275,11 @@ describe('the Materials tool', () => {
 			])
 		)
 		await openDisc()
-		expect(screen.getByText(/share this name/)).toBeTruthy()
+		expect(screen.getByText(/shares its name/)).toBeTruthy()
 	})
 
 	it("edits a saved source's edit where the pass recorded it", async () => {
-		sourceMaterials.match = 'name'
+		sourceMaterials.byFingerprint = false
 		sourceMaterials.current = [disc]
 		const store = renderPanel((store) =>
 			store.set(materialsAtom, [
@@ -288,5 +289,13 @@ describe('the Materials tool', () => {
 		await openDisc()
 		fireEvent.click(screen.getByRole('button', { name: /Reset metallic/ }))
 		expect(store.get(materialsAtom)).toEqual([])
+	})
+
+	it('refuses a first edit on a saved source by a name that repeats', async () => {
+		sourceMaterials.byFingerprint = false
+		sourceMaterials.current = [disc, { ...disc, index: 1, fingerprint: 'c3' }]
+		renderPanel()
+		fireEvent.click(screen.getAllByRole('button', { name: /BrakeDisc/ })[0])
+		expect(await screen.findByText(/shares its name/)).toBeTruthy()
 	})
 })

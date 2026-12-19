@@ -26,30 +26,29 @@ export interface MaterialOverrideMatch {
 }
 
 /**
- * Pairs each override with the material it was made on: the one at its place
- * when name and digest agree there, otherwise the one material anywhere with
- * its name and digest. An override made with no digest (on a model already
- * carrying edits, whose digests describe no original) is found by its unique
- * name alone, as its place there says nothing about this model. An override that finds neither, finds two, or shares
- * its material with another override is unmatched: reported, never dropped,
- * never guessed.
+ * Which material each override was made on, by its place in `materials`, or
+ * null: the one at its place when name and digest agree there, otherwise the
+ * one material anywhere with its name and digest. An override made with no
+ * digest (on a model already carrying edits, whose digests describe no
+ * original) is found by its unique name alone, as its place there says
+ * nothing about this model. An override that finds none, finds two, or
+ * shares its material with another override is null: reported, never
+ * dropped, never guessed.
+ *
+ * The one rule, over a material list, so that what an editor shows as a
+ * material's edit is what a pass puts on it.
  */
-export function matchMaterialOverrides(
-	document: Document,
+export function resolveMaterialOverrides(
+	materials: ReadonlyArray<{ name: string; fingerprint: string }>,
 	overrides: readonly MaterialOverride[],
 	{ byFingerprint = true }: MaterialMatchOptions = {}
-): MaterialOverrideMatch {
-	const materials = document.getRoot().listMaterials()
-	const digests = materials.map(materialFingerprint)
-	const matched: MaterialOverrideMatch['matched'] = []
-	const unmatched: MaterialOverride[] = []
-
+): Array<number | null> {
 	const found = overrides.map((override) => {
 		const fits = (index: number) =>
-			materials[index]?.getName() === override.name &&
+			materials[index]?.name === override.name &&
 			(!byFingerprint ||
 				!override.fingerprint ||
-				digests[index] === override.fingerprint)
+				materials[index].fingerprint === override.fingerprint)
 		// By name alone, the place proves nothing: optimization may have
 		// removed or merged materials before it, and a name can repeat.
 		const candidates =
@@ -63,14 +62,32 @@ export function matchMaterialOverrides(
 	for (const index of found) {
 		if (index !== null) claims.set(index, (claims.get(index) ?? 0) + 1)
 	}
+	return found.map((index) =>
+		index !== null && claims.get(index) === 1 ? index : null
+	)
+}
 
+/** Pairs each override with the material it was made on, as `resolveMaterialOverrides` finds it. */
+export function matchMaterialOverrides(
+	document: Document,
+	overrides: readonly MaterialOverride[],
+	options: MaterialMatchOptions = {}
+): MaterialOverrideMatch {
+	const materials = document.getRoot().listMaterials()
+	const resolved = resolveMaterialOverrides(
+		materials.map((material) => ({
+			name: material.getName(),
+			fingerprint: materialFingerprint(material)
+		})),
+		overrides,
+		options
+	)
+	const matched: MaterialOverrideMatch['matched'] = []
+	const unmatched: MaterialOverride[] = []
 	overrides.forEach((override, i) => {
-		const index = found[i]
-		if (index !== null && claims.get(index) === 1) {
-			matched.push({ material: materials[index], override })
-		} else {
-			unmatched.push(override)
-		}
+		const index = resolved[i]
+		if (index === null) unmatched.push(override)
+		else matched.push({ material: materials[index], override })
 	})
 	return { matched, unmatched }
 }

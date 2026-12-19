@@ -105,7 +105,7 @@ describe('materialPreviewPatches', () => {
 		derived: [],
 		failed: null,
 		drag: null,
-		match: 'place' as const
+		byFingerprint: true
 	}
 
 	it('shows an edit until the model carries it, with the rest at the source', () => {

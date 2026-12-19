@@ -7,17 +7,16 @@ import {
 } from '@shared/components/ui/toggle-group'
 import { cn } from '@shared/utils'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import {
 	MATERIAL_FIELD_LABELS,
-	editOf,
+	canEditMaterial,
 	editedFields,
 	patchOf,
 	sourceValue,
 	withMaterialEdit,
-	withoutMaterialEdit,
-	type MaterialMatch,
+	materialEditsBySource,
 	type MaterialField,
 	type MaterialPatch
 } from '../../../../../lib/domain/scene/material-edit'
@@ -37,6 +36,12 @@ import { fromHex, toHex } from './material-color'
 
 import type { MaterialOverride } from '@vctrl/core'
 import type { MaterialDescription } from '@vctrl/core/material-overrides'
+
+/** The source's materials, and whether a pass checks their digests. */
+interface MaterialSources {
+	sources: readonly MaterialDescription[]
+	byFingerprint: boolean
+}
 
 const MATERIAL_VIEW = 'material'
 
@@ -94,13 +99,16 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
  */
 function useMaterialEditor(
 	material: MaterialDescription,
-	match: MaterialMatch
+	{ sources, byFingerprint }: MaterialSources
 ) {
 	const store = useStore()
-	const edits = useAtomValue(materialsAtom)
 	const setEdits = useSetAtom(materialsAtom)
 	const [drag, setDrag] = useAtom(materialPreviewAtom)
-	const edit = editOf(edits, material, match)
+	const place = sources.indexOf(material)
+	/** The material's edit in `edits`, as a pass finds it. */
+	const editIn = (edits: readonly MaterialOverride[]) =>
+		materialEditsBySource(sources, edits, byFingerprint)[place]?.edit
+	const edit = editIn(useAtomValue(materialsAtom))
 	const dragging =
 		drag?.index === material.index && drag.name === material.name
 			? drag.patch
@@ -126,14 +134,22 @@ function useMaterialEditor(
 	 * from the edit until the derive carrying it lands.
 	 */
 	const commit = (patch: MaterialPatch) => {
-		setEdits(withMaterialEdit(store.get(materialsAtom), material, patch, match))
+		const edits = store.get(materialsAtom)
+		setEdits(
+			withMaterialEdit(edits, material, patch, {
+				existing: editIn(edits),
+				byFingerprint
+			})
+		)
 		setDrag(null)
 	}
 
 	const reset = (field: MaterialField) => commit(patchOf(field, undefined))
 
 	const resetAll = () => {
-		setEdits(withoutMaterialEdit(store.get(materialsAtom), material, match))
+		const edits = store.get(materialsAtom)
+		const existing = editIn(edits)
+		setEdits(edits.filter((entry) => entry !== existing))
 		setDrag(null)
 	}
 
@@ -246,23 +262,27 @@ function MaterialsStatus({ progress }: { progress: boolean }) {
 
 function MaterialEditor({
 	material,
-	match,
-	ambiguous
+	sources,
+	editable
 }: {
 	material: MaterialDescription
-	match: MaterialMatch
-	/** Its name does not tell it apart in a source carrying edits. */
-	ambiguous: boolean
+	sources: MaterialSources
+	/**
+	 * Whether an edit can find this material: no edit is contested for it, and
+	 * a first one would find it. Edits that find nothing apply nowhere, so the
+	 * editor would show values the model does not have.
+	 */
+	editable: boolean
 }) {
 	const { edit, valueOf, show, endDrag, commit, reset, resetAll } =
-		useMaterialEditor(material, match)
+		useMaterialEditor(material, sources)
 	const edited = new Set(editedFields(edit))
 
-	if (ambiguous) {
+	if (!editable) {
 		return (
 			<InlineNotice tone="neutral">
-				This scene keeps no original, and its materials share this name, so an
-				edit could not tell this one from the others.
+				This material shares its name with another, or with an edit that no
+				longer finds its material, so an edit here could not tell it apart.
 			</InlineNotice>
 		)
 	}
@@ -416,8 +436,12 @@ function MaterialEditor({
 const MaterialsSettings = () => {
 	const [path, setPath] = useState<string[]>([])
 	const [selected, setSelected] = useState<number | null>(null)
-	const { materials, match } = useSourceMaterials()
+	const { materials, byFingerprint } = useSourceMaterials()
 	const edits = useAtomValue(materialsAtom)
+	const bySource = useMemo(
+		() => materialEditsBySource(materials, edits, byFingerprint),
+		[materials, edits, byFingerprint]
+	)
 	// Another source (another model, or its original once loaded) has other
 	// materials: a material opened on the last one is not this one's.
 	useEffect(() => {
@@ -459,7 +483,7 @@ const MaterialsSettings = () => {
 					</InlineNotice>
 				)}
 				<MaterialsStatus progress={false} />
-				{match === 'name' && (
+				{!byFingerprint && (
 					<PanelCaption>
 						{unreadable
 							? 'The original could not be read, so a reset returns to the saved version.'
@@ -467,8 +491,8 @@ const MaterialsSettings = () => {
 					</PanelCaption>
 				)}
 				<div className="space-y-1" onKeyDown={moveFocus}>
-					{materials.map((entry) => {
-						const count = editedFields(editOf(edits, entry, match)).length
+					{materials.map((entry, place) => {
+						const count = editedFields(bySource[place]?.edit).length
 						return (
 							<DrillDownTrigger
 								key={entry.index}
@@ -510,13 +534,11 @@ const MaterialsSettings = () => {
 					<MaterialEditor
 						key={material.index}
 						material={material}
-						match={match}
-						ambiguous={
-							match === 'name' &&
-							(!material.name ||
-								materials.filter((entry) => entry.name === material.name)
-									.length > 1 ||
-								edits.filter((edit) => edit.name === material.name).length > 1)
+						sources={{ sources: materials, byFingerprint }}
+						editable={
+							!bySource[materials.indexOf(material)]?.contested &&
+							(bySource[materials.indexOf(material)]?.edit !== undefined ||
+								canEditMaterial(materials, material, byFingerprint))
 						}
 					/>
 				)}

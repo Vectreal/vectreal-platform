@@ -1,3 +1,5 @@
+import { resolveMaterialOverrides } from '@vctrl/core/material-overrides'
+
 import type { MaterialOverride } from '@vctrl/core'
 import type { MaterialDescription } from '@vctrl/core/material-overrides'
 
@@ -87,52 +89,79 @@ const sameValue = (a: unknown, b: unknown) =>
 	JSON.stringify(a) === JSON.stringify(b)
 
 /**
- * How an edit is told to belong to a source material. By place and name; by
- * name alone once the source is a saved model carrying its edits, whose
- * materials a pass may have merged or reordered, as the pass matches them.
+ * Each source material's edit, as a pass finds it: `resolveMaterialOverrides`
+ * over the source's materials. `contested` marks a material some edit names
+ * but cannot be told to belong to (its name repeats, or two edits claim it):
+ * the pass applies none of them, so an editor must not show one as its value.
+ * `byFingerprint` is off for a source already carrying its edits.
  */
-export type MaterialMatch = 'place' | 'name'
-
-/** The edit made on `material`, if any. */
-export const editOf = (
+export function materialEditsBySource(
+	sources: readonly MaterialDescription[],
 	edits: readonly MaterialOverride[],
-	material: Pick<MaterialDescription, 'index' | 'name'>,
-	match: MaterialMatch = 'place'
-): MaterialOverride | undefined =>
-	edits.find(
-		(edit) =>
-			edit.name === material.name &&
-			// An edit made with no digest was made on a saved source; its place
-			// there says nothing here, as the pass finds it by name too.
-			(match === 'name' || !edit.fingerprint || edit.index === material.index)
-	)
+	byFingerprint: boolean
+): Array<{ edit?: MaterialOverride; contested: boolean }> {
+	const resolved = resolveMaterialOverrides(sources, edits, { byFingerprint })
+	return sources.map((source, place) => {
+		const own = edits.filter((_, i) => resolved[i] === place)
+		return {
+			edit: own[0],
+			contested: edits.some(
+				(edit, i) => resolved[i] === null && edit.name === source.name
+			)
+		}
+	})
+}
+
+/**
+ * Whether a first edit made on `source` would find it. Not on a source whose
+ * edits are found by name, when the name does not tell it apart.
+ */
+export const canEditMaterial = (
+	sources: readonly MaterialDescription[],
+	source: MaterialDescription,
+	byFingerprint: boolean
+) =>
+	resolveMaterialOverrides(sources, [firstEdit(source, byFingerprint)], {
+		byFingerprint
+	})[0] === sources.indexOf(source)
+
+/**
+ * What a first edit records of its material: name, place and digest. On a
+ * source carrying edits, no digest: the source's describes an edited
+ * material, which the original, once it is the source, is not.
+ */
+const firstEdit = (
+	material: MaterialDescription,
+	byFingerprint: boolean
+): MaterialOverride => ({
+	name: material.name,
+	index: material.index,
+	fingerprint: byFingerprint ? material.fingerprint : ''
+})
 
 /** The fields an edit sets. */
 export const editedFields = (edit: MaterialOverride | undefined) =>
 	edit ? MATERIAL_FIELDS.filter((field) => edit[field] !== undefined) : []
 
 /**
- * The edits with `patch` made on `material`. A field set back to the source's
- * value is dropped rather than kept as an edit, and an edit left with no
- * field goes, so the list only ever holds changes. A first edit records the
- * material's name, place and digest; later ones keep what it recorded. Made
- * on a source carrying edits, it records no digest: the source's describes
- * an edited material, which the original, once it is the source, is not.
+ * The edits with `patch` made on `material`, whose edit (as
+ * `materialEditsBySource` found it) is `existing`. A field set back to the
+ * source's value is dropped rather than kept as an edit, and an edit left
+ * with no field goes, so the list only ever holds changes. Later edits keep
+ * what the first recorded.
  */
 export function withMaterialEdit(
 	edits: readonly MaterialOverride[],
 	material: MaterialDescription,
 	patch: MaterialPatch,
-	match: MaterialMatch = 'place'
+	{
+		existing,
+		byFingerprint
+	}: { existing: MaterialOverride | undefined; byFingerprint: boolean }
 ): MaterialOverride[] {
-	const existing = editOf(edits, material, match)
 	const next: MaterialOverride = existing
 		? { ...existing }
-		: {
-				name: material.name,
-				index: material.index,
-				fingerprint: match === 'name' ? '' : material.fingerprint
-			}
+		: firstEdit(material, byFingerprint)
 	for (const field of MATERIAL_FIELDS.filter((key) => key in patch)) {
 		const value = patch[field]
 		if (value === undefined || sameValue(value, sourceValue(material, field))) {
@@ -146,16 +175,6 @@ export function withMaterialEdit(
 	return existing
 		? edits.map((edit) => (edit === existing ? next : edit))
 		: [...edits, next]
-}
-
-/** The edits with every field of `material` back to the source. */
-export const withoutMaterialEdit = (
-	edits: readonly MaterialOverride[],
-	material: Pick<MaterialDescription, 'index' | 'name'>,
-	match: MaterialMatch = 'place'
-): MaterialOverride[] => {
-	const existing = editOf(edits, material, match)
-	return edits.filter((edit) => edit !== existing)
 }
 
 /**

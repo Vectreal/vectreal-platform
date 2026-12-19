@@ -85,7 +85,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('shows what the rule says the model lacks, and puts it back after', () => {
 		expect(scene).toMatch(
-			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*match\s*\}\)/
+			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*byFingerprint\s*\}\)/
 		)
 		expect(scene).toMatch(
 			/const restores = patches\.map\(\(\{ name, patch \}\) =>\s*previewMaterialPatch\(materialsNamed\(model, name\), patch\)\s*\)\s*invalidate\(\)\s*return \(\) => \{\s*for \(const restore of restores\.reverse\(\)\) restore\(\)\s*invalidate\(\)/

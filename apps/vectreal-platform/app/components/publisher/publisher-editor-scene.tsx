@@ -539,7 +539,7 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 	const edits = useAtomValue(materialsAtom)
 	const { derivedMaterials } = useAtomValue(optimizationAtom)
 	const { failedMaterials } = useAtomValue(optimizationRuntimeAtom)
-	const { materials: sources, match } = useSourceMaterials()
+	const { materials: sources, byFingerprint } = useSourceMaterials()
 	const invalidate = useThree((state) => state.invalidate)
 
 	const patches = useMemo(
@@ -550,9 +550,9 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 				derived: derivedMaterials,
 				failed: failedMaterials,
 				drag,
-				match
+				byFingerprint
 			}),
-		[sources, edits, derivedMaterials, failedMaterials, drag, match]
+		[sources, edits, derivedMaterials, failedMaterials, drag, byFingerprint]
 	)
 
 	useEffect(() => {

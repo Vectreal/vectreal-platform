@@ -1,13 +1,9 @@
 import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
 
-import { editOf, patchOf, sourceValue } from './material-edit'
+import { materialEditsBySource, patchOf, sourceValue } from './material-edit'
 import { materialEditsMatch } from './material-edits'
 
-import type {
-	MaterialField,
-	MaterialMatch,
-	MaterialPatch
-} from './material-edit'
+import type { MaterialField, MaterialPatch } from './material-edit'
 import type { MaterialOverride } from '@vctrl/core'
 import type { MaterialDescription } from '@vctrl/core/material-overrides'
 import type { Material, Object3D } from 'three'
@@ -114,14 +110,14 @@ export function materialPreviewPatches({
 	derived,
 	failed,
 	drag,
-	match
+	byFingerprint
 }: {
 	sources: readonly MaterialDescription[]
 	edits: readonly MaterialOverride[]
 	derived: readonly MaterialOverride[]
 	failed: readonly MaterialOverride[] | null
 	drag: MaterialDrag | null
-	match: MaterialMatch
+	byFingerprint: boolean
 }): Array<{ name: string; patch: MaterialPatch }> {
 	const pending =
 		!materialEditsMatch(edits, derived) &&
@@ -129,11 +125,14 @@ export function materialPreviewPatches({
 	const named = new Map<string, number>()
 	for (const { name } of sources) named.set(name, (named.get(name) ?? 0) + 1)
 
-	return sources.flatMap((source) => {
+	const wanted = materialEditsBySource(sources, edits, byFingerprint)
+	const carried = materialEditsBySource(sources, derived, byFingerprint)
+
+	return sources.flatMap((source, place) => {
 		if (!source.name || named.get(source.name) !== 1) return []
-		const edit = editOf(edits, source, match)
+		const { edit } = wanted[place]
 		let patch: MaterialPatch = {}
-		if (pending && !sameEdit(edit, editOf(derived, source, match))) {
+		if (pending && !sameEdit(edit, carried[place].edit)) {
 			for (const field of PREVIEWED) {
 				Object.assign(
 					patch,

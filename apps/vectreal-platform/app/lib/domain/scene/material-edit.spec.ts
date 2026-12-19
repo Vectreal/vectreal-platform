@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+	canEditMaterial,
 	describeMaterialEdit,
 	editedFields,
+	materialEditsBySource,
 	withMaterialEdit,
-	withoutMaterialEdit
+	type MaterialPatch
 } from './material-edit'
 
+import type { MaterialOverride } from '@vctrl/core'
 import type { MaterialDescription } from '@vctrl/core/material-overrides'
 
 const disc: MaterialDescription = {
@@ -40,29 +43,77 @@ const tire: MaterialDescription = {
 	fingerprint: 'b2'
 }
 
-describe('withMaterialEdit', () => {
-	it('finds the edit by name alone on a source that carries its edits', () => {
+/** An edit as the panel makes it: on the edit the pass finds for the material. */
+const editing = (
+	edits: MaterialOverride[],
+	material: MaterialDescription,
+	patch: MaterialPatch,
+	{ byFingerprint = true, sources = [disc, tire] } = {}
+) =>
+	withMaterialEdit(edits, material, patch, {
+		existing: materialEditsBySource(sources, edits, byFingerprint)[
+			sources.indexOf(material)
+		]?.edit,
+		byFingerprint
+	})
+
+describe('materialEditsBySource', () => {
+	it('finds an edit where the pass finds it, by name on a saved source', () => {
 		const saved = [
-			{ name: 'BrakeDisc', index: 3, fingerprint: 'a1', metallic: 0 }
+			{ name: 'BrakeDisc', index: 3, fingerprint: 'zz', metallic: 0 }
 		]
-		const moved = { ...disc, index: 0 }
-		expect(withMaterialEdit(saved, moved, { roughness: 0.5 }, 'name')).toEqual([
-			{
-				name: 'BrakeDisc',
-				index: 3,
-				fingerprint: 'a1',
-				metallic: 0,
-				roughness: 0.5
-			}
+		expect(materialEditsBySource([disc, tire], saved, false)[0]).toEqual({
+			edit: saved[0],
+			contested: false
+		})
+		// The original digests differently: not its edit, and not contested,
+		// since no other material is named for it.
+		expect(materialEditsBySource([disc, tire], saved, true)[0].edit).toBe(
+			undefined
+		)
+	})
+
+	it('shows no edit on a material the pass cannot tell apart', () => {
+		const twin = { ...disc, index: 1, fingerprint: 'a1' }
+		const noDigest = [
+			{ name: 'BrakeDisc', index: 0, fingerprint: '', metallic: 0 }
+		]
+		expect(materialEditsBySource([disc, twin], noDigest, true)).toEqual([
+			{ edit: undefined, contested: true },
+			{ edit: undefined, contested: true }
 		])
-		expect(withoutMaterialEdit(saved, moved, 'name')).toEqual([])
-		expect(withMaterialEdit(saved, moved, { roughness: 0.5 })).toHaveLength(2)
-		expect(withMaterialEdit([], moved, { roughness: 0.5 }, 'name')).toEqual([
+		const claims = [
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 },
+			{ name: 'BrakeDisc', index: 0, fingerprint: '', roughness: 1 }
+		]
+		expect(materialEditsBySource([disc, tire], claims, true)[0]).toEqual({
+			edit: undefined,
+			contested: true
+		})
+	})
+
+	it('refuses a first edit by a name that does not tell the material apart', () => {
+		const twin = { ...disc, index: 1, fingerprint: 'b9' }
+		expect(canEditMaterial([disc, twin], disc, true)).toBe(true)
+		expect(canEditMaterial([disc, twin], disc, false)).toBe(false)
+		expect(canEditMaterial([disc, tire], disc, false)).toBe(true)
+	})
+})
+
+describe('withMaterialEdit', () => {
+	it('records no digest for an edit made on a source carrying edits', () => {
+		expect(
+			editing([], disc, { roughness: 0.5 }, { byFingerprint: false })
+		).toEqual([
 			{ name: 'BrakeDisc', index: 0, fingerprint: '', roughness: 0.5 }
 		])
-		// Once the original is the source, it is still the one edit there.
-		const noDigest = [{ ...saved[0], fingerprint: '' }]
-		expect(withMaterialEdit(noDigest, moved, { roughness: 0.5 })).toEqual([
+	})
+
+	it('adds to the edit the pass finds, even at another place', () => {
+		const saved = [
+			{ name: 'BrakeDisc', index: 3, fingerprint: '', metallic: 0 }
+		]
+		expect(editing(saved, disc, { roughness: 0.5 })).toEqual([
 			{
 				name: 'BrakeDisc',
 				index: 3,
@@ -75,86 +126,47 @@ describe('withMaterialEdit', () => {
 
 	it("keeps a shadow turned back on when the source's material casts none", () => {
 		const glass = { ...disc, castShadow: false }
-		expect(withMaterialEdit([], glass, { castShadow: true })).toEqual([
+		expect(
+			editing([], glass, { castShadow: true }, { sources: [glass] })
+		).toEqual([
 			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', castShadow: true }
 		])
 	})
 
 	it('records the material on its first edit', () => {
-		expect(withMaterialEdit([], disc, { metallic: 0 })).toEqual([
+		expect(editing([], disc, { metallic: 0 })).toEqual([
 			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 }
 		])
 	})
 
-	it('adds to an edit and keeps what it recorded', () => {
-		const first = withMaterialEdit([], { ...disc }, { metallic: 0 })
-		const later = withMaterialEdit(
-			first,
-			{ ...disc, fingerprint: 'zz' },
-			{
-				roughness: 0.5
-			}
-		)
-		expect(later).toEqual([
-			{
-				name: 'BrakeDisc',
-				index: 0,
-				fingerprint: 'a1',
-				metallic: 0,
-				roughness: 0.5
-			}
-		])
-	})
-
 	it('drops a field set back to the source, and an edit left empty', () => {
-		const edited = withMaterialEdit([], disc, { metallic: 0, roughness: 0.5 })
-		const back = withMaterialEdit(edited, disc, { metallic: 1 })
+		const edited = editing([], disc, { metallic: 0, roughness: 0.5 })
+		const back = editing(edited, disc, { metallic: 1 })
 		expect(editedFields(back[0])).toEqual(['roughness'])
-		expect(withMaterialEdit(back, disc, { roughness: 0.13 })).toEqual([])
+		expect(editing(back, disc, { roughness: 0.13 })).toEqual([])
 	})
 
 	it('keeps other materials and their order', () => {
-		const edits = withMaterialEdit(
-			withMaterialEdit([], disc, { metallic: 0 }),
-			tire,
-			{
-				metallic: 0
-			}
+		const edits = editing(editing([], disc, { metallic: 0 }), tire, {
+			metallic: 0
+		})
+		expect(editing(edits, disc, { roughness: 0.4 }).map((e) => e.name)).toEqual(
+			['BrakeDisc', 'Tires']
 		)
-		expect(
-			withMaterialEdit(edits, disc, { roughness: 0.4 }).map((e) => e.name)
-		).toEqual(['BrakeDisc', 'Tires'])
 	})
 
 	it('treats shadows as on until a material says otherwise', () => {
-		expect(withMaterialEdit([], disc, { castShadow: true })).toEqual([])
-		expect(
-			withMaterialEdit([], disc, { castShadow: false })[0].castShadow
-		).toBe(false)
-	})
-})
-
-describe('withoutMaterialEdit', () => {
-	it('puts one material back to the source', () => {
-		const edits = withMaterialEdit(
-			withMaterialEdit([], disc, { metallic: 0 }),
-			tire,
-			{
-				metallic: 0
-			}
-		)
-		expect(withoutMaterialEdit(edits, disc).map((e) => e.name)).toEqual([
-			'Tires'
-		])
+		expect(editing([], disc, { castShadow: true })).toEqual([])
+		expect(editing([], disc, { castShadow: false })[0].castShadow).toBe(false)
 	})
 })
 
 describe('describeMaterialEdit', () => {
-	const one = withMaterialEdit([], disc, { metallic: 0 })
+	const one = editing([], disc, { metallic: 0 })
 
 	it('names the field and the material of a one-field change', () => {
 		expect(
-			describeMaterialEdit(one, withMaterialEdit(one, disc, { roughness: 0.6 }))
+			describeMaterialEdit(one, editing(one, disc, { roughness: 0.6 }))
 		).toBe('Roughness, BrakeDisc')
 		expect(describeMaterialEdit([], one)).toBe('Metallic, BrakeDisc')
 	})
@@ -164,14 +176,14 @@ describe('describeMaterialEdit', () => {
 		expect(
 			describeMaterialEdit(
 				one,
-				withMaterialEdit(one, disc, { roughness: 0.6, clearcoat: 1 })
+				editing(one, disc, { roughness: 0.6, clearcoat: 1 })
 			)
 		).toBe('BrakeDisc')
 	})
 
 	it('says Materials when more than one material changed', () => {
-		expect(
-			describeMaterialEdit([], withMaterialEdit(one, tire, { metallic: 0 }))
-		).toBe('Materials')
+		expect(describeMaterialEdit([], editing(one, tire, { metallic: 0 }))).toBe(
+			'Materials'
+		)
 	})
 })
