@@ -123,7 +123,7 @@ void main() {
 			vec3 direction = aroundAxis(lightDirections[l], sinTheta * cos(phi), sinTheta * sin(phi), cosTheta);
 			float facing = dot(normal, direction);
 			if (facing <= 0.0) continue;
-			if (!blocked(origin, direction, 1e30)) light += lightColors[l] * facing;
+			if (!blocked(origin, direction, 1e30, normal)) light += lightColors[l] * facing;
 		}
 	}
 	// Alpha sums to the number of surfaces drawn into this texel, so the

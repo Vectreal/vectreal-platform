@@ -68,7 +68,7 @@ void main() {
 		float r = sqrt(xi.x);
 		float phi = 6.283185307179586 * xi.y;
 		vec3 direction = aroundAxis(normal, r * cos(phi), r * sin(phi), sqrt(max(0.0, 1.0 - xi.x)));
-		if (!blocked(origin, direction, reach * diagonal)) open += 1.0;
+		if (!blocked(origin, direction, reach * diagonal, normal)) open += 1.0;
 	}
 	fragColor = vec4(open, float(passSamples), 0.0, 1.0);
 }

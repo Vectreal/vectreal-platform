@@ -215,8 +215,19 @@ export function sizedSheets(
 
 /** How far a ray starts off its surface, as a share of the scene diagonal. */
 const RAY_BIAS = 5e-4
-/** Cutout texels a ray passes through before it counts as blocked. */
+/**
+ * Surfaces a ray passes through before it counts as blocked: a cutout's
+ * clear texels, and second shells.
+ */
 const MAX_CUTOUT_HITS = 8
+/**
+ * How close, in ray biases along the ray, a surface lying on the one a ray
+ * left counts as part of it: a modeled decal, a doubled panel, a coat. It
+ * hides nothing from the sky, so the ray passes it.
+ */
+const SHELL_BIASES = 4
+/** How parallel to the surface left a second shell is: within about 18 degrees. */
+const SHELL_PARALLEL = 0.95
 
 /*
   Raytraces each target material in the space of its first UV set: every
@@ -272,7 +283,12 @@ export async function traceInUvSpace(
 
 	const traceMaterial = new ShaderMaterial({
 		glslVersion: GLSL3,
-		defines: { BVH_STACK_DEPTH: 60, MAX_CUTOUT_HITS },
+		defines: {
+			BVH_STACK_DEPTH: 60,
+			MAX_CUTOUT_HITS,
+			SHELL_BIASES: SHELL_BIASES.toFixed(1),
+			SHELL_PARALLEL: SHELL_PARALLEL.toFixed(2)
+		},
 		uniforms: {
 			...trace.uniforms,
 			bvh: { value: bvhUniform },
@@ -761,17 +777,29 @@ float wrapped(float x, float mode) {
 	return fract(x);
 }
 
-// Whether anything opaque lies within maxDistance along the ray. A hit on a
-// cutout's clear texel is passed through, and the ray goes on from there.
-bool blocked(vec3 origin, vec3 direction, float maxDistance) {
+// Whether anything opaque lies within maxDistance along the ray from a
+// surface facing \`surfaceNormal\`. A hit on a cutout's clear texel is passed
+// through, and so is a second shell: a surface parallel to the one left,
+// within SHELL_BIASES of it. The ray goes on from there.
+bool blocked(vec3 origin, vec3 direction, float maxDistance, vec3 surfaceNormal) {
 	uvec4 faceIndices;
 	vec3 faceNormal;
 	vec3 barycoord;
 	float side;
 	float dist;
+	float travelled = 0.0;
 	for (int i = 0; i < MAX_CUTOUT_HITS; i++) {
 		bool hit = bvhIntersectFirstHit(bvh, origin, direction, faceIndices, faceNormal, barycoord, side, dist);
 		if (!hit || dist > maxDistance) return false;
+		if (
+			travelled + dist < SHELL_BIASES * bias &&
+			abs(dot(normalize(faceNormal), surfaceNormal)) > SHELL_PARALLEL
+		) {
+			origin += direction * (dist + bias);
+			maxDistance -= dist + bias;
+			travelled += dist + bias;
+			continue;
+		}
 		vec4 cutout = textureSampleBarycoord(cutoutUvs, barycoord, faceIndices.xyz);
 		if (cutout.z < -0.5) return true;
 		int layer = int(round(cutout.z));
@@ -782,6 +810,7 @@ bool blocked(vec3 origin, vec3 direction, float maxDistance) {
 		if (alpha >= params.b) return true;
 		origin += direction * (dist + bias);
 		maxDistance -= dist + bias;
+		travelled += dist + bias;
 	}
 	return true;
 }
