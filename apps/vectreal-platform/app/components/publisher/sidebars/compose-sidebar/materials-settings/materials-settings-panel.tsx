@@ -1,5 +1,4 @@
 import { Button } from '@shared/components/ui/button'
-import { Checkbox } from '@shared/components/ui/checkbox'
 import { Slider } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
 import {
@@ -8,7 +7,7 @@ import {
 } from '@shared/components/ui/toggle-group'
 import { cn } from '@shared/utils'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
 	MATERIAL_FIELD_LABELS,
@@ -42,7 +41,8 @@ import {
 import { materialsAtom } from '../../../../../lib/stores/scene-settings-store'
 import { InlineNotice } from '../../../../layout-components'
 import { useSourceMaterials } from '../../../use-source-materials'
-import { DrillDown, DrillDownTrigger, DrillDownView } from '../../drill-down'
+import { DrillDown, DrillDownView } from '../../drill-down'
+import { ListRow, ListRows, useRowSelection } from '../../list-row'
 import { PanelCaption, SettingGroup } from '../../sidebar-section'
 import { fromHex, toHex } from './material-color'
 
@@ -87,24 +87,6 @@ const ALPHA_MODES = [
 	{ value: 'MASK', label: 'Cutout' },
 	{ value: 'BLEND', label: 'Blend' }
 ] as const
-
-/** Up and Down move between the rows, as in a list, from a row's checkbox too. */
-function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
-	const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-	const { target } = event
-	if (step === undefined || !(target instanceof Node)) return
-	const rows = [
-		...event.currentTarget.querySelectorAll<HTMLElement>('[data-material-row]')
-	]
-	const at = rows.findIndex((row) => row.contains(target))
-	const next = rows[at + step]?.querySelector<HTMLElement>(
-		'[data-drill-down-trigger]'
-	)
-	if (at >= 0 && next) {
-		event.preventDefault()
-		next.focus()
-	}
-}
 
 /** A row's state in a few words: its edits, and the values worth a look. */
 const rowSummary = (edits: number, warnings: number) =>
@@ -596,8 +578,6 @@ const MaterialsSettings = () => {
 	const [path, setPath] = useState<string[]>([])
 	/** The places, in the source's list, of the materials the editor opens. */
 	const [open, setOpen] = useState<number[]>([])
-	/** The rows ticked to edit together. */
-	const [checked, setChecked] = useState<ReadonlySet<number>>(new Set())
 	const { materials, byFingerprint } = useSourceMaterials()
 	const store = useStore()
 	const setEdits = useSetAtom(materialsAtom)
@@ -607,25 +587,6 @@ const MaterialsSettings = () => {
 		() => materialEditsBySource(materials, edits, byFingerprint),
 		[materials, edits, byFingerprint]
 	)
-	// Another source (another model, or its original once loaded) has other
-	// materials: a material opened on the last one is not this one's.
-	useEffect(() => {
-		setPath([])
-		setOpen([])
-		setChecked(new Set())
-	}, [materials])
-	// A material picked on the model opens here.
-	const [pick, setPick] = useAtom(materialPickAtom)
-	useEffect(() => {
-		if (!pick) return
-		setOpen([pick.place])
-		setPath([MATERIAL_VIEW])
-		// Taken: reopening the tool, or another model, must not open it again.
-		setPick(null)
-	}, [pick, setPick])
-	const setHighlight = useSetAtom(materialHighlightAtom)
-	// Leaving the tool leaves nothing lit.
-	useEffect(() => () => setHighlight(null), [setHighlight])
 	/**
 	 * Whether an edit can find the material at `place`: none is contested for
 	 * it, and it has one or a first one would find it.
@@ -639,18 +600,40 @@ const MaterialsSettings = () => {
 				canEditMaterial(materials, material, byFingerprint))
 		)
 	}
+	/** The rows ticked to edit together, by their place in the source's list. */
+	const {
+		selected: checked,
+		toggle,
+		clear: clearChecked
+	} = useRowSelection(
+		materials.map((_, place) => place),
+		isEditable
+	)
+	// Another source (another model, or its original once loaded) has other
+	// materials: a material opened on the last one is not this one's. Before
+	// the pick below, so a pick waiting as the tool opens is not undone.
+	useEffect(() => {
+		setPath([])
+		setOpen([])
+		clearChecked()
+	}, [materials, clearChecked])
+	// A material picked on the model opens here.
+	const [pick, setPick] = useAtom(materialPickAtom)
+	useEffect(() => {
+		if (!pick) return
+		setOpen([pick.place])
+		setPath([MATERIAL_VIEW])
+		// Taken: reopening the tool, or another model, must not open it again.
+		setPick(null)
+	}, [pick, setPick])
+	const setHighlight = useSetAtom(materialHighlightAtom)
+	// Leaving the tool leaves nothing lit.
+	useEffect(() => () => setHighlight(null), [setHighlight])
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const opened = open.flatMap((place) => materials[place] ?? [])
 	// A tick on a row that stopped being editable (an undo, say) counts for nothing.
 	const ticked = [...checked].filter(isEditable).sort((a, b) => a - b)
-	const toggle = (place: number, on: boolean) =>
-		setChecked((previous) => {
-			const next = new Set(previous)
-			if (on) next.add(place)
-			else next.delete(place)
-			return next
-		})
 	/** The copied edits on every ticked material, in one write. */
 	const pasteOnTicked = () => {
 		if (!clipboard) return
@@ -735,16 +718,16 @@ const MaterialsSettings = () => {
 						<Button
 							variant="ghost"
 							size="sm"
-							onClick={() => setChecked(new Set())}
+							onClick={clearChecked}
 							className="shell-focus h-7 px-2"
 						>
 							Clear
 						</Button>
 					</div>
 				)}
-				<div
-					className="space-y-1"
-					onKeyDown={moveFocus}
+				<ListRows
+					selecting={ticked.length > 0}
+					onClearSelection={clearChecked}
 					onPointerLeave={() => setHighlight(null)}
 					onBlur={(event) => {
 						if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -756,50 +739,42 @@ const MaterialsSettings = () => {
 						const editable = isEditable(place)
 						const count = editedFields(bySource[place]?.edit).length
 						return (
-							<div
+							<ListRow
 								key={entry.index}
-								data-material-row
-								className="flex items-center gap-2"
 								// Points the row's material out on the model.
 								onPointerEnter={() => setHighlight(place)}
 								onFocus={() => setHighlight(place)}
-							>
-								<Checkbox
-									aria-label={`Select ${materialName(entry)}`}
-									checked={editable && checked.has(place)}
-									disabled={!editable}
-									onCheckedChange={(on) => toggle(place, on === true)}
-									className="ml-1"
-								/>
-								<DrillDownTrigger
-									className="min-w-0 flex-1"
-									to={MATERIAL_VIEW}
-									focusKey={`material-${entry.index}`}
-									onSelect={() => {
-										setOpen([place])
-										// The row leaves the screen without a pointer or focus
-										// leaving it, so its light is put out here.
-										setHighlight(null)
-									}}
-									label={materialName(entry)}
-									icon={
-										<span
-											aria-hidden
-											style={{ backgroundColor: toHex(entry.baseColor) }}
-											className="ring-foreground/30 block size-4 rounded-full ring-1"
-										/>
-									}
-									summary={rowSummary(
-										count,
-										editable
-											? materialWarningCount(entry, bySource[place]?.edit)
-											: 0
-									)}
-								/>
-							</div>
+								to={MATERIAL_VIEW}
+								focusKey={`material-${entry.index}`}
+								onSelect={() => {
+									setOpen([place])
+									// The row leaves the screen without a pointer or focus
+									// leaving it, so its light is put out here.
+									setHighlight(null)
+								}}
+								label={materialName(entry)}
+								leading={
+									<span
+										aria-hidden
+										style={{ backgroundColor: toHex(entry.baseColor) }}
+										className="ring-foreground/30 block size-4 rounded-full ring-1"
+									/>
+								}
+								selection={{
+									checked: editable && checked.has(place),
+									disabled: !editable,
+									onToggle: (event) => toggle(place, event)
+								}}
+								summary={rowSummary(
+									count,
+									editable
+										? materialWarningCount(entry, bySource[place]?.edit)
+										: 0
+								)}
+							/>
 						)
 					})}
-				</div>
+				</ListRows>
 			</>
 		)
 	}

@@ -336,6 +336,33 @@ describe('the Materials tool', () => {
 		expect(store.get(materialPickAtom)).toBeNull()
 	})
 
+	it('opens a material picked before the tool opened', async () => {
+		const store = renderPanel((store) =>
+			store.set(materialPickAtom, { place: 0 })
+		)
+		expect(
+			await screen.findByRole('heading', { name: 'BrakeDisc' })
+		).toBeTruthy()
+		expect(store.get(materialPickAtom)).toBeNull()
+	})
+
+	it("clears the ticks when the source's materials change", () => {
+		const { rerender } = render(
+			<Provider store={createStore()}>
+				<MaterialsSettings />
+			</Provider>
+		)
+		fireEvent.click(screen.getByRole('checkbox', { name: 'Select BrakeDisc' }))
+		expect(screen.getByText('1 selected')).toBeTruthy()
+		sourceMaterials.current = [disc, { ...unnamed, fingerprint: 'c3' }]
+		rerender(
+			<Provider store={createStore()}>
+				<MaterialsSettings />
+			</Provider>
+		)
+		expect(screen.queryByText('1 selected')).toBeNull()
+	})
+
 	it("puts out a row's light when the row opens its material", async () => {
 		const store = renderPanel()
 		const row = screen.getByRole('button', { name: /BrakeDisc/ })

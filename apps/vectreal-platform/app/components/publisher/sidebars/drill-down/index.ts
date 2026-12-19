@@ -4,6 +4,7 @@ export {
 	DrillDownTrigger,
 	DrillDownView,
 	isEditableTarget,
-	useDrillDownNavigation
+	useDrillDownNavigation,
+	useDrillDownTrigger
 } from './drill-down'
 export type { DrillDownController } from './drill-down'
