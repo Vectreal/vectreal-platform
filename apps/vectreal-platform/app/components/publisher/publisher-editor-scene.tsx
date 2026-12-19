@@ -1,6 +1,7 @@
 import { TransformControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
+import { useCanvasCursor } from '@vctrl/viewer'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -8,6 +9,7 @@ import * as THREE from 'three'
 import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import { applyHotspotPlacement } from '../../lib/domain/scene/client/apply-hotspot-placement'
 import {
+	hitMaterials,
 	materialsUnderRay,
 	pickedMaterial,
 	sameRay
@@ -29,6 +31,7 @@ import {
 	isPreviewModeAtom,
 	localLightPlacementAtom,
 	materialHighlightAtom,
+	materialHoverAtom,
 	materialPickAtom,
 	materialPreviewAtom,
 	showsVisitorChromeAtom,
@@ -47,6 +50,7 @@ import {
 	lookThroughAtom,
 	materialsAtom
 } from '../../lib/stores/scene-settings-store'
+import { trackMaterialHover } from './material-hover'
 import { PublisherViewCube } from './publisher-view-cube'
 import { usePublisherViewerCapture } from './publisher-viewer-capture-context'
 import { useLocalLightPlacement } from './use-local-light-placement'
@@ -544,6 +548,7 @@ export function EditorViewTracker() {
 function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 	const drag = useAtomValue(materialPreviewAtom)
 	const highlight = useAtomValue(materialHighlightAtom)
+	const hover = useAtomValue(materialHoverAtom)
 	const edits = useAtomValue(materialsAtom)
 	const { derivedMaterials } = useAtomValue(optimizationAtom)
 	const { failedMaterials } = useAtomValue(optimizationRuntimeAtom)
@@ -559,6 +564,7 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 				failed: failedMaterials,
 				drag,
 				highlight,
+				hover,
 				byFingerprint
 			}),
 		[
@@ -568,6 +574,7 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 			failedMaterials,
 			drag,
 			highlight,
+			hover,
 			byFingerprint
 		]
 	)
@@ -596,7 +603,10 @@ const DOUBLE_CLICK_MS = 500
  * Picks a material by clicking the model while the Materials tool is open:
  * the nearest one under the click, or, clicked again at the same place, the
  * one behind it. The pick opens in the tool and lights up on the model for a
- * moment.
+ * moment. Before any click, the part under the pointer glows softly and the
+ * cursor turns to a pointer, so the model reads as something to click. The
+ * glow is always the nearest part, what a first click opens; clicking again
+ * in place reaches the parts behind it, which the glow does not follow.
  */
 function MaterialPicker({
 	isActive,
@@ -619,6 +629,78 @@ function MaterialPicker({
 	} | null>(null)
 	const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 	useEffect(() => () => clearTimeout(timerRef.current), [])
+
+	const [hover, setHover] = useAtom(materialHoverAtom)
+	const gl = useThree((state) => state.gl)
+	const get = useThree((state) => state.get)
+	const hoverRay = useMemo(
+		() => prepareHotspotRaycaster(new THREE.Raycaster()),
+		[]
+	)
+	useEffect(() => {
+		if (!isActive || !model) return
+		const canvas = gl.domElement
+		/*
+		  A ray through every triangle costs about 11 ms on a car-sized model,
+		  so the hover asks the viewer's bounds trees instead (about 0.03 ms).
+		  They are loaded on demand and built a slice a frame; until both are
+		  done the pointer shows nothing rather than stall a frame. The view
+		  cube needs no guard: the tool's panel covers its corner.
+		*/
+		let raycast: typeof import('@vctrl/viewer/raycast') | null = null
+		let stopped = false
+		let frame = 0
+		void import('@vctrl/viewer/raycast').then((loaded) => {
+			const build = () => {
+				if (stopped) return
+				if (loaded.buildTrees(model)) {
+					raycast = loaded
+					// A pointer that rested on the model meanwhile is answered now.
+					hover.refresh()
+				} else frame = requestAnimationFrame(build)
+			}
+			build()
+		})
+		const hover = trackMaterialHover(canvas, {
+			placeAt: (clientX, clientY) => {
+				if (!raycast) return null
+				const rect = canvas.getBoundingClientRect()
+				hoverRay.setFromCamera(
+					new THREE.Vector2(
+						((clientX - rect.left) / rect.width) * 2 - 1,
+						-((clientY - rect.top) / rect.height) * 2 + 1
+					),
+					get().camera
+				)
+				// The rule a click picks by, so the glow is what a click opens.
+				return pickedMaterial({
+					underRay: hitMaterials(
+						raycast.nearestIntersection(model, hoverRay, {
+							visibleOnly: true,
+							buildMissing: false
+						})
+					),
+					sources,
+					current: null,
+					again: false
+				})
+			},
+			onChange: setHover
+		})
+		// The view moved under a still pointer: a zoom, a flight, a cube turn.
+		const controls = get().controls as null | {
+			addEventListener?: (type: 'change', listener: () => void) => void
+			removeEventListener?: (type: 'change', listener: () => void) => void
+		}
+		controls?.addEventListener?.('change', hover.refresh)
+		return () => {
+			stopped = true
+			cancelAnimationFrame(frame)
+			controls?.removeEventListener?.('change', hover.refresh)
+			hover.stop()
+		}
+	}, [isActive, model, sources, gl, get, hoverRay, setHover])
+	useCanvasCursor(isActive && hover !== null ? 'pointer' : null)
 
 	const pick = useCallback(
 		(raycaster: THREE.Raycaster) => {

@@ -108,6 +108,7 @@ describe('materialPreviewPatches', () => {
 		failed: null,
 		drag: null,
 		highlight: null,
+		hover: null,
 		byFingerprint: true
 	}
 
@@ -171,5 +172,32 @@ describe('materialPreviewPatches', () => {
 		expect(
 			materialPreviewPatches({ ...base, edits: [], highlight: null })
 		).toEqual([])
+	})
+
+	it('lights the material under the pointer more softly than a highlight', () => {
+		const [disc] = materialPreviewPatches({ ...base, edits: [], hover: 0 })
+		expect(disc.name).toBe('BrakeDisc')
+		expect(disc.patch.emissiveStrength).toBe(0.25)
+		expect(disc.patch.emissive?.[0]).toBeCloseTo(0.973, 2)
+	})
+
+	it('lets a pick or a pointed-at row outrank the hover', () => {
+		// The same material: the highlight's strength, not the hover's.
+		const [same] = materialPreviewPatches({
+			...base,
+			edits: [],
+			highlight: 0,
+			hover: 0
+		})
+		expect(same.patch.emissiveStrength).toBe(0.6)
+		// Another one: only the highlighted material is lit.
+		expect(
+			materialPreviewPatches({ ...base, edits: [], highlight: 1, hover: 0 })
+		).toEqual([
+			{
+				name: 'Tires',
+				patch: expect.objectContaining({ emissiveStrength: 0.6 })
+			}
+		])
 	})
 })

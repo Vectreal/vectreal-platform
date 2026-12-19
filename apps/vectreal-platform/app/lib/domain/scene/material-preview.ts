@@ -102,6 +102,11 @@ const HIGHLIGHT: MaterialPatch = {
 	emissive: [brand.r, brand.g, brand.b],
 	emissiveStrength: 0.6
 }
+/** The material under the pointer on the model: the same orange, softer. */
+const HOVER: MaterialPatch = {
+	emissive: [brand.r, brand.g, brand.b],
+	emissiveStrength: 0.25
+}
 
 /** A field being dragged on source materials, one or several, not yet an edit. */
 export interface MaterialDrag {
@@ -128,6 +133,7 @@ export function materialPreviewPatches({
 	failed,
 	drag,
 	highlight,
+	hover,
 	byFingerprint
 }: {
 	sources: readonly MaterialDescription[]
@@ -137,6 +143,11 @@ export function materialPreviewPatches({
 	drag: MaterialDrag | null
 	/** The place in `sources` of the material to point out, if any. */
 	highlight: number | null
+	/**
+	 * The place of the material under the pointer on the model. Shown only
+	 * while nothing is highlighted: a pick or a pointed-at row outranks it.
+	 */
+	hover: number | null
 	byFingerprint: boolean
 }): Array<{ name: string; patch: MaterialPatch }> {
 	const pending =
@@ -167,6 +178,9 @@ export function materialPreviewPatches({
 			patch = { ...patch, ...drag.patch }
 		}
 		if (highlight === place) patch = { ...patch, ...HIGHLIGHT }
+		else if (highlight === null && hover === place) {
+			patch = { ...patch, ...HOVER }
+		}
 		return Object.keys(patch).length > 0 ? [{ name: source.name, patch }] : []
 	})
 }
