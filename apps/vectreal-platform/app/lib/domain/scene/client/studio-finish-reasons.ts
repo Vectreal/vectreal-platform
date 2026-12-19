@@ -125,7 +125,8 @@ export const BAKE_SKIP_REASONS = {
 	'no-shadows': 'Nothing casts a shadow on it, so light here stays live.',
 	'too-detailed':
 		'Too detailed to prepare here. Simplify it in the optimizer, then try again.',
-	'no-free-uv-set': "Uses every UV set, so there's none to bake into."
+	'no-free-uv-set':
+		"Its textures read every UV set, so there's none to bake into."
 } as const satisfies Record<OcclusionBakeSkipReason, string>
 
 /**

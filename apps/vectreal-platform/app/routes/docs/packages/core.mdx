@@ -528,11 +528,13 @@ target's `texCoord`. The others are listed in `plan.skipped` with the reason:
 | `tiling-uvs` | Its UVs repeat the texture |
 | `overlapping-uvs` | Two parts share texels, as mirrored halves usually do |
 | `too-detailed` | It would need a UV set laid out for it, and the parts that need one exceed `MAX_LAYOUT_TRIANGLES` (one million triangles) or ran past the publisher's time limit |
-| `no-free-uv-set` | It would need a UV set laid out for it, and its parts already use every set up to `TEXCOORD_3`, the last three.js reads |
+| `no-free-uv-set` | It would need a UV set laid out for it, and the textures of the materials on the layout read every set up to `TEXCOORD_3`, the last three.js reads |
 
 **`planBakeUvs(document)`** plans that layout without making it: which
-materials need one, and the set it goes in, the first none of their parts
-carries, so nothing a material reads is replaced. A material with a texture
+materials need one, and the set it goes in, the first no texture of their
+materials reads (a `KHR_texture_transform`'s own set included), so nothing a
+material reads is replaced. A set a part carries but nothing reads is free,
+and the layout is written over it. A material with a texture
 that reads a UV set its parts lack keeps `no-uv0`: the layout would fill that
 set too and move the texture. **`writeBakeUvs(planned)`** then lays out one
 atlas across every part on it with glTF-Transform's `unwrapPrimitives` and
@@ -623,7 +625,9 @@ present packages/core/src/light-bake/bake-into-document.ts if (castsNothing) ret
 present packages/core/src/occlusion-bake/uv-trace.ts if (vReceives < 0.5) return false;
 present packages/core/src/occlusion-bake/generated-uvs.ts export const MAX_LAYOUT_TRIANGLES = 1_000_000
 present packages/core/src/occlusion-bake/generated-uvs.ts const LAST_UV_SET = 3
-present packages/core/src/occlusion-bake/generated-uvs.ts overwrite: false
+present packages/core/src/occlusion-bake/generated-uvs.ts overwrite: true
+present packages/core/src/occlusion-bake/generated-uvs.ts while (read.has(texCoord)) texCoord++
+present packages/core/src/occlusion-bake/generated-uvs.ts getExtension<Transform>('KHR_texture_transform')
 */}
 
 ---
