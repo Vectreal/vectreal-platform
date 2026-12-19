@@ -1,5 +1,43 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/workspace-v3.6.0...workspace-v3.7.0) (2026-12-19)
+
+
+### Features
+
+* **core,viewer:** match and apply material overrides; a material's own shadow choice ([#1688](https://github.com/Vectreal/vectreal-platform/issues/1688)) ([c4d3aee](https://github.com/Vectreal/vectreal-platform/commit/c4d3aeee8c98c4ef868d4d0943e4e91c8bf5a68f))
+* **core,viewer:** upgrade three-mesh-bvh to 0.10 ([#1668](https://github.com/Vectreal/vectreal-platform/issues/1668)) ([475aaca](https://github.com/Vectreal/vectreal-platform/commit/475aacae84e53c963cf4e4f06ea6ac2a711f770c))
+* **lighting:** new scenes are lit by the lights their environment holds ([#1685](https://github.com/Vectreal/vectreal-platform/issues/1685)) ([068e4bc](https://github.com/Vectreal/vectreal-platform/commit/068e4bc28234de76f05c124a43ff83fd96dcd142))
+* **lighting:** new scenes are lit by the lights their environment holds ([#1685](https://github.com/Vectreal/vectreal-platform/issues/1685)) ([0e5d369](https://github.com/Vectreal/vectreal-platform/commit/0e5d369ac2f9a39bc4c83d058c71881652dca29d))
+* **publisher:** a Materials tool edits the model's own materials, shown live and written once per change ([#1690](https://github.com/Vectreal/vectreal-platform/issues/1690)) ([dbd2eed](https://github.com/Vectreal/vectreal-platform/commit/dbd2eed3de257e406191a33d27ff03a89dd9d781))
+* **publisher:** a model's own glTF cameras become scene cameras on its first open ([#1687](https://github.com/Vectreal/vectreal-platform/issues/1687)) ([f0343b3](https://github.com/Vectreal/vectreal-platform/commit/f0343b3c3a72b3c1fdf4eb30e13f9af97aaeae14))
+* **publisher:** edit materials together, start one from a preset, and copy a material's edits to others ([#1693](https://github.com/Vectreal/vectreal-platform/issues/1693)) ([815abf9](https://github.com/Vectreal/vectreal-platform/commit/815abf95552329c8a97b09c5b8ca2f2141a92cac))
+* **publisher:** material edits are a scene settings section, applied on every derive ([#1689](https://github.com/Vectreal/vectreal-platform/issues/1689)) ([470f705](https://github.com/Vectreal/vectreal-platform/commit/470f705e6ca55fdd490e412272ad2366c5825e91))
+* **publisher:** pick a material by clicking the model, and see a row's material lit on it ([#1691](https://github.com/Vectreal/vectreal-platform/issues/1691)) ([d1c4658](https://github.com/Vectreal/vectreal-platform/commit/d1c4658c8b198247cc3b12b2d87b5028a7120770))
+* **publisher:** stop offering to normalize a model's size ([#1684](https://github.com/Vectreal/vectreal-platform/issues/1684)) ([53a2d1c](https://github.com/Vectreal/vectreal-platform/commit/53a2d1cd1838bc69b705a00b66e80acfcc6e3d2a))
+* **publisher:** the Materials tool says which values look implausible, with a fix one click applies ([#1692](https://github.com/Vectreal/vectreal-platform/issues/1692)) ([6fb7d81](https://github.com/Vectreal/vectreal-platform/commit/6fb7d815608040a0d11c4b39b6c3c88e9cbbdf95))
+* **scenes:** convert normalized scenes to their model's own size, once ([#1686](https://github.com/Vectreal/vectreal-platform/issues/1686)) ([87c22bd](https://github.com/Vectreal/vectreal-platform/commit/87c22bd0452d34eb4a3dce6019550c77779370c7))
+* **viewer:** emit node_picked when a visitor clicks a part of the model ([#1653](https://github.com/Vectreal/vectreal-platform/issues/1653)) ([39de415](https://github.com/Vectreal/vectreal-platform/commit/39de4157cd9e3db017d66d3ddb68c5b8ec131e03))
+* **viewer:** let hosts track a node or point on screen with occlusion ([#1654](https://github.com/Vectreal/vectreal-platform/issues/1654)) ([b54a77b](https://github.com/Vectreal/vectreal-platform/commit/b54a77beda5e790976ad50cb99ff162f993acc61))
+
+
+### Bug Fixes
+
+* **ci:** an embed first load under its budget warns instead of failing every PR ([#1664](https://github.com/Vectreal/vectreal-platform/issues/1664)) ([4a57b20](https://github.com/Vectreal/vectreal-platform/commit/4a57b20a840a9f450de26a3293a3306ece6b5617))
+* **components:** a progressive image clears its fade timers when it unmounts ([#1656](https://github.com/Vectreal/vectreal-platform/issues/1656)) ([99c7c5d](https://github.com/Vectreal/vectreal-platform/commit/99c7c5dd488f1fd30f1f029ea36133222d77b0d1))
+* **deps:** take dompurify 3.5.1 under posthog-js for the SAFE_FOR_TEMPLATES bypass ([#1661](https://github.com/Vectreal/vectreal-platform/issues/1661)) ([62a785f](https://github.com/Vectreal/vectreal-platform/commit/62a785fe4351936a64880b7d7163756e265d60ce))
+* **deps:** take postgres 3.4.11 for its connection-parameter and __proto__ column fixes ([#1662](https://github.com/Vectreal/vectreal-platform/issues/1662)) ([fb76c14](https://github.com/Vectreal/vectreal-platform/commit/fb76c14e817067abddf8f912f70926ed05567630))
+* **scenes:** a settings save stores only the known sections ([#1681](https://github.com/Vectreal/vectreal-platform/issues/1681)) ([2a8472a](https://github.com/Vectreal/vectreal-platform/commit/2a8472a34352704a6c5c46cbdfed7807fc655c3d))
+* **viewer:** a host can ask a still viewer to redraw after changing its model ([#1651](https://github.com/Vectreal/vectreal-platform/issues/1651)) ([87b0eff](https://github.com/Vectreal/vectreal-platform/commit/87b0effec311592f320ad305c0e162d779a4efec))
+
+
+### Performance Improvements
+
+* **packages:** ship only the declaration statements a types entry reaches (viewer files budget 366 -&gt; 350) ([#1657](https://github.com/Vectreal/vectreal-platform/issues/1657)) ([77f960a](https://github.com/Vectreal/vectreal-platform/commit/77f960ab4bbd98522c5996c798075eeb3e57434b))
+* **vectreal-platform:** published embeds load three's loaders and exporters on demand (embed budget 861 -&gt; 752) ([#1663](https://github.com/Vectreal/vectreal-platform/issues/1663)) ([5465422](https://github.com/Vectreal/vectreal-platform/commit/54654222d455542ec7266169237da6f98c5df851))
+* **vectreal-platform:** the root loads its consent UI on demand, off the published embed ([#1665](https://github.com/Vectreal/vectreal-platform/issues/1665)) ([c869fb8](https://github.com/Vectreal/vectreal-platform/commit/c869fb846dbd013e5fa69f000e2145d2cac1f3f1))
+* **viewer:** build bounds trees in a per-frame time budget ([#1652](https://github.com/Vectreal/vectreal-platform/issues/1652)) ([f7fc6f1](https://github.com/Vectreal/vectreal-platform/commit/f7fc6f185d1783bae1b06e638601ad551408f1d6))
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/workspace-v3.5.0...workspace-v3.6.0) (2026-12-05)
 
 

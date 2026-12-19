@@ -1,5 +1,33 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/viewer-v3.6.0...viewer-v3.7.0) (2026-12-19)
+
+
+### Features
+
+* **core,viewer:** match and apply material overrides; a material's own shadow choice ([#1688](https://github.com/Vectreal/vectreal-platform/issues/1688)) ([c4d3aee](https://github.com/Vectreal/vectreal-platform/commit/c4d3aeee8c98c4ef868d4d0943e4e91c8bf5a68f))
+* **core,viewer:** upgrade three-mesh-bvh to 0.10 ([#1668](https://github.com/Vectreal/vectreal-platform/issues/1668)) ([475aaca](https://github.com/Vectreal/vectreal-platform/commit/475aacae84e53c963cf4e4f06ea6ac2a711f770c))
+* **publisher:** a model's own glTF cameras become scene cameras on its first open ([#1687](https://github.com/Vectreal/vectreal-platform/issues/1687)) ([f0343b3](https://github.com/Vectreal/vectreal-platform/commit/f0343b3c3a72b3c1fdf4eb30e13f9af97aaeae14))
+* **viewer:** emit node_picked when a visitor clicks a part of the model ([#1653](https://github.com/Vectreal/vectreal-platform/issues/1653)) ([39de415](https://github.com/Vectreal/vectreal-platform/commit/39de4157cd9e3db017d66d3ddb68c5b8ec131e03))
+* **viewer:** let hosts track a node or point on screen with occlusion ([#1654](https://github.com/Vectreal/vectreal-platform/issues/1654)) ([b54a77b](https://github.com/Vectreal/vectreal-platform/commit/b54a77beda5e790976ad50cb99ff162f993acc61))
+
+
+### Bug Fixes
+
+* **viewer:** a host can ask a still viewer to redraw after changing its model ([#1651](https://github.com/Vectreal/vectreal-platform/issues/1651)) ([87b0eff](https://github.com/Vectreal/vectreal-platform/commit/87b0effec311592f320ad305c0e162d779a4efec))
+
+
+### Performance Improvements
+
+* **viewer:** build bounds trees in a per-frame time budget ([#1652](https://github.com/Vectreal/vectreal-platform/issues/1652)) ([f7fc6f1](https://github.com/Vectreal/vectreal-platform/commit/f7fc6f185d1783bae1b06e638601ad551408f1d6))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.7.0
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/viewer-v3.5.0...viewer-v3.6.0) (2026-12-05)
 
 

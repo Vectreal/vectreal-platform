@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/core-v3.6.0...core-v3.7.0) (2026-12-19)
+
+
+### Features
+
+* **core,viewer:** match and apply material overrides; a material's own shadow choice ([#1688](https://github.com/Vectreal/vectreal-platform/issues/1688)) ([c4d3aee](https://github.com/Vectreal/vectreal-platform/commit/c4d3aeee8c98c4ef868d4d0943e4e91c8bf5a68f))
+* **lighting:** new scenes are lit by the lights their environment holds ([#1685](https://github.com/Vectreal/vectreal-platform/issues/1685)) ([068e4bc](https://github.com/Vectreal/vectreal-platform/commit/068e4bc28234de76f05c124a43ff83fd96dcd142))
+* **lighting:** new scenes are lit by the lights their environment holds ([#1685](https://github.com/Vectreal/vectreal-platform/issues/1685)) ([0e5d369](https://github.com/Vectreal/vectreal-platform/commit/0e5d369ac2f9a39bc4c83d058c71881652dca29d))
+* **publisher:** a Materials tool edits the model's own materials, shown live and written once per change ([#1690](https://github.com/Vectreal/vectreal-platform/issues/1690)) ([dbd2eed](https://github.com/Vectreal/vectreal-platform/commit/dbd2eed3de257e406191a33d27ff03a89dd9d781))
+* **publisher:** material edits are a scene settings section, applied on every derive ([#1689](https://github.com/Vectreal/vectreal-platform/issues/1689)) ([470f705](https://github.com/Vectreal/vectreal-platform/commit/470f705e6ca55fdd490e412272ad2366c5825e91))
+* **publisher:** the Materials tool says which values look implausible, with a fix one click applies ([#1692](https://github.com/Vectreal/vectreal-platform/issues/1692)) ([6fb7d81](https://github.com/Vectreal/vectreal-platform/commit/6fb7d815608040a0d11c4b39b6c3c88e9cbbdf95))
+* **scenes:** convert normalized scenes to their model's own size, once ([#1686](https://github.com/Vectreal/vectreal-platform/issues/1686)) ([87c22bd](https://github.com/Vectreal/vectreal-platform/commit/87c22bd0452d34eb4a3dce6019550c77779370c7))
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/core-v3.5.0...core-v3.6.0) (2026-12-05)
 
 

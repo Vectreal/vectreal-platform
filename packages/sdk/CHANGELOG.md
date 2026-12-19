@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/sdk-v3.6.0...sdk-v3.7.0) (2026-12-19)
+
+
+### Features
+
+* **core,viewer:** match and apply material overrides; a material's own shadow choice ([#1688](https://github.com/Vectreal/vectreal-platform/issues/1688)) ([c4d3aee](https://github.com/Vectreal/vectreal-platform/commit/c4d3aeee8c98c4ef868d4d0943e4e91c8bf5a68f))
+* **publisher:** material edits are a scene settings section, applied on every derive ([#1689](https://github.com/Vectreal/vectreal-platform/issues/1689)) ([470f705](https://github.com/Vectreal/vectreal-platform/commit/470f705e6ca55fdd490e412272ad2366c5825e91))
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/sdk-v3.5.0...sdk-v3.6.0) (2026-12-05)
 
 
