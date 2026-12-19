@@ -102,8 +102,10 @@ function hashPlan(hash: Hash, plan: OcclusionBakePlan) {
 			targets.has(material) ? 1 : 0,
 			targets.get(material) ?? -1,
 			// A part that receives hashes as it did before receiving was read,
-			// so a model nobody edited keeps its signature.
-			(castsOcclusion(entry) ? 1 : 0) + (receivesOcclusion(entry) ? 0 : 2)
+			// so a model nobody edited keeps its signature. Only a target's
+			// choice changes a map; any other part's is no reason to bake again.
+			(castsOcclusion(entry) ? 1 : 0) +
+				(targets.has(material) && !receivesOcclusion(entry) ? 2 : 0)
 		])
 		for (const semantic of [
 			'POSITION',

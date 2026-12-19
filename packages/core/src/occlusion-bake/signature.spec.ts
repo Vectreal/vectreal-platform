@@ -87,6 +87,18 @@ describe('occlusionBakeSignature', () => {
 		expect(receiveOff).not.toBe(castOff)
 	})
 
+	it('ignores a receive choice on a part no bake writes a map for', () => {
+		// UVs past the unit square: the quad casts, but takes no map.
+		expect(
+			signatureOf(
+				quadDocument({
+					uvMax: 2,
+					extras: { vectreal: { receiveShadow: false } }
+				})
+			)
+		).toBe(signatureOf(quadDocument({ uvMax: 2 })))
+	})
+
 	it('is the same for the same scene and options', () => {
 		expect(signatureOf(quadDocument())).toBe(signatureOf(quadDocument()))
 	})

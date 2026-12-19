@@ -44,6 +44,11 @@ export type OcclusionBakeSkipReason =
 	/** Light bake only: it is unlit, so no light reaches it to bake. */
 	| 'unlit'
 	/**
+	 * Light bake only: nothing in the scene casts a shadow (every part is
+	 * glass, or chose not to cast), so the live lights draw it as a map would.
+	 */
+	| 'no-shadows'
+	/**
 	 * Its UVs could not take a bake, and the UV set made for the bake could
 	 * not be either: the parts that needed one are too detailed to lay out
 	 * in time.
@@ -120,7 +125,7 @@ export function castsOcclusion({
 	animated
 }: ScenePrimitive): boolean {
 	return (
-		materialShadows([material?.getExtras() ?? {}]).cast &&
+		choosesToCast(material) &&
 		!isGlass(material) &&
 		!(material?.getAlphaMode() === 'MASK' && material.getAlphaCutoff() > 1) &&
 		!animated &&
@@ -136,7 +141,12 @@ export function castsOcclusion({
   neighbors' is.
 */
 export function receivesOcclusion({ material }: ScenePrimitive): boolean {
-	return materialShadows([material?.getExtras() ?? {}]).receive
+	return materialShadows([material?.getExtras()]).receive
+}
+
+/** Whether a part's material leaves it casting, as the live shadow reads it. */
+export function choosesToCast(material: Material | null): boolean {
+	return materialShadows([material?.getExtras()]).cast
 }
 
 /** How far outside the unit square a UV may sit and still count as inside. */

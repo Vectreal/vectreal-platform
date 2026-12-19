@@ -618,7 +618,8 @@ present packages/core/src/model-exporter/model-exporter.ts await bake?.(clone)
 present packages/core/src/types/scene-types.ts mode?: 'off' | 'live' | 'baked'
 present packages/core/src/occlusion-bake/plan.ts node.getExtension('EXT_mesh_gpu_instancing')
 present packages/core/src/occlusion-bake/uv-trace.ts trace.primitives.filter(castsOcclusion)
-present packages/core/src/occlusion-bake/plan.ts materialShadows([material?.getExtras() ?? {}]).cast
+present packages/core/src/occlusion-bake/plan.ts return materialShadows([material?.getExtras()]).cast
+present packages/core/src/light-bake/bake-into-document.ts if (castsNothing) return 'no-shadows'
 present packages/core/src/occlusion-bake/uv-trace.ts if (vReceives < 0.5) return false;
 present packages/core/src/occlusion-bake/generated-uvs.ts export const MAX_LAYOUT_TRIANGLES = 1_000_000
 present packages/core/src/occlusion-bake/generated-uvs.ts const LAST_UV_SET = 3
@@ -654,7 +655,7 @@ shows the same light as its front. While any part moves, is skinned or is GPU-in
 material as `moving-shadows`: a map replaces the live shadows, and it cannot
 hold the shadow of a part that moves or is drawn more than once. While an
 alpha-masked part casts as solid, it skips them as
-`cutout-shadows`, because that part is traced as solid. An unlit material is skipped as `unlit`. The options are
+`cutout-shadows`, because that part is traced as solid. An unlit material is skipped as `unlit`. While nothing casts at all (every part glass, or set not to cast), every material is skipped as `no-shadows`, and a part set not to cast never counts as `moving-shadows`. The options are
 `resolution` (512), `texelDensity` (none; sizing each map as occlusion's does, with a budget of its own) and `samples` (128 rays per light per texel).
 
 There is no ratified glTF light map, so the map is written under a Vectreal
