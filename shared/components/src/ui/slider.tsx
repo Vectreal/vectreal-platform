@@ -228,7 +228,7 @@ function Slider({
 		const now = Date.now()
 		if (now - gestureRef.current.at > GESTURE_WINDOW_MS) {
 			gestureRef.current.valueBefore = value
-			// The first press can change what the caller allows (its commit
+			// The first press can change what the caller allows (its drag or commit
 			// ends a mixed value), so the double-click is judged as it began.
 			gestureRef.current.editableBefore = editable
 		}
