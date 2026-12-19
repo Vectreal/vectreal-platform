@@ -220,10 +220,13 @@ export function lightBakeWarning(
 		}
 	}
 	if (!('baked' in lights)) return null
-	const [first, ...rest] = lights.skipped
+	// Nothing casts a shadow: the live lights draw what a map would, as the
+	// author chose.
+	const missed = lights.skipped.filter(({ reason }) => reason !== 'no-shadows')
+	const [first, ...rest] = missed
 	if (!first) return null
 	return {
-		message: `${lights.skipped.length} material${rest.length === 0 ? '' : 's'} could not take the studio finish's lights and keep${rest.length === 0 ? 's' : ''} them live.`,
+		message: `${missed.length} material${rest.length === 0 ? '' : 's'} could not take the studio finish's lights and keep${rest.length === 0 ? 's' : ''} them live.`,
 		description: `${first.material}: ${BAKE_SKIP_REASONS[first.reason]}`
 	}
 }
