@@ -85,7 +85,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('shows what the rule says the model lacks, and puts it back after', () => {
 		expect(scene).toMatch(
-			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*byFingerprint\s*\}\)/
+			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*highlight,\s*byFingerprint\s*\}\)/
 		)
 		expect(scene).toMatch(
 			/const restores = patches\.map\(\(\{ name, patch \}\) =>\s*previewMaterialPatch\(materialsNamed\(model, name\), patch\)\s*\)\s*invalidate\(\)\s*return \(\) => \{\s*for \(const restore of restores\.reverse\(\)\) restore\(\)\s*invalidate\(\)/
@@ -95,6 +95,43 @@ describe('a material field being changed, on the model', () => {
 	it('ends with the scene', () => {
 		expect(read('hooks', 'scene-loader', 'use-scene-settings.ts')).toMatch(
 			/setMaterialPreview\(null\)/
+		)
+	})
+
+	it('picks a material by a click on the model while the Materials tool is open', () => {
+		expect(scene).toMatch(
+			/<MaterialPicker\s*isActive=\{openComposeTool === 'materials'\}\s*model=\{modelRoot\}\s*cubeGrabbedRef=\{cubeGrabbedRef\}\s*\/>/
+		)
+		expect(scene).toMatch(
+			/pickedMaterial\(\{\s*underRay: materialsUnderRay\(raycaster, model\),/
+		)
+	})
+
+	it('lights the highlighted material through the one preview', () => {
+		expect(scene).toMatch(/drag,\s*highlight,\s*byFingerprint\s*\}\)/)
+	})
+
+	it('does not read a press on the view cube as a pick', () => {
+		expect(scene).toMatch(
+			/gizmoGrabbedRef=\{cubeGrabbedRef\}\s*onPick=\{pick\}/
+		)
+		expect(scene).toMatch(
+			/<PublisherViewCube\s*onTurn=\{markViewMoved\}\s*grabbedRef=\{cubeGrabbedRef\}/
+		)
+		expect(read('components', 'publisher', 'publisher-view-cube.tsx')).toMatch(
+			/onPointerDown=\{\(\) => \{\s*grabbedRef\.current = true\s*\}\}/
+		)
+	})
+
+	it('reads the second click of a double-click as no pick', () => {
+		expect(scene).toMatch(
+			/if \(last !== null && now - last\.at < DOUBLE_CLICK_MS\) return/
+		)
+	})
+
+	it('forgets the pick with the scene', () => {
+		expect(read('hooks', 'scene-loader', 'use-scene-settings.ts')).toMatch(
+			/setMaterialPick\(null\)/
 		)
 	})
 })

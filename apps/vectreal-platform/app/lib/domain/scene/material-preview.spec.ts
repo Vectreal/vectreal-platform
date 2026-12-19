@@ -105,6 +105,7 @@ describe('materialPreviewPatches', () => {
 		derived: [],
 		failed: null,
 		drag: null,
+		highlight: null,
 		byFingerprint: true
 	}
 
@@ -154,6 +155,16 @@ describe('materialPreviewPatches', () => {
 				sources: [source(0, '')],
 				drag: { index: 0, name: '', patch: { metallic: 0 } }
 			})
+		).toEqual([])
+	})
+
+	it('lights the pointed-out material over everything else it shows', () => {
+		const [disc] = materialPreviewPatches({ ...base, edits: [], highlight: 0 })
+		expect(disc.name).toBe('BrakeDisc')
+		expect(disc.patch.emissiveStrength).toBe(0.6)
+		expect(disc.patch.emissive?.[0]).toBeCloseTo(0.973, 2)
+		expect(
+			materialPreviewPatches({ ...base, edits: [], highlight: null })
 		).toEqual([])
 	})
 })

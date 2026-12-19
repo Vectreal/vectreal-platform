@@ -11,6 +11,8 @@ import {
 	lastSavedSceneIdAtom,
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
+	materialHighlightAtom,
+	materialPickAtom,
 	materialPreviewAtom,
 	modelCamerasAtom,
 	sceneMetaAtom,
@@ -160,6 +162,8 @@ export function useApplySceneSettings() {
 export function useResetSceneState() {
 	const writeSceneSettings = useSetAtom(writeSceneSettingsAtom)
 	const setMaterialPreview = useSetAtom(materialPreviewAtom)
+	const setMaterialHighlight = useSetAtom(materialHighlightAtom)
+	const setMaterialPick = useSetAtom(materialPickAtom)
 	const setModelCameras = useSetAtom(modelCamerasAtom)
 	const setAnimationDrift = useSetAtom(animationDriftAtom)
 	const setSelectedCameraId = useSetAtom(selectedCameraIdAtom)
@@ -187,6 +191,8 @@ export function useResetSceneState() {
 		// An upload sets its import going again after this; anything else does not.
 		setModelCameras((previous) => ({ ...previous, import: 'none' }))
 		setMaterialPreview(null)
+		setMaterialHighlight(null)
+		setMaterialPick(null)
 		const openingCameraId =
 			defaultCameraOptions.activeCameraId ??
 			defaultCameraOptions.cameras?.[0]?.cameraId ??
@@ -217,6 +223,8 @@ export function useResetSceneState() {
 		setLastSavedSceneMeta,
 		setLastSavedSettings,
 		setMaterialPreview,
+		setMaterialHighlight,
+		setMaterialPick,
 		setLookThrough,
 		setModelCameras,
 		setOptimizationRuntime,

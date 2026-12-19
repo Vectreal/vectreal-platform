@@ -4,11 +4,15 @@
  * is one write to the scene's `materials` (one undo step, one derive), and
  * the value being dragged shows on the model before it.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { materialPreviewAtom } from '../../../../../lib/stores/publisher-config-store'
+import {
+	materialHighlightAtom,
+	materialPickAtom,
+	materialPreviewAtom
+} from '../../../../../lib/stores/publisher-config-store'
 import {
 	keptOriginalAtom,
 	optimizationRuntimeAtom
@@ -297,5 +301,35 @@ describe('the Materials tool', () => {
 		renderPanel()
 		fireEvent.click(screen.getAllByRole('button', { name: /BrakeDisc/ })[0])
 		expect(await screen.findByText(/shares its name/)).toBeTruthy()
+	})
+
+	it("points a row's material out on the model while the row is pointed at", () => {
+		const store = renderPanel()
+		const row = screen.getByRole('button', { name: /Unnamed material 2/ })
+		fireEvent.pointerEnter(row.parentElement as Element)
+		expect(store.get(materialHighlightAtom)).toBe(1)
+		fireEvent.pointerLeave(row.parentElement?.parentElement as Element)
+		expect(store.get(materialHighlightAtom)).toBeNull()
+		fireEvent.focus(row)
+		expect(store.get(materialHighlightAtom)).toBe(1)
+	})
+
+	it('opens a material picked on the model', async () => {
+		const store = renderPanel()
+		act(() => store.set(materialPickAtom, { place: 0 }))
+		expect(
+			await screen.findByRole('heading', { name: 'BrakeDisc' })
+		).toBeTruthy()
+		// Taken, so the tool does not open it again when reopened.
+		expect(store.get(materialPickAtom)).toBeNull()
+	})
+
+	it("puts out a row's light when the row opens its material", async () => {
+		const store = renderPanel()
+		const row = screen.getByRole('button', { name: /BrakeDisc/ })
+		fireEvent.focus(row)
+		expect(store.get(materialHighlightAtom)).toBe(0)
+		await openDisc()
+		expect(store.get(materialHighlightAtom)).toBeNull()
 	})
 })
