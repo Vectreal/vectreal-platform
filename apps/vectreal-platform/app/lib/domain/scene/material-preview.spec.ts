@@ -133,7 +133,10 @@ describe('materialPreviewPatches', () => {
 	it('keeps an earlier edit shown while another material is dragged', () => {
 		const patches = materialPreviewPatches({
 			...base,
-			drag: { index: 1, name: 'Tires', patch: { roughness: 0.9 } }
+			drag: {
+				materials: [{ index: 1, name: 'Tires' }],
+				patch: { roughness: 0.9 }
+			}
 		})
 		expect(patches.map((entry) => entry.name)).toEqual(['BrakeDisc', 'Tires'])
 		expect(patches[1].patch).toEqual({ roughness: 0.9 })
@@ -155,7 +158,7 @@ describe('materialPreviewPatches', () => {
 				...base,
 				edits: [],
 				sources: [source(0, '')],
-				drag: { index: 0, name: '', patch: { metallic: 0 } }
+				drag: { materials: [{ index: 0, name: '' }], patch: { metallic: 0 } }
 			})
 		).toEqual([])
 	})

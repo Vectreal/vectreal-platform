@@ -9,6 +9,7 @@ import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+	materialClipboardAtom,
 	materialHighlightAtom,
 	materialPickAtom,
 	materialPreviewAtom
@@ -205,8 +206,7 @@ describe('the Materials tool', () => {
 
 		fireEvent.input(color, { target: { value: '#ff0000' } })
 		expect(store.get(materialPreviewAtom)).toEqual({
-			index: 0,
-			name: 'BrakeDisc',
+			materials: [{ index: 0, name: 'BrakeDisc' }],
 			patch: { baseColor: [1, 0, 0] }
 		})
 		expect(store.get(materialsAtom)).toEqual([])
@@ -271,6 +271,12 @@ describe('the Materials tool', () => {
 		expect(
 			screen.getAllByRole('button', { name: /BrakeDisc/ })[0].textContent
 		).not.toContain('to check')
+		// Nor can it be ticked to edit with others.
+		expect(
+			screen
+				.getAllByRole('checkbox', { name: 'Select BrakeDisc' })[0]
+				.hasAttribute('disabled')
+		).toBe(true)
 		fireEvent.click(screen.getAllByRole('button', { name: /BrakeDisc/ })[0])
 		expect(await screen.findByText(/shares its name/)).toBeTruthy()
 		expect(screen.queryByRole('slider')).toBeNull()
@@ -352,5 +358,75 @@ describe('the Materials tool', () => {
 			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 }
 		])
 		expect(screen.queryByText(/Too dark for a metal/)).toBeNull()
+	})
+
+	it('edits ticked materials together: mixed values, one write for all', async () => {
+		const tire = {
+			...disc,
+			index: 1,
+			name: 'Tires',
+			fingerprint: 'b2',
+			metallic: 0.76
+		}
+		sourceMaterials.current = [disc, tire]
+		const store = renderPanel()
+		fireEvent.click(screen.getByRole('checkbox', { name: 'Select BrakeDisc' }))
+		fireEvent.click(screen.getByRole('checkbox', { name: 'Select Tires' }))
+		expect(screen.getByText('2 selected')).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+		await screen.findByRole('heading', { name: '2 materials' })
+
+		const metallic = screen.getByRole('slider', { name: 'Metallic' })
+		expect(metallic.getAttribute('aria-valuetext')).toBe('Mixed')
+		const writes: unknown[] = []
+		store.sub(materialsAtom, () => writes.push(store.get(materialsAtom)))
+		// One change, both materials, one write (one undo step).
+		fireEvent.keyDown(metallic, { key: 'Home' })
+		expect(writes).toHaveLength(1)
+		expect(store.get(materialsAtom)).toEqual([
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 },
+			{ name: 'Tires', index: 1, fingerprint: 'b2', metallic: 0 }
+		])
+		// A preset is a partial edit on each, in one write too.
+		fireEvent.click(screen.getByRole('button', { name: 'Rubber' }))
+		expect(writes).toHaveLength(2)
+		expect(store.get(materialsAtom)).toEqual([
+			{
+				name: 'BrakeDisc',
+				index: 0,
+				fingerprint: 'a1',
+				metallic: 0,
+				roughness: 0.9
+			},
+			{
+				name: 'Tires',
+				index: 1,
+				fingerprint: 'b2',
+				metallic: 0,
+				roughness: 0.9
+			}
+		])
+	})
+
+	it("copies one material's edits and pastes them on others", async () => {
+		const tire = { ...disc, index: 1, name: 'Tires', fingerprint: 'b2' }
+		sourceMaterials.current = [disc, tire]
+		const store = renderPanel((store) =>
+			store.set(materialsAtom, [
+				{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', roughness: 0.6 }
+			])
+		)
+		await openDisc()
+		fireEvent.click(screen.getByRole('button', { name: 'Copy edits' }))
+		expect(store.get(materialClipboardAtom)).toEqual({ roughness: 0.6 })
+		fireEvent.click(screen.getByRole('button', { name: 'Back to Materials' }))
+		fireEvent.click(
+			await screen.findByRole('checkbox', { name: 'Select Tires' })
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Paste edits' }))
+		expect(store.get(materialsAtom)).toEqual([
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', roughness: 0.6 },
+			{ name: 'Tires', index: 1, fingerprint: 'b2', roughness: 0.6 }
+		])
 	})
 })
