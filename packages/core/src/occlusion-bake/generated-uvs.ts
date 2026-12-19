@@ -11,8 +11,8 @@ import {
 } from './plan'
 import { triangleIndices, type ScenePrimitive } from './scene-primitives'
 
-import type { Document, Material } from '@gltf-transform/core'
-import type { Transform } from '@gltf-transform/extensions'
+import type { Document, Material, Primitive } from '@gltf-transform/core'
+import type { MappingList, Transform } from '@gltf-transform/extensions'
 
 /** The last UV set three.js reads, TEXCOORD_3: a layout past it would not draw. */
 const LAST_UV_SET = 3
@@ -68,9 +68,10 @@ export function planBakeUvs(
 	const drawnBy = (material: Material) =>
 		plan.primitives.filter((part) => part.material === material)
 	for (const { material, reason } of needing) {
-		const reads = readSets(material)
 		const lacksOne = drawnBy(material).some(({ primitive }) =>
-			reads.some((set) => !primitive.getAttribute(`TEXCOORD_${set}`))
+			partReads(primitive).some(
+				(set) => !primitive.getAttribute(`TEXCOORD_${set}`)
+			)
 		)
 		// Its own reason stands: the layout would fill a set its texture reads.
 		materials.set(material, lacksOne ? reason : undefined)
@@ -78,7 +79,9 @@ export function planBakeUvs(
 
 	const laidOut = [...materials].filter(([, reason]) => !reason)
 	const primitives = laidOut.flatMap(([material]) => drawnBy(material))
-	const read = new Set(laidOut.flatMap(([material]) => readSets(material)))
+	const read = new Set(
+		primitives.flatMap(({ primitive }) => partReads(primitive))
+	)
 	let texCoord = 1
 	while (read.has(texCoord)) texCoord++
 	const triangles = primitives.reduce(
@@ -160,6 +163,22 @@ export async function writeBakeUvs(
 		}
 	)
 }
+
+/**
+ * The UV sets a part's textures read: its material's, and those of every
+ * material a KHR_materials_variants mapping can switch it to.
+ */
+const partReads = (primitive: Primitive) => [
+	...new Set(
+		[
+			primitive.getMaterial(),
+			...(primitive
+				.getExtension<MappingList>('KHR_materials_variants')
+				?.listMappings()
+				.map((mapping) => mapping.getMaterial()) ?? [])
+		].flatMap((material) => (material ? readSets(material) : []))
+	)
+]
 
 /**
  * The UV sets a material's textures read, its extensions' included. A

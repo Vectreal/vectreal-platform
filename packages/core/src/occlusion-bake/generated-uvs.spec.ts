@@ -7,6 +7,7 @@
 import { Document, type Material, type Primitive } from '@gltf-transform/core'
 import {
 	KHRMaterialsUnlit,
+	KHRMaterialsVariants,
 	KHRTextureTransform
 } from '@gltf-transform/extensions'
 import { describe, expect, it, vi } from 'vitest'
@@ -205,6 +206,29 @@ describe('planBakeUvs', () => {
 		const { document, tiled } = model({ extraSets: 2 })
 		tiled.setNormalTexture(document.createTexture())
 		tiled.getNormalTextureInfo()!.setTexCoord(1)
+
+		expect(planBakeUvs(document)!.texCoord).toBe(2)
+	})
+
+	it('counts the sets a part’s material variants read', () => {
+		const { document } = model({ extraSets: 2 })
+		const variant = document.createMaterial('variant')
+		variant.setNormalTexture(document.createTexture())
+		variant.getNormalTextureInfo()!.setTexCoord(1)
+		const variants = document.createExtension(KHRMaterialsVariants)
+		for (const primitive of tiledPrimitives(document)) {
+			primitive.setExtension(
+				'KHR_materials_variants',
+				variants
+					.createMappingList()
+					.addMapping(
+						variants
+							.createMapping()
+							.setMaterial(variant)
+							.addVariant(variants.createVariant('alt'))
+					)
+			)
+		}
 
 		expect(planBakeUvs(document)!.texCoord).toBe(2)
 	})
