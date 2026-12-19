@@ -27,17 +27,27 @@ const MIRROR_ROUGHNESS = 0.03
 const PARTIAL_METALLIC = [0.1, 0.9] as const
 /** Opacity under which a blended or cut-out material draws nothing. */
 const INVISIBLE_OPACITY = 0.02
+/** Under this a blended material is see-through, so glass rather than solid. */
+const SEE_THROUGH = 0.9
 
 const luminance = ([r, g, b]: Rgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 
-/** `color` scaled, hue kept, to `target` luminance, each channel at most 1. */
+/**
+ * `color` at `target` luminance: scaled with its hue kept, each channel at
+ * most 1, then mixed toward white for what scaling alone cannot reach (a
+ * saturated red tops out at 0.21).
+ */
 const scaledTo = (color: Rgb, target: number): Rgb => {
 	const now = luminance(color)
-	const factor = now > 0 ? target / now : 1
 	const scaled =
-		now > 0 ? color.map((c) => c * factor) : [target, target, target]
-	const [r, g, b] = scaled.map((c) => Math.min(1, Number(c.toFixed(4))))
-	return [r, g, b]
+		now > 0 ? color.map((c) => Math.min(1, (c * target) / now)) : [0, 0, 0]
+	const [r, g, b] = scaled
+	const reached = luminance([r, g, b])
+	const toWhite = reached < target ? (target - reached) / (1 - reached) : 0
+	const [x, y, z] = [r, g, b].map((c) =>
+		Number((c + (1 - c) * toWhite).toFixed(4))
+	)
+	return [x, y, z]
 }
 
 export type MaterialWarningKind =
@@ -81,11 +91,25 @@ export function materialWarnings(
 	const color = value('baseColor')
 	const alphaMode = value('alphaMode')
 	const textured = material.textures
-	const isGlass = material.transmission > 0 || alphaMode === 'BLEND'
+	// Blended and see-through; exporters also write solid parts as BLEND.
+	const isGlass =
+		material.transmission > 0 ||
+		(alphaMode === 'BLEND' &&
+			(value('opacity') < SEE_THROUGH || textured.baseColor))
 	const isMetal = metallic >= PARTIAL_METALLIC[1]
 	const lum = luminance(color)
 	const darkForMetal = !textured.baseColor && lum < METAL_DARKEST
 	const warnings: MaterialWarning[] = []
+	/** Non-metal, lifted out of too-dark if that is where it would land. */
+	const nonMetal: MaterialFix = {
+		label: 'Make it non-metal',
+		patch: {
+			metallic: 0,
+			...(!textured.baseColor && lum < DIELECTRIC_DARKEST
+				? { baseColor: scaledTo(color, DIELECTRIC_DARK_FIX) }
+				: {})
+		}
+	}
 
 	if (!textured.metallicRoughness) {
 		if (metallic === 1 && roughness === 1) {
@@ -93,7 +117,11 @@ export function materialWarnings(
 				kind: 'metallic-default',
 				reason:
 					'Metallic and roughness are both 1, glTF’s defaults: the exporter likely wrote no value for this material.',
-				fixes: [{ label: 'Make it non-metal', patch: patchOf('metallic', 0) }]
+				fixes: [
+					nonMetal,
+					// A rough metal it may be: any roughness under 1 says so.
+					{ label: 'Keep it metal', patch: patchOf('roughness', 0.9) }
+				]
 			})
 		} else if (
 			metallic > PARTIAL_METALLIC[0] &&
@@ -107,10 +135,9 @@ export function materialWarnings(
 				kind: 'metallic-partial',
 				reason: `Metallic is ${metallic.toFixed(2)}: a surface is metal or not, so values between are rarely right.`,
 				fixes: [
-					{
-						label: nearer === 1 ? 'Make it metal' : 'Make it non-metal',
-						patch: patchOf('metallic', nearer)
-					}
+					nearer === 1
+						? { label: 'Make it metal', patch: patchOf('metallic', 1) }
+						: nonMetal
 				]
 			})
 		}
@@ -134,7 +161,7 @@ export function materialWarnings(
 						label: 'Lighten it',
 						patch: patchOf('baseColor', scaledTo(color, METAL_LIGHT_FIX))
 					},
-					{ label: 'Make it non-metal', patch: patchOf('metallic', 0) }
+					nonMetal
 				]
 			})
 		} else if (!isMetal && lum < DIELECTRIC_DARKEST) {

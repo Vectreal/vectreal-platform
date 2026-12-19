@@ -109,6 +109,9 @@ describe('materialWarnings', () => {
 			{ ...base, metallic: 0.5 },
 			{ ...base, metallic: 1, roughness: 0.01, baseColor: rgb(0.9, 0.9, 0.9) },
 			{ ...base, metallic: 1, baseColor: rgb(0.1, 0.1, 0.1) },
+			// Saturated: scaling alone tops out under a metal's floor.
+			{ ...base, metallic: 1, baseColor: rgb(0.3, 0.02, 0.02) },
+			{ ...base, metallic: 1, roughness: 1, baseColor: rgb(0.8, 0.8, 0.8) },
 			{ ...base, alphaMode: 'BLEND' as const, opacity: 0 },
 			{ ...base, alphaMode: 'MASK' as const, opacity: 0.3 }
 		]
@@ -116,7 +119,8 @@ describe('materialWarnings', () => {
 			const [first] = materialWarnings(material, undefined)
 			expect(first).toBeDefined()
 			for (const fix of first.fixes) {
-				expect(kinds(material, edited(fix.patch))).not.toContain(first.kind)
+				// Clears its warning, and lands in no other.
+				expect(kinds(material, edited(fix.patch))).toEqual([])
 			}
 		}
 	})
@@ -146,5 +150,26 @@ describe('materialWarnings', () => {
 			kinds({ ...base, alphaMode: 'MASK', opacity: 0.3, alphaCutoff: 0.2 })
 		).toEqual([])
 		expect(kinds({ ...base, alphaMode: 'OPAQUE', opacity: 0 })).toEqual([])
+	})
+
+	it('judges a part exported as BLEND but solid like any solid part', () => {
+		expect(
+			kinds({
+				...base,
+				alphaMode: 'BLEND',
+				opacity: 1,
+				metallic: 1,
+				baseColor: rgb(0.05, 0.05, 0.05)
+			})
+		).toEqual(['metal-dark'])
+	})
+
+	it('lifts a black metal out of too-dark when it makes it non-metal', () => {
+		const black = { ...base, metallic: 1, baseColor: rgb(0, 0, 0) }
+		const [warning] = materialWarnings(black, undefined)
+		const nonMetal = warning.fixes.find(
+			(fix) => fix.label === 'Make it non-metal'
+		)
+		expect(kinds(black, edited(nonMetal?.patch ?? {}))).toEqual([])
 	})
 })
