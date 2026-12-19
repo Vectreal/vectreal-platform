@@ -1,6 +1,14 @@
 export interface OcclusionBakeOptions {
-	/** Texture width and height in pixels. */
+	/** Each map's width and height in pixels, when `texelDensity` is not given. */
 	resolution: number
+	/**
+	 * Texels along the scene's bounding box diagonal, over a surface seen
+	 * whole (`DEFAULT_TEXEL_DENSITY` is what the publisher bakes at). Given,
+	 * each map's side follows from the surface it holds and how much of it is
+	 * seen (`sheetSide`), and `resolution` is not read. Absent, every map is
+	 * `resolution` a side, as before it existed.
+	 */
+	texelDensity?: number
 	/** Rays per texel. More is smoother and slower. */
 	samples: number
 	/**

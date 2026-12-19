@@ -40,6 +40,7 @@ export type BakeRecovery = 'retried' | 'lower-detail'
 /** What every bake's options share, and what lower detail lowers. */
 export interface BakeDetail {
 	resolution: number
+	texelDensity?: number
 	samples: number
 }
 
@@ -53,6 +54,9 @@ export function lowerDetail<Options extends BakeDetail>(
 	return {
 		...options,
 		resolution: Math.max(1, Math.floor(options.resolution / 2)),
+		...(options.texelDensity === undefined
+			? {}
+			: { texelDensity: Math.max(1, Math.floor(options.texelDensity / 2)) }),
 		samples: Math.max(1, Math.round(options.samples / 2))
 	}
 }

@@ -46,3 +46,10 @@ export {
 	occlusionBakeSignature
 } from './signature'
 export { writeOcclusionBake, type BakedOcclusionImage } from './write-occlusion'
+export {
+	BAKE_FILE_BUDGET_BYTES,
+	BAKE_GPU_BUDGET_BYTES,
+	DEFAULT_TEXEL_DENSITY,
+	MAX_SHEET_SIZE,
+	MIN_SHEET_SIZE
+} from './sheet-size'

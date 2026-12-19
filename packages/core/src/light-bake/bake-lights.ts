@@ -13,8 +13,10 @@ export interface BakedLightmap extends UvBake {
 }
 
 export interface LightBakeOptions {
-	/** Texels per side of each material's map. */
+	/** Texels per side of each material's map, when `texelDensity` is not given. */
 	resolution: number
+	/** As `OcclusionBakeOptions.texelDensity`. */
+	texelDensity?: number
 	/** Shadow rays per light per texel. */
 	samples: number
 }
@@ -80,6 +82,7 @@ export async function bakeLights(
 		targets: plan.targets,
 		primitives: plan.primitives,
 		size: options.resolution,
+		density: options.texelDensity,
 		samples: options.samples,
 		traceFragment: TRACE_FRAGMENT,
 		uniforms: {

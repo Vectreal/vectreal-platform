@@ -18,6 +18,7 @@ import {
 	OneFactor,
 	OrthographicCamera,
 	PlaneGeometry,
+	Ray,
 	RedFormat,
 	RGBAFormat,
 	Scene,
@@ -56,6 +57,7 @@ import {
 } from './gpu-slices'
 import { castsOcclusion, readUvs, type OcclusionBakeTarget } from './plan'
 import { triangleIndices, type ScenePrimitive } from './scene-primitives'
+import { sheetSide, sheetSurface, withinBudget } from './sheet-size'
 
 import type { Material } from '@gltf-transform/core'
 
@@ -77,7 +79,13 @@ export interface UvTrace {
 	/** Bakes and bounds of every target, as in `OcclusionBakePlan`. */
 	targets: OcclusionBakeTarget[]
 	primitives: ScenePrimitive[]
+	/** Each map's side, without `density`; see `sheetsOf`. */
 	size: number
+	/**
+	 * Texels along the scene diagonal, sizing each map by its surface instead
+	 * of `size`; see `OcclusionBakeOptions.texelDensity`.
+	 */
+	density?: number
 	samples: number
 	/**
 	 * GLSL with the BVH functions and `bvh`, `bias`, `diagonal`,
@@ -156,6 +164,48 @@ export function sheetsOf(
 	}
 	return sheets
 }
+/**
+ * Each map sized by the surface it holds and how much of it is seen from
+ * outside the model (rays against the occluders' BVH), at `density` texels
+ * along `diagonal`, the whole bake then fitted to its budgets.
+ */
+export function sizedSheets(
+	sheets: Sheet[],
+	density: number,
+	diagonal: number,
+	bvh: MeshBVH
+): Sheet[] {
+	const ray = new Ray()
+	const blocked = (origin: number[], direction: number[]) => {
+		ray.origin.fromArray(origin)
+		ray.direction.fromArray(direction)
+		return bvh.raycastFirst(ray, DoubleSide) !== null
+	}
+	const sides = sheets.map((sheet) =>
+		sheetSide(
+			sheetSurface(
+				sheet.primitives.flatMap(({ primitive, worldMatrix }) => {
+					const uvs = readUvs(primitive, sheet.texCoord)
+					return uvs
+						? [
+								{
+									positions: worldPositions(primitive, worldMatrix),
+									uvs,
+									indices: triangleIndices(primitive)
+								}
+							]
+						: []
+				}),
+				blocked,
+				RAY_BIAS * diagonal
+			),
+			density,
+			diagonal
+		)
+	)
+	return withinBudget(sides).map((size, i) => ({ ...sheets[i], size }))
+}
+
 /** How far a ray starts off its surface, as a share of the scene diagonal. */
 const RAY_BIAS = 5e-4
 /** Cutout texels a ray passes through before it counts as blocked. */
@@ -256,7 +306,10 @@ export async function traceInUvSpace(
 		})
 	const accumulation = target(HalfFloatType)
 	const resolved = target(UnsignedByteType)
-	const sheets = sheetsOf(trace.targets, size)
+	const sheets =
+		trace.density === undefined
+			? sheetsOf(trace.targets, size)
+			: sizedSheets(sheetsOf(trace.targets, size), trace.density, diagonal, bvh)
 	const camera = new OrthographicCamera()
 	const resolveScene = new Scene().add(
 		new Mesh(new PlaneGeometry(2, 2), resolveMaterial)

@@ -42,6 +42,7 @@ import {
 	bakeReport,
 	bakeWithRecovery,
 	DEFAULT_OCCLUSION_BAKE_OPTIONS,
+	DEFAULT_TEXEL_DENSITY,
 	planOcclusionBake,
 	withoutBakeUvs,
 	writeBakeUvs
@@ -276,7 +277,10 @@ async function exportForPublish({
 												layout
 											),
 										bakeRenderer,
-										DEFAULT_OCCLUSION_BAKE_OPTIONS
+										{
+											...DEFAULT_OCCLUSION_BAKE_OPTIONS,
+											texelDensity: DEFAULT_TEXEL_DENSITY
+										}
 									)
 									progress.end()
 								}
@@ -294,7 +298,10 @@ async function exportForPublish({
 												layout
 											),
 										bakeRenderer,
-										DEFAULT_LIGHT_BAKE_OPTIONS
+										{
+											...DEFAULT_LIGHT_BAKE_OPTIONS,
+											texelDensity: DEFAULT_TEXEL_DENSITY
+										}
 									)
 									progress.end()
 								}

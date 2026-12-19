@@ -563,7 +563,8 @@ material, row 0 at the top of the image. The options:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `resolution` | 512 | Texture width and height in pixels |
+| `resolution` | 512 | Each map's width and height in pixels, when `texelDensity` is not given |
+| `texelDensity` | none | Texels along the scene's bounding box diagonal; the publisher bakes at `DEFAULT_TEXEL_DENSITY` (512). Given, each map is sized by the surface it holds and how much of it can be seen from outside the model, a power of two from 64 to 2048, and `resolution` is not read. Each bake's maps together stay within about 3 MB as PNGs (held as texels, at 0.6 bytes a texel) and 64 MB of GPU memory, the largest halved first. Absent, every map is `resolution` a side |
 | `samples` | 64 | Rays per texel, at most 2048; more is smoother and slower |
 | `distance` | 0.25 | How far a ray looks for an occluder, as a share of the scene's bounding box diagonal |
 
@@ -597,6 +598,11 @@ signature still matches.
 {/* claims
 present packages/core/package.json "./occlusion-bake": {
 present packages/core/src/occlusion-bake/options.ts resolution: 512,
+present packages/core/src/occlusion-bake/sheet-size.ts export const DEFAULT_TEXEL_DENSITY = 512
+present packages/core/src/occlusion-bake/sheet-size.ts export const MIN_SHEET_SIZE = 64
+present packages/core/src/occlusion-bake/sheet-size.ts export const MAX_SHEET_SIZE = 2048
+present packages/core/src/occlusion-bake/sheet-size.ts export const BAKE_FILE_BUDGET_BYTES = 3 * 1024 * 1024
+present packages/core/src/occlusion-bake/sheet-size.ts export const BAKE_GPU_BUDGET_BYTES = 64 * 1024 * 1024
 present packages/core/src/occlusion-bake/options.ts samples: 64,
 present packages/core/src/occlusion-bake/options.ts distance: 0.25
 present packages/core/src/occlusion-bake/plan.ts material.getAlphaMode() === 'BLEND'
@@ -640,7 +646,7 @@ material as `moving-shadows`: a map replaces the live shadows, and it cannot
 hold the shadow of a part that moves or is drawn more than once. While an
 alpha-masked part casts as solid, it skips them as
 `cutout-shadows`, because that part is traced as solid. An unlit material is skipped as `unlit`. The options are
-`resolution` (512) and `samples` (128 rays per light per texel).
+`resolution` (512), `texelDensity` (none; sizing each map as occlusion's does, with a budget of its own) and `samples` (128 rays per light per texel).
 
 There is no ratified glTF light map, so the map is written under a Vectreal
 extension, `VECTREAL_lightmap`, on each material:

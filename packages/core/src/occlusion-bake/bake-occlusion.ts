@@ -28,6 +28,7 @@ export async function bakeOcclusion(
 		targets: plan.targets,
 		primitives: plan.primitives,
 		size,
+		density: options.texelDensity,
 		samples: Math.min(options.samples, MAX_SAMPLES),
 		traceFragment: TRACE_FRAGMENT,
 		uniforms: { reach: { value: distance } },
