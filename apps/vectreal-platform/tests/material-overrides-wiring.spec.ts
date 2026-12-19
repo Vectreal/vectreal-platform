@@ -21,7 +21,7 @@ describe('material edits and the derive', () => {
 
 	it('re-derives when the edits differ from the document, as the rule decides', () => {
 		expect(process).toMatch(
-			/const settings = materialRederiveSettings\(\{[\s\S]*?pending: pendingRequestRef\.current,\s*failedMaterials: failedMaterialsRef\.current\s*\}\)\s*if \(settings\) void derive\(settings\)/
+			/const settings = materialRederiveSettings\(\{[\s\S]*?pending: pendingRequestRef\.current,\s*failedMaterials: store\.get\(optimizationRuntimeAtom\)\.failedMaterials\s*\}\)\s*if \(settings\) void derive\(settings\)/
 		)
 	})
 
@@ -63,13 +63,38 @@ describe('material edits and the derive', () => {
 
 	it('records a failure only for a pass that ran on the scene on screen', () => {
 		expect(process).toMatch(
-			/if \(!isCurrent\(\)\) return\s*failedMaterialsRef\.current = result\.materialsApplied \? null : materials/
+			/if \(!isCurrent\(\)\) return[\s\S]{0,600}?writeRuntime\(\(prev\) => \(\{\s*\.\.\.prev,\s*unmatchedMaterials: result\.unmatchedMaterials,\s*failedMaterials: result\.materialsApplied \? null : materials/
 		)
 	})
 
 	it('forgets a failure when another model loads', () => {
 		expect(process).toMatch(
-			/useEffect\(\(\) => \{\s*failedMaterialsRef\.current = null\s*\}, \[loadId\]\)/
+			/useEffect\(\(\) => \{\s*store\.set\(optimizationRuntimeAtom, \(prev\) => \(\{\s*\.\.\.prev,\s*failedMaterials: null\s*\}\)\)\s*\}, \[loadId, store\]\)/
+		)
+	})
+})
+
+describe('a material field being changed, on the model', () => {
+	const scene = read('components', 'publisher', 'publisher-editor-scene.tsx')
+
+	it('is shown inside the canvas, on the model the viewer draws', () => {
+		expect(scene).toMatch(
+			/<EditorViewTracker \/>\s*<MaterialPreview model=\{modelRoot\} \/>/
+		)
+	})
+
+	it('shows what the rule says the model lacks, and puts it back after', () => {
+		expect(scene).toMatch(
+			/materialPreviewPatches\(\{\s*sources,\s*edits,\s*derived: derivedMaterials,\s*failed: failedMaterials,\s*drag,\s*byFingerprint\s*\}\)/
+		)
+		expect(scene).toMatch(
+			/const restores = patches\.map\(\(\{ name, patch \}\) =>\s*previewMaterialPatch\(materialsNamed\(model, name\), patch\)\s*\)\s*invalidate\(\)\s*return \(\) => \{\s*for \(const restore of restores\.reverse\(\)\) restore\(\)\s*invalidate\(\)/
+		)
+	})
+
+	it('ends with the scene', () => {
+		expect(read('hooks', 'scene-loader', 'use-scene-settings.ts')).toMatch(
+			/setMaterialPreview\(null\)/
 		)
 	})
 })

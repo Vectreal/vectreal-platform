@@ -35,6 +35,7 @@ import type {
 	StudioFinishPlan
 } from '../../workers/publish-export.worker.types'
 import type { StudioFinishFailure } from '../domain/scene/client/studio-finish-reasons'
+import type { MaterialDrag } from '../domain/scene/material-preview'
 import type {
 	LocalLightPick,
 	LocalLightPlacementRequest
@@ -77,6 +78,13 @@ const sceneMetaAtom = atom<SceneMetaState>(sceneMetaInitialState)
 // Which frame the capture in `sceneMetaAtom` painted. Kept beside the meta
 // rather than in it, because the meta is what a save sends to the server.
 const capturedThumbnailFrameAtom = atom<CapturedThumbnailFrame | null>(null)
+
+/**
+ * A material field being dragged in the Materials tool, shown on the model
+ * before it becomes an edit. Cleared when the drag ends, whether or not it
+ * became one.
+ */
+const materialPreviewAtom = atom<MaterialDrag | null>(null)
 
 // Last-saved baselines. Atoms rather than component state so they survive a
 // route transition between /publisher and /publisher/:sceneId, which does not
@@ -761,6 +769,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	materialPreviewAtom,
 	modelCamerasAtom,
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,

@@ -20,6 +20,12 @@ export interface SliderProps {
 	label: string
 	value: number
 	onValueChange: (value: number) => void
+	/**
+	 * The value a change ends on: a drag let go, a key step, an entry made or
+	 * reverted. For a caller whose every write is costly, which shows the
+	 * changing value some cheaper way until then.
+	 */
+	onValueCommit?: (value: number) => void
 	min: number
 	max: number
 	step: number
@@ -77,6 +83,7 @@ function Slider({
 	label,
 	value,
 	onValueChange,
+	onValueCommit,
 	min,
 	max,
 	step,
@@ -125,15 +132,26 @@ function Slider({
 
 	// ---- Pointer -----------------------------------------------------------
 
-	const handlePositionChange = React.useCallback(
-		([nextPosition]: number[]) => {
+	/** The value at a bar position, snapped to a preset it comes close to. */
+	const valueAt = React.useCallback(
+		(nextPosition: number) => {
 			const snapped = presets?.find(
 				(preset) =>
 					Math.abs(toPosition(preset.value) - nextPosition) < SNAP_DISTANCE
 			)
-			onValueChange(snapped ? snapped.value : toValue(nextPosition))
+			return snapped ? snapped.value : toValue(nextPosition)
 		},
-		[presets, toPosition, toValue, onValueChange]
+		[presets, toPosition, toValue]
+	)
+
+	const handlePositionChange = React.useCallback(
+		([nextPosition]: number[]) => onValueChange(valueAt(nextPosition)),
+		[valueAt, onValueChange]
+	)
+
+	const handlePositionCommit = React.useCallback(
+		([nextPosition]: number[]) => onValueCommit?.(valueAt(nextPosition)),
+		[valueAt, onValueCommit]
 	)
 
 	// ---- Exact entry -------------------------------------------------------
@@ -181,7 +199,9 @@ function Slider({
 			if (steps !== undefined) {
 				event.preventDefault()
 				const multiplier = event.shiftKey ? 10 : 1
-				onValueChange(snapToStep(value + steps * multiplier * step))
+				const next = snapToStep(value + steps * multiplier * step)
+				onValueChange(next)
+				onValueCommit?.(next)
 				return
 			}
 			if (event.key === 'Enter' && editable) {
@@ -189,7 +209,15 @@ function Slider({
 				startEditing(value)
 			}
 		},
-		[value, step, editable, onValueChange, snapToStep, startEditing]
+		[
+			value,
+			step,
+			editable,
+			onValueChange,
+			onValueCommit,
+			snapToStep,
+			startEditing
+		]
 	)
 
 	const handlePointerDownCapture = React.useCallback(() => {
@@ -213,13 +241,16 @@ function Slider({
 			isEditingRef.current = false
 			const parsed = Number.parseFloat(draft)
 			if (commit && Number.isFinite(parsed)) {
-				onValueChange(snapToStep(parsed))
+				const next = snapToStep(parsed)
+				onValueChange(next)
+				onValueCommit?.(next)
 			} else if (!commit) {
 				onValueChange(revertValueRef.current)
+				onValueCommit?.(revertValueRef.current)
 			}
 			setDraft(null)
 		},
-		[draft, onValueChange, snapToStep]
+		[draft, onValueChange, onValueCommit, snapToStep]
 	)
 
 	const percent = `${position * 100}%`
@@ -253,6 +284,7 @@ function Slider({
 			step={POSITION_RESOLUTION}
 			value={[position]}
 			onValueChange={handlePositionChange}
+			onValueCommit={handlePositionCommit}
 			onPointerDownCapture={handlePointerDownCapture}
 			onDoubleClick={handleDoubleClick}
 			disabled={disabled}

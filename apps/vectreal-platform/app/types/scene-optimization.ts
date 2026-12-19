@@ -111,6 +111,12 @@ export interface SceneOptimizationRuntimeState {
 	 * kept for the author to see rather than dropped.
 	 */
 	unmatchedMaterials: MaterialOverride[]
+	/**
+	 * The material edits a pass for the model on screen failed on. Asked for
+	 * again they would fail again, so nothing derives them until they change;
+	 * a request that was dropped or superseded never ran, so it is not here.
+	 */
+	failedMaterials: MaterialOverride[] | null
 	/** Draco measurement from the most recent optimization pass. */
 	dracoReport: null | DracoCompressionReport
 	/**

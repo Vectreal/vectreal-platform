@@ -1,0 +1,148 @@
+import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+
+import { materialEditsBySource, patchOf, sourceValue } from './material-edit'
+import { materialEditsMatch } from './material-edits'
+
+import type { MaterialField, MaterialPatch } from './material-edit'
+import type { MaterialOverride } from '@vctrl/core'
+import type { MaterialDescription } from '@vctrl/core/material-overrides'
+import type { Material, Object3D } from 'three'
+
+/**
+ * The fields a drag shows on the model at once. The rest (blending, sides,
+ * shadows) change how the model is drawn, not a value in it, so they are
+ * applied by deriving the model and never previewed.
+ */
+const PREVIEWED: MaterialField[] = [
+	'baseColor',
+	'opacity',
+	'metallic',
+	'roughness',
+	'emissive',
+	'emissiveStrength',
+	'clearcoat',
+	'clearcoatRoughness'
+]
+
+/** The shown model's materials made from the source material `name`. */
+export function materialsNamed(model: Object3D, name: string): Material[] {
+	const found = new Set<Material>()
+	model.traverse((object) => {
+		const material: unknown = Reflect.get(object, 'material')
+		for (const each of Array.isArray(material) ? material : [material]) {
+			if (each instanceof MeshStandardMaterial && each.name === name) {
+				found.add(each)
+			}
+		}
+	})
+	return [...found]
+}
+
+/**
+ * Shows `patch` on the materials, and returns what puts each value back as it
+ * was. Colors are linear, as glTF and three's working space both hold them.
+ */
+export function previewMaterialPatch(
+	materials: readonly Material[],
+	patch: MaterialPatch
+): () => void {
+	const undo: Array<() => void> = []
+	for (const material of materials) {
+		if (!(material instanceof MeshStandardMaterial)) continue
+		const color = material.color.clone()
+		const emissive = material.emissive.clone()
+		const { opacity, metalness, roughness, emissiveIntensity } = material
+		undo.push(() => {
+			material.color.copy(color)
+			material.emissive.copy(emissive)
+			Object.assign(material, {
+				opacity,
+				metalness,
+				roughness,
+				emissiveIntensity
+			})
+		})
+		if (patch.baseColor) material.color.setRGB(...patch.baseColor)
+		if (patch.emissive) material.emissive.setRGB(...patch.emissive)
+		if (patch.opacity !== undefined) material.opacity = patch.opacity
+		if (patch.metallic !== undefined) material.metalness = patch.metallic
+		if (patch.roughness !== undefined) material.roughness = patch.roughness
+		if (patch.emissiveStrength !== undefined) {
+			material.emissiveIntensity = patch.emissiveStrength
+		}
+		if (material instanceof MeshPhysicalMaterial) {
+			const { clearcoat, clearcoatRoughness } = material
+			undo.push(() =>
+				Object.assign(material, { clearcoat, clearcoatRoughness })
+			)
+			if (patch.clearcoat !== undefined) material.clearcoat = patch.clearcoat
+			if (patch.clearcoatRoughness !== undefined) {
+				material.clearcoatRoughness = patch.clearcoatRoughness
+			}
+		}
+	}
+	return () => {
+		for (const put of undo) put()
+	}
+}
+
+/** A field being dragged on one source material, not yet an edit. */
+export interface MaterialDrag {
+	index: number
+	name: string
+	patch: MaterialPatch
+}
+
+const sameEdit = (a?: MaterialOverride, b?: MaterialOverride) =>
+	a && b ? materialEditsMatch([a], [b]) : a === b
+
+/**
+ * What the shown model has to show that it does not carry yet, by material
+ * name: each edit the model is still being derived with, and the field being
+ * dragged on top. Nothing for an edit a pass failed on, since the model then
+ * is without it, and nothing for a material the shown model cannot tell from
+ * another (no name, or a name shared): showing on the wrong part would be
+ * worse than showing on release.
+ */
+export function materialPreviewPatches({
+	sources,
+	edits,
+	derived,
+	failed,
+	drag,
+	byFingerprint
+}: {
+	sources: readonly MaterialDescription[]
+	edits: readonly MaterialOverride[]
+	derived: readonly MaterialOverride[]
+	failed: readonly MaterialOverride[] | null
+	drag: MaterialDrag | null
+	byFingerprint: boolean
+}): Array<{ name: string; patch: MaterialPatch }> {
+	const pending =
+		!materialEditsMatch(edits, derived) &&
+		!(failed && materialEditsMatch(edits, failed))
+	const named = new Map<string, number>()
+	for (const { name } of sources) named.set(name, (named.get(name) ?? 0) + 1)
+
+	const wanted = materialEditsBySource(sources, edits, byFingerprint)
+	const carried = materialEditsBySource(sources, derived, byFingerprint)
+
+	return sources.flatMap((source, place) => {
+		if (!source.name || named.get(source.name) !== 1) return []
+		const { edit } = wanted[place]
+		let patch: MaterialPatch = {}
+		if (pending && !sameEdit(edit, carried[place].edit)) {
+			for (const field of PREVIEWED) {
+				Object.assign(
+					patch,
+					patchOf(field, edit?.[field] ?? sourceValue(source, field))
+				)
+			}
+		}
+		if (drag?.index === source.index && drag.name === source.name) {
+			patch = { ...patch, ...drag.patch }
+		}
+		return Object.keys(patch).length > 0 ? [{ name: source.name, patch }] : []
+	})
+}

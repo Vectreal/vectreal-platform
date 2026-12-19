@@ -1,10 +1,18 @@
-import { Camera, Clapperboard, Image, Lightbulb, Locate } from 'lucide-react'
+import {
+	Camera,
+	Clapperboard,
+	Image,
+	Lightbulb,
+	Locate,
+	Palette
+} from 'lucide-react'
 
 import { AnimationToolSettings } from './animation-settings'
 import { BackgroundSettings } from './background-settings'
 import { CameraControlsSettings } from './camera-controls-settings'
 import { HotspotsSettings } from './hotspot-settings'
 import { LightingSettings } from './lighting-settings'
+import { MaterialsSettings } from './materials-settings'
 
 import type { ComposeTool } from '../../../../types/publisher-config'
 import type { LucideIcon } from 'lucide-react'
@@ -37,6 +45,15 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 			'Choose what sits behind the model: nothing, a color, a gradient or the environment itself.',
 		icon: Image,
 		component: BackgroundSettings
+	},
+	{
+		value: 'materials',
+		label: 'Materials',
+		shortLabel: 'Materials',
+		description:
+			"Correct the model's own materials: color, metal, roughness, clearcoat, emission, transparency and shadows.",
+		icon: Palette,
+		component: MaterialsSettings
 	},
 	{
 		value: 'camera-controls',
