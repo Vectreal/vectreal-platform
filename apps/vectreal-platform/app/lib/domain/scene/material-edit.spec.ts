@@ -60,6 +60,17 @@ describe('withMaterialEdit', () => {
 		expect(withMaterialEdit([], moved, { roughness: 0.5 }, 'name')).toEqual([
 			{ name: 'BrakeDisc', index: 0, fingerprint: '', roughness: 0.5 }
 		])
+		// Once the original is the source, it is still the one edit there.
+		const noDigest = [{ ...saved[0], fingerprint: '' }]
+		expect(withMaterialEdit(noDigest, moved, { roughness: 0.5 })).toEqual([
+			{
+				name: 'BrakeDisc',
+				index: 3,
+				fingerprint: '',
+				metallic: 0,
+				roughness: 0.5
+			}
+		])
 	})
 
 	it("keeps a shadow turned back on when the source's material casts none", () => {

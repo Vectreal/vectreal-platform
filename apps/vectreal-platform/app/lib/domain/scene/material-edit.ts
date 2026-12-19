@@ -102,7 +102,9 @@ export const editOf = (
 	edits.find(
 		(edit) =>
 			edit.name === material.name &&
-			(match === 'name' || edit.index === material.index)
+			// An edit made with no digest was made on a saved source; its place
+			// there says nothing here, as the pass finds it by name too.
+			(match === 'name' || !edit.fingerprint || edit.index === material.index)
 	)
 
 /** The fields an edit sets. */

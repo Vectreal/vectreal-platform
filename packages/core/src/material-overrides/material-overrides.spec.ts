@@ -221,15 +221,28 @@ describe('matching on a source that already carries the edits', () => {
 })
 
 describe('an edit made with no digest', () => {
-	it('finds the original material by name once the original is the source', () => {
+	it('finds the original material by its unique name, wherever it was made', () => {
 		const { document, disc } = car()
 		const override = {
-			...overrideOf(disc, 5, { metallic: 0 }),
+			...overrideOf(disc, 1, { metallic: 0 }),
 			fingerprint: ''
 		}
 		expect(
 			matchMaterialOverrides(document, [override]).matched[0].material
 		).toBe(disc)
+	})
+
+	it('never takes a material by its place when the name repeats', () => {
+		const { document, disc } = car()
+		document.createMaterial('BrakeDisc')
+		const atPlace = { ...overrideOf(disc, 0, { metallic: 0 }), fingerprint: '' }
+		const atTwin = { ...atPlace, index: 2, roughness: 1 }
+		expect(matchMaterialOverrides(document, [atPlace]).unmatched).toEqual([
+			atPlace
+		])
+		expect(matchMaterialOverrides(document, [atPlace, atTwin]).matched).toEqual(
+			[]
+		)
 	})
 })
 
