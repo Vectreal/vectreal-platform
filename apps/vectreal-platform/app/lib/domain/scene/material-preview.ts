@@ -1,6 +1,15 @@
 import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
 
-import type { MaterialField, MaterialPatch } from './material-edit'
+import { editOf, patchOf, sourceValue } from './material-edit'
+import { materialEditsMatch } from './material-edits'
+
+import type {
+	MaterialField,
+	MaterialMatch,
+	MaterialPatch
+} from './material-edit'
+import type { MaterialOverride } from '@vctrl/core'
+import type { MaterialDescription } from '@vctrl/core/material-overrides'
 import type { Material, Object3D } from 'three'
 
 /**
@@ -8,7 +17,7 @@ import type { Material, Object3D } from 'three'
  * shadows) change how the model is drawn, not a value in it, so they are
  * applied by deriving the model and never previewed.
  */
-const PREVIEWED = new Set<MaterialField>([
+const PREVIEWED: MaterialField[] = [
 	'baseColor',
 	'opacity',
 	'metallic',
@@ -17,17 +26,7 @@ const PREVIEWED = new Set<MaterialField>([
 	'emissiveStrength',
 	'clearcoat',
 	'clearcoatRoughness'
-])
-
-/** Whether a drag on `field` can show on `material` before it is derived. */
-export function canPreview(material: Material, field: MaterialField): boolean {
-	if (!PREVIEWED.has(field)) return false
-	if (field === 'clearcoat' || field === 'clearcoatRoughness') {
-		// A layer the shown material was built without cannot appear on it.
-		return material instanceof MeshPhysicalMaterial
-	}
-	return material instanceof MeshStandardMaterial
-}
+]
 
 /** The shown model's materials made from the source material `name`. */
 export function materialsNamed(model: Object3D, name: string): Material[] {
@@ -89,4 +88,62 @@ export function previewMaterialPatch(
 	return () => {
 		for (const put of undo) put()
 	}
+}
+
+/** A field being dragged on one source material, not yet an edit. */
+export interface MaterialDrag {
+	index: number
+	name: string
+	patch: MaterialPatch
+}
+
+const sameEdit = (a?: MaterialOverride, b?: MaterialOverride) =>
+	a && b ? materialEditsMatch([a], [b]) : a === b
+
+/**
+ * What the shown model has to show that it does not carry yet, by material
+ * name: each edit the model is still being derived with, and the field being
+ * dragged on top. Nothing for an edit a pass failed on, since the model then
+ * is without it, and nothing for a material the shown model cannot tell from
+ * another (no name, or a name shared): showing on the wrong part would be
+ * worse than showing on release.
+ */
+export function materialPreviewPatches({
+	sources,
+	edits,
+	derived,
+	failed,
+	drag,
+	match
+}: {
+	sources: readonly MaterialDescription[]
+	edits: readonly MaterialOverride[]
+	derived: readonly MaterialOverride[]
+	failed: readonly MaterialOverride[] | null
+	drag: MaterialDrag | null
+	match: MaterialMatch
+}): Array<{ name: string; patch: MaterialPatch }> {
+	const pending =
+		!materialEditsMatch(edits, derived) &&
+		!(failed && materialEditsMatch(edits, failed))
+	const named = new Map<string, number>()
+	for (const { name } of sources) named.set(name, (named.get(name) ?? 0) + 1)
+
+	return sources.flatMap((source) => {
+		if (!source.name || named.get(source.name) !== 1) return []
+		const edit = editOf(edits, source, match)
+		let patch: MaterialPatch = {}
+		if (pending && !sameEdit(edit, editOf(derived, source, match))) {
+			for (const field of PREVIEWED) {
+				Object.assign(
+					patch,
+					patchOf(field, edit?.[field] ?? sourceValue(source, field))
+				)
+			}
+		}
+		if (drag?.index === source.index && drag.name === source.name) {
+			patch = { ...patch, ...drag.patch }
+		}
+		return Object.keys(patch).length > 0 ? [{ name: source.name, patch }] : []
+	})
 }

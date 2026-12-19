@@ -6,7 +6,7 @@ import {
 	ToggleGroupItem
 } from '@shared/components/ui/toggle-group'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
-import { useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 import {
 	MATERIAL_FIELD_LABELS,
@@ -16,9 +16,11 @@ import {
 	sourceValue,
 	withMaterialEdit,
 	withoutMaterialEdit,
+	type MaterialMatch,
 	type MaterialField,
 	type MaterialPatch
 } from '../../../../../lib/domain/scene/material-edit'
+import { materialEditsMatch } from '../../../../../lib/domain/scene/material-edits'
 import { materialPreviewAtom } from '../../../../../lib/stores/publisher-config-store'
 import {
 	isModelUpdatingAtom,
@@ -89,16 +91,22 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
  * One material's values: the source's, with the author's edits on top, and
  * the field being dragged on top of those.
  */
-function useMaterialEditor(material: MaterialDescription) {
+function useMaterialEditor(
+	material: MaterialDescription,
+	match: MaterialMatch
+) {
 	const store = useStore()
 	const edits = useAtomValue(materialsAtom)
 	const setEdits = useSetAtom(materialsAtom)
-	const [preview, setPreview] = useAtom(materialPreviewAtom)
-	const edit = editOf(edits, material)
+	const [drag, setDrag] = useAtom(materialPreviewAtom)
+	const edit = editOf(edits, material, match)
 	const dragging =
-		preview && !preview.committed && preview.name === material.name
-			? preview.patch
+		drag?.index === material.index && drag.name === material.name
+			? drag.patch
 			: {}
+
+	// A drag the editor closed on ends with it: nothing is left to release it.
+	useEffect(() => () => setDrag(null), [setDrag])
 
 	const valueOf = <F extends MaterialField>(
 		field: F
@@ -107,23 +115,28 @@ function useMaterialEditor(material: MaterialDescription) {
 
 	/** Shows a value on the model while it is being chosen. */
 	const show = (patch: MaterialPatch) =>
-		setPreview({ name: material.name, patch, committed: false })
+		setDrag({ index: material.index, name: material.name, patch })
 
-	/** Makes a value the scene's: one undo step, one derive. */
+	/** Ends a drag that did not become an edit: released where it began. */
+	const endDrag = () => setDrag(null)
+
+	/**
+	 * Makes a value the scene's: one undo step, one derive. The model shows it
+	 * from the edit until the derive carrying it lands.
+	 */
 	const commit = (patch: MaterialPatch) => {
-		setEdits(withMaterialEdit(store.get(materialsAtom), material, patch))
-		// Kept on the model until the model carrying the edit arrives.
-		setPreview({ name: material.name, patch, committed: true })
+		setEdits(withMaterialEdit(store.get(materialsAtom), material, patch, match))
+		setDrag(null)
 	}
 
 	const reset = (field: MaterialField) => commit(patchOf(field, undefined))
 
 	const resetAll = () => {
-		setEdits(withoutMaterialEdit(store.get(materialsAtom), material))
-		setPreview(null)
+		setEdits(withoutMaterialEdit(store.get(materialsAtom), material, match))
+		setDrag(null)
 	}
 
-	return { edit, valueOf, show, commit, reset, resetAll }
+	return { edit, valueOf, show, endDrag, commit, reset, resetAll }
 }
 
 /** A field's Reset, on its label row, once the field is edited. */
@@ -150,11 +163,98 @@ function ResetButton({
 	)
 }
 
-function MaterialEditor({ material }: { material: MaterialDescription }) {
-	const { edit, valueOf, show, commit, reset, resetAll } =
-		useMaterialEditor(material)
+/**
+ * A color field. It shows each color picked on the model, and makes the one
+ * the picker closes on an edit: the native `change`, which React's `onChange`
+ * (the `input` event) is not.
+ */
+function MaterialColorInput({
+	label,
+	value,
+	onShow,
+	onCommit,
+	onEnd
+}: {
+	label: string
+	value: string
+	onShow: (hex: string) => void
+	onCommit: (hex: string) => void
+	onEnd: () => void
+}) {
+	const ref = useRef<HTMLInputElement>(null)
+	const commitRef = useRef(onCommit)
+	commitRef.current = onCommit
+	useEffect(() => {
+		const input = ref.current
+		if (!input) return
+		const commit = () => commitRef.current(input.value)
+		input.addEventListener('change', commit)
+		return () => input.removeEventListener('change', commit)
+	}, [])
+
+	return (
+		<input
+			ref={ref}
+			type="color"
+			aria-label={label}
+			value={value}
+			onChange={(event) => onShow(event.target.value)}
+			onBlur={onEnd}
+			className="ds-field focus-visible:outline-ring h-10 w-full cursor-pointer appearance-none rounded-xl p-2 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-moz-color-swatch]:rounded-lg [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-lg [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+		/>
+	)
+}
+
+/**
+ * Where the edits stand: being put on the model, or refused by it. The line
+ * keeps its height either way, so the fields below never move under a
+ * pointer.
+ */
+function MaterialsStatus({ progress }: { progress: boolean }) {
+	const edits = useAtomValue(materialsAtom)
 	const isUpdating = useAtomValue(isModelUpdatingAtom)
+	const { failedMaterials } = useAtomValue(optimizationRuntimeAtom)
+	const failed =
+		failedMaterials !== null && materialEditsMatch(edits, failedMaterials)
+
+	if (failed) {
+		return (
+			<InlineNotice tone="warning">
+				The model could not be updated with these edits, so it shows them
+				without. Undo the last edit to save the scene again.
+			</InlineNotice>
+		)
+	}
+	if (!progress) return null
+	return (
+		<p role="status" className="text-muted-foreground min-h-4 text-xs">
+			{isUpdating ? 'Applying to the model…' : ''}
+		</p>
+	)
+}
+
+function MaterialEditor({
+	material,
+	match,
+	ambiguous
+}: {
+	material: MaterialDescription
+	match: MaterialMatch
+	/** Its name does not tell it apart in a source carrying edits. */
+	ambiguous: boolean
+}) {
+	const { edit, valueOf, show, endDrag, commit, reset, resetAll } =
+		useMaterialEditor(material, match)
 	const edited = new Set(editedFields(edit))
+
+	if (ambiguous) {
+		return (
+			<InlineNotice tone="neutral">
+				This scene keeps no original, and its materials share this name, so an
+				edit could not tell this one from the others.
+			</InlineNotice>
+		)
+	}
 
 	const resetFor = (field: MaterialField, source: string) =>
 		edited.has(field) ? (
@@ -178,17 +278,12 @@ function MaterialEditor({ material }: { material: MaterialDescription }) {
 				description={description}
 				action={resetFor(field, toHex(material[field]).toUpperCase())}
 			>
-				<input
-					type="color"
-					aria-label={label}
+				<MaterialColorInput
+					label={label}
 					value={hex}
-					onChange={(event) =>
-						show(patchOf(field, fromHex(event.target.value)))
-					}
-					onBlur={(event) =>
-						commit(patchOf(field, fromHex(event.target.value)))
-					}
-					className="ds-field focus-visible:outline-ring h-10 w-full cursor-pointer appearance-none rounded-xl p-2 focus-visible:outline-2 focus-visible:outline-offset-2 [&::-moz-color-swatch]:rounded-lg [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-lg [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
+					onShow={(next) => show(patchOf(field, fromHex(next)))}
+					onCommit={(next) => commit(patchOf(field, fromHex(next)))}
+					onEnd={endDrag}
 				/>
 			</SettingGroup>
 		)
@@ -196,7 +291,7 @@ function MaterialEditor({ material }: { material: MaterialDescription }) {
 
 	return (
 		<>
-			{isUpdating && <PanelCaption>Applying to the model…</PanelCaption>}
+			<MaterialsStatus progress />
 
 			{colorField(
 				'baseColor',
@@ -222,15 +317,21 @@ function MaterialEditor({ material }: { material: MaterialDescription }) {
 						}
 						action={resetFor(field, source)}
 					>
-						<Slider
-							label={label}
-							min={0}
-							max={max}
-							step={step}
-							value={valueOf(field)}
-							onValueChange={(value) => show(patchOf(field, value))}
-							onValueCommit={(value) => commit(patchOf(field, value))}
-						/>
+						{/*
+						  A drag let go where it began commits nothing, so the
+						  release itself ends it; it bubbles here after the commit.
+						*/}
+						<div onPointerUp={endDrag} onPointerCancel={endDrag}>
+							<Slider
+								label={label}
+								min={0}
+								max={max}
+								step={step}
+								value={valueOf(field)}
+								onValueChange={(value) => show(patchOf(field, value))}
+								onValueCommit={(value) => commit(patchOf(field, value))}
+							/>
+						</div>
 					</SettingGroup>
 				)
 			})}
@@ -304,8 +405,14 @@ function MaterialEditor({ material }: { material: MaterialDescription }) {
 const MaterialsSettings = () => {
 	const [path, setPath] = useState<string[]>([])
 	const [selected, setSelected] = useState<number | null>(null)
-	const materials = useSourceMaterials()
+	const { materials, match } = useSourceMaterials()
 	const edits = useAtomValue(materialsAtom)
+	// Another source (another model, or its original once loaded) has other
+	// materials: a material opened on the last one is not this one's.
+	useEffect(() => {
+		setPath([])
+		setSelected(null)
+	}, [materials])
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const material = materials.find((entry) => entry.index === selected)
@@ -340,15 +447,17 @@ const MaterialsSettings = () => {
 						). They are kept and apply again if the material returns.
 					</InlineNotice>
 				)}
-				{unreadable && (
+				<MaterialsStatus progress={false} />
+				{match === 'name' && (
 					<PanelCaption>
-						The original could not be read, so a reset returns to the saved
-						version.
+						{unreadable
+							? 'The original could not be read, so a reset returns to the saved version.'
+							: 'This scene keeps no original, so a reset returns to the saved version.'}
 					</PanelCaption>
 				)}
 				<div className="space-y-1" onKeyDown={moveFocus}>
 					{materials.map((entry) => {
-						const count = editedFields(editOf(edits, entry)).length
+						const count = editedFields(editOf(edits, entry, match)).length
 						return (
 							<DrillDownTrigger
 								key={entry.index}
@@ -387,7 +496,17 @@ const MaterialsSettings = () => {
 				caption="Every part of the model with this material changes with it."
 			>
 				{material && (
-					<MaterialEditor key={material.index} material={material} />
+					<MaterialEditor
+						key={material.index}
+						material={material}
+						match={match}
+						ambiguous={
+							match === 'name' &&
+							(!material.name ||
+								materials.filter((entry) => entry.name === material.name)
+									.length > 1)
+						}
+					/>
 				)}
 			</DrillDownView>
 		</DrillDown>

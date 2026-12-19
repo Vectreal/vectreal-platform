@@ -23,6 +23,8 @@ const disc: MaterialDescription = {
 	clearcoatRoughness: 0,
 	alphaMode: 'OPAQUE',
 	doubleSided: false,
+	castShadow: true,
+	receiveShadow: true,
 	textures: {
 		baseColor: false,
 		metallicRoughness: false,
@@ -39,6 +41,31 @@ const tire: MaterialDescription = {
 }
 
 describe('withMaterialEdit', () => {
+	it('finds the edit by name alone on a source that carries its edits', () => {
+		const saved = [
+			{ name: 'BrakeDisc', index: 3, fingerprint: 'a1', metallic: 0 }
+		]
+		const moved = { ...disc, index: 0 }
+		expect(withMaterialEdit(saved, moved, { roughness: 0.5 }, 'name')).toEqual([
+			{
+				name: 'BrakeDisc',
+				index: 3,
+				fingerprint: 'a1',
+				metallic: 0,
+				roughness: 0.5
+			}
+		])
+		expect(withoutMaterialEdit(saved, moved, 'name')).toEqual([])
+		expect(withMaterialEdit(saved, moved, { roughness: 0.5 })).toHaveLength(2)
+	})
+
+	it("keeps a shadow turned back on when the source's material casts none", () => {
+		const glass = { ...disc, castShadow: false }
+		expect(withMaterialEdit([], glass, { castShadow: true })).toEqual([
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', castShadow: true }
+		])
+	})
+
 	it('records the material on its first edit', () => {
 		expect(withMaterialEdit([], disc, { metallic: 0 })).toEqual([
 			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 }

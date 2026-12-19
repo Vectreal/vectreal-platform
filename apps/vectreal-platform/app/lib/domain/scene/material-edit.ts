@@ -48,7 +48,7 @@ type SourceValues = {
 	) => NonNullable<MaterialOverride[F]>
 }
 
-/** Where each field's source value is read. Shadows are on, as `extras.vectreal` reads. */
+/** Where each field's source value is read. */
 const SOURCE: SourceValues = {
 	baseColor: (material) => material.baseColor,
 	opacity: (material) => material.opacity,
@@ -60,8 +60,8 @@ const SOURCE: SourceValues = {
 	emissiveStrength: (material) => material.emissiveStrength,
 	alphaMode: (material) => material.alphaMode,
 	doubleSided: (material) => material.doubleSided,
-	castShadow: () => true,
-	receiveShadow: () => true
+	castShadow: (material) => material.castShadow,
+	receiveShadow: (material) => material.receiveShadow
 }
 
 /**
@@ -86,13 +86,23 @@ export function patchOf<F extends MaterialField>(
 const sameValue = (a: unknown, b: unknown) =>
 	JSON.stringify(a) === JSON.stringify(b)
 
+/**
+ * How an edit is told to belong to a source material. By place and name; by
+ * name alone once the source is a saved model carrying its edits, whose
+ * materials a pass may have merged or reordered, as the pass matches them.
+ */
+export type MaterialMatch = 'place' | 'name'
+
 /** The edit made on `material`, if any. */
 export const editOf = (
 	edits: readonly MaterialOverride[],
-	material: Pick<MaterialDescription, 'index' | 'name'>
+	material: Pick<MaterialDescription, 'index' | 'name'>,
+	match: MaterialMatch = 'place'
 ): MaterialOverride | undefined =>
 	edits.find(
-		(edit) => edit.index === material.index && edit.name === material.name
+		(edit) =>
+			edit.name === material.name &&
+			(match === 'name' || edit.index === material.index)
 	)
 
 /** The fields an edit sets. */
@@ -108,9 +118,10 @@ export const editedFields = (edit: MaterialOverride | undefined) =>
 export function withMaterialEdit(
 	edits: readonly MaterialOverride[],
 	material: MaterialDescription,
-	patch: MaterialPatch
+	patch: MaterialPatch,
+	match: MaterialMatch = 'place'
 ): MaterialOverride[] {
-	const existing = editOf(edits, material)
+	const existing = editOf(edits, material, match)
 	const next: MaterialOverride = existing
 		? { ...existing }
 		: {
@@ -136,9 +147,10 @@ export function withMaterialEdit(
 /** The edits with every field of `material` back to the source. */
 export const withoutMaterialEdit = (
 	edits: readonly MaterialOverride[],
-	material: Pick<MaterialDescription, 'index' | 'name'>
+	material: Pick<MaterialDescription, 'index' | 'name'>,
+	match: MaterialMatch = 'place'
 ): MaterialOverride[] => {
-	const existing = editOf(edits, material)
+	const existing = editOf(edits, material, match)
 	return edits.filter((edit) => edit !== existing)
 }
 

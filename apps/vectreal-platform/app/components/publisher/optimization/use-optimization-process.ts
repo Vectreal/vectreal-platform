@@ -149,16 +149,13 @@ export const useOptimizationProcess = ({
 	 * on its way is kept rather than replaced by the document's older ones.
 	 */
 	const pendingRequestRef = useRef<DeriveRequest | null>(null)
-	/**
-	 * The material edits a pass for the scene on screen failed on. Asked for
-	 * again, they would fail again, forever; a request that was dropped or
-	 * superseded never ran, so it is not here and is asked for again.
-	 */
-	const failedMaterialsRef = useRef<MaterialOverride[] | null>(null)
 	// A failure on another model says nothing about this one.
 	useEffect(() => {
-		failedMaterialsRef.current = null
-	}, [loadId])
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			failedMaterials: null
+		}))
+	}, [loadId, store])
 	// Settling a request can change nothing else the trigger below reads.
 	const [settledRequests, setSettledRequests] = useState(0)
 
@@ -214,7 +211,6 @@ export const useOptimizationProcess = ({
 
 			if (!isCurrent()) return
 
-			failedMaterialsRef.current = result.materialsApplied ? null : materials
 			// A failed pass puts the source back on screen, so the source is what
 			// describes the document then.
 			setOptimizationState((prev) => ({
@@ -228,7 +224,8 @@ export const useOptimizationProcess = ({
 			}))
 			writeRuntime((prev) => ({
 				...prev,
-				unmatchedMaterials: result.unmatchedMaterials
+				unmatchedMaterials: result.unmatchedMaterials,
+				failedMaterials: result.materialsApplied ? null : materials
 			}))
 			void refreshOptimizedSizeInfo(writeRuntime)
 		},
@@ -418,7 +415,7 @@ export const useOptimizationProcess = ({
 			derivedFrom,
 			sourceSettings,
 			pending: pendingRequestRef.current,
-			failedMaterials: failedMaterialsRef.current
+			failedMaterials: store.get(optimizationRuntimeAtom).failedMaterials
 		})
 		if (settings) void derive(settings)
 	}, [
@@ -430,7 +427,8 @@ export const useOptimizationProcess = ({
 		loadId,
 		isPreparing,
 		isReady,
-		derive
+		derive,
+		store
 	])
 
 	/** Applies what the panel shows, for edits made in the advanced controls. */

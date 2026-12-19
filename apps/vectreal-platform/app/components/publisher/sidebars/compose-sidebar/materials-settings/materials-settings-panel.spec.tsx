@@ -19,9 +19,15 @@ import MaterialsSettings from './materials-settings-panel'
 
 import type { MaterialDescription } from '@vctrl/core/material-overrides'
 
-const sourceMaterials = vi.hoisted(() => ({ current: [] as unknown[] }))
+const sourceMaterials = vi.hoisted(() => ({
+	current: [] as unknown[],
+	match: 'place'
+}))
 vi.mock('../../../use-source-materials', () => ({
-	useSourceMaterials: () => sourceMaterials.current
+	useSourceMaterials: () => ({
+		materials: sourceMaterials.current,
+		match: sourceMaterials.match
+	})
 }))
 
 globalThis.ResizeObserver ??= class {
@@ -44,6 +50,8 @@ const disc: MaterialDescription = {
 	clearcoatRoughness: 0,
 	alphaMode: 'OPAQUE',
 	doubleSided: false,
+	castShadow: true,
+	receiveShadow: true,
 	textures: {
 		baseColor: false,
 		metallicRoughness: false,
@@ -61,6 +69,7 @@ const unnamed: MaterialDescription = {
 
 beforeEach(() => {
 	sourceMaterials.current = [disc, unnamed]
+	sourceMaterials.match = 'place'
 })
 afterEach(cleanup)
 
@@ -108,11 +117,8 @@ describe('the Materials tool', () => {
 		expect(store.get(materialsAtom)).toEqual([
 			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0.9 }
 		])
-		expect(store.get(materialPreviewAtom)).toEqual({
-			name: 'BrakeDisc',
-			patch: { metallic: 0.9 },
-			committed: true
-		})
+		// The edit shows on the model from here on; the drag is over.
+		expect(store.get(materialPreviewAtom)).toBeNull()
 	})
 
 	it("counts the edits on the row and resets a field to the model's value", async () => {
@@ -184,5 +190,89 @@ describe('the Materials tool', () => {
 		)
 		expect(screen.getByText(/Loading the original/)).toBeTruthy()
 		expect(screen.queryByRole('button', { name: /BrakeDisc/ })).toBeNull()
+	})
+
+	it('shows a picked color on the model, and makes the one it closes on an edit', async () => {
+		const store = renderPanel()
+		await openDisc()
+		const color = screen.getByLabelText('Base color')
+
+		fireEvent.input(color, { target: { value: '#ff0000' } })
+		expect(store.get(materialPreviewAtom)).toEqual({
+			index: 0,
+			name: 'BrakeDisc',
+			patch: { baseColor: [1, 0, 0] }
+		})
+		expect(store.get(materialsAtom)).toEqual([])
+
+		fireEvent.change(color, { target: { value: '#ff0000' } })
+		expect(store.get(materialsAtom)).toEqual([
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', baseColor: [1, 0, 0] }
+		])
+		expect(store.get(materialPreviewAtom)).toBeNull()
+	})
+
+	it('ends a drag the editor closes on, and one released where it began', async () => {
+		const store = renderPanel()
+		await openDisc()
+		fireEvent.input(screen.getByLabelText('Base color'), {
+			target: { value: '#00ff00' }
+		})
+		fireEvent.blur(screen.getByLabelText('Base color'))
+		expect(store.get(materialPreviewAtom)).toBeNull()
+
+		fireEvent.input(screen.getByLabelText('Base color'), {
+			target: { value: '#0000ff' }
+		})
+		fireEvent.click(screen.getByRole('button', { name: 'Back to Materials' }))
+		await screen.findByRole('button', { name: /BrakeDisc/ })
+		expect(store.get(materialPreviewAtom)).toBeNull()
+		expect(store.get(materialsAtom)).toEqual([])
+	})
+
+	it('says when the model could not be updated with the edits', async () => {
+		const edits = [
+			{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', metallic: 0 }
+		]
+		renderPanel((store) => {
+			store.set(materialsAtom, edits)
+			store.set(optimizationRuntimeAtom, (prev) => ({
+				...prev,
+				failedMaterials: edits
+			}))
+		})
+		expect(
+			screen.getByText(/could not be updated with these edits/)
+		).toBeTruthy()
+	})
+
+	it("finds a saved source's edits by name, and refuses a name that is shared", async () => {
+		sourceMaterials.match = 'name'
+		sourceMaterials.current = [disc, { ...disc, index: 1, fingerprint: 'c3' }]
+		renderPanel((store) =>
+			store.set(materialsAtom, [
+				{ name: 'BrakeDisc', index: 7, fingerprint: 'a1', metallic: 0 }
+			])
+		)
+		expect(screen.getByText(/keeps no original/)).toBeTruthy()
+		expect(
+			screen.getAllByRole('button', { name: /BrakeDisc/ })[0].textContent
+		).toContain('1 edit')
+		fireEvent.click(screen.getAllByRole('button', { name: /BrakeDisc/ })[0])
+		expect(await screen.findByText(/share this name/)).toBeTruthy()
+		expect(screen.queryByRole('slider')).toBeNull()
+	})
+
+	it("edits a saved source's edit where the pass recorded it", async () => {
+		sourceMaterials.match = 'name'
+		sourceMaterials.current = [disc]
+		const store = renderPanel((store) =>
+			store.set(materialsAtom, [
+				{ name: 'BrakeDisc', index: 7, fingerprint: 'a1', metallic: 0 }
+			])
+		)
+		await openDisc()
+		fireEvent.click(screen.getByRole('button', { name: /Reset metallic/ }))
+		expect(store.get(materialsAtom)).toEqual([])
 	})
 })

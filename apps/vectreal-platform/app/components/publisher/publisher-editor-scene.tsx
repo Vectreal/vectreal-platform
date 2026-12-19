@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import { applyHotspotPlacement } from '../../lib/domain/scene/client/apply-hotspot-placement'
 import {
+	materialPreviewPatches,
 	materialsNamed,
 	previewMaterialPatch
 } from '../../lib/domain/scene/material-preview'
@@ -29,15 +30,20 @@ import {
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
-import { isModelUpdatingAtom } from '../../lib/stores/scene-optimization-store'
+import {
+	optimizationAtom,
+	optimizationRuntimeAtom
+} from '../../lib/stores/scene-optimization-store'
 import {
 	activeHotspotIdAtom,
 	hotspotsAtom,
-	lookThroughAtom
+	lookThroughAtom,
+	materialsAtom
 } from '../../lib/stores/scene-settings-store'
 import { PublisherViewCube } from './publisher-view-cube'
 import { usePublisherViewerCapture } from './publisher-viewer-capture-context'
 import { useLocalLightPlacement } from './use-local-light-placement'
+import { useSourceMaterials } from './use-source-materials'
 
 import type { HotspotDefinition } from '@vctrl/core'
 
@@ -523,6 +529,47 @@ export function EditorViewTracker() {
 	return null
 }
 
+/**
+ * Shows on the model what it does not carry yet: a material edit while the
+ * model is derived with it, and a field being dragged. Puts every value back
+ * as it was once there is nothing left to show.
+ */
+function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
+	const drag = useAtomValue(materialPreviewAtom)
+	const edits = useAtomValue(materialsAtom)
+	const { derivedMaterials } = useAtomValue(optimizationAtom)
+	const { failedMaterials } = useAtomValue(optimizationRuntimeAtom)
+	const { materials: sources, match } = useSourceMaterials()
+	const invalidate = useThree((state) => state.invalidate)
+
+	const patches = useMemo(
+		() =>
+			materialPreviewPatches({
+				sources,
+				edits,
+				derived: derivedMaterials,
+				failed: failedMaterials,
+				drag,
+				match
+			}),
+		[sources, edits, derivedMaterials, failedMaterials, drag, match]
+	)
+
+	useEffect(() => {
+		if (!model || patches.length === 0) return
+		const restores = patches.map(({ name, patch }) =>
+			previewMaterialPatch(materialsNamed(model, name), patch)
+		)
+		invalidate()
+		return () => {
+			for (const restore of restores.reverse()) restore()
+			invalidate()
+		}
+	}, [patches, model, invalidate])
+
+	return null
+}
+
 // ---------------------------------------------------------------------------
 // Main editor scene
 // ---------------------------------------------------------------------------
@@ -536,36 +583,6 @@ export function EditorViewTracker() {
  * outside an editor - the transform gizmo, click-to-place, and getting the view
  * cube out of the way while placement is armed.
  */
-/**
- * Shows the material field being changed on the model, before the edit is
- * derived into it, and puts the model back as it was once the preview ends.
- * A committed preview ends when the model carrying the edit has arrived.
- */
-function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
-	const [preview, setPreview] = useAtom(materialPreviewAtom)
-	const isModelUpdating = useAtomValue(isModelUpdatingAtom)
-	const invalidate = useThree((state) => state.invalidate)
-
-	useEffect(() => {
-		if (preview?.committed && !isModelUpdating) setPreview(null)
-	}, [preview, isModelUpdating, setPreview])
-
-	useEffect(() => {
-		if (!preview || !model) return
-		const restore = previewMaterialPatch(
-			materialsNamed(model, preview.name),
-			preview.patch
-		)
-		invalidate()
-		return () => {
-			restore()
-			invalidate()
-		}
-	}, [preview, model, invalidate])
-
-	return null
-}
-
 export const PublisherEditorScene = memo(() => {
 	// Read for rendering; every write goes through the store below, so the pair
 	// of atoms a placement touches stays one edit.

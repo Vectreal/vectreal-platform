@@ -6,6 +6,7 @@ import {
 } from '@gltf-transform/extensions'
 
 import { readGlbJson } from '../model-loader/glb-extensions'
+import { MATERIAL_EXTRAS_KEY } from './material-extras'
 
 import type { Document, Material } from '@gltf-transform/core'
 
@@ -41,6 +42,13 @@ export interface MaterialDescription {
 	clearcoatRoughness: number
 	alphaMode: 'OPAQUE' | 'MASK' | 'BLEND'
 	doubleSided: boolean
+	/**
+	 * The shadow choices its `extras.vectreal` carries, as a saved model's
+	 * materials do once edited. Not part of the digest: they change how the
+	 * material is drawn into shadows, not the material.
+	 */
+	castShadow: boolean
+	receiveShadow: boolean
 	textures: MaterialTextures
 }
 
@@ -106,6 +114,8 @@ function describeOne(material: Material, index: number): MaterialDescription {
 		clearcoatRoughness: clearcoat?.getClearcoatRoughnessFactor() ?? 0,
 		alphaMode: material.getAlphaMode(),
 		doubleSided: material.getDoubleSided(),
+		castShadow: shadowChoice(material.getExtras(), 'castShadow'),
+		receiveShadow: shadowChoice(material.getExtras(), 'receiveShadow'),
 		textures: {
 			baseColor: Boolean(material.getBaseColorTexture()),
 			metallicRoughness: Boolean(material.getMetallicRoughnessTexture()),
@@ -128,6 +138,12 @@ const record = (value: unknown): Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: {}
+/** A shadow choice from a material's extras; absent means yes. */
+const shadowChoice = (
+	extras: unknown,
+	choice: 'castShadow' | 'receiveShadow'
+) => record(record(extras)[MATERIAL_EXTRAS_KEY])[choice] !== false
+
 const numberOr = (value: unknown, fallback: number) =>
 	typeof value === 'number' && Number.isFinite(value) ? value : fallback
 const numbersOr = <T extends number[]>(value: unknown, fallback: T): T =>
@@ -174,6 +190,8 @@ export function describeGlbMaterials(bytes: Uint8Array): MaterialDescription[] {
 				clearcoatRoughness: numberOr(clearcoat['clearcoatRoughnessFactor'], 0),
 				alphaMode: isAlphaMode(alphaMode) ? alphaMode : 'OPAQUE',
 				doubleSided: material['doubleSided'] === true,
+				castShadow: shadowChoice(material['extras'], 'castShadow'),
+				receiveShadow: shadowChoice(material['extras'], 'receiveShadow'),
 				textures: {
 					baseColor: has(pbr['baseColorTexture']),
 					metallicRoughness: has(pbr['metallicRoughnessTexture']),

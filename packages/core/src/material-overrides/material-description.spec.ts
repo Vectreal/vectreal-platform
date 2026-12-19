@@ -43,7 +43,7 @@ function car() {
 		.setImage(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
 		.setMimeType('image/png')
 	disc.setBaseColorTexture(texture)
-	document.createMaterial('')
+	document.createMaterial('').setExtras({ vectreal: { castShadow: false } })
 	const position = document
 		.createAccessor()
 		.setType('VEC3')
@@ -94,6 +94,8 @@ describe('describeGlbMaterials', () => {
 			emissiveStrength: 3
 		})
 		expect(plain).toMatchObject({
+			castShadow: false,
+			receiveShadow: true,
 			index: 2,
 			name: '',
 			baseColor: [1, 1, 1],

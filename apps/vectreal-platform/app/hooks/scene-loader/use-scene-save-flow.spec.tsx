@@ -138,6 +138,7 @@ function SceneSaveFlowHarness({
 			workingSceneBytes: null,
 			optimizedTextureBytes: null,
 			clientTextureBytes: null,
+			failedMaterials: null,
 			lastSavedReportSignature: null,
 			latestSceneStats: null,
 			dracoReport: null,

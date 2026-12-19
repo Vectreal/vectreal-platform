@@ -39,6 +39,7 @@ const optimizationRuntimeInitialState: SceneOptimizationRuntimeState = {
 	latestSceneStats: null,
 	dracoReport: null,
 	unmatchedMaterials: [],
+	failedMaterials: null,
 	publishedEncoding: null,
 	passRevision: 0,
 	savedPassRevision: 0
