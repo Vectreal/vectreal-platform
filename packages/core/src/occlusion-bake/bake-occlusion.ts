@@ -34,6 +34,9 @@ export async function bakeOcclusion(
 		uniforms: { reach: { value: distance } },
 		resolveFragment: RESOLVE_FRAGMENT,
 		empty: [255, 255, 255, 255],
+		// Its grain is noise: a few dozen rays a texel. Light maps keep their
+		// shadow edges as drawn.
+		smooth: true,
 		label: 'ambient occlusion',
 		onProgress
 	})

@@ -56,9 +56,11 @@ const signatureOf = (
 ) => occlusionBakeSignature(planOcclusionBake(document), options)
 
 describe('occlusionBakeSignature', () => {
-	it('is what it was before texel density, for a bake without it', () => {
-		// 3.6.0's signature of this quad at the default options.
-		expect(signatureOf(quadDocument())).toBe('5f196acf1771cc3d')
+	it('is pinned, so it changes only when the baker says its output did', () => {
+		// This quad at the default options, at baker version 5 (smoothed). A
+		// change here makes every kept finish bake again: raise
+		// OCCLUSION_BAKE_VERSION when the output changes, and nothing else.
+		expect(signatureOf(quadDocument())).toBe('9a032c3f15ea6b65')
 	})
 
 	it('is the same for the same scene and options', () => {

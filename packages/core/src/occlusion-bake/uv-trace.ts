@@ -9,6 +9,7 @@ import {
 	DataTexture,
 	DoubleSide,
 	GLSL3,
+	FloatType,
 	HalfFloatType,
 	LinearFilter,
 	Matrix3,
@@ -58,6 +59,7 @@ import {
 import { castsOcclusion, readUvs, type OcclusionBakeTarget } from './plan'
 import { triangleIndices, type ScenePrimitive } from './scene-primitives'
 import { sheetSide, sheetSurface, withinBudget } from './sheet-size'
+import { smoothBake } from './smooth'
 
 import type { Material } from '@gltf-transform/core'
 
@@ -103,6 +105,11 @@ export interface UvTrace {
 	resolveFragment: string
 	/** RGBA for texels no gutter round reached. */
 	empty: [number, number, number, number]
+	/**
+	 * Average each texel over its neighbors on the same surface once drawn
+	 * (`smoothBake`): for a sum of many rays, whose grain is noise.
+	 */
+	smooth?: boolean
 	/** Names the bake in the error a GPU reset raises. */
 	label: string
 	/** How much of the bake is drawn, 0 to 1, after each slice. */
@@ -297,7 +304,22 @@ export async function traceInUvSpace(
 		depthTest: false,
 		depthWrite: false
 	})
-	const target = (type: typeof HalfFloatType | typeof UnsignedByteType) =>
+	// Where each texel lies on the model, for smoothing: drawn as the trace
+	// draws, one value per texel.
+	const guideMaterial = (varying: 'vPosition' | 'vNormal') =>
+		new ShaderMaterial({
+			glslVersion: GLSL3,
+			vertexShader: TRACE_VERTEX,
+			fragmentShader: `in vec3 vPosition;\nin vec3 vNormal;\nout vec4 fragColor;\nvoid main() { fragColor = vec4(${varying}, 1.0); }`,
+			side: DoubleSide,
+			depthTest: false,
+			depthWrite: false
+		})
+	const positionMaterial = guideMaterial('vPosition')
+	const normalMaterial = guideMaterial('vNormal')
+	const target = (
+		type: typeof HalfFloatType | typeof UnsignedByteType | typeof FloatType
+	) =>
 		new WebGLRenderTarget(size, size, {
 			type,
 			minFilter: NearestFilter,
@@ -306,6 +328,7 @@ export async function traceInUvSpace(
 		})
 	const accumulation = target(HalfFloatType)
 	const resolved = target(UnsignedByteType)
+	const guide = target(FloatType)
 	const sheets =
 		trace.density === undefined
 			? sheetsOf(trace.targets, size)
@@ -426,9 +449,26 @@ export async function traceInUvSpace(
 			resolveMaterial.uniforms['accumulated'].value = accumulation.texture
 			renderer.setRenderTarget(resolved)
 			renderer.render(resolveScene, camera)
-			const pixels = new Uint8Array(size * size * 4)
+			let pixels: Uint8Array = new Uint8Array(size * size * 4)
 			renderer.readRenderTargetPixels(resolved, 0, 0, size, size, pixels)
 			throwIfLost()
+			if (trace.smooth) {
+				guide.setSize(size, size)
+				const read = (material: ShaderMaterial) => {
+					for (const child of scene.children)
+						(child as Mesh).material = material
+					renderer.setRenderTarget(guide)
+					renderer.clear()
+					renderer.render(scene, camera)
+					const values = new Float32Array(size * size * 4)
+					renderer.readRenderTargetPixels(guide, 0, 0, size, size, values)
+					return values
+				}
+				const positions = read(positionMaterial)
+				const normals = read(normalMaterial)
+				throwIfLost()
+				pixels = smoothBake(pixels, size, { positions, normals })
+			}
 			fillGutter(pixels, size, trace.empty)
 			for (const material of sheet.materials) {
 				baked.push({ material, size, pixels, texCoord: sheet.texCoord })
@@ -444,6 +484,9 @@ export async function traceInUvSpace(
 		renderer.setClearColor(previousClearColor, previousClearAlpha)
 		accumulation.dispose()
 		resolved.dispose()
+		guide.dispose()
+		positionMaterial.dispose()
+		normalMaterial.dispose()
 		traceMaterial.dispose()
 		resolveMaterial.dispose()
 		disposeGeometries(resolveScene)
