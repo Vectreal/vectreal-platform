@@ -699,8 +699,9 @@ test('publishing bakes occlusion on the GPU into the GLB, from the published cor
 	// kept only some of its samples, or aimed them all one way, misses this.
 	expect(bake.canopy).toBeGreaterThan(70)
 	expect(bake.canopy).toBeLessThan(170)
-	// A second shell 1 mm over the floor hides nothing from the sky: the
-	// floor under it is as open as the floor far from everything.
+	// A second shell 2.5 mm over the floor hides nothing from the sky, to
+	// grazing rays as to steep ones: the floor under it is as open as the
+	// floor far from everything.
 	expect(bake.decal).toBeGreaterThan(245)
 
 	// Every texel above was read from the published GLB: a PNG in the floor's

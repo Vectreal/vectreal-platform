@@ -65,10 +65,13 @@ const boxCorners = (
   floor carries no
   normals and the whole scene is mirrored, so the normals the baker computes
   have to survive the reversed winding.
-  A decal lies 1 mm over a fourth spot, parallel to the floor: a second
+  A decal lies 2.5 mm over a fourth spot, parallel to the floor: a second
   shell, as a modeled sticker or a doubled panel is, that a ray leaving the
   floor meets before anything else. It hides nothing from the sky, so the
-  floor under it must bake as open as the floor beside it.
+  floor under it must bake as open as the floor beside it. At this scene's
+  size that is about three ray biases, far enough that a grazing ray travels
+  past the shell window before it meets the decal unless the window is
+  measured as height.
   With `mask`, a leaf card hangs over a third spot, alpha-masked by that
   image, so only its opaque texels may shade the floor.
 */
@@ -131,7 +134,7 @@ function floorScene(mask?: Uint8Array) {
 					.addPrimitive(
 						caster(
 							'decal',
-							boxCorners([0.4, 0.5], [0.001, 0.0012], [0.75, 0.85])
+							boxCorners([0.4, 0.5], [0.0025, 0.0027], [0.75, 0.85])
 						)
 					)
 			)

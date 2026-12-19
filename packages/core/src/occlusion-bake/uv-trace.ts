@@ -221,9 +221,11 @@ const RAY_BIAS = 5e-4
  */
 const MAX_CUTOUT_HITS = 8
 /**
- * How close, in ray biases along the ray, a surface lying on the one a ray
- * left counts as part of it: a modeled decal, a doubled panel, a coat. It
- * hides nothing from the sky, so the ray passes it.
+ * How close, in ray biases above the surface a ray left, a surface lying on
+ * it counts as part of it: a modeled decal, a doubled panel, a coat. It hides
+ * nothing from the sky, so the ray passes it. Measured as height, not along
+ * the ray, so a grazing ray or a low light passes the same shell a steep one
+ * does.
  */
 const SHELL_BIASES = 4
 /** How parallel to the surface left a second shell is: within about 18 degrees. */
@@ -780,7 +782,7 @@ float wrapped(float x, float mode) {
 // Whether anything opaque lies within maxDistance along the ray from a
 // surface facing \`surfaceNormal\`. A hit on a cutout's clear texel is passed
 // through, and so is a second shell: a surface parallel to the one left,
-// within SHELL_BIASES of it. The ray goes on from there.
+// within SHELL_BIASES above it. The ray goes on from there.
 bool blocked(vec3 origin, vec3 direction, float maxDistance, vec3 surfaceNormal) {
 	uvec4 faceIndices;
 	vec3 faceNormal;
@@ -792,7 +794,7 @@ bool blocked(vec3 origin, vec3 direction, float maxDistance, vec3 surfaceNormal)
 		bool hit = bvhIntersectFirstHit(bvh, origin, direction, faceIndices, faceNormal, barycoord, side, dist);
 		if (!hit || dist > maxDistance) return false;
 		if (
-			travelled + dist < SHELL_BIASES * bias &&
+			(travelled + dist) * dot(direction, surfaceNormal) < SHELL_BIASES * bias &&
 			abs(dot(normalize(faceNormal), surfaceNormal)) > SHELL_PARALLEL
 		) {
 			origin += direction * (dist + bias);
