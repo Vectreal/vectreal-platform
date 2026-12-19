@@ -13,6 +13,7 @@ import {
 import { describe, expect, it, vi } from 'vitest'
 
 import { planBakeUvsFor } from '../light-bake/bake-into-document'
+import { ModelExporter } from '../model-exporter/model-exporter'
 import {
 	planBakeUvs,
 	withoutBakeUvs,
@@ -308,6 +309,41 @@ describe('planBakeUvs', () => {
 })
 
 describe('writeBakeUvs', () => {
+	it('lays out over a spare set only in the published copy, never in the model it was given', async () => {
+		const { document } = model({ extraSets: 1 })
+		// Written to a GLB, which needs the buffer the fixture leaves out.
+		const buffer = document.createBuffer()
+		for (const accessor of document.getRoot().listAccessors()) {
+			accessor.setBuffer(buffer)
+		}
+		const own = tiledPrimitives(document).map((primitive) =>
+			corners(primitive, 'TEXCOORD_1')
+		)
+		const watlas = await freshWatlas()
+
+		// As the publish worker bakes: the layout written into the copy it ships.
+		const published = await new ModelExporter().exportDocumentGLBForPublish(
+			document,
+			{
+				textures: (copy) => writeBakeUvs(planBakeUvs(copy)!, watlas)
+			}
+		)
+
+		tiledPrimitives(document).forEach((primitive, i) => {
+			expect(corners(primitive, 'TEXCOORD_1')).toEqual(own[i])
+		})
+		const shipped = tiledPrimitives(
+			await new ModelExporter().readGlbDocument(published.data)
+		)
+		expect(shipped).toHaveLength(own.length)
+		for (const primitive of shipped) {
+			// The spare set held 0.5 everywhere; the layout spread it out.
+			expect(
+				new Set(corners(primitive, 'TEXCOORD_1').flat()).size
+			).toBeGreaterThan(2)
+		}
+	})
+
 	it('lays out over a set nothing reads, and keeps the sets textures read', async () => {
 		const { document } = model({ extraSets: 1 })
 		const before = tiledPrimitives(document).map((primitive) =>
