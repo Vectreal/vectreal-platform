@@ -24,6 +24,7 @@ import {
 	type Ray
 } from 'three'
 
+import { useCanvasCursor } from '../../hooks/use-canvas-cursor'
 import { cn } from '../class-names'
 import { CAMERA_LIMITS_LAYER } from './camera-limits-layer'
 import { occlusionRayFar } from './hotspot-occlusion'
@@ -505,14 +506,7 @@ export function EditorHandle({
 		? { transform: `translateY(${offsetPx}px)` }
 		: undefined
 	const behind = useBehind(position, occluder)
-	useEffect(() => {
-		if (!active) return
-		const canvas = gl.domElement
-		canvas.style.cursor = dragging ? 'grabbing' : 'grab'
-		return () => {
-			canvas.style.cursor = ''
-		}
-	}, [active, dragging, gl])
+	useCanvasCursor(active ? (dragging ? 'grabbing' : 'grab') : null)
 
 	// A double-click on a handle is two presses on it, not a request to focus
 	// the view on what lies behind it.

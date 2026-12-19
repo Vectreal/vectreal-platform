@@ -51,6 +51,10 @@
 			"types": "./poster.d.ts",
 			"default": "./poster.js"
 		},
+		"./raycast": {
+			"types": "./raycast.d.ts",
+			"default": "./raycast.js"
+		},
 		"./locales/*": {
 			"types": "./locales/*.d.ts",
 			"default": "./locales/*.js"

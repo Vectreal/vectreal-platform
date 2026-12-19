@@ -35,5 +35,6 @@ export {
 	type CameraControlsProps
 } from './components/camera-controls'
 export * from './components/scene'
+export { useCanvasCursor } from './hooks/use-canvas-cursor'
 export * from './components/info-popover'
 export { InfoPopoverHowToMove } from './components/info-popover-how-to-move'

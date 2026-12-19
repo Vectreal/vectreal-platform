@@ -36,6 +36,7 @@
 			"@vctrl/viewer/hotspots": ["packages/viewer/src/hotspots.ts"],
 			"@vctrl/viewer/camera-flight": ["packages/viewer/src/camera-flight.ts"],
 			"@vctrl/viewer/poster": ["packages/viewer/src/poster.ts"],
+			"@vctrl/viewer/raycast": ["packages/viewer/src/raycast.ts"],
 			"@vctrl/viewer/locales/*": ["packages/viewer/src/locales/*.ts"],
 			"@vctrl/core": ["packages/core/src/index.ts"],
 			"@vctrl/core/model-formats": ["packages/core/src/model-formats/index.ts"],

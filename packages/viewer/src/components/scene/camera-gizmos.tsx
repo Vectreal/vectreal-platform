@@ -16,6 +16,7 @@ import {
 	type PerspectiveCamera
 } from 'three'
 
+import { useCanvasCursor } from '../../hooks/use-canvas-cursor'
 import { posedOnViewport, useEditorOverlay } from './camera-limits-drawing'
 import {
 	hitHandle,
@@ -292,14 +293,7 @@ function CameraGizmo({
 	)
 
 	const pickable = !selected && !behind && hovered
-	useEffect(() => {
-		if (!pickable) return
-		const canvas = gl.domElement
-		canvas.style.cursor = 'pointer'
-		return () => {
-			canvas.style.cursor = ''
-		}
-	}, [gl, pickable])
+	useCanvasCursor(pickable ? 'pointer' : null)
 
 	return (
 		<group>
