@@ -73,14 +73,8 @@ export interface MaterialWarning {
 	fixes: MaterialFix[]
 }
 
-/**
- * What looks implausible about one source material as it now stands (its
- * values with the author's `edit` on top): values a real surface does not
- * have, which an exporter left or a model was authored with. A value drawn
- * from a texture is not judged, since its factor only scales the texture,
- * and glass (transmission) is not held to the rules for opaque color.
- */
-export function materialWarnings(
+/** The rules alone; see `materialWarnings`. */
+function rawWarnings(
 	material: MaterialDescription,
 	edit: MaterialOverride | undefined
 ): MaterialWarning[] {
@@ -100,15 +94,9 @@ export function materialWarnings(
 	const lum = luminance(color)
 	const darkForMetal = !textured.baseColor && lum < METAL_DARKEST
 	const warnings: MaterialWarning[] = []
-	/** Non-metal, lifted out of too-dark if that is where it would land. */
 	const nonMetal: MaterialFix = {
 		label: 'Make it non-metal',
-		patch: {
-			metallic: 0,
-			...(!textured.baseColor && lum < DIELECTRIC_DARKEST
-				? { baseColor: scaledTo(color, DIELECTRIC_DARK_FIX) }
-				: {})
-		}
+		patch: patchOf('metallic', 0)
 	}
 
 	if (!textured.metallicRoughness) {
@@ -207,4 +195,57 @@ export function materialWarnings(
 	}
 
 	return warnings
+}
+
+/** How many warnings one fix may settle on its way; each changes a field. */
+const SETTLE_LIMIT = 6
+
+/**
+ * `patch` with what it leaves implausible put right too, by the first fix of
+ * each warning left, so a fix never lands the material in another warning:
+ * making a white metal non-metal also darkens it out of too-bright.
+ */
+function settled(
+	material: MaterialDescription,
+	edit: MaterialOverride | undefined,
+	patch: MaterialPatch
+): MaterialPatch {
+	let next = patch
+	for (let i = 0; i < SETTLE_LIMIT; i++) {
+		const [left] = rawWarnings(material, { ...base(material, edit), ...next })
+		if (!left) break
+		next = { ...next, ...left.fixes[0].patch }
+	}
+	return next
+}
+
+/** The edit `patch` goes on top of, as an override a rule can read. */
+const base = (
+	material: MaterialDescription,
+	edit: MaterialOverride | undefined
+): MaterialOverride =>
+	edit ?? {
+		name: material.name,
+		index: material.index,
+		fingerprint: material.fingerprint
+	}
+
+/**
+ * What looks implausible about one source material as it now stands (its
+ * values with the author's `edit` on top): values a real surface does not
+ * have, which an exporter left or a model was authored with. A value drawn
+ * from a texture is not judged, since its factor only scales the texture,
+ * and glass (transmission) is not held to the rules for opaque color.
+ */
+export function materialWarnings(
+	material: MaterialDescription,
+	edit: MaterialOverride | undefined
+): MaterialWarning[] {
+	return rawWarnings(material, edit).map((warning) => ({
+		...warning,
+		fixes: warning.fixes.map((fix) => ({
+			...fix,
+			patch: settled(material, edit, fix.patch)
+		}))
+	}))
 }

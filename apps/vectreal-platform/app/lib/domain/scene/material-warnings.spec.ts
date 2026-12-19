@@ -112,13 +112,30 @@ describe('materialWarnings', () => {
 			// Saturated: scaling alone tops out under a metal's floor.
 			{ ...base, metallic: 1, baseColor: rgb(0.3, 0.02, 0.02) },
 			{ ...base, metallic: 1, roughness: 1, baseColor: rgb(0.8, 0.8, 0.8) },
+			// Fixes that touch one field would land these in a second warning.
+			{ ...base, metallic: 1, roughness: 1, baseColor: rgb(1, 1, 1) },
+			{ ...base, metallic: 1, roughness: 1, baseColor: rgb(0, 0, 0) },
+			{ ...base, metallic: 0.7, roughness: 1, baseColor: rgb(0.8, 0.8, 0.8) },
+			{
+				...base,
+				metallic: 0.7,
+				roughness: 0.01,
+				baseColor: rgb(0.8, 0.8, 0.8)
+			},
+			{ ...base, metallic: 0.3, baseColor: rgb(1, 1, 1) },
+			{
+				...base,
+				alphaMode: 'BLEND' as const,
+				opacity: 0,
+				baseColor: rgb(0, 0, 0)
+			},
 			{ ...base, alphaMode: 'BLEND' as const, opacity: 0 },
 			{ ...base, alphaMode: 'MASK' as const, opacity: 0.3 }
 		]
 		for (const material of cases) {
-			const [first] = materialWarnings(material, undefined)
-			expect(first).toBeDefined()
-			for (const fix of first.fixes) {
+			const warnings = materialWarnings(material, undefined)
+			expect(warnings.length).toBeGreaterThan(0)
+			for (const fix of warnings.flatMap((warning) => warning.fixes)) {
 				// Clears its warning, and lands in no other.
 				expect(kinds(material, edited(fix.patch))).toEqual([])
 			}
