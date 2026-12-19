@@ -35,6 +35,7 @@ import type {
 	StudioFinishPlan
 } from '../../workers/publish-export.worker.types'
 import type { StudioFinishFailure } from '../domain/scene/client/studio-finish-reasons'
+import type { MaterialPatch } from '../domain/scene/material-edit'
 import type {
 	LocalLightPick,
 	LocalLightPlacementRequest
@@ -81,6 +82,18 @@ const capturedThumbnailFrameAtom = atom<CapturedThumbnailFrame | null>(null)
 // Last-saved baselines. Atoms rather than component state so they survive a
 // route transition between /publisher and /publisher/:sceneId, which does not
 // remount the page.
+/**
+ * A material field being changed, shown on the model before the change is
+ * derived into it: while a slider is dragged, and once released (`committed`)
+ * until the model carrying it arrives. Keyed by the source material's name,
+ * which the shown model's materials keep.
+ */
+const materialPreviewAtom = atom<{
+	name: string
+	patch: MaterialPatch
+	committed: boolean
+} | null>(null)
+
 const lastSavedSettingsAtom = atom<SceneSettings | null>(null)
 const lastSavedSceneMetaAtom = atom<SceneMetaState | null>(null)
 
@@ -761,6 +774,7 @@ const viewDirectionAtom = atom<{ azimuth: number; elevation: number } | null>(
 )
 
 export {
+	materialPreviewAtom,
 	modelCamerasAtom,
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,

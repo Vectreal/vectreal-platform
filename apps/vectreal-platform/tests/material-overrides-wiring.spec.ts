@@ -73,3 +73,31 @@ describe('material edits and the derive', () => {
 		)
 	})
 })
+
+describe('a material field being changed, on the model', () => {
+	const scene = read('components', 'publisher', 'publisher-editor-scene.tsx')
+
+	it('is shown inside the canvas, on the model the viewer draws', () => {
+		expect(scene).toMatch(
+			/<EditorViewTracker \/>\s*<MaterialPreview model=\{modelRoot\} \/>/
+		)
+	})
+
+	it('shows the patch and puts the model back when the preview ends', () => {
+		expect(scene).toMatch(
+			/const restore = previewMaterialPatch\(\s*materialsNamed\(model, preview\.name\),\s*preview\.patch\s*\)\s*invalidate\(\)\s*return \(\) => \{\s*restore\(\)\s*invalidate\(\)/
+		)
+	})
+
+	it('ends a committed preview once the model carrying it arrived', () => {
+		expect(scene).toMatch(
+			/if \(preview\?\.committed && !isModelUpdating\) setPreview\(null\)/
+		)
+	})
+
+	it('ends with the scene', () => {
+		expect(read('hooks', 'scene-loader', 'use-scene-settings.ts')).toMatch(
+			/setMaterialPreview\(null\)/
+		)
+	})
+})

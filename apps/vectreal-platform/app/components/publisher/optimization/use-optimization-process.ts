@@ -13,6 +13,7 @@ import {
 } from '../../../lib/domain/scene'
 import { materialRederiveSettings } from '../../../lib/domain/scene/client/material-rederive'
 import { optimizationsMatch } from '../../../lib/domain/scene/client/optimization-inference'
+import { openComposeToolAtom } from '../../../lib/stores/publisher-config-store'
 import {
 	documentOptimizationsAtom,
 	keptOriginalAtom,
@@ -276,20 +277,24 @@ export const useOptimizationProcess = ({
 	const deriveLatest = useLatestWins(derivePass)
 
 	/**
-	 * A reopened scene's kept original becomes the source while the drawer is
-	 * open, before any choice can be made: the drawer shows it loading in place
-	 * of the presets until it has loaded or failed. It waits for the optimizer
+	 * A reopened scene's kept original becomes the source while the drawer or
+	 * the Materials tool is open, before any choice can be made: each shows it
+	 * loading until it has loaded or failed. It waits for the optimizer
 	 * to be ready, since `setSource` cannot replace a document still being
 	 * taken in. A failed download leaves passes on the saved version and is
-	 * tried again the next time the drawer opens.
+	 * tried again the next time either opens.
 	 */
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
+	// The Materials tool wants it too: an edit records the material it was
+	// made on, and the original's are the ones every later pass starts from.
+	const openComposeTool = useAtomValue(openComposeToolAtom)
+	const wantsOriginal = isOpen || openComposeTool === 'materials'
 	const loadingOriginalRef = useRef<SceneSourceRef | null>(null)
 	const [originalProgress, setOriginalProgress] = useState<LoadProgress | null>(
 		null
 	)
 	useEffect(() => {
-		if (!isOpen) {
+		if (!wantsOriginal) {
 			if (unreadable) {
 				store.set(keptOriginalAtom, (prev) => ({ ...prev, unreadable: false }))
 			}
@@ -342,7 +347,7 @@ export const useOptimizationProcess = ({
 			}
 		})()
 	}, [
-		isOpen,
+		wantsOriginal,
 		stored,
 		unreadable,
 		loadId,

@@ -8,6 +8,10 @@ import * as THREE from 'three'
 import { EDITOR_VIEW_FOV } from '../../constants/viewer-defaults'
 import { applyHotspotPlacement } from '../../lib/domain/scene/client/apply-hotspot-placement'
 import {
+	materialsNamed,
+	previewMaterialPatch
+} from '../../lib/domain/scene/material-preview'
+import {
 	isHotspotPlacementGesture,
 	prepareHotspotRaycaster,
 	resolveHotspotAnchor
@@ -18,12 +22,14 @@ import {
 	isClickToPlaceActiveAtom,
 	isPreviewModeAtom,
 	localLightPlacementAtom,
+	materialPreviewAtom,
 	showsVisitorChromeAtom,
 	cameraAimArmedAtom,
 	cameraAimPickAtom,
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
+import { isModelUpdatingAtom } from '../../lib/stores/scene-optimization-store'
 import {
 	activeHotspotIdAtom,
 	hotspotsAtom,
@@ -530,6 +536,36 @@ export function EditorViewTracker() {
  * outside an editor - the transform gizmo, click-to-place, and getting the view
  * cube out of the way while placement is armed.
  */
+/**
+ * Shows the material field being changed on the model, before the edit is
+ * derived into it, and puts the model back as it was once the preview ends.
+ * A committed preview ends when the model carrying the edit has arrived.
+ */
+function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
+	const [preview, setPreview] = useAtom(materialPreviewAtom)
+	const isModelUpdating = useAtomValue(isModelUpdatingAtom)
+	const invalidate = useThree((state) => state.invalidate)
+
+	useEffect(() => {
+		if (preview?.committed && !isModelUpdating) setPreview(null)
+	}, [preview, isModelUpdating, setPreview])
+
+	useEffect(() => {
+		if (!preview || !model) return
+		const restore = previewMaterialPatch(
+			materialsNamed(model, preview.name),
+			preview.patch
+		)
+		invalidate()
+		return () => {
+			restore()
+			invalidate()
+		}
+	}, [preview, model, invalidate])
+
+	return null
+}
+
 export const PublisherEditorScene = memo(() => {
 	// Read for rendering; every write goes through the store below, so the pair
 	// of atoms a placement touches stays one edit.
@@ -622,6 +658,7 @@ export const PublisherEditorScene = memo(() => {
 	return (
 		<>
 			<EditorViewTracker />
+			<MaterialPreview model={modelRoot} />
 
 			{isHotspotToolActive && activeHotspot && (
 				<HotspotGizmo

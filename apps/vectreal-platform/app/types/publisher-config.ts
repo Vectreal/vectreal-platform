@@ -1,7 +1,12 @@
 //// Process state
 export type SidebarMode = 'optimize' | 'compose'
 export type ComposeTool =
-	'lighting' | 'background' | 'camera-controls' | 'hotspots' | 'animation'
+	| 'lighting'
+	| 'background'
+	| 'materials'
+	| 'camera-controls'
+	| 'hotspots'
+	| 'animation'
 /** A control the published viewer draws for visitors (`visitor-controls.ts`). */
 export type VisitorControl =
 	'info' | 'hints' | 'fullscreen' | 'switcher' | 'playback' | 'back'

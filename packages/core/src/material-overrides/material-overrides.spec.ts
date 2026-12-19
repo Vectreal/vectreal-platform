@@ -5,10 +5,10 @@ import {
 } from '@gltf-transform/extensions'
 import { describe, expect, it } from 'vitest'
 
+import { materialFingerprint } from './material-description'
 import {
 	applyMaterialOverrides,
-	matchMaterialOverrides,
-	materialFingerprint
+	matchMaterialOverrides
 } from './material-overrides'
 
 import type { MaterialOverride } from '../types/scene-types'

@@ -3,40 +3,11 @@ import {
 	KHRMaterialsEmissiveStrength
 } from '@gltf-transform/extensions'
 
+import { materialFingerprint } from './material-description'
 import { MATERIAL_EXTRAS_KEY } from './material-extras'
 
 import type { MaterialOverride } from '../types/scene-types'
 import type { Document, Material } from '@gltf-transform/core'
-
-const round = (value: number) => Math.round(value * 1e4) / 1e4
-
-/**
- * A short digest of a source material: its factors, how it blends, and which
- * of its slots carry a texture. Two materials with the same name and place
- * but a different digest are different materials, and an edit made on one is
- * never put on the other.
- */
-export function materialFingerprint(material: Material): string {
-	const canonical = JSON.stringify([
-		material.getBaseColorFactor().map(round),
-		round(material.getMetallicFactor()),
-		round(material.getRoughnessFactor()),
-		material.getEmissiveFactor().map(round),
-		material.getAlphaMode(),
-		material.getDoubleSided(),
-		Boolean(material.getBaseColorTexture()),
-		Boolean(material.getMetallicRoughnessTexture()),
-		Boolean(material.getNormalTexture()),
-		Boolean(material.getEmissiveTexture()),
-		Boolean(material.getOcclusionTexture())
-	])
-	let hash = 0x811c9dc5
-	for (let i = 0; i < canonical.length; i++) {
-		hash ^= canonical.charCodeAt(i)
-		hash = Math.imul(hash, 0x01000193)
-	}
-	return (hash >>> 0).toString(16).padStart(8, '0')
-}
 
 export interface MaterialMatchOptions {
 	/**

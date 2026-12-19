@@ -1,4 +1,5 @@
 import { changedSettingsPaths } from '../../lib/domain/scene/client/scene-history'
+import { describeMaterialEdit } from '../../lib/domain/scene/material-edit'
 import { isPairedHotspotCamera } from '../../lib/domain/scene/scene-camera'
 import { hotspotDisplayName } from './sidebars/compose-sidebar/hotspot-settings/use-hotspot-edits'
 import { LIGHT_LABELS } from './sidebars/compose-sidebar/lighting-settings/light-views'
@@ -331,7 +332,8 @@ const SECTIONS: { [K in keyof Required<SceneEditSettings>]: DescribeSection } =
 		camera: (before, after) => describeCameras(before.camera, after.camera),
 		controls: () => 'Camera movement',
 		presentation: () => 'Viewer options',
-		materials: () => 'Materials',
+		materials: (before, after) =>
+			describeMaterialEdit(before.materials, after.materials),
 		environment: () => 'Environment',
 		shadows: () => 'Shadows',
 		bounds: () => 'Model bounds'

@@ -81,6 +81,21 @@ const lighting = (edit: (lighting: LightingSettings) => LightingSettings) =>
 	describeSceneStep(step({ lighting: edit(base.lighting) }))
 
 describe('describeSceneStep', () => {
+	it('names a material edit by its field and material', () => {
+		expect(
+			describeSceneStep(
+				step(
+					{
+						materials: [
+							{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', roughness: 0.6 }
+						]
+					},
+					{ materials: [] }
+				)
+			)
+		).toBe('Roughness, BrakeDisc')
+	})
+
 	it('names a studio light and the field the panel calls it by', () => {
 		expect(
 			lighting((l) => ({
