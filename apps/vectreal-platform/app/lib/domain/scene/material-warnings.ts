@@ -97,7 +97,13 @@ function rawWarnings(
 	const roughness = value('roughness')
 	const color = value('baseColor')
 	const alphaMode = value('alphaMode')
-	const textured = material.textures
+	// What the material reads once edited: a replaced texture no longer.
+	const textured = {
+		...material.textures,
+		metallicRoughness:
+			material.textures.metallicRoughness &&
+			!value('removeTextures').includes('metallicRoughness')
+	}
 	// Blended and see-through; exporters also write solid parts as BLEND.
 	const isGlass =
 		material.transmission > 0 ||

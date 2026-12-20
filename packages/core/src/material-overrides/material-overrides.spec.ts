@@ -1,4 +1,4 @@
-import { Document } from '@gltf-transform/core'
+import { Document, NodeIO } from '@gltf-transform/core'
 import {
 	KHRMaterialsClearcoat,
 	type Clearcoat
@@ -259,5 +259,82 @@ describe('matching by name alone', () => {
 			matchMaterialOverrides(document, [override], { byFingerprint: false })
 				.matched[0].material
 		).toBe(disc)
+	})
+})
+
+describe('applyMaterialOverrides removing a texture', () => {
+	/** A disc whose metal and roughness texture is its own, or packed with occlusion. */
+	function textured({ packed = false, shared = false } = {}) {
+		const { document, disc, tire } = car()
+		document.createBuffer()
+		const orm = document
+			.createTexture('Disc_orm')
+			.setImage(new Uint8Array([1, 2, 3]))
+			.setMimeType('image/png')
+		disc.setMetallicRoughnessTexture(orm)
+		if (packed) disc.setOcclusionTexture(orm)
+		if (shared) tire.setMetallicRoughnessTexture(orm)
+		return { document, disc, orm }
+	}
+	const images = async (document: Document) =>
+		(
+			await new NodeIO()
+				.registerExtensions([KHRMaterialsClearcoat])
+				.writeJSON(document)
+		).json.images?.length ?? 0
+	const removeFrom = (
+		document: Document,
+		disc: ReturnType<typeof car>['disc']
+	) =>
+		applyMaterialOverrides(
+			document,
+			matchMaterialOverrides(document, [
+				overrideOf(disc, 0, { removeTextures: ['metallicRoughness'] })
+			]).matched
+		)
+
+	it('empties the slot, and ships no image nothing else reads', async () => {
+		const { document, disc } = textured()
+		removeFrom(document, disc)
+		expect(disc.getMetallicRoughnessTexture()).toBeNull()
+		expect(document.getRoot().listTextures()).toEqual([])
+		expect(await images(document)).toBe(0)
+	})
+
+	it('keeps a packed image occlusion still reads', async () => {
+		const { document, disc, orm } = textured({ packed: true })
+		removeFrom(document, disc)
+		expect(disc.getMetallicRoughnessTexture()).toBeNull()
+		expect(disc.getOcclusionTexture()).toBe(orm)
+		expect(await images(document)).toBe(1)
+	})
+
+	it("keeps an image another material's slot reads", async () => {
+		const { document, disc, orm } = textured({ shared: true })
+		removeFrom(document, disc)
+		expect(document.getRoot().listTextures()).toEqual([orm])
+	})
+
+	it('keeps an image a clearcoat layer still reads', async () => {
+		const { document, disc, orm } = textured()
+		const layer = document
+			.createExtension(KHRMaterialsClearcoat)
+			.createClearcoat()
+			.setClearcoatRoughnessTexture(orm)
+		disc.setExtension(KHRMaterialsClearcoat.EXTENSION_NAME, layer)
+		removeFrom(document, disc)
+		expect(document.getRoot().listTextures()).toEqual([orm])
+		expect(await images(document)).toBe(1)
+	})
+
+	it('keeps the texture without a removal', async () => {
+		const { document, disc, orm } = textured()
+		applyMaterialOverrides(
+			document,
+			matchMaterialOverrides(document, [overrideOf(disc, 0, { metallic: 0 })])
+				.matched
+		)
+		expect(disc.getMetallicRoughnessTexture()).toBe(orm)
+		expect(await images(document)).toBe(1)
 	})
 })

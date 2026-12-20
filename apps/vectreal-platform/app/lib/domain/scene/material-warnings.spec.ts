@@ -48,6 +48,19 @@ const rgb = (r: number, g: number, b: number): [number, number, number] => [
 ]
 
 describe('materialWarnings', () => {
+	it('judges metal and roughness by their numbers once their texture is replaced', () => {
+		const textured = {
+			...base,
+			metallic: 1,
+			roughness: 1,
+			textures: { ...base.textures, metallicRoughness: true }
+		}
+		expect(kinds(textured)).toEqual([])
+		expect(
+			kinds(textured, edited({ removeTextures: ['metallicRoughness'] }))
+		).toEqual(['metallic-default'])
+	})
+
 	it('names the value each warning is about, so the panel can show it there', () => {
 		const fieldOf = (material: MaterialDescription) =>
 			materialWarnings(material, undefined).map(({ kind, field }) => [
