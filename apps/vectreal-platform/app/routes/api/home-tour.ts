@@ -12,7 +12,7 @@ import type { Route } from './+types/home-tour'
 */
 const FOUND_CACHE = { 'Cache-Control': 'public, max-age=300' }
 
-/** The scene the home page's three-photos band tours, or 404 while there is none. */
+/** The scene a home page band tours on scroll, or 404 while there is none. */
 export async function loader({ request }: Route.LoaderArgs) {
 	const scene = await resolveHomeTour(request)
 	return scene

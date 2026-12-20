@@ -19,10 +19,11 @@ const TOUR_EMBED_OPTIONS = [
 
 export const homeTourDeps = {
 	/**
-	 * `HOME_TOUR_SCENE`: the embed URL of the published scene the home page's
-	 * three-photos band tours, as the publisher's embed panel copies it, token
+	 * `HOME_TOUR_SCENE`: the embed URL of the published scene a home page band
+	 * tours on scroll, as the publisher's embed panel copies it, token
 	 * included. Its saved cameras, in order, are the stations. Unset or empty
-	 * is no tour, and the band shows its steps as they are.
+	 * is no tour, and the band shows its steps as they are. No band mounts it
+	 * until the landing page is rebuilt on the messaging core.
 	 */
 	raw: () => process.env.HOME_TOUR_SCENE,
 	...publishedEmbedSceneDeps

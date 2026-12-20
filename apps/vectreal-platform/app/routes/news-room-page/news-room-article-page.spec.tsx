@@ -256,7 +256,7 @@ describe('a newsroom article read without analytics consent', () => {
 		})
 		scrollTo(0)
 		const article = getNewsArticles().find(
-			({ cta }) => !['agent', 'convert', 'free-model'].includes(cta.kind)
+			({ cta }) => !['agent', 'convert'].includes(cta.kind)
 		)
 		if (!article) throw new Error('no article leading to the Publisher')
 		const Stub = createRoutesStub([

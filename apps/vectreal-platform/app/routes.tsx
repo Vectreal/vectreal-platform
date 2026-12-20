@@ -154,9 +154,6 @@ export default [
 		// Pricing page
 		route('pricing', './routes/pricing-page/pricing-page.tsx'),
 		route('contact', './routes/contact-page.tsx'),
-		route('free-model', './routes/free-model-page.tsx'),
-		// Where an agency letter's short address forwards; unlinked and noindex.
-		route('agenturen', './routes/agency-page.tsx'),
 
 		// Legal pages
 		layout('./routes/layouts/mdx-layout.tsx', { id: 'legal-mdx-layout' }, [
@@ -313,8 +310,13 @@ export default [
 		id: 'privacy-short-link'
 	}),
 	route('terms', './routes/legal-short-link.ts', { id: 'terms-short-link' }),
-	// The address printed on each free-model letter's card
-	route('c/:code', './routes/letter-short-link.ts'),
+	// Pages that left the product, each moved permanently to the page that answers it now
+	route('free-model', './routes/retired-page-redirect.ts', {
+		id: 'free-model-redirect'
+	}),
+	route('agenturen', './routes/retired-page-redirect.ts', {
+		id: 'agenturen-redirect'
+	}),
 
 	// Dashboard - each route handles its own data loading
 	...prefix('dashboard', [
@@ -370,8 +372,7 @@ export default [
 			),
 			route('settings', './routes/dashboard-page/settings.tsx'),
 			route('connected-agents', './routes/dashboard-page/connected-agents.tsx'),
-			route('generations', './routes/dashboard-page/generations.tsx'),
-			route('intake', './routes/dashboard-page/intake.tsx')
+			route('generations', './routes/dashboard-page/generations.tsx')
 		])
 	])
 ] satisfies RouteConfig

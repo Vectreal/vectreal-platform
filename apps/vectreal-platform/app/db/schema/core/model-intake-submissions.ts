@@ -9,20 +9,23 @@ import {
 	uuid
 } from 'drizzle-orm/pg-core'
 
-import {
-	MODEL_INTAKE_OUTCOMES,
-	MODEL_INTAKE_STATUSES
-} from '../../../lib/domain/model-intake/model-intake-shared'
+/*
+  The free-model form and its letters left the product; only the daily purge
+  still reads these tables, until they are dropped. The enum values are the
+  Postgres enum's, in its order.
+*/
 
-export const modelIntakeStatusEnum = pgEnum(
-	'model_intake_status',
-	MODEL_INTAKE_STATUSES
-)
+export const modelIntakeStatusEnum = pgEnum('model_intake_status', [
+	'received',
+	'in_cleanup',
+	'delivered',
+	'pilot_booked'
+])
 
-export const modelIntakeOutcomeEnum = pgEnum(
-	'model_intake_outcome',
-	MODEL_INTAKE_OUTCOMES
-)
+export const modelIntakeOutcomeEnum = pgEnum('model_intake_outcome', [
+	'usable',
+	'unusable'
+])
 
 /** Whether both notification emails left, as `contact_submissions` records it. */
 export const modelIntakeEmailStatusEnum = pgEnum('model_intake_email_status', [

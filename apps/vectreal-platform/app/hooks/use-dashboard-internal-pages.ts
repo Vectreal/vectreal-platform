@@ -4,7 +4,7 @@ import type { DashboardInternalPages } from '../lib/domain/dashboard/dashboard-t
 
 export const DASHBOARD_INTERNAL_PAGES_URL = '/api/dashboard/internal-pages'
 
-const NONE: DashboardInternalPages = { generations: false, intake: false }
+const NONE: DashboardInternalPages = { generations: false }
 
 /**
  * The internal pages this user may open, asked once the dashboard is on

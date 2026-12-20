@@ -120,7 +120,7 @@ export function HeroSheet() {
 							size="lg"
 							className="tap-target relative"
 						>
-							<Link to="/free-model">
+							<Link to="/contact">
 								{HERO.primaryCta}
 								<ArrowRight aria-hidden="true" />
 							</Link>

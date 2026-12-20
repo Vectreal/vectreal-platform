@@ -28,7 +28,6 @@
 		"ktx2-encoder": "catalog:",
 		"lucide-react": "^1.88.0",
 		"postgres": "^3.4.11",
-		"qrcode": "^1.5.4",
 		"react": "catalog:",
 		"react-dom": "catalog:",
 		"react-dropzone": "^20.2.1",

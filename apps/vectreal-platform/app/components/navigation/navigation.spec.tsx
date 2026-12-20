@@ -137,9 +137,9 @@ describe('the site nav', () => {
 		) as HTMLElement
 		expect(
 			within(panel)
-				.getByRole('link', { name: /Free 3D model/ })
+				.getByRole('link', { name: /Converters/ })
 				.getAttribute('href')
-		).toBe('/free-model')
+		).toBe('/convert')
 
 		within(panel).getAllByRole('link')[0].focus()
 		fireEvent.keyDown(document, { key: 'Escape' })

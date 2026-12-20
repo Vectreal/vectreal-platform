@@ -3,7 +3,6 @@ import {
 	deleteIntakeRow,
 	findExistingIntakeIds,
 	findIntakeByReference,
-	findIntakeForDeletion,
 	selectExpiredIntakeLetters,
 	selectExpiredIntakes
 } from './model-intake-repository.server'
@@ -20,14 +19,6 @@ import {
 async function deleteIntake(row: { id: string }) {
 	await deleteIntakeFolder(row.id)
 	await deleteIntakeRow(row.id)
-}
-
-/** From the internal page. Returns false for an id that does not exist. */
-export async function deleteIntakeById(id: string): Promise<boolean> {
-	const row = await findIntakeForDeletion(id)
-	if (!row) return false
-	await deleteIntake(row)
-	return true
 }
 
 /** A brand's deletion request quotes its reference code. */

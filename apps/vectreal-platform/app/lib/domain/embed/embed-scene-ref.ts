@@ -1,6 +1,6 @@
 /*
   Import-free, so the client-safe rule modules that read an embed URL from
-  config (the intake's, the home tour's) take nothing else with it.
+  config (the home tour's) take nothing else with it.
 */
 
 /** A published scene, as its embed URL names it. */

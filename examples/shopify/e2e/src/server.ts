@@ -20,7 +20,6 @@ import {
 const SHOPIFY_DIR = join(import.meta.dirname, '../..')
 const SECTION_FILE = join(SHOPIFY_DIR, 'vectreal-scene-tour.liquid')
 const SNIPPET_FILE = join(SHOPIFY_DIR, 'vectreal-gallery-slide.liquid')
-const LINK_FILE = join(SHOPIFY_DIR, 'vectreal-free-model-link.liquid')
 const PAGE_FILE = join(import.meta.dirname, 'product-page.liquid')
 const HORIZON_PAGE_FILE = join(
 	import.meta.dirname,
@@ -306,7 +305,6 @@ if (LIVE_RELOAD) {
 	for (const file of [
 		SECTION_FILE,
 		SNIPPET_FILE,
-		LINK_FILE,
 		PAGE_FILE,
 		HORIZON_PAGE_FILE
 	]) {

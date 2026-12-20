@@ -9,15 +9,11 @@ vi.mock('../app/lib/http/auth.server', () => ({ getAuthUser: vi.fn() }))
 vi.mock('../app/lib/domain/img-to-3d/img-to-3d-access.server', () => ({
 	isImgTo3dEnabledFor: vi.fn()
 }))
-vi.mock('../app/lib/domain/model-intake/model-intake-admin.server', () => ({
-	isIntakeAdmin: vi.fn()
-}))
 vi.mock('../app/lib/observability/report-server-error.server', () => ({
 	reportServerError: vi.fn()
 }))
 
 import { isImgTo3dEnabledFor } from '../app/lib/domain/img-to-3d/img-to-3d-access.server'
-import { isIntakeAdmin } from '../app/lib/domain/model-intake/model-intake-admin.server'
 import { getAuthUser } from '../app/lib/http/auth.server'
 import { reportServerError } from '../app/lib/observability/report-server-error.server'
 import { loader } from '../app/routes/api/dashboard.internal-pages'
@@ -37,7 +33,6 @@ async function ask() {
 beforeEach(() => {
 	vi.mocked(getAuthUser).mockReset().mockResolvedValue({ user })
 	vi.mocked(isImgTo3dEnabledFor).mockReset().mockResolvedValue(false)
-	vi.mocked(isIntakeAdmin).mockReset().mockResolvedValue(false)
 	vi.mocked(reportServerError).mockReset()
 })
 
@@ -51,18 +46,9 @@ describe('GET /api/dashboard/internal-pages', () => {
 		expect(response.headers.get('Cache-Control')).toBe('private, no-store')
 		expect(body).toEqual({
 			success: true,
-			data: { generations: true, intake: false }
+			data: { generations: true }
 		})
 		expect(isImgTo3dEnabledFor).toHaveBeenCalledWith(user)
-		expect(isIntakeAdmin).toHaveBeenCalledWith(user)
-	})
-
-	it('maps the intake gate to intake alone', async () => {
-		vi.mocked(isIntakeAdmin).mockResolvedValue(true)
-
-		const { body } = await ask()
-
-		expect(body.data).toEqual({ generations: false, intake: true })
 	})
 
 	it('opens nothing, with a 200, when nobody is signed in', async () => {
@@ -70,12 +56,11 @@ describe('GET /api/dashboard/internal-pages', () => {
 			new Response(null, { status: 401 })
 		)
 		vi.mocked(isImgTo3dEnabledFor).mockResolvedValue(true)
-		vi.mocked(isIntakeAdmin).mockResolvedValue(true)
 
 		const { response, body } = await ask()
 
 		expect(response.status).toBe(200)
-		expect(body.data).toEqual({ generations: false, intake: false })
+		expect(body.data).toEqual({ generations: false })
 		expect(isImgTo3dEnabledFor).not.toHaveBeenCalled()
 	})
 
@@ -86,7 +71,7 @@ describe('GET /api/dashboard/internal-pages', () => {
 		const { response, body } = await ask()
 
 		expect(response.status).toBe(200)
-		expect(body.data).toEqual({ generations: false, intake: false })
+		expect(body.data).toEqual({ generations: false })
 		expect(reportServerError).toHaveBeenCalledWith(failure, expect.anything())
 	})
 })

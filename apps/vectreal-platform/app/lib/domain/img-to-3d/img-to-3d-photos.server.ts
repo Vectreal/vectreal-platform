@@ -1,13 +1,19 @@
 import { all as readHeicImages } from 'heic-decode'
 import sharp from 'sharp'
 
-import {
-	MODEL_INTAKE_MAX_PHOTO_BYTES,
-	MODEL_INTAKE_PHOTO_COUNT,
-	type ModelIntakeFieldErrors
-} from './model-intake-shared'
+/** How many photos one object is made from: front, side and back. */
+export const GENERATION_PHOTO_COUNT = 3
 
-export interface IntakePhoto {
+/** The most one photo may weigh before it is decoded. */
+export const GENERATION_MAX_PHOTO_BYTES = 15_000_000
+
+/** Why a set of photos was refused, and which photo when it is one of them. */
+export interface PhotoRefusal {
+	photos: 'photosCount' | 'photoSize' | 'photoType'
+	photoIndex?: number
+}
+
+export interface GenerationPhoto {
 	bytes: Buffer
 	extension: 'jpg' | 'png' | 'webp'
 	contentType: 'image/jpeg' | 'image/png' | 'image/webp'
@@ -20,9 +26,9 @@ const OUTPUT_BY_FORMAT = {
 } as const
 
 /**
- * Turns the uploads into the files that are stored. Whether there are enough
- * of them is the submission's rule (`isIntakePhotoCountAcceptable`), since it
- * depends on the link; this only refuses more than the form has slots for.
+ * Turns photos of one object into the files the image-to-3D runtime takes.
+ * Fewer than `GENERATION_PHOTO_COUNT` is the caller's call; this only refuses
+ * more.
  *
  * The format is read from the bytes, never from the name or the browser's
  * type, so a renamed file is refused for what it is. Every photo is
@@ -32,26 +38,25 @@ const OUTPUT_BY_FORMAT = {
  * runtime takes only JPEG, PNG and WebP. PNG and WebP keep their format so a
  * cut-out product keeps its transparency.
  */
-export async function prepareIntakePhotos(
+export async function prepareGenerationPhotos(
 	files: File[]
 ): Promise<
-	| { ok: true; photos: IntakePhoto[] }
-	| { ok: false; fieldErrors: ModelIntakeFieldErrors }
+	{ ok: true; photos: GenerationPhoto[] } | { ok: false; refusal: PhotoRefusal }
 > {
-	if (files.length > MODEL_INTAKE_PHOTO_COUNT) {
-		return { ok: false, fieldErrors: { photos: 'photosCount' } }
+	if (files.length > GENERATION_PHOTO_COUNT) {
+		return { ok: false, refusal: { photos: 'photosCount' } }
 	}
 
-	const photos: IntakePhoto[] = []
+	const photos: GenerationPhoto[] = []
 	for (const [index, file] of files.entries()) {
 		const photoIndex = index + 1
-		if (file.size > MODEL_INTAKE_MAX_PHOTO_BYTES) {
-			return { ok: false, fieldErrors: { photos: 'photoSize', photoIndex } }
+		if (file.size > GENERATION_MAX_PHOTO_BYTES) {
+			return { ok: false, refusal: { photos: 'photoSize', photoIndex } }
 		}
 
 		const photo = await encodePhoto(Buffer.from(await file.arrayBuffer()))
 		if (!photo) {
-			return { ok: false, fieldErrors: { photos: 'photoType', photoIndex } }
+			return { ok: false, refusal: { photos: 'photoType', photoIndex } }
 		}
 		photos.push(photo)
 	}
@@ -101,7 +106,7 @@ async function heicToJpeg(input: Buffer): Promise<Buffer | null> {
 	}
 }
 
-async function encodePhoto(input: Buffer): Promise<IntakePhoto | null> {
+async function encodePhoto(input: Buffer): Promise<GenerationPhoto | null> {
 	let format: string | undefined
 	let width = 0
 	let height = 0

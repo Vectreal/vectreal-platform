@@ -1,4 +1,4 @@
-import { MODEL_INTAKE_COPY, PRICING_PAGE_COPY } from '../constants/product-copy'
+import { PRICING_PAGE_COPY } from '../constants/product-copy'
 import { CONVERT_INDEX_COPY, CONVERT_PAIRS } from './convert/convert-pairs'
 import { PUBLIC_SEO_PAGES } from './seo-registry'
 import { SHARE_CARD_SIZE, shareCardImagePath } from './share-card-paths'
@@ -33,11 +33,6 @@ export const SHARE_CARDS = [
 		eyebrow: pageName(PUBLIC_SEO_PAGES.pricing.title),
 		caption: PRICING_PAGE_COPY.heading
 	},
-	// One per language the page is served in, since the card carries its title.
-	...Object.entries(MODEL_INTAKE_COPY).map(([locale, copy]) => ({
-		slug: `free-model-${locale}`,
-		caption: pageName(copy.meta.title)
-	})),
 	{
 		slug: 'docs',
 		eyebrow: pageName(PUBLIC_SEO_PAGES.docs.title),

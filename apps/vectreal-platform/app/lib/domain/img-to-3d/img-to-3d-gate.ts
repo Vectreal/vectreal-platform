@@ -45,7 +45,7 @@ export interface ImgTo3dGateSubject {
  *
  * The email is the only property sent, and no group: the flag is released to
  * one person, and a condition that could match an organization would let its
- * whole membership spend GPU money. `model-intake-admin` is gated the same way.
+ * whole membership spend GPU money.
  */
 export async function isImgTo3dEnabled(
 	flags: ImgTo3dFlagSource | null | undefined,
