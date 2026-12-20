@@ -110,16 +110,13 @@ vi.mock('./optimization/optimization-drawer', () => ({
 }))
 vi.mock('./shell/empty-stage', () => ({
 	EmptyStage: ({
-		recentScenes,
-		imgTo3d
+		recentScenes
 	}: {
 		recentScenes: readonly { id: string }[]
-		imgTo3d?: unknown
 	}) => (
 		<div
 			data-testid="empty-stage"
 			data-recent={recentScenes.map((scene) => scene.id).join(',')}
-			data-generate={imgTo3d ? 'true' : 'false'}
 		/>
 	)
 }))
@@ -234,7 +231,6 @@ const loaderData: PublisherLoaderData = {
 	sceneManifest: null,
 	publishedMeta: null,
 	maxSceneBytes: null,
-	imgTo3dBatches: null,
 	recentScenes: [
 		{
 			id: 'scene-1',
@@ -289,20 +285,6 @@ describe('the publisher shell', () => {
 		}
 	})
 
-	it('offers image-to-3D generation only to an account the loader let in', async () => {
-		renderShell()
-		expect((await screen.findByTestId('empty-stage')).dataset.generate).toBe(
-			'false'
-		)
-	})
-
-	it('hands the stage the generation panel when the loader allows it', async () => {
-		renderShell({ ...loaderData, imgTo3dBatches: [] })
-		expect((await screen.findByTestId('empty-stage')).dataset.generate).toBe(
-			'true'
-		)
-	})
-
 	/*
 	  The stage waits on the URL from the first render, before the open's
 	  effect has handed the loader anything: an empty stage in that gap flashed
@@ -317,7 +299,7 @@ describe('the publisher shell', () => {
 
 		it('shows the loading surface, not the empty stage, while it downloads', async () => {
 			openModel.mockImplementation(() => new Promise(() => undefined))
-			renderShell({ ...loaderData, imgTo3dBatches: [] }, url)
+			renderShell(loaderData, url)
 
 			expect(await screen.findByTestId('fallback')).toBeTruthy()
 			expect(screen.queryByTestId('empty-stage')).toBeNull()
@@ -325,13 +307,13 @@ describe('the publisher shell', () => {
 			expect(screen.queryByTestId('empty-stage')).toBeNull()
 		})
 
-		it('returns to the empty stage, where a retry is offered, when it fails', async () => {
+		it('returns to the empty stage when it fails', async () => {
 			openModel.mockResolvedValue({
 				status: 'error',
 				error: { code: 'url_http', context: { status: 503 } },
 				stillCurrent: () => true
 			})
-			renderShell({ ...loaderData, imgTo3dBatches: [] }, url)
+			renderShell(loaderData, url)
 
 			expect(await screen.findByTestId('empty-stage')).toBeTruthy()
 			expect(screen.queryByTestId('fallback')).toBeNull()

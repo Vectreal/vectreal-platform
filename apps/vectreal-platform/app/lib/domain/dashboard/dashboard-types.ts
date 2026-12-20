@@ -55,7 +55,7 @@ export interface DashboardActor {
  * answered: the sidebar links only to these.
  */
 export interface DashboardInternalPages {
-	readonly generations: boolean
+	readonly lab: boolean
 }
 
 export interface OrganizationMemberWithUser {

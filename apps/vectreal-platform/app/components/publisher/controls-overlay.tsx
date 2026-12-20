@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { DASHBOARD_ROUTES } from '../../constants/dashboard'
 import { useFirstOpenFill } from '../../hooks/scene-loader/use-first-open-fill'
 import { useOpenExampleScene } from '../../hooks/scene-loader/use-open-example-scene'
-import { useImgTo3dGeneration } from '../../hooks/use-img-to-3d-generation'
+import { useImgTo3dOpen } from '../../hooks/use-img-to-3d-generation'
 import { useLocationChangeState } from '../../hooks/use-location-change-state'
 import { useOptimizationDrawerFlow } from '../../hooks/use-optimization-drawer-flow'
 import { usePublisherSaveAction } from '../../hooks/use-publisher-save-action'
@@ -76,7 +76,6 @@ const OverlayControls = ({
 	publishedMeta,
 	maxSceneBytes,
 	recentScenes,
-	imgTo3dBatches,
 	children
 }: PublisherLoaderData & { children: ReactNode }) => {
 	const navigate = useNavigate()
@@ -147,7 +146,7 @@ const OverlayControls = ({
 	*/
 	const navigation = useNavigation()
 	// Here, not in the empty stage, which opening a variant unmounts.
-	const imgTo3d = useImgTo3dGeneration(openModel, sceneId)
+	const imgTo3d = useImgTo3dOpen(openModel, sceneId)
 	const surface = resolvePublisherSurface({
 		status,
 		hasScene: Boolean(openSceneId),
@@ -158,7 +157,7 @@ const OverlayControls = ({
 		// A download is the loader's own `loading`, so it needs no input here.
 		isNavigating:
 			isRestoringDraft ||
-			(imgTo3d.opening !== null && imgTo3d.opening.error === null) ||
+			(imgTo3d.opening !== null && !imgTo3d.opening.failed) ||
 			(navigation.state === 'loading' &&
 				Boolean(navigation.location?.pathname?.startsWith('/publisher')))
 	})
@@ -393,11 +392,6 @@ const OverlayControls = ({
 						onOpenModel={openModel}
 						onOpenExample={openExampleScene}
 						recentScenes={recentScenes}
-						imgTo3d={
-							imgTo3dBatches
-								? { generation: imgTo3d, batches: imgTo3dBatches }
-								: undefined
-						}
 					/>
 				) : (
 					/*

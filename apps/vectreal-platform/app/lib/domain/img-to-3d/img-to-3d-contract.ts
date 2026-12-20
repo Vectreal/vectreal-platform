@@ -177,15 +177,12 @@ export function isTerminalImgTo3dStatus(status: ImgTo3dJobStatus): boolean {
  */
 export const IMG_TO_3D_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Batches the Generations page lists, newest first. */
+/** Batches the lab lists, newest first. */
 export const IMG_TO_3D_LIST_BATCH_LIMIT = 50
-
-/** Batches the publisher's empty stage lists under the generate form. */
-export const IMG_TO_3D_PUBLISHER_BATCH_LIMIT = 5
 
 /**
  * The publisher's search param naming a variant to open. It stays in the URL
- * while the variant is open, so Back leaves it and returns to the list.
+ * while the variant is open, so Back leaves it, for the lab or the empty stage.
  */
 export const IMG_TO_3D_OPEN_PARAM = 'generation'
 

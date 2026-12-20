@@ -36,7 +36,7 @@ export const DASHBOARD_ROUTES = {
 	BILLING_UPGRADE_CANCELED: '/dashboard/billing/upgrade-canceled',
 	SETTINGS: '/dashboard/settings',
 	CONNECTED_AGENTS: '/dashboard/connected-agents',
-	GENERATIONS: '/dashboard/generations',
+	LAB_GENERATIONS: '/dashboard/lab/generations',
 	PROJECT_DETAIL: (projectId: string) => `/dashboard/projects/${projectId}`,
 	FOLDER_DETAIL: (projectId: string, folderId: string) =>
 		`/dashboard/projects/${projectId}/folder/${folderId}`,
@@ -164,8 +164,8 @@ export const DASHBOARD_CONTENT: Record<RouteContext, DashboardContentConfig> = {
 		description: 'Tools you signed in to Vectreal, and what each may do',
 		actionVariant: undefined
 	},
-	generations: {
-		title: 'Generations',
+	lab: {
+		title: 'Lab',
 		description: 'Models generated from a photo, kept for 7 days',
 		actionVariant: undefined
 	}

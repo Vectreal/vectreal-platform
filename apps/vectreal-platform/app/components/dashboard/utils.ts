@@ -204,8 +204,8 @@ export const getRouteContext = (
 		return 'connected-agents'
 	}
 
-	if (view === 'generations') {
-		return 'generations'
+	if (view === 'lab') {
+		return 'lab'
 	}
 
 	// Dashboard home

@@ -4,7 +4,7 @@ import type { DashboardInternalPages } from './dashboard-types'
 import type { User } from '@supabase/supabase-js'
 
 export const NO_INTERNAL_PAGES: DashboardInternalPages = {
-	generations: false
+	lab: false
 }
 
 /**
@@ -15,5 +15,5 @@ export const NO_INTERNAL_PAGES: DashboardInternalPages = {
 export async function resolveInternalPages(
 	user: User
 ): Promise<DashboardInternalPages> {
-	return { generations: await isImgTo3dEnabledFor(user) }
+	return { lab: await isImgTo3dEnabledFor(user) }
 }

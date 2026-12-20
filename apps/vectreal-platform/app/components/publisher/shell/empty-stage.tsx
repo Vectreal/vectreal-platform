@@ -9,9 +9,7 @@ import { useDropzone } from 'react-dropzone'
 import { Link, useSearchParams } from 'react-router'
 
 import { useAcceptPattern } from '../../../hooks/use-accept-pattern'
-import { type ImgTo3dGeneration } from '../../../hooks/use-img-to-3d-generation'
 import { useIsClientMounted } from '../../../hooks/use-is-client-mounted'
-import { type ImgTo3dListedBatch } from '../../../lib/domain/img-to-3d/img-to-3d-contract'
 import {
 	exampleSceneById,
 	PUBLISHER_EXAMPLE_PARAM
@@ -25,7 +23,6 @@ import { RelativeTime } from '../../dashboard/relative-time'
 import { SceneThumbnail } from '../../dashboard/scene-thumbnail'
 import { DraftingBackdrop } from '../../layout-components/drafting-backdrop'
 import { SampleTiles } from '../../layout-components/sample-tiles'
-import { GenerateFromImage } from './generate-from-image'
 
 import type { useSceneUpload } from '../../../hooks/scene-loader/use-scene-upload'
 import type { ExampleScene } from '../../../lib/samples/example-scenes'
@@ -45,15 +42,6 @@ interface Props {
 	onOpenExample: (example: ExampleScene) => Promise<void>
 	/** The signed-in user's latest scenes, from the loader; none signed out. */
 	recentScenes?: readonly SceneSummary[]
-	/**
-	 * Image-to-3D generation, present only when the loader's gate let this
-	 * account in. Owned by the shell, which outlives this stage: opening a
-	 * variant unmounts it.
-	 */
-	imgTo3d?: {
-		readonly generation: ImgTo3dGeneration
-		readonly batches: readonly ImgTo3dListedBatch[]
-	}
 }
 
 /*
@@ -111,8 +99,7 @@ export const EmptyStage = ({
 	onUpload,
 	onOpenModel,
 	onOpenExample,
-	recentScenes = [],
-	imgTo3d
+	recentScenes = []
 }: Props) => {
 	const acceptPattern = useAcceptPattern(isMobile)
 
@@ -305,14 +292,6 @@ export const EmptyStage = ({
 							</p>
 						)}
 					</div>
-
-					{imgTo3d && (
-						<GenerateFromImage
-							generation={imgTo3d.generation}
-							batches={imgTo3d.batches}
-							className={cn('max-w-xl', arriveWhenReady)}
-						/>
-					)}
 
 					{/*
 					  Two shelves of one kind of tile, your scenes and the samples: the

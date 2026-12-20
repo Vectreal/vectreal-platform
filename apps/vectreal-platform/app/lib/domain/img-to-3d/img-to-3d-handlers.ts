@@ -458,32 +458,25 @@ export async function handleImgTo3dGenerationArtifact(
  * runtime reports it now. A variant the runtime could not be asked about comes
  * back with a null status, and the caller polls it.
  *
- * `askRuntime: false` skips the runtime entirely, every state null: the
- * publisher lists its few recent batches that way, so its own load never
- * waits on the GPU service.
- *
  * Takes an organization rather than a request: the loader admits the caller
  * with `resolveImgTo3dAccess`, the same rule the job routes apply.
  */
 export async function listImgTo3dGenerations(
 	organizationId: string,
 	deps: Pick<ImgTo3dHandlerDeps, 'jobs' | 'runtime'>,
-	{
-		now = new Date(),
-		batchLimit = IMG_TO_3D_LIST_BATCH_LIMIT,
-		askRuntime = true
-	}: { now?: Date; batchLimit?: number; askRuntime?: boolean } = {}
+	{ now = new Date() }: { now?: Date } = {}
 ): Promise<ImgTo3dListedBatch[]> {
-	const jobs = await deps.jobs.listForOrganization(organizationId, batchLimit)
+	const jobs = await deps.jobs.listForOrganization(
+		organizationId,
+		IMG_TO_3D_LIST_BATCH_LIMIT
+	)
 	if (jobs.length === 0) return []
 
 	let runtime: ImgTo3dRuntime | null = null
-	if (askRuntime) {
-		try {
-			runtime = deps.runtime()
-		} catch (error) {
-			console.error('[img-to-3d] runtime unavailable for the list', error)
-		}
+	try {
+		runtime = deps.runtime()
+	} catch (error) {
+		console.error('[img-to-3d] runtime unavailable for the list', error)
 	}
 	const keptUntil = (job: ImgTo3dJobListing) =>
 		job.createdAt.getTime() + IMG_TO_3D_RETENTION_MS

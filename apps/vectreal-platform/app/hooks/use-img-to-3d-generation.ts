@@ -65,7 +65,7 @@ function kindOf(error: unknown, fallback: ImgTo3dErrorKind): ImgTo3dErrorKind {
 }
 
 /**
- * Why a variant did not open, in the panel's words. The download goes through
+ * Why a variant did not open, for the toast. The download goes through
  * the loader, which reads a failed response's status and not its body, so the
  * runtime's own kind is not known here: a server error is the runtime being
  * unreachable, anything else the model not opening. Both say to try again.
@@ -81,9 +81,9 @@ function variantOpenErrorKind(
 }
 
 /*
-  Said aloud, because the variant a link names may not be in the panel's list.
-  A model the loader refused is said in the loader's words, as a drop's is;
-  the route's own failures in generation's.
+  Said aloud in a toast, since the Publisher shows nothing else for it. A model
+  the loader refused is said in the loader's words, as a drop's is; the route's
+  own failures in generation's.
 */
 function variantFailureMessage(error: StructuredLoadError | null) {
 	const kind = variantOpenErrorKind(error)
@@ -295,45 +295,17 @@ interface PolledState {
 const POLLED_AT_ONCE = 12
 
 /**
- * Image-to-3D generation for the publisher: submits an image as several
- * seeded variants, and opens the variant the URL names.
+ * Submits an image as several seeded variants, for the lab page.
  *
- * The list of batches is the loader's, read from the server, so a reload or a
- * Back loses nothing; submitting revalidates it to bring the new batch in. A
- * variant opens from `?generation=<jobId>` (`imgTo3dOpenHref`), which stays in
- * the URL while it is open: Back leaves it, and the publisher returns to the
- * empty stage and its list (`useSceneSource`). The artifact route decides who
- * may open what, so the URL alone decides what is opened here.
- *
- * Owned by the publisher shell, not the empty stage, which opening a variant
- * unmounts. The model goes through `loadModel`, the same path a dropped file
- * takes, so it arrives as a new scene with its optimization baseline.
+ * The list of batches is the lab loader's, read from the server, so a reload
+ * or a Back loses nothing; an accepted submit revalidates it to bring the new
+ * batch in.
  */
-export function useImgTo3dGeneration(
-	/** `openModel`, which reports a failed load in its result rather than throwing. */
-	openModel: ReturnType<typeof useSceneUpload>['openModel'],
-	/**
-	 * The saved scene the route has open. A variant opens only where none is:
-	 * loading one over a saved scene would let Save write it into that scene.
-	 */
-	routeSceneId: null | string
-) {
+export function useImgTo3dSubmit() {
 	const csrf = useAuthenticityToken()
 	const revalidator = useRevalidator()
-	const [searchParams] = useSearchParams()
 	const [isSubmitting, setIsSubmitting] = useState(false)
 	const [submitError, setSubmitError] = useState<ImgTo3dErrorKind | null>(null)
-	// How the open below ended for the variant it was for: null while it runs.
-	const [settled, setSettled] = useState<{
-		readonly jobId: string
-		readonly error: ImgTo3dErrorKind | null
-	} | null>(null)
-	// Bumped by `retryOpen`, which reruns the open below for the same URL.
-	const [openAttempt, setOpenAttempt] = useState(0)
-	const openModelRef = useRef(openModel)
-	useEffect(() => {
-		openModelRef.current = openModel
-	})
 
 	const generate = useCallback(
 		async (
@@ -367,6 +339,42 @@ export function useImgTo3dGeneration(
 		},
 		[csrf, revalidator]
 	)
+
+	return { isSubmitting, submitError, generate }
+}
+
+export type ImgTo3dSubmit = ReturnType<typeof useImgTo3dSubmit>
+
+/**
+ * Opens the variant the URL names in the publisher. A lab result opens from
+ * `?generation=<jobId>` (`imgTo3dOpenHref`), which stays in the URL while it
+ * is open: Back leaves it, and the publisher returns to its empty stage
+ * (`useSceneSource`). The artifact route decides who may open what, so the URL
+ * alone decides what is opened here.
+ *
+ * Owned by the publisher shell, not the empty stage, which opening a variant
+ * unmounts. The model goes through `loadModel`, the same path a dropped file
+ * takes, so it arrives as a new scene with its optimization baseline.
+ */
+export function useImgTo3dOpen(
+	/** `openModel`, which reports a failed load in its result rather than throwing. */
+	openModel: ReturnType<typeof useSceneUpload>['openModel'],
+	/**
+	 * The saved scene the route has open. A variant opens only where none is:
+	 * loading one over a saved scene would let Save write it into that scene.
+	 */
+	routeSceneId: null | string
+) {
+	const [searchParams] = useSearchParams()
+	// How the open below ended for the variant it was for: null while it runs.
+	const [settled, setSettled] = useState<{
+		readonly jobId: string
+		readonly failed: boolean
+	} | null>(null)
+	const openModelRef = useRef(openModel)
+	useEffect(() => {
+		openModelRef.current = openModel
+	})
 
 	/*
 	  Opens what the URL names, and only while it names it: leaving the URL, or
@@ -402,46 +410,34 @@ export function useImgTo3dGeneration(
 			// Left mid-way, or superseded: the cleanup already reset the outcome.
 			if (signal.aborted || !result.stillCurrent()) return
 			if (result.status === 'ready') {
-				setSettled({ jobId, error: null })
+				setSettled({ jobId, failed: false })
 				return
 			}
 			// `openModel` has already said why in a toast.
-			setSettled({ jobId, error: variantOpenErrorKind(result.error) })
+			setSettled({ jobId, failed: true })
 		})()
 
 		return () => {
 			controller.abort()
-			// The next open of this variant, by a retry or by coming back to it,
+			// The next open of this variant, by coming back to it,
 			// starts unsettled rather than from how the last one ended.
 			setSettled(null)
 		}
-	}, [linkedJobId, openAttempt])
-
-	const retryOpen = useCallback(
-		() => setOpenAttempt((attempt) => attempt + 1),
-		[]
-	)
+	}, [linkedJobId])
 
 	return {
-		isSubmitting,
-		submitError,
 		/**
-		 * The variant the URL names while it opens, or failed to, with why.
-		 * Read off the URL rather than set by the open, so it holds from the
-		 * first render, the server's included: the publisher shows its loading
-		 * surface for it, and an empty stage in the gap would flash the list.
+		 * The variant the URL names while it opens, or failed to. Read off the
+		 * URL rather than set by the open, so it holds from the first render,
+		 * the server's included: the publisher shows its loading surface for
+		 * it, and an empty stage in the gap would flash before the model.
 		 */
 		opening: !linkedJobId
 			? null
 			: settled?.jobId !== linkedJobId
-				? { jobId: linkedJobId, error: null }
-				: settled.error
+				? { jobId: linkedJobId, failed: false }
+				: settled.failed
 					? settled
-					: null,
-		/** Opens the variant the URL names again, after a failed open. */
-		retryOpen,
-		generate
+					: null
 	}
 }
-
-export type ImgTo3dGeneration = ReturnType<typeof useImgTo3dGeneration>
