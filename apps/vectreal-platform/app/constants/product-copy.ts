@@ -194,31 +194,28 @@ export const PLAN_DISPLAY_NAMES: Record<Plan, string> = {
 	enterprise: 'Enterprise'
 }
 
-// One-line value proposition per tier shown on pricing cards.
-export const PLAN_TAGLINES: Record<Plan, string> = {
-	free: 'For hobbyists and open-source projects',
-	pro: 'For independent creators who need more room',
-	business: 'For growing teams and agencies',
-	enterprise: 'Custom limits and a dedicated support channel'
+// The line under each plan's name on /pricing, from the wireframe.
+export const PLAN_TAGLINES: Record<OfferedPlan, string> = {
+	free: 'Try it with your own models.',
+	business: 'Your 3D live on your pages, managed by your team.',
+	enterprise: 'Your limits, a direct line to us.'
 }
 
 /*
-  Primary CTA button text for each plan on the public pricing page.
+  Each plan's button on /pricing.
 
   Team is a conversation, not a checkout, until Stripe is live in production.
-  When it is, it goes to "Choose Team" and its href below back to null.
+  When it is, it becomes "Choose Team" and its href below goes back to null.
 */
-export const PLAN_CTA: Record<Plan, string> = {
-	free: 'Get started free',
-	pro: 'Talk to us',
+export const PLAN_CTA: Record<OfferedPlan, string> = {
+	free: 'Start free',
 	business: 'Talk to us',
-	enterprise: 'Contact sales'
+	enterprise: 'Talk to us'
 }
 
-// CTA link destination. null = computed checkout URL.
-export const PLAN_CTA_HREF: Record<Plan, string | null> = {
+// Where each plan's button goes. null = computed checkout URL.
+export const PLAN_CTA_HREF: Record<OfferedPlan, string | null> = {
 	free: '/sign-up',
-	pro: '/contact',
 	business: '/contact',
 	enterprise: '/contact'
 }
@@ -230,9 +227,8 @@ export const PLAN_CTA_HREF: Record<Plan, string | null> = {
   customers that nothing here measures; a recommendation is a statement Vectreal
   can actually stand behind.
 */
-export const PLAN_HIGHLIGHTED: Record<Plan, boolean> = {
+export const PLAN_HIGHLIGHTED: Record<OfferedPlan, boolean> = {
 	free: false,
-	pro: false,
 	business: true,
 	enterprise: false
 }
@@ -277,25 +273,6 @@ export const PLAN_FALLBACK_PRICES: Record<
 > = {
 	business: { monthly: 79, annual: 790 }
 }
-
-/*
-  Annual billing toggle badge copy, derived rather than written.
-
-  It was the string 'Save up to 20%', and the same screen computed 21% from the
-  same numbers: `pricing-cards-section` derives each plan's real discount and
-  renders it on the card, so Pro could read "Save 21%" beside a toggle claiming
-  "up to 20%". Pro saves 21% and Business 20%, so "up to" was understating its
-  own best case.
-
-  Computed from the fallback prices, which are the documented reference for what
-  a plan costs. `product-copy.spec.ts` pins the two together, so changing a price
-  without the claim following fails rather than quietly contradicting a card.
-*/
-export const ANNUAL_DISCOUNT_CLAIM = `Save up to ${Math.max(
-	...Object.values(PLAN_FALLBACK_PRICES).map(({ monthly, annual }) =>
-		Math.round((1 - annual / (monthly * 12)) * 100)
-	)
-)}%`
 
 // Trust copy displayed near checkout CTAs.
 export const PAYMENT_TRUST_COPY = 'Secured by Stripe · Cancel anytime'
@@ -367,70 +344,146 @@ export const OFFERED_PLANS = PLAN_OFFERS.map(({ plan }) => plan)
 // Pricing page copy
 // ---------------------------------------------------------------------------
 
+/** Enterprise's visible floor, in euros a month: the rest is by quote. */
+export const ENTERPRISE_FROM_PRICE = 390
+
 /*
-  What a brand pays for models we make, in euros, as decided on 16 Nov on the
-  "Offer and pricing" page (Notion): change them here and the pricing page
-  follows. The pilot is five standard models plus the setup, so its price is
-  derived, never typed twice.
+  What the services cost, in euros, from the wireframe Moritz accepted on
+  19 Dec. A starter project includes months of Team in the client's own
+  account; until granting a plan without Stripe is built, those months are set
+  by hand.
 */
-export const MADE_FOR_YOU_PRICES = {
-	free: 0,
-	standard: 150,
-	/** A range, quoted per product. */
-	artist: { from: 250, to: 400 },
-	setup: 240,
-	pilotModels: 5
+export const SERVICE_PRICES = {
+	starterProject: 1490,
+	starterProjectTeamMonths: 3,
+	customWorkPerDay: 750
 } as const
 
-export const PILOT_PRICE =
-	MADE_FOR_YOU_PRICES.pilotModels * MADE_FOR_YOU_PRICES.standard +
-	MADE_FOR_YOU_PRICES.setup
+const euros = (amount: number) =>
+	`€${amount.toLocaleString(PUBLISHED_COPY_LOCALE)}`
+
+/*
+  What each plan's cell lists. The numbers come from PLAN_LIMITS, and only
+  limits the product enforces are named: storage is left out while nothing
+  enforces it.
+*/
+export const PLAN_CARD_POINTS: Record<OfferedPlan, readonly string[]> = {
+	free: [
+		count('free', 'scenes_published_concurrent', 'live scene'),
+		count('free', 'projects_total', 'project'),
+		'Vectreal badge on embeds'
+	],
+	business: [
+		count('business', 'scenes_published_concurrent', 'live scene'),
+		`${count('business', 'org_seats', 'seat')} with roles`,
+		count('business', 'projects_total', 'project'),
+		'No badge',
+		'Priority support'
+	],
+	enterprise: ['More live scenes, set to your traffic', 'Dedicated support']
+}
+
+/*
+  The rows where the offered plans differ, for the comparison under the plans.
+  Everything every plan has is one line under the plan cells instead
+  (`PRICING_PAGE_COPY.everyPlanIncludes`).
+*/
+const supportLevel = (plan: OfferedPlan) =>
+	PLAN_ENTITLEMENTS[plan].support_dedicated
+		? 'Dedicated'
+		: PLAN_ENTITLEMENTS[plan].support_priority
+			? 'Priority'
+			: 'Community and email'
+
+const byPlan = (value: (plan: OfferedPlan) => string) =>
+	Object.fromEntries(
+		OFFERED_PLANS.map((plan) => [plan, value(plan)])
+	) as Record<OfferedPlan, string>
+
+export const PLAN_COMPARISON_ROWS: ReadonlyArray<{
+	label: string
+	values: Record<OfferedPlan, string>
+}> = [
+	{
+		label: 'Live scenes',
+		values: byPlan((plan) =>
+			plan === 'enterprise'
+				? 'Set to your traffic'
+				: publishedLimit(plan, 'scenes_published_concurrent')
+		)
+	},
+	{
+		label: 'Projects',
+		values: byPlan((plan) => publishedLimit(plan, 'projects_total'))
+	},
+	{
+		label: 'Seats and roles',
+		values: byPlan((plan) =>
+			PLAN_LIMITS[plan].org_seats === null
+				? `${publishedLimit(plan, 'org_seats')}, no per-seat price`
+				: count(plan, 'org_seats', 'seat')
+		)
+	},
+	{
+		label: 'Vectreal badge on embeds',
+		values: byPlan((plan) =>
+			PLAN_ENTITLEMENTS[plan].embed_branding_removal ? 'No' : 'Yes'
+		)
+	},
+	{ label: 'Support', values: byPlan(supportLevel) }
+]
+
+/*
+  What "every plan includes" names, as entitlements. `product-copy.spec.ts`
+  checks every offered plan grants each one, so the line under the plans
+  cannot outlive the entitlement behind it.
+*/
+export const EVERY_PLAN_INCLUDES: readonly EntitlementKey[] = [
+	'scene_upload',
+	'scene_optimize',
+	'scene_publish',
+	'scene_embed',
+	'embed_domain_allowlist',
+	'org_api_keys'
+]
 
 export const PRICING_PAGE_COPY = {
-	heading: 'Start free. Pay when your scenes go live.',
+	heading: 'One platform. Services when you need them.',
 	description:
-		'Start for free and upgrade when you need more. Every plan includes the core 3D publishing workflow without hidden fees.',
-	comparisonHeading: 'What each plan includes',
-	comparisonDescription:
-		'Every entitlement, across every plan. Limits are per organization.',
-	// The "every entitlement" claim above is pinned by product-copy.spec.ts,
-	// which fails when an entitlement key is added without a row in the grid.
-	/** Models we make for a brand, before the software plans: the offer the letters and the home page lead to. */
-	madeForYou: {
-		heading: 'Models made for you',
-		lead: 'We make the 3D models and place them in your Shopify store. Start with one free model.',
-		pilot: {
-			label: 'Pilot',
-			body: 'Five standard models, set up in your store.',
-			terms:
-				'Nothing up front: half when you approve the preview, half when the models are live.'
-		},
-		rowsLabel: 'What each part costs',
-		rows: {
-			free: {
-				title: 'Free model',
-				body: 'One product, from your 3D or CAD data, a one-minute walk-around video, or three photos of a simple product. GLB and USDZ files in two working days.'
-			},
-			standard: {
-				title: 'Standard model',
-				body: 'One product, one revision round. Up to five per delivery, in five working days.'
-			},
-			artist: {
-				title: 'Artist model',
-				body: 'A complex product, modeled by a vetted 3D artist. A preview to approve first, two revision rounds, about ten working days.',
-				byQuote: 'By quote, typically'
-			},
-			setup: {
-				title: 'Setup',
-				body: "Your models in Shopify's own 3D slot, plus the 3D scene and scroll section on your product page.",
-				once: 'once'
-			}
-		},
-		pilotCta: 'Ask about a pilot'
+		'The platform keeps your 3D live and editable. Services get you there faster.',
+	platformHeading: 'The platform',
+	everyPlanIncludes:
+		'Every plan includes upload, optimization, publishing, embedding, domain control and API keys.',
+	enterpriseFrom: 'From',
+	enterpriseByQuote: 'by quote',
+	servicesHeading: 'Services',
+	servicesLead: 'A project gets you live. The platform keeps you live.',
+	servicesCta: 'Talk to us',
+	starterProject: {
+		title: 'Starter project',
+		price: euros(SERVICE_PRICES.starterProject),
+		terms: 'once',
+		body: `We bring up to five of your existing 3D models in, build a scroll section for one product page and place your scenes on your site, all in your own account. Includes ${SERVICE_PRICES.starterProjectTeamMonths} months of ${PLAN_DISPLAY_NAMES.business}.`
 	},
-	enterpriseHeading: 'Enterprise',
-	enterpriseDescription:
-		'Custom limits and a direct line to the team. Tell us what you need and we will price it.'
+	customWork: {
+		title: 'Custom work',
+		price: euros(SERVICE_PRICES.customWorkPerDay),
+		terms: 'a day, quoted per project',
+		body: 'Scroll sections, configurator logic and features your pages need.'
+	},
+	comparisonHeading: 'Where the plans differ',
+	faqHeading: 'Questions people ask',
+	faq: [
+		{
+			question: 'Do I need a project to start?',
+			answer: `No. Start on ${PLAN_DISPLAY_NAMES.free} yourself, and move to ${PLAN_DISPLAY_NAMES.business} when you need more.`
+		},
+		{
+			question: 'What happens after the included months?',
+			answer: `${PLAN_DISPLAY_NAMES.business} continues at ${euros(PLAN_FALLBACK_PRICES.business.monthly)} a month, or you move to ${PLAN_DISPLAY_NAMES.free} and keep ${count('free', 'scenes_published_concurrent', 'live scene')}.`
+		},
+		{ question: 'Who owns the models?', answer: 'You do.' }
+	]
 } as const
 
 // ---------------------------------------------------------------------------
@@ -608,91 +661,6 @@ export const ENTITLEMENT_DISPLAY_LABELS: Record<EntitlementKey, string> = {
 	support_priority: 'Priority support',
 	support_dedicated: 'Dedicated support channel'
 }
-
-// Entitlement keys grouped for the feature comparison grid, in display order.
-export const ENTITLEMENT_FEATURE_GROUPS: Array<{
-	label: string
-	features: Array<{ key: EntitlementKey; label: string }>
-}> = [
-	{
-		label: 'Publishing',
-		features: [
-			{ key: 'scene_upload', label: ENTITLEMENT_DISPLAY_LABELS.scene_upload },
-			{
-				key: 'scene_optimize',
-				label: ENTITLEMENT_DISPLAY_LABELS.scene_optimize
-			},
-			{ key: 'scene_publish', label: ENTITLEMENT_DISPLAY_LABELS.scene_publish },
-			{ key: 'scene_embed', label: ENTITLEMENT_DISPLAY_LABELS.scene_embed }
-		]
-	},
-	{
-		label: 'Optimization',
-		features: [
-			{
-				key: 'optimization_preset_low',
-				label: ENTITLEMENT_DISPLAY_LABELS.optimization_preset_low
-			},
-			{
-				key: 'optimization_preset_high',
-				label: ENTITLEMENT_DISPLAY_LABELS.optimization_preset_high
-			},
-			{
-				key: 'optimization_custom_params',
-				label: ENTITLEMENT_DISPLAY_LABELS.optimization_custom_params
-			}
-		]
-	},
-	{
-		label: 'Embed & Viewer',
-		features: [
-			{
-				key: 'embed_domain_allowlist',
-				label: ENTITLEMENT_DISPLAY_LABELS.embed_domain_allowlist
-			},
-			{
-				key: 'embed_branding_removal',
-				label: ENTITLEMENT_DISPLAY_LABELS.embed_branding_removal
-			},
-			{
-				key: 'embed_viewer_customisation',
-				label: ENTITLEMENT_DISPLAY_LABELS.embed_viewer_customisation
-			}
-		]
-	},
-	{
-		label: 'Organization',
-		features: [
-			{
-				key: 'org_multi_member',
-				label: ENTITLEMENT_DISPLAY_LABELS.org_multi_member
-			},
-			{ key: 'org_roles', label: ENTITLEMENT_DISPLAY_LABELS.org_roles },
-			{ key: 'org_api_keys', label: ENTITLEMENT_DISPLAY_LABELS.org_api_keys }
-		]
-	},
-	{
-		label: 'Support',
-		features: [
-			{
-				key: 'support_community',
-				label: ENTITLEMENT_DISPLAY_LABELS.support_community
-			},
-			{
-				key: 'support_email',
-				label: ENTITLEMENT_DISPLAY_LABELS.support_email
-			},
-			{
-				key: 'support_priority',
-				label: ENTITLEMENT_DISPLAY_LABELS.support_priority
-			},
-			{
-				key: 'support_dedicated',
-				label: ENTITLEMENT_DISPLAY_LABELS.support_dedicated
-			}
-		]
-	}
-]
 
 // ---------------------------------------------------------------------------
 // Limit display config
