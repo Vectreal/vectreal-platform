@@ -8,12 +8,14 @@ import {
 import { cn } from '@shared/utils'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 
 import {
 	MATERIAL_FIELD_LABELS,
 	canEditMaterial,
 	editedFields,
 	editedTextures,
+	matchingPreset,
 	presetPatch,
 	patchOf,
 	sourceValue,
@@ -25,6 +27,7 @@ import {
 	type MaterialPatch
 } from '../../../../../lib/domain/scene/material-edit'
 import { materialEditsMatch } from '../../../../../lib/domain/scene/material-edits'
+import { materialPresetThumbnail } from '../../../../../lib/domain/scene/material-preset-thumbnails'
 import {
 	materialWarningCount,
 	materialWarnings
@@ -55,6 +58,7 @@ import {
 	SettingGroup,
 	SidebarSection
 } from '../../sidebar-section'
+import { ThumbnailGrid } from '../../thumbnail-grid'
 import { fromHex, toHex } from './material-color'
 import {
 	MaterialTexturesList,
@@ -111,6 +115,13 @@ const SLIDER_SLOTS: Record<SliderField, TextureSlot | undefined> = {
 	opacity: undefined,
 	emissiveStrength: undefined
 }
+
+/** The presets as the grid shows them, each by its sphere. */
+const PRESET_OPTIONS = MATERIAL_PRESETS.map(({ id, label }) => ({
+	value: id,
+	label,
+	src: materialPresetThumbnail(id)
+}))
 
 const ALPHA_MODES = [
 	{ value: 'OPAQUE', label: 'Solid' },
@@ -476,6 +487,13 @@ function MaterialEditor({
 	}
 
 	const warnings = single ? materialWarnings(material, edit) : []
+	/** The preset every open material's values are, if they share one. */
+	const presets = materials.map(
+		(source, at) => matchingPreset(source, edits[at])?.id
+	)
+	const currentPreset = presets.every((id) => id === presets[0])
+		? presets[0]
+		: undefined
 	/**
 	 * Whether each open material that has a metal and roughness texture
 	 * replaces it. One without the texture has nothing to keep or replace, so
@@ -572,25 +590,19 @@ function MaterialEditor({
 					label="Preset"
 					description="Sets metal, roughness, clearcoat, transparency and shadows. What a preset has no value for goes back to the model's."
 				>
-					<div className="flex flex-wrap gap-2">
-						{MATERIAL_PRESETS.map((preset) => (
-							<Button
-								key={preset.id}
-								variant="outline"
-								size="sm"
-								onClick={() =>
-									commit(
-										presetPatch(preset, {
-											keptOriginal: sources.byFingerprint
-										})
-									)
-								}
-								className="shell-focus h-7 px-2"
-							>
-								{preset.label}
-							</Button>
-						))}
-					</div>
+					<ThumbnailGrid
+						label="Presets"
+						options={PRESET_OPTIONS}
+						value={currentPreset}
+						onSelect={(id) => {
+							const preset = MATERIAL_PRESETS.find((each) => each.id === id)
+							if (preset) {
+								commit(
+									presetPatch(preset, { keptOriginal: sources.byFingerprint })
+								)
+							}
+						}}
+					/>
 				</SettingGroup>
 				{materials.some((source) => source.textures.metallicRoughness) && (
 					<>
@@ -779,6 +791,9 @@ const MaterialsSettings = () => {
 	const [path, setPath] = useState<string[]>([])
 	/** The places, in the source's list, of the materials the editor opens. */
 	const [open, setOpen] = useState<number[]>([])
+	// Requested as the tool opens, so the grid's spheres are cached by the
+	// time a material's editor shows them.
+	for (const { src } of PRESET_OPTIONS) preload(src, { as: 'image' })
 	const { materials, textures, source, byFingerprint } = useSourceMaterials()
 	const thumbs = useThumbCache(source)
 	const store = useStore()
