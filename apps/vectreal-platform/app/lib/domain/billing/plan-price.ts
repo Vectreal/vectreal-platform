@@ -26,9 +26,9 @@ import type { BillingCheckoutOptions } from '../dashboard/dashboard-types'
 export type BillingPeriod = 'monthly' | 'annual'
 
 export interface PlanPrice {
-	/** Per month, whichever period is billed: `€19` or `€14`. */
+	/** Per month, whichever period is billed: `€79` or `€65.83`. */
 	perMonthLabel: string
-	/** How it is billed, when that is not simply monthly: `€168 billed yearly`. */
+	/** How it is billed, when that is not simply monthly: `€790 billed yearly`. */
 	billedLabel: string | null
 	/** What checkout needs. `null` when there is no live price to sell. */
 	priceId: string | null
@@ -38,6 +38,12 @@ export interface PlanPrice {
 	 * different price list.
 	 */
 	perMonthCents: number
+	/**
+	 * What a year costs on this period. Not `perMonthCents * 12`: a yearly
+	 * price is rarely a whole number of cents a month, and the saving is the
+	 * difference of what is charged.
+	 */
+	perYearCents: number
 	currency: string
 	/**
 	 * The period this price is billed in, which is what checkout must be sent
@@ -92,9 +98,9 @@ export function formatPrice(
 /**
  * Whether a plan is sold yearly. Stripe's list decides whenever it priced the
  * plan at all; only a plan it gave no price for falls back to the documented
- * one. Stripe sells Business monthly only, so on the yearly toggle it shows
- * and sells its monthly price rather than a yearly figure nobody can be
- * charged.
+ * one, which has both periods. A plan Stripe prices monthly only shows and
+ * sells its monthly price on the yearly toggle rather than a yearly figure
+ * nobody can be charged.
  */
 function isSoldYearly(
 	plan: PaidPlan,
@@ -102,7 +108,7 @@ function isSoldYearly(
 ): boolean {
 	const live = options?.[plan]
 	if (live?.monthly || live?.annual) return live.annual !== null
-	return PLAN_FALLBACK_PRICES[plan].annualMonthly !== null
+	return true
 }
 
 /**
@@ -142,25 +148,30 @@ export function resolvePlanPrice(
 					: `${formatPrice(live.amountCents, live.currency)} billed yearly`,
 			priceId: live.priceId,
 			perMonthCents,
+			perYearCents:
+				period === 'monthly' ? live.amountCents * 12 : live.amountCents,
 			currency: live.currency,
 			period
 		}
 	}
 
 	const fallback = PLAN_FALLBACK_PRICES[plan]
+	const perYearCents =
+		period === 'monthly' ? fallback.monthly * 100 * 12 : fallback.annual * 100
 	const perMonthCents =
-		(period === 'annual'
-			? (fallback.annualMonthly ?? fallback.monthly)
-			: fallback.monthly) * 100
+		period === 'monthly'
+			? fallback.monthly * 100
+			: Math.round(perYearCents / 12)
 
 	return {
 		perMonthLabel: formatPrice(perMonthCents, PLAN_PRICE_CURRENCY),
 		billedLabel:
 			period === 'monthly'
 				? null
-				: `${formatPrice(perMonthCents * 12, PLAN_PRICE_CURRENCY)} billed yearly`,
+				: `${formatPrice(perYearCents, PLAN_PRICE_CURRENCY)} billed yearly`,
 		priceId: null,
 		perMonthCents,
+		perYearCents,
 		currency: PLAN_PRICE_CURRENCY,
 		period
 	}
@@ -192,6 +203,6 @@ export function describeAnnualSaving(
 	// One is live and the other is not, so their difference is not a saving.
 	if ((monthly.priceId === null) !== (annual.priceId === null)) return null
 
-	const saved = monthly.perMonthCents * 12 - annual.perMonthCents * 12
+	const saved = monthly.perYearCents - annual.perYearCents
 	return saved > 0 ? formatPrice(saved, annual.currency) : null
 }

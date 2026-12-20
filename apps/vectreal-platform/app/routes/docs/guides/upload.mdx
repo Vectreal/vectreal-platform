@@ -55,15 +55,15 @@ The parser identifies the `.gltf` root and resolves all referenced `.bin` and te
 
 ## File size and limits
 
-The Publisher enforces your plan's maximum scene size: {publishedLimit('free', 'storage_bytes_per_scene')} on Free, {publishedLimit('pro', 'storage_bytes_per_scene')} on Pro, {publishedLimit('business', 'storage_bytes_per_scene')} on Business, and a custom limit on Enterprise. The limit applies to the published file, the one visitors download. Saving is never refused for size. While the scene shown is over the limit the optimizer opens to say so, and the server refuses to publish a file over it, measuring the file it stored. Run optimization first for production-grade assets (see [Optimizing & Configuring](/docs/guides/optimize)).
+The Publisher enforces your plan's maximum scene size: {publishedLimit('free', 'storage_bytes_per_scene')} on Free, {publishedLimit('business', 'storage_bytes_per_scene')} on Team, and a custom limit on Enterprise. The limit applies to the published file, the one visitors download. Saving is never refused for size. While the scene shown is over the limit the optimizer opens to say so, and the server refuses to publish a file over it, measuring the file it stored. Run optimization first for production-grade assets (see [Optimizing & Configuring](/docs/guides/optimize)).
 
 {/* claims
-  # The three sizes above are read from PLAN_LIMITS now, so the claims that
+  # The two sizes above are read from PLAN_LIMITS now, so the claims that
   # pinned their literals are gone. They could only prove a number appeared
   # somewhere in plan-config.ts, never that this page attributed it to the right
   # plan - exchanging two plans' values kept every one of them green.
   #
-  # The fourth value is still a word. Enterprise formats as "Custom" and the
+  # The third value is still a word. Enterprise formats as "Custom" and the
   # sentence wants "a custom limit", so it stays hand-written - and this claim
   # holds it, because enterprise is the only plan holding null for this key.
   present  apps/vectreal-platform/app/constants/plan-config.ts   storage_bytes_per_scene: null

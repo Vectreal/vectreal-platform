@@ -10,10 +10,12 @@
 
 import { describe, expect, it } from 'vitest'
 
+import { isPlan } from '../../../constants/plan-config'
 import {
 	getBillingPeriod,
 	isStripeProduct,
-	resolvePlanFromPrice
+	resolvePlanFromPrice,
+	resolvePlanMetadata
 } from './stripe-price-plan'
 
 import type Stripe from 'stripe'
@@ -42,8 +44,8 @@ function product(metadata: Record<string, string>): Stripe.Product {
 describe('which plan a price sells', () => {
 	it('reads the plan off the price', () => {
 		expect(
-			resolvePlanFromPrice(price({ metadata: { vectreal_plan: 'pro' } }))
-		).toBe('pro')
+			resolvePlanFromPrice(price({ metadata: { vectreal_plan: 'business' } }))
+		).toBe('business')
 	})
 
 	it('falls back to the product when the price says nothing', () => {
@@ -60,14 +62,18 @@ describe('which plan a price sells', () => {
 	  to win; reading the product first would sell every promotional price as
 	  whatever the product's default says, and the two copies of this function
 	  could have drifted on exactly this line without either looking wrong.
+
+	  Checkout sells one plan, so two sellable answers can only disagree under a
+	  wider acceptance rule: the webhook sync's, which records any plan.
 	*/
 	it('prefers the price over the product when they disagree', () => {
 		expect(
-			resolvePlanFromPrice(
+			resolvePlanMetadata(
 				price({
 					metadata: { vectreal_plan: 'pro' },
 					product: product({ vectreal_plan: 'business' })
-				})
+				}),
+				isPlan
 			)
 		).toBe('pro')
 	})
@@ -83,6 +89,16 @@ describe('which plan a price sells', () => {
 		).toBeNull()
 		expect(
 			resolvePlanFromPrice(price({ metadata: { vectreal_plan: 'free' } }))
+		).toBeNull()
+	})
+
+	/*
+	  Pro is still a plan and no longer sold. The Stripe sandbox kept its Pro
+	  prices, and checkout must not offer them.
+	*/
+	it('refuses a price for Pro, which is no longer sold', () => {
+		expect(
+			resolvePlanFromPrice(price({ metadata: { vectreal_plan: 'pro' } }))
 		).toBeNull()
 	})
 

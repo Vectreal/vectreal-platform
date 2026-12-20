@@ -60,7 +60,6 @@ import type { PostHogContext } from '../../lib/posthog/posthog-middleware'
 export async function loader({ request, context }: Route.LoaderArgs) {
 	const checkoutOptionsPromise = getCheckoutOptions().catch(
 		(): BillingCheckoutOptions => ({
-			pro: { monthly: null, annual: null },
 			business: { monthly: null, annual: null }
 		})
 	)
@@ -354,7 +353,7 @@ function BillingUpgradeContent() {
 						? comparison.title
 						: effectivePlan === 'enterprise'
 							? 'Your plan is arranged with the account team.'
-							: 'Business is the largest plan you can buy here.'}
+							: `${PLAN_DISPLAY_NAMES[effectivePlan]} is the largest plan you can buy here.`}
 				</h2>
 				{comparison?.detail ? (
 					<p className="text-muted-foreground text-body text-pretty">

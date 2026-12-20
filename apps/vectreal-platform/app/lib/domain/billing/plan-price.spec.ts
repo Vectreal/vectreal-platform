@@ -16,78 +16,68 @@ import {
 import type { BillingCheckoutOptions } from '../dashboard/dashboard-types'
 
 const NO_LIVE_PRICES: BillingCheckoutOptions = {
-	pro: { monthly: null, annual: null },
 	business: { monthly: null, annual: null }
 }
 
 const LIVE: BillingCheckoutOptions = {
-	pro: {
+	business: {
 		monthly: {
-			priceId: 'price_pro_m',
+			priceId: 'price_team_m',
 			amountCents: 2900,
 			currency: 'usd',
 			interval: 'month',
 			intervalCount: 1,
-			productName: 'Pro'
+			productName: 'Team'
 		},
 		annual: {
-			priceId: 'price_pro_y',
+			priceId: 'price_team_y',
 			amountCents: 27600,
 			currency: 'usd',
 			interval: 'year',
 			intervalCount: 1,
-			productName: 'Pro'
+			productName: 'Team'
 		}
-	},
-	business: { monthly: null, annual: null }
+	}
 }
 
 describe('without a live Stripe price', () => {
 	it('still shows what the plan costs', () => {
-		expect(resolvePlanPrice('pro', 'monthly', NO_LIVE_PRICES)).toEqual({
-			perMonthLabel: '€19',
+		expect(resolvePlanPrice('business', 'monthly', NO_LIVE_PRICES)).toEqual({
+			perMonthLabel: '€79',
 			billedLabel: null,
 			priceId: null,
-			perMonthCents: 1900,
+			perMonthCents: 7900,
+			perYearCents: 94800,
 			currency: 'eur',
 			period: 'monthly'
 		})
 	})
 
+	/*
+	  €790 a year is not a whole number of cents a month. The yearly total is
+	  what is billed, so it is printed as priced, never rebuilt from a rounded
+	  monthly figure: that read "€789.96 billed yearly".
+	*/
 	it('shows the annual figure the way it is billed', () => {
-		expect(resolvePlanPrice('pro', 'annual', NO_LIVE_PRICES)).toEqual({
-			perMonthLabel: '€14',
-			billedLabel: '€168 billed yearly',
+		expect(resolvePlanPrice('business', 'annual', NO_LIVE_PRICES)).toEqual({
+			perMonthLabel: '€65.83',
+			billedLabel: '€790 billed yearly',
 			priceId: null,
-			perMonthCents: 1400,
+			perMonthCents: 6583,
+			perYearCents: 79000,
 			currency: 'eur',
 			period: 'annual'
 		})
 	})
 
-	it('shows a plan with no yearly price at its monthly price, billed monthly', () => {
-		/*
-		  Stripe sells Business monthly only. The yearly toggle used to show a
-		  yearly Business figure nobody could be charged.
-		*/
-		expect(resolvePlanPrice('business', 'annual', NO_LIVE_PRICES)).toEqual({
-			perMonthLabel: '€62',
-			billedLabel: null,
-			priceId: null,
-			perMonthCents: 6200,
-			currency: 'eur',
-			period: 'monthly'
-		})
-		expect(describeAnnualSaving('business', NO_LIVE_PRICES)).toBeNull()
-	})
-
 	it('still names the yearly saving, from the prices it shows', () => {
 		/*
 		  The saving used to read live prices only, so a page showing the fallback
-		  price offered no saving beside it. Pro: €19 against €14 a month, a year
-		  of it.
+		  price offered no saving beside it. Team: twelve months at €79 against
+		  €790 for the year, the difference of what is charged rather than of two
+		  rounded monthly figures.
 		*/
-		expect(describeAnnualSaving('pro', NO_LIVE_PRICES)).toBe('€60')
+		expect(describeAnnualSaving('business', NO_LIVE_PRICES)).toBe('€158')
 	})
 
 	it('offers nothing to buy', () => {
@@ -95,17 +85,20 @@ describe('without a live Stripe price', () => {
 		  `/api/billing/checkout` requires a `price_` id and validates it against
 		  Stripe. A fallback figure has none, so it is shown and never submitted.
 		*/
-		expect(resolvePlanPrice('pro', 'annual', NO_LIVE_PRICES).priceId).toBeNull()
+		expect(
+			resolvePlanPrice('business', 'annual', NO_LIVE_PRICES).priceId
+		).toBeNull()
 	})
 })
 
 describe('with a live Stripe price', () => {
 	it('prefers it, and carries the id checkout needs', () => {
-		expect(resolvePlanPrice('pro', 'annual', LIVE)).toEqual({
+		expect(resolvePlanPrice('business', 'annual', LIVE)).toEqual({
 			perMonthLabel: '$23',
 			billedLabel: '$276 billed yearly',
-			priceId: 'price_pro_y',
+			priceId: 'price_team_y',
 			perMonthCents: 2300,
+			perYearCents: 27600,
 			currency: 'usd',
 			period: 'annual'
 		})
@@ -124,48 +117,38 @@ describe('with a live Stripe price', () => {
 
 	it('sells a plan with a live monthly price and no yearly one monthly, on either toggle', () => {
 		/*
-		  Stripe sells Business monthly only. The yearly toggle showed the
-		  documented figure instead of the live one, and the upgrade page offered
-		  nothing to buy and no way back to monthly. Checkout refuses a monthly id
-		  sent as yearly, so the period travels with the price.
+		  The yearly toggle showed the documented figure instead of the live one,
+		  and the upgrade page offered nothing to buy and no way back to monthly.
+		  Checkout refuses a monthly id sent as yearly, so the period travels with
+		  the price. The documented price has a yearly figure, and the live list
+		  still decides.
 		*/
 		const monthlyOnly: BillingCheckoutOptions = {
-			pro: LIVE.pro,
 			business: {
 				monthly: {
-					priceId: 'price_business_m',
-					amountCents: 6500,
+					priceId: 'price_team_m',
+					amountCents: 7900,
 					currency: 'eur',
 					interval: 'month',
 					intervalCount: 1,
-					productName: 'Business'
+					productName: 'Team'
 				},
 				annual: null
 			}
 		}
 		expect(resolvePlanPrice('business', 'annual', monthlyOnly)).toEqual({
-			perMonthLabel: '€65',
+			perMonthLabel: '€79',
 			billedLabel: null,
-			priceId: 'price_business_m',
-			perMonthCents: 6500,
+			priceId: 'price_team_m',
+			perMonthCents: 7900,
+			perYearCents: 94800,
 			currency: 'eur',
 			period: 'monthly'
 		})
 		expect(describeAnnualSaving('business', monthlyOnly)).toBeNull()
 	})
 
-	it('lets the live list decide, even where a yearly fallback exists', () => {
-		const proMonthlyOnly: BillingCheckoutOptions = {
-			pro: { monthly: LIVE.pro.monthly, annual: null },
-			business: { monthly: null, annual: null }
-		}
-		expect(resolvePlanPrice('pro', 'annual', proMonthlyOnly)).toMatchObject({
-			priceId: 'price_pro_m',
-			period: 'monthly'
-		})
-	})
-
 	it('names the yearly saving from the live figures', () => {
-		expect(describeAnnualSaving('pro', LIVE)).toBe('$72')
+		expect(describeAnnualSaving('business', LIVE)).toBe('$72')
 	})
 })

@@ -16,7 +16,6 @@ afterEach(() => vi.unstubAllEnvs())
 
 it('answers with no prices when Stripe is not configured', async () => {
 	await expect(getCheckoutOptions()).resolves.toEqual({
-		pro: { monthly: null, annual: null },
 		business: { monthly: null, annual: null }
 	})
 })

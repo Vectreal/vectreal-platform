@@ -44,8 +44,8 @@ export default function BillingUpgradeCanceledPage() {
 					  them back to.
 
 					  "Upgrade to" is gone for the same reason the confirmation page
-					  lost it: checkout sells Business to Pro too, and this page cannot
-					  tell which way the abandoned change went.
+					  lost it: this page cannot tell which way the abandoned change
+					  went.
 					*/}
 					<p className="text-muted-foreground text-sm">
 						No charge was made and your plan is unchanged. You can pick up where

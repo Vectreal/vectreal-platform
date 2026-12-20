@@ -1,7 +1,7 @@
 import {
 	AGENT_ACCESS_DESCRIPTION,
 	OPEN_SOURCE_PACKAGES,
-	PLAN_OFFER_DESCRIPTIONS,
+	PLAN_OFFERS,
 	PLATFORM_SHORT_DESCRIPTION,
 	PLATFORM_TAGLINE,
 	SUPPORTED_FORMAT_NAMES
@@ -68,9 +68,8 @@ export function loader() {
 		(pkg) => `- [${pkg.name}](${pkg.npm}): ${pkg.description}`
 	)
 
-	const planLines = Object.entries(PLAN_OFFER_DESCRIPTIONS).map(
-		([name, desc]) =>
-			`- ${name.charAt(0).toUpperCase() + name.slice(1)}: ${desc}`
+	const planLines = PLAN_OFFERS.map(
+		({ name, description }) => `- ${name}: ${description}`
 	)
 
 	const body = [

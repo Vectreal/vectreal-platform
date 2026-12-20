@@ -47,7 +47,7 @@ describe('a free organization using its one project', () => {
 
 		expect(projects.usedLabel).toBe('1')
 		expect(projects.limitLabel).toBe('1')
-		expect(projects.nextLimitLabel).toBe('20')
+		expect(projects.nextLimitLabel).toBe('Unlimited')
 		expect(projects.atLimit).toBe(true)
 	})
 
@@ -125,12 +125,12 @@ describe('storage', () => {
 		expect(storage.key).toBe('storage_bytes_total')
 		expect(storage.usedLabel).toBe('460 MB')
 		expect(storage.limitLabel).toBe('500 MB')
-		expect(storage.nextLimitLabel).toBe('10 GB')
+		expect(storage.nextLimitLabel).toBe('100 GB')
 	})
 })
 
 describe('a plan with nothing above it', () => {
-	it('offers Business no next plan, and no next number', () => {
+	it('offers Team no next plan, and no next number', () => {
 		/*
 		  Enterprise is a conversation rather than a checkout. The rows still
 		  report the pressure; there is simply no upgrade column to fill.
@@ -153,7 +153,7 @@ describe('a plan with nothing above it', () => {
 		*/
 		expect(describePlanFit(NEW_FREE_ORG, 'business').nextPlan).toBeNull()
 		expect(describePlanFit(NEW_FREE_ORG, 'pro').nextPlan).toBe('business')
-		expect(describePlanFit(NEW_FREE_ORG, 'free').nextPlan).toBe('pro')
+		expect(describePlanFit(NEW_FREE_ORG, 'free').nextPlan).toBe('business')
 	})
 })
 

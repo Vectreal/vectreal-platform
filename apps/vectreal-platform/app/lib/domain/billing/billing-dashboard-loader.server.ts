@@ -53,7 +53,6 @@ import type {
 
 export async function getCheckoutOptions(): Promise<BillingCheckoutOptions> {
 	const options: BillingCheckoutOptions = {
-		pro: { monthly: null, annual: null },
 		business: { monthly: null, annual: null }
 	}
 
