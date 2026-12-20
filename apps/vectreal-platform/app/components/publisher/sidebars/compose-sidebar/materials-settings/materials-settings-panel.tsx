@@ -44,7 +44,11 @@ import { useSourceMaterials } from '../../../use-source-materials'
 import { useThumbCache, type ThumbCache } from '../../../use-texture-thumbs'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { ListRow, ListRows, useRowSelection } from '../../list-row'
-import { PanelCaption, SettingGroup } from '../../sidebar-section'
+import {
+	PanelCaption,
+	SettingGroup,
+	SidebarSection
+} from '../../sidebar-section'
 import { fromHex, toHex } from './material-color'
 import {
 	MaterialTexturesList,
@@ -71,33 +75,29 @@ const TEXTURES_VIEW = 'material-textures'
 const materialName = (material: MaterialDescription) =>
 	material.name || `Unnamed material ${material.index + 1}`
 
-/** The factors a slider edits, with the range each takes. */
-const SLIDERS: Array<{
-	field: Extract<
-		MaterialField,
-		| 'metallic'
-		| 'roughness'
-		| 'opacity'
-		| 'clearcoat'
-		| 'clearcoatRoughness'
-		| 'emissiveStrength'
-	>
-	max: number
-	step: number
-}> = [
-	{ field: 'metallic', max: 1, step: 0.01 },
-	{ field: 'roughness', max: 1, step: 0.01 },
-	{ field: 'clearcoat', max: 1, step: 0.01 },
-	{ field: 'clearcoatRoughness', max: 1, step: 0.01 },
-	{ field: 'opacity', max: 1, step: 0.01 },
-	{ field: 'emissiveStrength', max: 10, step: 0.1 }
-]
+/** The factors a slider edits. */
+type SliderField = Extract<
+	MaterialField,
+	| 'metallic'
+	| 'roughness'
+	| 'opacity'
+	| 'clearcoat'
+	| 'clearcoatRoughness'
+	| 'emissiveStrength'
+>
+
+/** The range each slider takes. */
+const SLIDER_RANGES: Record<SliderField, { max: number; step: number }> = {
+	metallic: { max: 1, step: 0.01 },
+	roughness: { max: 1, step: 0.01 },
+	clearcoat: { max: 1, step: 0.01 },
+	clearcoatRoughness: { max: 1, step: 0.01 },
+	opacity: { max: 1, step: 0.01 },
+	emissiveStrength: { max: 10, step: 0.1 }
+}
 
 /** The slot whose image a slider's value multiplies, if any. */
-const SLIDER_SLOTS: Record<
-	(typeof SLIDERS)[number]['field'],
-	TextureSlot | undefined
-> = {
+const SLIDER_SLOTS: Record<SliderField, TextureSlot | undefined> = {
 	metallic: 'metallicRoughness',
 	roughness: 'metallicRoughness',
 	clearcoat: 'clearcoat',
@@ -120,6 +120,28 @@ const rowSummary = (edits: number, warnings: number) =>
 	]
 		.filter(Boolean)
 		.join(' · ') || undefined
+
+/**
+ * Whether a section the material may not use is open: from the start when it
+ * uses it, or once the author adds it. It stays open while the material does,
+ * so a value dragged to 0 never takes its section away under the pointer.
+ */
+function useOptionalSection(used: boolean) {
+	const [open, setOpen] = useState(used)
+	const [added, setAdded] = useState(false)
+	const ref = useRef<HTMLDivElement>(null)
+	if (used && !open) setOpen(true)
+	// The Add button is gone once the section opens, so focus goes to the
+	// section, as the drill-down hands it to a view: Tab goes on into it.
+	useEffect(() => {
+		if (added) ref.current?.focus()
+	}, [added])
+	const add = () => {
+		setOpen(true)
+		setAdded(true)
+	}
+	return [open, add, ref] as const
+}
 
 /**
  * The values of a set of materials, one or several edited together: each
@@ -323,15 +345,15 @@ function MaterialsStatus({ progress }: { progress: boolean }) {
 function MaterialEditor({
 	materials,
 	sources,
-	textures,
+	textures: texturesOf,
 	thumbs,
 	editable
 }: {
 	/** One material, or several edited together. */
 	materials: readonly MaterialDescription[]
 	sources: MaterialSources
-	/** The images one material's slots read; none for several. */
-	textures: MaterialTextureInfo
+	/** The images each material's slots read, in the order of `materials`. */
+	textures: readonly MaterialTextureInfo[]
 	thumbs: ThumbCache | null
 	/**
 	 * Whether an edit can find every one of them: no edit is contested for
@@ -356,6 +378,23 @@ function MaterialEditor({
 	const single = materials.length === 1
 	const edit = single ? edits[0] : undefined
 	const edited = new Set(edits.flatMap(editedFields))
+	/** The images shown beside the values: one material's, none for several. */
+	const textures: MaterialTextureInfo = (single && texturesOf[0]) || {}
+	const anyTexture = (...slots: TextureSlot[]) =>
+		texturesOf.some((info) => slots.some((slot) => info[slot]))
+	/** Whether any of them uses `field`. */
+	const anyUses = (field: MaterialField, uses: (value: unknown) => boolean) =>
+		materials.some((_, at) => uses(valueAt(field, at)))
+	const [coating, addCoating, coatingRef] = useOptionalSection(
+		anyUses('clearcoat', (value) => Number(value) > 0) ||
+			anyTexture('clearcoat', 'clearcoatRoughness')
+	)
+	const [emission, addEmission, emissionRef] = useOptionalSection(
+		anyUses(
+			'emissive',
+			(value) => Array.isArray(value) && value.some((channel) => channel > 0)
+		) || anyTexture('emissive')
+	)
 
 	if (!editable || !material) {
 		return (
@@ -427,30 +466,12 @@ function MaterialEditor({
 		)
 	}
 
-	return (
-		<>
-			<MaterialsStatus progress />
-
-			<SettingGroup
-				label="Preset"
-				description="Sets metal, roughness, clearcoat, transparency and shadows. What a preset has no value for goes back to the model's."
-			>
-				<div className="flex flex-wrap gap-2">
-					{MATERIAL_PRESETS.map((preset) => (
-						<Button
-							key={preset.id}
-							variant="outline"
-							size="sm"
-							onClick={() => commit(preset.patch)}
-							className="shell-focus h-7 px-2"
-						>
-							{preset.label}
-						</Button>
-					))}
-				</div>
-			</SettingGroup>
-
-			{(single ? materialWarnings(material, edit) : []).map((warning) => (
+	const warnings = single ? materialWarnings(material, edit) : []
+	/** The warnings that name `field`, shown just above it. */
+	const warningsAt = (field: MaterialField) =>
+		warnings
+			.filter((warning) => warning.field === field)
+			.map((warning) => (
 				<InlineNotice key={warning.kind} tone="warning">
 					<p>{warning.reason}</p>
 					<div className="mt-2 flex flex-wrap gap-2">
@@ -467,102 +488,178 @@ function MaterialEditor({
 						))}
 					</div>
 				</InlineNotice>
-			))}
+			))
 
-			{colorField('baseColor')}
-
-			{SLIDERS.map(({ field, max, step }) => {
-				const label = MATERIAL_FIELD_LABELS[field]
-				const source = material[field].toFixed(step < 0.1 ? 2 : 1)
-				return (
-					<SettingGroup
-						key={field}
-						label={label}
-						value={SLIDER_SLOTS[field] && chipFor(SLIDER_SLOTS[field])}
-						description={
-							field === 'opacity' && anySolid
-								? 'Shows once Transparency is Cutout or Blend.'
-								: undefined
-						}
-						action={resetFor(field, source)}
-					>
-						{/*
-						  A drag let go where it began commits nothing, so the
-						  release itself ends it; it bubbles here after the commit.
-						*/}
-						<div onPointerUp={endDrag} onPointerCancel={endDrag}>
-							<Slider
-								label={label}
-								min={0}
-								max={max}
-								step={step}
-								value={valueOf(field)}
-								formatValue={isMixed(field) ? () => 'Mixed' : undefined}
-								// A typed entry opens on the value, which mixed has none of.
-								editable={!isMixed(field)}
-								onValueChange={(value) => show(patchOf(field, value))}
-								onValueCommit={(value) => commit(patchOf(field, value))}
-							/>
-						</div>
-					</SettingGroup>
-				)
-			})}
-
-			{colorField('emissive')}
-
-			<SettingGroup
-				label={MATERIAL_FIELD_LABELS.alphaMode}
-				value={isMixed('alphaMode') ? 'Mixed' : undefined}
-				action={resetFor(
-					'alphaMode',
-					ALPHA_MODES.find((mode) => mode.value === material.alphaMode)
-						?.label ?? material.alphaMode
-				)}
-			>
-				<ToggleGroup
-					type="single"
-					aria-label={MATERIAL_FIELD_LABELS.alphaMode}
-					value={isMixed('alphaMode') ? '' : valueOf('alphaMode')}
-					onValueChange={(value) => {
-						const mode = ALPHA_MODES.find((entry) => entry.value === value)
-						if (mode) commit({ alphaMode: mode.value })
-					}}
+	const slider = (field: SliderField) => {
+		const { max, step } = SLIDER_RANGES[field]
+		const label = MATERIAL_FIELD_LABELS[field]
+		const source = material[field].toFixed(step < 0.1 ? 2 : 1)
+		const slot = SLIDER_SLOTS[field]
+		return (
+			<>
+				{warningsAt(field)}
+				<SettingGroup
+					label={label}
+					value={slot && chipFor(slot)}
+					description={
+						field === 'opacity' && anySolid
+							? 'Shows once Transparency is Cutout or Blend.'
+							: undefined
+					}
+					action={resetFor(field, source)}
 				>
-					{ALPHA_MODES.map((mode) => (
-						<ToggleGroupItem key={mode.value} value={mode.value}>
-							{mode.label}
-						</ToggleGroupItem>
-					))}
-				</ToggleGroup>
-			</SettingGroup>
+					{/*
+					  A drag let go where it began commits nothing, so the
+					  release itself ends it; it bubbles here after the commit.
+					*/}
+					<div onPointerUp={endDrag} onPointerCancel={endDrag}>
+						<Slider
+							label={label}
+							min={0}
+							max={max}
+							step={step}
+							value={valueOf(field)}
+							formatValue={isMixed(field) ? () => 'Mixed' : undefined}
+							// A typed entry opens on the value, which mixed has none of.
+							editable={!isMixed(field)}
+							onValueChange={(value) => show(patchOf(field, value))}
+							onValueCommit={(value) => commit(patchOf(field, value))}
+						/>
+					</div>
+				</SettingGroup>
+			</>
+		)
+	}
 
-			<Toggle
-				layout="row"
-				label={MATERIAL_FIELD_LABELS.doubleSided}
-				description={mixedNote(
-					'doubleSided',
-					'Draws the back of each face too, for thin parts like leaves or cloth.'
+	/** Adds a section the material does not use yet, writing no value. */
+	const addSection = (label: string, onAdd: () => void) => (
+		<Button
+			variant="outline"
+			size="sm"
+			onClick={onAdd}
+			className="shell-focus h-7 self-start px-2"
+		>
+			{label}
+		</Button>
+	)
+
+	return (
+		<>
+			<MaterialsStatus progress />
+
+			<SidebarSection title="Look">
+				<SettingGroup
+					label="Preset"
+					description="Sets metal, roughness, clearcoat, transparency and shadows. What a preset has no value for goes back to the model's."
+				>
+					<div className="flex flex-wrap gap-2">
+						{MATERIAL_PRESETS.map((preset) => (
+							<Button
+								key={preset.id}
+								variant="outline"
+								size="sm"
+								onClick={() => commit(preset.patch)}
+								className="shell-focus h-7 px-2"
+							>
+								{preset.label}
+							</Button>
+						))}
+					</div>
+				</SettingGroup>
+			</SidebarSection>
+
+			<SidebarSection title="Surface">
+				{warningsAt('baseColor')}
+				{colorField('baseColor')}
+				{slider('metallic')}
+				{slider('roughness')}
+				{textures.normal && (
+					<SettingGroup label="Normal" value={chipFor('normal')}>
+						{null}
+					</SettingGroup>
 				)}
-				checked={!isMixed('doubleSided') && valueOf('doubleSided')}
-				onCheckedChange={(doubleSided) => commit({ doubleSided })}
-			/>
-			<Toggle
-				layout="row"
-				label={MATERIAL_FIELD_LABELS.castShadow}
-				description={mixedNote(
-					'castShadow',
-					'Off for glass and other parts that should let light through.'
-				)}
-				checked={!isMixed('castShadow') && valueOf('castShadow')}
-				onCheckedChange={(castShadow) => commit({ castShadow })}
-			/>
-			<Toggle
-				layout="row"
-				label={MATERIAL_FIELD_LABELS.receiveShadow}
-				description={mixedNote('receiveShadow')}
-				checked={!isMixed('receiveShadow') && valueOf('receiveShadow')}
-				onCheckedChange={(receiveShadow) => commit({ receiveShadow })}
-			/>
+			</SidebarSection>
+
+			{coating ? (
+				<div ref={coatingRef} tabIndex={-1} className="outline-none">
+					<SidebarSection title="Coating">
+						{slider('clearcoat')}
+						{slider('clearcoatRoughness')}
+					</SidebarSection>
+				</div>
+			) : (
+				addSection('Add coating', addCoating)
+			)}
+
+			<SidebarSection title="Transparency">
+				<SettingGroup
+					label={MATERIAL_FIELD_LABELS.alphaMode}
+					value={isMixed('alphaMode') ? 'Mixed' : undefined}
+					action={resetFor(
+						'alphaMode',
+						ALPHA_MODES.find((mode) => mode.value === material.alphaMode)
+							?.label ?? material.alphaMode
+					)}
+				>
+					<ToggleGroup
+						type="single"
+						aria-label={MATERIAL_FIELD_LABELS.alphaMode}
+						value={isMixed('alphaMode') ? '' : valueOf('alphaMode')}
+						onValueChange={(value) => {
+							const mode = ALPHA_MODES.find((entry) => entry.value === value)
+							if (mode) commit({ alphaMode: mode.value })
+						}}
+					>
+						{ALPHA_MODES.map((mode) => (
+							<ToggleGroupItem key={mode.value} value={mode.value}>
+								{mode.label}
+							</ToggleGroupItem>
+						))}
+					</ToggleGroup>
+				</SettingGroup>
+				{slider('opacity')}
+			</SidebarSection>
+
+			{emission ? (
+				<div ref={emissionRef} tabIndex={-1} className="outline-none">
+					<SidebarSection title="Emission">
+						{colorField('emissive')}
+						{slider('emissiveStrength')}
+					</SidebarSection>
+				</div>
+			) : (
+				addSection('Add emission', addEmission)
+			)}
+
+			<SidebarSection title="Shadows and sides">
+				<Toggle
+					layout="row"
+					label={MATERIAL_FIELD_LABELS.doubleSided}
+					description={mixedNote(
+						'doubleSided',
+						'Draws the back of each face too, for thin parts like leaves or cloth.'
+					)}
+					checked={!isMixed('doubleSided') && valueOf('doubleSided')}
+					onCheckedChange={(doubleSided) => commit({ doubleSided })}
+				/>
+				<Toggle
+					layout="row"
+					label={MATERIAL_FIELD_LABELS.castShadow}
+					description={mixedNote(
+						'castShadow',
+						'Off for glass and other parts that should let light through.'
+					)}
+					checked={!isMixed('castShadow') && valueOf('castShadow')}
+					onCheckedChange={(castShadow) => commit({ castShadow })}
+				/>
+				<Toggle
+					layout="row"
+					label={MATERIAL_FIELD_LABELS.receiveShadow}
+					description={mixedNote('receiveShadow')}
+					checked={!isMixed('receiveShadow') && valueOf('receiveShadow')}
+					onCheckedChange={(receiveShadow) => commit({ receiveShadow })}
+				/>
+			</SidebarSection>
 
 			{images > 0 && (
 				<ListRows>
@@ -854,9 +951,7 @@ const MaterialsSettings = () => {
 						key={open.join(',')}
 						materials={opened}
 						sources={{ sources: materials, byFingerprint }}
-						textures={
-							opened.length === 1 ? (textures[opened[0].index] ?? {}) : {}
-						}
+						textures={opened.map(({ index }) => textures[index] ?? {})}
 						thumbs={thumbs}
 						editable={open.every(isEditable)}
 					/>
