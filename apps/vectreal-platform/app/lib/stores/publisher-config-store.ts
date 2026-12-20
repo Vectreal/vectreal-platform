@@ -41,6 +41,7 @@ import type {
 	LocalLightPick,
 	LocalLightPlacementRequest
 } from '../domain/scene/scene-local-light-placement'
+import type { UvCheckMode } from '../domain/scene/uv-checker'
 import type {
 	EnvironmentQuality,
 	LightingSettings,
@@ -106,6 +107,13 @@ const materialHoverAtom = atom<number | null>(null)
  * open. An object, so a second pick of the same material is a change too.
  */
 const materialPickAtom = atom<{ place: number } | null>(null)
+
+/**
+ * What the Materials tool's Check UVs shows on the model in place of its
+ * materials, or null while it is off. The editor scene turns it off as the
+ * tool closes.
+ */
+const uvCheckAtom = atom<UvCheckMode | null>(null)
 
 /**
  * A material's edits copied in the Materials tool, to paste onto others. Kept
@@ -803,6 +811,7 @@ export {
 	materialHoverAtom,
 	materialPickAtom,
 	materialPreviewAtom,
+	uvCheckAtom,
 	modelCamerasAtom,
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,

@@ -330,6 +330,11 @@ const PublisherPage = () => {
 		!comparedModel &&
 		Boolean(animation?.enabled) &&
 		(file?.animations?.length ?? 0) > 0
+	/*
+	  Drawn in place of the model. Holding to compare an optimization wins over
+	  a bake preview: it is the more deliberate, shorter act.
+	*/
+	const displayedModel = comparedModel?.model ?? shownBake.model
 	const isPlaybackNoteShown =
 		!showsVisitorChrome && !comparedModel && shownBake.heldByPose
 	return (
@@ -366,11 +371,7 @@ const PublisherPage = () => {
 						// Overridden below where the editor shows more than the saved
 						// scene: its own camera and controls, and the stage lighting.
 						modelKey={modelKey}
-						/*
-						  Holding to compare an optimization wins over a bake preview: it
-						  is the more deliberate, shorter act.
-						*/
-						displayedModel={comparedModel?.model ?? shownBake.model}
+						displayedModel={displayedModel}
 						onViewChange={setViewDirection}
 						animations={file?.animations}
 						/*
@@ -504,7 +505,9 @@ const PublisherPage = () => {
 							/>
 						}
 					>
-						{file?.model && <PublisherEditorScene />}
+						{file?.model && (
+							<PublisherEditorScene displayedModel={displayedModel} />
+						)}
 					</ClientVectrealViewer>
 					<LookThroughFrame />
 				</PhoneFrame>

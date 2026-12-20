@@ -20,7 +20,8 @@ import {
 	materialClipboardAtom,
 	materialHighlightAtom,
 	materialPickAtom,
-	materialPreviewAtom
+	materialPreviewAtom,
+	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	keptOriginalAtom,
@@ -51,6 +52,11 @@ vi.mock('../../../use-source-materials', () => ({
 		source: null,
 		byFingerprint: sourceMaterials.byFingerprint
 	})
+}))
+/** No studio finish is shown: Check UVs offers no Finish checker. */
+vi.mock('../lighting-settings/use-bake-preview', async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useCurrentPreview: () => null
 }))
 /** Image 0 is a PNG drawn as a thumbnail; image 1 a KTX2, which draws none. */
 vi.mock('../../../use-texture-thumbs', () => ({
@@ -1176,5 +1182,23 @@ describe('the Materials tool', () => {
 			await screen.findByRole('heading', { name: '2 materials' })
 			expect(chips()).toEqual([])
 		})
+	})
+})
+
+describe('Check UVs in the Materials tool', () => {
+	it('gives the list way while the checker stands in for the materials', () => {
+		const store = renderPanel()
+		expect(
+			screen.getByRole('button', { name: /BrakeDisc/ })
+		).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole('switch', { name: 'Check UVs' }))
+		expect(screen.queryByRole('button', { name: /BrakeDisc/ })).toBeNull()
+		expect(screen.getByText('Turn off Check UVs to edit.')).toBeInTheDocument()
+
+		act(() => store.set(uvCheckAtom, null))
+		expect(
+			screen.getByRole('button', { name: /BrakeDisc/ })
+		).toBeInTheDocument()
 	})
 })

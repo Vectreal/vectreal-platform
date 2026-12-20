@@ -37,7 +37,8 @@ import {
 	materialClipboardAtom,
 	materialHighlightAtom,
 	materialPickAtom,
-	materialPreviewAtom
+	materialPreviewAtom,
+	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	isModelUpdatingAtom,
@@ -65,6 +66,7 @@ import {
 	TextureChip,
 	materialImages
 } from './material-textures'
+import { UvCheckSettings } from './uv-check-settings'
 
 import type { MaterialOverride } from '@vctrl/core'
 import type {
@@ -848,6 +850,7 @@ const MaterialsSettings = () => {
 	useEffect(() => () => setHighlight(null), [setHighlight])
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
+	const isCheckingUvs = useAtomValue(uvCheckAtom) !== null
 	const opened = open.flatMap((place) => materials[place] ?? [])
 	/** The images each opened material's slots read, as edited. */
 	const openedTextures = open
@@ -890,8 +893,11 @@ const MaterialsSettings = () => {
 				</InlineNotice>
 			)
 		}
+		// The checker stands in for the materials, so none can be edited.
+		if (isCheckingUvs) return <UvCheckSettings />
 		return (
 			<>
+				<UvCheckSettings />
 				{unmatchedMaterials.length > 0 && (
 					<InlineNotice tone="warning">
 						{unmatchedMaterials.length === 1
