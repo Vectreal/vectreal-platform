@@ -1,6 +1,6 @@
 /**
  * FeatureCompareGrid
- * Full feature comparison table across all four plans.
+ * Full feature comparison table across the plans offered.
  * Extracted from pricing-page.tsx so it can be reused on the upgrade route.
  */
 
@@ -8,18 +8,16 @@ import { cn } from '@shared/utils'
 import { Check, Minus } from 'lucide-react'
 import React from 'react'
 
-import {
-	ALL_PLANS,
-	PLAN_ENTITLEMENTS,
-	type Plan
-} from '../../constants/plan-config'
+import { PLAN_ENTITLEMENTS, type Plan } from '../../constants/plan-config'
 import {
 	ENTITLEMENT_FEATURE_GROUPS,
+	OFFERED_PLANS,
 	PLAN_DISPLAY_NAMES,
 	PLAN_HIGHLIGHTED
 } from '../../constants/product-copy'
 
-const PLANS = ALL_PLANS
+/* Pro is a plan nobody can buy any more, so it has no column. */
+const PLANS = OFFERED_PLANS
 
 /*
   The feature column's width while the table is narrower than its content: 9rem
@@ -81,7 +79,7 @@ function FeatureMatrixRow({
 		<tr className={cn(striped && 'ds-tint-sunken')}>
 			{/*
 			  The label column is sticky. A phone shows 343px of the table, so
-			  scrolling right to reach Business and Enterprise used to carry the
+			  scrolling right to reach Team and Enterprise used to carry the
 			  feature names off screen - leaving a grid of ticks with nothing saying
 			  what they were ticks for.
 
@@ -119,7 +117,7 @@ export function FeatureCompareGrid() {
 			{/*
 			  tabIndex on the scroll container, because it holds no focusable
 			  descendant of its own. Without it the table scrolls by mouse only, and
-			  the columns past 640px - Business and Enterprise - are unreachable by
+			  the columns past 640px are unreachable by
 			  keyboard on any narrow screen.
 
 			  `relative`, so it is the containing block of the cells' sr-only labels.

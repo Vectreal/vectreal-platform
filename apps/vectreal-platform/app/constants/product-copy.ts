@@ -360,6 +360,9 @@ export const PLAN_OFFERS = (
 	description: PLAN_OFFER_DESCRIPTIONS[plan]
 }))
 
+/** The plans offered, in ladder order: the columns a plan comparison shows. */
+export const OFFERED_PLANS = PLAN_OFFERS.map(({ plan }) => plan)
+
 // ---------------------------------------------------------------------------
 // Pricing page copy
 // ---------------------------------------------------------------------------
@@ -389,7 +392,7 @@ export const PRICING_PAGE_COPY = {
 		'Start for free and upgrade when you need more. Every plan includes the core 3D publishing workflow without hidden fees.',
 	comparisonHeading: 'What each plan includes',
 	comparisonDescription:
-		'Every entitlement, across all four plans. Limits are per organization.',
+		'Every entitlement, across every plan. Limits are per organization.',
 	// The "every entitlement" claim above is pinned by product-copy.spec.ts,
 	// which fails when an entitlement key is added without a row in the grid.
 	/** Models we make for a brand, before the software plans: the offer the letters and the home page lead to. */

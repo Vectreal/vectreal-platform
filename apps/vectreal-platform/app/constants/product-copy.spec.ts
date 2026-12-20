@@ -90,7 +90,7 @@ describe('claims the copy makes about the plans', () => {
 	it('shows every entitlement in the comparison grid', () => {
 		/*
 		  PRICING_PAGE_COPY.comparisonDescription says "Every entitlement, across
-		  all four plans". ENTITLEMENT_FEATURE_GROUPS is a plain array rather than
+		  every plan". ENTITLEMENT_FEATURE_GROUPS is a plain array rather than
 		  a total Record, so an eighteenth entitlement key compiles cleanly and
 		  makes that sentence false with nothing going red. This is the guard the
 		  type cannot give.

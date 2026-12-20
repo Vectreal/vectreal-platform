@@ -351,17 +351,14 @@ function describeWhy({
 /**
  * The plans this organization could change to from here, in ladder order.
  *
- * Everything checkout sells except the plan already held. Business can see Pro
- * - checkout supports the move and the portal offers it anyway - and the page
- * says what it costs them rather than hiding the option.
+ * Everything checkout sells except the plan already held. Checkout sells Team
+ * alone, so a Team organization has nowhere to go here and a Pro one has Team.
  */
 export function getPlanChangeTargets(current: Plan): readonly PaidPlan[] {
 	/*
 	  Nothing for enterprise. Its plan is a contract invoiced off-platform, and
 	  `/api/billing/checkout` now refuses it outright, so offering a toggle here
-	  would draw a control whose only outcome is a rejection. Business still sees
-	  Pro: checkout sells that move, the portal offers it anyway, and the page
-	  says what it costs them.
+	  would draw a control whose only outcome is a rejection.
 	*/
 	if (current === 'enterprise') return []
 
