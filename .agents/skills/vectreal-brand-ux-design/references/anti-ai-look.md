@@ -129,7 +129,7 @@ included:
   set inside its cell (`--lit-inset`, `--lit-radius`), so its rim never lies on
   a rule. Lit panes are for media and for that one pick, never for a block of
   text.
-- **A form is a cell of its own.** On `/contact` and `/free-model` the form
+- **A form is a cell of its own.** On `/contact` the form
   and its notes are two cells of one row under the head, with a column rule
   between them and no card around the form.
 - **Prose pages are a spec sheet.** The MDX layout puts each `##` heading in a
