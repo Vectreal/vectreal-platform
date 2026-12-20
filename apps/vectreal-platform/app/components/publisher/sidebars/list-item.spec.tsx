@@ -241,6 +241,26 @@ describe('selection', () => {
 	})
 })
 
+describe('a list beside one that reorders', () => {
+	it("keeps a handle's room on each item, so the labels line up", () => {
+		render(
+			<DrillDown path={[]} onPathChange={() => {}} rootTitle="List">
+				<DrillDownView id="root">
+					<List handleSpace>
+						<ListItem open={{ to: 'a' }} label="Alpha" />
+					</List>
+					<List>
+						<ListItem open={{ to: 'b' }} label="Beta" />
+					</List>
+				</DrillDownView>
+			</DrillDown>
+		)
+		const plate = (name: string) => mainButton(name).closest('[data-list-item]')
+		expect(plate('Alpha')?.querySelector('[data-handle-space]')).not.toBeNull()
+		expect(plate('Beta')?.querySelector('[data-handle-space]')).toBeNull()
+	})
+})
+
 describe('a disabled item', () => {
 	it('turns off every control it holds, and the arrows pass over it', () => {
 		render(

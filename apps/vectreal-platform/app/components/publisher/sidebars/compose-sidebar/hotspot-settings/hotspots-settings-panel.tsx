@@ -12,7 +12,7 @@ import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
 import { SidebarSection } from '../../sidebar-section'
 import { useAnnouncer } from '../reorder-list'
 import { useSceneViewReturnSetting } from '../use-scene-view-return-setting'
-import { hotspotViewId, REORDER_HINT_ID } from './hotspot-row'
+import { hotspotViewId } from './hotspot-row'
 import { MarkerList } from './marker-list'
 import {
 	MarkerAppearance,
@@ -101,10 +101,6 @@ const HotspotsSettingsPanel = memo(() => {
 			  delete in the list) is not unmounted with it.
 			*/}
 			{regions}
-			<p id={REORDER_HINT_ID} className="sr-only">
-				Use the up and down arrow keys to move a marker through the sequence, or
-				Home and End to send it to either end.
-			</p>
 
 			<DrillDown path={path} onPathChange={onPathChange} rootTitle="Hotspots">
 				<DrillDownView id="root">

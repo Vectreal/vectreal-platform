@@ -84,25 +84,29 @@ export function updateAnimationClip(
 }
 
 /**
- * The settings with one clip swapped with its neighbor in the sequence. A
- * move past either end returns the settings unchanged.
+ * The settings with the sequence in `order`, by clip id, kept dense from 0.
+ * Returns the settings unchanged when the order is not a reordering of their
+ * clips, or is the order they already have.
  */
-export function moveAnimationClip(
+export function withClipOrder(
 	settings: AnimationSettings,
-	clipId: string,
-	delta: -1 | 1
+	order: readonly string[]
 ): AnimationSettings {
-	const ordered = [...settings.clips].sort((a, b) => a.order - b.order)
-	const from = ordered.findIndex((clip) => clip.clipId === clipId)
-	const to = from + delta
-	if (from < 0 || to < 0 || to >= ordered.length) return settings
-
-	const swapped = [...ordered]
-	;[swapped[from], swapped[to]] = [swapped[to], swapped[from]]
-
+	const current = [...settings.clips]
+		.sort((a, b) => a.order - b.order)
+		.map((clip) => clip.clipId)
+	const isReordering =
+		order.length === current.length &&
+		current.every((clipId) => order.includes(clipId))
+	if (!isReordering || order.every((clipId, at) => clipId === current[at])) {
+		return settings
+	}
 	return {
 		...settings,
-		clips: swapped.map((clip, order) => ({ ...clip, order }))
+		clips: settings.clips.map((clip) => ({
+			...clip,
+			order: order.indexOf(clip.clipId)
+		}))
 	}
 }
 

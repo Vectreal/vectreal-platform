@@ -1088,6 +1088,16 @@ describe('HotspotsSettingsPanel ordering', () => {
 
 		expect(within(rows[0]).queryByText('1')).toBeNull()
 		expect(within(rows[1]).getByText('1')).toBeTruthy()
+		// The hidden member shows a dash, and its name says why.
+		expect(within(rows[0]).getByText('–')).toBeTruthy()
+		expect(
+			screen.getByRole('button', { name: /^Marker 1/ })
+		).toHaveAccessibleName(
+			expect.stringContaining('no step in the published scene')
+		)
+		expect(
+			screen.getByRole('button', { name: /^Marker 2/ })
+		).toHaveAccessibleName(expect.stringContaining(', step 1'))
 	})
 
 	/**

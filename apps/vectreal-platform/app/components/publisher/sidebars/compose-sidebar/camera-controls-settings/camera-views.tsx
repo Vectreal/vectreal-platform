@@ -3,7 +3,6 @@ import { Input } from '@shared/components/ui/input'
 import { Slider, type SliderPreset } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
 import { cn } from '@shared/utils'
-import { Reorder, useReducedMotion } from 'framer-motion'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import {
 	ArrowUpToLine,
@@ -15,7 +14,7 @@ import {
 	ScanEye,
 	Trash2
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import { describeCameraLimits } from '../../../../../lib/domain/scene/camera-limits'
@@ -29,20 +28,14 @@ import {
 	useLookThrough
 } from '../../../look-through/use-look-through'
 import { DrillDownTrigger } from '../../drill-down'
-import { ListRow, ListRows } from '../../list-row'
+import { List, ListGroup, ListItem } from '../../list-item'
 import { SettingGroup, SettingRow } from '../../sidebar-section'
-import {
-	ReorderHandle,
-	ReorderHandleSpacer,
-	ReorderItem,
-	useReorderDraft,
-	type ReorderOutcome
-} from '../reorder-list'
 import { CAMERA_ADVANCED_VIEW } from './camera-advanced-view'
 import { CameraPositionControls } from './camera-position-controls'
 
+import type { ReorderOutcome } from '../reorder-list'
 import type { SceneCameras } from './use-scene-cameras'
-import type { PointerEvent, ReactNode } from 'react'
+import type { PointerEvent } from 'react'
 
 const FOV_PRESETS: SliderPreset[] = [
 	{ value: 35, label: 'Telephoto' },
@@ -52,9 +45,6 @@ const FOV_PRESETS: SliderPreset[] = [
 
 /** Camera editing is read-only in preview, where cameras are only reviewed. */
 const useIsCameraEditingLocked = () => !useAtomValue(canEditCameraSettingsAtom)
-
-/** Id of the hint every camera reorder handle points at; the panel renders it once. */
-export const CAMERA_REORDER_HINT_ID = 'camera-reorder-hint'
 
 interface CamerasProps {
 	cameras: SceneCameras
@@ -104,29 +94,26 @@ const describeCameraMove = (
 		: `${name} moved to position ${position} of ${total}.`
 
 /**
- * One camera's row: the trigger that opens it, with a reorder handle in front
- * for a scene camera, or the handle's empty place for a hotspot's.
+ * One camera: it opens the camera's view, and says which is the opening view.
+ * A function, not a component: `List` reads each item's id and label.
  */
-function CameraRow({
-	cameras,
-	entry,
-	isLocked,
-	handle
-}: {
-	cameras: SceneCameras
-	entry: SceneCameras['cameras'][number]
+function cameraItem(
+	cameras: SceneCameras,
+	entry: SceneCameras['cameras'][number],
 	isLocked: boolean
-	handle: ReactNode
-}) {
+) {
 	const isDefault = entry.cameraId === cameras.defaultCameraId
 	const linkedHotspot = cameras.hotspotNameByCameraId[entry.cameraId]
 	return (
-		<ListRow
-			to="camera"
-			focusKey={`camera:${entry.cameraId}`}
-			onSelect={() => cameras.select(entry.cameraId)}
+		<ListItem
+			key={entry.cameraId}
+			id={entry.cameraId}
+			open={{
+				to: 'camera',
+				focusKey: `camera:${entry.cameraId}`,
+				onSelect: () => cameras.select(entry.cameraId)
+			}}
 			disabled={isLocked}
-			reorderHandle={handle}
 			leading={linkedHotspot ? <Link /> : <Camera />}
 			label={cameraName(entry)}
 			summary={isDefault ? 'Opening view' : linkedHotspot}
@@ -139,92 +126,37 @@ function CameraRow({
  * the switcher steps through and the first is the opening view; a hotspot's
  * camera is reached through its marker, so it sits after them and stays put.
  */
-function CameraRows({
+function CameraItems({
 	cameras,
 	announce,
 	isLocked
 }: CamerasProps & { isLocked: boolean }) {
-	const reduceMotion = useReducedMotion() ?? false
-	const ids = useMemo(
-		() => cameras.sceneCameras.map((entry) => entry.cameraId),
-		[cameras.sceneCameras]
-	)
 	const { reorder } = cameras
-	const commit = useCallback(
-		(order: string[], movedId: string) => reorder(order, movedId),
-		[reorder]
-	)
-	const draft = useReorderDraft({
-		ids,
-		commit,
-		announce,
-		describeMove: describeCameraMove
-	})
-
-	// Locked (preview) lists nothing to drag, so no row keeps a handle's place.
-	const spacer = isLocked ? null : <ReorderHandleSpacer />
+	const items = (entries: SceneCameras['cameras']) =>
+		entries.map((entry) => cameraItem(cameras, entry, isLocked))
 
 	return (
-		<ListRows className="space-y-1.5">
-			<Reorder.Group
-				axis="y"
-				role="list"
-				values={draft.draftOrder}
-				onReorder={draft.applyDraftOrder}
-				className="space-y-1.5"
+		<ListGroup className="space-y-1">
+			{/* Locked (preview) has nothing to drag, so no item keeps a handle. */}
+			<List
+				reorder={
+					isLocked
+						? undefined
+						: {
+								onReorder: reorder,
+								announce,
+								describeMove: describeCameraMove,
+								instructions:
+									'Drag, or use the arrow keys, Home and End, to move a camera through the order visitors step through. Space opens the moves as a menu. The scene opens on the first camera.'
+							}
+				}
 			>
-				{draft.draftOrder.map((id) => {
-					const entry = cameras.sceneCameras.find(
-						(camera) => camera.cameraId === id
-					)
-					if (!entry) return null
-					const name = cameraName(entry)
-					return (
-						<ReorderItem
-							key={id}
-							value={id}
-							reduceMotion={reduceMotion}
-							onDragStart={draft.startDrag}
-							onDragEnd={() => draft.endDrag(id, name)}
-						>
-							{(dragControls) => (
-								<CameraRow
-									cameras={cameras}
-									entry={entry}
-									isLocked={isLocked}
-									handle={
-										isLocked ? null : (
-											<ReorderHandle
-												name={name}
-												hintId={CAMERA_REORDER_HINT_ID}
-												dragControls={dragControls}
-												onMove={(delta) =>
-													draft.moveByKeyboard(id, name, delta)
-												}
-											/>
-										)
-									}
-								/>
-							)}
-						</ReorderItem>
-					)
-				})}
-			</Reorder.Group>
+				{items(cameras.sceneCameras)}
+			</List>
 			{cameras.otherCameras.length > 0 && (
-				<ul role="list" className="space-y-1.5">
-					{cameras.otherCameras.map((entry) => (
-						<li key={entry.cameraId}>
-							<CameraRow
-								cameras={cameras}
-								entry={entry}
-								isLocked={isLocked}
-								handle={spacer}
-							/>
-						</li>
-					))}
-				</ul>
+				<List handleSpace={!isLocked}>{items(cameras.otherCameras)}</List>
 			)}
-		</ListRows>
+		</ListGroup>
 	)
 }
 
@@ -253,7 +185,11 @@ export function CameraList({ cameras, announce }: CamerasProps) {
 				label="Cameras"
 				description="Drag to set the order visitors step through. The scene opens on the first camera."
 			>
-				<CameraRows cameras={cameras} announce={announce} isLocked={isLocked} />
+				<CameraItems
+					cameras={cameras}
+					announce={announce}
+					isLocked={isLocked}
+				/>
 			</SettingGroup>
 		</>
 	)

@@ -1,6 +1,5 @@
 import { Button } from '@shared/components/ui/button'
 import { resolveHotspotMarkers } from '@vctrl/viewer/hotspots'
-import { Reorder, useReducedMotion } from 'framer-motion'
 import { useAtom, useSetAtom } from 'jotai/react'
 import { Locate, Plus } from 'lucide-react'
 import { useCallback, useMemo } from 'react'
@@ -12,10 +11,9 @@ import {
 } from '../../../../../lib/stores/scene-settings-store'
 import { EmptyState } from '../../../../layout-components'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
-import { ListRows } from '../../list-row'
+import { List, ListGroup } from '../../list-item'
 import { SidebarSection } from '../../sidebar-section'
-import { useReorderDraft } from '../reorder-list'
-import { HotspotRow, SequencedRow } from './hotspot-row'
+import { hotspotItem } from './hotspot-row'
 import {
 	hotspotDisplayName,
 	sequencedFirst,
@@ -26,19 +24,12 @@ import type { SequenceMove } from '../../../../../lib/domain/scene/scene-hotspot
 import type { HotspotDefinition } from '@vctrl/core'
 
 /**
- * The sequence's draft order, committed to `hotspotsAtom` on release.
- * The drag and keyboard mechanics are `useReorderDraft`'s, shared with the
- * camera list; what is hotspot-specific is the commit.
+ * Writes the sequence's new order to `hotspotsAtom` once a move lands. The
+ * drag and keyboard mechanics are the list's, shared with the camera list;
+ * what is hotspot-specific is this commit.
  */
-function useSequenceDraft(
-	inSequence: HotspotDefinition[],
-	announce: (message: string) => void
-) {
+function useSequenceCommit() {
 	const setHotspots = useSetAtom(hotspotsAtom)
-	const ids = useMemo(
-		() => inSequence.map((hotspot) => hotspot.id),
-		[inSequence]
-	)
 
 	/*
 	  The annotated return type is load-bearing. TypeScript cannot see the
@@ -76,7 +67,7 @@ function useSequenceDraft(
 		[setHotspots]
 	)
 
-	return useReorderDraft({ ids, commit, announce })
+	return commit
 }
 
 /**
@@ -93,14 +84,13 @@ export function MarkerList({
 	const [hotspots] = useAtom(hotspotsAtom)
 	const setSelectedId = useSetAtom(activeHotspotIdAtom)
 	const edits = useHotspotEdits()
-	const reduceMotion = useReducedMotion() ?? false
 	const coversCanvas = useSidebarCoversCanvas()
 
 	const { inSequence, rest } = useMemo(
 		() => sequencedFirst(hotspots),
 		[hotspots]
 	)
-	const sequence = useSequenceDraft(inSequence, announce)
+	const commitSequence = useSequenceCommit()
 
 	/**
 	 * The step a visitor is actually shown.
@@ -133,7 +123,7 @@ export function MarkerList({
 		)
 	}
 
-	const rowProps = (hotspot: HotspotDefinition) => ({
+	const itemProps = (hotspot: HotspotDefinition) => ({
 		hotspot,
 		step: stepById.get(hotspot.id) ?? null,
 		onOpen: () => setSelectedId(hotspot.id),
@@ -183,8 +173,8 @@ export function MarkerList({
 				</Button>
 			}
 		>
-			{/* One list for the arrow keys, across both groups. */}
-			<ListRows className="space-y-4">
+			{/* One group for the arrow keys, across both lists. */}
+			<ListGroup className="space-y-4">
 				<div className="space-y-1">
 					<p className="text-muted-foreground text-label-xs px-1">
 						In the sequence
@@ -194,29 +184,16 @@ export function MarkerList({
 							Turn on “In sequence” for a marker below to add it.
 						</p>
 					) : (
-						<Reorder.Group
-							axis="y"
-							role="list"
-							values={sequence.draftOrder}
-							onReorder={sequence.applyDraftOrder}
-							className="space-y-1"
+						<List
+							reorder={{
+								onReorder: commitSequence,
+								announce,
+								instructions:
+									'Drag, or use the arrow keys, Home and End, to move a marker through the sequence. Space opens the moves as a menu.'
+							}}
 						>
-							{sequence.draftOrder.map((id) => {
-								const hotspot = inSequence.find((entry) => entry.id === id)
-								if (!hotspot) return null
-								const name = hotspotDisplayName(hotspot)
-								return (
-									<SequencedRow
-										key={id}
-										reduceMotion={reduceMotion}
-										onDragStart={sequence.startDrag}
-										onDragEnd={() => sequence.endDrag(id, name)}
-										onMove={(delta) => sequence.moveByKeyboard(id, name, delta)}
-										{...rowProps(hotspot)}
-									/>
-								)
-							})}
-						</Reorder.Group>
+							{inSequence.map((hotspot) => hotspotItem(itemProps(hotspot)))}
+						</List>
 					)}
 				</div>
 
@@ -225,16 +202,12 @@ export function MarkerList({
 						<p className="text-muted-foreground text-label-xs px-1">
 							Not in the sequence
 						</p>
-						<ul role="list" className="space-y-1">
-							{rest.map((hotspot) => (
-								<li key={hotspot.id}>
-									<HotspotRow {...rowProps(hotspot)} />
-								</li>
-							))}
-						</ul>
+						<List handleSpace>
+							{rest.map((hotspot) => hotspotItem(itemProps(hotspot)))}
+						</List>
 					</div>
 				)}
-			</ListRows>
+			</ListGroup>
 		</SidebarSection>
 	)
 }

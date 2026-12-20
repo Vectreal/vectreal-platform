@@ -114,12 +114,21 @@ describe('AnimationSettingsPanel', () => {
 		expect(document.activeElement).toBe(run)
 	})
 
-	it('reorders a sequence from the list', () => {
+	it('reorders a sequence from the list by its handles, and says so', () => {
 		const store = renderPanel()
 		fireEvent.click(switchNamed('Play animation'))
+		// Order means nothing until the clips play in order.
+		expect(screen.queryByRole('button', { name: /^Reorder / })).toBeNull()
 		fireEvent.click(screen.getByRole('radio', { name: 'In order' }))
 
-		fireEvent.click(screen.getByRole('button', { name: 'Move Run earlier' }))
+		act(() => {
+			fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder Run' }), {
+				key: 'ArrowUp'
+			})
+		})
+		expect(
+			screen.getByText('Run moved to position 1 of 2.')
+		).toBeInTheDocument()
 
 		const clips = store.get(animationAtom)?.clips ?? []
 		expect(

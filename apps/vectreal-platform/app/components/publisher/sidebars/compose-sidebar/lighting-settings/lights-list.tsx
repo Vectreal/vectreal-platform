@@ -1,6 +1,4 @@
 import { Button } from '@shared/components/ui/button'
-import { Toggle } from '@shared/components/ui/toggle'
-import { cn } from '@shared/utils'
 import {
 	MAX_LOCAL_LIGHTS,
 	resolveLighting,
@@ -16,7 +14,7 @@ import {
 	withLocalLightAdded
 } from '../../../../../lib/domain/scene/scene-local-light-placement'
 import { useDrillDownNavigation } from '../../drill-down'
-import { ListRow, ListRows } from '../../list-row'
+import { List, ListItem } from '../../list-item'
 import { PanelCaption, SidebarSection } from '../../sidebar-section'
 import { LIGHT_LABELS, lightViewId } from './light-views'
 import {
@@ -58,10 +56,12 @@ export const formatLightPlace = (place: {
 		: `${formatTurn(place.azimuth)} · ${formatHeight(place.elevation)}`
 
 /**
- * One light: its row opens its settings, and its switch turns it on or off.
- * Its name and its place stack, so neither is cut short beside the switch.
+ * One light: it opens its settings, and its switch turns it on or off. Its
+ * name and its place stack, so neither is cut short beside the switch.
+ * A function, not a component: `List` reads each item's id and label.
  */
-function LightRow({
+function lightItem({
+	id,
 	to,
 	focusKey,
 	onSelect,
@@ -72,7 +72,8 @@ function LightRow({
 	enabled,
 	onEnabledChange
 }: {
-	/** The view the row opens. */
+	id: string
+	/** The view the item opens. */
 	to: string
 	focusKey?: string
 	/** Selects the light, before its view opens. */
@@ -85,18 +86,16 @@ function LightRow({
 	onEnabledChange: (enabled: boolean) => void
 }) {
 	return (
-		<ListRow
-			to={to}
-			focusKey={focusKey}
-			onSelect={onSelect}
+		<ListItem
+			key={id}
+			id={id}
+			open={{ to, focusKey, onSelect }}
 			label={name}
 			description={place ?? undefined}
 			// A light that is off is shown, but quieter.
-			dimmed={!enabled}
+			dimmed={enabled ? undefined : 'off'}
 			leading={
-				<span
-					className={cn('flex items-center gap-2', !enabled && 'opacity-60')}
-				>
+				<span className="flex items-center gap-2">
 					<Icon aria-hidden className="size-4 shrink-0" />
 					<span
 						style={{ backgroundColor: color }}
@@ -104,14 +103,11 @@ function LightRow({
 					/>
 				</span>
 			}
-			trailing={
-				<Toggle
-					layout="switch"
-					label={`${name} on`}
-					checked={enabled}
-					onCheckedChange={onEnabledChange}
-				/>
-			}
+			toggle={{
+				checked: enabled,
+				onCheckedChange: onEnabledChange,
+				label: `${name} on`
+			}}
 		/>
 	)
 }
@@ -177,22 +173,21 @@ export function EnvironmentLights({
 		>
 			{children}
 			{resolved.lights.length > 0 && (
-				<ListRows>
-					{resolved.lights.map((light) => (
-						<LightRow
-							key={light.role}
-							to={lightViewId(light.role)}
-							icon={LIGHT_ICONS.studio}
-							color={light.color}
-							name={LIGHT_LABELS[light.role]}
-							place={formatLightPlace(light)}
-							enabled={light.enabled}
-							onEnabledChange={(enabled) =>
+				<List>
+					{resolved.lights.map((light) =>
+						lightItem({
+							id: light.role,
+							to: lightViewId(light.role),
+							icon: LIGHT_ICONS.studio,
+							color: light.color,
+							name: LIGHT_LABELS[light.role],
+							place: formatLightPlace(light),
+							enabled: light.enabled,
+							onEnabledChange: (enabled) =>
 								commit((prev) => withLight(prev, light.role, { enabled }))
-							}
-						/>
-					))}
-				</ListRows>
+						})
+					)}
+				</List>
 			)}
 		</SidebarSection>
 	)
@@ -241,26 +236,24 @@ export function SceneLights({
 			}
 		>
 			{lights.length > 0 ? (
-				<ListRows>
-					{lights.map((light) => (
-						<LightRow
-							key={light.id}
-							to={LOCAL_LIGHT_VIEW}
-							focusKey={light.id}
-							onSelect={() => onOpenLocalLight(light.id)}
-							icon={LIGHT_ICONS[light.type]}
-							color={light.color}
-							name={localLightLabel(light)}
-							place={
-								bounds && formatLightPlace(placeOf(light.position, bounds))
-							}
-							enabled={light.enabled}
-							onEnabledChange={(enabled) =>
+				<List>
+					{lights.map((light) =>
+						lightItem({
+							id: light.id,
+							to: LOCAL_LIGHT_VIEW,
+							focusKey: light.id,
+							onSelect: () => onOpenLocalLight(light.id),
+							icon: LIGHT_ICONS[light.type],
+							color: light.color,
+							name: localLightLabel(light),
+							place:
+								bounds && formatLightPlace(placeOf(light.position, bounds)),
+							enabled: light.enabled,
+							onEnabledChange: (enabled) =>
 								commit((prev) => withLocalLight(prev, light.id, { enabled }))
-							}
-						/>
-					))}
-				</ListRows>
+						})
+					)}
+				</List>
 			) : (
 				<PanelCaption>None yet.</PanelCaption>
 			)}

@@ -76,8 +76,11 @@ interface ListItemProps extends Omit<
 	/** An icon, swatch or thumbnail. With `selection` it is the checkbox. */
 	leading?: ReactNode
 	selection?: ItemSelection
-	/** Its step in a sequence, shown before the label. */
-	sequence?: number
+	/**
+	 * Its step in a sequence, shown before the label; null for a member with
+	 * no step, shown as a dash (its description says why).
+	 */
+	sequence?: number | null
 	toggle?: ItemToggle
 	/** One icon button, named after its item ("Delete Marker 1"). */
 	action?: ReactNode
@@ -98,6 +101,9 @@ interface ItemReorder {
 }
 
 const ItemReorderContext = createContext<ItemReorder | null>(null)
+
+/** A list beside one that reorders keeps a handle's room, so labels line up. */
+const HandleSpaceContext = createContext(false)
 
 /**
  * The leading swatch as the item's checkbox, as on a photo thumbnail: at rest
@@ -266,6 +272,7 @@ export function ListItem({
 }: ListItemProps) {
 	const trigger = useDrillDownTrigger(open)
 	const reorder = useContext(ItemReorderContext)
+	const handleSpace = useContext(HandleSpaceContext)
 	const selected = selection?.selected ?? false
 	// The list sets it while the item is dragged; a story of every state holds
 	// it with `data-dragging`, as it holds hover with `data-hover`.
@@ -300,8 +307,16 @@ export function ListItem({
 			)}
 			{...props}
 		>
-			{reorder && (
+			{reorder ? (
 				<ItemHandle label={label} reorder={reorder} disabled={disabled} />
+			) : (
+				handleSpace && (
+					<span
+						aria-hidden
+						data-handle-space
+						className="size-6 shrink-0 pointer-coarse:size-11"
+					/>
+				)
 			)}
 			{leading !== undefined &&
 				(selection ? (
@@ -336,7 +351,7 @@ export function ListItem({
 						dimmed && 'opacity-60'
 					)}
 				>
-					{sequence}
+					{sequence ?? '–'}
 				</span>
 			)}
 			<button
@@ -379,7 +394,7 @@ export function ListItem({
 				  Inline text joins without a space in the accessible name, so each
 				  part starts with a comma read only by a screen reader.
 				*/}
-				{sequence !== undefined && (
+				{typeof sequence === 'number' && (
 					<span className="sr-only">, step {sequence}</span>
 				)}
 				{selected && <span className="sr-only">, selected</span>}
@@ -440,6 +455,8 @@ interface ListReorder {
 	onReorder: (order: string[], movedId: string) => ReorderOutcome | null
 	announce: (message: string) => void
 	describeMove?: (name: string, outcome: ReorderOutcome) => string
+	/** What the handles say they do, when the order means more than order. */
+	instructions?: string
 }
 
 interface ListProps extends Omit<ComponentProps<'ul'>, 'onKeyDown'> {
@@ -447,6 +464,8 @@ interface ListProps extends Omit<ComponentProps<'ul'>, 'onKeyDown'> {
 	selection?: { selecting: boolean; onClear: () => void }
 	/** A list whose items move, by their `id`, with a handle each. */
 	reorder?: ListReorder
+	/** Keeps a handle's room on each item, beside a list that reorders. */
+	handleSpace?: boolean
 	children: ReactNode
 }
 
@@ -514,7 +533,8 @@ function ReorderingItems({
 									dragControls,
 									onMove: (delta) => draft.moveByKeyboard(id, label, delta),
 									position: at + 1,
-									total: items.length,
+									// The draft's, as the moves it offers are checked against it.
+									total: draft.draftOrder.length,
 									hintId,
 									dragging: dragging === id
 								}}
@@ -530,7 +550,44 @@ function ReorderingItems({
 }
 
 /**
- * The list items sit in. Up and Down move between the items' main buttons,
+ * Up and Down from anywhere on an item move to the next item's main button
+ * within `event.currentTarget`, passing over a disabled one, unless a control
+ * there took the key first (a handle moves its item with the same arrows).
+ * Past the last item the key goes on, to a `ListGroup` around the list.
+ */
+function moveFocus(event: KeyboardEvent<HTMLElement>) {
+	if (event.defaultPrevented) return
+	const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+	const { target } = event
+	if (step === undefined || !(target instanceof Node)) return
+	const plates = [
+		...event.currentTarget.querySelectorAll<HTMLElement>('[data-list-item]')
+	]
+	const at = plates.findIndex((plate) => plate.contains(target))
+	if (at < 0) return
+	const next = (step > 0 ? plates.slice(at + 1) : plates.slice(0, at).reverse())
+		.map((plate) =>
+			plate.querySelector<HTMLElement>('[data-list-item-open]:not(:disabled)')
+		)
+		.find((button) => button !== null)
+	if (next) {
+		event.preventDefault()
+		next.focus()
+	}
+}
+
+/**
+ * Lists that read as one, under headings of their own (a sequence and what
+ * is outside it): the arrows carry on from one into the next.
+ */
+export function ListGroup({ className, ...props }: ComponentProps<'div'>) {
+	return <div className={className} onKeyDown={moveFocus} {...props} />
+}
+
+/**
+ * The list items sit in. Its children are the `ListItem`s themselves, not
+ * components that render one: it reads each one's `id` and `label` to
+ * order and announce them. Up and Down move between the items' main buttons,
  * from anywhere on an item, unless a control there took the key first (a
  * handle moves its item with the same arrows). Escape clears a selection, and
  * only then: with nothing selected it goes on to whatever it did before.
@@ -538,6 +595,7 @@ function ReorderingItems({
 export function List({
 	selection,
 	reorder,
+	handleSpace = false,
 	className,
 	children,
 	...props
@@ -557,26 +615,7 @@ export function List({
 			selection.onClear()
 			return
 		}
-		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-		const { target } = event
-		if (step === undefined || !(target instanceof Node)) return
-		const plates = [
-			...event.currentTarget.querySelectorAll<HTMLElement>('[data-list-item]')
-		]
-		const at = plates.findIndex((plate) => plate.contains(target))
-		if (at < 0) return
-		// A disabled item cannot take focus, so the arrows pass over it.
-		const next = (
-			step > 0 ? plates.slice(at + 1) : plates.slice(0, at).reverse()
-		)
-			.map((plate) =>
-				plate.querySelector<HTMLElement>('[data-list-item-open]:not(:disabled)')
-			)
-			.find((button) => button !== null)
-		if (next) {
-			event.preventDefault()
-			next.focus()
-		}
+		moveFocus(event)
 	}
 
 	const listProps = {
@@ -590,11 +629,13 @@ export function List({
 
 	if (!reorder) {
 		return (
-			<ul {...listProps}>
-				{items.map((item, at) => (
-					<li key={item.key ?? at}>{item}</li>
-				))}
-			</ul>
+			<HandleSpaceContext.Provider value={handleSpace}>
+				<ul {...listProps}>
+					{items.map((item, at) => (
+						<li key={item.key ?? at}>{item}</li>
+					))}
+				</ul>
+			</HandleSpaceContext.Provider>
 		)
 	}
 	return (
@@ -606,8 +647,8 @@ export function List({
 				listProps={listProps}
 			/>
 			<p id={hintId} className="sr-only">
-				Drag, or use the arrow keys, Home and End, to move. Space opens the
-				moves as a menu.
+				{reorder.instructions ??
+					'Drag, or use the arrow keys, Home and End, to move. Space opens the moves as a menu.'}
 			</p>
 		</>
 	)
