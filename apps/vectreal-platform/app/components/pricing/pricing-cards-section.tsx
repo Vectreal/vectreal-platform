@@ -1,49 +1,27 @@
 /**
  * PricingCardsSection
- * Shared component used on both the public pricing page and the dashboard
- * upgrade route. Renders the billing-period toggle and the plan cards row.
- *
- * Props
- * ─────
- * period / onPeriodChange   – controlled billing-period state
- * prices                    – live Stripe prices (nullable when unavailable)
- * activePlan                – the user's current plan; shown as "Current plan"
- * selectedPlan              – card shown as selected/highlighted
- * onSelectPlan              – when provided, cards are interactive selectors
- *                             instead of navigation links
+ * The plan row on /pricing: Free, Team and Enterprise as cells ruled into the
+ * sheet frame, and under them the one line saying what every plan includes.
  */
 
 import { Badge } from '@shared/components/ui/badge'
 import { Button } from '@shared/components/ui/button'
-import {
-	CardContent,
-	CardDescription,
-	CardFooter,
-	CardHeader
-} from '@shared/components/ui/card'
 import { cn } from '@shared/utils'
-import { Check, Minus } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { PUBLISHED_COPY_LOCALE } from '../../constants/limit-format'
+import { isPaidPlan } from '../../constants/plan-config'
 import {
-	formatLimitValue,
-	PUBLISHED_COPY_LOCALE
-} from '../../constants/limit-format'
-import {
-	isPaidPlan,
-	PLAN_LIMITS,
-	PURCHASABLE_PLANS,
-	type Plan
-} from '../../constants/plan-config'
-import {
-	ANNUAL_DISCOUNT_CLAIM,
-	LIMIT_DISPLAY_LABELS,
-	PLAN_CARD_LIMIT_KEYS,
+	ENTERPRISE_FROM_PRICE,
+	OFFERED_PLANS,
+	PLAN_CARD_POINTS,
 	PLAN_CTA,
 	PLAN_CTA_HREF,
 	PLAN_DISPLAY_NAMES,
 	PLAN_HIGHLIGHTED,
-	PLAN_TAGLINES
+	PLAN_TAGLINES,
+	PRICING_PAGE_COPY,
+	type OfferedPlan
 } from '../../constants/product-copy'
 import {
 	formatPrice,
@@ -53,384 +31,166 @@ import {
 
 import type { BillingCheckoutOptions } from '../../lib/domain/dashboard/dashboard-types'
 
-// ---------------------------------------------------------------------------
-// Limit display config — labels and formatting both come from constants
-// ---------------------------------------------------------------------------
-
-const HIGHLIGHTED_LIMITS = PLAN_CARD_LIMIT_KEYS.map((key) => ({
-	key: key as keyof (typeof PLAN_LIMITS)['free'],
-	label: LIMIT_DISPLAY_LABELS[key],
-	format: (v: number | null) => formatLimitValue(key, v)
-}))
-
-// ---------------------------------------------------------------------------
-// PlanCell
-// ---------------------------------------------------------------------------
-
-interface PlanCellProps {
-	plan: Plan
-	period: 'monthly' | 'annual'
-	prices: BillingCheckoutOptions | null
-	/** The user's currently active plan - shows "Current plan" badge */
-	activePlan?: Plan
-	/** The plan currently selected for checkout - shows highlighted ring */
-	selectedPlan?: Plan
-	/** Called when the card CTA is clicked in select mode */
-	onSelectPlan?: (plan: Plan) => void
-	/** In select mode, only these plans can be actively selected */
-	selectablePlans?: readonly Plan[]
-}
-
-function PlanCell({
+/*
+  A plan's price as the wireframe writes it: per month, and for a plan sold
+  yearly too, what the year costs under it. One figure each, with no toggle to
+  switch between them, so the reader never wonders which period a price is for.
+*/
+function PlanPrice({
 	plan,
-	period,
-	prices,
-	activePlan,
-	selectedPlan,
-	onSelectPlan,
-	selectablePlans
-}: PlanCellProps) {
-	const limits = PLAN_LIMITS[plan]
-	const name = PLAN_DISPLAY_NAMES[plan]
-	const tagline = PLAN_TAGLINES[plan]
-	const cta = PLAN_CTA[plan]
-	const ctaHref = PLAN_CTA_HREF[plan]
-	const highlighted = PLAN_HIGHLIGHTED[plan]
+	prices
+}: {
+	plan: OfferedPlan
+	prices: BillingCheckoutOptions | null
+}) {
+	const currency = resolvePlanCurrency(prices)
 
-	const isFree = plan === 'free'
-	const isPaid = isPaidPlan(plan)
-	const isActive = plan === activePlan
-	const isSelected = selectedPlan !== undefined ? plan === selectedPlan : false
-	const isSelectableInSelectMode = selectablePlans
-		? selectablePlans.includes(plan)
-		: true
+	if (isPaidPlan(plan)) {
+		const monthly = resolvePlanPrice(plan, 'monthly', prices)
+		const annual = resolvePlanPrice(plan, 'annual', prices)
+		return (
+			<div>
+				<span className="text-h2">{monthly.perMonthLabel}</span>
+				<span className="text-muted-foreground text-body-sm ml-1">/month</span>
+				{annual.period === 'annual' && (
+					<p className="text-muted-foreground text-label-xs mt-1">
+						or {formatPrice(annual.perYearCents, annual.currency)} a year
+					</p>
+				)}
+			</div>
+		)
+	}
 
-	const livePricing = isPaid && prices ? prices[plan] : null
-	const liveMonthlyAmountCents = livePricing?.monthly?.amountCents ?? null
-	const liveAnnualAmountCents = livePricing?.annual?.amountCents ?? null
-	const price = isPaidPlan(plan) ? resolvePlanPrice(plan, period, prices) : null
-
-	const savingsPct =
-		liveMonthlyAmountCents !== null &&
-		liveAnnualAmountCents !== null &&
-		liveMonthlyAmountCents !== 0
-			? Math.round(
-					(1 - liveAnnualAmountCents / 12 / liveMonthlyAmountCents) * 100
-				)
-			: null
-
-	// In select mode, this plan is clickable as a selector
-	const isSelectMode = onSelectPlan !== undefined
-	const isSelectable = !isSelectMode || isSelectableInSelectMode
+	if (plan === 'enterprise') {
+		return (
+			<div>
+				<span className="text-muted-foreground text-body-sm mr-1">
+					{PRICING_PAGE_COPY.enterpriseFrom}
+				</span>
+				<span className="text-h2">
+					{formatPrice(
+						ENTERPRISE_FROM_PRICE * 100,
+						currency,
+						PUBLISHED_COPY_LOCALE
+					)}
+				</span>
+				<span className="text-muted-foreground text-body-sm ml-1">/month</span>
+				<p className="text-muted-foreground text-label-xs mt-1">
+					{PRICING_PAGE_COPY.enterpriseByQuote}
+				</p>
+			</div>
+		)
+	}
 
 	return (
-		/*
-		  A cell of the pricing row, not a card: the row is ruled into the sheet
-		  frame, so the frame's lines separate the plans and no plan sits in a
-		  box. The recommended plan is the one lit pane in the row, standing in
-		  front of its light, set inside its cell so the pane's rim never lies on
-		  the frame's rules; the light must reach past the cell, so nothing here
-		  clips.
-		*/
-		<div
-			className={cn(
-				'group text-card-foreground border-foreground/10 relative flex h-full flex-col gap-6 py-10 transition-all not-last:border-b md:not-first:border-l md:not-last:border-b-0 lg:px-6',
-				highlighted && 'ds-lit [--lit-inset:12px] [--lit-radius:1.5rem]',
-				isSelected && !highlighted && 'ds-overlay',
-				// Dimmed when another plan is selected
-				isSelectMode && selectedPlan && !isSelected && 'opacity-60',
-				isSelectMode &&
-					!isActive &&
-					isSelectable &&
-					'cursor-pointer hover:opacity-100'
-			)}
-			onClick={
-				isSelectMode && !isActive && isSelectable
-					? () => onSelectPlan(plan)
-					: undefined
-			}
-		>
-			<CardHeader className="space-y-2">
-				<div className="flex items-center justify-between">
-					{/*
-					  A real <h3>, not CardTitle. CardTitle renders a div, so plan names
-					  were styled text in a card row with no heading structure - and its
-					  `font-light tracking-wide` defaults are utilities against a rung in
-					  @layer components, so they won: every plan name rendered at weight
-					  300 and +0.025em while every other h3 on the site sat at 500 and
-					  -0.02em.
-					*/}
-					<h3 className="text-h3">{name}</h3>
-					<div className="flex items-center gap-1.5">
-						{isActive && (
-							<Badge variant="secondary" className="text-xs">
-								Current plan
-							</Badge>
-						)}
-						{isSelected && !isActive && (
-							<Badge className="bg-primary text-primary-foreground text-xs">
-								Selected
-							</Badge>
-						)}
-						{/*
-						  "Recommended" rather than "Most popular": popularity is a
-						  claim about other customers that nothing here measures.
-
-						  Deliberately not brand orange. White on #fc6c18 measures
-						  2.88:1, below even the 3:1 large-text floor, and the
-						  accent's job is interactive state rather than decoration. The
-						  plan marks itself by being the row's one lit pane.
-						*/}
-						{highlighted && !isSelectMode && (
-							<Badge className="bg-primary text-primary-foreground">
-								Recommended
-							</Badge>
-						)}
-					</div>
-				</div>
-				<CardDescription>{tagline}</CardDescription>
-				<div className="pt-2">
-					{isFree ? (
-						<div>
-							<span className="text-h2">
-								{formatPrice(
-									0,
-									resolvePlanCurrency(prices),
-									PUBLISHED_COPY_LOCALE
-								)}
-							</span>
-							<span className="text-muted-foreground text-body-sm ml-1">
-								/month
-							</span>
-						</div>
-					) : price ? (
-						<div>
-							<div className="flex items-end gap-2">
-								<span className="text-h2">{price.perMonthLabel}</span>
-								<span className="text-muted-foreground text-body-sm mb-1">
-									/month
-								</span>
-								{price.period === 'annual' && savingsPct && savingsPct > 0 && (
-									<Badge variant="secondary" className="mb-1">
-										Save {savingsPct}%
-									</Badge>
-								)}
-							</div>
-							{/*
-							  A plan sold monthly only keeps its monthly price on the
-							  yearly toggle, and says so, so the missing saving reads
-							  as how the plan is sold rather than as a mistake.
-							*/}
-							{(price.billedLabel ||
-								(period === 'annual' && price.period === 'monthly')) && (
-								<p className="text-muted-foreground text-label-xs mt-1">
-									{price.billedLabel ?? 'billed monthly'}
-								</p>
-							)}
-						</div>
-					) : null}
-				</div>
-			</CardHeader>
-
-			<CardContent className="flex-1 space-y-3">
-				{HIGHLIGHTED_LIMITS.map(({ key, label, format }) => (
-					<div
-						key={key}
-						className="text-body-sm flex items-center justify-between"
-					>
-						<span className="text-muted-foreground">{label}</span>
-						<span className="font-medium">{format(limits[key])}</span>
-					</div>
-				))}
-			</CardContent>
-
-			{/* CTA footer - hidden in select mode for current plan; otherwise shown */}
-			{!isSelectMode && (
-				<CardFooter>
-					{/*
-					  asChild, so this renders one <a> rather than a <button> nested
-					  inside one. The nested form was two tab stops for a single action
-					  and left the role ambiguous; the page's own enterprise CTA already
-					  had it right, so the two spellings disagreed on one route.
-					*/}
-					<Button
-						asChild
-						className="w-full"
-						// The highlighted plan is the page's one next step.
-						variant={highlighted ? 'brand' : 'secondary'}
-					>
-						<Link
-							to={
-								ctaHref ??
-								`/dashboard/billing/upgrade?plan=${plan}&period=${period}`
-							}
-						>
-							{cta}
-						</Link>
-					</Button>
-				</CardFooter>
-			)}
-			{isSelectMode && !isActive && isSelectable && (
-				<CardFooter>
-					<Button
-						className="w-full"
-						variant={isSelected ? 'default' : 'secondary'}
-						onClick={(e) => {
-							e.stopPropagation()
-							onSelectPlan(plan)
-						}}
-					>
-						{isSelected && <Check className="mr-2 h-4 w-4" />}
-						{isSelected ? 'Selected' : `Select ${name}`}
-					</Button>
-				</CardFooter>
-			)}
-			{isSelectMode && !isActive && !isSelectable && (
-				<CardFooter>
-					<Button className="w-full" variant="ghost" disabled>
-						Not available for checkout
-					</Button>
-				</CardFooter>
-			)}
-			{isSelectMode && isActive && (
-				<CardFooter>
-					<Button className="w-full" variant="ghost" disabled>
-						<Minus className="mr-2 h-4 w-4" />
-						Current plan
-					</Button>
-				</CardFooter>
-			)}
+		<div>
+			<span className="text-h2">
+				{formatPrice(0, currency, PUBLISHED_COPY_LOCALE)}
+			</span>
+			<span className="text-muted-foreground text-body-sm ml-1">/month</span>
 		</div>
 	)
 }
 
-// ---------------------------------------------------------------------------
-// PricingCardsSection (exported)
-// ---------------------------------------------------------------------------
-
-const PERIOD_BUTTON_CLASS =
-	'text-body-sm flex items-center rounded-lg px-4 py-1.5 font-medium transition-colors'
-
-const periodStateClass = (selected: boolean) =>
-	selected
-		? 'bg-background text-foreground'
-		: 'text-muted-foreground hover:text-foreground'
-
-/*
-  Enterprise is not a card. It has no price to show and no self-serve checkout,
-  so it gets its own band below the grid on /pricing where it can say "tell us
-  what you need". A `showEnterprise` prop used to switch a fourth card on; both
-  call sites passed false, so every branch behind it was unreachable.
-*/
-/*
-  Free, then whatever can be bought. Enterprise is absent because it is not on
-  `PURCHASABLE_PLANS`: it is sales-led, and it has its own row in the comparison
-  grid below rather than a card with a price on it.
-*/
-const PRICING_CARD_PLANS: readonly Plan[] = ['free', ...PURCHASABLE_PLANS]
-
-export interface PricingCardsSectionProps {
-	period: 'monthly' | 'annual'
-	onPeriodChange: (period: 'monthly' | 'annual') => void
+function PlanCell({
+	plan,
+	prices
+}: {
+	plan: OfferedPlan
 	prices: BillingCheckoutOptions | null
-	/** User's current plan - shows "Current plan" badge */
-	activePlan?: Plan
-	/** Plan currently selected for checkout - highlighted ring */
-	selectedPlan?: Plan
-	/** If provided, cards become interactive selectors */
-	onSelectPlan?: (plan: Plan) => void
-	/** In select mode, limit selectable plans */
-	selectablePlans?: readonly Plan[]
-}
+}) {
+	const highlighted = PLAN_HIGHLIGHTED[plan]
 
-export function PricingCardsSection({
-	period,
-	onPeriodChange,
-	prices,
-	activePlan,
-	selectedPlan,
-	onSelectPlan,
-	selectablePlans
-}: PricingCardsSectionProps) {
 	return (
-		<section aria-labelledby="plans-heading">
-			{/*
-			  Visually hidden, because the design runs the cards straight off the
-			  hero on /pricing and the grid needs no title to be understood by
-			  sight. It still needs one in the outline: without it both routes that
-			  render this component went h1 straight to the h3 plan names.
-			*/}
-			<h2 id="plans-heading" className="sr-only">
-				Plans
-			</h2>
-			{/*
-			  aria-pressed carries the selection, because the fill alone cannot: a
-			  screen-reader user got two identically-named buttons and no way to tell
-			  which period the prices below belonged to.
+		/*
+		  A cell of the plan row, not a card: the row is ruled into the sheet
+		  frame, so the frame's lines separate the plans and no plan sits in a
+		  box. The recommended plan is the one lit pane in the row, set inside its
+		  cell so the pane's rim never lies on the frame's rules; the light must
+		  reach past the cell, so nothing here clips.
+		*/
+		<div
+			className={cn(
+				'border-foreground/10 relative flex h-full flex-col gap-6 px-(--frame-pad) py-10 not-last:border-b md:not-first:border-l md:not-last:border-b-0 lg:px-8',
+				highlighted && 'ds-lit [--lit-inset:12px] [--lit-radius:1.5rem]'
+			)}
+		>
+			<div className="space-y-2">
+				<div className="flex items-center justify-between gap-3">
+					<h3 className="text-h3">{PLAN_DISPLAY_NAMES[plan]}</h3>
+					{/*
+					  "Recommended" rather than "Most popular": popularity is a claim
+					  about other customers that nothing here measures.
 
-			  The track is a sunken well and the selected control sits at page level
-			  on top of it, so selection is a step on the ladder rather than a shadow
-			  on a page surface. Radii match: the control is one step tighter than the
-			  track it insets into.
-			*/}
-			<div className="mb-8 flex justify-center">
-				<div
-					role="group"
-					aria-label="Billing period"
-					className="ds-sunken flex items-center gap-1 rounded-xl p-1"
-				>
-					<button
-						type="button"
-						aria-pressed={period === 'monthly'}
-						onClick={() => onPeriodChange('monthly')}
-						className={cn(
-							PERIOD_BUTTON_CLASS,
-							periodStateClass(period === 'monthly')
-						)}
-					>
-						Monthly
-					</button>
-					<button
-						type="button"
-						aria-pressed={period === 'annual'}
-						onClick={() => onPeriodChange('annual')}
-						className={cn(
-							PERIOD_BUTTON_CLASS,
-							'gap-1.5',
-							periodStateClass(period === 'annual')
-						)}
-					>
-						Annual
-						<Badge variant="secondary" className="text-label-xs">
-							{ANNUAL_DISCOUNT_CLAIM}
+					  Deliberately not brand orange. White on #fc6c18 measures 2.88:1,
+					  below even the 3:1 large-text floor, and the accent's job is the
+					  page's one next step, which is this plan's button.
+					*/}
+					{highlighted && (
+						<Badge className="bg-primary text-primary-foreground">
+							Recommended
 						</Badge>
-					</button>
+					)}
+				</div>
+				<p className="text-muted-foreground text-body-sm">
+					{PLAN_TAGLINES[plan]}
+				</p>
+				<div className="pt-2">
+					<PlanPrice plan={plan} prices={prices} />
 				</div>
 			</div>
 
-			{/*
-			  Three across at md, not at sm. At 640px three columns leave 139px of
-			  content inside each cell, and the price row needs about 174px, so the
-			  limit rows ran their label into their value.
+			<ul className="text-body-sm flex-1 space-y-2">
+				{PLAN_CARD_POINTS[plan].map((point) => (
+					<li key={point}>{point}</li>
+				))}
+			</ul>
 
-			  The row is the band's last row, ruled into the sheet frame from rule
-			  to rule like the home page's format strip; on a phone the plans
-			  stack, ruled between.
+			{/*
+			  asChild, so this renders one <a> rather than a <button> nested inside
+			  one: a single tab stop for a single action.
+			*/}
+			<Button
+				asChild
+				className="w-full"
+				// The recommended plan is the page's one next step.
+				variant={highlighted ? 'brand' : 'secondary'}
+			>
+				<Link
+					to={PLAN_CTA_HREF[plan] ?? `/dashboard/billing/upgrade?plan=${plan}`}
+				>
+					{PLAN_CTA[plan]}
+				</Link>
+			</Button>
+		</div>
+	)
+}
+
+export interface PricingCardsSectionProps {
+	prices: BillingCheckoutOptions | null
+}
+
+export function PricingCardsSection({ prices }: PricingCardsSectionProps) {
+	return (
+		<>
+			{/*
+			  Three across at md, not at sm: at 640px three columns leave too
+			  little inside each cell for the price row. The row runs from rule to
+			  rule like the home page's format strip; on a phone the plans stack,
+			  ruled between.
 			*/}
 			<div className="border-foreground/10 -mx-(--frame-pad) grid border-t md:grid-cols-3">
-				{PRICING_CARD_PLANS.map((plan) => (
-					<PlanCell
-						key={plan}
-						plan={plan}
-						period={period}
-						prices={prices}
-						activePlan={activePlan}
-						selectedPlan={selectedPlan}
-						onSelectPlan={onSelectPlan}
-						selectablePlans={selectablePlans}
-					/>
+				{OFFERED_PLANS.map((plan) => (
+					<PlanCell key={plan} plan={plan} prices={prices} />
 				))}
 			</div>
-		</section>
+			{/*
+			  What every plan has, said once as the row's last line rather than as
+			  a tick in every column of the comparison below.
+			*/}
+			<p className="border-foreground/10 text-muted-foreground text-body-sm -mx-(--frame-pad) border-t px-(--frame-pad) py-6 lg:px-8">
+				{PRICING_PAGE_COPY.everyPlanIncludes}
+			</p>
+		</>
 	)
 }

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import { PLAN_ENTITLEMENTS } from './plan-config'
 import {
-	ANNUAL_DISCOUNT_CLAIM,
 	ENTITLEMENT_DISPLAY_LABELS,
-	ENTITLEMENT_FEATURE_GROUPS,
-	PLAN_FALLBACK_PRICES,
-	PLAN_OFFER_DESCRIPTIONS
+	EVERY_PLAN_INCLUDES,
+	OFFERED_PLANS,
+	PLAN_COMPARISON_ROWS,
+	PLAN_OFFER_DESCRIPTIONS,
+	PRICING_PAGE_COPY
 } from './product-copy'
 
 /**
@@ -49,62 +50,75 @@ describe('PLAN_OFFER_DESCRIPTIONS', () => {
 })
 
 describe('claims the copy makes about the plans', () => {
-	it('states the discount the current prices give, as a literal', () => {
-		/*
-		  A literal, deliberately, and this is the second attempt.
+	/*
+	  "Every plan includes upload, optimization, publishing, embedding, domain
+	  control and API keys" is said once under the plans instead of as a row
+	  per entitlement. Taking one of them off a plan must fail here, or the
+	  sentence goes on promising it.
 
-		  The first version recomputed the discount from PLAN_FALLBACK_PRICES and
-		  compared it to ANNUAL_DISCOUNT_CLAIM - which is itself computed from
-		  PLAN_FALLBACK_PRICES. Both sides moved together, so changing a price
-		  left the test green: a tautology, caught only by mutating the price and
-		  watching nothing go red.
-
-		  Pinning the rendered string means a price change fails here and someone
-		  has to update a published marketing claim on purpose. That is the point:
-		  the derivation keeps the badge honest automatically, and this keeps the
-		  change visible.
-		*/
-		expect(ANNUAL_DISCOUNT_CLAIM).toBe('Save up to 17%')
+	  Mutation gate: set `embed_domain_allowlist: false` on free and this goes
+	  red.
+	*/
+	it('every offered plan grants what the line under the plans promises', () => {
+		for (const plan of OFFERED_PLANS) {
+			for (const key of EVERY_PLAN_INCLUDES) {
+				expect(PLAN_ENTITLEMENTS[plan][key], `${plan} ${key}`).toBe(true)
+			}
+		}
+		expect(PRICING_PAGE_COPY.everyPlanIncludes).toBe(
+			'Every plan includes upload, optimization, publishing, embedding, domain control and API keys.'
+		)
 	})
 
-	it('never claims less than a plan actually saves', () => {
-		/*
-		  "up to" has to be an upper bound. The old hand-written "20%" was not:
-		  Pro saved 21%, so the badge understated its own best case.
-
-		  The bound is checked against the same literal the test above pins, not
-		  against ANNUAL_DISCOUNT_CLAIM. Reading the number back out of the claim
-		  compares the derivation to itself - both sides move with the prices, so
-		  it holds for any input and fails for none. That is the tautology the
-		  comment above describes, and it grew back here.
-		*/
-		const best = Math.max(
-			...Object.values(PLAN_FALLBACK_PRICES).map(({ monthly, annual }) =>
-				Math.round((1 - annual / (monthly * 12)) * 100)
-			)
-		)
-
-		expect(17).toBeGreaterThanOrEqual(best)
+	/*
+	  The comparison shows only rows where the plans differ. A row that reads
+	  the same for every plan belongs in the line under the plans instead.
+	*/
+	it('compares only what differs between the plans', () => {
+		for (const { label, values } of PLAN_COMPARISON_ROWS) {
+			expect(new Set(Object.values(values)).size, label).toBeGreaterThan(1)
+		}
 	})
 
-	it('shows every entitlement in the comparison grid', () => {
-		/*
-		  PRICING_PAGE_COPY.comparisonDescription says "Every entitlement, across
-		  every plan". ENTITLEMENT_FEATURE_GROUPS is a plain array rather than
-		  a total Record, so an eighteenth entitlement key compiles cleanly and
-		  makes that sentence false with nothing going red. This is the guard the
-		  type cannot give.
-		*/
-		const grouped = new Set(
-			ENTITLEMENT_FEATURE_GROUPS.flatMap((group) =>
-				group.features.map((feature) => feature.key)
-			)
-		)
-		const declared = Object.keys(PLAN_ENTITLEMENTS.free) as Array<
-			keyof typeof PLAN_ENTITLEMENTS.free
-		>
-
-		expect([...grouped].sort()).toEqual([...declared].sort())
+	/*
+	  Pinned whole: the numbers are read from PLAN_LIMITS, so a limit change
+	  reaches the published table without anyone reading it.
+	*/
+	it('states the plan numbers the config holds', () => {
+		expect(PLAN_COMPARISON_ROWS).toEqual([
+			{
+				label: 'Live scenes',
+				values: {
+					free: '3',
+					business: '100',
+					enterprise: 'Set to your traffic'
+				}
+			},
+			{
+				label: 'Projects',
+				values: { free: '1', business: 'Unlimited', enterprise: 'Unlimited' }
+			},
+			{
+				label: 'Seats and roles',
+				values: {
+					free: '1 seat',
+					business: 'Unlimited, no per-seat price',
+					enterprise: 'Unlimited, no per-seat price'
+				}
+			},
+			{
+				label: 'Vectreal badge on embeds',
+				values: { free: 'Yes', business: 'No', enterprise: 'No' }
+			},
+			{
+				label: 'Support',
+				values: {
+					free: 'Community and email',
+					business: 'Priority',
+					enterprise: 'Dedicated'
+				}
+			}
+		])
 	})
 })
 

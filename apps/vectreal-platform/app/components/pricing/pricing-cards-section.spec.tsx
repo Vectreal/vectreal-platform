@@ -7,8 +7,8 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { expect, it } from 'vitest'
 
-import { ALL_PLANS } from '../../constants/plan-config'
 import {
+	OFFERED_PLANS,
 	PLAN_DISPLAY_NAMES,
 	PLAN_HIGHLIGHTED
 } from '../../constants/product-copy'
@@ -16,18 +16,20 @@ import { PricingCardsSection } from './pricing-cards-section'
 
 import type { BillingCheckoutOptions } from '../../lib/domain/dashboard/dashboard-types'
 
-it('sends Team to the contact page, not checkout', () => {
+const renderRow = (prices: BillingCheckoutOptions | null) =>
 	render(
 		<MemoryRouter>
-			<PricingCardsSection
-				period="monthly"
-				onPeriodChange={() => undefined}
-				prices={null}
-			/>
+			<PricingCardsSection prices={prices} />
 		</MemoryRouter>
 	)
+
+it('sends Team and Enterprise to the contact page, not checkout', () => {
+	renderRow(null)
 	const talk = screen.getAllByRole('link', { name: 'Talk to us' })
-	expect(talk.map((link) => link.getAttribute('href'))).toEqual(['/contact'])
+	expect(talk.map((link) => link.getAttribute('href'))).toEqual([
+		'/contact',
+		'/contact'
+	])
 	expect(
 		screen
 			.getAllByRole('link')
@@ -36,18 +38,10 @@ it('sends Team to the contact page, not checkout', () => {
 })
 
 it('marks only the highlighted plan as the brand action', () => {
-	const { container } = render(
-		<MemoryRouter>
-			<PricingCardsSection
-				period="monthly"
-				onPeriodChange={() => undefined}
-				prices={null}
-			/>
-		</MemoryRouter>
-	)
-	const highlighted = ALL_PLANS.filter((plan) => PLAN_HIGHLIGHTED[plan]).map(
-		(plan) => PLAN_DISPLAY_NAMES[plan]
-	)
+	const { container } = renderRow(null)
+	const highlighted = OFFERED_PLANS.filter(
+		(plan) => PLAN_HIGHLIGHTED[plan]
+	).map((plan) => PLAN_DISPLAY_NAMES[plan])
 	// The plan a brand action belongs to: the name of the nearest plan around it.
 	const planOf = (action: Element) => {
 		let cell = action.parentElement
@@ -85,87 +79,44 @@ const LIVE_EUR: BillingCheckoutOptions = {
 	}
 }
 
-const LIVE_EUR_MONTHLY_ONLY: BillingCheckoutOptions = {
-	business: { monthly: LIVE_EUR.business.monthly, annual: null }
-}
-
-const pricesShown = (
-	period: 'monthly' | 'annual',
-	prices: BillingCheckoutOptions | null
-) => {
-	const { container } = render(
-		<MemoryRouter>
-			<PricingCardsSection
-				period={period}
-				onPeriodChange={() => undefined}
-				prices={prices}
-			/>
-		</MemoryRouter>
-	)
+const figuresShown = (prices: BillingCheckoutOptions | null) => {
+	const { container } = renderRow(prices)
 	return {
 		text: container.textContent ?? '',
-		figures: [...container.querySelectorAll('h3')].map((name) => {
-			let cell = name.parentElement
-			while (cell && !cell.querySelector('.text-h2')) cell = cell.parentElement
-			return [name.textContent, cell?.querySelector('.text-h2')?.textContent]
-		})
+		figures: Object.fromEntries(
+			[...container.querySelectorAll('h3')].map((name) => {
+				let cell = name.parentElement
+				while (cell && !cell.querySelector('.text-h2'))
+					cell = cell.parentElement
+				return [name.textContent, cell?.querySelector('.text-h2')?.textContent]
+			})
+		)
 	}
 }
 
-it.each([
-	['monthly', LIVE_EUR, { Free: '€0', Team: '€79' }],
-	['annual', LIVE_EUR, { Free: '€0', Team: '€65.83' }],
-	['monthly', null, { Free: '€0', Team: '€79' }],
-	['annual', null, { Free: '€0', Team: '€65.83' }]
-] as const)(
-	'prices every plan in euros (%s, live prices: %o)',
-	(period, prices, expected) => {
-		const { text, figures } = pricesShown(period, prices)
-		expect(text).not.toContain('$')
-		expect(Object.fromEntries(figures)).toMatchObject(expected)
-	}
-)
-
-it('shows the live monthly price on the yearly toggle for a plan sold monthly only', () => {
-	const monthly = LIVE_EUR.business.monthly
-	if (!monthly) throw new Error('fixture')
-	const raised: BillingCheckoutOptions = {
-		business: { monthly: { ...monthly, amountCents: 8500 }, annual: null }
-	}
-	expect(
-		Object.fromEntries(pricesShown('annual', raised).figures)
-	).toMatchObject({ Team: '€85' })
-})
-
 it.each([LIVE_EUR, null])(
-	'says how a yearly price is billed, live or not (%o)',
+	'prices every plan in euros, with the year under Team (%o)',
 	(prices) => {
-		expect(pricesShown('annual', prices).text).toContain('€790 billed yearly')
-		expect(pricesShown('monthly', prices).text).not.toContain('billed yearly')
+		const { text, figures } = figuresShown(prices)
+		expect(text).not.toContain('$')
+		expect(figures).toEqual({ Free: '€0', Team: '€79', Enterprise: '€390' })
+		expect(text).toContain('or €790 a year')
 	}
 )
 
-it('labels a plan sold monthly only as billed monthly on the yearly toggle', () => {
-	/*
-	  Without a label, an unchanged price and a missing saving on the yearly
-	  toggle read as a mistake.
-	*/
-	expect(pricesShown('annual', LIVE_EUR_MONTHLY_ONLY).text).toContain(
-		'billed monthly'
-	)
-	expect(pricesShown('monthly', LIVE_EUR_MONTHLY_ONLY).text).not.toContain(
-		'billed monthly'
-	)
+it('names no yearly figure for a plan Stripe sells monthly only', () => {
+	const { text, figures } = figuresShown({
+		business: { monthly: LIVE_EUR.business.monthly, annual: null }
+	})
+	expect(figures).toMatchObject({ Team: '€79' })
+	expect(text).not.toContain('a year')
 })
 
-it('prices Free in the currency Stripe priced the plans in', () => {
+it('prices every plan in the currency Stripe priced them in', () => {
 	const usd = JSON.parse(
 		JSON.stringify(LIVE_EUR).replaceAll('"eur"', '"usd"')
 	) as BillingCheckoutOptions
-	const { text, figures } = pricesShown('monthly', usd)
+	const { text, figures } = figuresShown(usd)
 	expect(text).not.toContain('€')
-	expect(Object.fromEntries(figures)).toMatchObject({
-		Free: '$0',
-		Team: '$79'
-	})
+	expect(figures).toEqual({ Free: '$0', Team: '$79', Enterprise: '$390' })
 })
