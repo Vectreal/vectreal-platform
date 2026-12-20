@@ -1,6 +1,6 @@
 ---
 name: vectreal-brand-ux-design
-description: 'Use for any change a user can see in Vectreal: component styling, layout, spacing, color, typography, elevation, motion, empty/loading/error states, responsive behavior, accessibility, and marketing UI. Triggers: design, styling, className, Tailwind, token, theme, dark mode, color, typography, type scale, spacing, elevation, surface, card, motion, animation, transition, responsive, mobile, accessibility, focus, contrast, empty state, loading state.'
+description: 'Use for any change a user can see in Vectreal, and for any plan that decides one: a new or changed control, component styling, layout, spacing, color, typography, elevation, motion, empty/loading/error states, responsive behavior, accessibility, and marketing UI. Triggers: design, component, control, list, row, item, toggle, select, drag, reorder, styling, className, Tailwind, token, theme, dark mode, color, typography, type scale, spacing, elevation, surface, card, motion, animation, transition, responsive, mobile, accessibility, focus, contrast, empty state, loading state.'
 ---
 
 # Vectreal Brand UX Design
@@ -11,6 +11,7 @@ Duplicated rules drift, and this repo has the receipts.
 
 | Reference | Owns |
 | --- | --- |
+| [controls.md](references/controls.md) | How a control is put together: the whole control is the target, state is its fill, and the controls to reuse first. Read it before planning a control |
 | [tokens.md](references/tokens.md) | Brand color and alpha, radius, the spacing rhythm, the `--z-index-*` tiers, viewport height, the page measure |
 | [elevation.md](references/elevation.md) | The `ds-*` ladder, and when a surface may carry a shadow |
 | [typography.md](references/typography.md) | The type scale, the faces, tooltip copy length |
@@ -44,6 +45,8 @@ wrong form is wrong.
 | A marketing surface that reads as templated: uniform cards, a pill above the H1, decorative gradient | [anti-ai-look.md](references/anti-ai-look.md) |
 | Two sections whose gap matches no other gap on the page; a new spacing value invented between two that exist | [tokens.md](references/tokens.md) |
 | A card that draws attention with colour rather than a step on the ladder | [elevation.md](references/elevation.md) |
+| A handle, swatch or switch beside a row rather than on it; a dead gap between a row's controls; a state shown only by a tick | [controls.md](references/controls.md) |
+| A new control built where one in the inventory could be extended; an outside product cited over an in-house control | [controls.md](references/controls.md) |
 | Loading, empty and error states added after the happy path | designed together, always |
 | Accessibility retrofitted after review | keyboard, focus ring, contrast, labels from the start |
 
@@ -64,6 +67,7 @@ someone points `--accent` back at the brand.
 present  shared/components/src/styles/theme.css                                --orange: #fc6c18
 present  shared/components/src/styles/theme.css                                --orange-rgb: 252 108 24
 absent   shared/components/src/styles/theme.css                                --accent: var(--orange)
+exists   .agents/skills/vectreal-brand-ux-design/references/controls.md
 exists   .agents/skills/vectreal-brand-ux-design/references/tokens.md
 exists   .agents/skills/vectreal-brand-ux-design/references/elevation.md
 exists   .agents/skills/vectreal-brand-ux-design/references/typography.md

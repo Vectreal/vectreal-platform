@@ -17,7 +17,7 @@ export const SKILLS = {
 	'vectreal-extension-architecture':
 		'routes, loaders, actions, domain modules, repositories, services, permissions, Drizzle, the client/server boundary',
 	'vectreal-brand-ux-design':
-		'anything a user can see: styling, layout, tokens, type, elevation, motion, empty/loading/error states, responsive, a11y',
+		'anything a user can see, and any plan that decides a control: styling, layout, tokens, type, elevation, motion, empty/loading/error states, responsive, a11y',
 	'vectreal-iterative-delivery':
 		'scoping ambiguous or cross-cutting work, and shipping any PR (owns the review loop)',
 }
@@ -34,6 +34,14 @@ const PLAN_FILE = /\/plans\/[^/]+\.md$/
 
 export const WORK_ITEMS_HEADING = /^#{1,6}[ \t]+work items\b/im
 export const PLAN_REVIEW_HEADING = /^#{1,6}[ \t]+plan review\b/im
+// The heading, and the first line under it that is not blank: the waiver
+// (`none: …`) or the first control the plan checked. The line is read in a
+// lookahead, so a heading straight under an empty section is still matched on
+// its own. Used with `matchAll` only, which copies it, so its `lastIndex` never
+// carries over.
+const DESIGN_CHECK_HEADING =
+	/^#{1,6}[ \t]+design checks?\b[^\n]*(?=(?:\n(?:[ \t]*\n)*([^\n]*))?)/gim
+const DESIGN_CHECK_WAIVER = /^[ \t]*(?:[-*][ \t]+)?`?none`?[ \t]*:/i
 
 function collectSlashCommands(text, into) {
 	if (typeof text !== 'string') return
@@ -127,12 +135,16 @@ export function skillsInvoked(transcriptPath) {
 }
 
 /**
- * The text of the plan written this session, as far as headings go.
+ * The text of the plan written this session.
  *
  * Reconstructs the plan file from its Write and Edit calls, since the file
  * itself lives outside the repository and its path is not in the hook payload.
- * A Write replaces the text and an Edit appends what it inserted, so a section
- * added after the first draft counts and one dropped by a rewrite does not.
+ * A Write replaces the text and an Edit is applied to it, skipping any call
+ * that failed or was rejected, so a section added after the first draft counts,
+ * one dropped by a rewrite does not, and a line changed under a heading reads
+ * as changed. An Edit whose `old_string` is not in the text (the file was
+ * changed by something this cannot see) is appended instead, so its sections
+ * still count.
  *
  * @returns the text for the plan file written last, or `null` when no plan
  * file write was found: no plan yet, an unreadable transcript, or a plans
@@ -142,10 +154,8 @@ function planText(transcriptPath) {
 	const lines = transcriptLines(transcriptPath)
 	if (!lines) return null
 
-	const written = new Map()
+	const calls = []
 	const failed = new Set()
-	let latest = null
-
 	const blocks = contentBlocks(
 		lines,
 		(line) => line.includes('"file_path"') || line.includes('is_error'),
@@ -153,26 +163,42 @@ function planText(transcriptPath) {
 	for (const block of blocks) {
 		if (block.type === 'tool_result' && block.is_error) {
 			failed.add(block.tool_use_id)
-			continue
-		}
-		if (block.type !== 'tool_use') continue
-		const path = block.input?.file_path
-		if (typeof path !== 'string' || !PLAN_FILE.test(path)) continue
-		if (block.name === 'Write' && typeof block.input.content === 'string') {
-			written.set(path, [{ id: block.id, text: block.input.content }])
-			latest = path
-		} else if (block.name === 'Edit' && typeof block.input.new_string === 'string') {
-			written.get(path)?.push({ id: block.id, text: block.input.new_string })
-			latest = path
+		} else if (
+			block.type === 'tool_use' &&
+			typeof block.input?.file_path === 'string' &&
+			PLAN_FILE.test(block.input.file_path)
+		) {
+			calls.push(block)
 		}
 	}
 
-	if (!latest) return null
-	return written
-		.get(latest)
-		.filter((piece) => !failed.has(piece.id))
-		.map((piece) => piece.text)
-		.join('\n')
+	const text = new Map()
+	let latest = null
+	for (const { id, name, input } of calls) {
+		if (failed.has(id)) continue
+		const path = input.file_path
+		if (name === 'Write' && typeof input.content === 'string') {
+			text.set(path, input.content)
+			latest = path
+		} else if (
+			name === 'Edit' &&
+			typeof input.new_string === 'string' &&
+			text.has(path)
+		) {
+			const before = text.get(path)
+			const old = input.old_string
+			text.set(
+				path,
+				typeof old === 'string' && old && before.includes(old)
+					? input.replace_all
+						? before.replaceAll(old, () => input.new_string)
+						: before.replace(old, () => input.new_string)
+					: `${before}\n${input.new_string}`,
+			)
+			latest = path
+		}
+	}
+	return latest && text.get(latest)
 }
 
 /** Whether the plan carries a "Work items" section; `null` when it cannot tell. */
@@ -185,6 +211,23 @@ export function planCarriesWorkItems(transcriptPath) {
 export function planCarriesReview(transcriptPath) {
 	const text = planText(transcriptPath)
 	return text === null ? null : PLAN_REVIEW_HEADING.test(text)
+}
+
+/**
+ * What the plan's last "Design check" section says: `'missing'` without one
+ * or with nothing under it,
+ * `'none'` when it waives the check (`none: no visible change`), `'controls'`
+ * when it checks something a user can see. `null` when it cannot tell.
+ */
+export function planDesignCheck(transcriptPath) {
+	const text = planText(transcriptPath)
+	if (text === null) return null
+	const sections = [...text.replace(/\r\n?/g, '\n').matchAll(DESIGN_CHECK_HEADING)]
+	const first = sections.at(-1)?.[1]?.trim()
+	// An empty section, or one that runs straight into the next heading, has
+	// checked nothing.
+	if (!first || first.startsWith('#')) return 'missing'
+	return DESIGN_CHECK_WAIVER.test(first) ? 'none' : 'controls'
 }
 
 /** Read one JSON payload from stdin. */

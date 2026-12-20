@@ -23,7 +23,8 @@
 			"{workspaceRoot}/.claude/settings.json",
 			"{workspaceRoot}/terraform/scripts/**/*",
 			"{workspaceRoot}/eslint.config.mts",
-			"{workspaceRoot}/vitest.config.mts"
+			"{workspaceRoot}/vitest.config.mts",
+			"{workspaceRoot}/shared/components/src/**/*.stories.tsx"
 		],
 		"agentInstructions": [
 			"{workspaceRoot}/.agents/skills/**/*",

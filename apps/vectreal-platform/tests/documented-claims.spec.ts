@@ -105,6 +105,7 @@ const CLAIM_CARRYING_DOCS = [
 	  reference to its block, so deleting one goes red instead of quietly
 	  taking that reference's claims out of enforcement.
 	*/
+	'.agents/skills/vectreal-brand-ux-design/references/controls.md',
 	'.agents/skills/vectreal-brand-ux-design/references/tokens.md',
 	'.agents/skills/vectreal-brand-ux-design/references/elevation.md',
 	'.agents/skills/vectreal-brand-ux-design/references/typography.md',
