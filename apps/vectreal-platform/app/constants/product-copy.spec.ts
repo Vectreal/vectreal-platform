@@ -29,10 +29,9 @@ import {
  * because that is what a person sees at the moment they update the string.
  *
  * It pins numbers, not meaning. Free's sentence advertises community support
- * and Pro's says the feature set otherwise matches Free; both are entitlement
- * claims, and flipping the entitlements behind them leaves this green.
+ * and Team's priority support; both are entitlement claims, and flipping the
+ * entitlements behind them leaves this green.
  *
- * These are byte-identical to the hand-written strings they replaced.
  */
 describe('PLAN_OFFER_DESCRIPTIONS', () => {
 	it('states the plan numbers the config holds', () => {
@@ -41,9 +40,8 @@ describe('PLAN_OFFER_DESCRIPTIONS', () => {
 			'A plan number moved. The sentence below already carries the new number, because it reads PLAN_LIMITS - so read the whole sentence before updating this string. The claim wrapped around the number may no longer be true.'
 		).toEqual({
 			free: '10 scenes, 500 MB storage, 3 concurrent published scenes. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.',
-			pro: '200 scenes, 10 GB storage, 50 concurrent published scenes, 20 projects. Removes the Vectreal badge from embedded scenes; otherwise the feature set matches Free.',
 			business:
-				'2,000 scenes, 100 GB storage, 500 concurrent published scenes. Adds team collaboration with role-based access (up to 10 seats) and priority support.',
+				'100 live scenes, unlimited projects and unlimited seats with role-based access. No Vectreal badge on embedded scenes, and priority support.',
 			enterprise:
 				'Unlimited scenes, published scenes, projects and seats, with storage sized to your needs. Adds a dedicated support channel. Custom pricing via sales.'
 		})
@@ -66,7 +64,7 @@ describe('claims the copy makes about the plans', () => {
 		  the derivation keeps the badge honest automatically, and this keeps the
 		  change visible.
 		*/
-		expect(ANNUAL_DISCOUNT_CLAIM).toBe('Save up to 26%')
+		expect(ANNUAL_DISCOUNT_CLAIM).toBe('Save up to 17%')
 	})
 
 	it('never claims less than a plan actually saves', () => {
@@ -81,21 +79,18 @@ describe('claims the copy makes about the plans', () => {
 		  comment above describes, and it grew back here.
 		*/
 		const best = Math.max(
-			...Object.values(PLAN_FALLBACK_PRICES).map(
-				({ monthly, annualMonthly }) =>
-					annualMonthly === null
-						? 0
-						: Math.round((1 - annualMonthly / monthly) * 100)
+			...Object.values(PLAN_FALLBACK_PRICES).map(({ monthly, annual }) =>
+				Math.round((1 - annual / (monthly * 12)) * 100)
 			)
 		)
 
-		expect(26).toBeGreaterThanOrEqual(best)
+		expect(17).toBeGreaterThanOrEqual(best)
 	})
 
 	it('shows every entitlement in the comparison grid', () => {
 		/*
 		  PRICING_PAGE_COPY.comparisonDescription says "Every entitlement, across
-		  all four plans". ENTITLEMENT_FEATURE_GROUPS is a plain array rather than
+		  every plan". ENTITLEMENT_FEATURE_GROUPS is a plain array rather than
 		  a total Record, so an eighteenth entitlement key compiles cleanly and
 		  makes that sentence false with nothing going red. This is the guard the
 		  type cannot give.

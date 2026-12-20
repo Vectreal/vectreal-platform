@@ -74,7 +74,7 @@ export function isPlan(value: unknown): value is Plan {
  * remembered in fourteen places, and the cast in `pricing-cards-section` would
  * not have complained about being wrong.
  */
-export type PaidPlan = Extract<Plan, 'pro' | 'business'>
+export type PaidPlan = Extract<Plan, 'business'>
 
 /*
   Total by construction: a member added to `PaidPlan` and not listed here fails
@@ -94,8 +94,12 @@ export type PaidPlan = Extract<Plan, 'pro' | 'business'>
      key whatever its value is, so under `boolean` someone could write
      `pro: false` meaning "not purchasable" and still have it sold.
   3. Key order is the order the plans render in. `PRICING_CARD_PLANS` spreads
-     this list after `free`, so writing Business first reorders the pricing grid
-     away from ascending price.
+     this list after `free`, so with more than one paid plan, listing a dearer
+     one first reorders the pricing grid away from ascending price.
+
+  `pro` is absent on purpose: Business, shown as Team, is the one plan sold
+  here. Pro stays a `Plan`, because the Postgres enum is built from
+  `EVERY_PLAN` in order and organizations already on it keep their limits.
 
   This module deliberately imports nothing. `PRICING_CARD_PLANS` spreads
   `PURCHASABLE_PLANS` at module scope, so putting `plan-config` into an import
@@ -103,7 +107,6 @@ export type PaidPlan = Extract<Plan, 'pro' | 'business'>
   which is an SSR crash on /pricing rather than a type error.
 */
 const PURCHASABLE: Record<PaidPlan, true> = {
-	pro: true,
 	business: true
 }
 
@@ -348,10 +351,10 @@ export const PLAN_LIMITS: Record<Plan, Record<LimitKey, number | null>> = {
 		storage_bytes_total: 100_000_000_000, // 100 GB
 		storage_bytes_per_scene: 500_000_000, // 500 MB
 		scenes_total: 2_000,
-		scenes_published_concurrent: 500,
-		projects_total: 200,
+		scenes_published_concurrent: 100,
+		projects_total: null, // Unlimited
 		folders_total: 5_000,
-		org_seats: 10,
+		org_seats: null, // Unlimited
 		api_keys_per_org: 50
 	},
 	enterprise: {
@@ -377,7 +380,7 @@ export const PLAN_LIMITS: Record<Plan, Record<LimitKey, number | null>> = {
  * every button a page draws should too.
  */
 export const RECOMMENDED_UPGRADE: Record<Plan, Plan | null> = {
-	free: 'pro',
+	free: 'business',
 	pro: 'business',
 	business: 'enterprise',
 	enterprise: null

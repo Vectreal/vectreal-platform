@@ -190,7 +190,7 @@ export const AGENT_ACCESS_DESCRIPTION =
 export const PLAN_DISPLAY_NAMES: Record<Plan, string> = {
 	free: 'Free',
 	pro: 'Pro',
-	business: 'Business',
+	business: 'Team',
 	enterprise: 'Enterprise'
 }
 
@@ -205,9 +205,8 @@ export const PLAN_TAGLINES: Record<Plan, string> = {
 /*
   Primary CTA button text for each plan on the public pricing page.
 
-  Pro and Business are a conversation, not a checkout, until Stripe is live in
-  production. When it is, they go back to "Start with Pro" and "Start with
-  Business", and their hrefs below back to null.
+  Team is a conversation, not a checkout, until Stripe is live in production.
+  When it is, it goes to "Choose Team" and its href below back to null.
 */
 export const PLAN_CTA: Record<Plan, string> = {
 	free: 'Get started free',
@@ -233,8 +232,8 @@ export const PLAN_CTA_HREF: Record<Plan, string | null> = {
 */
 export const PLAN_HIGHLIGHTED: Record<Plan, boolean> = {
 	free: false,
-	pro: true,
-	business: false,
+	pro: false,
+	business: true,
 	enterprise: false
 }
 
@@ -266,16 +265,17 @@ export const PLAN_PRICE_CURRENCY = 'eur'
   destructures `monthly` and `annualMonthly` off something the type says may be
   undefined. A total Record makes both halves true.
 
-  `annualMonthly` is `null` for a plan with no yearly price: Stripe sells
-  Business monthly only, so on the yearly toggle it shows its monthly price and
-  no saving, rather than a yearly figure nobody can be charged.
+  `annual` is the yearly total, as Stripe prices it, and per month is derived
+  from it the way the live price is (`resolvePlanPrice`). A per-month figure
+  cannot state Team's €790 a year: it is not a whole number of euros a month,
+  and multiplying a rounded one back by twelve printed a yearly total nobody
+  is charged.
 */
 export const PLAN_FALLBACK_PRICES: Record<
 	PaidPlan,
-	{ monthly: number; annualMonthly: number | null }
+	{ monthly: number; annual: number }
 > = {
-	pro: { monthly: 19, annualMonthly: 14 },
-	business: { monthly: 62, annualMonthly: null }
+	business: { monthly: 79, annual: 790 }
 }
 
 /*
@@ -292,8 +292,8 @@ export const PLAN_FALLBACK_PRICES: Record<
   without the claim following fails rather than quietly contradicting a card.
 */
 export const ANNUAL_DISCOUNT_CLAIM = `Save up to ${Math.max(
-	...Object.values(PLAN_FALLBACK_PRICES).map(({ monthly, annualMonthly }) =>
-		annualMonthly === null ? 0 : Math.round((1 - annualMonthly / monthly) * 100)
+	...Object.values(PLAN_FALLBACK_PRICES).map(({ monthly, annual }) =>
+		Math.round((1 - annual / (monthly * 12)) * 100)
 	)
 )}%`
 
@@ -338,13 +338,30 @@ const count = (plan: Plan, key: LimitKey, noun: string) =>
   formats as "Unlimited" or "Custom", and "Custom storage" is not a sentence -
   which is why that entry was already written differently by hand.
 */
-export const PLAN_OFFER_DESCRIPTIONS: Record<Plan, string> = {
+/*
+  The plans offered to a buyer: Free, what checkout sells, and Enterprise by
+  quote. Pro is a `Plan` that is no longer offered, so it has no offer.
+*/
+export type OfferedPlan = 'free' | PaidPlan | 'enterprise'
+
+export const PLAN_OFFER_DESCRIPTIONS: Record<OfferedPlan, string> = {
 	free: `${count('free', 'scenes_total', 'scene')}, ${publishedLimit('free', 'storage_bytes_total')} storage, ${count('free', 'scenes_published_concurrent', 'concurrent published scene')}. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.`,
-	pro: `${count('pro', 'scenes_total', 'scene')}, ${publishedLimit('pro', 'storage_bytes_total')} storage, ${count('pro', 'scenes_published_concurrent', 'concurrent published scene')}, ${count('pro', 'projects_total', 'project')}. Removes the Vectreal badge from embedded scenes; otherwise the feature set matches Free.`,
-	business: `${count('business', 'scenes_total', 'scene')}, ${publishedLimit('business', 'storage_bytes_total')} storage, ${count('business', 'scenes_published_concurrent', 'concurrent published scene')}. Adds team collaboration with role-based access (up to ${count('business', 'org_seats', 'seat')}) and priority support.`,
+	business: `${count('business', 'scenes_published_concurrent', 'live scene')}, ${count('business', 'projects_total', 'project').toLowerCase()} and ${count('business', 'org_seats', 'seat').toLowerCase()} with role-based access. No Vectreal badge on embedded scenes, and priority support.`,
 	enterprise:
 		'Unlimited scenes, published scenes, projects and seats, with storage sized to your needs. Adds a dedicated support channel. Custom pricing via sales.'
 }
+
+/** Each offered plan under its display name, for schema.org offers and `/llms.txt`. */
+export const PLAN_OFFERS = (
+	Object.keys(PLAN_OFFER_DESCRIPTIONS) as OfferedPlan[]
+).map((plan) => ({
+	plan,
+	name: PLAN_DISPLAY_NAMES[plan],
+	description: PLAN_OFFER_DESCRIPTIONS[plan]
+}))
+
+/** The plans offered, in ladder order: the columns a plan comparison shows. */
+export const OFFERED_PLANS = PLAN_OFFERS.map(({ plan }) => plan)
 
 // ---------------------------------------------------------------------------
 // Pricing page copy
@@ -375,7 +392,7 @@ export const PRICING_PAGE_COPY = {
 		'Start for free and upgrade when you need more. Every plan includes the core 3D publishing workflow without hidden fees.',
 	comparisonHeading: 'What each plan includes',
 	comparisonDescription:
-		'Every entitlement, across all four plans. Limits are per organization.',
+		'Every entitlement, across every plan. Limits are per organization.',
 	// The "every entitlement" claim above is pinned by product-copy.spec.ts,
 	// which fails when an entitlement key is added without a row in the grid.
 	/** Models we make for a brand, before the software plans: the offer the letters and the home page lead to. */

@@ -280,7 +280,7 @@ describe('a canceled subscription', () => {
 				plan: 'business',
 				billingState: 'canceled'
 			}).headline
-		).toBe('Your Business subscription was canceled.')
+		).toBe('Your Team subscription was canceled.')
 	})
 
 	it('makes no retention promise', () => {

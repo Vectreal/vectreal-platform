@@ -214,17 +214,17 @@ You are building a SaaS product where each of your customers gets their own Vect
 - **Expiration:** 90 days, with a renewal job in your provisioning workflow.
 - **Rotation:** revocation becomes part of off-boarding. When a customer cancels, the revoke step is idempotent and immediate - embed traffic from their domain stops on the next request.
 
-This is the layout most likely to grow past plan limits. The current per-org limits are **{publishedLimit('free', 'api_keys_per_org')} keys (Free), {publishedLimit('pro', 'api_keys_per_org')} (Pro), {publishedLimit('business', 'api_keys_per_org')} (Business), unlimited (Enterprise)**. If you are crossing those thresholds at customer growth scale, the conversation is about tier rather than security model.
+This is the layout most likely to grow past plan limits. The current per-org limits are **{publishedLimit('free', 'api_keys_per_org')} keys (Free), {publishedLimit('business', 'api_keys_per_org')} (Team), unlimited (Enterprise)**. If you are crossing those thresholds at customer growth scale, the conversation is about tier rather than security model.
 
 {/* claims
-  # Three of the four numbers in the paragraph above are read from PLAN_LIMITS
+  # Two of the three numbers in the paragraph above are read from PLAN_LIMITS
   # now, so the claims that pinned their literals are gone. Those were always
   # weaker than they looked: a literal is matched as a substring over the whole
   # file, so `api_keys_per_org: 2` would have matched a future `: 25`, and
-  # exchanging Free's two keys with Business's fifty left all four green while
+  # exchanging Free's two keys with Team's fifty left all of them green while
   # this paragraph published both numbers against the wrong plans.
   #
-  # The fourth is still a word. Enterprise formats as "Unlimited" and the
+  # The third is still a word. Enterprise formats as "Unlimited" and the
   # sentence wants "unlimited", so it stays hand-written - and its claim stays
   # with it, because enterprise is the only plan holding null for this key, so
   # giving Enterprise a number would make this literal vanish from the file.

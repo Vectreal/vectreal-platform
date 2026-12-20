@@ -1,5 +1,5 @@
 import {
-	PLAN_OFFER_DESCRIPTIONS,
+	PLAN_OFFERS,
 	PLAN_PRICE_CURRENCY,
 	PLATFORM_FEATURE_LIST,
 	PLATFORM_SOCIAL_DESCRIPTION,
@@ -169,16 +169,14 @@ function buildWebApplicationJsonLd() {
 		applicationCategory: 'BusinessApplication',
 		operatingSystem: 'Web',
 		featureList: [...PLATFORM_FEATURE_LIST],
-		offers: Object.entries(PLAN_OFFER_DESCRIPTIONS).map(
-			([name, description]) => ({
-				'@type': 'Offer',
-				name: name.charAt(0).toUpperCase() + name.slice(1),
-				description,
-				...(name === 'free'
-					? { price: '0', priceCurrency: PLAN_PRICE_CURRENCY.toUpperCase() }
-					: {})
-			})
-		),
+		offers: PLAN_OFFERS.map(({ plan, name, description }) => ({
+			'@type': 'Offer',
+			name,
+			description,
+			...(plan === 'free'
+				? { price: '0', priceCurrency: PLAN_PRICE_CURRENCY.toUpperCase() }
+				: {})
+		})),
 		publisher: { '@id': `${SITE_URL}/#organization` }
 	}
 }

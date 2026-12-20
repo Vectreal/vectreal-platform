@@ -7,13 +7,11 @@ import { describePlanChange } from './plan-change-outcome'
 /**
  * The defect: every completed plan change was announced as an upgrade.
  *
- * `business -> pro` is reachable from a Business customer's own billing page -
- * `billing-settings-section.tsx` links them to `?plan=pro`, and the upgrade
- * page defaults to Pro for anyone who did not ask for Business - and the
- * confirmation page rendered "Upgraded to Pro" over "All features are available
- * immediately." while three entitlements and all eight limits were being taken
- * away. Nothing on the page named the loss, because the only list it could
- * render was the empty set of things gained.
+ * A move to a smaller plan rendered "Upgraded to ..." over "All features are
+ * available immediately." while entitlements and limits were being taken away.
+ * Nothing on the page named the loss, because the only list it could render
+ * was the empty set of things gained. Checkout sells Team alone, so the move
+ * that still reaches this page as a reduction is Enterprise to Team.
  */
 describe('describePlanChange', () => {
 	const directTo = (to: string, from: string) =>
@@ -25,92 +23,98 @@ describe('describePlanChange', () => {
 		})
 
 	it('refuses to call a change that takes something away an upgrade', () => {
-		for (const from of ['business', 'enterprise']) {
-			const outcome = directTo('pro', from)
+		const outcome = directTo('business', 'enterprise')
 
-			expect(outcome.kind).toBe('reduction')
-			expect(outcome.title).toBe('Switched to Pro')
-			expect(outcome.title).not.toContain('Upgraded')
-			expect(outcome.subtitle).not.toContain('All features are available')
-		}
+		expect(outcome.kind).toBe('reduction')
+		expect(outcome.title).toBe('Switched to Team')
+		expect(outcome.title).not.toContain('Upgraded')
+		expect(outcome.subtitle).not.toContain('All features are available')
 	})
 
 	it('names every entitlement the change takes away', () => {
-		expect(directTo('pro', 'business').lost).toEqual([
-			'Multi-member workspace',
-			'Role-based access',
-			'Priority support'
+		expect(directTo('business', 'enterprise').lost).toEqual([
+			'Dedicated support channel'
 		])
 		// Nothing is gained, which is why the page had nothing to render before.
-		expect(directTo('pro', 'business').gained).toEqual([])
-	})
-
-	it('names every limit the change lowers, with both of its values', () => {
-		expect(directTo('pro', 'business').reducedLimits).toEqual([
-			{
-				key: 'storage_bytes_total',
-				label: 'Storage',
-				from: '100 GB',
-				to: '10 GB'
-			},
-			{
-				key: 'storage_bytes_per_scene',
-				label: 'Max scene size',
-				from: '500 MB',
-				to: '200 MB'
-			},
-			{ key: 'scenes_total', label: 'Scenes', from: '2,000', to: '200' },
-			{
-				key: 'scenes_published_concurrent',
-				label: 'Published scenes',
-				from: '500',
-				to: '50'
-			},
-			{ key: 'projects_total', label: 'Projects', from: '200', to: '20' },
-			{ key: 'folders_total', label: 'Folders', from: '5,000', to: '500' },
-			{ key: 'org_seats', label: 'Team seats', from: '10', to: '1' },
-			{ key: 'api_keys_per_org', label: 'API keys', from: '50', to: '10' }
-		])
+		expect(directTo('business', 'enterprise').gained).toEqual([])
 	})
 
 	/*
 		`null` means unlimited, and `null < 200` is true in JavaScript, so a limit
 		comparison that reads it as a number gets both halves of this backwards.
-		Enterprise holds `null` for all eight.
+		Enterprise holds `null` for all eight; Team holds it for projects and
+		seats, which are therefore not lowered.
 	*/
-	it('reads an unlimited limit as the top of the range, not as zero', () => {
-		const fromEnterprise = directTo('pro', 'enterprise')
+	it('names every limit the change lowers, with both of its values', () => {
+		expect(directTo('business', 'enterprise').reducedLimits).toEqual([
+			{
+				key: 'storage_bytes_total',
+				label: 'Storage',
+				from: 'Custom',
+				to: '100 GB'
+			},
+			{
+				key: 'storage_bytes_per_scene',
+				label: 'Max scene size',
+				from: 'Custom',
+				to: '500 MB'
+			},
+			{ key: 'scenes_total', label: 'Scenes', from: 'Unlimited', to: '2,000' },
+			{
+				key: 'scenes_published_concurrent',
+				label: 'Published scenes',
+				from: 'Unlimited',
+				to: '100'
+			},
+			{
+				key: 'folders_total',
+				label: 'Folders',
+				from: 'Unlimited',
+				to: '5,000'
+			},
+			{
+				key: 'api_keys_per_org',
+				label: 'API keys',
+				from: 'Unlimited',
+				to: '50'
+			}
+		])
+	})
 
-		expect(fromEnterprise.reducedLimits).toHaveLength(8)
-		expect(fromEnterprise.reducedLimits.map((limit) => limit.from)).toEqual(
-			Array(2).fill('Custom').concat(Array(6).fill('Unlimited'))
-		)
-		// The move that raises every limit reports none of them lowered.
+	it('reads an unlimited limit as the top of the range, not as zero', () => {
+		// The move that raises every limit reports none of them lowered,
+		// including the two Team makes unlimited.
 		expect(directTo('business', 'pro').reducedLimits).toEqual([])
+		expect(directTo('business', 'free').reducedLimits).toEqual([])
 	})
 
 	it('leaves every path that really is an upgrade exactly as it read', () => {
 		const message =
-			'These four strings are the copy this page shows after a completed checkout. ' +
-			'This change was meant to add a case, not to reword the existing ones. ' +
+			'These strings are the copy this page shows after a completed checkout. ' +
 			'If you are here because you edited the copy on purpose, update the literal.'
 
-		expect(directTo('pro', 'free'), message).toMatchObject({
+		expect(directTo('business', 'free'), message).toMatchObject({
 			kind: 'upgrade',
-			title: 'Upgraded to Pro',
+			title: 'Upgraded to Team',
 			subtitle: 'All features are available immediately.',
-			gained: ['Remove Vectreal branding'],
+			gained: [
+				'Remove Vectreal branding',
+				'Multi-member workspace',
+				'Role-based access',
+				'Priority support'
+			],
 			// Drives the transition pill, which nothing else here asserts.
 			fromPlanLabel: 'Free'
 		})
-		expect(directTo('business', 'free'), message).toMatchObject({
+		expect(directTo('business', 'pro'), message).toMatchObject({
 			kind: 'upgrade',
-			title: 'Upgraded to Business',
-			subtitle: 'All features are available immediately.'
+			title: 'Upgraded to Team',
+			subtitle: 'All features are available immediately.',
+			fromPlanLabel: 'Pro'
 		})
 		expect(
 			describePlanChange({
-				planId: 'pro',
+				planId: 'business',
 				billingPeriod: 'monthly',
 				fromPlan: null,
 				isDirectUpdate: false
@@ -118,22 +122,22 @@ describe('describePlanChange', () => {
 			message
 		).toMatchObject({
 			kind: 'new_subscription',
-			title: 'Welcome to Pro!',
+			title: 'Welcome to Team!',
 			subtitle:
 				'Your plan is now active and all features are available immediately.'
 		})
 		expect(
 			describePlanChange({
-				planId: 'pro',
+				planId: 'business',
 				billingPeriod: 'annual',
-				fromPlan: 'pro',
+				fromPlan: 'business',
 				isDirectUpdate: true
 			}),
 			message
 		).toMatchObject({
 			kind: 'period_switch',
 			title: 'Switched to annual billing',
-			subtitle: 'Your Pro subscription is now billed once per year.',
+			subtitle: 'Your Team subscription is now billed once per year.',
 			/*
 				Nothing changed hands, so both lists must be empty. Without this the
 				period-switch guard can be dropped from the comparison and a reader
@@ -148,25 +152,24 @@ describe('describePlanChange', () => {
 	/*
 		The hosted-Checkout path is not "no prior plan". `checkout.ts` takes the
 		in-place branch only when `planChangeAppliesImmediately` says so, which
-		needs an `active` state and both Stripe ids; a `past_due` or
-		`trialing` Business org falls through to hosted Checkout carrying
-		`from_plan: 'business'`. Comparing on the code path instead of on the two
-		plans greeted that reader with "Welcome to Pro!" and a list of what they
-		had gained.
+		needs an `active` state and both Stripe ids; a `past_due` or `trialing`
+		org falls through to hosted Checkout carrying its real `from_plan`.
+		Comparing on the code path instead of on the two plans greeted that
+		reader with "Welcome" and a list of what they had gained.
 	*/
 	it('reads a reduction that arrives through hosted checkout', () => {
 		const outcome = describePlanChange({
-			planId: 'pro',
+			planId: 'business',
 			billingPeriod: 'monthly',
-			fromPlan: 'business',
+			fromPlan: 'enterprise',
 			isDirectUpdate: false
 		})
 
 		expect(outcome.kind).toBe('reduction')
-		expect(outcome.title).toBe('Switched to Pro')
+		expect(outcome.title).toBe('Switched to Team')
 		expect(outcome.gained).toEqual([])
-		expect(outcome.lost).toHaveLength(3)
-		expect(outcome.reducedLimits).toHaveLength(8)
+		expect(outcome.lost).toHaveLength(1)
+		expect(outcome.reducedLimits).toHaveLength(6)
 		// The arrow is a display and still belongs to the direct-update path.
 		expect(outcome.fromPlan).toBeNull()
 	})
@@ -180,7 +183,7 @@ describe('describePlanChange', () => {
 		})
 
 		expect(outcome.kind).toBe('new_subscription')
-		expect(outcome.title).toBe('Welcome to Business!')
+		expect(outcome.title).toBe('Welcome to Team!')
 		expect(outcome.gained).toEqual([
 			'Remove Vectreal branding',
 			'Multi-member workspace',
@@ -210,7 +213,7 @@ describe('describePlanChange', () => {
 	})
 
 	it('claims nothing when the parameters name no plan checkout sells', () => {
-		for (const planId of [null, 'free', 'enterprise', 'Pro', '']) {
+		for (const planId of [null, 'free', 'pro', 'enterprise', 'Pro', '']) {
 			const outcome = describePlanChange({
 				planId,
 				billingPeriod: 'monthly',
@@ -235,7 +238,7 @@ describe('describePlanChange', () => {
 			// Only `fromPlan` is worth asserting: an `in`-based membership test
 			// indexes the table with the string and `Object.keys` of a function is
 			// empty, so `lost` comes back `[]` under the bug as well.
-			expect(directTo('pro', from).fromPlan, `fromPlan ${from}`).toBeNull()
+			expect(directTo('business', from).fromPlan, `fromPlan ${from}`).toBeNull()
 		}
 	})
 })

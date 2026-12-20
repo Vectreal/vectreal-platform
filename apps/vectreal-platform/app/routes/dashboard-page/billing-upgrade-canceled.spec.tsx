@@ -26,9 +26,9 @@ function renderAt(search: string) {
 
 describe('the abandoned plan change', () => {
 	it('names the plan when the parameter is one', () => {
-		renderAt('?plan=pro')
+		renderAt('?plan=business')
 
-		expect(screen.getByRole('link', { name: /back to pro/i })).toBeTruthy()
+		expect(screen.getByRole('link', { name: /back to team/i })).toBeTruthy()
 	})
 
 	it('offers the plan list when there is no parameter', () => {

@@ -16,7 +16,7 @@ import { PricingCardsSection } from './pricing-cards-section'
 
 import type { BillingCheckoutOptions } from '../../lib/domain/dashboard/dashboard-types'
 
-it('sends Pro and Business to the contact page, not checkout', () => {
+it('sends Team to the contact page, not checkout', () => {
 	render(
 		<MemoryRouter>
 			<PricingCardsSection
@@ -27,10 +27,7 @@ it('sends Pro and Business to the contact page, not checkout', () => {
 		</MemoryRouter>
 	)
 	const talk = screen.getAllByRole('link', { name: 'Talk to us' })
-	expect(talk.map((link) => link.getAttribute('href'))).toEqual([
-		'/contact',
-		'/contact'
-	])
+	expect(talk.map((link) => link.getAttribute('href'))).toEqual(['/contact'])
 	expect(
 		screen
 			.getAllByRole('link')
@@ -63,41 +60,33 @@ it('marks only the highlighted plan as the brand action', () => {
 })
 
 /*
-  The Stripe account sells in euros, the way production's prices arrive: Pro
-  monthly and yearly, Business monthly only. The Free card was the literal "$0"
-  and a missing price fell back to a literal "$", so the row read "$0", "€19"
-  and, on the yearly toggle, "$63" beside "€14".
+  The Stripe account sells in euros. The Free card was the literal "$0" and a
+  missing price fell back to a literal "$", so the row read "$0" beside euro
+  prices.
 */
 const LIVE_EUR: BillingCheckoutOptions = {
-	pro: {
+	business: {
 		monthly: {
-			priceId: 'price_pro_m',
-			amountCents: 1900,
+			priceId: 'price_team_m',
+			amountCents: 7900,
 			currency: 'eur',
 			interval: 'month',
 			intervalCount: 1,
-			productName: 'Pro'
+			productName: 'Team'
 		},
 		annual: {
-			priceId: 'price_pro_y',
-			amountCents: 16800,
+			priceId: 'price_team_y',
+			amountCents: 79000,
 			currency: 'eur',
 			interval: 'year',
 			intervalCount: 1,
-			productName: 'Pro'
+			productName: 'Team'
 		}
-	},
-	business: {
-		monthly: {
-			priceId: 'price_business_m',
-			amountCents: 6200,
-			currency: 'eur',
-			interval: 'month',
-			intervalCount: 1,
-			productName: 'Business'
-		},
-		annual: null
 	}
+}
+
+const LIVE_EUR_MONTHLY_ONLY: BillingCheckoutOptions = {
+	business: { monthly: LIVE_EUR.business.monthly, annual: null }
 }
 
 const pricesShown = (
@@ -124,10 +113,10 @@ const pricesShown = (
 }
 
 it.each([
-	['monthly', LIVE_EUR, { Free: '€0', Pro: '€19', Business: '€62' }],
-	['annual', LIVE_EUR, { Free: '€0', Pro: '€14', Business: '€62' }],
-	['monthly', null, { Free: '€0', Pro: '€19', Business: '€62' }],
-	['annual', null, { Free: '€0', Pro: '€14', Business: '€62' }]
+	['monthly', LIVE_EUR, { Free: '€0', Team: '€79' }],
+	['annual', LIVE_EUR, { Free: '€0', Team: '€65.83' }],
+	['monthly', null, { Free: '€0', Team: '€79' }],
+	['annual', null, { Free: '€0', Team: '€65.83' }]
 ] as const)(
 	'prices every plan in euros (%s, live prices: %o)',
 	(period, prices, expected) => {
@@ -138,36 +127,36 @@ it.each([
 )
 
 it('shows the live monthly price on the yearly toggle for a plan sold monthly only', () => {
-	const business = LIVE_EUR.business.monthly
-	if (!business) throw new Error('fixture')
+	const monthly = LIVE_EUR.business.monthly
+	if (!monthly) throw new Error('fixture')
 	const raised: BillingCheckoutOptions = {
-		...LIVE_EUR,
-		business: { monthly: { ...business, amountCents: 6500 }, annual: null }
+		business: { monthly: { ...monthly, amountCents: 8500 }, annual: null }
 	}
 	expect(
 		Object.fromEntries(pricesShown('annual', raised).figures)
-	).toMatchObject({ Business: '€65' })
+	).toMatchObject({ Team: '€85' })
 })
 
 it.each([LIVE_EUR, null])(
 	'says how a yearly price is billed, live or not (%o)',
 	(prices) => {
-		expect(pricesShown('annual', prices).text).toContain('€168 billed yearly')
+		expect(pricesShown('annual', prices).text).toContain('€790 billed yearly')
 		expect(pricesShown('monthly', prices).text).not.toContain('billed yearly')
 	}
 )
 
-it.each([LIVE_EUR, null])(
-	'labels a plan sold monthly only as billed monthly on the yearly toggle (%o)',
-	(prices) => {
-		/*
-		  Business has no yearly price. Without a label, its unchanged price and
-		  missing saving on the yearly toggle read as a mistake.
-		*/
-		expect(pricesShown('annual', prices).text).toContain('billed monthly')
-		expect(pricesShown('monthly', prices).text).not.toContain('billed monthly')
-	}
-)
+it('labels a plan sold monthly only as billed monthly on the yearly toggle', () => {
+	/*
+	  Without a label, an unchanged price and a missing saving on the yearly
+	  toggle read as a mistake.
+	*/
+	expect(pricesShown('annual', LIVE_EUR_MONTHLY_ONLY).text).toContain(
+		'billed monthly'
+	)
+	expect(pricesShown('monthly', LIVE_EUR_MONTHLY_ONLY).text).not.toContain(
+		'billed monthly'
+	)
+})
 
 it('prices Free in the currency Stripe priced the plans in', () => {
 	const usd = JSON.parse(
@@ -177,7 +166,6 @@ it('prices Free in the currency Stripe priced the plans in', () => {
 	expect(text).not.toContain('€')
 	expect(Object.fromEntries(figures)).toMatchObject({
 		Free: '$0',
-		Pro: '$19',
-		Business: '$62'
+		Team: '$79'
 	})
 })

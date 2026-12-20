@@ -51,7 +51,7 @@ describe('which plans can be bought', () => {
 	  so this reduces to an identity of the Set constructor and no change to the
 	  plan data can redden it. Its value is narrow and real: it catches the two
 	  coming apart, which is the wiring mistake that produced fourteen
-	  restatements in the first place. "Sells exactly Pro and Business" is the
+	  restatements in the first place. "Sells exactly Team" is the
 	  one that notices the contents changing.
 	*/
 	it('the predicate answers from the list, for every plan that exists', () => {
@@ -70,8 +70,8 @@ describe('which plans can be bought', () => {
 	  property checking stops applying the moment PURCHASABLE stops being a fresh
 	  annotated literal. plan-config says so at the declaration.
 	*/
-	it('sells exactly Pro and Business', () => {
-		expect([...PURCHASABLE_PLANS]).toEqual(['pro', 'business'])
+	it('sells exactly Team', () => {
+		expect([...PURCHASABLE_PLANS]).toEqual(['business'])
 	})
 
 	it('refuses the two plans checkout cannot sell', () => {

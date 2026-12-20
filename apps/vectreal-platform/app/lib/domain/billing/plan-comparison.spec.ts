@@ -137,6 +137,11 @@ describe('what counts as the reason', () => {
 	})
 })
 
+/*
+  Checkout no longer sells Pro, but comparing two plans is a question about the
+  plans, and Team to Pro is the pair with the most limits between them. The
+  reduction rules below hold for any move down.
+*/
 describe('Business to Pro', () => {
 	it('is a reduction, and says so before anything is paid', () => {
 		/*
@@ -146,7 +151,7 @@ describe('Business to Pro', () => {
 		const comparison = comparePlans('business', 'pro')
 
 		expect(comparison.isReduction).toBe(true)
-		expect(comparison.title).toBe('Pro has less room than Business.')
+		expect(comparison.title).toBe('Pro has less room than Team.')
 		expect(comparison.lost).toEqual([
 			'Multi-member workspace',
 			'Role-based access',
@@ -188,7 +193,7 @@ describe('Business to Pro', () => {
 			used: { scenes_total: 50, org_seats: 1 }
 		})
 
-		expect(comparison.title).toBe('Pro has less room than Business.')
+		expect(comparison.title).toBe('Pro has less room than Team.')
 	})
 
 	/*
@@ -206,7 +211,7 @@ describe('Business to Pro', () => {
 			used: { org_seats: 1, scenes_total: 200, projects_total: 20 }
 		})
 
-		expect(comparison.title).toBe('Pro has less room than Business.')
+		expect(comparison.title).toBe('Pro has less room than Team.')
 	})
 
 	/*
@@ -226,9 +231,9 @@ describe('Business to Pro', () => {
 
 describe('where a reader can go from here', () => {
 	it('offers what checkout sells, never the plan already held', () => {
-		expect(getPlanChangeTargets('free')).toEqual(['pro', 'business'])
+		expect(getPlanChangeTargets('free')).toEqual(['business'])
 		expect(getPlanChangeTargets('pro')).toEqual(['business'])
-		expect(getPlanChangeTargets('business')).toEqual(['pro'])
+		expect(getPlanChangeTargets('business')).toEqual([])
 		/*
 		  Nothing for enterprise. That plan is a contract invoiced off-platform
 		  and carries no Stripe subscription, so a self-serve move down would
@@ -252,19 +257,19 @@ describe('where a reader can go from here', () => {
 	})
 
 	it('opens on the next plan up when nothing was asked for', () => {
-		expect(resolveInitialTarget('free', null)).toBe('pro')
+		expect(resolveInitialTarget('free', null)).toBe('business')
 		expect(resolveInitialTarget('pro', null)).toBe('business')
 	})
 
 	it('places nobody on a downgrade they did not ask for', () => {
 		/*
 		  A missing parameter used to mean Pro for everyone, so a Business reader
-		  arrived with a step down selected. Every plan checkout sells is below
-		  Business and below Enterprise, so both open on nothing - and can still
-		  reach Pro by choosing it, which the assertion after this covers.
+		  arrived with a step down selected. Team is the one plan checkout sells,
+		  so a Team or Enterprise reader opens on nothing, and asking for Pro,
+		  which is no longer sold, opens on nothing too.
 		*/
 		expect(resolveInitialTarget('business', null)).toBeNull()
 		expect(resolveInitialTarget('enterprise', null)).toBeNull()
-		expect(resolveInitialTarget('business', 'pro')).toBe('pro')
+		expect(resolveInitialTarget('business', 'pro')).toBeNull()
 	})
 })

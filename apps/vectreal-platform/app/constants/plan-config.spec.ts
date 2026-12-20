@@ -134,7 +134,7 @@ describe('the plan ladder', () => {
 describe('the upgrade ladder', () => {
 	it('points each plan at the next one up, and enterprise at nothing', () => {
 		expect(RECOMMENDED_UPGRADE).toEqual({
-			free: 'pro',
+			free: 'business',
 			pro: 'business',
 			business: 'enterprise',
 			enterprise: null
@@ -150,7 +150,7 @@ describe('the upgrade ladder', () => {
 	  to Pro.
 	*/
 	it('offers nothing to buy above Business', () => {
-		expect(getPurchasableUpgrade('free')).toBe('pro')
+		expect(getPurchasableUpgrade('free')).toBe('business')
 		expect(getPurchasableUpgrade('pro')).toBe('business')
 		expect(getPurchasableUpgrade('business')).toBeNull()
 		expect(getPurchasableUpgrade('enterprise')).toBeNull()
