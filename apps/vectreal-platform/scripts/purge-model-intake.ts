@@ -1,7 +1,9 @@
 /**
  * Deletes free-model requests and their photos once they are due, and the
  * letter codes and their scans past the same retention, or one request on a
- * brand's deletion request.
+ * brand's deletion request, or, once, everything: every request with its
+ * stored files, every letter with its scans, and every folder left in the
+ * bucket, before the tables are dropped.
  *
  * Run via: pnpm nx run vectreal-platform:purge-model-intake -- [flags]
  *
@@ -17,6 +19,7 @@
  *   --apply                   permit deletion; refused without --confirm-host
  *   --confirm-host=<host>     must equal the host in DATABASE_URL
  *   --reference=<VCTR-XXXX>   delete this one request, due or not
+ *   --all                     everything, due or not, booked pilots included
  *
  * Environment (no `envFile` on the nx target, on purpose - the operator states
  * which environment this is):
@@ -24,7 +27,7 @@
  */
 import {
 	deleteIntakeByReference,
-	purgeExpiredIntakes,
+	purgeIntakes,
 	selectPurge
 } from '../app/lib/domain/model-intake/model-intake-deletion.server'
 
@@ -40,7 +43,12 @@ async function main() {
 	const host = new URL(databaseUrl).hostname
 	const apply = process.argv.includes('--apply')
 	const reference = flag('reference')
+	const all = process.argv.includes('--all')
 	console.info('Target: %s', host)
+
+	if (all && reference) {
+		throw new Error('--all and --reference ask for different purges: pass one.')
+	}
 
 	if (apply && flag('confirm-host') !== host) {
 		throw new Error(
@@ -58,14 +66,16 @@ async function main() {
 		return
 	}
 
-	const now = new Date()
+	const scope = all
+		? { kind: 'all' as const }
+		: { kind: 'due' as const, now: new Date() }
 	const { requests, letters, orphans } = apply
-		? await purgeExpiredIntakes(now)
-		: await selectPurge(now)
-	// Counts only: the scheduled run's log is public, and a letter code opens
-	// a page that greets by the organization it was sent to.
+		? await purgeIntakes(scope)
+		: await selectPurge(scope)
+	// Counts only: the scheduled run's log is public, and the rows name people
+	// and the companies they work for.
 	console.info(
-		'%s %d request(s), %d letter(s) and their scans, and %d folder(s) left without a request.',
+		'%s %d request(s) with their stored files, %d letter(s) and their scans, and %d folder(s) left without a request.',
 		apply ? 'Deleted' : 'Would delete',
 		requests.length,
 		letters.length,

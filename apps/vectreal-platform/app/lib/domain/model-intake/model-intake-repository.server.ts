@@ -11,6 +11,12 @@ import { modelIntakeLetters, modelIntakeSubmissions } from '../../../db/schema'
 /** Days a letter is kept after it was registered, as the privacy policy says. */
 const LETTER_RETENTION_DAYS = 90
 
+/**
+ * What a purge removes: what is due at `now` (the daily run), or everything,
+ * once, before the tables are dropped.
+ */
+export type IntakePurgeScope = { kind: 'due'; now: Date } | { kind: 'all' }
+
 export async function findIntakeByReference(referenceCode: string) {
 	const [row] = await getDbClient()
 		.select({
@@ -22,7 +28,8 @@ export async function findIntakeByReference(referenceCode: string) {
 	return row ?? null
 }
 
-export async function selectExpiredIntakes(now: Date) {
+/** The requests in `scope`: past their `deleteAfter`, or every one, a booked pilot's included. */
+export async function selectPurgedIntakes(scope: IntakePurgeScope) {
 	return getDbClient()
 		.select({
 			id: modelIntakeSubmissions.id,
@@ -30,7 +37,11 @@ export async function selectExpiredIntakes(now: Date) {
 			photoPaths: modelIntakeSubmissions.photoPaths
 		})
 		.from(modelIntakeSubmissions)
-		.where(lte(modelIntakeSubmissions.deleteAfter, now))
+		.where(
+			scope.kind === 'all'
+				? undefined
+				: lte(modelIntakeSubmissions.deleteAfter, scope.now)
+		)
 }
 
 /**
@@ -61,21 +72,26 @@ function isExpiredIntakeLetter(now: Date) {
 	)
 }
 
-export async function selectExpiredIntakeLetters(now: Date) {
+/** The letters in `scope`: past retention and named by no kept request, or every one. */
+function isPurgedIntakeLetter(scope: IntakePurgeScope) {
+	return scope.kind === 'all' ? undefined : isExpiredIntakeLetter(scope.now)
+}
+
+export async function selectPurgedIntakeLetters(scope: IntakePurgeScope) {
 	return getDbClient()
 		.select({ code: modelIntakeLetters.code })
 		.from(modelIntakeLetters)
-		.where(isExpiredIntakeLetter(now))
+		.where(isPurgedIntakeLetter(scope))
 }
 
 /**
  * Deletes by the rule rather than by a list read earlier, so a request that
  * names a letter while the purge runs keeps it.
  */
-export async function deleteExpiredIntakeLetters(now: Date) {
+export async function deletePurgedIntakeLetters(scope: IntakePurgeScope) {
 	return getDbClient()
 		.delete(modelIntakeLetters)
-		.where(isExpiredIntakeLetter(now))
+		.where(isPurgedIntakeLetter(scope))
 		.returning({ code: modelIntakeLetters.code })
 }
 

@@ -1,5 +1,6 @@
 /**
- * What the daily free-model purge removes, against real rows.
+ * What the free-model purge removes, against real rows: what is due, daily,
+ * and then everything, once, before the tables are dropped.
  *
  * A request goes once past its `deleteAfter`. A letter is due 90 days after it
  * was registered, unless a request kept past the run still names it. That rule
@@ -148,7 +149,7 @@ describe('the free-model purge', () => {
 	const dueLetters = [letters.replyDue, letters.unanswered].sort()
 
 	it('names due requests, and old letters no kept request still needs', async () => {
-		const due = await deletion.selectPurge(now)
+		const due = await deletion.selectPurge({ kind: 'due', now })
 
 		expect(due.orphans).toContain(orphanFolder)
 		expect(due.orphans).not.toContain(requests.pilot.id)
@@ -158,7 +159,7 @@ describe('the free-model purge', () => {
 	})
 
 	it('deletes exactly what it named, scans with their letter', async () => {
-		const purged = await deletion.purgeExpiredIntakes(now)
+		const purged = await deletion.purgeIntakes({ kind: 'due', now })
 
 		expect(ours(purged.requests, (row) => row.referenceCode)).toEqual(
 			dueRequests
@@ -207,5 +208,32 @@ describe('the free-model purge', () => {
 		expect(bucket.folders.has(requests.mixedDue.id)).toBe(false)
 		expect(bucket.folders.has(requests.pilot.id)).toBe(true)
 		expect(bucket.folders.has(requests.replyKept.id)).toBe(true)
+	})
+
+	/*
+	  Last, on what the due purge kept: a booked pilot, a request not yet due,
+	  their letters and folders. The run before the tables are dropped takes
+	  every one of them.
+	*/
+	it('takes everything when told to, booked pilots and their files included', async () => {
+		const purged = await deletion.purgeIntakes({ kind: 'all' })
+
+		expect(
+			ours(purged.requests, (row) => row.referenceCode).length
+		).toBeGreaterThan(0)
+
+		const remainingRequests = await db
+			.select({ id: schema.modelIntakeSubmissions.id })
+			.from(schema.modelIntakeSubmissions)
+		expect(remainingRequests).toEqual([])
+		const remainingLetters = await db
+			.select({ code: schema.modelIntakeLetters.code })
+			.from(schema.modelIntakeLetters)
+		expect(remainingLetters).toEqual([])
+		const remainingScans = await db
+			.select({ id: schema.modelIntakeLetterScans.id })
+			.from(schema.modelIntakeLetterScans)
+		expect(remainingScans).toEqual([])
+		expect(bucket.folders.size).toBe(0)
 	})
 })
