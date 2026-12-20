@@ -1,10 +1,11 @@
 import {
-	deleteExpiredIntakeLetters,
 	deleteIntakeRow,
+	deletePurgedIntakeLetters,
 	findExistingIntakeIds,
 	findIntakeByReference,
-	selectExpiredIntakeLetters,
-	selectExpiredIntakes
+	selectPurgedIntakeLetters,
+	selectPurgedIntakes,
+	type IntakePurgeScope
 } from './model-intake-repository.server'
 import {
 	deleteIntakeFolder,
@@ -44,30 +45,32 @@ async function selectOrphanFolders(): Promise<string[]> {
 }
 
 /**
- * What a purge at `now` removes: requests past their `deleteAfter`, the
- * letters past retention that no remaining request names, and folders whose
- * request is gone.
+ * What a purge in `scope` removes: the requests in it, the letters in it, and
+ * folders whose request is gone. Due at `now`: requests past their
+ * `deleteAfter`, letters past retention that no remaining request names.
+ * Everything: every request, every letter, and every folder in the bucket,
+ * since none keeps a request once the rows are gone.
  */
-export async function selectPurge(now: Date) {
+export async function selectPurge(scope: IntakePurgeScope) {
 	const [requests, letters, orphans] = await Promise.all([
-		selectExpiredIntakes(now),
-		selectExpiredIntakeLetters(now),
+		selectPurgedIntakes(scope),
+		selectPurgedIntakeLetters(scope),
 		selectOrphanFolders()
 	])
 	return { requests, letters, orphans }
 }
 
 /**
- * Removes requests past their `deleteAfter`, then the letters past retention
- * that no remaining request names, then folders whose request is gone, and
+ * Removes the requests in `scope` (each folder, then its row), then the
+ * letters in it (their scans cascade), then folders whose request is gone, and
  * returns what went.
  */
-export async function purgeExpiredIntakes(now: Date) {
-	const requests = await selectExpiredIntakes(now)
+export async function purgeIntakes(scope: IntakePurgeScope) {
+	const requests = await selectPurgedIntakes(scope)
 	for (const row of requests) {
 		await deleteIntake(row)
 	}
-	const letters = await deleteExpiredIntakeLetters(now)
+	const letters = await deletePurgedIntakeLetters(scope)
 	const orphans = await selectOrphanFolders()
 	for (const id of orphans) {
 		await deleteIntakeFolder(id)
