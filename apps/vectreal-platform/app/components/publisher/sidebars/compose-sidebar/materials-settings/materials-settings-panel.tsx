@@ -52,7 +52,7 @@ import { InlineNotice } from '../../../../layout-components'
 import { useSourceMaterials } from '../../../use-source-materials'
 import { useThumbCache, type ThumbCache } from '../../../use-texture-thumbs'
 import { DrillDown, DrillDownView } from '../../drill-down'
-import { ListRow, ListRows, useRowSelection } from '../../list-row'
+import { List, ListItem, useListSelection } from '../../list-item'
 import {
 	PanelCaption,
 	SettingGroup,
@@ -736,13 +736,13 @@ function MaterialEditor({
 			</SidebarSection>
 
 			{images > 0 && (
-				<ListRows>
-					<ListRow
-						to={TEXTURES_VIEW}
+				<List>
+					<ListItem
+						open={{ to: TEXTURES_VIEW }}
 						label="Textures"
 						summary={images === 1 ? '1 image' : `${images} images`}
 					/>
-				</ListRows>
+				</List>
 			)}
 
 			<div className="flex flex-wrap gap-2">
@@ -822,7 +822,7 @@ const MaterialsSettings = () => {
 		selected: checked,
 		toggle,
 		clear: clearChecked
-	} = useRowSelection(
+	} = useListSelection(
 		materials.map((_, place) => place),
 		isEditable
 	)
@@ -960,9 +960,8 @@ const MaterialsSettings = () => {
 						</Button>
 					</div>
 				)}
-				<ListRows
-					selecting={ticked.length > 0}
-					onClearSelection={clearChecked}
+				<List
+					selection={{ selecting: ticked.length > 0, onClear: clearChecked }}
 					onPointerLeave={() => setHighlight(null)}
 					onBlur={(event) => {
 						if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -974,18 +973,20 @@ const MaterialsSettings = () => {
 						const editable = isEditable(place)
 						const count = editedFields(bySource[place]?.edit).length
 						return (
-							<ListRow
+							<ListItem
 								key={entry.index}
 								// Points the row's material out on the model.
 								onPointerEnter={() => setHighlight(place)}
 								onFocus={() => setHighlight(place)}
-								to={MATERIAL_VIEW}
-								focusKey={`material-${entry.index}`}
-								onSelect={() => {
-									setOpen([place])
-									// The row leaves the screen without a pointer or focus
-									// leaving it, so its light is put out here.
-									setHighlight(null)
+								open={{
+									to: MATERIAL_VIEW,
+									focusKey: `material-${entry.index}`,
+									onSelect: () => {
+										setOpen([place])
+										// The item leaves the screen without a pointer or focus
+										// leaving it, so its light is put out here.
+										setHighlight(null)
+									}
 								}}
 								label={materialName(entry)}
 								leading={
@@ -996,7 +997,7 @@ const MaterialsSettings = () => {
 									/>
 								}
 								selection={{
-									checked: editable && checked.has(place),
+									selected: editable && checked.has(place),
 									disabled: !editable,
 									onToggle: (event) => toggle(place, event)
 								}}
@@ -1009,7 +1010,7 @@ const MaterialsSettings = () => {
 							/>
 						)
 					})}
-				</ListRows>
+				</List>
 			</>
 		)
 	}

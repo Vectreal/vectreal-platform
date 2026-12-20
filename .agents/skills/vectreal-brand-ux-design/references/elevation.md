@@ -47,6 +47,13 @@ the material makes it read as a plate in space.
   sits on the nav bar, in an overlay panel and on a sheet. The states are in
   the rung itself because a variant cannot apply a `ds-*` class; a row that
   is current for another reason is not yet covered.
+- `ds-field-interactive` — a control's resting tint, 6% foreground over
+  whatever it sits on (the `Slider` track, a `Toggle`, the Publisher's list
+  item). Hover lifts it to 10%. `data-selected` is selected, 16%: a step above
+  hover and lighter than the full foreground fill of on and current, so an
+  item can show both (Moritz, 20 Dec 2026). The state is in the rung, as
+  `ds-ghost-interactive`'s is. `data-hover` holds the hover still for a story
+  of every state; nothing in the product sets it.
 
 The ladder self-corrects when it nests, so a `Card` dropped onto a raised panel
 still has an edge. Same-class nesting only, and the steps are:
