@@ -1,10 +1,9 @@
 import { Badge } from '@shared/components/ui/badge'
 import { Button } from '@shared/components/ui/button'
-import { cn } from '@shared/utils'
-import { ChevronRight, EyeOff, SquarePen, Trash2 } from 'lucide-react'
+import { EyeOff, SquarePen, Trash2 } from 'lucide-react'
 import { memo } from 'react'
 
-import { useDrillDownNavigation } from '../../drill-down'
+import { ListRow } from '../../list-row'
 import {
 	ReorderHandle,
 	ReorderHandleSpacer,
@@ -52,60 +51,44 @@ export const HotspotRow = memo(
 		onDelete,
 		onMove
 	}: HotspotRowProps) => {
-		const { push } = useDrillDownNavigation()
 		const name = hotspotDisplayName(hotspot)
 		const hiddenFromViewers = !hotspot.visible || hotspot.internalOnly
-		const viewId = hotspotViewId(hotspot.id)
 
 		return (
-			<div className="shell-nested-interactive flex items-center gap-1 rounded-xl pr-1">
-				{dragControls && onMove ? (
-					<ReorderHandle
-						name={name}
-						hintId={REORDER_HINT_ID}
-						dragControls={dragControls}
-						onMove={onMove}
-					/>
-				) : (
-					<ReorderHandleSpacer />
-				)}
-
-				{step === null ? (
-					<span
-						aria-hidden
-						className="text-muted-foreground text-label-xs flex size-5 shrink-0 items-center justify-center"
-					>
-						&mdash;
-					</span>
-				) : (
-					<Badge
-						variant="secondary"
-						aria-hidden
-						className="text-label-xs flex size-5 shrink-0 justify-center px-0 tabular-nums"
-					>
-						{step}
-					</Badge>
-				)}
-
-				<button
-					type="button"
-					data-drill-down-trigger={viewId}
-					onClick={() => {
-						onOpen()
-						push(viewId)
-					}}
-					className="shell-focus flex min-w-0 flex-1 items-center gap-2 rounded-lg py-2 pr-1 pl-1 text-left"
-				>
-					<span className="min-w-0 flex-1">
-						<span
-							className={cn(
-								'block truncate text-sm leading-tight font-medium',
-								hiddenFromViewers && 'opacity-60'
-							)}
-						>
-							{name}
+			<ListRow
+				to={hotspotViewId(hotspot.id)}
+				onSelect={onOpen}
+				label={name}
+				dimmed={hiddenFromViewers}
+				reorderHandle={
+					dragControls && onMove ? (
+						<ReorderHandle
+							name={name}
+							hintId={REORDER_HINT_ID}
+							dragControls={dragControls}
+							onMove={onMove}
+						/>
+					) : (
+						<ReorderHandleSpacer />
+					)
+				}
+				leading={
+					step === null ? (
+						<span className="text-muted-foreground text-label-xs flex size-5 items-center justify-center">
+							&mdash;
 						</span>
-						<span className="text-muted-foreground text-label-xs block font-mono tabular-nums">
+					) : (
+						<Badge
+							variant="secondary"
+							className="text-label-xs flex size-5 justify-center px-0 tabular-nums"
+						>
+							{step}
+						</Badge>
+					)
+				}
+				description={
+					<>
+						<span className="font-mono tabular-nums">
 							{hotspot.worldPosition.map((axis) => axis.toFixed(2)).join(', ')}
 						</span>
 						{/*
@@ -129,41 +112,39 @@ export const HotspotRow = memo(
 									? ''
 									: ', hidden from viewers'}
 						</span>
-					</span>
-					<ChevronRight
-						aria-hidden
-						className="text-muted-foreground size-3.5 shrink-0"
-					/>
-				</button>
-
-				{/*
-				  Bare glyphs, not tooltip triggers: both states are already in the
-				  trigger's own `sr-only` text, so the icon is the visual cue and
-				  nothing is missing.
-				*/}
-				{!hotspot.visible && (
-					<EyeOff
-						aria-hidden
-						className="text-muted-foreground size-3.5 shrink-0"
-					/>
-				)}
-				{hotspot.internalOnly && (
-					<SquarePen
-						aria-hidden
-						className="text-muted-foreground size-3.5 shrink-0"
-					/>
-				)}
-
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={`Delete ${name}`}
-					onClick={onDelete}
-					className="shell-focus text-muted-foreground hover:text-destructive size-7 shrink-0"
-				>
-					<Trash2 aria-hidden className="size-3.5" />
-				</Button>
-			</div>
+					</>
+				}
+				trailing={
+					<>
+						{/*
+						  Bare glyphs, not tooltip triggers: both states are already in
+						  the row's own `sr-only` text, so the icon is the visual cue
+						  and nothing is missing.
+						*/}
+						{!hotspot.visible && (
+							<EyeOff
+								aria-hidden
+								className="text-muted-foreground size-3.5 shrink-0"
+							/>
+						)}
+						{hotspot.internalOnly && (
+							<SquarePen
+								aria-hidden
+								className="text-muted-foreground size-3.5 shrink-0"
+							/>
+						)}
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={`Delete ${name}`}
+							onClick={onDelete}
+							className="shell-focus text-muted-foreground hover:text-destructive size-7 shrink-0"
+						>
+							<Trash2 aria-hidden className="size-3.5" />
+						</Button>
+					</>
+				}
+			/>
 		)
 	}
 )

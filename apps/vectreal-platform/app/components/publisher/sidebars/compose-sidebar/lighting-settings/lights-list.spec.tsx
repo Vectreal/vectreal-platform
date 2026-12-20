@@ -115,6 +115,18 @@ describe('the two kinds of light', () => {
 		).toBeTruthy()
 	})
 
+	it('moves between scene lights on Up and Down, past each switch', () => {
+		renderPanel({ localLights: [glow('a', 'Cabin'), glow('b', 'Porch')] })
+		const [cabin, porch] = section('Scene lights').getAllByRole('button', {
+			name: /^(Cabin|Porch)/
+		})
+		act(() => cabin.focus())
+		act(() => {
+			fireEvent.keyDown(cabin, { key: 'ArrowDown' })
+		})
+		expect(document.activeElement).toBe(porch)
+	})
+
 	it('says a scene has no scene lights yet', () => {
 		renderPanel(studioKey)
 		expect(section('Scene lights').getByText('None yet.')).toBeTruthy()

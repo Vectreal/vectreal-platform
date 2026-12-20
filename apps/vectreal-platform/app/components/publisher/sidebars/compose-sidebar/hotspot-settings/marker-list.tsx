@@ -12,6 +12,7 @@ import {
 } from '../../../../../lib/stores/scene-settings-store'
 import { EmptyState } from '../../../../layout-components'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
+import { ListRows } from '../../list-row'
 import { SidebarSection } from '../../sidebar-section'
 import { useReorderDraft } from '../reorder-list'
 import { HotspotRow, SequencedRow } from './hotspot-row'
@@ -182,55 +183,58 @@ export function MarkerList({
 				</Button>
 			}
 		>
-			<div className="space-y-1">
-				<p className="text-muted-foreground text-label-xs px-1">
-					In the sequence
-				</p>
-				{inSequence.length === 0 ? (
-					<p className="text-muted-foreground text-label-xs px-1 pb-1">
-						Turn on “In sequence” for a marker below to add it.
-					</p>
-				) : (
-					<Reorder.Group
-						axis="y"
-						role="list"
-						values={sequence.draftOrder}
-						onReorder={sequence.applyDraftOrder}
-						className="space-y-1"
-					>
-						{sequence.draftOrder.map((id) => {
-							const hotspot = inSequence.find((entry) => entry.id === id)
-							if (!hotspot) return null
-							const name = hotspotDisplayName(hotspot)
-							return (
-								<SequencedRow
-									key={id}
-									reduceMotion={reduceMotion}
-									onDragStart={sequence.startDrag}
-									onDragEnd={() => sequence.endDrag(id, name)}
-									onMove={(delta) => sequence.moveByKeyboard(id, name, delta)}
-									{...rowProps(hotspot)}
-								/>
-							)
-						})}
-					</Reorder.Group>
-				)}
-			</div>
-
-			{rest.length > 0 && (
+			{/* One list for the arrow keys, across both groups. */}
+			<ListRows className="space-y-4">
 				<div className="space-y-1">
 					<p className="text-muted-foreground text-label-xs px-1">
-						Not in the sequence
+						In the sequence
 					</p>
-					<ul role="list" className="space-y-1">
-						{rest.map((hotspot) => (
-							<li key={hotspot.id}>
-								<HotspotRow {...rowProps(hotspot)} />
-							</li>
-						))}
-					</ul>
+					{inSequence.length === 0 ? (
+						<p className="text-muted-foreground text-label-xs px-1 pb-1">
+							Turn on “In sequence” for a marker below to add it.
+						</p>
+					) : (
+						<Reorder.Group
+							axis="y"
+							role="list"
+							values={sequence.draftOrder}
+							onReorder={sequence.applyDraftOrder}
+							className="space-y-1"
+						>
+							{sequence.draftOrder.map((id) => {
+								const hotspot = inSequence.find((entry) => entry.id === id)
+								if (!hotspot) return null
+								const name = hotspotDisplayName(hotspot)
+								return (
+									<SequencedRow
+										key={id}
+										reduceMotion={reduceMotion}
+										onDragStart={sequence.startDrag}
+										onDragEnd={() => sequence.endDrag(id, name)}
+										onMove={(delta) => sequence.moveByKeyboard(id, name, delta)}
+										{...rowProps(hotspot)}
+									/>
+								)
+							})}
+						</Reorder.Group>
+					)}
 				</div>
-			)}
+
+				{rest.length > 0 && (
+					<div className="space-y-1">
+						<p className="text-muted-foreground text-label-xs px-1">
+							Not in the sequence
+						</p>
+						<ul role="list" className="space-y-1">
+							{rest.map((hotspot) => (
+								<li key={hotspot.id}>
+									<HotspotRow {...rowProps(hotspot)} />
+								</li>
+							))}
+						</ul>
+					</div>
+				)}
+			</ListRows>
 		</SidebarSection>
 	)
 }
