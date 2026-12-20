@@ -110,13 +110,15 @@ export function matchMaterialOverrides(
 /**
  * Writes each matched override onto its material, setting only the fields
  * the override sets. Adds the clearcoat and emissive strength extensions to a
- * material that needs them. Applying the same overrides twice changes nothing
- * the first time did not.
+ * material that needs them, and empties a removed texture's slot, disposing
+ * the texture once no material reads it, so the image never ships. Applying
+ * the same overrides twice changes nothing the first time did not.
  */
 export function applyMaterialOverrides(
 	document: Document,
 	matched: MaterialOverrideMatch['matched']
 ): void {
+	const root = document.getRoot()
 	for (const { material, override } of matched) {
 		const {
 			baseColor,
@@ -130,7 +132,8 @@ export function applyMaterialOverrides(
 			alphaMode,
 			doubleSided,
 			castShadow,
-			receiveShadow
+			receiveShadow,
+			removeTextures
 		} = override
 
 		if (baseColor || opacity !== undefined) {
@@ -169,6 +172,15 @@ export function applyMaterialOverrides(
 				KHRMaterialsEmissiveStrength.EXTENSION_NAME,
 				strength
 			)
+		}
+
+		if (removeTextures?.includes('metallicRoughness')) {
+			const texture = material.getMetallicRoughnessTexture()
+			material.setMetallicRoughnessTexture(null)
+			// Shipped by nothing once no material reads it.
+			if (texture?.listParents().every((parent) => parent === root)) {
+				texture.dispose()
+			}
 		}
 
 		if (castShadow !== undefined || receiveShadow !== undefined) {

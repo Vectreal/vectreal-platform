@@ -13,6 +13,8 @@ import {
 	MATERIAL_FIELD_LABELS,
 	canEditMaterial,
 	editedFields,
+	editedTextures,
+	presetPatch,
 	patchOf,
 	sourceValue,
 	MATERIAL_PRESETS,
@@ -27,6 +29,7 @@ import {
 	materialWarningCount,
 	materialWarnings
 } from '../../../../../lib/domain/scene/material-warnings'
+import { publishBakes } from '../../../../../lib/domain/scene/studio-finish'
 import {
 	materialClipboardAtom,
 	materialHighlightAtom,
@@ -38,7 +41,10 @@ import {
 	keptOriginalAtom,
 	optimizationRuntimeAtom
 } from '../../../../../lib/stores/scene-optimization-store'
-import { materialsAtom } from '../../../../../lib/stores/scene-settings-store'
+import {
+	lightingAtom,
+	materialsAtom
+} from '../../../../../lib/stores/scene-settings-store'
 import { InlineNotice } from '../../../../layout-components'
 import { useSourceMaterials } from '../../../use-source-materials'
 import { useThumbCache, type ThumbCache } from '../../../use-texture-thumbs'
@@ -385,6 +391,9 @@ function MaterialEditor({
 	/** Whether any of them uses `field`. */
 	const anyUses = (field: MaterialField, uses: (value: unknown) => boolean) =>
 		materials.some((_, at) => uses(valueAt(field, at)))
+	// A studio finish the lighting asks for is made from the model's textures.
+	const asked = publishBakes(useAtomValue(lightingAtom))
+	const finishBaked = asked.occlusion || Boolean(asked.lights)
 	const [coating, addCoating, coatingRef] = useOptionalSection(
 		anyUses('clearcoat', (value) => Number(value) > 0) ||
 			anyTexture('clearcoat', 'clearcoatRoughness')
@@ -467,6 +476,17 @@ function MaterialEditor({
 	}
 
 	const warnings = single ? materialWarnings(material, edit) : []
+	/**
+	 * Whether each open material that has a metal and roughness texture
+	 * replaces it. One without the texture has nothing to keep or replace, so
+	 * it never makes the choice read as mixed.
+	 */
+	const replaced = materials.flatMap((source, at) =>
+		source.textures.metallicRoughness
+			? [valueAt('removeTextures', at).length > 0]
+			: []
+	)
+	const replacesTexture = replaced.some(Boolean)
 	/** The warnings that name `field`, shown just above it. */
 	const warningsAt = (field: MaterialField) =>
 		warnings
@@ -558,7 +578,13 @@ function MaterialEditor({
 								key={preset.id}
 								variant="outline"
 								size="sm"
-								onClick={() => commit(preset.patch)}
+								onClick={() =>
+									commit(
+										presetPatch(preset, {
+											keptOriginal: sources.byFingerprint
+										})
+									)
+								}
 								className="shell-focus h-7 px-2"
 							>
 								{preset.label}
@@ -566,6 +592,42 @@ function MaterialEditor({
 						))}
 					</div>
 				</SettingGroup>
+				{materials.some((source) => source.textures.metallicRoughness) && (
+					<>
+						<Toggle
+							layout="row"
+							label="Keep texture"
+							description={[
+								replacesTexture
+									? "Replaces the model's metal and roughness texture."
+									: "Metal and roughness scale the model's texture.",
+								replacesTexture && finishBaked
+									? 'The studio finish is made again.'
+									: null,
+								replacesTexture && !replaced.every(Boolean)
+									? 'Mixed: a change sets it on every one.'
+									: null
+							]
+								.filter(Boolean)
+								.join(' ')}
+							checked={!replacesTexture}
+							onCheckedChange={(keep) =>
+								commit(
+									patchOf(
+										'removeTextures',
+										keep ? undefined : ['metallicRoughness']
+									)
+								)
+							}
+						/>
+						{!sources.byFingerprint && replacesTexture && (
+							<InlineNotice tone="warning">
+								This model was saved with its edits and without its original, so
+								once you save, a texture replaced here cannot be brought back.
+							</InlineNotice>
+						)}
+					</>
+				)}
 			</SidebarSection>
 
 			<SidebarSection title="Surface">
@@ -772,6 +834,15 @@ const MaterialsSettings = () => {
 	const { unmatchedMaterials } = useAtomValue(optimizationRuntimeAtom)
 	const { stored, unreadable } = useAtomValue(keptOriginalAtom)
 	const opened = open.flatMap((place) => materials[place] ?? [])
+	/** The images each opened material's slots read, as edited. */
+	const openedTextures = open
+		.filter((place) => materials[place])
+		.map((place) =>
+			editedTextures(
+				textures[materials[place].index] ?? {},
+				bySource[place]?.edit
+			)
+		)
 	// A tick on a row that stopped being editable (an undo, say) counts for nothing.
 	const ticked = [...checked].filter(isEditable).sort((a, b) => a - b)
 	/** The copied edits on every ticked material, in one write. */
@@ -951,7 +1022,7 @@ const MaterialsSettings = () => {
 						key={open.join(',')}
 						materials={opened}
 						sources={{ sources: materials, byFingerprint }}
-						textures={opened.map(({ index }) => textures[index] ?? {})}
+						textures={openedTextures}
 						thumbs={thumbs}
 						editable={open.every(isEditable)}
 					/>
@@ -963,10 +1034,7 @@ const MaterialsSettings = () => {
 				caption="The images this material reads, and what each one drives."
 			>
 				{opened.length === 1 && (
-					<MaterialTexturesList
-						info={textures[opened[0].index] ?? {}}
-						cache={thumbs}
-					/>
+					<MaterialTexturesList info={openedTextures[0] ?? {}} cache={thumbs} />
 				)}
 			</DrillDownView>
 		</DrillDown>

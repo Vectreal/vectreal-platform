@@ -19,4 +19,21 @@ describe('parseSettingsData', () => {
 		}
 		expect(parsed.bounds).toEqual({ margin: 2 })
 	})
+
+	it("keeps a material edit's texture removal, and refuses a slot it does not know", () => {
+		const parse = (removeTextures: unknown) =>
+			parseSettingsData({
+				settings: JSON.stringify({
+					materials: [
+						{ name: 'Disc', index: 0, fingerprint: 'a1', removeTextures }
+					]
+				})
+			})
+		const kept = parse(['metallicRoughness'])
+		if (kept instanceof Response) throw new Error('the parser refused it')
+		expect(kept.materials?.[0].removeTextures).toEqual(['metallicRoughness'])
+		expect(parse(['baseColor'])).toBeInstanceOf(Response)
+		// An empty list removes nothing, so it is no edit.
+		expect(parse([])).toBeInstanceOf(Response)
+	})
 })

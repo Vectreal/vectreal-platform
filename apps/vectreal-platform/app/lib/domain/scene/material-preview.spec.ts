@@ -1,5 +1,6 @@
 import {
 	BoxGeometry,
+	Texture,
 	Group,
 	Mesh,
 	MeshBasicMaterial,
@@ -38,6 +39,25 @@ describe('previewMaterialPatch', () => {
 
 		restore()
 		expect([disc.metalness, disc.roughness, disc.color.r]).toEqual([1, 0.13, 1])
+	})
+
+	it('shows a replaced texture as white, keeping the shader, and puts it back', () => {
+		const orm = new Texture()
+		const disc = new MeshStandardMaterial({
+			metalnessMap: orm,
+			roughnessMap: orm
+		})
+		const plain = new MeshStandardMaterial()
+		const restore = previewMaterialPatch([disc, plain], {
+			removeTextures: ['metallicRoughness']
+		})
+		// A map still there: no new shader for the preview.
+		expect(disc.metalnessMap).not.toBe(orm)
+		expect(disc.metalnessMap).toBeInstanceOf(Texture)
+		expect(disc.roughnessMap).toBe(disc.metalnessMap)
+		expect([plain.metalnessMap, plain.roughnessMap]).toEqual([null, null])
+		restore()
+		expect([disc.metalnessMap, disc.roughnessMap]).toEqual([orm, orm])
 	})
 
 	it('previews a clearcoat only on a material that has the layer', () => {
@@ -124,7 +144,9 @@ describe('materialPreviewPatches', () => {
 					emissive: [0, 0, 0],
 					emissiveStrength: 1,
 					clearcoat: 0,
-					clearcoatRoughness: 0
+					clearcoatRoughness: 0,
+					// Nothing replaced: the texture the model has stays shown.
+					removeTextures: []
 				}
 			}
 		])

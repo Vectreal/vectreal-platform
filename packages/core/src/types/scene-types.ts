@@ -402,6 +402,13 @@ export interface MaterialOverride {
 	castShadow?: boolean
 	/** Whether surfaces with this material show shadows cast on them. Absent means yes. */
 	receiveShadow?: boolean
+	/**
+	 * Texture slots to empty, so the factors alone drive them: a preset's
+	 * metal and roughness would otherwise only scale the model's texture. An
+	 * image nothing else reads goes with its slot; a packed one that occlusion
+	 * still reads stays.
+	 */
+	removeTextures?: Array<'metallicRoughness'>
 }
 
 /**

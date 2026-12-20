@@ -42,9 +42,14 @@ export async function finishInputSignature(
 	].join('|')
 }
 
+/**
+ * The values an edit sets, apart from a texture removal: a finish cannot take
+ * one over, and needs none, since losing a texture changes the finish's
+ * texture signature and so makes it again.
+ */
 type MaterialValue = Exclude<
 	keyof MaterialOverride,
-	'name' | 'index' | 'fingerprint'
+	'name' | 'index' | 'fingerprint' | 'removeTextures'
 >
 
 /** The material values an edit sets: what a rewrite carries over. */

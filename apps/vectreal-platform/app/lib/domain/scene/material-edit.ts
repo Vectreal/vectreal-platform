@@ -4,7 +4,10 @@ import {
 } from '@vctrl/core/material-overrides'
 
 import type { MaterialOverride } from '@vctrl/core'
-import type { MaterialDescription } from '@vctrl/core/material-overrides'
+import type {
+	MaterialDescription,
+	MaterialTextureInfo
+} from '@vctrl/core/material-overrides'
 
 /** The fields an edit can set: everything but what finds the material. */
 export type MaterialField = Exclude<
@@ -28,7 +31,8 @@ export const MATERIAL_FIELD_LABELS: { [K in MaterialField]: string } = {
 	alphaMode: 'Transparency',
 	doubleSided: 'Double-sided',
 	castShadow: 'Casts shadows',
-	receiveShadow: 'Receives shadows'
+	receiveShadow: 'Receives shadows',
+	removeTextures: 'Metal and roughness texture'
 }
 
 /** Every field, in the order the panel and the undo steps read them. */
@@ -44,7 +48,8 @@ export const MATERIAL_FIELDS: MaterialField[] = [
 	'alphaMode',
 	'doubleSided',
 	'castShadow',
-	'receiveShadow'
+	'receiveShadow',
+	'removeTextures'
 ]
 
 type SourceValues = {
@@ -66,7 +71,9 @@ const SOURCE: SourceValues = {
 	alphaMode: (material) => material.alphaMode,
 	doubleSided: (material) => material.doubleSided,
 	castShadow: (material) => material.castShadow,
-	receiveShadow: (material) => material.receiveShadow
+	receiveShadow: (material) => material.receiveShadow,
+	// The source's textures are all there: none removed.
+	removeTextures: () => []
 }
 
 /**
@@ -149,6 +156,16 @@ export const editedFields = (edit: MaterialOverride | undefined) =>
 	edit ? MATERIAL_FIELDS.filter((field) => edit[field] !== undefined) : []
 
 /**
+ * The texture removals that remove something from `material`: removing a
+ * texture it never had is no edit, so a preset or an edit made together on
+ * several materials records it only where the texture is.
+ */
+const heldOf = (
+	material: MaterialDescription,
+	removals: MaterialOverride['removeTextures']
+) => removals?.filter((slot) => material.textures[slot])
+
+/**
  * The edits with `patch` made on `material`, whose edit (as
  * `materialEditsBySource` found it) is `existing`. A field set back to the
  * source's value is dropped rather than kept as an edit, and an edit left
@@ -168,7 +185,10 @@ export function withMaterialEdit(
 		? { ...existing }
 		: firstEdit(material, byFingerprint)
 	for (const field of MATERIAL_FIELDS.filter((key) => key in patch)) {
-		const value = patch[field]
+		const value =
+			field === 'removeTextures'
+				? heldOf(material, patch.removeTextures)
+				: patch[field]
 		if (value === undefined || sameValue(value, sourceValue(material, field))) {
 			delete next[field]
 		} else {
@@ -316,3 +336,28 @@ export const MATERIAL_PRESETS = PRESET_SURFACES.map((preset) => ({
 		{ ...preset.patch }
 	)
 }))
+
+/**
+ * What a preset writes on a material. Where the model's original is kept, it
+ * also replaces the metal and roughness texture, which the preset's numbers
+ * would otherwise only scale. Without an original it leaves the texture as
+ * it is: a texture replaced there could not be brought back once saved.
+ */
+export const presetPatch = (
+	preset: (typeof MATERIAL_PRESETS)[number],
+	{ keptOriginal }: { keptOriginal: boolean }
+): MaterialPatch =>
+	keptOriginal
+		? { ...preset.patch, removeTextures: ['metallicRoughness'] }
+		: preset.patch
+
+/** The images a material's slots read once `edit` is on it: none it removes. */
+export const editedTextures = (
+	info: MaterialTextureInfo,
+	edit: MaterialOverride | undefined
+): MaterialTextureInfo =>
+	Object.fromEntries(
+		Object.entries(info).filter(
+			([slot]) => !edit?.removeTextures?.some((removed) => removed === slot)
+		)
+	)

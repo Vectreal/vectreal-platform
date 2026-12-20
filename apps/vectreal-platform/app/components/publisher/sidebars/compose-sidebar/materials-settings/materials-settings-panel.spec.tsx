@@ -19,7 +19,10 @@ import {
 	keptOriginalAtom,
 	optimizationRuntimeAtom
 } from '../../../../../lib/stores/scene-optimization-store'
-import { materialsAtom } from '../../../../../lib/stores/scene-settings-store'
+import {
+	lightingAtom,
+	materialsAtom
+} from '../../../../../lib/stores/scene-settings-store'
 import { COMPOSE_TOOL_DEFINITIONS } from '../compose-tools'
 import MaterialsSettings from './materials-settings-panel'
 
@@ -812,6 +815,168 @@ describe('the Materials tool', () => {
 			await openDisc()
 			const normal = screen.getByRole('img', { name: 'Normal texture: n.png' })
 			expect(precedes(normal, 'h3').at(-1)?.textContent).toBe('Surface')
+		})
+	})
+
+	describe("a preset and the model's metal and roughness texture", () => {
+		const orm = {
+			image: 2,
+			texCoord: 0,
+			mimeType: 'image/png',
+			name: 'Disc_orm.png'
+		}
+		/** The disc with a packed texture its metal and roughness read. */
+		const texturedDisc = () => {
+			sourceMaterials.current = [
+				{ ...disc, textures: { ...disc.textures, metallicRoughness: true } },
+				unnamed
+			]
+			sourceMaterials.textures = [{ metallicRoughness: orm, occlusion: orm }]
+		}
+		const keep = () => screen.getByRole('switch', { name: 'Keep texture' })
+
+		it('replaces it by default where the original is kept', async () => {
+			texturedDisc()
+			const store = renderPanel()
+			await openDisc()
+			expect(keep().getAttribute('aria-checked')).toBe('true')
+			fireEvent.click(screen.getByRole('button', { name: 'Polished metal' }))
+			expect(store.get(materialsAtom)[0].removeTextures).toEqual([
+				'metallicRoughness'
+			])
+			expect(keep().getAttribute('aria-checked')).toBe('false')
+			expect(
+				screen.getByText(/Replaces the model's metal and roughness/)
+			).toBeTruthy()
+			// Keep takes the removal back, and only it.
+			fireEvent.click(keep())
+			expect(store.get(materialsAtom)[0]).not.toHaveProperty('removeTextures')
+			expect(store.get(materialsAtom)[0].roughness).toBe(0.08)
+		})
+
+		it('keeps it by default without an original, and warns when replaced', async () => {
+			texturedDisc()
+			sourceMaterials.byFingerprint = false
+			const store = renderPanel()
+			await openDisc()
+			fireEvent.click(screen.getByRole('button', { name: 'Polished metal' }))
+			expect(store.get(materialsAtom)[0]).not.toHaveProperty('removeTextures')
+			expect(screen.queryByText(/cannot be brought back/)).toBeNull()
+			fireEvent.click(keep())
+			expect(store.get(materialsAtom)[0].removeTextures).toEqual([
+				'metallicRoughness'
+			])
+			expect(screen.getByText(/cannot be brought back/)).toBeTruthy()
+		})
+
+		it('says the studio finish is made again', async () => {
+			texturedDisc()
+			renderPanel((store) => {
+				store.set(lightingAtom, { occlusion: { mode: 'baked' } })
+				store.set(materialsAtom, [
+					{
+						name: 'BrakeDisc',
+						index: 0,
+						fingerprint: 'a1',
+						removeTextures: ['metallicRoughness']
+					}
+				])
+			})
+			await openDisc()
+			expect(screen.getByText(/studio finish is made again/)).toBeTruthy()
+		})
+
+		it('reads the choice from the materials that have the texture when several are open', async () => {
+			// The first material has no texture; the second does.
+			sourceMaterials.current = [
+				disc,
+				{ ...unnamed, textures: { ...disc.textures, metallicRoughness: true } }
+			]
+			const store = renderPanel((store) =>
+				store.set(lightingAtom, { occlusion: { mode: 'baked' } })
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select BrakeDisc' })
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select Unnamed material 2' })
+			)
+			fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+			await screen.findByRole('heading', { name: '2 materials' })
+			fireEvent.click(screen.getByRole('button', { name: 'Polished metal' }))
+			const edits = store.get(materialsAtom)
+			expect(edits.find(({ index }) => index === 0)).not.toHaveProperty(
+				'removeTextures'
+			)
+			expect(edits.find(({ index }) => index === 1)?.removeTextures).toEqual([
+				'metallicRoughness'
+			])
+			expect(keep().getAttribute('aria-checked')).toBe('false')
+			expect(
+				screen.getByText(/Replaces the model's metal and roughness/)
+			).toBeTruthy()
+			expect(screen.getByText(/studio finish is made again/)).toBeTruthy()
+			expect(screen.queryByText(/Mixed: a change sets it/)).toBeNull()
+		})
+
+		it('says Mixed when materials with the texture choose differently', async () => {
+			const withTexture = { ...disc.textures, metallicRoughness: true }
+			sourceMaterials.current = [
+				{ ...disc, textures: withTexture },
+				{ ...unnamed, textures: withTexture }
+			]
+			renderPanel((store) =>
+				store.set(materialsAtom, [
+					{
+						name: 'BrakeDisc',
+						index: 0,
+						fingerprint: 'a1',
+						removeTextures: ['metallicRoughness']
+					}
+				])
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select BrakeDisc' })
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select Unnamed material 2' })
+			)
+			fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+			await screen.findByRole('heading', { name: '2 materials' })
+			expect(screen.getByText(/Mixed: a change sets it/)).toBeTruthy()
+			expect(keep().getAttribute('aria-checked')).toBe('false')
+		})
+
+		it('offers no Keep for a material without the texture, nor records one', async () => {
+			const store = renderPanel()
+			await openDisc()
+			expect(screen.queryByRole('switch', { name: 'Keep texture' })).toBeNull()
+			fireEvent.click(screen.getByRole('button', { name: 'Polished metal' }))
+			expect(store.get(materialsAtom)[0]).not.toHaveProperty('removeTextures')
+		})
+
+		it('stops claiming a replaced texture: no chip, and the packed image only for occlusion', async () => {
+			texturedDisc()
+			renderPanel((store) =>
+				store.set(materialsAtom, [
+					{
+						name: 'BrakeDisc',
+						index: 0,
+						fingerprint: 'a1',
+						removeTextures: ['metallicRoughness']
+					}
+				])
+			)
+			await openDisc()
+			expect(document.querySelector('[data-texture-chip]')).toBeNull()
+			fireEvent.click(screen.getByRole('button', { name: 'Textures, 1 image' }))
+			await screen.findByRole('heading', { name: 'Textures' })
+			expect(
+				document.querySelector('[data-texture-image]')?.textContent
+			).toContain('Occlusion')
+			expect(
+				document.querySelector('[data-texture-image]')?.textContent
+			).not.toContain('Metal and roughness')
 		})
 	})
 

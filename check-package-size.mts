@@ -54,8 +54,9 @@ import {
 const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	// A browser host loads core's index beside the viewer, so it stays a
 	// fraction of the viewer's; its parsers and encoders stay behind `import()`.
-	// 42.1 (index), 372.4.
-	core: { firstLoadKB: 45, filesKB: 455 },
+	// 42.1 (index), 372.4. 46 since 20 Dec 2026 (Moritz): material edits
+	// that remove a texture put the root at 45.02.
+	core: { firstLoadKB: 46, filesKB: 455 },
 	// Hooks over core for a host's own loading and optimizing UI. 9.6, 66.1.
 	hooks: { firstLoadKB: 12, filesKB: 90 },
 	// Every embed runs the viewer, on a merchant's page, on a phone, cold: a

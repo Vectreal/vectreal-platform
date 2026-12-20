@@ -1,5 +1,6 @@
 import {
 	Color,
+	DataTexture,
 	MeshPhysicalMaterial,
 	MeshStandardMaterial,
 	SRGBColorSpace
@@ -27,8 +28,18 @@ const PREVIEWED: MaterialField[] = [
 	'emissive',
 	'emissiveStrength',
 	'clearcoat',
-	'clearcoatRoughness'
+	'clearcoatRoughness',
+	'removeTextures'
 ]
+
+/**
+ * What a replaced metal and roughness texture shows as until the model is
+ * derived without it: white, which leaves the factors alone, as no texture
+ * would. A texture rather than none, since taking a map away changes the
+ * shader and recompiles it on every preview.
+ */
+const NO_TEXTURE = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)
+NO_TEXTURE.needsUpdate = true
 
 /** The shown model's materials made from the source material `name`. */
 export function materialsNamed(model: Object3D, name: string): Material[] {
@@ -57,7 +68,14 @@ export function previewMaterialPatch(
 		if (!(material instanceof MeshStandardMaterial)) continue
 		const color = material.color.clone()
 		const emissive = material.emissive.clone()
-		const { opacity, metalness, roughness, emissiveIntensity } = material
+		const {
+			opacity,
+			metalness,
+			roughness,
+			emissiveIntensity,
+			metalnessMap,
+			roughnessMap
+		} = material
 		undo.push(() => {
 			material.color.copy(color)
 			material.emissive.copy(emissive)
@@ -65,9 +83,17 @@ export function previewMaterialPatch(
 				opacity,
 				metalness,
 				roughness,
-				emissiveIntensity
+				emissiveIntensity,
+				metalnessMap,
+				roughnessMap
 			})
 		})
+		if (patch.removeTextures?.includes('metallicRoughness')) {
+			// Only a map there is swapped: a white one where none was would
+			// change the shader all the same.
+			if (metalnessMap) material.metalnessMap = NO_TEXTURE
+			if (roughnessMap) material.roughnessMap = NO_TEXTURE
+		}
 		if (patch.baseColor) material.color.setRGB(...patch.baseColor)
 		if (patch.emissive) material.emissive.setRGB(...patch.emissive)
 		if (patch.opacity !== undefined) material.opacity = patch.opacity

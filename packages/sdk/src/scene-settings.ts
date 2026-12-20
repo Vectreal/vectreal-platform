@@ -311,7 +311,13 @@ const materialOverrideShape = {
 	alphaMode: z.enum(['OPAQUE', 'MASK', 'BLEND']).optional(),
 	doubleSided: z.boolean().optional(),
 	castShadow: z.boolean().optional(),
-	receiveShadow: z.boolean().optional()
+	receiveShadow: z.boolean().optional(),
+	/** Texture slots emptied, so the factors alone drive them. */
+	// At least one: an empty list is no edit, and would read as one.
+	removeTextures: z
+		.array(z.enum(['metallicRoughness']))
+		.min(1)
+		.optional()
 }
 
 /**
