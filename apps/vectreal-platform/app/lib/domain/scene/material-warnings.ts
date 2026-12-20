@@ -65,8 +65,21 @@ export interface MaterialFix {
 	patch: MaterialPatch
 }
 
+/** The value each warning names, beside which the panel shows it. */
+const WARNING_FIELDS: { [K in MaterialWarningKind]: MaterialField } = {
+	'albedo-dark': 'baseColor',
+	'albedo-bright': 'baseColor',
+	'metal-dark': 'baseColor',
+	'metallic-partial': 'metallic',
+	'metallic-default': 'metallic',
+	'metal-mirror': 'roughness',
+	invisible: 'opacity'
+}
+
 export interface MaterialWarning {
 	kind: MaterialWarningKind
+	/** The value the warning names. */
+	field: MaterialField
 	/** Why the value looks wrong, in one line. */
 	reason: string
 	/** What Apply sets: values a real surface of the kind would have. */
@@ -77,7 +90,7 @@ export interface MaterialWarning {
 function rawWarnings(
 	material: MaterialDescription,
 	edit: MaterialOverride | undefined
-): MaterialWarning[] {
+): Omit<MaterialWarning, 'field'>[] {
 	const value = <F extends MaterialField>(field: F) =>
 		edit?.[field] ?? sourceValue(material, field)
 	const metallic = value('metallic')
@@ -93,7 +106,7 @@ function rawWarnings(
 	const isMetal = metallic >= PARTIAL_METALLIC[1]
 	const lum = luminance(color)
 	const darkForMetal = !textured.baseColor && lum < METAL_DARKEST
-	const warnings: MaterialWarning[] = []
+	const warnings: Omit<MaterialWarning, 'field'>[] = []
 	const nonMetal: MaterialFix = {
 		label: 'Make it non-metal',
 		patch: patchOf('metallic', 0)
@@ -253,6 +266,7 @@ export function materialWarnings(
 ): MaterialWarning[] {
 	return rawWarnings(material, edit).map((warning) => ({
 		...warning,
+		field: WARNING_FIELDS[warning.kind],
 		fixes: warning.fixes.map((fix) => ({
 			...fix,
 			patch: settled(material, edit, fix.patch)

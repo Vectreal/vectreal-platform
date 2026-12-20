@@ -23,6 +23,7 @@ import { materialsAtom } from '../../../../../lib/stores/scene-settings-store'
 import { COMPOSE_TOOL_DEFINITIONS } from '../compose-tools'
 import MaterialsSettings from './materials-settings-panel'
 
+import type { MaterialOverride } from '@vctrl/core'
 import type {
 	MaterialDescription,
 	MaterialTextureInfo
@@ -572,6 +573,246 @@ describe('the Materials tool', () => {
 				roughness: 0.9
 			}
 		])
+	})
+
+	describe('sections', () => {
+		const follows = (node: Node, selector: string) =>
+			[...document.querySelectorAll(selector)].filter(
+				(other) =>
+					node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING
+			)
+		const precedes = (node: Node, selector: string) =>
+			[...document.querySelectorAll(selector)].filter(
+				(other) =>
+					node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_PRECEDING
+			)
+		/** The field a warning sits above, and the section it sits in. */
+		const placeOf = (reason: RegExp) => {
+			const notice = screen.getByText(reason)
+			return [
+				precedes(notice, 'h3').at(-1)?.textContent,
+				follows(notice, 'label')[0]?.textContent
+			]
+		}
+		const headings = () =>
+			screen
+				.getAllByRole('heading', { level: 3 })
+				.filter((h) => !h.hasAttribute('data-drill-down-heading'))
+				.map((h) => h.textContent)
+		const edit =
+			(patch: Partial<MaterialOverride>) =>
+			(store: ReturnType<typeof createStore>) =>
+				store.set(materialsAtom, [
+					{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', ...patch }
+				])
+
+		it('groups the values by what they drive, coating and emission only once used', async () => {
+			renderPanel()
+			await openDisc()
+			expect(headings()).toEqual([
+				'Look',
+				'Surface',
+				'Transparency',
+				'Shadows and sides'
+			])
+			expect(screen.queryByRole('slider', { name: 'Clearcoat' })).toBeNull()
+			expect(screen.queryByLabelText('Emission')).toBeNull()
+			expect(screen.getByRole('button', { name: 'Add coating' })).toBeTruthy()
+			expect(screen.getByRole('button', { name: 'Add emission' })).toBeTruthy()
+		})
+
+		it('shows coating and emission for a material that uses them', async () => {
+			sourceMaterials.current = [
+				{ ...disc, clearcoat: 0.5, emissive: [1, 0, 0] },
+				unnamed
+			]
+			renderPanel()
+			await openDisc()
+			expect(headings()).toEqual([
+				'Look',
+				'Surface',
+				'Coating',
+				'Transparency',
+				'Emission',
+				'Shadows and sides'
+			])
+			expect(screen.queryByRole('button', { name: /^Add / })).toBeNull()
+		})
+
+		it('shows a section a texture drives, even at a factor of 0', async () => {
+			sourceMaterials.textures = [
+				{
+					clearcoat: {
+						image: 0,
+						texCoord: 0,
+						mimeType: 'image/png',
+						name: 'c'
+					},
+					emissive: { image: 0, texCoord: 0, mimeType: 'image/png', name: 'e' }
+				}
+			]
+			renderPanel()
+			await openDisc()
+			expect(headings()).toContain('Coating')
+			expect(headings()).toContain('Emission')
+		})
+
+		it('opens an added section without writing an edit', async () => {
+			const store = renderPanel()
+			await openDisc()
+			fireEvent.click(screen.getByRole('button', { name: 'Add coating' }))
+			fireEvent.click(screen.getByRole('button', { name: 'Add emission' }))
+			expect(headings()).toContain('Coating')
+			expect(headings()).toContain('Emission')
+			expect(screen.getByRole('slider', { name: 'Clearcoat' })).toBeTruthy()
+			expect(store.get(materialsAtom)).toEqual([])
+			expect(
+				(
+					screen.getByRole('button', {
+						name: 'Copy edits'
+					}) as HTMLButtonElement
+				).disabled
+			).toBe(true)
+			expect(
+				screen.queryByRole('button', { name: 'Reset material' })
+			).toBeNull()
+		})
+
+		it('opens Coating when a preset sets one', async () => {
+			renderPanel()
+			await openDisc()
+			fireEvent.click(screen.getByRole('button', { name: 'Car paint' }))
+			expect(headings()).toContain('Coating')
+		})
+
+		it('moves focus into a section it adds', async () => {
+			renderPanel()
+			await openDisc()
+			const sectionOf = (title: string) =>
+				screen.getByRole('heading', { name: title }).closest('[tabindex="-1"]')
+			fireEvent.click(screen.getByRole('button', { name: 'Add coating' }))
+			expect(document.activeElement).toBe(sectionOf('Coating'))
+			fireEvent.click(screen.getByRole('button', { name: 'Add emission' }))
+			expect(document.activeElement).toBe(sectionOf('Emission'))
+		})
+
+		it('shows Coating for a clearcoat roughness texture alone', async () => {
+			sourceMaterials.textures = [
+				{
+					clearcoatRoughness: {
+						image: 0,
+						texCoord: 0,
+						mimeType: 'image/png',
+						name: 'r'
+					}
+				}
+			]
+			renderPanel()
+			await openDisc()
+			expect(headings()).toContain('Coating')
+		})
+
+		it('counts a texture on any of several materials edited together', async () => {
+			sourceMaterials.textures = [
+				{ normal: { image: 1, texCoord: 0, mimeType: 'image/png', name: 'n' } },
+				{
+					emissive: { image: 0, texCoord: 0, mimeType: 'image/png', name: 'e' }
+				}
+			]
+			renderPanel()
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select BrakeDisc' })
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select Unnamed material 2' })
+			)
+			fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+			await screen.findByRole('heading', { name: '2 materials' })
+			expect(headings()).toContain('Emission')
+			// Chips stay one material's: several show none, nor a Normal row.
+			expect(document.querySelector('[data-texture-chip]')).toBeNull()
+			expect(screen.queryByText('Normal')).toBeNull()
+		})
+
+		it('keeps an open section while its value is set to 0', async () => {
+			sourceMaterials.current = [{ ...disc, clearcoat: 0.5 }, unnamed]
+			const store = renderPanel()
+			await openDisc()
+			fireEvent.keyDown(screen.getByRole('slider', { name: 'Clearcoat' }), {
+				key: 'Home'
+			})
+			expect(store.get(materialsAtom)).toEqual([
+				{ name: 'BrakeDisc', index: 0, fingerprint: 'a1', clearcoat: 0 }
+			])
+			expect(headings()).toContain('Coating')
+		})
+
+		it("resets and copies a hidden section's edit", async () => {
+			// What a preset writes on a part with no coating: clearcoat 0.
+			const store = renderPanel(edit({ clearcoat: 0 }))
+			await openDisc()
+			expect(headings()).not.toContain('Coating')
+			fireEvent.click(screen.getByRole('button', { name: 'Copy edits' }))
+			expect(store.get(materialClipboardAtom)).toEqual({ clearcoat: 0 })
+			fireEvent.click(screen.getByRole('button', { name: 'Reset material' }))
+			expect(store.get(materialsAtom)).toEqual([])
+		})
+
+		it('shows a section for several materials when any one of them uses it', async () => {
+			sourceMaterials.current = [disc, { ...unnamed, clearcoat: 1 }]
+			renderPanel()
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select BrakeDisc' })
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select Unnamed material 2' })
+			)
+			fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+			await screen.findByRole('heading', { name: '2 materials' })
+			expect(headings()).toContain('Coating')
+			expect(headings()).not.toContain('Emission')
+		})
+
+		it('puts each warning just above the value it names', async () => {
+			renderPanel(edit({ roughness: 0.01 }))
+			await openDisc()
+			expect(placeOf(/Too dark for a metal/)).toEqual([
+				'Surface',
+				MATERIAL_FIELD_LABELS.baseColor
+			])
+			expect(placeOf(/smoother than polished chrome/)).toEqual([
+				'Surface',
+				MATERIAL_FIELD_LABELS.roughness
+			])
+			cleanup()
+			renderPanel(edit({ alphaMode: 'BLEND', opacity: 0 }))
+			await openDisc()
+			expect(placeOf(/draws nothing/)).toEqual([
+				'Transparency',
+				MATERIAL_FIELD_LABELS.opacity
+			])
+		})
+
+		it('shows the normal texture in Surface only when there is one', async () => {
+			renderPanel()
+			await openDisc()
+			expect(screen.queryByText('Normal')).toBeNull()
+			cleanup()
+			sourceMaterials.textures = [
+				{
+					normal: {
+						image: 0,
+						texCoord: 0,
+						mimeType: 'image/png',
+						name: 'n.png'
+					}
+				}
+			]
+			renderPanel()
+			await openDisc()
+			const normal = screen.getByRole('img', { name: 'Normal texture: n.png' })
+			expect(precedes(normal, 'h3').at(-1)?.textContent).toBe('Surface')
+		})
 	})
 
 	describe('textures', () => {

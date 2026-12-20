@@ -48,6 +48,26 @@ const rgb = (r: number, g: number, b: number): [number, number, number] => [
 ]
 
 describe('materialWarnings', () => {
+	it('names the value each warning is about, so the panel can show it there', () => {
+		const fieldOf = (material: MaterialDescription) =>
+			materialWarnings(material, undefined).map(({ kind, field }) => [
+				kind,
+				field
+			])
+		expect(fieldOf({ ...base, metallic: 0.5, roughness: 0.5 })).toEqual([
+			['metallic-partial', 'metallic']
+		])
+		expect(fieldOf({ ...base, metallic: 1, roughness: 1 })).toEqual([
+			['metallic-default', 'metallic']
+		])
+		expect(fieldOf({ ...base, baseColor: rgb(0.001, 0.001, 0.001) })).toEqual([
+			['albedo-dark', 'baseColor']
+		])
+		expect(fieldOf({ ...base, baseColor: rgb(1, 1, 1) })).toEqual([
+			['albedo-bright', 'baseColor']
+		])
+	})
+
 	it('flags the F40 tires and brake discs as their files describe them, with fixes that fit', () => {
 		const tires = {
 			...base,
