@@ -1,14 +1,18 @@
 /**
- * Renders the Lighting tool's thumbnails: one per lighting setup and one per
- * environment map, written as small WebP files with a transparent background.
+ * Renders the Lighting tool's thumbnails, one per lighting setup and one per
+ * environment map, and the Materials tool's, one sphere per preset: small
+ * WebP files with a transparent background.
  *
  * Run via: pnpm nx run vectreal-platform:render-lighting-thumbnails
+ * With `-- lighting` or `-- materials`, only that set is rendered.
  *
  * Needs Storybook running (`pnpm nx storybook storybook`, or set
  * STORYBOOK_URL). Each thumbnail is the `Viewer/Lighting reference` story
  * captured through `@vctrl/viewer` itself, so it matches what the viewer
- * draws, tone mapping included. Rerun it whenever a setup or a hosted map
- * changes; `lighting-thumbnails.spec.ts` fails while any is missing.
+ * draws, tone mapping included; the presets are the `Viewer/Material presets`
+ * story. Rerun it whenever a setup, a hosted map or a preset changes;
+ * `lighting-thumbnails.spec.ts` and `material-preset-thumbnails.spec.ts` fail
+ * while any is missing.
  */
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -18,8 +22,11 @@ import { chromium, type Page } from '@playwright/test'
 import { ENVIRONMENT_KEYS, LIGHTING_SETUPS } from '@vctrl/core'
 import sharp from 'sharp'
 
+import { MATERIAL_PRESETS } from '../app/lib/domain/scene/material-edit'
+
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const OUTPUT_DIR = path.resolve(scriptDir, '../app/assets/lighting')
+const PRESETS_DIR = path.resolve(scriptDir, '../app/assets/materials/presets')
 const STORYBOOK_URL = process.env.STORYBOOK_URL ?? 'http://localhost:6006'
 
 /** The story's frame is 320 CSS pixels; written at this size, 2x a card. */
@@ -81,6 +88,20 @@ async function capture(
 	console.log(`wrote ${path.relative(process.cwd(), file)}`)
 }
 
+const TARGETS = ['lighting', 'materials'] as const
+const asked = process.argv.slice(2)
+const unknown = asked.filter(
+	(target) => !TARGETS.some((known) => known === target)
+)
+if (unknown.length > 0) {
+	throw new Error(
+		`Unknown target ${unknown.join(', ')}: use ${TARGETS.join(' or ')}`
+	)
+}
+/** No target named renders every one. */
+const renders = (target: (typeof TARGETS)[number]) =>
+	asked.length === 0 || asked.includes(target)
+
 const browser = await chromium.launch({
 	args: ['--use-angle=metal', '--enable-gpu']
 })
@@ -90,26 +111,41 @@ try {
 		deviceScaleFactor: 2
 	})
 
-	await mkdir(path.join(OUTPUT_DIR, 'setups'), { recursive: true })
-	for (const { id } of LIGHTING_SETUPS) {
-		await capture(
-			page,
-			'viewer-lighting-reference--setup',
-			`setup:${id}`,
-			path.join(OUTPUT_DIR, 'setups', `${id}.webp`),
-			{ fadeEdges: true }
-		)
+	if (renders('lighting')) {
+		await mkdir(path.join(OUTPUT_DIR, 'setups'), { recursive: true })
+		for (const { id } of LIGHTING_SETUPS) {
+			await capture(
+				page,
+				'viewer-lighting-reference--setup',
+				`setup:${id}`,
+				path.join(OUTPUT_DIR, 'setups', `${id}.webp`),
+				{ fadeEdges: true }
+			)
+		}
+
+		await mkdir(path.join(OUTPUT_DIR, 'environments'), { recursive: true })
+		for (const key of ENVIRONMENT_KEYS) {
+			await capture(
+				page,
+				'viewer-lighting-reference--environment',
+				`map:${key}`,
+				path.join(OUTPUT_DIR, 'environments', `${key}.webp`),
+				{ fadeEdges: false }
+			)
+		}
 	}
 
-	await mkdir(path.join(OUTPUT_DIR, 'environments'), { recursive: true })
-	for (const key of ENVIRONMENT_KEYS) {
-		await capture(
-			page,
-			'viewer-lighting-reference--environment',
-			`map:${key}`,
-			path.join(OUTPUT_DIR, 'environments', `${key}.webp`),
-			{ fadeEdges: false }
-		)
+	if (renders('materials')) {
+		await mkdir(PRESETS_DIR, { recursive: true })
+		for (const { id } of MATERIAL_PRESETS) {
+			await capture(
+				page,
+				'viewer-material-presets--preset',
+				`preset:${id}`,
+				path.join(PRESETS_DIR, `${id}.webp`),
+				{ fadeEdges: false }
+			)
+		}
 	}
 } finally {
 	await browser.close()

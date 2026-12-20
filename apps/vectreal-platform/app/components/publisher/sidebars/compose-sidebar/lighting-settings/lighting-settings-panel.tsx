@@ -37,6 +37,7 @@ import {
 import { environmentAtom } from '../../../../../lib/stores/scene-settings-store'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../../drill-down'
 import { PanelCaption, SettingGroup } from '../../sidebar-section'
+import { ThumbnailGrid } from '../../thumbnail-grid'
 import { BakeSection } from './bake-section'
 import { EnvironmentQualitySettings } from './environment-quality-settings'
 import { useLightBalloonState } from './light-balloon-state'
@@ -67,7 +68,6 @@ import {
 	useLocalLightPlacementState
 } from './local-light-views'
 import { finishStatus, StudioFinishCard } from './studio-finish-card'
-import { ThumbnailGrid } from './thumbnail-grid'
 import { useBakePreview } from './use-bake-preview'
 import { useLightingDraft } from './use-lighting-draft'
 import { useStudioFinishPlan } from './use-studio-finish-plan'

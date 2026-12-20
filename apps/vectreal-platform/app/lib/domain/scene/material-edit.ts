@@ -338,6 +338,26 @@ export const MATERIAL_PRESETS = PRESET_SURFACES.map((preset) => ({
 }))
 
 /**
+ * The preset a material's values are, as edited, if any: every value a
+ * preset sets, and every one it hands back at the model's. Whether its
+ * texture is kept is a choice of its own, so it never decides. A material
+ * whose own values are a preset's shows that preset, edited or not.
+ */
+export function matchingPreset(
+	material: MaterialDescription,
+	edit: MaterialOverride | undefined
+): (typeof MATERIAL_PRESETS)[number] | undefined {
+	return MATERIAL_PRESETS.find((preset) =>
+		PRESET_FIELDS.every((field) =>
+			sameValue(
+				edit?.[field] ?? sourceValue(material, field),
+				preset.patch[field] ?? sourceValue(material, field)
+			)
+		)
+	)
+}
+
+/**
  * What a preset writes on a material. Where the model's original is kept, it
  * also replaces the metal and roughness texture, which the preset's numbers
  * would otherwise only scale. Without an original it leaves the texture as

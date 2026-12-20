@@ -4,7 +4,10 @@ import {
 	canEditMaterial,
 	describeMaterialEdit,
 	editedFields,
+	MATERIAL_PRESETS,
+	matchingPreset,
 	materialEditsBySource,
+	presetPatch,
 	withMaterialEdit,
 	type MaterialPatch
 } from './material-edit'
@@ -188,5 +191,40 @@ describe('describeMaterialEdit', () => {
 		expect(describeMaterialEdit([], editing(one, tire, { metallic: 0 }))).toBe(
 			'Materials'
 		)
+	})
+})
+
+describe('matchingPreset', () => {
+	const preset = (id: string) =>
+		MATERIAL_PRESETS.find((each) => each.id === id)!
+	/** The disc with `patch` made on it as the panel makes it. */
+	const editOf = (patch: MaterialPatch) =>
+		editing([], disc, patch, { sources: [disc] })[0]
+
+	it('names the preset a material was set to', () => {
+		const edit = editOf(preset('car-paint').patch)
+		expect(matchingPreset(disc, edit)?.id).toBe('car-paint')
+	})
+
+	it('ignores whether the texture was kept', () => {
+		const edit = editOf(presetPatch(preset('rubber'), { keptOriginal: true }))
+		expect(matchingPreset(disc, edit)?.id).toBe('rubber')
+	})
+
+	it('names none once a value the preset sets is changed', () => {
+		const edit = editOf({ ...preset('rubber').patch, roughness: 0.5 })
+		expect(matchingPreset(disc, edit)).toBeUndefined()
+	})
+
+	it('names none once a value the preset hands back is changed', () => {
+		// Rubber hands clearcoat roughness back to the model's.
+		const edit = editOf({ ...preset('rubber').patch, clearcoatRoughness: 0.5 })
+		expect(matchingPreset(disc, edit)).toBeUndefined()
+	})
+
+	it("names a preset a material's own values already are", () => {
+		const plastic = { ...disc, metallic: 0, roughness: 0.4 }
+		expect(matchingPreset(plastic, undefined)?.id).toBe('plastic')
+		expect(matchingPreset(disc, undefined)).toBeUndefined()
 	})
 })

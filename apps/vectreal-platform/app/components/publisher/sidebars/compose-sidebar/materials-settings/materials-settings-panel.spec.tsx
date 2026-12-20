@@ -4,7 +4,14 @@
  * is one write to the scene's `materials` (one undo step, one derive), and
  * the value being dragged shows on the model before it.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	within
+} from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -576,6 +583,58 @@ describe('the Materials tool', () => {
 				roughness: 0.9
 			}
 		])
+	})
+
+	describe('the preset grid', () => {
+		const pressed = () =>
+			within(screen.getByRole('group', { name: 'Presets' }))
+				.getAllByRole('button')
+				.filter((button) => button.getAttribute('aria-pressed') === 'true')
+				.map((button) => button.textContent)
+
+		it('shows each preset as its sphere, and marks the one the values are', async () => {
+			renderPanel()
+			await openDisc()
+			const group = screen.getByRole('group', { name: 'Presets' })
+			expect(within(group).getAllByRole('button')).toHaveLength(6)
+			expect(group.querySelector('img')?.getAttribute('src')).toMatch(
+				/presets\/rubber\.webp/
+			)
+			expect(pressed()).toEqual([])
+			fireEvent.click(within(group).getByRole('button', { name: 'Car paint' }))
+			expect(pressed()).toEqual(['Car paint'])
+			// Moved off the preset, it is no longer the current one.
+			fireEvent.keyDown(screen.getByRole('slider', { name: 'Roughness' }), {
+				key: 'ArrowRight'
+			})
+			expect(pressed()).toEqual([])
+		})
+
+		it('marks a preset for several materials only when every one is it', async () => {
+			const store = renderPanel((store) =>
+				store.set(materialsAtom, [
+					{
+						name: 'BrakeDisc',
+						index: 0,
+						fingerprint: 'a1',
+						metallic: 0,
+						roughness: 0.4
+					}
+				])
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select BrakeDisc' })
+			)
+			fireEvent.click(
+				screen.getByRole('checkbox', { name: 'Select Unnamed material 2' })
+			)
+			fireEvent.click(screen.getByRole('button', { name: 'Edit together' }))
+			await screen.findByRole('heading', { name: '2 materials' })
+			expect(pressed()).toEqual([])
+			fireEvent.click(screen.getByRole('button', { name: 'Plastic' }))
+			expect(pressed()).toEqual(['Plastic'])
+			expect(store.get(materialsAtom)).toHaveLength(2)
+		})
 	})
 
 	describe('sections', () => {

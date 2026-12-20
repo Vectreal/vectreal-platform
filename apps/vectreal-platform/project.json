@@ -308,7 +308,10 @@
 		},
 		"render-lighting-thumbnails": {
 			"executor": "nx:run-commands",
-			"outputs": ["{projectRoot}/app/assets/lighting"],
+			"outputs": [
+				"{projectRoot}/app/assets/lighting",
+				"{projectRoot}/app/assets/materials"
+			],
 			"options": {
 				"cwd": "apps/vectreal-platform",
 				"command": "pnpm exec tsx scripts/render-lighting-thumbnails.ts"

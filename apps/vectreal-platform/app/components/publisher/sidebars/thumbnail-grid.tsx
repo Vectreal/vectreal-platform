@@ -17,12 +17,13 @@ interface ThumbnailGridProps<V extends string> {
 }
 
 /**
- * A choice between looks, each shown as a ball lit by it. Buttons rather than
+ * A choice between looks, each shown as a picture of it: a ball under a
+ * lighting setup, a sphere of a material preset. Buttons rather than
  * a radio group: picking the current one again is a valid way to undo edits
  * made since, which a radio cannot express.
  *
- * Not lazy: the Lighting panel preloads every thumbnail as it opens, so
- * each is in the cache by the time its grid mounts.
+ * Not lazy: each tool preloads its thumbnails as it opens, so each is in
+ * the cache by the time its grid mounts.
  *
  * The current one is marked the way every on state in the publisher is, its
  * label filling with the foreground, so it reads without color vision and
