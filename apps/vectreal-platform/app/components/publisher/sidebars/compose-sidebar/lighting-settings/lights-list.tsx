@@ -8,7 +8,7 @@ import {
 	type SceneLocalLightType
 } from '@vctrl/core'
 import { formatHeight, formatTurn } from '@vctrl/core/scene-camera'
-import { ChevronRight, Cone, Lightbulb, Plus, Sun } from 'lucide-react'
+import { Cone, Lightbulb, Plus, Sun } from 'lucide-react'
 
 import {
 	isInside,
@@ -16,6 +16,7 @@ import {
 	withLocalLightAdded
 } from '../../../../../lib/domain/scene/scene-local-light-placement'
 import { useDrillDownNavigation } from '../../drill-down'
+import { ListRow, ListRows } from '../../list-row'
 import { PanelCaption, SidebarSection } from '../../sidebar-section'
 import { LIGHT_LABELS, lightViewId } from './light-views'
 import {
@@ -61,61 +62,57 @@ export const formatLightPlace = (place: {
  * Its name and its place stack, so neither is cut short beside the switch.
  */
 function LightRow({
+	to,
 	focusKey,
+	onSelect,
 	icon: Icon,
 	color,
 	name,
 	place,
 	enabled,
-	onOpen,
 	onEnabledChange
 }: {
-	focusKey: string
+	/** The view the row opens. */
+	to: string
+	focusKey?: string
+	/** Selects the light, before its view opens. */
+	onSelect?: () => void
 	icon: (typeof LIGHT_ICONS)[keyof typeof LIGHT_ICONS]
 	color: string
 	name: string
 	place: string | null
 	enabled: boolean
-	onOpen: () => void
 	onEnabledChange: (enabled: boolean) => void
 }) {
 	return (
-		<div className="flex items-center gap-2">
-			<button
-				type="button"
-				data-drill-down-trigger={focusKey}
-				onClick={onOpen}
-				className={cn(
-					'shell-focus ds-field-interactive flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-left',
-					!enabled && 'text-muted-foreground'
-				)}
-			>
-				<Icon aria-hidden className="size-4 shrink-0" />
+		<ListRow
+			to={to}
+			focusKey={focusKey}
+			onSelect={onSelect}
+			label={name}
+			description={place ?? undefined}
+			// A light that is off is shown, but quieter.
+			dimmed={!enabled}
+			leading={
 				<span
-					aria-hidden
-					style={{ backgroundColor: color }}
-					className="ring-foreground/30 size-2 shrink-0 rounded-full ring-1"
-				/>
-				<span className="min-w-0 flex-1">
-					<span className="block truncate text-sm font-medium">{name}</span>
-					{place && (
-						<span className="text-muted-foreground block truncate text-xs tabular-nums">
-							{place}
-						</span>
-					)}
+					className={cn('flex items-center gap-2', !enabled && 'opacity-60')}
+				>
+					<Icon aria-hidden className="size-4 shrink-0" />
+					<span
+						style={{ backgroundColor: color }}
+						className="ring-foreground/30 size-2 shrink-0 rounded-full ring-1"
+					/>
 				</span>
-				<ChevronRight
-					aria-hidden
-					className="text-muted-foreground size-4 shrink-0"
+			}
+			trailing={
+				<Toggle
+					layout="switch"
+					label={`${name} on`}
+					checked={enabled}
+					onCheckedChange={onEnabledChange}
 				/>
-			</button>
-			<Toggle
-				layout="switch"
-				label={`${name} on`}
-				checked={enabled}
-				onCheckedChange={onEnabledChange}
-			/>
-		</div>
+			}
+		/>
 	)
 }
 
@@ -180,23 +177,22 @@ export function EnvironmentLights({
 		>
 			{children}
 			{resolved.lights.length > 0 && (
-				<div className="space-y-2">
+				<ListRows>
 					{resolved.lights.map((light) => (
 						<LightRow
 							key={light.role}
-							focusKey={lightViewId(light.role)}
+							to={lightViewId(light.role)}
 							icon={LIGHT_ICONS.studio}
 							color={light.color}
 							name={LIGHT_LABELS[light.role]}
 							place={formatLightPlace(light)}
 							enabled={light.enabled}
-							onOpen={() => open(light.role)}
 							onEnabledChange={(enabled) =>
 								commit((prev) => withLight(prev, light.role, { enabled }))
 							}
 						/>
 					))}
-				</div>
+				</ListRows>
 			)}
 		</SidebarSection>
 	)
@@ -245,11 +241,13 @@ export function SceneLights({
 			}
 		>
 			{lights.length > 0 ? (
-				<div className="space-y-2">
+				<ListRows>
 					{lights.map((light) => (
 						<LightRow
 							key={light.id}
+							to={LOCAL_LIGHT_VIEW}
 							focusKey={light.id}
+							onSelect={() => onOpenLocalLight(light.id)}
 							icon={LIGHT_ICONS[light.type]}
 							color={light.color}
 							name={localLightLabel(light)}
@@ -257,13 +255,12 @@ export function SceneLights({
 								bounds && formatLightPlace(placeOf(light.position, bounds))
 							}
 							enabled={light.enabled}
-							onOpen={() => open(light.id)}
 							onEnabledChange={(enabled) =>
 								commit((prev) => withLocalLight(prev, light.id, { enabled }))
 							}
 						/>
 					))}
-				</div>
+				</ListRows>
 			) : (
 				<PanelCaption>None yet.</PanelCaption>
 			)}

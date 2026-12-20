@@ -5,7 +5,7 @@
  * its first edit writes a whole config, and the preview scrubber drives the
  * viewer without touching the saved settings.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { AnimationClip } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -96,6 +96,22 @@ describe('AnimationSettingsPanel', () => {
 				{ sourceName: 'Run', enabled: true, order: 1 }
 			]
 		})
+	})
+
+	it('lists the clips as a list, Up and Down moving between their rows', () => {
+		renderPanel()
+		fireEvent.click(switchNamed('Play animation'))
+		const list = screen.getByRole('list')
+		const rows = within(list).getAllByRole('listitem')
+		expect(rows).toHaveLength(2)
+		const [walk, run] = rows.map((row) =>
+			within(row).getByRole('button', { name: /Walk|Run/ })
+		)
+		act(() => walk.focus())
+		act(() => {
+			fireEvent.keyDown(walk, { key: 'ArrowDown' })
+		})
+		expect(document.activeElement).toBe(run)
 	})
 
 	it('reorders a sequence from the list', () => {

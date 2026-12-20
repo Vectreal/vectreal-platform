@@ -853,6 +853,38 @@ describe('HotspotsSettingsPanel ordering', () => {
 		expect(orderOfNames()).toEqual(['Marker 2', 'Marker 1', 'Marker 3'])
 	})
 
+	it('moves between rows on Up and Down, across both groups, while a handle reorders', () => {
+		store.set(hotspotsAtom, [
+			...sequence(2),
+			{
+				...hotspot,
+				id: '00000009-0000-4000-8000-000000000001',
+				name: 'Loose marker',
+				sequenceIndex: undefined,
+				linkedCameraId: undefined
+			}
+		])
+		render(<HotspotsSettingsPanel />)
+		const [first, second, loose] = rowTriggers()
+		act(() => first.focus())
+		act(() => {
+			fireEvent.keyDown(first, { key: 'ArrowDown' })
+		})
+		expect(document.activeElement).toBe(second)
+		act(() => {
+			fireEvent.keyDown(second, { key: 'ArrowDown' })
+		})
+		expect(document.activeElement).toBe(loose)
+		// A handle's arrows move its row, and keep focus on the handle.
+		const handle = handleFor('Marker 1')
+		act(() => handle.focus())
+		act(() => {
+			fireEvent.keyDown(handle, { key: 'ArrowDown' })
+		})
+		expect(orderOfNames()).toEqual(['Marker 2', 'Marker 1'])
+		expect(document.activeElement).toBe(handleFor('Marker 1'))
+	})
+
 	it('moves a marker one step up the sequence', () => {
 		store.set(hotspotsAtom, sequence(3))
 		render(<HotspotsSettingsPanel />)

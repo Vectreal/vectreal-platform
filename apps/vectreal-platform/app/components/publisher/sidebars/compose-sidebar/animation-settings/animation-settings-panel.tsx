@@ -33,8 +33,9 @@ import {
 import { InlineNotice } from '../../../../layout-components'
 import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
 import { usePendingSceneEdit } from '../../../use-scene-history-recorder'
-import { DrillDown, DrillDownTrigger, DrillDownView } from '../../drill-down'
+import { DrillDown, DrillDownView } from '../../drill-down'
 import { FieldSlider } from '../../field-slider'
+import { ListRow, ListRows } from '../../list-row'
 import { SettingGroup } from '../../sidebar-section'
 import {
 	ANIMATION_LOOP_LABELS,
@@ -290,58 +291,59 @@ const AnimationSettingsPanel = () => {
 						)}
 
 						<SettingGroup label="Clips">
-							<ul className="space-y-2">
+							<ListRows role="list">
 								{listedClips.map((clip, position) => {
 									const descriptor = descriptorById.get(clip.clipId)
 									if (!descriptor) return null
 									const label = clipLabel(descriptor)
 
 									return (
-										<li key={clip.clipId} className="flex items-center gap-1">
-											<DrillDownTrigger
-												to={clipViewId(clip.clipId)}
-												label={label}
-												className="min-w-0 flex-1"
-												summary={
-													clip.enabled
-														? `${formatClipSeconds(descriptor.duration)} · ${clip.timeScale}x`
-														: 'Off'
-												}
-											/>
-											{isSequence && (
-												<>
-													<Button
-														variant="ghost"
-														size="icon"
-														aria-label={`Move ${label} earlier`}
-														disabled={position === 0}
-														onClick={() =>
-															commitNow(
-																moveAnimationClip(draft, clip.clipId, -1)
-															)
-														}
-													>
-														<ArrowUp />
-													</Button>
-													<Button
-														variant="ghost"
-														size="icon"
-														aria-label={`Move ${label} later`}
-														disabled={position === listedClips.length - 1}
-														onClick={() =>
-															commitNow(
-																moveAnimationClip(draft, clip.clipId, 1)
-															)
-														}
-													>
-														<ArrowDown />
-													</Button>
-												</>
-											)}
-										</li>
+										<ListRow
+											key={clip.clipId}
+											role="listitem"
+											to={clipViewId(clip.clipId)}
+											label={label}
+											summary={
+												clip.enabled
+													? `${formatClipSeconds(descriptor.duration)} · ${clip.timeScale}x`
+													: 'Off'
+											}
+											trailing={
+												isSequence ? (
+													<>
+														<Button
+															variant="ghost"
+															size="icon"
+															aria-label={`Move ${label} earlier`}
+															disabled={position === 0}
+															onClick={() =>
+																commitNow(
+																	moveAnimationClip(draft, clip.clipId, -1)
+																)
+															}
+														>
+															<ArrowUp />
+														</Button>
+														<Button
+															variant="ghost"
+															size="icon"
+															aria-label={`Move ${label} later`}
+															disabled={position === listedClips.length - 1}
+															onClick={() =>
+																commitNow(
+																	moveAnimationClip(draft, clip.clipId, 1)
+																)
+															}
+														>
+															<ArrowDown />
+														</Button>
+													</>
+												) : undefined
+											}
+										/>
 									)
 								})}
-							</ul>
+							</ListRows>
 						</SettingGroup>
 					</>
 				) : (

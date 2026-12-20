@@ -29,6 +29,7 @@ import {
 	useLookThrough
 } from '../../../look-through/use-look-through'
 import { DrillDownTrigger } from '../../drill-down'
+import { ListRow, ListRows } from '../../list-row'
 import { SettingGroup, SettingRow } from '../../sidebar-section'
 import {
 	ReorderHandle,
@@ -120,19 +121,16 @@ function CameraRow({
 	const isDefault = entry.cameraId === cameras.defaultCameraId
 	const linkedHotspot = cameras.hotspotNameByCameraId[entry.cameraId]
 	return (
-		<div className="flex items-center gap-1">
-			{handle}
-			<DrillDownTrigger
-				to="camera"
-				focusKey={`camera:${entry.cameraId}`}
-				onSelect={() => cameras.select(entry.cameraId)}
-				disabled={isLocked}
-				icon={linkedHotspot ? <Link /> : <Camera />}
-				label={cameraName(entry)}
-				summary={isDefault ? 'Opening view' : linkedHotspot}
-				className="min-w-0 flex-1"
-			/>
-		</div>
+		<ListRow
+			to="camera"
+			focusKey={`camera:${entry.cameraId}`}
+			onSelect={() => cameras.select(entry.cameraId)}
+			disabled={isLocked}
+			reorderHandle={handle}
+			leading={linkedHotspot ? <Link /> : <Camera />}
+			label={cameraName(entry)}
+			summary={isDefault ? 'Opening view' : linkedHotspot}
+		/>
 	)
 }
 
@@ -167,7 +165,7 @@ function CameraRows({
 	const spacer = isLocked ? null : <ReorderHandleSpacer />
 
 	return (
-		<div className="space-y-1.5">
+		<ListRows className="space-y-1.5">
 			<Reorder.Group
 				axis="y"
 				role="list"
@@ -226,7 +224,7 @@ function CameraRows({
 					))}
 				</ul>
 			)}
-		</div>
+		</ListRows>
 	)
 }
 
