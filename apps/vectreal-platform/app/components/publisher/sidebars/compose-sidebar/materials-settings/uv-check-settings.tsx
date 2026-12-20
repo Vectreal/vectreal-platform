@@ -4,7 +4,6 @@ import {
 	ToggleGroupItem
 } from '@shared/components/ui/toggle-group'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
-import { useEffect } from 'react'
 
 import {
 	isFinishDisplayedAtom,
@@ -53,10 +52,11 @@ export function UvCheckSettings() {
 	const modes = finishShown
 		? MODES
 		: MODES.filter((entry) => entry.value !== 'finish')
-	// A finish taken off screen takes its checker with it.
-	useEffect(() => {
-		if (mode === 'finish' && !finishShown) setMode('layout')
-	}, [mode, finishShown, setMode])
+	/*
+	  While the finish is off screen (a held compare, a clip posing the model)
+	  the Finish choice shows as Layout, which is what the model then shows:
+	  no light maps to read. The choice itself is kept for the finish's return.
+	*/
 	const current =
 		mode === null
 			? null

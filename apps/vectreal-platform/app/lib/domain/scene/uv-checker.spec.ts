@@ -196,6 +196,9 @@ describe('showUvChecker', () => {
 		expect(mesh.material).not.toBe(paint)
 		expect(ownMaterial(mesh)).toBe(paint)
 		restore()
-		expect(ownMaterial(mesh)).toBe(paint)
+		// Forgotten once restored: a later material is the mesh's own.
+		const edited = new MeshStandardMaterial()
+		mesh.material = edited
+		expect(ownMaterial(mesh)).toBe(edited)
 	})
 })

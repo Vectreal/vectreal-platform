@@ -11,7 +11,6 @@ import { createStore, Provider } from 'jotai'
 import { BoxGeometry, Mesh, MeshStandardMaterial, Texture } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-
 import { showUvChecker } from '../../../lib/domain/scene/uv-checker'
 import { comparedModelAtom } from '../../../lib/stores/scene-optimization-store'
 import {

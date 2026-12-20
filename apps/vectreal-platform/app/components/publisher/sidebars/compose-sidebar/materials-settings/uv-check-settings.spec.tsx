@@ -71,14 +71,20 @@ describe('Check UVs', () => {
 		expect(store.get(uvCheckAtom)).toBe('finish')
 	})
 
-	it('falls back to the layout checker once the finish leaves the screen', () => {
+	it('shows Layout while the finish is off screen, and keeps Finish for its return', () => {
 		const { store } = renderSettings((store) => {
 			store.set(isFinishDisplayedAtom, true)
 			store.set(uvCheckAtom, 'finish')
 		})
 		act(() => store.set(isFinishDisplayedAtom, false))
-		expect(store.get(uvCheckAtom)).toBe('layout')
+		expect(screen.queryByRole('radio', { name: 'Finish' })).toBeNull()
 		expect(screen.getByRole('radio', { name: 'Layout' })).toHaveAttribute(
+			'aria-checked',
+			'true'
+		)
+		act(() => store.set(isFinishDisplayedAtom, true))
+		expect(store.get(uvCheckAtom)).toBe('finish')
+		expect(screen.getByRole('radio', { name: 'Finish' })).toHaveAttribute(
 			'aria-checked',
 			'true'
 		)
