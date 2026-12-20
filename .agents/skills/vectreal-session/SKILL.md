@@ -62,6 +62,20 @@ system, UX pattern, how a layer is built) are Moritz's, through the lead, before
 any code. Everything else, decide, say what you decided in the report, and keep
 going.
 
+- **A new shared component's anatomy, or any departure from
+  `vectreal-brand-ux-design`'s `references/controls.md`, is a pattern
+  question,** even when the plan names the component. It goes to Moritz
+  through the lead, with a story or local steps he can look at. "UX calls
+  inside the plan" in a brief covers choices between in-house patterns, never
+  a new one.
+- **A survey report for a UI item carries a Design check line,** in the plan's
+  format: the in-house control it follows, by file, the owner's words it
+  implements, and any departure marked `-> Moritz`.
+- **The lead's approval of a UI decision names the `controls.md` rule or
+  inventory entry it checked,** or forwards the decision to Moritz. An
+  approval that checks a decision only against the plan does not cover its
+  design.
+
 ## Verified claims
 
 Executed by `apps/vectreal-platform/tests/documented-claims.spec.ts` on every
@@ -71,4 +85,5 @@ CI run.
 exists   .agents/skills/vectreal-iterative-delivery/SKILL.md
 present  .github/pull_request_template.md                     Root cause
 present  package.json                                         "test:brief"
+exists   .agents/skills/vectreal-brand-ux-design/references/controls.md
 ```

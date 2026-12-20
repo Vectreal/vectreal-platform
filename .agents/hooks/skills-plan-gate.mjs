@@ -18,15 +18,24 @@
  * on its author's reading. On 2026-12-14 one devil's-advocate pass over the
  * material-tool plan found missing undo, a preview that was not what publishes,
  * a re-bake on every edit and a wrong claim about bake sizes, before any code.
+ *
+ * The design check exists because a control's anatomy is decided in the plan,
+ * long before the PR that used to be the first place the design skill was
+ * read. On 2026-12-20 a plan prescribed the Publisher's shared list row with
+ * its controls beside the pressable area, citing Gmail and Google Photos; the
+ * survey, the approval, the build and four review rounds all checked the row
+ * against that plan, and none against the Publisher's own controls.
  */
 import {
 	planCarriesReview,
+	planDesignCheck,
 	planCarriesWorkItems,
 	skillsInvoked,
 	readPayload,
 } from './skills-invoked.mjs'
 
 const REQUIRED = 'vectreal-iterative-delivery'
+const DESIGN = 'vectreal-brand-ux-design'
 
 function deny(lines) {
 	console.log(
@@ -74,9 +83,33 @@ try {
 				'Run the review, verify its findings against the code, fold in what',
 				'holds up, then add a `## Plan review` heading listing what changed and',
 				'what was rejected and why, or the single line `none: <reason>` for a',
-				'change too small to need one. The `delivery` skill has the reviewer',
-				`brief and ${REQUIRED} the prior art to compare against.`,
+				'change too small to need one. The Plan review section of',
+				`${REQUIRED} has the reviewer brief and the prior art.`,
 			])
+		} else {
+			const design = planDesignCheck(payload.transcript_path)
+			if (design === 'missing') {
+				deny([
+					'Blocked: the plan has no "Design check" section. A control\'s',
+					'anatomy is decided in the plan, so the plan is where it is checked',
+					'against the controls that already exist.',
+					'',
+					'Add a `## Design check` heading with one line per new or changed',
+					'control: the in-house control it follows (its file), the owner\'s',
+					'words it implements, quoted, and any departure marked `-> Moritz`.',
+					'Or the single line `none: no visible change`. The control language',
+					`and the inventory are in ${DESIGN}'s references/controls.md.`,
+				])
+			} else if (design === 'controls' && used && !used.has(DESIGN)) {
+				deny([
+					`Blocked: the plan checks a visible control, so ${DESIGN} has to`,
+					'have been read for it. Its references/controls.md holds the control',
+					'language and the controls to reuse first.',
+					'',
+					`Invoke it: Skill(skill: "${DESIGN}"), check the plan against it,`,
+					'then present the plan.',
+				])
+			}
 		}
 	}
 } catch {

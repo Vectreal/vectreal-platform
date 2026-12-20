@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import {
 	planCarriesReview,
 	planCarriesWorkItems,
+	planDesignCheck,
 	skillsInvoked
 } from '../../../.agents/hooks/skills-invoked.mjs'
 
@@ -171,6 +172,162 @@ describe('planCarriesReview', () => {
 	})
 })
 
+describe('planDesignCheck', () => {
+	const check = (content: string) =>
+		planDesignCheck(
+			transcript([
+				record('assistant', [
+					toolUse('Write', { file_path: PLAN, content }).block
+				])
+			])
+		)
+
+	it('cannot tell without a plan', () => {
+		expect(planDesignCheck(undefined)).toBeNull()
+	})
+
+	it('finds no section in a plan without one', () => {
+		expect(check(HEADED_PLAN)).toBe('missing')
+	})
+
+	it('does not read the heading out of prose', () => {
+		expect(check('# Plan\n\nThe design check happens later.\n')).toBe('missing')
+	})
+
+	it('reads the one-line waiver, after blank lines or as a bullet', () => {
+		expect(check('## Design check\n\nnone: no visible change\n')).toBe('none')
+		expect(check('## Design check\n- `none`: a core fix\n')).toBe('none')
+	})
+
+	it('reads anything else as a check of visible controls', () => {
+		expect(
+			check(
+				'## Design check\n\n- List item: follows `choice-list.tsx`\n\nnone: of it departs\n'
+			)
+		).toBe('controls')
+		expect(
+			check('## Design check\n\nNone of the rows change; the switch moves in\n')
+		).toBe('controls')
+	})
+
+	it('finds nothing in an empty section', () => {
+		expect(check('## Design check')).toBe('missing')
+		expect(check('## Design check\n\n## Risks\n\nnone: yet\n')).toBe('missing')
+	})
+
+	it('reads a waiver under CRLF line endings and a plural heading', () => {
+		expect(check('## Design check\r\n\r\nnone: no visible change\r\n')).toBe(
+			'none'
+		)
+		expect(check('### Design checks\nnone: a core fix\n')).toBe('none')
+	})
+
+	it('reads a line an Edit changed under the heading', () => {
+		const write = toolUse('Write', {
+			file_path: PLAN,
+			content: '## Design check\n\nnone: no visible change\n'
+		})
+		const edit = toolUse('Edit', {
+			file_path: PLAN,
+			old_string: 'none: no visible change',
+			new_string: '- The row follows `choice-list.tsx`'
+		})
+		expect(
+			planDesignCheck(
+				transcript([
+					record('assistant', [write.block]),
+					record('assistant', [edit.block])
+				])
+			)
+		).toBe('controls')
+	})
+
+	it('cannot tell from an Edit with no Write before it', () => {
+		const edit = toolUse('Edit', {
+			file_path: PLAN,
+			old_string: 'x',
+			new_string: '## Design check\n\nnone: no visible change'
+		})
+		expect(
+			planDesignCheck(transcript([record('assistant', [edit.block])]))
+		).toBeNull()
+	})
+
+	it('replaces every match literally, $ patterns included', () => {
+		// As a replacement string, $` would paste the heading back in below the
+		// line and leave an empty last section.
+		const write = toolUse('Write', {
+			file_path: PLAN,
+			content: '## Design check\n\nTBD\n'
+		})
+		const edit = toolUse('Edit', {
+			file_path: PLAN,
+			old_string: 'TBD',
+			new_string: '- The row follows `choice-list.tsx`\n$`',
+			replace_all: true
+		})
+		expect(
+			planDesignCheck(
+				transcript([
+					record('assistant', [write.block]),
+					record('assistant', [edit.block])
+				])
+			)
+		).toBe('controls')
+	})
+
+	it('reads the plan written last, edited after another', () => {
+		const first = toolUse('Write', {
+			file_path: PLAN,
+			content: '## Design check\n\nTBD\n'
+		})
+		const other = toolUse('Write', {
+			file_path: '/home/someone/.claude/plans/other.md',
+			content: '## Design check\n\nnone: core only\n'
+		})
+		const edit = toolUse('Edit', {
+			file_path: PLAN,
+			old_string: 'TBD',
+			new_string: '- The row follows `choice-list.tsx`'
+		})
+		expect(
+			planDesignCheck(
+				transcript([
+					record('assistant', [first.block]),
+					record('assistant', [other.block]),
+					record('assistant', [edit.block])
+				])
+			)
+		).toBe('controls')
+	})
+
+	it('reads a section that follows an empty one', () => {
+		expect(
+			check('## Design check\n\n## Design check\n\nnone: no visible change\n')
+		).toBe('none')
+	})
+
+	it('reads the last section once an Edit appends a new one', () => {
+		const write = toolUse('Write', {
+			file_path: PLAN,
+			content: '## Design check\n\nnone: no visible change\n'
+		})
+		const edit = toolUse('Edit', {
+			file_path: PLAN,
+			old_string: 'none: no visible change',
+			new_string: '## Design check\n\n- The row follows `choice-list.tsx`'
+		})
+		expect(
+			planDesignCheck(
+				transcript([
+					record('assistant', [write.block]),
+					record('assistant', [edit.block])
+				])
+			)
+		).toBe('controls')
+	})
+})
+
 describe('skillsInvoked', () => {
 	it('counts a Skill call once its result is not an error', () => {
 		const ok = toolUse('Skill', { skill: 'vectreal-iterative-delivery' })
@@ -195,30 +352,79 @@ describe('skillsInvoked', () => {
 
 describe('skills-plan-gate', () => {
 	const gate = resolve(__dirname, '../../../.agents/hooks/skills-plan-gate.mjs')
-	const leavePlanMode = (plan: string) => {
-		const skill = toolUse('Skill', { skill: 'vectreal-iterative-delivery' })
-		const write = toolUse('Write', { file_path: PLAN, content: plan })
-		const transcript_path = transcript([
-			record('assistant', [skill.block]),
-			record('assistant', [write.block])
-		])
-		return spawnSync('node', [gate], {
+	const run = (transcript_path: string) =>
+		spawnSync('node', [gate], {
 			input: JSON.stringify({ tool_name: 'ExitPlanMode', transcript_path }),
 			encoding: 'utf8'
 		}).stdout
-	}
+	const leavePlanMode = (
+		plan: string,
+		skills: string[] = ['vectreal-iterative-delivery']
+	) =>
+		run(
+			transcript([
+				...skills.map((skill) =>
+					record('assistant', [toolUse('Skill', { skill }).block])
+				),
+				record('assistant', [
+					toolUse('Write', { file_path: PLAN, content: plan }).block
+				])
+			])
+		)
+	const denial = (stdout: string) =>
+		JSON.parse(stdout).hookSpecificOutput as {
+			permissionDecision: string
+			permissionDecisionReason: string
+		}
+
+	const REVIEWED_PLAN = `${HEADED_PLAN}\n## Plan review\n\nnone: typo fix\n`
+	const CONTROL_CHECK =
+		'\n## Design check\n\n- The row follows `choice-list.tsx`\n'
 
 	it('denies a plan without a review section', () => {
-		const { hookSpecificOutput } = JSON.parse(leavePlanMode(HEADED_PLAN))
-		expect(hookSpecificOutput.permissionDecision).toBe('deny')
-		expect(hookSpecificOutput.permissionDecisionReason).toContain(
-			'"Plan review" section'
+		const { permissionDecision, permissionDecisionReason } = denial(
+			leavePlanMode(HEADED_PLAN)
+		)
+		expect(permissionDecision).toBe('deny')
+		expect(permissionDecisionReason).toContain('"Plan review" section')
+	})
+
+	it('denies a reviewed plan without a design check', () => {
+		const { permissionDecision, permissionDecisionReason } = denial(
+			leavePlanMode(REVIEWED_PLAN)
+		)
+		expect(permissionDecision).toBe('deny')
+		expect(permissionDecisionReason).toContain('"Design check" section')
+	})
+
+	it('lets a plan through that waives the design check', () => {
+		expect(
+			leavePlanMode(
+				`${REVIEWED_PLAN}\n## Design check\n\nnone: no visible change\n`
+			)
+		).toBe('')
+	})
+
+	it('denies a design check made without the design skill', () => {
+		const { permissionDecision, permissionDecisionReason } = denial(
+			leavePlanMode(`${REVIEWED_PLAN}${CONTROL_CHECK}`)
+		)
+		expect(permissionDecision).toBe('deny')
+		expect(permissionDecisionReason).toContain(
+			'Skill(skill: "vectreal-brand-ux-design")'
 		)
 	})
 
-	it('lets a reviewed plan through', () => {
+	it('lets a design check through once the design skill has run', () => {
 		expect(
-			leavePlanMode(`${HEADED_PLAN}\n## Plan review\n\nnone: typo fix\n`)
+			leavePlanMode(`${REVIEWED_PLAN}${CONTROL_CHECK}`, [
+				'vectreal-iterative-delivery',
+				'vectreal-brand-ux-design'
+			])
 		).toBe('')
+	})
+
+	it('fails open on a transcript it cannot read', () => {
+		expect(run(join(tmpdir(), 'agent-hooks-missing', 'gone.jsonl'))).toBe('')
 	})
 })

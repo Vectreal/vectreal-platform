@@ -10,6 +10,12 @@ below and a reference disagree on detail, the reference is right.
 
 ## Principles
 
+**The whole control is the target, and its state is its surface.** A press
+anywhere on a control does its main action, everything it holds sits on it,
+and on, chosen or current shows as its fill. That's how the inputs and toggles
+already work, and an in-house control beats an outside product's.
+→ [Controls](.agents/skills/vectreal-brand-ux-design/references/controls.md)
+
 **Separate surfaces by value, not by outlines.** Depth is a property of the
 surface, so it should be expressed as one — a step on a ladder that tracks the
 theme, rather than a line drawn around a box. Borders are for edges that carry
@@ -51,6 +57,7 @@ and humans can read as ordinary markdown:
 
 | Reference | Covers |
 | --- | --- |
+| [Controls](.agents/skills/vectreal-brand-ux-design/references/controls.md) | How a control is put together, its states, and the controls to reuse first |
 | [Tokens](.agents/skills/vectreal-brand-ux-design/references/tokens.md) | Brand color and alpha, radius, the spacing rhythm, stacking tiers, viewport height, the page measure |
 | [Elevation](.agents/skills/vectreal-brand-ux-design/references/elevation.md) | The `ds-*` ladder, and when a surface may carry a shadow |
 | [Typography](.agents/skills/vectreal-brand-ux-design/references/typography.md) | The type scale, the faces, tooltip copy length |
@@ -60,7 +67,7 @@ and humans can read as ordinary markdown:
 | [Evidence](.agents/skills/vectreal-brand-ux-design/references/evidence.md) | What these claims rest on, and which popular numbers are fabricated |
 
 [The skill itself](.agents/skills/vectreal-brand-ux-design/SKILL.md) is a router
-over those seven, plus an index of failure modes keyed by symptom — the fastest
+over those eight, plus an index of failure modes keyed by symptom — the fastest
 way in when you know what looks wrong but not which rule governs it.
 
 ## What backs them up

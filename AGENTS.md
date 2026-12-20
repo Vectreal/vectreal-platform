@@ -27,7 +27,7 @@ live in `.agents/skills/`.
 | Skill | Invoke when |
 | --- | --- |
 | `vectreal-extension-architecture` | Adding or changing a route, loader, action, resource route, domain module, repository, service, permission, billing flow, package manifest, or the client/server boundary. |
-| `vectreal-brand-ux-design` | Any change a user can see: component styling, layout, tokens, type scale, elevation, stacking, viewport height, motion, empty/loading/error states, responsive or accessibility work. |
+| `vectreal-brand-ux-design` | Planning or building any change a user can see, a new or changed control first of all: component styling, layout, tokens, type scale, elevation, stacking, viewport height, motion, empty/loading/error states, responsive or accessibility work. |
 | `vectreal-iterative-delivery` | Scoping ambiguous or cross-cutting work, any bug, and shipping any PR: Vectreal's tiers, gates and Work Items database. |
 
 The general method behind it is the user-level `delivery` skill and the
