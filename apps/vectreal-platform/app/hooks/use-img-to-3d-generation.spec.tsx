@@ -18,8 +18,8 @@ import {
 import {
 	MAX_CONSECUTIVE_POLL_FAILURES,
 	useImgTo3dBatchStates,
-	useImgTo3dGeneration,
-	type ImgTo3dGeneration
+	useImgTo3dOpen,
+	useImgTo3dSubmit
 } from './use-img-to-3d-generation'
 
 import type { useSceneUpload } from './scene-loader/use-scene-upload'
@@ -329,7 +329,14 @@ describe('useImgTo3dBatchStates', () => {
 	})
 })
 
-describe('useImgTo3dGeneration', () => {
+/*
+  The publisher's open and the lab's submit, probed together: each test reads
+  the one it is about, and neither depends on the other.
+*/
+type ImgTo3dGeneration = ReturnType<typeof useImgTo3dOpen> &
+	ReturnType<typeof useImgTo3dSubmit>
+
+describe('useImgTo3dOpen and useImgTo3dSubmit', () => {
 	// Cleared on every mount, so no test can act on an earlier test's hook.
 	let latest: ImgTo3dGeneration | null = null
 	// Every render's value, in order, for what a single frame showed.
@@ -382,7 +389,10 @@ describe('useImgTo3dGeneration', () => {
 	function Probe({ loadModel }: { loadModel: LoadModel }) {
 		const { sceneId } = useParams()
 		const [openModel] = useState(() => loaderOver(loadModel))
-		latest = useImgTo3dGeneration(openModel, sceneId ?? null)
+		latest = {
+			...useImgTo3dOpen(openModel, sceneId ?? null),
+			...useImgTo3dSubmit()
+		}
 		rendered.push(latest)
 		return null
 	}
@@ -474,7 +484,7 @@ describe('useImgTo3dGeneration', () => {
 
 		expect(rendered.length).toBeGreaterThan(0)
 		for (const value of rendered) {
-			expect(value.opening).toEqual({ jobId: JOB, error: null })
+			expect(value.opening).toEqual({ jobId: JOB, failed: false })
 		}
 	})
 
@@ -532,37 +542,6 @@ describe('useImgTo3dGeneration', () => {
 		expect(loadModel).toHaveBeenCalledTimes(1)
 	})
 
-	it('opens again on a retry, after a failed open', async () => {
-		// A body reads once, so every request gets a fresh one.
-		let failing = true
-		route = () => (failing ? refusal('runtime_unavailable', 503) : glb())
-		const loadModel = vi.fn(async (_files: File[]) => ({ status: 'ready' }))
-		mount(`/publisher?generation=${JOB}`, { loadModel })
-		await waitFor(() =>
-			expect(current().opening?.error).toBe('runtime_unavailable')
-		)
-
-		failing = false
-		await act(async () => current().retryOpen())
-
-		await waitFor(() => expect(loadModel).toHaveBeenCalledTimes(1))
-		await waitFor(() => expect(current().opening).toBeNull())
-	})
-
-	it('reads as opening again while a retry downloads, not as the failure before it', async () => {
-		route = () => refusal('runtime_unavailable', 503)
-		mount(`/publisher?generation=${JOB}`)
-		await waitFor(() =>
-			expect(current().opening?.error).toBe('runtime_unavailable')
-		)
-
-		const held = heldArtifacts()
-		await act(async () => current().retryOpen())
-		await waitFor(() => expect(held.has(JOB)).toBe(true))
-
-		expect(current().opening).toEqual({ jobId: JOB, error: null })
-	})
-
 	it('reads as opening again after the URL left a variant it opened and came back', async () => {
 		route = () => glb()
 		const router = mount(`/publisher?generation=${JOB}`)
@@ -573,7 +552,7 @@ describe('useImgTo3dGeneration', () => {
 		await act(() => router.navigate(`/publisher?generation=${JOB}`))
 		await waitFor(() => expect(held.has(JOB)).toBe(true))
 
-		expect(current().opening).toEqual({ jobId: JOB, error: null })
+		expect(current().opening).toEqual({ jobId: JOB, failed: false })
 	})
 
 	it('forgets a load that finished after the URL left it, so a revisit reads as opening', async () => {
@@ -594,7 +573,7 @@ describe('useImgTo3dGeneration', () => {
 		await act(() => router.navigate(`/publisher?generation=${JOB}`))
 		await waitFor(() => expect(held.has(JOB)).toBe(true))
 
-		expect(current().opening).toEqual({ jobId: JOB, error: null })
+		expect(current().opening).toEqual({ jobId: JOB, failed: false })
 	})
 
 	it('opens it again after the URL left it and came back', async () => {
@@ -609,30 +588,27 @@ describe('useImgTo3dGeneration', () => {
 		await waitFor(() => expect(loadModel).toHaveBeenCalledTimes(2))
 	})
 
-	it('shows a download that failed by its kind', async () => {
+	it('marks a download that failed, and says why in a toast', async () => {
 		route = () => refusal('runtime_unavailable', 503)
 		mount(`/publisher?generation=${JOB}`)
 
 		await waitFor(() =>
-			expect(current().opening).toEqual({
-				jobId: JOB,
-				error: 'runtime_unavailable'
-			})
+			expect(current().opening).toEqual({ jobId: JOB, failed: true })
 		)
-		// Said aloud: the variant a link names may not be in the panel's list.
+		// Said aloud: the Publisher shows nothing else for it.
 		expect(toastError).toHaveBeenCalledWith(
 			'The generation runtime is not reachable. Trying again usually works.'
 		)
 	})
 
-	it('shows a load the publisher refused as a failed open', async () => {
+	it('marks a load the publisher refused as a failed open', async () => {
 		route = () => glb()
 		mount(`/publisher?generation=${JOB}`, {
 			loadModel: async () => ({ status: 'error' })
 		})
 
 		await waitFor(() =>
-			expect(current().opening).toEqual({ jobId: JOB, error: 'open_failed' })
+			expect(current().opening).toEqual({ jobId: JOB, failed: true })
 		)
 	})
 

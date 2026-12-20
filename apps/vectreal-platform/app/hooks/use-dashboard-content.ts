@@ -395,7 +395,7 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 
 			case 'settings':
 			case 'connected-agents':
-			case 'generations': {
+			case 'lab': {
 				const config = DASHBOARD_CONTENT[routeContext]
 				const breadcrumbs: BreadcrumbItem[] = [
 					{ label: 'Dashboard', to: DASHBOARD_ROUTES.DASHBOARD },

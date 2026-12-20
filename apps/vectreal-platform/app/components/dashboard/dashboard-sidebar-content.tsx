@@ -85,17 +85,16 @@ const manageLinks: SidebarLinkItem[] = [
 ]
 
 /*
-	Our own tools, not the product: each shown only to someone its page's gate
-	lets in, and labelled "(internal)" as the publisher labels its generate
-	panel, so nobody mistakes one for a feature.
+	Our own tools, not the product: shown only to someone the lab's gate lets
+	in, and labelled "(internal)" so nobody mistakes it for a feature.
 */
 function internalLinks(pages: DashboardInternalPages): SidebarLinkItem[] {
 	return [
-		...(pages.generations
+		...(pages.lab
 			? [
 					{
-						title: 'Generations (internal)',
-						url: DASHBOARD_ROUTES.GENERATIONS,
+						title: 'Lab (internal)',
+						url: DASHBOARD_ROUTES.LAB_GENERATIONS,
 						icon: ImageUp
 					}
 				]

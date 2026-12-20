@@ -3,7 +3,6 @@ import { ContentType, HttpStatusCode } from '@vctrl/core'
 import { assets, sceneSettings } from '../db/schema'
 
 import type { SceneSummary } from '../components/dashboard/scene-card'
-import type { ImgTo3dListedBatch } from '../lib/domain/img-to-3d/img-to-3d-contract'
 import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
 import type { User } from '@supabase/supabase-js'
@@ -302,12 +301,6 @@ export interface PublisherLoaderData {
 	readonly maxSceneBytes: number | null
 	/** Signed in with no scene open: the scenes to offer on the empty stage. Empty otherwise. */
 	readonly recentScenes: readonly SceneSummary[]
-	/**
-	 * Signed in with no scene open, and allowed to generate a model from an
-	 * image: the organization's recent batches, states unasked. Null when the
-	 * panel is not offered.
-	 */
-	readonly imgTo3dBatches: readonly ImgTo3dListedBatch[] | null
 	/**
 	 * What the open scene's studio finish would be made from, keying the one
 	 * this device keeps; see `describeFinishSource`. Null without a scene.

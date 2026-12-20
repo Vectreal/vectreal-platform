@@ -31,7 +31,7 @@ export type DashboardView =
 	| 'billing'
 	| 'settings'
 	| 'connected-agents'
-	| 'generations'
+	| 'lab'
 	| 'dashboard'
 
 /**
@@ -53,7 +53,7 @@ export type RouteContext =
 	| 'billing-checkout-canceled'
 	| 'settings'
 	| 'connected-agents'
-	| 'generations'
+	| 'lab'
 
 /**
  * Navigation state passed through React Router

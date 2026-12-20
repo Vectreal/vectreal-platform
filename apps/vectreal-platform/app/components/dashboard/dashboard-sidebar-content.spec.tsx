@@ -48,16 +48,16 @@ function renderWith(internalPages: DashboardInternalPages) {
 
 describe('the internal pages in the dashboard sidebar', () => {
 	it('links nothing internal for someone the gate does not let in', () => {
-		renderWith({ generations: false })
+		renderWith({ lab: false })
 
 		expect(screen.queryByText(/\(internal\)/)).toBeNull()
 	})
 
 	it('links the page the gate lets this user open, marked internal', () => {
-		renderWith({ generations: true })
+		renderWith({ lab: true })
 
 		expect(
-			screen.getByRole('link', { name: 'Go to Generations (internal)' })
-		).toHaveAttribute('href', '/dashboard/generations')
+			screen.getByRole('link', { name: 'Go to Lab (internal)' })
+		).toHaveAttribute('href', '/dashboard/lab/generations')
 	})
 })

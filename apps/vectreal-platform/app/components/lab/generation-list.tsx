@@ -1,48 +1,21 @@
 import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/utils'
-import { Download, ImageUp } from 'lucide-react'
-import { data, Link } from 'react-router'
+import { Download } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 
-import {
-	DetailPanelSection,
-	EmptyState
-} from '../../components/layout-components'
 import { useImgTo3dBatchStates } from '../../hooks/use-img-to-3d-generation'
-import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
-import { resolveImgTo3dAccess } from '../../lib/domain/img-to-3d/img-to-3d-access.server'
 import {
 	IMG_TO_3D_EXPIRED_COPY,
 	describeImgTo3dVariant,
 	imgTo3dOpenHref,
 	imgTo3dVariantFileName,
+	isTerminalImgTo3dStatus,
 	type ImgTo3dListedBatch,
 	type ImgTo3dListedVariant,
 	type ImgTo3dVariantState
 } from '../../lib/domain/img-to-3d/img-to-3d-contract'
-import { imgTo3dServerDeps } from '../../lib/domain/img-to-3d/img-to-3d-deps.server'
-import { listImgTo3dGenerations } from '../../lib/domain/img-to-3d/img-to-3d-handlers'
-import { Route } from './+types/generations'
-
-/*
-  Every image-to-3D batch in the caller's organization, so a generation can be
-  found again after the publisher tab that started it is gone. Behind the same
-  gate as the job routes: anyone it refuses gets a 404, as they do there.
-*/
-
-export async function loader({ request }: Route.LoaderArgs) {
-	const { user } = await loadAuthenticatedUser(request)
-	const access = await resolveImgTo3dAccess(user)
-	if (!access) throw data('Not found', { status: 404 })
-
-	return data({
-		batches: await listImgTo3dGenerations(
-			access.organizationId,
-			imgTo3dServerDeps
-		)
-	})
-}
-
-export { DashboardErrorBoundary as ErrorBoundary } from '../../components/errors'
+import { DetailPanelSection } from '../layout-components'
 
 // A fixed zone, so the server's render and the browser's hydration agree.
 const shortDate = new Intl.DateTimeFormat('en-US', {
@@ -50,12 +23,47 @@ const shortDate = new Intl.DateTimeFormat('en-US', {
 	timeZone: 'UTC'
 })
 
+function formatElapsed(ms: number): string {
+	const seconds = Math.max(0, Math.floor(ms / 1000))
+	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function describe(
+	batch: ImgTo3dListedBatch,
+	state: ImgTo3dVariantState,
+	now: number | null
+): string {
+	if (batch.expired) return IMG_TO_3D_EXPIRED_COPY
+	// A cold GPU takes minutes to boot, and this is where that time shows.
+	if (state.status === 'queued' && now !== null) {
+		return `Queued, ${formatElapsed(now - Date.parse(batch.createdAt))}`
+	}
+	return describeImgTo3dVariant(state)
+}
+
+/**
+ * A clock that ticks only while something is waiting, for the elapsed times.
+ * Null until the page has mounted, so the server's render and hydration agree.
+ */
+function useNowWhile(active: boolean): number | null {
+	const [now, setNow] = useState<number | null>(null)
+	useEffect(() => {
+		if (!active) return
+		setNow(Date.now())
+		const timer = setInterval(() => setNow(Date.now()), 1_000)
+		return () => clearInterval(timer)
+	}, [active])
+	return now
+}
+
 function BatchSection({
 	batch,
-	stateOf
+	stateOf,
+	now
 }: {
 	batch: ImgTo3dListedBatch
 	stateOf: (variant: ImgTo3dListedVariant) => ImgTo3dVariantState
+	now: number | null
 }) {
 	const title = batch.sourceName ?? 'Untitled photo'
 	const created = shortDate.format(new Date(batch.createdAt))
@@ -93,9 +101,7 @@ function BatchSection({
 									)}
 									aria-live="polite"
 								>
-									{batch.expired
-										? IMG_TO_3D_EXPIRED_COPY
-										: describeImgTo3dVariant(state)}
+									{describe(batch, state, now)}
 								</p>
 							</div>
 							{!batch.expired && state.status === 'succeeded' && (
@@ -128,31 +134,37 @@ function BatchSection({
 	)
 }
 
-export default function GenerationsPage({ loaderData }: Route.ComponentProps) {
-	const { batches } = loaderData
+/**
+ * Every image-to-3D batch in the organization, polled until each variant has
+ * an end, so a generation can be found again after the tab that started it is
+ * gone. A ready variant downloads, or opens in the Publisher by its URL.
+ */
+export function GenerationList({
+	batches
+}: {
+	batches: readonly ImgTo3dListedBatch[]
+}) {
 	const stateOf = useImgTo3dBatchStates(batches)
-
-	if (batches.length === 0) {
-		return (
-			<div className="py-6">
-				<EmptyState
-					icon={ImageUp}
-					title="No generations yet"
-					description="Generate a model from a photo on the Publisher's empty stage. Every batch shows up here with its variants, ready to download for 7 days."
-					action={
-						<Button asChild variant="secondary">
-							<Link to="/publisher">Open the Publisher</Link>
-						</Button>
-					}
-				/>
-			</div>
+	const now = useNowWhile(
+		batches.some(
+			(batch) =>
+				!batch.expired &&
+				batch.variants.some((variant) => {
+					const { status } = stateOf(variant)
+					return status !== null && !isTerminalImgTo3dStatus(status)
+				})
 		)
-	}
+	)
 
 	return (
-		<div className="space-y-4 py-6">
+		<div className="space-y-4">
 			{batches.map((batch) => (
-				<BatchSection key={batch.batchId} batch={batch} stateOf={stateOf} />
+				<BatchSection
+					key={batch.batchId}
+					batch={batch}
+					stateOf={stateOf}
+					now={now}
+				/>
 			))}
 		</div>
 	)

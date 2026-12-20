@@ -46,7 +46,7 @@ describe('GET /api/dashboard/internal-pages', () => {
 		expect(response.headers.get('Cache-Control')).toBe('private, no-store')
 		expect(body).toEqual({
 			success: true,
-			data: { generations: true }
+			data: { lab: true }
 		})
 		expect(isImgTo3dEnabledFor).toHaveBeenCalledWith(user)
 	})
@@ -60,7 +60,7 @@ describe('GET /api/dashboard/internal-pages', () => {
 		const { response, body } = await ask()
 
 		expect(response.status).toBe(200)
-		expect(body.data).toEqual({ generations: false })
+		expect(body.data).toEqual({ lab: false })
 		expect(isImgTo3dEnabledFor).not.toHaveBeenCalled()
 	})
 
@@ -71,7 +71,7 @@ describe('GET /api/dashboard/internal-pages', () => {
 		const { response, body } = await ask()
 
 		expect(response.status).toBe(200)
-		expect(body.data).toEqual({ generations: false })
+		expect(body.data).toEqual({ lab: false })
 		expect(reportServerError).toHaveBeenCalledWith(failure, expect.anything())
 	})
 })

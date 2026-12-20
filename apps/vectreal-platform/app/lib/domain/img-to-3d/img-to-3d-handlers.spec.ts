@@ -794,21 +794,6 @@ describe('listImgTo3dGenerations', () => {
 		expect(batch.variants.every((v) => v.status === 'succeeded')).toBe(true)
 	})
 
-	it('asks the runtime nothing when told not to, and limits the batches', async () => {
-		const { deps, jobs, runtime } = harness()
-		jobs.listForOrganization.mockResolvedValue([listing(uuid(11), uuid(10), 1)])
-
-		const [batch] = await listImgTo3dGenerations('org-1', deps, {
-			now: NOW,
-			batchLimit: 5,
-			askRuntime: false
-		})
-
-		expect(jobs.listForOrganization).toHaveBeenCalledWith('org-1', 5)
-		expect(runtime.status).not.toHaveBeenCalled()
-		expect(batch.variants[0]).toMatchObject({ status: null })
-	})
-
 	it('never passes a failed job’s runtime detail on', async () => {
 		const { deps, jobs, runtime } = harness()
 		jobs.listForOrganization.mockResolvedValue([listing(uuid(11), uuid(10), 1)])

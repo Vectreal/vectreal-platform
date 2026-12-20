@@ -12,7 +12,7 @@ import {
 	useDashboardInternalPages
 } from './use-dashboard-internal-pages'
 
-const NONE = { generations: false }
+const NONE = { lab: false }
 
 function answer(data: unknown, status = 200) {
 	return new Response(JSON.stringify({ success: true, data }), { status })
@@ -37,18 +37,18 @@ describe('useDashboardInternalPages', () => {
 	})
 
 	it('opens what the answer opens, once it arrives, asking only once', async () => {
-		const fetch = vi.fn(async () => answer({ generations: true }))
+		const fetch = vi.fn(async () => answer({ lab: true }))
 		vi.stubGlobal('fetch', fetch)
 
 		const { result, rerender } = renderHook(() => useDashboardInternalPages())
 
-		await waitFor(() => expect(result.current).toEqual({ generations: true }))
+		await waitFor(() => expect(result.current).toEqual({ lab: true }))
 		rerender()
 		expect(fetch).toHaveBeenCalledOnce()
 	})
 
 	it.each([
-		['a refused request', async () => answer({ generations: true }, 502)],
+		['a refused request', async () => answer({ lab: true }, 502)],
 		[
 			'a body that is not the answer',
 			async () => new Response('<html>Bad gateway</html>')

@@ -372,7 +372,12 @@ export default [
 			),
 			route('settings', './routes/dashboard-page/settings.tsx'),
 			route('connected-agents', './routes/dashboard-page/connected-agents.tsx'),
-			route('generations', './routes/dashboard-page/generations.tsx')
+			// Internal R&D tools, gated once in the lab layout's middleware
+			...prefix('lab', [
+				layout('./routes/dashboard-page/lab/lab-layout.tsx', [
+					route('generations', './routes/dashboard-page/lab/generations.tsx')
+				])
+			])
 		])
 	])
 ] satisfies RouteConfig
