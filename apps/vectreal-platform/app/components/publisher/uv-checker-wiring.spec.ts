@@ -57,11 +57,22 @@ describe('Check UVs, in the editor', () => {
 	})
 
 	it('pauses picking and previews, which find only the original materials', () => {
+		// On the switch itself, not what is shown: a save's stand-down must not
+		// let a pick open a material the checker returns over.
 		expect(scene).toMatch(
-			/<MaterialPicker\s+isActive=\{isMaterialsToolOpen && shownUvCheck === null\}/
+			/<MaterialPicker[\s\S]{0,200}isActive=\{isMaterialsToolOpen && uvCheck === null\}/
 		)
 		expect(scene).toMatch(
 			/<MaterialPreview model=\{modelRoot\} paused=\{shownUvCheck !== null\} \/>/
+		)
+	})
+
+	it('offers the Finish checker only while the viewer draws the finish', () => {
+		expect(route).toMatch(
+			/const isFinishDisplayed =\s*displayedModel !== undefined && displayedModel === shownBake\.model/
+		)
+		expect(route).toMatch(
+			/setFinishDisplayed\(isFinishDisplayed\)\s*return \(\) => setFinishDisplayed\(false\)/
 		)
 	})
 

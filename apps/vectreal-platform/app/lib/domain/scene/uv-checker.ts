@@ -72,7 +72,10 @@ export function checkerLayout(
 		const lightMap = textureIn(material, 'lightMap')
 		const width = widthOf(lightMap)
 		if (lightMap && width) {
-			return { channel: lightMap.channel, cells: width / FINISH_TEXELS_PER_CELL }
+			return {
+				channel: lightMap.channel,
+				cells: width / FINISH_TEXELS_PER_CELL
+			}
 		}
 	}
 	return { channel: 0, cells: LAYOUT_CELLS }
@@ -105,7 +108,10 @@ const PLAIN = new Color('#a3a3a3')
  * pixels draw (its cut-out, its sides, its transparency), so the outline on
  * screen stays the model's.
  */
-function checkerFor(material: Material, mode: UvCheckMode): MeshLambertMaterial {
+function checkerFor(
+	material: Material,
+	mode: UvCheckMode
+): MeshLambertMaterial {
 	const layout = checkerLayout(material, mode)
 	const checker = new MeshLambertMaterial({
 		name: material.name,
@@ -116,6 +122,8 @@ function checkerFor(material: Material, mode: UvCheckMode): MeshLambertMaterial 
 		opacity: material.opacity,
 		visible: material.visible
 	})
+	// Where the Publisher keeps a material's cast and receive shadow choice.
+	checker.userData = material.userData
 	if (layout) {
 		const map = CHECKER.clone()
 		map.channel = layout.channel
@@ -129,16 +137,24 @@ function checkerFor(material: Material, mode: UvCheckMode): MeshLambertMaterial 
 }
 
 /**
+ * Each checked mesh's own material, while a checker stands in for it. Read
+ * through `ownMaterial`, so a model freed while checked frees its own
+ * materials rather than the checkers.
+ */
+const checked = new WeakMap<Mesh, Mesh['material']>()
+
+/** The material `mesh` is drawn with when nothing is checked. */
+export const ownMaterial = (mesh: Mesh): Mesh['material'] =>
+	checked.get(mesh) ?? mesh.material
+
+/**
  * Shows a checker on every mesh of `model` in place of its materials, one
  * checker per material, since squares and UV set differ by material. Returns
  * what puts every original back and frees the checkers. The scene keeps its
  * meshes; only their `material` changes, never `scene.overrideMaterial`,
  * which would take one material for all.
  */
-export function showUvChecker(
-	model: Object3D,
-	mode: UvCheckMode
-): () => void {
+export function showUvChecker(model: Object3D, mode: UvCheckMode): () => void {
 	const checkers = new Map<Material, MeshLambertMaterial>()
 	const swap = (material: Material) => {
 		let checker = checkers.get(material)
@@ -153,12 +169,16 @@ export function showUvChecker(
 		if (!(object instanceof Mesh)) return
 		const material: Mesh['material'] = object.material
 		originals.push([object, material])
+		checked.set(object, material)
 		object.material = Array.isArray(material)
 			? material.map(swap)
 			: swap(material)
 	})
 	return () => {
-		for (const [mesh, material] of originals) mesh.material = material
+		for (const [mesh, material] of originals) {
+			mesh.material = material
+			checked.delete(mesh)
+		}
 		for (const checker of checkers.values()) {
 			checker.map?.dispose()
 			checker.dispose()

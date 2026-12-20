@@ -621,16 +621,6 @@ export const bakedAnything = (preview: BakePreview | null) =>
 		bakedCount(preview?.reports?.lights) >
 	0
 
-/**
- * Whether the author shows a finished preview in place of the model. A bake
- * that changed nothing has no switch to turn it off, and its copy would only
- * freeze an animated model in its rest pose.
- */
-export const isFinishShown = (
-	preview: BakePreview | null
-): preview is BakePreview =>
-	preview?.status === 'ready' && bakedAnything(preview) && preview.shown
-
 /** What the viewer is doing with the model the bake would stand in for. */
 export interface ShownBakeContext {
 	isLightingOpen: boolean
@@ -669,7 +659,12 @@ export function useShownBake({
 }: ShownBakeContext): ShownBake {
 	const preview = useCurrentPreview()
 	usePreviewLifetime(preview)
-	const shows = isFinishShown(preview)
+	const shows =
+		preview?.status === 'ready' &&
+		// A bake that changed nothing has no switch to turn it off, and its copy
+		// would only freeze an animated model in its rest pose.
+		bakedAnything(preview) &&
+		preview.shown
 	const matchesModel =
 		!canAnimate || !isPosed || (isLightingOpen && !isAnimating)
 	return {

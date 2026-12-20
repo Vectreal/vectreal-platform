@@ -3,7 +3,7 @@ import { LoadProgressIndicator } from '@shared/components/ui/load-progress-indic
 import { cn } from '@shared/utils'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import AnimationPlaybackBar from '../../components/publisher/animation-playback-bar'
 import { EnvironmentLoadingLabel } from '../../components/publisher/environment-loading-label'
@@ -52,6 +52,7 @@ import {
 	currentSceneIdAtom,
 	settledEnvironmentAtom,
 	viewDirectionAtom,
+	isFinishDisplayedAtom,
 	isPreviewModeAtom,
 	litVisitorControlAtom,
 	publishViewShowingAtom,
@@ -335,6 +336,13 @@ const PublisherPage = () => {
 	  a bake preview: it is the more deliberate, shorter act.
 	*/
 	const displayedModel = comparedModel?.model ?? shownBake.model
+	const isFinishDisplayed =
+		displayedModel !== undefined && displayedModel === shownBake.model
+	const setFinishDisplayed = useSetAtom(isFinishDisplayedAtom)
+	useEffect(() => {
+		setFinishDisplayed(isFinishDisplayed)
+		return () => setFinishDisplayed(false)
+	}, [isFinishDisplayed, setFinishDisplayed])
 	const isPlaybackNoteShown =
 		!showsVisitorChrome && !comparedModel && shownBake.heldByPose
 	return (

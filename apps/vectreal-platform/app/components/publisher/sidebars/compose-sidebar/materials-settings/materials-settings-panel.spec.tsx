@@ -53,11 +53,6 @@ vi.mock('../../../use-source-materials', () => ({
 		byFingerprint: sourceMaterials.byFingerprint
 	})
 }))
-/** No studio finish is shown: Check UVs offers no Finish checker. */
-vi.mock('../lighting-settings/use-bake-preview', async (importOriginal) => ({
-	...(await importOriginal<object>()),
-	useCurrentPreview: () => null
-}))
 /** Image 0 is a PNG drawn as a thumbnail; image 1 a KTX2, which draws none. */
 vi.mock('../../../use-texture-thumbs', () => ({
 	useThumbCache: () => null,
@@ -1200,5 +1195,16 @@ describe('Check UVs in the Materials tool', () => {
 		expect(
 			screen.getByRole('button', { name: /BrakeDisc/ })
 		).toBeInTheDocument()
+	})
+
+	it('keeps its switch in reach where the model has no materials to list', () => {
+		sourceMaterials.current = []
+		renderPanel((store) => store.set(uvCheckAtom, 'layout'))
+		expect(
+			screen.getByRole('switch', { name: 'Check UVs' })
+		).toBeInTheDocument()
+		expect(
+			screen.queryByText('This model has no materials of its own to edit.')
+		).toBeNull()
 	})
 })

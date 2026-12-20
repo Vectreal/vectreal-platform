@@ -3,18 +3,15 @@ import {
 	ToggleGroup,
 	ToggleGroupItem
 } from '@shared/components/ui/toggle-group'
-import { useAtom, useSetAtom } from 'jotai/react'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useEffect } from 'react'
 
 import {
+	isFinishDisplayedAtom,
 	materialHighlightAtom,
 	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
-import { PanelCaption } from '../../sidebar-section'
-import {
-	isFinishShown,
-	useCurrentPreview
-} from '../lighting-settings/use-bake-preview'
+import { PanelCaption, SettingGroup } from '../../sidebar-section'
 
 import type { UvCheckMode } from '../../../../../lib/domain/scene/uv-checker'
 
@@ -47,12 +44,12 @@ const MODES: ReadonlyArray<{
 /**
  * Check UVs: shows a checker on the model in place of its materials, so a
  * badly laid out model can be told apart from a rendering problem. The
- * Finish checker is there only while a studio finish is shown.
+ * Finish checker is there only while the viewer draws a studio finish.
  */
 export function UvCheckSettings() {
 	const [mode, setMode] = useAtom(uvCheckAtom)
 	const setHighlight = useSetAtom(materialHighlightAtom)
-	const finishShown = isFinishShown(useCurrentPreview())
+	const finishShown = useAtomValue(isFinishDisplayedAtom)
 	const modes = finishShown
 		? MODES
 		: MODES.filter((entry) => entry.value !== 'finish')
@@ -79,21 +76,23 @@ export function UvCheckSettings() {
 			/>
 			{current && (
 				<>
-					<ToggleGroup
-						type="single"
-						aria-label="Checker"
-						value={current.value}
-						onValueChange={(value) => {
-							const next = modes.find((entry) => entry.value === value)
-							if (next) setMode(next.value)
-						}}
-					>
-						{modes.map((entry) => (
-							<ToggleGroupItem key={entry.value} value={entry.value}>
-								{entry.label}
-							</ToggleGroupItem>
-						))}
-					</ToggleGroup>
+					<SettingGroup label="Checker">
+						<ToggleGroup
+							type="single"
+							aria-label="Checker"
+							value={current.value}
+							onValueChange={(value) => {
+								const next = modes.find((entry) => entry.value === value)
+								if (next) setMode(next.value)
+							}}
+						>
+							{modes.map((entry) => (
+								<ToggleGroupItem key={entry.value} value={entry.value}>
+									{entry.label}
+								</ToggleGroupItem>
+							))}
+						</ToggleGroup>
+					</SettingGroup>
 					<PanelCaption>{current.caption}</PanelCaption>
 					<PanelCaption>Turn off Check UVs to edit.</PanelCaption>
 				</>

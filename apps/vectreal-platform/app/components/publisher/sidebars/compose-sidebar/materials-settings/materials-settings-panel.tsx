@@ -878,6 +878,8 @@ const MaterialsSettings = () => {
 	}
 
 	const root = () => {
+		// The checker stands in for the materials, so none can be edited.
+		if (isCheckingUvs) return <UvCheckSettings />
 		if (stored && !unreadable) {
 			return (
 				<InlineNotice tone="neutral">
@@ -893,8 +895,6 @@ const MaterialsSettings = () => {
 				</InlineNotice>
 			)
 		}
-		// The checker stands in for the materials, so none can be edited.
-		if (isCheckingUvs) return <UvCheckSettings />
 		return (
 			<>
 				<UvCheckSettings />

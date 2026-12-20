@@ -8,10 +8,17 @@ import { format } from 'node:util'
 
 import { act, renderHook } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
+import { BoxGeometry, Mesh, MeshStandardMaterial, Texture } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+
+import { showUvChecker } from '../../../lib/domain/scene/uv-checker'
 import { comparedModelAtom } from '../../../lib/stores/scene-optimization-store'
-import { COMPARE_HOLD_KEY, useHoldToCompare } from './use-hold-to-compare'
+import {
+	COMPARE_HOLD_KEY,
+	disposeModel,
+	useHoldToCompare
+} from './use-hold-to-compare'
 
 import type { ReactNode } from 'react'
 
@@ -358,5 +365,23 @@ describe('useHoldToCompare', () => {
 		})
 
 		expect(hold.compared()).toBeNull()
+	})
+})
+
+describe('disposeModel', () => {
+	it("frees the model's own materials while Check UVs has a checker on it", () => {
+		const map = new Texture()
+		const paint = new MeshStandardMaterial({ map })
+		const mesh = new Mesh(new BoxGeometry(), paint)
+		const freed: string[] = []
+		paint.addEventListener('dispose', () => freed.push('material'))
+		map.addEventListener('dispose', () => freed.push('map'))
+
+		const restore = showUvChecker(mesh, 'layout')
+		disposeModel(mesh)
+		expect(freed.sort()).toEqual(['map', 'material'])
+		// The checker's own restore still runs later, on the freed model.
+		restore()
+		expect(mesh.material).toBe(paint)
 	})
 })

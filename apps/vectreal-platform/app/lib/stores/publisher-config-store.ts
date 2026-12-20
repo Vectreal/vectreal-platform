@@ -116,6 +116,14 @@ const materialPickAtom = atom<{ place: number } | null>(null)
 const uvCheckAtom = atom<UvCheckMode | null>(null)
 
 /**
+ * Whether the viewer draws a studio finish in place of the model now, which
+ * is what Check UVs' Finish checker measures. Set by the publisher route,
+ * the one place that knows: a finish the author shows is held back while a
+ * clip poses the model, and a held compare draws over it.
+ */
+const isFinishDisplayedAtom = atom(false)
+
+/**
  * A material's edits copied in the Materials tool, to paste onto others. Kept
  * for the session, so edits can be carried from one scene to the next.
  */
@@ -812,6 +820,7 @@ export {
 	materialPickAtom,
 	materialPreviewAtom,
 	uvCheckAtom,
+	isFinishDisplayedAtom,
 	modelCamerasAtom,
 	lightingPanelStateAtom,
 	balloonLightOpenAtom,

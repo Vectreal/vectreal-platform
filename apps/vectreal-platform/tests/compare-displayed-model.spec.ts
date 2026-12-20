@@ -26,7 +26,8 @@ describe('the publisher viewer during a compare', () => {
 		expect(publisherPage).toContain('model={file?.model}')
 		// A bake preview is drawn the same way, and a held compare wins over it.
 		expect(publisherPage).toContain(
-			'displayedModel={comparedModel?.model ?? shownBake.model}'
+			'const displayedModel = comparedModel?.model ?? shownBake.model'
 		)
+		expect(publisherPage).toMatch(/displayedModel=\{displayedModel\}\s/)
 	})
 })

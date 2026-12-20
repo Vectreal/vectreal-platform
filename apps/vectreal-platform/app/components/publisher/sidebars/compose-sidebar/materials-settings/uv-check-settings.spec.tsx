@@ -6,23 +6,15 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+	isFinishDisplayedAtom,
 	materialHighlightAtom,
 	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { UvCheckSettings } from './uv-check-settings'
 
-const finish = vi.hoisted(() => ({ shown: false }))
-vi.mock('../lighting-settings/use-bake-preview', () => ({
-	useCurrentPreview: () => null,
-	isFinishShown: () => finish.shown
-}))
-
-beforeEach(() => {
-	finish.shown = false
-})
 afterEach(cleanup)
 
 const renderSettings = (
@@ -71,27 +63,20 @@ describe('Check UVs', () => {
 		expect(screen.queryByRole('radio', { name: 'Finish' })).toBeNull()
 		cleanup()
 
-		finish.shown = true
-		const { store } = renderSettings((store) =>
+		const { store } = renderSettings((store) => {
+			store.set(isFinishDisplayedAtom, true)
 			store.set(uvCheckAtom, 'layout')
-		)
+		})
 		fireEvent.click(screen.getByRole('radio', { name: 'Finish' }))
 		expect(store.get(uvCheckAtom)).toBe('finish')
 	})
 
 	it('falls back to the layout checker once the finish leaves the screen', () => {
-		finish.shown = true
-		const { store, view } = renderSettings((store) =>
+		const { store } = renderSettings((store) => {
+			store.set(isFinishDisplayedAtom, true)
 			store.set(uvCheckAtom, 'finish')
-		)
-		finish.shown = false
-		act(() =>
-			view.rerender(
-				<Provider store={store}>
-					<UvCheckSettings />
-				</Provider>
-			)
-		)
+		})
+		act(() => store.set(isFinishDisplayedAtom, false))
 		expect(store.get(uvCheckAtom)).toBe('layout')
 		expect(screen.getByRole('radio', { name: 'Layout' })).toHaveAttribute(
 			'aria-checked',

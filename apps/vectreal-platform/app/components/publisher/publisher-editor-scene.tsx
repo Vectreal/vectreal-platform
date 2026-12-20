@@ -930,7 +930,9 @@ export const PublisherEditorScene = memo(({ displayedModel }: SceneProps) => {
 				onPick={pickCameraAim}
 			/>
 			<MaterialPicker
-				isActive={isMaterialsToolOpen && shownUvCheck === null}
+				// Off for a save's stand-down too: a pick would open a material
+				// the checker returns over.
+				isActive={isMaterialsToolOpen && uvCheck === null}
 				model={modelRoot}
 				cubeGrabbedRef={cubeGrabbedRef}
 			/>

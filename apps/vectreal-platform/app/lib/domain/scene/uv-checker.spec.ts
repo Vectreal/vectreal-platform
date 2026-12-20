@@ -9,7 +9,7 @@ import {
 } from 'three'
 import { describe, expect, it } from 'vitest'
 
-import { checkerLayout, showUvChecker } from './uv-checker'
+import { checkerLayout, ownMaterial, showUvChecker } from './uv-checker'
 
 import type { Material } from 'three'
 
@@ -108,7 +108,7 @@ describe('showUvChecker', () => {
 		expect(shownOn(c).map?.channel).toBe(1)
 	})
 
-	it("keeps what decides which pixels draw: cut-out, sides, transparency", () => {
+	it('keeps what decides which pixels draw: cut-out, sides, transparency', () => {
 		const mask = new Texture()
 		const leaf = new MeshStandardMaterial({
 			alphaMap: mask,
@@ -141,5 +141,61 @@ describe('showUvChecker', () => {
 		checker.map?.addEventListener('dispose', () => freed.push('checker map'))
 		restore()
 		expect(freed.sort()).toEqual(['checker', 'checker map'])
+	})
+
+	it('shows plain grey where density has no image to measure', () => {
+		const metal = new MeshStandardMaterial({ name: 'Metal' })
+		const mesh = meshOf(metal)
+		showUvChecker(mesh, 'density')
+		expect(shownOn(mesh).map).toBeNull()
+		expect(shownOn(mesh).color.getHexString()).not.toBe('ffffff')
+	})
+
+	it('puts each slot back by identity where one material is used twice', () => {
+		const paint = new MeshStandardMaterial({ name: 'Paint' })
+		const trim = new MeshStandardMaterial({ name: 'Trim' })
+		const body = meshOf(paint)
+		const door = meshOf([trim, paint, trim])
+		const model = new Group()
+		model.add(body, door)
+
+		const restore = showUvChecker(model, 'layout')
+		const [first, second, third] = [door.material].flat()
+		expect(first).toBe(third)
+		expect(second).toBe(body.material)
+		restore()
+		const [a, b, c] = [door.material].flat()
+		expect([a, b, c]).toEqual([trim, paint, trim])
+		expect(a).toBe(trim)
+		expect(b).toBe(paint)
+		expect(c).toBe(trim)
+		expect(body.material).toBe(paint)
+	})
+
+	it("frees no texture of the model's, the cut-out it borrows included", () => {
+		const mask = new Texture()
+		const leaf = new MeshStandardMaterial({ alphaMap: mask, alphaTest: 0.5 })
+		const freed: string[] = []
+		mask.addEventListener('dispose', () => freed.push('mask'))
+		showUvChecker(meshOf(leaf), 'layout')()
+		expect(freed).toEqual([])
+	})
+
+	it('keeps the shadow choices the Publisher stores on a material', () => {
+		const glass = new MeshStandardMaterial()
+		glass.userData = { castShadow: false }
+		const mesh = meshOf(glass)
+		showUvChecker(mesh, 'layout')
+		expect(shownOn(mesh).userData).toEqual({ castShadow: false })
+	})
+
+	it("answers with the mesh's own material while a checker stands in", () => {
+		const paint = new MeshStandardMaterial()
+		const mesh = meshOf(paint)
+		const restore = showUvChecker(mesh, 'layout')
+		expect(mesh.material).not.toBe(paint)
+		expect(ownMaterial(mesh)).toBe(paint)
+		restore()
+		expect(ownMaterial(mesh)).toBe(paint)
 	})
 })

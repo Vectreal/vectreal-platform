@@ -79,7 +79,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('is shown inside the canvas, on the model the viewer draws', () => {
 		expect(scene).toMatch(
-			/<EditorViewTracker \/>\s*<MaterialPreview model=\{modelRoot\} \/>/
+			/<EditorViewTracker \/>\s*<MaterialPreview\s+model=\{modelRoot\}\s+paused=/
 		)
 	})
 
@@ -100,7 +100,7 @@ describe('a material field being changed, on the model', () => {
 
 	it('picks a material by a click on the model while the Materials tool is open', () => {
 		expect(scene).toMatch(
-			/<MaterialPicker\s*isActive=\{openComposeTool === 'materials'\}\s*model=\{modelRoot\}\s*cubeGrabbedRef=\{cubeGrabbedRef\}\s*\/>/
+			/const isMaterialsToolOpen = openComposeTool === 'materials'[\s\S]*<MaterialPicker[\s\S]{0,200}isActive=\{isMaterialsToolOpen && uvCheck === null\}\s*model=\{modelRoot\}\s*cubeGrabbedRef=\{cubeGrabbedRef\}\s*\/>/
 		)
 		expect(scene).toMatch(
 			/pickedMaterial\(\{\s*underRay: materialsUnderRay\(raycaster, model\),/

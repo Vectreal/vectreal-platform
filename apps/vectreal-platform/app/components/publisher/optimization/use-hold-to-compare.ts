@@ -3,6 +3,7 @@ import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useSetAtom } from 'jotai/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { ownMaterial } from '../../../lib/domain/scene/uv-checker'
 import { comparedModelAtom } from '../../../lib/stores/scene-optimization-store'
 
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -17,9 +18,9 @@ export const disposeModel = (model: Object3D) => {
 		const mesh = node as Mesh
 		if (!mesh.isMesh) return
 		mesh.geometry?.dispose()
-		const materials: Material[] = Array.isArray(mesh.material)
-			? mesh.material
-			: [mesh.material]
+		// Its own, should Check UVs still have a checker on it.
+		const own = ownMaterial(mesh)
+		const materials: Material[] = Array.isArray(own) ? own : [own]
 		for (const material of materials) {
 			for (const value of Object.values(material)) {
 				if ((value as Texture | null)?.isTexture) (value as Texture).dispose()
