@@ -227,6 +227,9 @@ FLY_SECRETS_OPTIONAL=(
   "IMG_TO_3D_RUNTIME_BASE_URL"
   "IMG_TO_3D_RUNTIME_PROXY_KEY"
   "IMG_TO_3D_RUNTIME_PROXY_SECRET"
+  # Genuinely degrades: without it a home page band shows its steps without
+  # the scroll tour (home-tour-scene.server.ts).
+  "HOME_TOUR_SCENE"
 )
 
 # Sent to Fly. One value covers both environments.

@@ -49,6 +49,7 @@ live lights back at once.
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-action.tsx 'Up to date. Setting changes go live when you save.'
 present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts gpuTextures: shouldCompressTexturesForGpu(
 present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts bakes: bakesKey(lighting ?? undefined)
+present apps/vectreal-platform/app/lib/domain/embed/published-embed-scene.server.ts deps.readEmbedSceneSettings(ref.sceneId)
 present apps/vectreal-platform/app/lib/domain/scene/studio-finish.ts occlusion: resolved.occlusion.mode === 'baked',
 present apps/vectreal-platform/app/workers/publish-export.worker.ts bakeOcclusionIntoDocument(
 present apps/vectreal-platform/app/workers/publish-export.worker.ts bakeLightsIntoDocument(
