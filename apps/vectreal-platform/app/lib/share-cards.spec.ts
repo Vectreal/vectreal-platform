@@ -49,7 +49,7 @@ describe('share cards', () => {
 	it('gives a page its own card at its size, described by its caption', () => {
 		expect(shareCardMeta('pricing')).toEqual({
 			image: '/media/images/share/pricing.png',
-			imageAlt: 'Start free. Pay when your scenes go live.',
+			imageAlt: 'One platform. Services when you need them.',
 			imageWidth: 1200,
 			imageHeight: 630
 		})
