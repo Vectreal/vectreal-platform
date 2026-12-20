@@ -534,7 +534,7 @@ describe('plan limits refuse at the boundary', () => {
 			currentValue: 3,
 			limit: 3,
 			plan: 'free',
-			upgradeTo: 'pro'
+			upgradeTo: 'business'
 		})
 
 		expect(await countPublishedInProject()).toBe(3)
@@ -617,7 +617,7 @@ describe('plan limits refuse at the boundary', () => {
 			currentValue: 1001,
 			limit: 1000,
 			plan: 'free',
-			upgradeTo: 'pro'
+			upgradeTo: 'business'
 		})
 
 		expect(await countPublishedInProject(sizeProjectId)).toBe(0)
