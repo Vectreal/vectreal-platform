@@ -68,7 +68,7 @@ before any code.
 | `ChoiceList` | `shared/components/src/ui/choice-list.tsx` | One of several choices that each need a sentence; the whole row is the button | `choice-list.stories.tsx` |
 | `Slider` | `shared/components/src/ui/slider.tsx` | A value on a range: the fill rises through the track, the label inside it inverts | `slider.stories.tsx` |
 | `Input`, `Textarea`, `Select` | `shared/components/src/ui/` | Typed values: the field is its surface, no drawn box | `Input` in `material.stories.tsx`; the others none yet |
-| `ThumbnailGrid` | `publisher/sidebars/compose-sidebar/lighting-settings/thumbnail-grid.tsx` | A choice between looks, each shown as a picture. An exception to rule 4: it rests on `ds-ghost-interactive` and shows the chosen one on its label, not the whole tile. Whether that stays is Moritz's call | none yet |
+| `ThumbnailGrid` | `publisher/sidebars/thumbnail-grid.tsx` | A choice between looks, each shown as a picture. An exception to rule 4: it rests on `ds-ghost-interactive` and shows the chosen one on its label, not the whole tile. Whether that stays is Moritz's call | `thumbnail-grid.stories.tsx` |
 | `PanelRowButton` | `publisher/sidebars/panel-row-button.tsx` | One full-width row that leads to another view | none yet |
 | `SidebarSection`, `SettingGroup` | `publisher/sidebars/sidebar-section.tsx` | A titled section, and a labeled group of controls, in a Publisher panel | `SettingGroup` in `lighting-globe.stories.tsx` |
 
@@ -109,7 +109,7 @@ present  shared/components/src/ui/choice-list.tsx                              d
 present  shared/components/src/ui/toggle-group.tsx                             data-[state=on]:bg-foreground
 present  shared/components/src/ui/slider.tsx                                   ds-field-interactive
 present  shared/components/src/ui/input.tsx                                    ds-field
-present  apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/thumbnail-grid.tsx  aria-pressed
+present  apps/vectreal-platform/app/components/publisher/sidebars/thumbnail-grid.tsx  aria-pressed
 present  apps/vectreal-platform/app/components/publisher/sidebars/panel-row-button.tsx  ds-field-interactive
 exists   apps/vectreal-platform/app/components/publisher/sidebars/sidebar-section.tsx
 exists   shared/components/src/ui/toggle.stories.tsx
@@ -118,7 +118,7 @@ exists   shared/components/src/ui/choice-list.stories.tsx
 exists   shared/components/src/ui/slider.stories.tsx
 exists   shared/components/src/ui/material.stories.tsx
 present  apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/lighting-globe.stories.tsx  import { SettingGroup } from '../../sidebar-section'
-present  apps/vectreal-platform/app/components/publisher/sidebars/compose-sidebar/lighting-settings/thumbnail-grid.tsx  ds-ghost-interactive
+present  apps/vectreal-platform/app/components/publisher/sidebars/thumbnail-grid.tsx  ds-ghost-interactive
 present  .agents/hooks/skills-invoked.mjs                                       export function planDesignCheck
 present  .agents/hooks/skills-plan-gate.mjs                                     planDesignCheck
 exists   apps/vectreal-platform/tests/story-coverage.spec.ts
