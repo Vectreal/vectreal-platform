@@ -19,7 +19,9 @@ already work, and an in-house control beats an outside product's.
 **Separate surfaces by value, not by outlines.** Depth is a property of the
 surface, so it should be expressed as one — a step on a ladder that tracks the
 theme, rather than a line drawn around a box. Borders are for edges that carry
-meaning. → [Elevation](.agents/skills/vectreal-brand-ux-design/references/elevation.md)
+meaning. A selected item is a step too: 16% foreground, above hover's 10%,
+lighter than the full fill of on and current (Moritz, 20 Dec 2026).
+→ [Elevation](.agents/skills/vectreal-brand-ux-design/references/elevation.md)
 
 **One place per name.** A name that exists twice will eventually mean two
 things. This applies to CSS custom properties, to the class vocabulary, and to

@@ -1,15 +1,9 @@
 import { cn } from '@shared/utils'
-import { Check, ChevronRight } from 'lucide-react'
-import {
-	useCallback,
-	useRef,
-	useState,
-	type ComponentProps,
-	type KeyboardEvent,
-	type ReactNode
-} from 'react'
+import { ChevronRight } from 'lucide-react'
+import { type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 
 import { useDrillDownTrigger } from './drill-down'
+import { SwatchCheckbox } from './list-item'
 
 /** A row's leading swatch made its checkbox, for a list rows can be selected in. */
 interface RowSelection {
@@ -46,73 +40,6 @@ interface ListRowProps extends Omit<
 	disabled?: boolean
 	/** Hidden from viewers: shown, but quieter. */
 	dimmed?: boolean
-}
-
-/**
- * The leading swatch as the row's checkbox, as on a photo thumbnail: at rest
- * a plain swatch, so no column is kept for a box nobody can see. A ring shows
- * where it can be ticked (on hover or focus, once anything in the list is
- * ticked, and always under a finger), and a tick sits over the color rather
- * than replacing it.
- */
-function SwatchCheckbox({
-	label,
-	selection,
-	children
-}: {
-	label: string
-	selection: RowSelection
-	children: ReactNode
-}) {
-	const { checked, onToggle, disabled } = selection
-	return (
-		<button
-			type="button"
-			role="checkbox"
-			aria-checked={checked}
-			aria-label={`Select ${label}`}
-			data-state={checked ? 'checked' : 'unchecked'}
-			disabled={disabled}
-			// Radix's `onCheckedChange` has no event, and a range needs `shiftKey`.
-			onClick={(event) => onToggle({ shiftKey: event.shiftKey })}
-			// A checkbox toggles on Space alone; a button would on Enter too.
-			onKeyDown={(event) => {
-				if (event.key === 'Enter') event.preventDefault()
-			}}
-			className={cn(
-				// Its 44px under a finger is its own size, not a `tap-target` layer,
-				// which would reach over the row's button beside it.
-				'group/swatch shell-focus flex size-6 shrink-0 items-center justify-center rounded-full pointer-coarse:size-11',
-				'disabled:cursor-not-allowed'
-			)}
-		>
-			{/* The ring and tick sit on the swatch, whatever size the button is. */}
-			<span className="relative flex size-6 items-center justify-center rounded-full">
-				{children}
-				{/* A swatch that cannot be ticked shows no ring: nothing to tick. */}
-				{!disabled && (
-					<span
-						aria-hidden
-						data-swatch-ring
-						className={cn(
-							'ring-foreground/70 absolute inset-0 rounded-full ring-2 transition-opacity duration-150 motion-reduce:transition-none',
-							'opacity-0 group-hover/swatch:opacity-100 group-focus-visible/swatch:opacity-100',
-							'group-data-[selecting]/list:opacity-100 pointer-coarse:opacity-100',
-							'group-data-[state=checked]/swatch:ring-foreground group-data-[state=checked]/swatch:opacity-100'
-						)}
-					/>
-				)}
-				{checked && (
-					<span
-						aria-hidden
-						className="bg-foreground text-background absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full"
-					>
-						<Check className="size-2.5" strokeWidth={3} />
-					</span>
-				)}
-			</span>
-		</button>
-	)
 }
 
 /**
@@ -265,53 +192,4 @@ export function ListRows({
 	)
 }
 
-/**
- * Which rows are selected, in a list ordered by `order`. A toggle with
- * `shiftKey` sets the rows from the last one toggled without it to that row's
- * state, leaving out those `canSelect` refuses (their swatches are disabled, so a plain
- * toggle never reaches one).
- */
-export function useRowSelection<Key>(
-	order: readonly Key[],
-	canSelect: (key: Key) => boolean = () => true
-) {
-	const [selected, setSelected] = useState<ReadonlySet<Key>>(new Set())
-	const anchorRef = useRef<Key | null>(null)
-
-	const toggle = (key: Key, { shiftKey }: { shiftKey: boolean }) => {
-		const anchor = anchorRef.current
-		const from = anchor === null ? -1 : order.indexOf(anchor)
-		const to = order.indexOf(key)
-		if (shiftKey && anchor !== null && from >= 0 && to >= 0) {
-			const range = order
-				.slice(Math.min(from, to), Math.max(from, to) + 1)
-				.filter(canSelect)
-			// The range takes the state the anchor was left in: ticking it and
-			// shift-clicking further ticks the rows between, unticking it unticks them.
-			setSelected((previous) => {
-				const on = previous.has(anchor)
-				const next = new Set(previous)
-				for (const key of range) {
-					if (on) next.add(key)
-					else next.delete(key)
-				}
-				return next
-			})
-			return
-		}
-		anchorRef.current = key
-		setSelected((previous) => {
-			const next = new Set(previous)
-			if (next.has(key)) next.delete(key)
-			else next.add(key)
-			return next
-		})
-	}
-
-	const clear = useCallback(() => {
-		anchorRef.current = null
-		setSelected(new Set())
-	}, [])
-
-	return { selected, toggle, clear }
-}
+export { useListSelection as useRowSelection } from './list-item'

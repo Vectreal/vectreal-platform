@@ -916,8 +916,23 @@
 			0 0 0 1px var(--material-rim),
 			0 1px 2px var(--material-shadow);
 	}
-	.ds-field-interactive:hover {
+	/*
+	  `data-hover` is the hover state held still, for a story that shows every
+	  state side by side; nothing in the product sets it.
+	*/
+	.ds-field-interactive:hover,
+	.ds-field-interactive[data-hover] {
 		background-color: color-mix(in oklch, var(--foreground) 10%, transparent);
+	}
+	/*
+	  Selected: a step above hover, so a chosen item reads through its fill and
+	  not by its tick alone (Moritz, 20 Dec 2026, on the Publisher's list item).
+	  On and current fill with the foreground instead; selected is lighter, so
+	  an item can be both selected and open.
+	*/
+	.ds-field-interactive[data-selected],
+	.ds-field-interactive[data-selected]:hover {
+		background-color: color-mix(in oklch, var(--foreground) 16%, transparent);
 	}
 
 	/* ---- Type scale (single source of truth) ---- */

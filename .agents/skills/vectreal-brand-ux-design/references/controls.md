@@ -69,11 +69,10 @@ before any code.
 | `Slider` | `shared/components/src/ui/slider.tsx` | A value on a range: the fill rises through the track, the label inside it inverts | `slider.stories.tsx` |
 | `Input`, `Textarea`, `Select` | `shared/components/src/ui/` | Typed values: the field is its surface, no drawn box | `Input` in `material.stories.tsx`; the others none yet |
 | `ThumbnailGrid` | `publisher/sidebars/thumbnail-grid.tsx` | A choice between looks, each shown as a picture. An exception to rule 4: it rests on `ds-ghost-interactive` and shows the chosen one on its label, not the whole tile. Whether that stays is Moritz's call | `thumbnail-grid.stories.tsx` |
+| `ListItem`, `List` | `publisher/sidebars/list-item.tsx` | An item in a Publisher list that opens its own view. The whole plate is its button; a handle, swatch checkbox, sequence number, switch and one action are capabilities switched on per item. Selected is the plate at 16% (`ds-field-interactive[data-selected]`), current the full foreground fill | `list-item.stories.tsx` |
 | `PanelRowButton` | `publisher/sidebars/panel-row-button.tsx` | One full-width row that leads to another view | none yet |
 | `SidebarSection`, `SettingGroup` | `publisher/sidebars/sidebar-section.tsx` | A titled section, and a labeled group of controls, in a Publisher panel | `SettingGroup` in `lighting-globe.stories.tsx` |
 
-The Publisher's list item is not listed yet. It joins this table when its
-redesign merges.
 
 ## In-house beats external
 
@@ -112,6 +111,9 @@ present  shared/components/src/ui/input.tsx                                    d
 present  apps/vectreal-platform/app/components/publisher/sidebars/thumbnail-grid.tsx  aria-pressed
 present  apps/vectreal-platform/app/components/publisher/sidebars/panel-row-button.tsx  ds-field-interactive
 exists   apps/vectreal-platform/app/components/publisher/sidebars/sidebar-section.tsx
+present  apps/vectreal-platform/app/components/publisher/sidebars/list-item.tsx  data-list-item-open
+present  shared/components/src/styles/globals.css                              .ds-field-interactive[data-selected]
+exists   apps/vectreal-platform/app/components/publisher/sidebars/list-item.stories.tsx
 exists   shared/components/src/ui/toggle.stories.tsx
 exists   shared/components/src/ui/toggle-group.stories.tsx
 exists   shared/components/src/ui/choice-list.stories.tsx
