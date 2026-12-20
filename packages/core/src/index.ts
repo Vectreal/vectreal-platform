@@ -37,13 +37,17 @@ export * from './scene-normalization'
 // What the root offered before the material tool; the material describers
 // stay on the `./material-overrides` subpath, out of the main entry's first
 // load, as nothing that loads the root reads a model's materials from JSON.
+// From their modules, not the subpath's barrel, so the root's import graph
+// never reaches the describers and texture readers the barrel also offers.
 export {
 	applyMaterialOverrides,
 	matchMaterialOverrides,
-	materialFingerprint,
+	type MaterialMatchOptions,
+	type MaterialOverrideMatch
+} from './material-overrides/material-overrides'
+export { materialFingerprint } from './material-overrides/material-description'
+export {
 	MATERIAL_EXTRAS_KEY,
 	materialShadows,
-	type MaterialMatchOptions,
-	type MaterialOverrideMatch,
 	type VectrealMaterialExtras
-} from './material-overrides'
+} from './material-overrides/material-extras'
