@@ -55,10 +55,6 @@ describe('the site map', () => {
 		for (const [to, labels] of names) expect([...labels], to).toHaveLength(1)
 	})
 
-	it('offers the free model from the nav', () => {
-		expect(navLinks.map((link) => link.to)).toContain('/free-model')
-	})
-
 	// The order marketing asked for on 17 Oct 2026: the product first, open source last.
 	it('reads product, pricing, newsroom, docs, then open source', () => {
 		expect(NAV.items.map((item) => item.label)).toEqual([

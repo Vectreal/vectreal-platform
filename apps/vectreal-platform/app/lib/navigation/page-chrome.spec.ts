@@ -58,17 +58,4 @@ describe('routePageChrome', () => {
 			footer: true
 		})
 	})
-
-	/*
-	  A letter's reader is a visitor like any other, and the site's own nav and
-	  footer let them go on to the rest of it.
-	*/
-	it('gives the letter funnel the site nav and footer', () => {
-		for (const pathname of ['/free-model', '/agenturen']) {
-			expect(routePageChrome(pathname)).toEqual({
-				nav: true,
-				footer: true
-			})
-		}
-	})
 })

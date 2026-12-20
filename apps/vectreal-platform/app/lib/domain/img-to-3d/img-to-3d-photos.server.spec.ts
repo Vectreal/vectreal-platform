@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
 	exceedsPhotoPixelLimit,
-	prepareIntakePhotos
-} from './model-intake-photos.server'
-import { MODEL_INTAKE_MAX_PHOTO_BYTES } from './model-intake-shared'
+	GENERATION_MAX_PHOTO_BYTES,
+	prepareGenerationPhotos
+} from './img-to-3d-photos.server'
 
 /**
  * When set, libheif reports this size for the fixture's first image, as a
@@ -39,7 +39,7 @@ vi.mock('heic-decode', async (importOriginal) => {
 
 const HEIC_FIXTURE = path.resolve(
 	__dirname,
-	'../../../../tests/fixtures/model-intake-photo.heic'
+	'../../../../tests/fixtures/generation-photo.heic'
 )
 
 async function jpegWithGps(): Promise<Buffer> {
@@ -55,12 +55,12 @@ function file(bytes: Uint8Array, name: string, type = 'image/jpeg'): File {
 	return new File([new Uint8Array(bytes)], name, { type })
 }
 
-describe('prepareIntakePhotos', () => {
+describe('prepareGenerationPhotos', () => {
 	it('re-encodes three photos and drops their metadata', async () => {
 		const jpeg = await jpegWithGps()
 		expect((await sharp(jpeg).metadata()).exif).toBeDefined()
 
-		const result = await prepareIntakePhotos([
+		const result = await prepareGenerationPhotos([
 			file(jpeg, 'a.jpg'),
 			file(jpeg, 'b.jpg'),
 			file(jpeg, 'c.jpg')
@@ -81,7 +81,7 @@ describe('prepareIntakePhotos', () => {
 	it('converts an iPhone HEIC to JPEG', async () => {
 		const heic = await readFile(HEIC_FIXTURE)
 		const jpeg = await jpegWithGps()
-		const result = await prepareIntakePhotos([
+		const result = await prepareGenerationPhotos([
 			file(heic, 'IMG_0001.HEIC', 'image/heic'),
 			file(jpeg, 'b.jpg'),
 			file(jpeg, 'c.jpg')
@@ -104,7 +104,7 @@ describe('prepareIntakePhotos', () => {
 		})
 			.png()
 			.toBuffer()
-		const result = await prepareIntakePhotos([
+		const result = await prepareGenerationPhotos([
 			file(png, 'a.png', 'image/png'),
 			file(png, 'b.png', 'image/png'),
 			file(png, 'c.png', 'image/png')
@@ -132,14 +132,14 @@ describe('prepareIntakePhotos', () => {
 		libheifSize.current = { width: 20_000, height: 20_000 }
 		libheifSize.decoded = 0
 		try {
-			const result = await prepareIntakePhotos([
+			const result = await prepareGenerationPhotos([
 				file(heic, 'IMG_0001.HEIC', 'image/heic'),
 				file(jpeg, 'b.jpg'),
 				file(jpeg, 'c.jpg')
 			])
 			expect(result).toEqual({
 				ok: false,
-				fieldErrors: { photos: 'photoType', photoIndex: 1 }
+				refusal: { photos: 'photoType', photoIndex: 1 }
 			})
 			expect(libheifSize.decoded).toBe(0)
 		} finally {
@@ -150,37 +150,37 @@ describe('prepareIntakePhotos', () => {
 	it('refuses more photos than the form has slots for', async () => {
 		const jpeg = await jpegWithGps()
 		expect(
-			await prepareIntakePhotos(
+			await prepareGenerationPhotos(
 				['a', 'b', 'c', 'd'].map((name) => file(jpeg, `${name}.jpg`))
 			)
-		).toEqual({ ok: false, fieldErrors: { photos: 'photosCount' } })
+		).toEqual({ ok: false, refusal: { photos: 'photosCount' } })
 	})
 
 	it('names the photo that is not an image, whatever it is called', async () => {
 		const jpeg = await jpegWithGps()
-		const result = await prepareIntakePhotos([
+		const result = await prepareGenerationPhotos([
 			file(jpeg, 'a.jpg'),
 			file(new TextEncoder().encode('%PDF-1.7 not a photo'), 'b.jpg'),
 			file(jpeg, 'c.jpg')
 		])
 		expect(result).toEqual({
 			ok: false,
-			fieldErrors: { photos: 'photoType', photoIndex: 2 }
+			refusal: { photos: 'photoType', photoIndex: 2 }
 		})
 	})
 
 	it('names the photo over the size cap', async () => {
 		const jpeg = await jpegWithGps()
-		const big = new Uint8Array(MODEL_INTAKE_MAX_PHOTO_BYTES + 1)
+		const big = new Uint8Array(GENERATION_MAX_PHOTO_BYTES + 1)
 		big.set(jpeg)
-		const result = await prepareIntakePhotos([
+		const result = await prepareGenerationPhotos([
 			file(jpeg, 'a.jpg'),
 			file(jpeg, 'b.jpg'),
 			file(big, 'c.jpg')
 		])
 		expect(result).toEqual({
 			ok: false,
-			fieldErrors: { photos: 'photoSize', photoIndex: 3 }
+			refusal: { photos: 'photoSize', photoIndex: 3 }
 		})
 	})
 })

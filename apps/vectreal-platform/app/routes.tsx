@@ -87,7 +87,6 @@ export default [
 	route('api/contact/webhook', './routes/api/contact/webhook.ts'),
 	route('api/consent', './routes/api/consent.ts'),
 	route('api/theme', './routes/api/theme.ts'),
-	route('api/home-tour', './routes/api/home-tour.ts'),
 	// Agent API: bearer tokens only, through each route's agentGate.
 	// Its layout keeps every refusal in the coded envelope the SDK reads.
 	layout('./routes/api/v1/layout.ts', [
@@ -154,9 +153,6 @@ export default [
 		// Pricing page
 		route('pricing', './routes/pricing-page/pricing-page.tsx'),
 		route('contact', './routes/contact-page.tsx'),
-		route('free-model', './routes/free-model-page.tsx'),
-		// Where an agency letter's short address forwards; unlinked and noindex.
-		route('agenturen', './routes/agency-page.tsx'),
 
 		// Legal pages
 		layout('./routes/layouts/mdx-layout.tsx', { id: 'legal-mdx-layout' }, [
@@ -313,8 +309,13 @@ export default [
 		id: 'privacy-short-link'
 	}),
 	route('terms', './routes/legal-short-link.ts', { id: 'terms-short-link' }),
-	// The address printed on each free-model letter's card
-	route('c/:code', './routes/letter-short-link.ts'),
+	// Pages that left the product, each moved permanently to the page that answers it now
+	route('free-model', './routes/retired-page-redirect.ts', {
+		id: 'free-model-redirect'
+	}),
+	route('agenturen', './routes/retired-page-redirect.ts', {
+		id: 'agenturen-redirect'
+	}),
 
 	// Dashboard - each route handles its own data loading
 	...prefix('dashboard', [
@@ -370,8 +371,7 @@ export default [
 			),
 			route('settings', './routes/dashboard-page/settings.tsx'),
 			route('connected-agents', './routes/dashboard-page/connected-agents.tsx'),
-			route('generations', './routes/dashboard-page/generations.tsx'),
-			route('intake', './routes/dashboard-page/intake.tsx')
+			route('generations', './routes/dashboard-page/generations.tsx')
 		])
 	])
 ] satisfies RouteConfig

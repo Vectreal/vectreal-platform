@@ -25,8 +25,10 @@ import {
 import { DEFAULT_IMG_TO_3D_PARAMS } from '../app/lib/domain/img-to-3d/img-to-3d-contract'
 import { ImgTo3dRuntimeError } from '../app/lib/domain/img-to-3d/img-to-3d-handlers'
 import { liveImgTo3dRuntime } from '../app/lib/domain/img-to-3d/img-to-3d-runtime-client.server'
-import { prepareIntakePhotos } from '../app/lib/domain/model-intake/model-intake-photos.server'
-import { MODEL_INTAKE_PHOTO_COUNT } from '../app/lib/domain/model-intake/model-intake-shared'
+import {
+	GENERATION_PHOTO_COUNT,
+	prepareGenerationPhotos
+} from '../app/lib/domain/img-to-3d/img-to-3d-photos.server'
 
 const PHOTO_EXTENSIONS = new Set([
 	'.jpg',
@@ -109,7 +111,7 @@ async function completeObjects(photosDir: string): Promise<string[]> {
 	const complete: string[] = []
 	for (const folder of folders) {
 		const photos = await photoFiles(path.join(photosDir, folder))
-		if (photos.length !== MODEL_INTAKE_PHOTO_COUNT) continue
+		if (photos.length !== GENERATION_PHOTO_COUNT) continue
 		const times = await Promise.all(
 			photos.map(async (file) => (await stat(file)).mtimeMs)
 		)
@@ -270,7 +272,7 @@ async function runObject(
 	if (!state.photos) {
 		const started = Date.now()
 		const sources = await photoFiles(path.join(paths.photos, object))
-		const prepared = await prepareIntakePhotos(
+		const prepared = await prepareGenerationPhotos(
 			await Promise.all(
 				sources.map(
 					async (file) => new File([await readFile(file)], path.basename(file))
@@ -279,7 +281,7 @@ async function runObject(
 		)
 		if (!prepared.ok) {
 			throw new Error(
-				`photos refused (${JSON.stringify(prepared.fieldErrors)}): JPEG, HEIC, PNG or WebP, at most 50 megapixels each`
+				`photos refused (${JSON.stringify(prepared.refusal)}): JPEG, HEIC, PNG or WebP, at most 50 megapixels each`
 			)
 		}
 		state.photos = []

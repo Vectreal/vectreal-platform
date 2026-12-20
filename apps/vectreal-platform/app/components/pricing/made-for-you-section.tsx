@@ -1,5 +1,4 @@
 import { Button } from '@shared/components/ui/button'
-import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
 
 import {
@@ -35,8 +34,7 @@ const ROWS = [
  * price of what the letter offered first; the plans follow for whoever wants
  * the software itself.
  *
- * The first action is the free model, the same door as the home page; the
- * pilot is a conversation until it can be bought.
+ * The pilot is a conversation until it can be bought.
  */
 export function MadeForYouSection() {
 	return (
@@ -63,17 +61,6 @@ export function MadeForYouSection() {
 				</div>
 
 				<div className="mt-10 flex flex-col gap-3 sm:flex-row">
-					<Button
-						asChild
-						size="lg"
-						variant="brand"
-						className="tap-target relative"
-					>
-						<Link to="/free-model">
-							{COPY.cta}
-							<ArrowRight aria-hidden="true" />
-						</Link>
-					</Button>
 					<Button
 						asChild
 						size="lg"

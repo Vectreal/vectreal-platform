@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The fold leads with the brand offer: its first action is the free-model
- * intake, and the publisher is the second. The model is there from the first
+ * The fold leads with the brand offer: its first action is a conversation with us,
+ * and the publisher is the second. The model is there from the first
  * paint.
  */
 import { render, screen } from '@testing-library/react'
@@ -29,7 +29,7 @@ beforeAll(() => {
 	}
 })
 
-it('sends the primary action to the free-model intake and the second to the publisher', () => {
+it('sends the primary action to the contact page and the second to the publisher', () => {
 	render(
 		<MemoryRouter>
 			<HeroSheet />
@@ -37,7 +37,7 @@ it('sends the primary action to the free-model intake and the second to the publ
 	)
 	expect(
 		screen.getByRole('link', { name: HERO.primaryCta }).getAttribute('href')
-	).toBe('/free-model')
+	).toBe('/contact')
 	expect(
 		screen.getByRole('link', { name: HERO.secondaryCta }).getAttribute('href')
 	).toBe('/publisher')
@@ -70,7 +70,7 @@ it('server-renders the still, one image per framing, labelled as a figure only',
 	).toBeTruthy()
 })
 
-it('marks only the free-model intake as the brand action', () => {
+it('marks only the contact action as the brand action', () => {
 	const { container } = render(
 		<MemoryRouter>
 			<HeroSheet />
@@ -78,7 +78,7 @@ it('marks only the free-model intake as the brand action', () => {
 	)
 	const brand = [...container.querySelectorAll('[data-variant="brand"]')]
 	expect(brand.map((action) => action.getAttribute('href'))).toEqual([
-		'/free-model'
+		'/contact'
 	])
 })
 
@@ -93,6 +93,6 @@ it('captions the figure with its label and the file it shows', () => {
 	expect(caption?.textContent).toContain(HOME_PAGE_COPY.stage.figure)
 	expect(caption?.textContent).toContain(HERO_MODEL.fileName)
 	expect(
-		caption?.querySelector(`a[href="/free-model"], a[href^="/publisher"]`)
+		caption?.querySelector(`a[href="/contact"], a[href^="/publisher"]`)
 	).toBeNull()
 })

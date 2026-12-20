@@ -12,7 +12,7 @@ import {
 	useDashboardInternalPages
 } from './use-dashboard-internal-pages'
 
-const NONE = { generations: false, intake: false }
+const NONE = { generations: false }
 
 function answer(data: unknown, status = 200) {
 	return new Response(JSON.stringify({ success: true, data }), { status })
@@ -37,16 +37,12 @@ describe('useDashboardInternalPages', () => {
 	})
 
 	it('opens what the answer opens, once it arrives, asking only once', async () => {
-		const fetch = vi.fn(async () =>
-			answer({ generations: true, intake: false })
-		)
+		const fetch = vi.fn(async () => answer({ generations: true }))
 		vi.stubGlobal('fetch', fetch)
 
 		const { result, rerender } = renderHook(() => useDashboardInternalPages())
 
-		await waitFor(() =>
-			expect(result.current).toEqual({ generations: true, intake: false })
-		)
+		await waitFor(() => expect(result.current).toEqual({ generations: true }))
 		rerender()
 		expect(fetch).toHaveBeenCalledOnce()
 	})

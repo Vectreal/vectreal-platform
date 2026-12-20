@@ -25,13 +25,6 @@ import {
 } from './limit-format'
 import { ALL_PLANS, PLAN_ENTITLEMENTS, PLAN_LIMITS } from './plan-config'
 
-import type {
-	ModelIntakeFieldErrorCode,
-	ModelIntakeFormErrorCode,
-	ModelIntakeLocale,
-	ModelIntakeProductType,
-	ModelIntakeSizeField
-} from '../lib/domain/model-intake/model-intake-shared'
 import type { EntitlementKey, LimitKey, PaidPlan, Plan } from './plan-config'
 
 // ---------------------------------------------------------------------------
@@ -416,7 +409,6 @@ export const PRICING_PAGE_COPY = {
 				once: 'once'
 			}
 		},
-		cta: 'Request a free model',
 		pilotCta: 'Ask about a pilot'
 	},
 	enterpriseHeading: 'Enterprise',
@@ -453,7 +445,7 @@ export const PILOT_CONTACT_TOPIC = 'pilot'
 
 /** What the contact form asks when it was opened with `?topic=pilot`, the link shared with agencies. */
 export const PILOT_CONTACT_PROMPT =
-	'About your project: tell us what you sell, whether you have 3D or CAD files or only photos, and where the product views should live.'
+	'About your project: tell us what you sell, whether you have 3D or CAD files, and where the product views should live.'
 
 /*
   The lowest plan that lets a whole team in with roles (`ALL_PLANS` is in
@@ -471,15 +463,10 @@ export const HOME_PAGE_COPY = {
 	hero: {
 		/** One phrase per line, set as written: the breaks are part of the headline. */
 		heading: ['A free 3D model', 'from three photos.'],
-		/**
-		  The brand offer the letters make, in their words: the free model first,
-		  in two working days ("in zwei Werktagen"), then the paid five. It claims
-		  nothing `/free-model` does not: we look at the photos first, and the
-		  model is a service we perform.
-		*/
+		/** The old brand offer, kept until the landing page is rebuilt on the messaging core. */
 		lead: "Send us three photos of one product. If they're enough, we make the model and you have it in two working days, as GLB and USDZ files for Shopify's own 3D slot. If you like it, a paid pilot makes five products for that slot, plus a 3D scene embedded on your page.",
-		/** Into the free-model intake, the same door as the offer band below. */
-		primaryCta: 'Request a free model',
+		/** Into the contact page, until the landing page is rebuilt on the messaging core. */
+		primaryCta: 'Talk to us',
 		/** Into the publisher, where a visitor brings their own file. */
 		secondaryCta: 'Try the publisher',
 		/** For a visitor with no model at hand: the camera on the page, untouched, in the publisher. */
@@ -554,33 +541,6 @@ export const HOME_PAGE_COPY = {
 			'.'
 		],
 		signature: 'Moritz Becker, founder'
-	},
-	/**
-	  How the free-model offer works, in steps. It claims nothing the
-	  `/free-model` page (`MODEL_INTAKE_COPY.en`) does not, so the offer cannot
-	  promise what the intake does not deliver: a service we perform, never how
-	  the model is made. The offer itself is the hero's, so it is not repeated
-	  here: the band says what happens, then the same door.
-	*/
-	pilot: {
-		heading: 'Your product in 3D, from three photos.',
-		cta: 'Request a free model',
-		stepsLabel: 'How it works',
-		steps: [
-			{
-				title: 'Send three photos',
-				body: 'Front, side and back of one product, on a plain background.'
-			},
-			{
-				title: 'We check, then make the model',
-				body: 'We tell you whether your photos will work. If they do, we make the model, check it by hand and email you GLB and USDZ files.'
-			},
-			{
-				title: 'It goes on your product page',
-				body: "Upload it to your product's own 3D slot in Shopify. Nothing to install."
-			}
-		],
-		note: 'A model made from photos approximates your product. You see it before anything goes live.'
 	},
 	openSource: {
 		heading: 'Open source, down to the viewer',
@@ -789,350 +749,3 @@ export const UPGRADE_FEATURE_HIGHLIGHT_KEYS: readonly EntitlementKey[] = [
 	'org_roles',
 	'support_priority'
 ]
-
-// ---------------------------------------------------------------------------
-// Free-model intake (`/free-model`)
-//
-// The single intake for the pilot sales test: a brand sends three photos of
-// one product and gets one 3D model back. It describes a service we perform,
-// "we make the model from your photos", never a product feature, and says
-// "Shopify's own 3D slot", never "integration". German because the letters go
-// to German brands; `?lang=de` picks it. Approved by Moritz before shipping;
-// a German-law check of the consent and privacy lines is advised before the
-// letters go out.
-// ---------------------------------------------------------------------------
-
-/** One copy per locale, so a string missing from either is a compile error. */
-interface ExamplePhoto {
-	view: string
-	hint: string
-}
-
-interface ModelIntakeCopy {
-	meta: { title: string; description: string }
-	hero: {
-		heading: string
-		/** The one sentence on the phone's first screen, beside the turning product. Moritz's "ich", like the letters. */
-		lead: string
-		/** Under the lead: the brand's own data or a video, as a link, before three photos. */
-		alternatives: string
-		sceneLabel: string
-		/** The hero's button, down to the form. */
-		action: string
-	}
-	/** Opens the hero for a visit from one of our letters; the organization comes from the letter's code. */
-	letterGreeting: (organization: string) => string
-	/** Switches to the other language; the letter code and batch are kept. */
-	languageLink: string
-	fields: {
-		name: { label: string; placeholder: string }
-		email: { label: string; placeholder: string }
-		company: { label: string }
-		productType: {
-			label: string
-			placeholder: string
-			options: Record<ModelIntakeProductType, string>
-			otherHint: string
-		}
-		/** The optional link to 3D or CAD data or a video; with it, the photos are optional. */
-		link: { label: string; help: string }
-		photos: {
-			label: string
-			help: string
-			/** The example photos, front to back: a view named inside its empty slot, and why under it. */
-			examples: readonly [ExamplePhoto, ExamplePhoto, ExamplePhoto]
-			slot: (n: number) => string
-			add: string
-			remove: (n: number) => string
-		}
-		size: {
-			label: string
-			parts: Record<ModelIntakeSizeField, string>
-			help: string
-		}
-		message: { label: string; placeholder: string }
-		consentFollowUp: string
-		consentPhotos: string
-	}
-	privacyNote: (retentionDays: number) => string
-	privacyLink: string
-	/** Shown when bot verification cannot load; the address follows it as a link. */
-	turnstileFailed: string
-	submit: string
-	submitting: string
-	next: {
-		heading: string
-		steps: readonly string[]
-		note: string
-		retention: (retentionDays: number) => string
-	}
-	fieldErrors: Record<ModelIntakeFieldErrorCode, (n?: number) => string>
-	formErrors: Record<ModelIntakeFormErrorCode, string>
-	success: {
-		heading: string
-		body: (code: string) => string
-		confirmationFailed: string
-		again: string
-	}
-	confirmationEmail: {
-		subject: (code: string) => string
-		preview: string
-		greeting: (name: string) => string
-		body: string
-		reference: string
-		deletion: string
-		signature: string
-	}
-}
-
-export const MODEL_INTAKE_COPY: Record<ModelIntakeLocale, ModelIntakeCopy> = {
-	en: {
-		meta: {
-			title: 'A free 3D model of your product - Vectreal',
-			description:
-				"Three photos of one product are enough. If they work for a 3D model, it comes back ready for Shopify's own 3D slot."
-		},
-		hero: {
-			heading: 'A free 3D model of one of your products',
-			lead: "Three photos of one product become a model your customers turn themselves in Shopify's own 3D slot.",
-			alternatives:
-				'Existing 3D or CAD data works best, such as files made for planners; otherwise a one-minute video walking once around the product. Either goes in as a link. For simple products, three photos are enough.',
-			sceneLabel: 'An example product in 3D, to turn',
-			action: 'Send three photos'
-		},
-		letterGreeting: (organization) => `Hello, ${organization}.`,
-		languageLink: 'Deutsch',
-		fields: {
-			name: { label: 'Your name', placeholder: 'Jane Doe' },
-			email: { label: 'Work email', placeholder: 'you@company.com' },
-			company: { label: 'Company or brand' },
-			productType: {
-				label: 'What kind of product?',
-				placeholder: 'Choose a product type',
-				options: {
-					furniture: 'Furniture and lamps',
-					shoes: 'Shoes',
-					bags: 'Bags and accessories',
-					electronics: 'Small electronics',
-					ceramics: 'Ceramics and kitchenware (no glass, enamel or cast iron)',
-					other: 'Something else'
-				},
-				otherHint: "You'll hear first whether a model of it is possible."
-			},
-			link: {
-				label: 'Link to 3D or CAD data, or to a video (optional)',
-				help: 'A shared link is enough, such as a planner download or a cloud folder. For the video: about a minute, slowly once around the product. With a link, the photos are optional.'
-			},
-			photos: {
-				label: 'Three photos of the product',
-				help: 'Front, side and back work best, on a plain background. JPEG, PNG, WebP or HEIC, up to 15 MB each.',
-				examples: [
-					{ view: 'Front', hint: 'the whole product in frame' },
-					{ view: 'Side', hint: 'against the same plain background' },
-					{ view: 'Back', hint: "so the model doesn't have to guess it" }
-				],
-				slot: (n) => `Photo ${n}`,
-				add: 'Add photo',
-				remove: (n) => `Remove photo ${n}`
-			},
-			size: {
-				label: 'Approximate size in cm (optional)',
-				parts: { height: 'Height', width: 'Width', depth: 'Depth' },
-				help: "So the model has your product's real size."
-			},
-			message: {
-				label: 'Anything else to know? (optional)',
-				placeholder: 'Colors, materials, or a link to the product page.'
-			},
-			consentFollowUp:
-				'Vectreal may email me about this model and about a paid pilot offer. I can withdraw this at any time.',
-			consentPhotos:
-				"I'm allowed to share these photos or data, and Vectreal may use them to make this model."
-		},
-		privacyNote: (days) =>
-			`Your details, photos and anything you share through a link are used only for this model and deleted ${days} days after delivery, unless you book a pilot. The model stays private unless you agree otherwise. To have everything deleted sooner, email info@vectreal.com with your reference code.`,
-		privacyLink: 'Privacy policy',
-		turnstileFailed:
-			'Verification could not load, which is usually an extension or a network blocking it. Reload to try again, or email the photos to',
-		submit: 'Send photos',
-		submitting: 'Sending',
-		next: {
-			heading: 'What happens next',
-			steps: [
-				'Your photos or data are looked at first, and you hear whether a model can be made from them.',
-				'If so, it arrives by email within two working days, as GLB and USDZ files, checked by hand.',
-				"You upload it to your product's own 3D slot in Shopify. Nothing to install."
-			],
-			note: 'A model made from photos approximates your product. You see it before anything goes live, and if you like it, five products can follow as a paid pilot.',
-			retention: (days) =>
-				`Your details, photos and data from your link are deleted ${days} days after the model is delivered, or ${days} days after you send them if no model can be made. A booked pilot follows its own agreement.`
-		},
-		fieldErrors: {
-			name: () => 'Please enter your name.',
-			email: () => 'Please enter a valid email address.',
-			company: () => 'Please enter your company or brand.',
-			productType: () => 'Please choose a product type.',
-			link: () => 'Please enter a valid link.',
-			photosCount: () => 'Please add three photos, or give a link above.',
-			photoType: (n) => `Photo ${n} isn't a JPEG, PNG, WebP or HEIC image.`,
-			photoSize: (n) => `Photo ${n} is larger than 15 MB.`,
-			size: () =>
-				'Please enter a size between 1 and 500 cm, or leave it empty.',
-			message: () => 'Please keep the message under 2,000 characters.',
-			consent: () => 'Please confirm this to send your photos.'
-		},
-		formErrors: {
-			validation: 'Please fix the highlighted fields.',
-			bot: 'Bot verification failed. Please try again.',
-			rateLimit:
-				'Too many requests from this address. Please wait a few minutes and try again.',
-			server:
-				"Your request couldn't be received right now. Please write to info@vectreal.com."
-		},
-		success: {
-			heading: 'Photos received',
-			body: (code) =>
-				`You'll hear back by email once your photos or data have been looked at. Your reference code is ${code}.`,
-			confirmationFailed:
-				"Your request arrived, but the confirmation email couldn't be sent. Keep your reference code.",
-			again: 'Send another product'
-		},
-		confirmationEmail: {
-			subject: (code) => `Your request arrived (${code})`,
-			preview: 'Your request is being looked at.',
-			greeting: (name) => `Hi ${name},`,
-			body: "Thanks for your request. You'll hear by email whether a 3D model can be made from it. If it can, the GLB and USDZ files follow within two working days.",
-			reference: 'Your reference code',
-			deletion:
-				'To have your photos, data and details deleted, reply to this email with your reference code.',
-			signature: 'Moritz Becker, Vectreal, Hamburg'
-		}
-	},
-	de: {
-		meta: {
-			title: 'Ein kostenloses 3D-Modell Ihres Produkts - Vectreal',
-			description:
-				'Drei Fotos eines Produkts genügen. Reichen sie für ein 3D-Modell, kommt es zurück, bereit für Shopifys eigenen 3D-Platz.'
-		},
-		hero: {
-			heading: 'Ein kostenloses 3D-Modell eines Ihrer Produkte',
-			lead: 'Aus drei Fotos eines Produkts wird ein Modell, das Ihre Kundinnen und Kunden im 3D-Platz Ihrer Shopify-Produktgalerie selbst drehen.',
-			alternatives:
-				'Am besten sind vorhandene 3D- oder CAD-Daten, etwa für Planer, sonst ein einminütiges Video einmal um das Produkt herum, beides als Link. Bei einfachen Produkten reichen drei Fotos.',
-			sceneLabel: 'Ein Beispielprodukt in 3D, zum Drehen',
-			action: 'Drei Fotos senden'
-		},
-		letterGreeting: (organization) => `Guten Tag, ${organization}.`,
-		languageLink: 'English',
-		fields: {
-			name: { label: 'Ihr Name', placeholder: 'Erika Mustermann' },
-			email: { label: 'Geschäftliche E-Mail', placeholder: 'sie@firma.de' },
-			company: { label: 'Firma oder Marke' },
-			productType: {
-				label: 'Welche Art von Produkt?',
-				placeholder: 'Produktart wählen',
-				options: {
-					furniture: 'Möbel und Leuchten',
-					shoes: 'Schuhe',
-					bags: 'Taschen und Accessoires',
-					electronics: 'Kleine Elektronik',
-					ceramics:
-						'Keramik und Küchenware (kein Glas, Emaille oder Gusseisen)',
-					other: 'Etwas anderes'
-				},
-				otherHint: 'Vorab erfahren Sie, ob sich davon ein Modell machen lässt.'
-			},
-			link: {
-				label: 'Link zu 3D- oder CAD-Daten oder zu einem Video (optional)',
-				help: 'Ein geteilter Link genügt, etwa ein Download für Planer oder ein Cloud-Ordner. Das Video: etwa eine Minute, langsam einmal um das Produkt herum. Mit Link sind die Fotos optional.'
-			},
-			photos: {
-				label: 'Drei Fotos des Produkts',
-				help: 'Am besten von vorne, von der Seite und von hinten, vor einem ruhigen Hintergrund. JPEG, PNG, WebP oder HEIC, bis zu 15 MB pro Foto.',
-				examples: [
-					{ view: 'Von vorn', hint: 'das ganze Produkt im Bild' },
-					{ view: 'Von der Seite', hint: 'vor demselben ruhigen Hintergrund' },
-					{
-						view: 'Von hinten',
-						hint: 'damit das Modell die Rückseite nicht raten muss'
-					}
-				],
-				slot: (n) => `Foto ${n}`,
-				add: 'Foto hinzufügen',
-				remove: (n) => `Foto ${n} entfernen`
-			},
-			size: {
-				label: 'Ungefähre Maße in cm (optional)',
-				parts: { height: 'Höhe', width: 'Breite', depth: 'Tiefe' },
-				help: 'Damit das Modell die echte Größe Ihres Produkts hat.'
-			},
-			message: {
-				label: 'Noch etwas Wichtiges? (optional)',
-				placeholder: 'Farben, Materialien oder ein Link zur Produktseite.'
-			},
-			consentFollowUp:
-				'Vectreal darf mir zu diesem Modell und zu einem kostenpflichtigen Pilotangebot E-Mails senden. Ich kann das jederzeit widerrufen.',
-			consentPhotos:
-				'Ich darf diese Fotos oder Daten weitergeben, und Vectreal darf sie verwenden, um dieses Modell zu erstellen.'
-		},
-		privacyNote: (days) =>
-			`Ihre Angaben, Fotos und alles, was Sie über einen Link teilen, werden nur für dieses Modell verwendet und ${days} Tage nach der Lieferung gelöscht, sofern Sie keinen Pilot buchen. Das Modell bleibt privat, wenn Sie nichts anderes vereinbaren. Für eine frühere Löschung schreiben Sie mit Ihrer Referenznummer an info@vectreal.com.`,
-		privacyLink: 'Datenschutzerklärung',
-		turnstileFailed:
-			'Die Prüfung konnte nicht geladen werden, meist weil eine Erweiterung oder das Netzwerk sie blockiert. Laden Sie die Seite neu oder senden Sie die Fotos an',
-		submit: 'Fotos senden',
-		submitting: 'Wird gesendet',
-		next: {
-			heading: 'So geht es weiter',
-			steps: [
-				'Ihre Fotos oder Daten werden zuerst angesehen, und Sie erfahren, ob sich daraus ein Modell machen lässt.',
-				'Wenn ja, kommt es in zwei Werktagen per E-Mail, als GLB- und USDZ-Datei und von Hand geprüft.',
-				'Sie laden es in den 3D-Platz Ihres Produkts in Shopify, ohne App.'
-			],
-			note: 'Ein Modell aus Fotos bildet Ihr Produkt nach. Sie sehen es, bevor etwas live geht, und gefällt es Ihnen, können fünf Produkte als bezahlter Pilot folgen.',
-			retention: (days) =>
-				`Ihre Angaben, Fotos und Daten aus Ihrem Link werden ${days} Tage nach der Lieferung des Modells gelöscht, oder ${days} Tage nach dem Senden, wenn sich keines machen lässt. Für einen gebuchten Pilot gilt dessen eigene Vereinbarung.`
-		},
-		fieldErrors: {
-			name: () => 'Bitte geben Sie Ihren Namen ein.',
-			email: () => 'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
-			company: () => 'Bitte geben Sie Ihre Firma oder Marke ein.',
-			productType: () => 'Bitte wählen Sie eine Produktart.',
-			link: () => 'Bitte geben Sie einen gültigen Link ein.',
-			photosCount: () =>
-				'Bitte fügen Sie drei Fotos hinzu oder geben Sie oben einen Link an.',
-			photoType: (n) => `Foto ${n} ist kein JPEG-, PNG-, WebP- oder HEIC-Bild.`,
-			photoSize: (n) => `Foto ${n} ist größer als 15 MB.`,
-			size: () =>
-				'Bitte geben Sie eine Größe zwischen 1 und 500 cm ein oder lassen Sie das Feld leer.',
-			message: () => 'Bitte halten Sie die Nachricht unter 2.000 Zeichen.',
-			consent: () => 'Bitte bestätigen Sie dies, um Ihre Fotos zu senden.'
-		},
-		formErrors: {
-			validation: 'Bitte korrigieren Sie die markierten Felder.',
-			bot: 'Die Bot-Prüfung ist fehlgeschlagen. Bitte versuchen Sie es erneut.',
-			rateLimit:
-				'Zu viele Anfragen von dieser Adresse. Bitte warten Sie einige Minuten und versuchen Sie es erneut.',
-			server:
-				'Ihre Anfrage konnte gerade nicht empfangen werden. Bitte schreiben Sie an info@vectreal.com.'
-		},
-		success: {
-			heading: 'Fotos erhalten',
-			body: (code) =>
-				`Nach einem Blick auf Ihre Fotos oder Daten bekommen Sie eine E-Mail. Ihre Referenznummer lautet ${code}.`,
-			confirmationFailed:
-				'Ihre Anfrage ist angekommen, aber die Bestätigung per E-Mail ging nicht raus. Bitte notieren Sie Ihre Referenznummer.',
-			again: 'Weiteres Produkt senden'
-		},
-		confirmationEmail: {
-			subject: (code) => `Ihre Anfrage ist angekommen (${code})`,
-			preview: 'Ihre Anfrage wird angesehen.',
-			greeting: (name) => `Guten Tag ${name},`,
-			body: 'vielen Dank für Ihre Anfrage. Per E-Mail erfahren Sie, ob sich daraus ein 3D-Modell machen lässt. Wenn ja, kommen die GLB- und USDZ-Datei in zwei Werktagen.',
-			reference: 'Ihre Referenznummer',
-			deletion:
-				'Sollen Ihre Fotos, Daten und Angaben gelöscht werden, antworten Sie auf diese E-Mail mit Ihrer Referenznummer.',
-			signature: 'Moritz Becker, Vectreal, Hamburg'
-		}
-	}
-}

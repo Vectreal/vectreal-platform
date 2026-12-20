@@ -4,8 +4,7 @@ import {
 	getDashboardSceneLoadErrorMessage,
 	getUploadLoadErrorMessage,
 	listFileNames,
-	missingTexturesNotice,
-	uploadLoadErrorLink
+	missingTexturesNotice
 } from './scene-load-error-messages'
 
 import type { StructuredLoadError } from '@vctrl/hooks/use-load-model'
@@ -68,13 +67,12 @@ describe('an upload refused for what it was', () => {
 		context: { selection }
 	})
 
-	it('tells someone with photos there is no model, and links the offer', () => {
+	it('tells someone with photos there is no model', () => {
 		const error = refused({ kind: 'photos' })
 
 		expect(getUploadLoadErrorMessage(error)).toBe(
 			'Photos are not a 3D model, so there is nothing here to open.'
 		)
-		expect(uploadLoadErrorLink(error)?.to).toBe('/free-model')
 	})
 
 	it('names a Blender file and how to export it', () => {
@@ -94,13 +92,12 @@ describe('an upload refused for what it was', () => {
 		).toContain('chair.zip is a zip archive')
 	})
 
-	it('keeps the format list, and no link, for anything else', () => {
+	it('keeps the format list for anything else', () => {
 		const error = refused(null)
 
 		expect(getUploadLoadErrorMessage(error)).toMatch(
 			/^Unsupported model format/
 		)
-		expect(uploadLoadErrorLink(error)).toBeNull()
 	})
 })
 

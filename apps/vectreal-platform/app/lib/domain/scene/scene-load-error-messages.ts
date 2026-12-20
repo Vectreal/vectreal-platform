@@ -4,28 +4,7 @@ import {
 	unreadableSelectionOf
 } from '@vctrl/hooks/use-load-model'
 
-import { MODEL_INTAKE_PATH } from '../model-intake/model-intake-shared'
-
 import type { StructuredLoadError } from '@vctrl/hooks/use-load-model'
-
-/**
- * Where a refusal sends someone who brought photos: the offer that turns three
- * photos into a model. Read by the publisher and the converter, so the two
- * surfaces cannot point the same visitor in different directions.
- */
-export const PHOTOS_REFUSAL_LINK = {
-	to: MODEL_INTAKE_PATH,
-	label: 'Get a free 3D model from your photos'
-} as const
-
-/** The link a refusal carries, or `null` when it carries none. */
-export function uploadLoadErrorLink(
-	error: StructuredLoadError | null
-): typeof PHOTOS_REFUSAL_LINK | null {
-	return unreadableSelectionOf(error)?.kind === 'photos'
-		? PHOTOS_REFUSAL_LINK
-		: null
-}
 
 /**
  * File names as a sentence lists them: "a.png", "a.png and b.png", "a.png,

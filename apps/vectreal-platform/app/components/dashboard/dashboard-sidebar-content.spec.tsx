@@ -47,31 +47,17 @@ function renderWith(internalPages: DashboardInternalPages) {
 }
 
 describe('the internal pages in the dashboard sidebar', () => {
-	it('links nothing internal for someone neither gate lets in', () => {
-		renderWith({ generations: false, intake: false })
+	it('links nothing internal for someone the gate does not let in', () => {
+		renderWith({ generations: false })
 
 		expect(screen.queryByText(/\(internal\)/)).toBeNull()
 	})
 
-	it('links each page its gate lets this user open, marked internal', () => {
-		renderWith({ generations: true, intake: true })
+	it('links the page the gate lets this user open, marked internal', () => {
+		renderWith({ generations: true })
 
 		expect(
 			screen.getByRole('link', { name: 'Go to Generations (internal)' })
 		).toHaveAttribute('href', '/dashboard/generations')
-		expect(
-			screen.getByRole('link', { name: 'Go to Model intake (internal)' })
-		).toHaveAttribute('href', '/dashboard/intake')
-	})
-
-	it('links only the page that is open to them', () => {
-		renderWith({ generations: true, intake: false })
-
-		expect(
-			screen.getByRole('link', { name: 'Go to Generations (internal)' })
-		).toBeTruthy()
-		expect(
-			screen.queryByRole('link', { name: 'Go to Model intake (internal)' })
-		).toBeNull()
 	})
 })

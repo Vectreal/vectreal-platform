@@ -2,7 +2,6 @@ import { modelFormatForFileName } from '@vctrl/core/model-formats'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useSetAtom } from 'jotai/react'
 import { useCallback, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useConsent } from '../../components/consent/consent-context'
@@ -11,8 +10,7 @@ import { buildSceneUploadFailedAnalyticsProps } from '../../lib/domain/analytics
 import { getSceneNameFromFileName } from '../../lib/domain/scene'
 import {
 	getUploadLoadErrorMessage,
-	missingTexturesNotice,
-	uploadLoadErrorLink
+	missingTexturesNotice
 } from '../../lib/domain/scene/scene-load-error-messages'
 import { clearPendingSceneDraft } from '../../lib/persistence/pending-scene-idb'
 import { usePostHog } from '../../lib/posthog/posthog-react'
@@ -115,24 +113,7 @@ export function useSceneUpload() {
 				const message =
 					failureMessage?.(result.error) ??
 					getUploadLoadErrorMessage(result.error)
-				const link = uploadLoadErrorLink(result.error)
-				/*
-				  A link under the sentence rather than the toast's action button,
-				  which sits beside it and squeezed the sentence into a column a
-				  few words wide. It is a navigation, so it is a link.
-				*/
-				toast.error(
-					message,
-					link
-						? {
-								description: (
-									<Link to={link.to} className="underline underline-offset-2">
-										{link.label}
-									</Link>
-								)
-							}
-						: undefined
-				)
+				toast.error(message)
 
 				if (consent?.analytics && result.error) {
 					posthog?.capture(

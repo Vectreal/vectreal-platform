@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-	deleteIntakeById,
+	deleteIntakeByReference,
 	purgeExpiredIntakes
 } from './model-intake-deletion.server'
 
@@ -36,9 +36,10 @@ vi.mock('./model-intake-repository.server', () => ({
 	findExistingIntakeIds: async (ids: string[]) =>
 		new Set(ids.filter((id) => rows.has(id))),
 	deleteExpiredIntakeLetters: async () => [],
-	findIntakeForDeletion: async (id: string) =>
-		id === 'req-1' ? { id, photoPaths: ['req-1/1.jpg'] } : null,
-	findIntakeByReference: async () => null,
+	findIntakeByReference: async (reference: string) =>
+		reference === 'VCTR-1'
+			? { id: 'req-1', photoPaths: ['req-1/1.jpg'] }
+			: null,
 	selectExpiredIntakeLetters: async () => []
 }))
 
@@ -64,8 +65,8 @@ describe('deleting a request', () => {
 		expect(purged.orphans).toEqual(['orphan-9'])
 	})
 
-	it('a delete from the internal page does the same', async () => {
-		expect(await deleteIntakeById('req-1')).toBe(true)
+	it("a brand's deletion request by reference does the same", async () => {
+		expect(await deleteIntakeByReference('VCTR-1')).toBe(true)
 		expect(calls).toEqual(['folder req-1', 'row req-1'])
 	})
 

@@ -56,7 +56,6 @@ export interface DashboardActor {
  */
 export interface DashboardInternalPages {
 	readonly generations: boolean
-	readonly intake: boolean
 }
 
 export interface OrganizationMemberWithUser {

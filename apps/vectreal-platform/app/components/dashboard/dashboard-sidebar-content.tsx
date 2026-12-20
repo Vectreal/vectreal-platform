@@ -38,7 +38,6 @@ import {
 	FolderOpen,
 	Gauge,
 	ImageUp,
-	Inbox,
 	LayoutDashboard,
 	ArrowUpCircleIcon
 } from 'lucide-react'
@@ -98,15 +97,6 @@ function internalLinks(pages: DashboardInternalPages): SidebarLinkItem[] {
 						title: 'Generations (internal)',
 						url: DASHBOARD_ROUTES.GENERATIONS,
 						icon: ImageUp
-					}
-				]
-			: []),
-		...(pages.intake
-			? [
-					{
-						title: 'Model intake (internal)',
-						url: '/dashboard/intake',
-						icon: Inbox
 					}
 				]
 			: [])

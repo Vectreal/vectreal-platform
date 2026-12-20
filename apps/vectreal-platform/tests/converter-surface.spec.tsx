@@ -985,7 +985,7 @@ describe('a load that lost does not describe the page', () => {
 })
 
 describe('a refusal for photos', () => {
-	it('links the free-model offer, and no other refusal does', async () => {
+	it('carries no link, for photos or anything else', async () => {
 		render(<ConverterSurface pair={gltfToGlb} />)
 
 		drop([new File(['x'], 'front.jpg')])
@@ -993,7 +993,7 @@ describe('a refusal for photos', () => {
 		await refuse(0, 'unsupported_format', { selection: { kind: 'photos' } })
 
 		const alert = await screen.findByRole('alert')
-		expect(alert.querySelector('a')?.getAttribute('href')).toBe('/free-model')
+		expect(alert.querySelector('a')).toBeNull()
 
 		drop([new File(['x'], 'notes.txt')])
 		await waitFor(() => expect(loadCalls).toHaveLength(2))
