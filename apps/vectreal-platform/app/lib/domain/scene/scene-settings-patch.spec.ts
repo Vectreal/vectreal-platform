@@ -111,6 +111,21 @@ describe('the opening material variant, through a presentation patch', () => {
 	})
 })
 
+describe('the material variant picker, through a presentation patch', () => {
+	it('is accepted as a boolean only', () => {
+		expect(
+			updateSceneSettingsInputSchema.safeParse({
+				presentation: { showMaterialVariantPicker: true }
+			}).success
+		).toBe(true)
+		expect(
+			updateSceneSettingsInputSchema.safeParse({
+				presentation: { showMaterialVariantPicker: 'yes' }
+			}).success
+		).toBe(false)
+	})
+})
+
 describe('a lighting patch', () => {
 	it('is accepted by the public contract', () => {
 		const parsed = updateSceneSettingsInputSchema.safeParse({

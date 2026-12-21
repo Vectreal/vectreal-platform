@@ -891,6 +891,12 @@ export interface ScenePresentationSettings {
 	 * `set_material_variant`.
 	 */
 	materialVariant?: string
+	/**
+	 * Whether the viewer draws its material variant picker, for a model with
+	 * two or more variants. Absent means not shown, so scenes saved before
+	 * this field existed keep the viewer they had.
+	 */
+	showMaterialVariantPicker?: boolean
 }
 
 /** When a published scene loads; see `interactionStart`. */

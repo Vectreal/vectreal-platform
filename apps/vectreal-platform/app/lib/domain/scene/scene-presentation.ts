@@ -61,7 +61,8 @@ export function normalizePresentationSettings(
 		unloadWhenOffscreen,
 		interactionStart,
 		locale,
-		materialVariant
+		materialVariant,
+		showMaterialVariantPicker
 	} = presentation as ScenePresentationSettings
 	const sceneLocale = normalizeSceneLocale(locale)
 	const trimmedAltText = typeof altText === 'string' ? altText.trim() : ''
@@ -93,6 +94,9 @@ export function normalizePresentationSettings(
 		// Kept as written: a variant is addressed by its exact name in the model.
 		...(typeof materialVariant === 'string' && materialVariant
 			? { materialVariant }
+			: {}),
+		...(typeof showMaterialVariantPicker === 'boolean'
+			? { showMaterialVariantPicker }
 			: {})
 	}
 
@@ -159,6 +163,16 @@ export function shouldShowInteractionHint(
 	presentation: ScenePresentationSettings | undefined | null
 ): boolean {
 	return presentation?.showInteractionHint === true
+}
+
+/**
+ * Whether a published scene draws the material variant picker. Absent means
+ * not shown; see `ScenePresentationSettings.showMaterialVariantPicker`.
+ */
+export function shouldShowMaterialVariantPicker(
+	presentation: ScenePresentationSettings | undefined | null
+): boolean {
+	return presentation?.showMaterialVariantPicker === true
 }
 
 /**

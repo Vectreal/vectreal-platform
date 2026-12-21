@@ -16,6 +16,8 @@ interface OverlayProps {
 	animationControls?: React.ReactNode
 	/** The switcher between scene cameras, when there is more than one. */
 	cameraControls?: React.ReactNode
+	/** The material variant picker, stacked above the camera switcher. */
+	materialVariantPicker?: React.ReactNode
 	/** The way back from a hotspot's camera. */
 	sceneViewReturn?: React.ReactNode
 	/** The full screen button, where the author asked for one. */
@@ -38,6 +40,7 @@ const Overlay = ({
 	popover,
 	animationControls,
 	cameraControls,
+	materialVariantPicker,
 	sceneViewReturn,
 	fullscreenControl,
 	interactionHint,
@@ -116,7 +119,12 @@ const Overlay = ({
 								{animationControls}
 							</div>
 						)}
-						{cameraControls}
+						{(materialVariantPicker || cameraControls) && (
+							<div className={CHROME_PLACEMENT.bottomCenter}>
+								{materialVariantPicker}
+								{cameraControls}
+							</div>
+						)}
 						{sceneViewReturn}
 						{tapToActivate}
 						{popover}

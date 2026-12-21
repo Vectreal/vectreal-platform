@@ -60,6 +60,7 @@ import {
 	AnimationControls,
 	CameraControls,
 	Canvas,
+	MaterialVariantPicker,
 	Overlay,
 	SceneViewReturn
 } from './components'
@@ -600,6 +601,13 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 */
 	showAnimationControls?: boolean
 	/**
+	 * Whether the viewer draws its material variant picker, for a model with
+	 * two or more variants. Default false. It switches through
+	 * `set_material_variant`, so `material_variant_changed` follows it; the
+	 * picker is exported as `MaterialVariantPicker` for a host's own layout.
+	 */
+	showMaterialVariantPicker?: boolean
+	/**
 	 * Whether the viewer draws its own switcher between the scene cameras.
 	 * Default true.
 	 *
@@ -1005,6 +1013,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		locale,
 		messages: messageOverrides,
 		showAnimationControls = true,
+		showMaterialVariantPicker = false,
 		showCameraControls = true,
 		// Editor affordances
 		shadowLightEditable,
@@ -1221,6 +1230,14 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		redraw: redrawScene
 	})
 	const { execute: executeMaterialVariant } = materialVariants
+	// Two variants at least: a picker with one segment chooses nothing.
+	const showVariantPicker =
+		showMaterialVariantPicker && materialVariants.variants.length > 1
+	const selectMaterialVariant = useCallback(
+		(variant: string) =>
+			executeMaterialVariant({ type: 'set_material_variant', variant }),
+		[executeMaterialVariant]
+	)
 
 	// Filled in below, once the camera state it reads exists. A ref keeps the
 	// command executor's identity independent of every camera change.
@@ -1842,6 +1859,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											/>
 										) : null
 									}
+									materialVariantPicker={
+										showVariantPicker ? (
+											<MaterialVariantPicker
+												variants={materialVariants.variants}
+												shown={materialVariants.shown}
+												onSelect={selectMaterialVariant}
+											/>
+										) : null
+									}
 									cameraControls={
 										showCameraSwitcher ? (
 											<CameraControls
@@ -1881,7 +1907,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 										interactionHint.visible && interactionHintText ? (
 											<InteractionHint
 												text={interactionHintText}
-												aboveSwitcher={showCameraSwitcher}
+												rowsBelow={
+													((showVariantPicker ? 1 : 0) +
+														(showCameraSwitcher ? 1 : 0)) as 0 | 1 | 2
+												}
 											/>
 										) : null
 									}

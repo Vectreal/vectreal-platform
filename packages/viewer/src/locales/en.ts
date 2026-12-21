@@ -61,6 +61,12 @@ export const en = {
 	unnamedCamera: 'Unnamed camera',
 	hotspotView: 'Hotspot view',
 
+	materialVariants: 'Finishes',
+	previousMaterialVariant: 'Previous finish',
+	nextMaterialVariant: 'Next finish',
+	chooseMaterialVariant: 'Finish: {name}. Choose a finish',
+	ownMaterials: 'Original',
+
 	backToSceneView: 'Back to scene view',
 	viewingHotspot: 'Viewing {name}',
 

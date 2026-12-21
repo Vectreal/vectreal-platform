@@ -8,6 +8,7 @@ import { resolveBakedShadowSource } from '../../lib/domain/scene/client/baked-sh
 import {
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
+	shouldShowMaterialVariantPicker,
 	shouldShowInteractionHint,
 	shouldUnloadWhenOffscreen,
 	shouldShowSceneViewReturn
@@ -207,6 +208,9 @@ const SceneEmbedViewer = memo(
 					)}
 					locale={sceneData?.presentation?.locale}
 					materialVariant={sceneData?.presentation?.materialVariant}
+					showMaterialVariantPicker={shouldShowMaterialVariantPicker(
+						sceneData?.presentation
+					)}
 					label={resolveSceneAltText(sceneData?.presentation, sceneData?.meta)}
 					// Normalized, so a scene saved before a shadow field existed
 					// renders the way it was authored.

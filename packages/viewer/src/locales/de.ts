@@ -48,6 +48,12 @@ export const de: ViewerMessages = {
 	unnamedCamera: 'Unbenannte Kamera',
 	hotspotView: 'Hotspot-Ansicht',
 
+	materialVariants: 'Ausführungen',
+	previousMaterialVariant: 'Vorherige Ausführung',
+	nextMaterialVariant: 'Nächste Ausführung',
+	chooseMaterialVariant: 'Ausführung: {name}. Ausführung wählen',
+	ownMaterials: 'Original',
+
 	backToSceneView: 'Zurück zur Szenenansicht',
 	viewingHotspot: 'Ansicht: {name}',
 

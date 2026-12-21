@@ -56,6 +56,13 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 		)
 	})
 
+	it('shows the material variant picker as visitors see it, on the variant the scene opens on', () => {
+		expect(source).toMatch(
+			/showMaterialVariantPicker=\{\s*showsVisitorChrome &&\s*shouldShowMaterialVariantPicker\(presentation\)\s*\}/
+		)
+		expect(source).toContain('materialVariant={presentation?.materialVariant}')
+	})
+
 	it("leaves the editor's own playback bar out meanwhile", () => {
 		expect(source).toMatch(
 			/const isAnimationBarShown =\s*!showsVisitorChrome &&/
