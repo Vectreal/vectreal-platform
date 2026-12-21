@@ -13,6 +13,7 @@
  * creates a product, a price or a subscription anywhere.
  */
 
+import Stripe from 'stripe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ORG_ID = 'org-1'
@@ -292,6 +293,36 @@ describe('an organization with nothing live to change', () => {
 			)
 		}
 	)
+
+	/*
+	  A stored id Stripe does not have (a row copied across accounts, or a
+	  test-mode id) has nothing live to duplicate, and must not turn every
+	  attempt to subscribe again into a 500.
+	*/
+	it('opens hosted checkout when Stripe has no such subscription', async () => {
+		storedAs('past_due')
+		stripe.subscriptions.retrieve.mockRejectedValue(
+			new Stripe.errors.StripeInvalidRequestError({
+				type: 'invalid_request_error',
+				code: 'resource_missing',
+				message: 'No such subscription'
+			})
+		)
+
+		const response = await action(post())
+
+		expect(response.status).toBe(201)
+		expect(stripe.subscriptions.update).not.toHaveBeenCalled()
+		expect(stripe.checkout.sessions.create).toHaveBeenCalledOnce()
+	})
+
+	it('does not open checkout when Stripe cannot be read', async () => {
+		storedAs('active')
+		stripe.subscriptions.retrieve.mockRejectedValue(new Error('Stripe down'))
+
+		await expect(action(post())).rejects.toThrow('Stripe down')
+		expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
+	})
 
 	it('opens hosted checkout when it has never subscribed', async () => {
 		storedAs('none', { subscription: null, customer: null }, 'free')

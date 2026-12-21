@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useFetcher } from 'react-router'
+import { useFetcher, useNavigate } from 'react-router'
+
+import { parseUpgradeAction } from '../lib/domain/billing/upgrade-action'
 
 import type { PaidPlan } from '../constants/plan-config'
 import type { BillingPeriod } from '../lib/domain/billing/plan-price'
@@ -29,9 +31,14 @@ export interface CheckoutRequest {
  * The upgrade page and the limit notice both start checkout, so both read the
  * same answer here: whether the reader is on the way (`isSubmitting`), and the
  * refusal's message when checkout said no (`error`).
+ *
+ * A refusal whose action is `billing` is followed rather than shown. Checkout
+ * says that when a payment is outstanding or the subscription is paused, and
+ * a bigger plan does not fix either, so the billing page is the next step.
  */
 export function useCheckoutRedirect() {
 	const checkoutFetcher = useFetcher()
+	const navigate = useNavigate()
 
 	/*
 	  Held across the redirect, because the fetcher does not stay busy for it.
@@ -53,6 +60,12 @@ export function useCheckoutRedirect() {
 		setIsRedirecting(true)
 		window.location.href = checkoutFetcher.data.data.redirectUrl
 	}, [checkoutFetcher.state, checkoutFetcher.data])
+
+	useEffect(() => {
+		if (checkoutFetcher.state !== 'idle') return
+		const refusal = parseUpgradeAction(checkoutFetcher.data)
+		if (refusal?.kind === 'billing') navigate(refusal.href)
+	}, [checkoutFetcher.state, checkoutFetcher.data, navigate])
 
 	/*
 	  Cleared when the page is shown again, which is the common way back from
