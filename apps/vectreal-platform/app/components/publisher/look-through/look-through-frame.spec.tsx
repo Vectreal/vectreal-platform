@@ -47,7 +47,10 @@ import type { SceneCameraSnapshot } from '@vctrl/viewer'
 
 // The Camera panel's Looks at reads the model on stage; there is none here.
 vi.mock('@vctrl/hooks/use-load-model', () => ({
-	useModelContext: () => ({ file: null })
+	useModelContext: () => ({
+		file: null,
+		optimizer: { getSource: () => null }
+	})
 }))
 
 const toasts = vi.hoisted(() => ({

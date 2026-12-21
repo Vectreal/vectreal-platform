@@ -29,7 +29,7 @@ import {
 	LOOK_THROUGH_DONE_ID,
 	useLookThrough
 } from '../look-through/use-look-through'
-import { COMPOSE_TOOL_DEFINITIONS } from '../sidebars/compose-sidebar/compose-tools'
+import { useAvailableComposeTools } from '../sidebars/compose-sidebar/use-available-compose-tools'
 import { PUBLISHER_EDGE_INSET, PUBLISHER_LAYER } from './shell-layout'
 import { usePreviewToggle } from './use-preview-toggle'
 
@@ -74,6 +74,7 @@ export const ToolBar = memo(() => {
 	const setProcessState = useSetAtom(processAtom)
 	const prefersReducedMotion = useReducedMotion()
 	const activeToolIndicatorId = useId()
+	const tools = useAvailableComposeTools()
 
 	const routeParams = useParams()
 	const { projectId } = useAtomValue(currentLocationAtom)
@@ -127,30 +128,28 @@ export const ToolBar = memo(() => {
 						// back, so the clip does not cut a focused trigger's ring.
 						className="-m-1 flex shrink-0 items-center gap-1 overflow-hidden p-1"
 					>
-						{COMPOSE_TOOL_DEFINITIONS.map(
-							({ value, icon: Icon, shortLabel }) => {
-								const isActive = value === openComposeTool
-								return (
-									<button
-										key={value}
-										type="button"
-										aria-pressed={isActive}
-										onClick={() => handleToolSelect(value)}
-										className={cn(
-											triggerClassName,
-											'relative isolate',
-											isActive ? 'text-background' : restingClassName
-										)}
-									>
-										{isActive && (
-											<ActiveIndicator layoutId={activeToolIndicatorId} />
-										)}
-										<Icon aria-hidden />
-										{shortLabel}
-									</button>
-								)
-							}
-						)}
+						{tools.map(({ value, icon: Icon, shortLabel }) => {
+							const isActive = value === openComposeTool
+							return (
+								<button
+									key={value}
+									type="button"
+									aria-pressed={isActive}
+									onClick={() => handleToolSelect(value)}
+									className={cn(
+										triggerClassName,
+										'relative isolate',
+										isActive ? 'text-background' : restingClassName
+									)}
+								>
+									{isActive && (
+										<ActiveIndicator layoutId={activeToolIndicatorId} />
+									)}
+									<Icon aria-hidden />
+									{shortLabel}
+								</button>
+							)
+						})}
 						<span aria-hidden className="ds-divider mx-1 h-5 w-px shrink-0" />
 					</motion.div>
 				)}

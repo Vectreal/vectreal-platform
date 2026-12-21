@@ -20,8 +20,16 @@ import type { ComposeTool } from '../../../../types/publisher-config'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 
+/**
+ * The data a tool edits when the model may have none of it. A tool that
+ * names one shows only while the model has it; the others always show,
+ * because what they edit is the scene's own or something the author adds.
+ */
+type ComposeToolData = 'material-variants' | 'animation-clips'
+
 interface ComposeToolDefinition {
 	value: ComposeTool
+	needs?: ComposeToolData
 	label: string
 	shortLabel: string
 	description: string
@@ -59,6 +67,7 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	},
 	{
 		value: 'variants',
+		needs: 'material-variants',
 		label: 'Variants',
 		shortLabel: 'Variants',
 		description:
@@ -86,6 +95,7 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	},
 	{
 		value: 'animation',
+		needs: 'animation-clips',
 		label: 'Animation',
 		shortLabel: 'Animation',
 		description:
@@ -103,4 +113,4 @@ function getComposeToolDefinition(value: ComposeTool): ComposeToolDefinition {
 }
 
 export { COMPOSE_TOOL_DEFINITIONS, getComposeToolDefinition }
-export type { ComposeToolDefinition }
+export type { ComposeToolData, ComposeToolDefinition }
