@@ -21,6 +21,7 @@ import {
 	renameDialogAtom
 } from '../../lib/stores/dashboard-management-store'
 import { ConfirmDestructiveDialog } from '../shared/confirm-destructive-dialog'
+import { LimitNotice } from '../upgrade/limit-notice'
 import { MoveItemsDialog } from './move-items-dialog'
 
 /**
@@ -66,11 +67,28 @@ export const DashboardManagementDialogs = () => {
 
 	const isBusy = mutations.state !== 'idle'
 
+	const closeCreateFolderDialog = () => {
+		mutations.reset()
+		setCreateFolderDialog((prev) => ({
+			...prev,
+			open: false,
+			name: '',
+			description: ''
+		}))
+	}
+
 	return (
 		<>
 			<Dialog
 				open={createFolderDialog.open}
 				onOpenChange={(open) => {
+					/*
+					  Held open while the create is in flight, as Cancel is: a response
+					  landing after close would set a limit nobody sees until the
+					  dialog next opens. A closed dialog forgets the attempt's notice.
+					*/
+					if (!open && isBusy) return
+					if (!open) mutations.reset()
 					setCreateFolderDialog((prev) => ({ ...prev, open }))
 				}}
 			>
@@ -101,18 +119,20 @@ export const DashboardManagementDialogs = () => {
 						}}
 						placeholder="Folder description (optional)"
 					/>
+					{mutations.lastLimit ? (
+						<LimitNotice
+							{...mutations.lastLimit}
+							announce
+							actionAttempted="folder_create"
+							// The dialog lives in the layout and would stay open over the page.
+							onAction={closeCreateFolderDialog}
+						/>
+					) : null}
 					<DialogFooter>
 						<Button
 							variant="outline"
 							disabled={isBusy}
-							onClick={() => {
-								setCreateFolderDialog((prev) => ({
-									...prev,
-									open: false,
-									name: '',
-									description: ''
-								}))
-							}}
+							onClick={closeCreateFolderDialog}
 						>
 							Cancel
 						</Button>

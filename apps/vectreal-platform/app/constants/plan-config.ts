@@ -322,6 +322,28 @@ export type LimitKey =
 	| 'org_seats'
 	| 'api_keys_per_org'
 
+/*
+  A total record over `LimitKey`, so a limit added to the union and not here
+  fails to compile. A `Set` for the prototype reason `isPlan` gives.
+*/
+const LIMIT_LOOKUP: ReadonlySet<string> = new Set<string>(
+	Object.keys({
+		storage_bytes_total: true,
+		storage_bytes_per_scene: true,
+		scenes_total: true,
+		scenes_published_concurrent: true,
+		projects_total: true,
+		folders_total: true,
+		org_seats: true,
+		api_keys_per_org: true
+	} satisfies Record<LimitKey, true>)
+)
+
+/** Whether an untrusted value, such as a refusal body's `limitKey`, names a limit. */
+export function isLimitKey(value: unknown): value is LimitKey {
+	return typeof value === 'string' && LIMIT_LOOKUP.has(value)
+}
+
 /**
  * Numeric quota limits per plan.
  * `null` = unlimited (enterprise custom; read from org_limit_overrides).

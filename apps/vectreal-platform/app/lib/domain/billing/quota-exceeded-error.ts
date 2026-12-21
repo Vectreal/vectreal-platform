@@ -1,4 +1,4 @@
-import type { Plan } from '../../../constants/plan-config'
+import type { LimitKey, Plan } from '../../../constants/plan-config'
 
 /**
  * Thrown when an organisation has consumed its hard quota for a given limit key.
@@ -8,7 +8,7 @@ import type { Plan } from '../../../constants/plan-config'
 export class QuotaExceededError extends Error {
 	/** The organization whose limit refused, which is where an upgrade goes. */
 	readonly organizationId: string
-	readonly limitKey: string
+	readonly limitKey: LimitKey
 	readonly currentValue: number
 	readonly limit: number | null
 	readonly plan: Plan
@@ -16,7 +16,7 @@ export class QuotaExceededError extends Error {
 
 	constructor(params: {
 		organizationId: string
-		limitKey: string
+		limitKey: LimitKey
 		currentValue: number
 		limit: number | null
 		plan: Plan

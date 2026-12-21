@@ -1,7 +1,9 @@
 import {
 	isBillingStateReadOnly,
-	isPaidPlan
+	isPaidPlan,
+	type Plan
 } from '../../../constants/plan-config'
+import { describeLimitReached } from '../../../constants/product-copy'
 import { getPosthogClient } from '../../posthog/posthog-client.server'
 import { findDefaultOrganizationId } from '../user/user-repository.server'
 import { getCheckoutOptions } from './billing-dashboard-loader.server'
@@ -13,6 +15,7 @@ import { getOrgStripeIds } from './stripe-subscription-sync.server'
 import {
 	decideUpgradeAction,
 	JUMP_OFF_BILLING_PERIOD,
+	type LimitNoticeData,
 	type UpgradeAction,
 	type UpgradeActionInput
 } from './upgrade-action'
@@ -79,32 +82,65 @@ export async function resolveRefusalUpgrade(
 	) {
 		return null
 	}
+	return resolveUpgradeAction({
+		organizationId: error.organizationId,
+		actorUserId,
+		upgradeTo: error.upgradeTo
+	})
+}
 
+/** A quota refusal as the notice a page action returns for it. */
+export async function limitNoticeFor(
+	error: QuotaExceededError,
+	actorUserId: string
+): Promise<LimitNoticeData> {
+	return {
+		...describeLimitReached(error),
+		upgrade: await resolveRefusalUpgrade(error, actorUserId),
+		limitKey: error.limitKey,
+		plan: error.plan
+	}
+}
+
+/**
+ * The same answer for a limit a page already knows is reached, before anyone
+ * presses anything: a loader that draws the limit notice in place of a form.
+ */
+export async function resolveUpgradeAction(input: {
+	organizationId: string
+	actorUserId: string
+	upgradeTo: Plan | null
+}): Promise<UpgradeAction | null> {
 	try {
-		return await resolve(error, actorUserId)
+		return await resolve(input)
 	} catch (cause) {
-		console.warn('[upgrade-action] refusal sent without an action', {
-			organizationId: error.organizationId,
+		console.warn('[upgrade-action] limit shown without an action', {
+			organizationId: input.organizationId,
 			cause: cause instanceof Error ? cause.message : String(cause)
 		})
 		return null
 	}
 }
 
-async function resolve(
-	error: QuotaExceededError | EntitlementRequiredError,
+async function resolve({
+	organizationId,
+	actorUserId,
+	upgradeTo
+}: {
+	organizationId: string
 	actorUserId: string
-): Promise<UpgradeAction | null> {
+	upgradeTo: Plan | null
+}): Promise<UpgradeAction | null> {
 	const ownOrganizationId = await findDefaultOrganizationId(actorUserId)
 	// Checkout sells only to the reader's own organization.
-	if (ownOrganizationId !== error.organizationId) return null
+	if (ownOrganizationId !== organizationId) return null
 
-	const subscription = await getOrgSubscription(error.organizationId)
+	const subscription = await getOrgSubscription(organizationId)
 	const base = {
 		...NOTHING_TO_SELL,
-		upgradeTo: error.upgradeTo,
+		upgradeTo,
 		/*
-		  From the subscription, not from the error's type: a quota refusal in
+		  From the subscription, not from the refusal's type: a quota refusal in
 		  an unpaid or past-due organization is a payment problem too, and
 		  checkout would open a second subscription beside the one owed.
 		*/
@@ -115,21 +151,20 @@ async function resolve(
 	}
 
 	// Nothing below changes the answer for these, so no Stripe or flag call.
-	if (base.paymentRequired || base.onContract || !isPaidPlan(error.upgradeTo)) {
+	if (base.paymentRequired || base.onContract || !isPaidPlan(upgradeTo)) {
 		return decideUpgradeAction(base)
 	}
-	const plan = error.upgradeTo
 
 	const [gate, options, stripeIds] = await Promise.all([
 		resolveCheckoutGate(getPosthogClient() ?? undefined, actorUserId),
 		cachedCheckoutOptions(),
-		getOrgStripeIds(error.organizationId)
+		getOrgStripeIds(organizationId)
 	])
 
 	return decideUpgradeAction({
 		...base,
 		checkoutOpen: gate.allowed,
-		priced: options?.[plan][JUMP_OFF_BILLING_PERIOD]?.priceId != null,
+		priced: options?.[upgradeTo][JUMP_OFF_BILLING_PERIOD]?.priceId != null,
 		hasSubscription: stripeIds?.stripeSubscriptionId != null
 	})
 }

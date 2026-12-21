@@ -24,13 +24,21 @@ import {
 	DetailPanelSection
 } from '../../components/layout-components'
 import { ConfirmDestructiveDialog } from '../../components/shared/confirm-destructive-dialog'
+import { LimitNotice } from '../../components/upgrade/limit-notice'
 import { isBillingStateReadOnly } from '../../constants/plan-config'
+import { describeLimitReached } from '../../constants/product-copy'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import {
 	getOrgSubscription,
+	getQuotaLimit,
+	getRecommendedUpgrade,
 	hasEntitlement
 } from '../../lib/domain/billing/entitlement-service.server'
 import { QuotaExceededError } from '../../lib/domain/billing/quota-exceeded-error'
+import {
+	limitNoticeFor,
+	resolveUpgradeAction
+} from '../../lib/domain/billing/upgrade-action.server'
 import { DASHBOARD_CONFIRMATION_TOKEN } from '../../lib/domain/dashboard/dashboard-confirmation'
 import {
 	canPerformDashboardOperation,
@@ -51,6 +59,7 @@ import { getUserByEmail } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
 import { Route } from './+types/organizations.$organizationId'
 
+import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
 import type { DashboardConfirmationPlan } from '../../lib/domain/dashboard/dashboard-confirmation'
 
 const updateOrganizationSchema = z.object({
@@ -165,14 +174,50 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw new Response('Organization not found', { status: 404 })
 	}
 
-	const [members, projectsTotal, subscription, orgMultiMember, orgRoles] =
-		await Promise.all([
-			getOrganizationMembers(organizationId, user.id),
-			getOrganizationProjectsTotal(organizationId, user.id),
-			getOrgSubscription(organizationId),
-			hasEntitlement(organizationId, 'org_multi_member'),
-			hasEntitlement(organizationId, 'org_roles')
-		])
+	const [
+		members,
+		projectsTotal,
+		subscription,
+		orgMultiMember,
+		orgRoles,
+		seats
+	] = await Promise.all([
+		getOrganizationMembers(organizationId, user.id),
+		getOrganizationProjectsTotal(organizationId, user.id),
+		getOrgSubscription(organizationId),
+		hasEntitlement(organizationId, 'org_multi_member'),
+		hasEntitlement(organizationId, 'org_roles'),
+		getQuotaLimit(organizationId, 'org_seats')
+	])
+
+	/*
+	  A plan without team members is a seat limit of one, so it is said the
+	  way every other reached limit is: what this plan includes, what the next
+	  gives, and the one press to get it.
+	*/
+	const upgradeTo = getRecommendedUpgrade(seats.effectivePlan)
+	// For whoever would invite: the owner and admins the page lets manage it.
+	const canManageOrg = canPerformDashboardOperation('organization:update', {
+		role: detail.membership.role
+	})
+	const seatNotice: LimitNoticeData | null =
+		orgMultiMember.granted || !canManageOrg
+			? null
+			: {
+					...describeLimitReached({
+						limitKey: 'org_seats',
+						limit: seats.limit,
+						plan: seats.effectivePlan,
+						upgradeTo
+					}),
+					upgrade: await resolveUpgradeAction({
+						organizationId,
+						actorUserId: user.id,
+						upgradeTo
+					}),
+					limitKey: 'org_seats',
+					plan: seats.effectivePlan
+				}
 
 	return data({
 		user,
@@ -185,6 +230,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			orgMultiMember: orgMultiMember.granted,
 			orgRoles: orgRoles.granted
 		},
+		seatNotice,
 		isReadOnlyBillingState: isBillingStateReadOnly(subscription.billingState)
 	})
 }
@@ -378,17 +424,18 @@ export async function action({ request, params }: Route.ActionArgs) {
 		  "Seat limit reached for your plan (10)".
 
 		  403 matches how the `org_multi_member` and `org_roles` refusals in this
-		  same action already answer, and the message reaches the same alert.
-
-		  No quota envelope: this page reads `error`, `success`, `message`,
-		  `intent` and `fieldErrors` off the action and nothing else, so the extra
-		  fields would be returned and dropped. Turning the refusal into the
-		  upgrade dialog `api-keys-new.tsx` opens means teaching the component
-		  `upgradeModalAtom`, which is a change to the page rather than to what
-		  this action answers. Filed.
+		  same action already answer. The notice is drawn where the alert would
+		  be, with the action to raise the limit.
 		*/
 		if (error instanceof QuotaExceededError) {
-			return data({ error: error.message, intent }, { status: 403 })
+			return data(
+				{
+					error: error.message,
+					intent,
+					notice: await limitNoticeFor(error, user.id)
+				},
+				{ status: 403 }
+			)
 		}
 
 		if (error instanceof ZodError) {
@@ -440,6 +487,7 @@ export default function OrganizationDetailPage({
 		  route's loader data. A read-only billing state has its own alert above.
 		*/
 		entitlements,
+		seatNotice,
 		isReadOnlyBillingState,
 		user
 	} = loaderData
@@ -486,8 +534,18 @@ export default function OrganizationDetailPage({
 		submit({ ...pendingAction.fields, csrf: csrfToken }, { method: 'post' })
 		setPendingAction(null)
 	}
+	/*
+	  Cast like `fieldErrors` below: React Router's union folds the refusal
+	  carrying a notice into the plain `{ error }` shape, which drops the field.
+	*/
+	const actionNotice =
+		actionData && 'notice' in actionData
+			? (actionData.notice as LimitNoticeData)
+			: null
 	const actionError =
-		actionData && 'error' in actionData ? actionData.error : undefined
+		actionData && 'error' in actionData && !actionNotice
+			? actionData.error
+			: undefined
 	const actionSuccess =
 		actionData && 'success' in actionData ? actionData.success : false
 	const actionMessage =
@@ -514,6 +572,14 @@ export default function OrganizationDetailPage({
 					<AlertCircle className="h-4 w-4" />
 					<AlertDescription>{actionError}</AlertDescription>
 				</Alert>
+			)}
+
+			{actionNotice && (
+				<LimitNotice
+					{...actionNotice}
+					announce
+					actionAttempted="member_invite"
+				/>
 			)}
 
 			{actionSuccess && actionMessage && (
@@ -636,7 +702,11 @@ export default function OrganizationDetailPage({
 					</RemixForm>
 				)}
 
-				{!entitlements.orgMultiMember && (
+				{seatNotice && (
+					<LimitNotice {...seatNotice} actionAttempted="member_invite" />
+				)}
+
+				{!entitlements.orgMultiMember && !seatNotice && (
 					<Alert>
 						<AlertDescription>
 							Multi-member collaboration is not available on this plan.

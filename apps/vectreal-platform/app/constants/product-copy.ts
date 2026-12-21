@@ -19,6 +19,7 @@
 import { IMPORTABLE_FORMAT_LABELS } from '@vctrl/core/model-formats'
 
 import {
+	DASHBOARD_LOCALE,
 	formatLimitCount,
 	formatLimitValue,
 	PUBLISHED_COPY_LOCALE
@@ -762,6 +763,93 @@ export const LIMIT_DISPLAY_LABELS: Record<LimitKey, string> = {
 	storage_bytes_per_scene: 'Max scene size',
 	api_keys_per_org: 'API keys',
 	org_seats: 'Team seats'
+}
+
+// ---------------------------------------------------------------------------
+// The limit notice: what was reached, and what the next plan gives.
+// ---------------------------------------------------------------------------
+
+/*
+  Each limit as an amount that fits "Free includes ___." The count keys take
+  their noun's plural from the value; the two byte keys read as a size. Total,
+  so a new limit cannot reach the notice without its words.
+*/
+const LIMIT_NOTICE_AMOUNTS: Record<LimitKey, (limit: number | null) => string> =
+	{
+		storage_bytes_total: (v) =>
+			`${formatLimitValue('storage_bytes_total', v, DASHBOARD_LOCALE)} of storage`,
+		storage_bytes_per_scene: (v) =>
+			`scenes up to ${formatLimitValue('storage_bytes_per_scene', v, DASHBOARD_LOCALE)}`,
+		scenes_total: (v) =>
+			formatLimitCount('scenes_total', v, 'scene', DASHBOARD_LOCALE),
+		scenes_published_concurrent: (v) =>
+			formatLimitCount(
+				'scenes_published_concurrent',
+				v,
+				'published scene',
+				DASHBOARD_LOCALE
+			),
+		projects_total: (v) =>
+			formatLimitCount('projects_total', v, 'project', DASHBOARD_LOCALE),
+		folders_total: (v) =>
+			formatLimitCount('folders_total', v, 'folder', DASHBOARD_LOCALE),
+		org_seats: (v) =>
+			formatLimitCount('org_seats', v, 'team seat', DASHBOARD_LOCALE),
+		api_keys_per_org: (v) =>
+			formatLimitCount('api_keys_per_org', v, 'API key', DASHBOARD_LOCALE)
+	}
+
+// Mid-sentence, so "Unlimited projects" reads "unlimited projects".
+const amountOf = (key: LimitKey, limit: number | null) =>
+	LIMIT_NOTICE_AMOUNTS[key](limit).replace(/^Unlimited/, 'unlimited')
+
+/**
+ * The title and sentence of the notice shown where a limit was reached.
+ *
+ * `limit` is the one that refused, with any per-organization override in it,
+ * so the sentence states what this organization has. The next plan's figure
+ * is its published one; Enterprise has none to publish.
+ */
+export function describeLimitReached(input: {
+	limitKey: LimitKey
+	limit: number | null
+	plan: Plan
+	upgradeTo: Plan | null
+}): { title: string; body: string } {
+	const { limitKey, limit, plan, upgradeTo } = input
+	const includes = `${PLAN_DISPLAY_NAMES[plan]} includes ${amountOf(limitKey, limit)}.`
+	const next =
+		upgradeTo === null
+			? ''
+			: upgradeTo === 'enterprise'
+				? ' Enterprise sets your limits with you.'
+				: ` ${PLAN_DISPLAY_NAMES[upgradeTo]} gives you ${amountOf(limitKey, PLAN_LIMITS[upgradeTo][limitKey])}.`
+
+	return {
+		title: `${LIMIT_DISPLAY_LABELS[limitKey]} limit reached`,
+		body: includes + next
+	}
+}
+
+/**
+ * The words on the notice's one button, by what it does. `plan` is the plan
+ * the action moves to; `billing` has none.
+ */
+export function upgradeActionLabel(
+	kind: 'checkout' | 'change' | 'contact' | 'billing',
+	plan: Plan | null
+): string {
+	const name = plan ? PLAN_DISPLAY_NAMES[plan] : ''
+	switch (kind) {
+		case 'checkout':
+			return `Upgrade to ${name}`
+		case 'change':
+			return `Change to ${name}`
+		case 'contact':
+			return `Talk to us about ${name}`
+		case 'billing':
+			return 'Update payment'
+	}
 }
 
 // ---------------------------------------------------------------------------
