@@ -57,6 +57,10 @@
 			"types": "./material-overrides/index.d.ts",
 			"default": "./material-overrides/index.js"
 		},
+		"./material-swatches": {
+			"types": "./material-swatches/index.d.ts",
+			"default": "./material-swatches/index.js"
+		},
 		"./light-bake": {
 			"types": "./light-bake/index.d.ts",
 			"default": "./light-bake/index.js"

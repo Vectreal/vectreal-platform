@@ -12,12 +12,17 @@ import MaterialVariantPicker, { fitsTrack } from './material-variant-picker'
 const chair = ['Mango Velvet', 'Peacock Velvet']
 const five = ['Oak', 'Walnut', 'Ash', 'Black', 'White']
 
-function renderPicker(variants: readonly string[], shown: null | string) {
+function renderPicker(
+	variants: readonly string[],
+	shown: null | string,
+	swatches?: Record<string, string>
+) {
 	const onSelect = vi.fn()
 	const view = render(
 		<MaterialVariantPicker
 			variants={variants}
 			shown={shown}
+			swatches={swatches}
 			onSelect={onSelect}
 		/>
 	)
@@ -168,6 +173,48 @@ describe('the material variant picker', () => {
 
 		layout.resizeTo(400)
 		expect(screen.getAllByRole('radio')).toHaveLength(2)
+	})
+})
+
+describe('the picker’s swatches', () => {
+	const swatchOf = (element: HTMLElement) =>
+		element.querySelector<HTMLElement>('[aria-hidden="true"]')
+
+	it('leads each segment with its swatch, the name still the segment’s name', () => {
+		renderPicker(chair, 'Mango Velvet', {
+			'Mango Velvet': 'data:mango',
+			'Peacock Velvet': 'data:peacock'
+		})
+
+		const peacock = screen.getByRole('radio', { name: 'Peacock Velvet' })
+		expect(swatchOf(peacock)?.style.backgroundImage).toBe('url("data:peacock")')
+	})
+
+	it('holds a neutral spot for a swatch not drawn yet, and none without swatches', () => {
+		renderPicker(chair, 'Mango Velvet', {})
+		const spot = swatchOf(screen.getByRole('radio', { name: 'Mango Velvet' }))
+		expect(spot).toBeTruthy()
+		expect(spot?.style.backgroundImage).toBe('')
+	})
+
+	it('shows no swatch when a host gives none', () => {
+		renderPicker(chair, 'Mango Velvet')
+		expect(
+			swatchOf(screen.getByRole('radio', { name: 'Mango Velvet' }))
+		).toBeNull()
+	})
+
+	it('shows the chosen variant’s swatch beside its name in the stepper, and no other', () => {
+		const { container } = renderPicker(five, 'Ash', {
+			Ash: 'data:ash',
+			Oak: 'data:oak'
+		})
+		const spots = container.querySelectorAll<HTMLElement>(
+			'span[aria-hidden="true"]'
+		)
+		expect(spots).toHaveLength(1)
+		expect(spots[0].style.backgroundImage).toBe('url("data:ash")')
+		expect(spots[0].nextElementSibling?.textContent).toBe('Ash')
 	})
 })
 

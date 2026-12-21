@@ -49,6 +49,12 @@ export default defineConfig({
 					import.meta.dirname,
 					'src/material-overrides/index.ts'
 				),
+				// Browser only, and loaded by the viewer on demand: the material
+				// variant picker's swatches.
+				'material-swatches': path.resolve(
+					import.meta.dirname,
+					'src/material-swatches/index.ts'
+				),
 				'light-bake': path.resolve(
 					import.meta.dirname,
 					'src/light-bake/index.ts'

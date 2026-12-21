@@ -14,15 +14,33 @@ const LONG = [
 ]
 const FIVE = ['Oak', 'Walnut', 'Black ash', 'White oak', 'Smoked oak']
 
+/** A swatch as the viewer draws one: a woven crop, here a stand-in pattern. */
+const weave = (color: string) =>
+	`data:image/svg+xml,${encodeURIComponent(
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4" fill="${color}"/><path d="M0 0h2v2H0zM2 2h2v2H2z" fill="#000" opacity=".15"/></svg>`
+	)}`
+const SWATCHES: Record<string, string> = {
+	'Mango Velvet': weave('#f26b3a'),
+	'Peacock Velvet': weave('#1f6f78'),
+	Oak: weave('#c8a272'),
+	Walnut: weave('#6b4a32'),
+	'Black ash': weave('#2b2826'),
+	'White oak': weave('#e0cfb2'),
+	'Smoked oak': weave('#8a6f55')
+}
+
 /** Holds the variant the way the viewer would, from its own events. */
 const Stage = ({
 	variants,
 	theme,
 	initial,
 	width,
-	withCameras
+	withCameras,
+	swatches
 }: {
 	variants: string[]
+	/** The swatches by name; empty while the viewer is still drawing them. */
+	swatches?: Record<string, string>
 	theme: 'light' | 'dark'
 	/** Null for the model's own materials. */
 	initial: null | string
@@ -46,6 +64,7 @@ const Stage = ({
 				<MaterialVariantPicker
 					variants={variants}
 					shown={shown}
+					swatches={swatches}
 					onSelect={setShown}
 				/>
 				{withCameras ? (
@@ -123,4 +142,20 @@ export const AboveTheCameraSwitcher: Story = { args: { withCameras: true } }
 
 export const AboveTheCameraSwitcherDark: Story = {
 	args: { withCameras: true, theme: 'dark' }
+}
+
+export const WithSwatches: Story = { args: { swatches: SWATCHES } }
+
+export const WithSwatchesDark: Story = {
+	args: { swatches: SWATCHES, theme: 'dark' }
+}
+
+export const SwatchesStillDrawing: Story = { args: { swatches: {} } }
+
+export const SwatchesInTheStepper: Story = {
+	args: { variants: FIVE, initial: 'Black ash', swatches: SWATCHES }
+}
+
+export const SwatchesOnAPhone: Story = {
+	args: { swatches: SWATCHES, width: 300 }
 }

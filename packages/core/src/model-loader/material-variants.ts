@@ -17,7 +17,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>. */
 import {
 	MATERIAL_VARIANTS_EXTENSION,
 	choosableVariantNames,
-	declaredVariantNames
+	declaredVariantNames,
+	variantsOf
 } from './material-variant-names'
 import { ignoreNonColorVertexColors } from './non-color-vertex-colors'
 
@@ -35,23 +36,6 @@ interface VariantMapping {
 	material: number
 	variants: number[]
 }
-
-interface MeshVariants {
-	/** The variant names the file declares, shared by every mesh of one parse. */
-	names: readonly string[]
-	/** What the mesh shows with no variant chosen: the file's own material. */
-	own: Material | Material[]
-	/** The material each variant, by its index in `names`, puts on the mesh. */
-	byVariant: ReadonlyMap<number, Material>
-}
-
-/*
-  Keyed by the mesh, outside `userData`: three copies `userData` through JSON
-  when an object is cloned, so a material kept there would come back as a
-  plain object. A clone of a model therefore shows its current materials and
-  has no variants to switch until `copyMaterialVariants` gives it its source's.
-*/
-const variantsOf = new WeakMap<Mesh, MeshVariants>()
 
 function meshesOf(root: Object3D): Mesh[] {
 	const meshes: Mesh[] = []

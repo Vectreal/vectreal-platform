@@ -32,12 +32,18 @@ describe('the material variant picker in the viewer', () => {
 		)
 	})
 
-	it('shows what the viewer shows, and chooses through the command', () => {
+	it('shows what the viewer shows, with its swatches, and chooses through the command', () => {
 		expect(viewer).toMatch(
-			/showVariantPicker \? \(\s*<MaterialVariantPicker\s+variants=\{materialVariants\.variants\}\s+shown=\{materialVariants\.shown\}\s+onSelect=\{selectMaterialVariant\}/
+			/showVariantPicker \? \(\s*<MaterialVariantPicker\s+variants=\{materialVariants\.variants\}\s+shown=\{materialVariants\.shown\}\s+swatches=\{variantSwatches\}\s+onSelect=\{selectMaterialVariant\}/
 		)
 		expect(viewer).toMatch(
 			/executeMaterialVariant\(\{ type: 'set_material_variant', variant \}\)/
+		)
+	})
+
+	it('draws swatches of the model on screen, and only while the picker shows', () => {
+		expect(viewer).toMatch(
+			/useVariantSwatches\(\s*displayedModel \?\? model,\s*showVariantPicker\s*\)/
 		)
 	})
 
