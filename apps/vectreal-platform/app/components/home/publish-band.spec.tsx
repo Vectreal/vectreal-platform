@@ -62,10 +62,16 @@ it('lets a swatch switch the product page alone, until the next republish', () =
 	expect(shown(container)).toEqual([FABRIC_STILLS.mango, FABRIC_STILLS.mango])
 })
 
-it('draws both pages by their own address, marks them as a sample and captions the drawing as one', () => {
+it('draws both pages by their own address, tags them as a demo and captions the drawing as one', () => {
 	renderBand()
 	expect(screen.getByText(COPY.pages.product)).toBeTruthy()
 	expect(screen.getByText(COPY.pages.campaign)).toBeTruthy()
-	expect(screen.getAllByText('Sample store')).toHaveLength(2)
+	expect(screen.getAllByText('Demo')).toHaveLength(2)
 	expect(screen.getByText(COPY.caption)).toBeTruthy()
+})
+
+it('draws nothing that reads as a link: no link, and no underlined words', () => {
+	const container = renderBand()
+	expect(screen.queryAllByRole('link')).toHaveLength(0)
+	expect(container.querySelector('.underline')).toBeNull()
 })

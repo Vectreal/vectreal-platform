@@ -14,10 +14,7 @@ const COPY = HOME_PAGE_COPY.publish
 */
 const SHOP = {
 	store: 'Sample Store',
-	marker: 'Sample store',
-	nav: ['Living', 'Dining', 'Outdoor'],
-	bag: 'Bag (0)',
-	crumbs: 'Living / Lounge chairs',
+	marker: 'Demo',
 	product: 'Sheen Lounge Chair',
 	price: '€649',
 	lead: 'Button-tufted velvet on a solid wood frame.',
@@ -26,8 +23,7 @@ const SHOP = {
 	note: 'A sample store. Nothing here is for sale.',
 	campaign: {
 		eyebrow: 'The autumn edit',
-		title: 'Sit low, stay long.',
-		cta: 'Shop the lounge chair'
+		title: 'Sit low, stay long.'
 	}
 } as const
 
@@ -63,16 +59,25 @@ const Gallery = ({ fabric }: { fabric: Fabric }) => (
 	</div>
 )
 
-/** The address bar and the sample marker every page of the store carries. */
+/** The address bar and the demo tag every page of the store carries. */
 const Chrome = ({ address }: { address: string }) => (
 	<div className="flex items-center gap-2">
 		<span className="ds-field text-muted-foreground text-label-xs w-fit max-w-full truncate rounded-full px-3 py-1">
 			{address}
 		</span>
-		<span className="text-eyebrow text-muted-foreground ml-auto shrink-0">
+		<span className="text-eyebrow text-muted-foreground border-border ml-auto shrink-0 rounded-full border px-2 py-0.5">
 			{SHOP.marker}
 		</span>
 	</div>
+)
+
+/**
+ * Where a real page has a link (its menu, its bag, its breadcrumb), the
+ * drawing has a bar: words there would read as links on this page, which
+ * the drawing's are not.
+ */
+const Bar = ({ className }: { className: string }) => (
+	<span className={cn('bg-foreground/10 block h-2 rounded-full', className)} />
 )
 
 /** A drawn button: not focusable and with no hover, because it does nothing. */
@@ -90,8 +95,9 @@ const DrawnButton = ({ children }: { children: string }) => (
  * Vectreal embed ends up. Its swatches are the store's own control, and the
  * one live thing on the page: they switch the fabric the embed shows here.
  *
- * Labeled as a sample twice (the marker in the address bar and the note
- * under the price), and the store is called what it is.
+ * Labeled as a demo twice (the tag in the address bar and the note under
+ * the price), the store is called what it is, and nothing on it reads as a
+ * link: its menu, bag and breadcrumb are bars.
  */
 export const ProductPageSketch = ({
 	fabric,
@@ -106,15 +112,13 @@ export const ProductPageSketch = ({
 
 		<div
 			aria-hidden="true"
-			className="text-muted-foreground text-label-xs flex items-center gap-5"
+			className="text-muted-foreground text-label-xs flex items-center gap-4"
 		>
 			<span className="text-foreground text-eyebrow">{SHOP.store}</span>
-			{SHOP.nav.map((item) => (
-				<span key={item} className="hidden md:inline">
-					{item}
-				</span>
+			{['w-10', 'w-8', 'w-12'].map((width) => (
+				<Bar key={width} className={cn('hidden md:block', width)} />
 			))}
-			<span className="ml-auto">{SHOP.bag}</span>
+			<Bar className="ml-auto w-8" />
 		</div>
 
 		<div className="grid gap-6 sm:grid-cols-[3fr_2fr]">
@@ -124,9 +128,7 @@ export const ProductPageSketch = ({
 
 			<div className="flex flex-col justify-center gap-4">
 				<div aria-hidden="true" className="flex flex-col gap-2">
-					<span className="text-muted-foreground text-label-xs">
-						{SHOP.crumbs}
-					</span>
+					<Bar className="w-24" />
 					<span className="text-h4">{SHOP.product}</span>
 					<span className="text-body tabular-nums">{SHOP.price}</span>
 					<span className="text-muted-foreground text-body-sm">
@@ -187,9 +189,7 @@ export const CampaignPageSketch = ({ fabric }: { fabric: Fabric }) => (
 				{SHOP.campaign.eyebrow}
 			</span>
 			<span className="text-h4">{SHOP.campaign.title}</span>
-			<span className="text-label-xs underline underline-offset-4">
-				{SHOP.campaign.cta}
-			</span>
+			<Bar className="w-28" />
 		</div>
 	</div>
 )
