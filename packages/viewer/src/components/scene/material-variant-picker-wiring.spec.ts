@@ -47,6 +47,17 @@ describe('the material variant picker in the viewer', () => {
 		)
 	})
 
+	it('fades every switch through the canvas, the picker’s, the host’s and the embed’s alike', () => {
+		// One path: the hook gates what it shows on `fade`, whoever asked.
+		expect(viewer).toMatch(
+			/useMaterialVariants\(\{[^}]*redraw: redrawScene,\s*fade: fadeVariant\s*\}\)/
+		)
+		expect(viewer).toMatch(
+			/<VariantFadeCapture\s+fade=\{variantFade\}\s+holder=\{variantFadeHolder\}\s*\/>/
+		)
+		expect(viewer).toMatch(/<div\s+ref=\{variantFadeHolder\}/)
+	})
+
 	it('falls back to the camera switcher’s stepper, never a picker of its own', () => {
 		expect(picker).toContain("import ChoiceStepper from './choice-stepper'")
 		expect(picker).toMatch(/<ChoiceStepper\s+options=\{options\}/)

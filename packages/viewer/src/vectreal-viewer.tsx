@@ -106,6 +106,7 @@ import {
 import { type LocalLightMove } from './components/scene/local-light-drawing'
 import { useModelFrame, type ModelKey } from './components/scene/model-frame'
 import { prefersReducedMotion } from './components/scene/reduced-motion'
+import { VariantFadeCapture, type VariantFade } from './components/variant-fade'
 import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
 import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
@@ -1223,12 +1224,20 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	const { forwardCommand: forwardAnimationCommand } = animation
 
 	const redrawScene = useCallback(() => redrawRequest.current?.(), [])
+	// Set by the canvas's `VariantFadeCapture`, which lays its copies in `variantFadeHolder`.
+	const variantFade = useRef<VariantFade | null>(null)
+	const variantFadeHolder = useRef<HTMLDivElement>(null)
+	const fadeVariant = useCallback<VariantFade>(
+		(show) => (variantFade.current ?? ((now) => now()))(show),
+		[]
+	)
 	const materialVariants = useMaterialVariants({
 		model,
 		displayedModel,
 		variant: materialVariant,
 		onInteractionEvent,
-		redraw: redrawScene
+		redraw: redrawScene,
+		fade: fadeVariant
 	})
 	const { execute: executeMaterialVariant } = materialVariants
 	// Two variants at least: a picker with one segment chooses nothing.
@@ -1850,96 +1859,103 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 							onContextLossEvent={handleContextLossEvent}
 							renderFailure={renderFailure}
 							overlay={
-								<Overlay
-									loadingState={loadingState}
-									onLoaderFadeOutComplete={completeLoadingTransition}
-									popover={popover}
-									animationControls={
-										animation.showControls ? (
-											<AnimationControls
-												playing={animation.status.playing}
-												complete={animation.status.complete}
-												onToggle={animation.toggle}
-												onRestart={animation.restart}
-											/>
-										) : null
-									}
-									materialVariantPicker={
-										showVariantPicker ? (
-											<MaterialVariantPicker
-												variants={materialVariants.variants}
-												shown={materialVariants.shown}
-												swatches={variantSwatches}
-												onSelect={selectMaterialVariant}
-											/>
-										) : null
-									}
-									cameraControls={
-										showCameraSwitcher ? (
-											<CameraControls
-												className={CHROME_PLACEMENT.cameraControls}
-												cameras={sceneViewCameras}
-												activeCameraId={activeCameraId}
-												offListLabel={resolveHotspotViewName(
-													activeCameraId,
-													hotspots ?? []
-												)}
-												onSelect={activateCamera}
-											/>
-										) : null
-									}
-									sceneViewReturn={
-										showSceneViewReturn ? (
-											<SceneViewReturn
-												hotspotName={sceneViewReturn.hotspot?.name ?? null}
-												onReturn={returnToSceneView}
-												focusOnLeave={container}
-											/>
-										) : null
-									}
-									fullscreenControl={
-										showFullscreenButton ? (
-											<FullscreenControl target={container} />
-										) : null
-									}
-									interactionHand={
-										interactionHint.demo.playing ? (
-											<Suspense fallback={null}>
-												<InteractionHand ref={interactionHand} />
-											</Suspense>
-										) : null
-									}
-									interactionHint={
-										interactionHint.visible && interactionHintText ? (
-											<InteractionHint
-												text={interactionHintText}
-												rowsBelow={
-													((showVariantPicker ? 1 : 0) +
-														(showCameraSwitcher ? 1 : 0)) as 0 | 1 | 2
-												}
-											/>
-										) : null
-									}
-									tapToActivate={
-										tapWords && inputLocked ? (
-											<TapToActivateButton
-												text={tapWords.start}
-												onActivate={() => setTapStartedAndFocus(true)}
-											/>
-										) : null
-									}
-									tapToDeactivate={
-										tapWords && !inputLocked ? (
-											<TapToDeactivateButton
-												text={tapWords.done}
-												label={tapWords.doneLabel}
-												onDeactivate={() => setTapStartedAndFocus(false)}
-											/>
-										) : null
-									}
-									loader={loader}
-									loadingThumbnail={loadingThumbnail}
-								/>
+								<>
+									<div
+										ref={variantFadeHolder}
+										aria-hidden
+										className="vv:pointer-events-none vv:absolute vv:inset-0 vv:[&>canvas]:absolute vv:[&>canvas]:size-full"
+									/>
+									<Overlay
+										loadingState={loadingState}
+										onLoaderFadeOutComplete={completeLoadingTransition}
+										popover={popover}
+										animationControls={
+											animation.showControls ? (
+												<AnimationControls
+													playing={animation.status.playing}
+													complete={animation.status.complete}
+													onToggle={animation.toggle}
+													onRestart={animation.restart}
+												/>
+											) : null
+										}
+										materialVariantPicker={
+											showVariantPicker ? (
+												<MaterialVariantPicker
+													variants={materialVariants.variants}
+													shown={materialVariants.shown}
+													swatches={variantSwatches}
+													onSelect={selectMaterialVariant}
+												/>
+											) : null
+										}
+										cameraControls={
+											showCameraSwitcher ? (
+												<CameraControls
+													className={CHROME_PLACEMENT.cameraControls}
+													cameras={sceneViewCameras}
+													activeCameraId={activeCameraId}
+													offListLabel={resolveHotspotViewName(
+														activeCameraId,
+														hotspots ?? []
+													)}
+													onSelect={activateCamera}
+												/>
+											) : null
+										}
+										sceneViewReturn={
+											showSceneViewReturn ? (
+												<SceneViewReturn
+													hotspotName={sceneViewReturn.hotspot?.name ?? null}
+													onReturn={returnToSceneView}
+													focusOnLeave={container}
+												/>
+											) : null
+										}
+										fullscreenControl={
+											showFullscreenButton ? (
+												<FullscreenControl target={container} />
+											) : null
+										}
+										interactionHand={
+											interactionHint.demo.playing ? (
+												<Suspense fallback={null}>
+													<InteractionHand ref={interactionHand} />
+												</Suspense>
+											) : null
+										}
+										interactionHint={
+											interactionHint.visible && interactionHintText ? (
+												<InteractionHint
+													text={interactionHintText}
+													rowsBelow={
+														((showVariantPicker ? 1 : 0) +
+															(showCameraSwitcher ? 1 : 0)) as 0 | 1 | 2
+													}
+												/>
+											) : null
+										}
+										tapToActivate={
+											tapWords && inputLocked ? (
+												<TapToActivateButton
+													text={tapWords.start}
+													onActivate={() => setTapStartedAndFocus(true)}
+												/>
+											) : null
+										}
+										tapToDeactivate={
+											tapWords && !inputLocked ? (
+												<TapToDeactivateButton
+													text={tapWords.done}
+													label={tapWords.doneLabel}
+													onDeactivate={() => setTapStartedAndFocus(false)}
+												/>
+											) : null
+										}
+										loader={loader}
+										loadingThumbnail={loadingThumbnail}
+									/>
+								</>
 							}
 							enableViewportRendering={enableViewportRendering}
 							offscreen={unloadWhenOffscreen ? 'unload' : 'pause'}
@@ -1988,6 +2004,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											onLoaded={handleEnvironmentLoaded}
 										/>
 										{/* <Perf /> */}
+										<VariantFadeCapture
+											fade={variantFade}
+											holder={variantFadeHolder}
+										/>
 										<ScenePostProcessing
 											enabled={enablePostProcessing}
 											ao={aoEnabled}
