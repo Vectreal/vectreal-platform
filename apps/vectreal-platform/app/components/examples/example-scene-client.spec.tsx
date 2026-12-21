@@ -16,16 +16,20 @@ vi.mock('@react-three/drei', () => ({
 
 const shownModels: Object3D[] = []
 const shownPickers: (boolean | undefined)[] = []
+const shownZoom: (boolean | undefined)[] = []
 vi.mock('@vctrl/viewer', () => ({
 	VectrealViewer: ({
 		model,
-		showMaterialVariantPicker
+		showMaterialVariantPicker,
+		controlsOptions
 	}: {
 		model: Object3D
 		showMaterialVariantPicker?: boolean
+		controlsOptions?: { enableZoom?: boolean }
 	}) => {
 		shownModels.push(model)
 		shownPickers.push(showMaterialVariantPicker)
+		shownZoom.push(controlsOptions?.enableZoom)
 		return null
 	}
 }))
@@ -67,5 +71,21 @@ describe('ExampleSceneClient', () => {
 		)
 
 		expect(shownPickers.slice(0, 2)).toEqual([true, false])
+	})
+
+	it("turns the wheel zoom off where the page asks, and leaves the scene's own setting otherwise", () => {
+		// The home page scrolls past the chair: a zoom would take the page's scroll.
+		const chair = exampleSceneById('sheen-chair-compressed')
+		if (!chair) throw new Error('missing example')
+		shownZoom.length = 0
+
+		render(
+			<>
+				<ExampleSceneClient example={chair} zoom={false} />
+				<ExampleSceneClient example={chair} />
+			</>
+		)
+
+		expect(shownZoom.slice(0, 2)).toEqual([false, true])
 	})
 })

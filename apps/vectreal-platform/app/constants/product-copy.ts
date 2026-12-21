@@ -685,7 +685,7 @@ export const HOME_PAGE_COPY = {
 		label: 'A sample scene',
 		/** A sample, said plainly, and the one switch it offers. */
 		caption:
-			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Load it, drag to turn, and switch between Mango Velvet and Peacock Velvet."
+			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it, and switch between Mango Velvet and Peacock Velvet."
 	},
 	/** The band holding the pricing and developers lines, for assistive tech. */
 	closingLabel: 'Pricing and developers',
