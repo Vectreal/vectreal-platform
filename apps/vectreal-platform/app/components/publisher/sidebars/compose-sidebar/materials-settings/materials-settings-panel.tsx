@@ -70,7 +70,9 @@ import {
 	TextureChip,
 	materialImages
 } from './material-textures'
+import { useMaterialVariantSetting } from './use-material-variant-setting'
 import { UvCheckSettings } from './uv-check-settings'
+import { VariantChoice } from './variant-choice'
 
 import type { MaterialOverride } from '@vctrl/core'
 import type {
@@ -135,9 +137,13 @@ const ALPHA_MODES = [
 	{ value: 'BLEND', label: 'Blend' }
 ] as const
 
-/** A row's state in a few words: its edits, and the values worth a look. */
-const rowSummary = (edits: number, warnings: number) =>
+/**
+ * A row's state in a few words: whether another variant swaps it, its edits,
+ * and the values worth a look.
+ */
+const rowSummary = (perVariant: boolean, edits: number, warnings: number) =>
 	[
+		perVariant ? 'Per variant' : null,
 		edits === 0 ? null : edits === 1 ? '1 edit' : `${edits} edits`,
 		warnings === 0 ? null : `${warnings} to check`
 	]
@@ -814,6 +820,20 @@ const MaterialsSettings = () => {
 			!shown || shown.has(material.index) ? [place] : []
 		)
 	}, [materials, variants, onStage])
+	/**
+	 * The materials, by their index in the file, every variant leaves on: the
+	 * rest change with the variant. Null for a model without variants.
+	 */
+	const sharedByAll = useMemo(() => {
+		if (!variants) return null
+		const [first = new Set<number>(), ...rest] = [...variants.shown.values()]
+		return new Set(
+			[...first].filter((index) => rest.every((shown) => shown.has(index)))
+		)
+	}, [variants])
+	// Leaving Materials puts the stage back on the variant the scene opens on.
+	const { showOpening } = useMaterialVariantSetting()
+	useEffect(() => showOpening, [showOpening])
 	const thumbs = useThumbCache(source)
 	const store = useStore()
 	const setEdits = useSetAtom(materialsAtom)
@@ -924,6 +944,7 @@ const MaterialsSettings = () => {
 		}
 		return (
 			<>
+				<VariantChoice />
 				<UvCheckSettings />
 				{unmatchedMaterials.length > 0 && (
 					<InlineNotice tone="warning">
@@ -1036,6 +1057,7 @@ const MaterialsSettings = () => {
 									onToggle: (event) => toggle(place, event)
 								}}
 								summary={rowSummary(
+									sharedByAll !== null && !sharedByAll.has(entry.index),
 									count,
 									editable
 										? materialWarningCount(entry, bySource[place]?.edit)

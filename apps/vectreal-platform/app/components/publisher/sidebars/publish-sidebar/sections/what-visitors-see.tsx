@@ -19,8 +19,8 @@ import {
 	VISITOR_CONTROLS
 } from '../../../visitor-controls'
 import { useCameraSwitcherSetting } from '../../compose-sidebar/camera-controls-settings/use-camera-switcher-setting'
+import { useMaterialVariantSetting } from '../../compose-sidebar/materials-settings/use-material-variant-setting'
 import { useSceneViewReturnSetting } from '../../compose-sidebar/use-scene-view-return-setting'
-import { useMaterialVariantSetting } from '../../compose-sidebar/variant-settings'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
 import { PanelCaption } from '../../sidebar-section'
 
