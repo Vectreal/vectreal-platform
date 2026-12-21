@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 
 import {
 	isBillingLimitError,
-	toUpgradeModalPayload
+	limitNoticeOf
 } from '../../../../../lib/domain/billing/client/billing-limit-error'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import { publishSceneFromGlb } from '../../../../../lib/domain/scene/client/scene-publish'
@@ -17,7 +17,8 @@ import {
 } from '../../../../../lib/domain/scene/client/studio-finish-reasons'
 import {
 	currentSceneIdAtom,
-	hasUnsavedChangesAtom
+	hasUnsavedChangesAtom,
+	isPreviewModeAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	dispatchSaveProgressAtom,
@@ -27,10 +28,6 @@ import {
 	isModelUpdatingAtom,
 	optimizationRuntimeAtom
 } from '../../../../../lib/stores/scene-optimization-store'
-import {
-	buildUpgradeModalState,
-	upgradeModalAtom
-} from '../../../../../lib/stores/upgrade-modal-store'
 import {
 	reusableFinish,
 	settledPreview,
@@ -96,7 +93,6 @@ export function usePublishScene({
 		optimizationRuntimeAtom
 	)
 	const setOptimizationRuntime = useSetAtom(optimizationRuntimeAtom)
-	const setUpgradeModal = useSetAtom(upgradeModalAtom)
 	const publishExport = usePublishExport()
 	const store = useStore()
 	const showPublishedFinish = useShowPublishedFinish()
@@ -316,20 +312,21 @@ export function usePublishScene({
 		} catch (error) {
 			console.error('Failed to publish scene:', error)
 
-			if (isBillingLimitError(error)) {
-				const modalPayload = toUpgradeModalPayload(error)
-				setUpgradeModal(
-					buildUpgradeModalState({
-						...modalPayload,
-						actionAttempted: 'scene_publish'
-					})
-				)
-			}
-
 			const message =
 				error instanceof Error ? error.message : 'Failed to publish scene'
+			const limit = isBillingLimitError(error) ? limitNoticeOf(error) : null
+			dispatchProgress({ type: 'publish-failed', message, limit })
+			/*
+			  A limit is drawn with the press that raises it, in the publish footer
+			  or the save panel, so it is neither the line under the button nor a
+			  toast: both would say it again without the way forward. Preview
+			  hides both, so there the toast is all that says it.
+			*/
+			if (limit) {
+				if (store.get(isPreviewModeAtom)) toast.error(message)
+				return
+			}
 			setFailure({ sceneId: targetSceneId, message })
-			dispatchProgress({ type: 'publish-failed', message })
 			toast.error(message)
 			return
 		}
@@ -341,7 +338,6 @@ export function usePublishScene({
 		navigate,
 		revalidator,
 		setOptimizationRuntime,
-		setUpgradeModal,
 		file,
 		store,
 		publishExport,

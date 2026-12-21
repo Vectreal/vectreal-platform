@@ -49,6 +49,25 @@ vi.mock('./sections/delivery-summary', () => ({
 		/>
 	)
 }))
+vi.mock('../../../upgrade/limit-notice', () => ({
+	LimitNotice: ({
+		title,
+		actionAttempted,
+		announce
+	}: {
+		title: string
+		actionAttempted: string
+		announce?: boolean
+	}) => (
+		<div
+			role="note"
+			data-action-attempted={actionAttempted}
+			data-announce={String(Boolean(announce))}
+		>
+			{title}
+		</div>
+	)
+}))
 vi.mock('./keep-original-toggle', () => ({
 	KeepOriginalToggle: probe('keep-original')
 }))
@@ -270,6 +289,7 @@ describe('the footer', () => {
 
 			const note = screen.getByTestId('publish-note')
 			expect(note.querySelector('[role="progressbar"]')).not.toBeNull()
+			expect(note.querySelector('[role="note"]')).toBeNull()
 		})
 
 		it('shows a first save under the Save button', () => {
@@ -280,6 +300,54 @@ describe('the footer', () => {
 			expect(
 				save.parentElement?.querySelector('[role="progressbar"]')
 			).not.toBeNull()
+		})
+
+		it('says a reached limit in the note line, for the publish it stopped', () => {
+			act(() =>
+				getDefaultStore().set(savePanelAtom, {
+					status: 'failed',
+					message: 'Storage limit reached for your plan.',
+					files: [],
+					publish: { steps: [] },
+					limit: {
+						title: 'Storage limit reached',
+						body: 'Free includes 500 MB of storage.',
+						upgrade: null,
+						limitKey: 'storage_bytes_total',
+						plan: 'free'
+					}
+				} as never)
+			)
+			renderSignedIn('scene-1')
+
+			const notice = screen
+				.getByTestId('publish-note')
+				.querySelector('[role="note"]')
+			expect(notice?.textContent).toBe('Storage limit reached')
+			expect(notice?.getAttribute('data-action-attempted')).toBe(
+				'scene_publish'
+			)
+			expect(notice?.getAttribute('data-announce')).toBe('true')
+		})
+
+		it('keeps an old limit out of a publish that is running', () => {
+			act(() =>
+				getDefaultStore().set(savePanelAtom, {
+					...structuredClone(run),
+					limit: {
+						title: 'Storage limit reached',
+						body: 'Free includes 500 MB of storage.',
+						upgrade: null,
+						limitKey: 'storage_bytes_total',
+						plan: 'free'
+					}
+				} as never)
+			)
+			renderSignedIn('scene-1')
+
+			expect(
+				screen.getByTestId('publish-note').querySelector('[role="note"]')
+			).toBeNull()
 		})
 
 		it('leaves the note line alone with no run', () => {

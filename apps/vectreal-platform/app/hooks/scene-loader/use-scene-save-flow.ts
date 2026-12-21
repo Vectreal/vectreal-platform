@@ -2,6 +2,10 @@ import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
+	isBillingLimitError,
+	limitNoticeOf
+} from '../../lib/domain/billing/client/billing-limit-error'
+import {
 	applyHotspotArtworkRewrites,
 	buildOptimizationReportSignature,
 	executeSceneSaveOrchestrator,
@@ -216,7 +220,9 @@ export const useSceneSaveFlow = ({
 						message:
 							error instanceof Error
 								? error.message
-								: 'The save did not complete.'
+								: 'The save did not complete.',
+						// A limit is drawn in the panel with the press that raises it.
+						limit: isBillingLimitError(error) ? limitNoticeOf(error) : null
 					})
 					throw error
 				}

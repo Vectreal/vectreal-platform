@@ -8,6 +8,8 @@
  * so it shows that save the same way, then its own steps.
  */
 
+import type { LimitNoticeData } from '../../billing/upgrade-action'
+
 /** The groups that hold files. The settings are one step, not files. */
 export type SaveFileGroup = 'model' | 'original' | 'preview'
 
@@ -30,7 +32,12 @@ export type SaveProgressEvent =
 	| { type: 'file-failed'; key: string }
 	| { type: 'committing' }
 	| { type: 'saved'; unchanged: boolean }
-	| { type: 'failed'; message: string }
+	| {
+			type: 'failed'
+			message: string
+			/** A plan limit or payment refusal, drawn with its action. */
+			limit?: LimitNoticeData | null
+	  }
 
 /** A publish's own steps, in the order they run. */
 export type PublishStepKey =
@@ -62,7 +69,11 @@ export type PublishProgressEvent =
 	 * The publish ended without shipping, for whatever reason, its own save
 	 * included, which has then already sent its own `failed`.
 	 */
-	| { type: 'publish-failed'; message: string }
+	| {
+			type: 'publish-failed'
+			message: string
+			limit?: LimitNoticeData | null
+	  }
 
 export type SaveFileState =
 	'waiting' | 'uploading' | 'done' | 'reused' | 'failed'
@@ -101,6 +112,11 @@ export interface SavePanelState {
 	files: SavePanelFile[]
 	/** Why the save or publish did not complete. */
 	message: string | null
+	/**
+	 * When it was a plan limit or a payment refusal: drawn as a `LimitNotice`
+	 * in place of Retry, which cannot help.
+	 */
+	limit?: LimitNoticeData | null
 	/** Present while the panel shows a publish, and only then. */
 	publish?: { steps: PublishStep[] }
 }
@@ -236,6 +252,7 @@ const reducePublishProgress = (
 				...state,
 				status: 'failed',
 				message: event.message,
+				limit: event.limit ?? null,
 				publish: {
 					steps: publish.steps.map((step) =>
 						step.state === 'active' ? { ...step, state: 'failed' } : step
@@ -272,7 +289,8 @@ export const reduceSaveProgress = (
 		return {
 			status: 'failed',
 			files: state?.files ?? [],
-			message: event.message
+			message: event.message,
+			limit: event.limit ?? null
 		}
 	}
 	if (!state) return state

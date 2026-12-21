@@ -9,7 +9,6 @@ import { useConsent } from '../../components/consent/consent-context'
 import ControlsOverlay from '../../components/publisher/controls-overlay'
 import { PublisherViewerCaptureProvider } from '../../components/publisher/publisher-viewer-capture-context'
 import { useDeviceFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
-import { UpgradeModal } from '../../components/upgrade/upgrade-modal'
 import { useAuthResumeRevalidation } from '../../hooks/use-auth-resume-revalidation'
 import { getQuotaLimit } from '../../lib/domain/billing/entitlement-service.server'
 import { getProject } from '../../lib/domain/project/project-repository.server'
@@ -280,7 +279,6 @@ const PublisherLayoutContent = ({
 				  viewport.
 				*/}
 				<main className="flex h-dvh w-full flex-col overflow-hidden">
-					<UpgradeModal />
 					<ControlsOverlay {...loaderData}>
 						<Outlet />
 					</ControlsOverlay>

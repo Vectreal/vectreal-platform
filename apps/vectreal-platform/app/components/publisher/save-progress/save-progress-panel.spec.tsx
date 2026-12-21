@@ -10,6 +10,27 @@ import { SaveProgressPanel } from './save-progress-panel'
 
 import type { SavePanelState } from '../../../lib/domain/scene/client/scene-save-progress'
 
+/*
+  The notice's own press needs a data router; what the panel decides is whether
+  it draws the notice and what it hands it.
+*/
+vi.mock('../../upgrade/limit-notice', () => ({
+	LimitNotice: (props: {
+		title: string
+		body: string
+		actionAttempted: string
+		announce?: boolean
+	}) => (
+		<div
+			role="note"
+			data-action-attempted={props.actionAttempted}
+			data-announce={String(Boolean(props.announce))}
+		>
+			{props.title}: {props.body}
+		</div>
+	)
+}))
+
 const uploading: SavePanelState = {
 	status: 'uploading',
 	message: null,
@@ -279,6 +300,70 @@ describe('SaveProgressPanel', () => {
 		fireEvent.click(screen.getByRole('button', { name: /Retry/ }))
 		expect(onRetry).toHaveBeenCalledOnce()
 	})
+
+	it('answers a reached limit with its notice in place of Retry', () => {
+		renderPanel({
+			...uploading,
+			status: 'failed',
+			message: 'Storage limit reached for your plan.',
+			limit: {
+				title: 'Storage limit reached',
+				body: 'Free includes 500 MB of storage. Team gives you 100 GB of storage.',
+				upgrade: { kind: 'contact', plan: 'business', href: '/contact' },
+				limitKey: 'storage_bytes_total',
+				plan: 'free'
+			}
+		})
+
+		const notice = screen.getByRole('note')
+		expect(notice.textContent).toContain(
+			'Free includes 500 MB of storage. Team gives you 100 GB of storage.'
+		)
+		expect(notice.getAttribute('data-action-attempted')).toBe('scene_save')
+		// It answers the press that started the save, as a toast did.
+		expect(notice.getAttribute('data-announce')).toBe('true')
+		expect(screen.queryByRole('button', { name: /Retry/ })).toBeNull()
+		// Said once, by the notice, not again in the line above it.
+		expect(
+			screen.queryByText('Storage limit reached for your plan.')
+		).toBeNull()
+	})
+
+	it('counts a refused publish as the publish it stopped', () => {
+		renderPanel({
+			status: 'failed',
+			message: 'Storage limit reached for your plan.',
+			files: [],
+			publish: { steps: [] },
+			limit: {
+				title: 'Storage limit reached',
+				body: 'Free includes 500 MB of storage.',
+				upgrade: null,
+				limitKey: 'storage_bytes_total',
+				plan: 'free'
+			}
+		})
+
+		expect(screen.getByRole('note').getAttribute('data-action-attempted')).toBe(
+			'scene_publish'
+		)
+	})
+
+	it('keeps an old limit out of a save that is running', () => {
+		renderPanel({
+			...uploading,
+			limit: {
+				title: 'Storage limit reached',
+				body: 'Free includes 500 MB of storage.',
+				upgrade: null,
+				limitKey: 'storage_bytes_total',
+				plan: 'free'
+			}
+		})
+
+		expect(screen.queryByRole('note')).toBeNull()
+	})
+
 	describe('while publishing', () => {
 		const uploadingGlb: SavePanelState = {
 			status: 'publishing',

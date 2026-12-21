@@ -16,6 +16,7 @@ import {
 } from '../../lib/domain/embed/embed-key-options'
 import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
 import { InlineNotice } from '../layout-components'
+import { LimitNotice } from '../upgrade/limit-notice'
 
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
 
@@ -264,6 +265,15 @@ export const EmbedKeySelect: FC<EmbedKeySelectProps> = ({ api }) => {
 				<InlineNotice tone="error" className="break-words">
 					{EMBED_COPY.createKeyFailure}
 				</InlineNotice>
+			)}
+
+			{/* The plan's key limit, with the press that raises it. */}
+			{api.createLimit && (
+				<LimitNotice
+					{...api.createLimit}
+					announce
+					actionAttempted="api_key_create"
+				/>
 			)}
 		</div>
 	)

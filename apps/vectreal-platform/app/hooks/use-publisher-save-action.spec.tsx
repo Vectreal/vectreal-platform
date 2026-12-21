@@ -9,6 +9,7 @@ import { act, renderHook } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createBillingLimitErrorFromResponse } from '../lib/domain/billing/client/billing-limit-error'
 import {
 	enterPreviewModeAtom,
 	processAtom
@@ -33,11 +34,13 @@ const setPublishPanel = (
 const runFailingSave = async ({
 	openAtStart,
 	openAtFailure,
-	previewAtFailure = false
+	previewAtFailure = false,
+	error = new Error('disk full')
 }: {
 	openAtStart: boolean
 	openAtFailure: boolean
 	previewAtFailure?: boolean
+	error?: Error
 }) => {
 	const store = createStore()
 	setPublishPanel(store, openAtStart)
@@ -52,7 +55,7 @@ const runFailingSave = async ({
 				saveSceneSettings: async () => {
 					setPublishPanel(store, openAtFailure)
 					if (previewAtFailure) store.set(enterPreviewModeAtom)
-					throw new Error('disk full')
+					throw error
 				}
 			}),
 		{ wrapper }
@@ -123,5 +126,47 @@ describe('usePublisherSaveAction', () => {
 		expect(toastError).toHaveBeenCalledWith(
 			expect.stringContaining('disk full')
 		)
+	})
+
+	describe('a save the plan refuses', () => {
+		const refusal = () =>
+			createBillingLimitErrorFromResponse(
+				403,
+				{
+					success: false,
+					error: 'Storage limit reached for your plan.',
+					quota: {
+						limitKey: 'storage_bytes_total',
+						currentValue: 1,
+						limit: 524_288_000,
+						plan: 'free',
+						upgradeTo: 'business'
+					}
+				},
+				'Refused'
+			) as Error
+
+		it('is left to the publish panel, which draws its notice', async () => {
+			await runFailingSave({
+				openAtStart: true,
+				openAtFailure: true,
+				error: refusal()
+			})
+
+			expect(toastError).not.toHaveBeenCalled()
+		})
+
+		it('is toasted while preview hides every notice', async () => {
+			await runFailingSave({
+				openAtStart: true,
+				openAtFailure: true,
+				previewAtFailure: true,
+				error: refusal()
+			})
+
+			expect(toastError).toHaveBeenCalledWith(
+				expect.stringContaining('Storage limit reached')
+			)
+		})
 	})
 })

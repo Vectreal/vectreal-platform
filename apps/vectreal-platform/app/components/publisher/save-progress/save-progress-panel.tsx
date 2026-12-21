@@ -40,6 +40,7 @@ import {
 	dismissSavePanelAtom,
 	savePanelAtom
 } from '../../../lib/stores/save-progress-store'
+import { LimitNotice } from '../../upgrade/limit-notice'
 
 import type {
 	PublishStep,
@@ -419,7 +420,10 @@ export const SaveProgressLine: FC<SaveProgressLineProps> = ({
 				</AnimatePresence>
 				<span className="text-muted-foreground truncate text-[11px] tabular-nums">
 					{state.status === 'failed'
-						? state.message
+						? // A limit's notice says it in full, just below.
+							state.limit
+							? null
+							: state.message
 						: state.status === 'preparing'
 							? 'Exporting the model and its preview'
 							: summary.activeStep
@@ -653,10 +657,28 @@ export const SaveProgressPanel: FC<SaveProgressPanelProps> = ({
 							</ul>
 						</Reveal>
 
+						{/*
+						  A limit or a payment refusal: Retry would be refused the same
+						  way, so the panel offers the press that changes the answer.
+						*/}
+						<Reveal show={status === 'failed' && Boolean(state.limit)}>
+							{state.limit ? (
+								<LimitNotice
+									{...state.limit}
+									announce
+									className="mt-2"
+									actionAttempted={
+										state.publish ? 'scene_publish' : 'scene_save'
+									}
+								/>
+							) : null}
+						</Reveal>
+
 						{/* A publish is the one place a publish shows, so it retries here too. */}
 						<Reveal
 							show={
 								status === 'failed' &&
+								!state.limit &&
 								(!state.publish || onRetryPublish !== undefined)
 							}
 						>
