@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * We set it up with you: a scroll story beside a scene whose fabric the
+ * We set it up with you: a scroll story (`ScrollStory`) beside a scene whose fabric the
  * story's own control switches, then one primary action and a quiet door.
  * The configured scene when there is one; the sample chair while there is not.
  */
@@ -89,20 +89,10 @@ it('tours the configured scene, offers its own variants and switches them', () =
 	renderBand()
 	expect(screen.queryByTestId('sample')).toBeNull()
 	expect(tour.props?.stations).toBe(COPY.story.steps.length)
+	expect(tour.props?.station).toBe(0)
 
 	act(() => tour.props?.onVariants?.(['Linen', 'Wool']))
 	expect(tour.props?.variant).toBe('Linen')
 	fireEvent.click(screen.getByRole('radio', { name: 'Wool' }))
 	expect(tour.props?.variant).toBe('Wool')
-})
-
-it('marks the step the scene has reached', () => {
-	tour.scene = { embedPath: '/embed/scene' }
-	renderBand()
-	act(() => tour.props?.onStation?.(2))
-	const current = screen
-		.getAllByRole('listitem')
-		.filter((item) => item.getAttribute('aria-current') === 'step')
-	expect(current).toHaveLength(1)
-	expect(current[0].textContent).toContain(COPY.story.steps[2].title)
 })

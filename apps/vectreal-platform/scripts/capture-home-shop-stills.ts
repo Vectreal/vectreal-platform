@@ -85,7 +85,8 @@ async function main() {
 				key.startsWith('__react')
 			)
 		)
-		const band = page.getByRole('region', { name: 'A sample scene' })
+		// The services band's scroll story, where the chair stands in until a scene is configured.
+		const band = page.getByRole('group', { name: 'A sample scroll section' })
 		const frame = band.locator('figure > div').first()
 		await frame.scrollIntoViewIfNeeded()
 		// A wide screen loads the scene on sight; a press does it where it does not.
@@ -93,13 +94,12 @@ async function main() {
 		// Dispatched: the band's arrival fade can still hold it hidden to a pointer.
 		if ((await press.count()) > 0) await press.dispatchEvent('click')
 		await band.locator('canvas').waitFor({ timeout: 60_000 })
-		// The picker is the page's, not the product's: it stays out of the still.
-		await page.addStyleTag({
-			content: '.vctrl-viewer-material-variants { opacity: 0; }'
-		})
 
 		for (const { variant, file } of FABRICS) {
-			await band.getByRole('radio', { name: variant }).dispatchEvent('click')
+			// The story's fabric control: its caption is inert until the scroll reaches it, so it is found hidden.
+			await band
+				.getByRole('radio', { name: variant, includeHidden: true })
+				.dispatchEvent('click')
 			await page.waitForTimeout(SETTLE_MS)
 			const png = await frame.screenshot({ type: 'png' })
 			const target = path.join(OUTPUT_DIR, file)

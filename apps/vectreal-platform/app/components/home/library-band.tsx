@@ -1,13 +1,12 @@
 import { ProgressiveImage } from '@shared/components/ui/progressive-image'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 
 import libraryDarkUrl from '../../assets/home/product/library-dark.webp?url'
 import libraryLightUrl from '../../assets/home/product/library-light.webp?url'
 import libraryPhoneDarkUrl from '../../assets/home/product/library-phone-dark.webp?url'
 import libraryPhoneLightUrl from '../../assets/home/product/library-phone-light.webp?url'
 import { HOME_PAGE_COPY } from '../../constants/product-copy'
-import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
-import { useScrollStations } from './use-scroll-stations'
+import { ScrollStory } from './scroll-story'
 
 const COPY = HOME_PAGE_COPY.library
 
@@ -36,8 +35,8 @@ const SHOTS = [
 	}
 ]
 
-/** The screens stacked in each capture. */
-const SCREENS = 3
+/** The screens stacked in each capture, one caption each. */
+const SCREENS = COPY.screens.length
 
 /**
  * How far to move the strip to show screen `index`, from 0: its top, so a
@@ -54,107 +53,96 @@ export function libraryScreenOffset(
 }
 
 /**
- * One place for your 3D: the dashboard, stepped by the page's scroll from a
- * project to its team to one of its scenes. The panel and the text stay in
- * view while a runway as tall as the steps passes (`useScrollStations`, as the
- * scene tour steps its cameras), and the panel only ever rests on a whole
- * screen: the strip slides from one to the next, never part way.
- *
- * Text first on a phone, the app beside it from a wide screen. Under reduced
- * motion there is no runway and the panel holds still on the project.
+ * The dashboard's screens in their lit frame, the story's stage: the strip
+ * slides to show screen `station` whole, and again after a resize changes a
+ * screen's height. On a phone the window is held to about half the view, so
+ * the caption under it stays in sight; a phone capture is taller than that,
+ * and the window shows the top of each screen.
  */
-export const LibraryBand = () => {
-	const runwayRef = useRef<HTMLDivElement>(null)
-	const stageRef = useRef<HTMLDivElement>(null)
+const LibraryScreens = ({ station }: { station: number }) => {
 	const windowRef = useRef<HTMLDivElement>(null)
 	const stripRef = useRef<HTMLDivElement>(null)
-	const [stepped, setStepped] = useState(false)
-	useEffect(() => setStepped(!prefersReducedMotion()), [])
 
-	const show = (index: number) => {
-		const view = windowRef.current
-		const strip = stripRef.current
-		if (!view || !strip) return
-		const offset = libraryScreenOffset(
-			index,
-			strip.offsetHeight,
-			view.clientHeight
-		)
-		strip.style.transform = `translateY(${-offset}px)`
-	}
-	const station = useScrollStations({
-		runwayRef,
-		stageRef,
-		stations: SCREENS,
-		enabled: stepped,
-		onStation: show
-	})
-	// A resize changes a screen's height, so the strip is placed again for the screen it is on.
 	useEffect(() => {
-		if (!stepped) return
-		const onResize = () => show(Math.max(station.current, 0))
-		window.addEventListener('resize', onResize, { passive: true })
-		return () => window.removeEventListener('resize', onResize)
-	}, [stepped, station])
+		const place = () => {
+			const view = windowRef.current
+			const strip = stripRef.current
+			if (!view || !strip) return
+			const offset = libraryScreenOffset(
+				station,
+				strip.offsetHeight,
+				view.clientHeight
+			)
+			strip.style.transform = `translateY(${-offset}px)`
+		}
+		place()
+		window.addEventListener('resize', place, { passive: true })
+		return () => window.removeEventListener('resize', place)
+	}, [station])
 
 	return (
-		<div className="grid gap-10 lg:grid-cols-[11fr_9fr] lg:gap-16">
+		<div className="ds-lit w-full rounded-3xl p-3 sm:p-10" data-reveal>
 			<div
-				className="lg:top-below-nav flex flex-col gap-6 self-start lg:sticky lg:order-2"
-				data-reveal
-			>
-				<h2 id="library-heading" className="text-headline">
-					{COPY.heading}
-				</h2>
-				<p className="text-muted-foreground text-body-lg max-w-measure">
-					{COPY.body}
-				</p>
-			</div>
-
-			{/* One screen's worth of scroll a step, plus the stage the last one stands on. */}
-			<div
-				ref={runwayRef}
-				style={
-					stepped ? { height: `calc(${SCREENS} * 50svh + 60svh)` } : undefined
-				}
+				ref={windowRef}
+				className="ds-raised relative aspect-3/4 max-h-[55svh] w-full overflow-hidden rounded-2xl sm:aspect-16/10 sm:max-h-none"
 			>
 				<div
-					ref={stageRef}
-					className="ds-lit top-below-nav sticky rounded-3xl p-4 sm:p-10"
-					data-reveal
+					ref={stripRef}
+					className="transition-transform duration-(--duration-slow) ease-(--ease-out) will-change-transform motion-reduce:transition-none"
 				>
-					<div
-						ref={windowRef}
-						className="ds-raised relative aspect-3/4 overflow-hidden rounded-2xl sm:aspect-16/10"
-					>
-						<div
-							ref={stripRef}
-							className="transition-transform duration-(--duration-slow) ease-(--ease-out) will-change-transform motion-reduce:transition-none"
-						>
-							{SHOTS.map((shot) => (
-								<div key={shot.width} className={shot.className}>
-									<ProgressiveImage
-										src={shot.light}
-										alt={COPY.shotAlt}
-										width={shot.width}
-										height={shot.height}
-										loading="lazy"
-										className="block w-full dark:hidden"
-									/>
-									<ProgressiveImage
-										src={shot.dark}
-										alt={COPY.shotAlt}
-										width={shot.width}
-										height={shot.height}
-										loading="lazy"
-										className="hidden w-full dark:block"
-									/>
-								</div>
-							))}
+					{SHOTS.map((shot) => (
+						<div key={shot.width} className={shot.className}>
+							<ProgressiveImage
+								src={shot.light}
+								alt={COPY.shotAlt}
+								width={shot.width}
+								height={shot.height}
+								loading="lazy"
+								className="block w-full dark:hidden"
+							/>
+							<ProgressiveImage
+								src={shot.dark}
+								alt={COPY.shotAlt}
+								width={shot.width}
+								height={shot.height}
+								loading="lazy"
+								className="hidden w-full dark:block"
+							/>
 						</div>
-					</div>
+					))}
 				</div>
 			</div>
 		</div>
 	)
 }
+
+/**
+ * One place for your 3D: the heading, then the dashboard as a scroll story
+ * (`ScrollStory`), a viewport of scroll per screen: a project and its
+ * folders, its team and their roles, one of its scenes, each with its own
+ * caption fading in beside it, under it on a phone.
+ */
+export const LibraryBand = () => (
+	<div className="flex flex-col gap-16">
+		<div className="flex flex-col gap-6" data-reveal>
+			<h2 id="library-heading" className="text-headline">
+				{COPY.heading}
+			</h2>
+			<p className="text-muted-foreground text-body-lg max-w-measure">
+				{COPY.body}
+			</p>
+		</div>
+		<ScrollStory
+			label={COPY.storyLabel}
+			stage={(station) => <LibraryScreens station={station} />}
+			captions={COPY.screens.map((screen) => (
+				<div key={screen.eyebrow} className="max-w-measure flex flex-col gap-3">
+					<span className="text-eyebrow text-muted-foreground">
+						{screen.eyebrow}
+					</span>
+					<p className="text-h3">{screen.line}</p>
+				</div>
+			))}
+		/>
+	</div>
+)
