@@ -7,6 +7,7 @@ import {
 	stageMaterialVariantsAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { presentationAtom } from '../../../../../lib/stores/scene-settings-store'
+import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
 
 import type { ScenePresentationSettings } from '@vctrl/core'
 
@@ -44,13 +45,38 @@ export function useMaterialVariantSetting() {
 	const available = names.length >= PICKER_MIN_VARIANTS
 	const first = names[0] ?? null
 
+	const { commandExecutor } = usePublisherViewerCapture()
+	/*
+	  Told to the stage's viewer as well as through its prop: a visitor's
+	  picker used on the stage holds its own choice until the prop changes,
+	  and the prop does not change when it already names this variant.
+	*/
+	const tellStage = useCallback(
+		(variant: string | null) =>
+			commandExecutor.current?.execute({
+				type: 'set_material_variant',
+				variant
+			}),
+		[commandExecutor]
+	)
+
+	/** Shows `variant` on the stage while the author looks at it, unsaved. */
+	const show = useCallback(
+		(variant: string | null) => {
+			setPreview({ variant })
+			tellStage(variant)
+		},
+		[setPreview, tellStage]
+	)
+
 	const setOpening = useCallback(
 		(variant: string | null) => {
 			setPresentation((previous) => withOpeningVariant(previous, variant))
 			// The stage shows what the scene now opens on.
 			setPreview(null)
+			tellStage(variant)
 		},
-		[setPresentation, setPreview]
+		[setPresentation, setPreview, tellStage]
 	)
 
 	const setPickerShown = useCallback(
@@ -63,8 +89,9 @@ export function useMaterialVariantSetting() {
 					: next
 			})
 			setPreview(null)
+			tellStage(shown && opening === null ? first : opening)
 		},
-		[setPresentation, setPreview, names, first]
+		[setPresentation, setPreview, tellStage, names, first, opening]
 	)
 
 	return {
@@ -74,6 +101,7 @@ export function useMaterialVariantSetting() {
 		// A picker saved on for a model that cannot have one asks for nothing.
 		requiresOpening: pickerShown && available,
 		available,
+		show,
 		setOpening,
 		setPickerShown
 	}

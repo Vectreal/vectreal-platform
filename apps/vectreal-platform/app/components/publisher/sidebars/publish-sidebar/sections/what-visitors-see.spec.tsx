@@ -7,7 +7,7 @@
 import { Accordion } from '@shared/components/ui/accordion'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
 	enterPreviewModeAtom,
@@ -24,6 +24,10 @@ import {
 import { WhatVisitorsSee } from './what-visitors-see'
 
 import type { AnimationSettings } from '@vctrl/core'
+
+vi.mock('../../../publisher-viewer-capture-context', () => ({
+	usePublisherViewerCapture: () => ({ commandExecutor: { current: null } })
+}))
 
 // Radix's popper measures an open tooltip's trigger with a ResizeObserver,
 // which jsdom does not implement.
@@ -89,6 +93,17 @@ describe('What visitors see', () => {
 			'playback',
 			'back'
 		])
+	})
+
+	it('keeps a variant picker saved on for a model without two variants within reach, to turn off', () => {
+		const store = renderSection((store) =>
+			store.set(presentationAtom, (previous) => ({
+				...previous,
+				showMaterialVariantPicker: true
+			}))
+		)
+		fireEvent.click(switchOf('Variant picker'))
+		expect(store.get(presentationAtom).showMaterialVariantPicker).toBe(false)
 	})
 
 	it('offers the variant picker once the model has two variants, and opens it on the first', () => {

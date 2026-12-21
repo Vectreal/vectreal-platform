@@ -185,4 +185,23 @@ describe('the Variants tool', () => {
 		)
 		expect(store.get(presentationAtom).showMaterialVariantPicker).toBe(false)
 	})
+
+	it('moves the stage to the variant the picker opens on, past a visitor’s choice there', () => {
+		renderPanel(['Mango', 'Peacock'])
+		fireEvent.click(screen.getByRole('switch', { name: 'Visitor picker' }))
+
+		expect(viewer.execute).toHaveBeenLastCalledWith({
+			type: 'set_material_variant',
+			variant: 'Mango'
+		})
+	})
+
+	it('keeps the picker switch on a model that lost its variants, so it can be turned off', () => {
+		const store = renderPanel([], { showMaterialVariantPicker: true })
+
+		fireEvent.click(screen.getByRole('switch', { name: 'Visitor picker' }))
+
+		expect(store.get(presentationAtom).showMaterialVariantPicker).toBe(false)
+		expect(screen.queryByRole('switch')).toBeNull()
+	})
 })

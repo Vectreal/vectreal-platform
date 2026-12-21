@@ -71,9 +71,11 @@ function useVisitorControlSettings(): Record<
 		variants: {
 			shown: variants.pickerShown,
 			setShown: variants.setPickerShown,
-			unavailableReason: variants.available
-				? undefined
-				: 'Shown once the model has two material variants.'
+			// Off stays in reach for a picker saved on a model that lost a variant.
+			unavailableReason:
+				variants.available || variants.pickerShown
+					? undefined
+					: 'Shown once the model has two material variants.'
 		},
 		switcher: {
 			shown: switcher.shown,

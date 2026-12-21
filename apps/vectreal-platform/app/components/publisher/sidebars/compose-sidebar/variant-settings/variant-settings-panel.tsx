@@ -1,14 +1,10 @@
 import { Toggle } from '@shared/components/ui/toggle'
-import { useAtomValue, useSetAtom } from 'jotai/react'
+import { useAtomValue } from 'jotai/react'
 import { Layers, SwatchBook } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 
-import {
-	materialVariantPreviewAtom,
-	stageMaterialVariantsAtom
-} from '../../../../../lib/stores/publisher-config-store'
+import { stageMaterialVariantsAtom } from '../../../../../lib/stores/publisher-config-store'
 import { InlineNotice } from '../../../../layout-components'
-import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { List, ListItem } from '../../list-item'
 import { SettingGroup } from '../../sidebar-section'
@@ -29,33 +25,36 @@ const variantName = (variant: string | null) => variant ?? OWN_MATERIALS
  */
 const VariantSettingsPanel = () => {
 	const setting = useMaterialVariantSetting()
-	const setPreview = useSetAtom(materialVariantPreviewAtom)
 	const onStage = useAtomValue(stageMaterialVariantsAtom).variant
 	const [path, setPath] = useState<string[]>([])
 	const [opened, setOpened] = useState<string | null>(null)
-	const { commandExecutor } = usePublisherViewerCapture()
-	/*
-	  Told to the viewer as well as through its prop: a visitor's picker used
-	  on the stage holds its own choice until the prop changes, and the prop
-	  does not change when the row is the one it already names.
-	*/
-	const showOnStage = useCallback(
-		(variant: string | null) =>
-			commandExecutor.current?.execute({
-				type: 'set_material_variant',
-				variant
-			}),
-		[commandExecutor]
+
+	const pickerSwitch = (
+		<Toggle
+			label="Visitor picker"
+			description={
+				setting.available
+					? 'Visitors switch between the variants at the bottom of the viewer.'
+					: 'Shown once the model has two variants.'
+			}
+			checked={setting.pickerShown}
+			// Off stays in reach for a picker saved on a model that lost a variant.
+			disabled={!setting.available && !setting.pickerShown}
+			onCheckedChange={setting.setPickerShown}
+		/>
 	)
 
 	if (setting.names.length === 0) {
 		return (
-			<InlineNotice tone="neutral">
-				This model has no material variants. A model carries them as glTF
-				material variants (KHR_materials_variants), such as one chair in several
-				fabrics. Export them with the model from your 3D tool, then upload it
-				again.
-			</InlineNotice>
+			<>
+				{setting.pickerShown && pickerSwitch}
+				<InlineNotice tone="neutral">
+					This model has no material variants. A model carries them as glTF
+					material variants (KHR_materials_variants), such as one chair in
+					several fabrics. Export them with the model from your 3D tool, then
+					upload it again.
+				</InlineNotice>
+			</>
 		)
 	}
 
@@ -74,18 +73,7 @@ const VariantSettingsPanel = () => {
 	return (
 		<DrillDown path={path} onPathChange={setPath} rootTitle="Variants">
 			<DrillDownView id="root">
-				<Toggle
-					label="Visitor picker"
-					description={
-						setting.available
-							? 'Visitors switch between the variants at the bottom of the viewer.'
-							: 'Shown once the model has two variants.'
-					}
-					checked={setting.pickerShown}
-					// Off stays in reach for a picker saved on a model that lost a variant.
-					disabled={!setting.available && !setting.pickerShown}
-					onCheckedChange={setting.setPickerShown}
-				/>
+				{pickerSwitch}
 				<SettingGroup
 					label="Variants"
 					description="Press one to show it on the stage, where the Materials tool edits its materials."
@@ -99,8 +87,7 @@ const VariantSettingsPanel = () => {
 									focusKey: `variant:${variantName(variant)}`,
 									onSelect: () => {
 										setOpened(variant)
-										setPreview({ variant })
-										showOnStage(variant)
+										setting.show(variant)
 									}
 								}}
 								leading={variant === null ? <Layers /> : <SwatchBook />}
@@ -131,11 +118,9 @@ const VariantSettingsPanel = () => {
 					}
 					checked={opened === setting.opening}
 					disabled={isOpeningLocked}
-					onCheckedChange={(checked) => {
-						const variant = checked ? opened : null
-						setting.setOpening(variant)
-						showOnStage(variant)
-					}}
+					onCheckedChange={(checked) =>
+						setting.setOpening(checked ? opened : null)
+					}
 				/>
 			</DrillDownView>
 		</DrillDown>
