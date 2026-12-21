@@ -27,7 +27,9 @@ describe('isViewerCommand', () => {
 		{ type: 'restart_animation' },
 		{ type: 'return_to_scene_view' },
 		{ type: 'seek_animation_clip', clipId: 'spin', time: 0 },
-		{ type: 'seek_animation_clip', clipId: 'spin', time: 1.25 }
+		{ type: 'seek_animation_clip', clipId: 'spin', time: 1.25 },
+		{ type: 'set_material_variant', variant: 'Peacock Velvet' },
+		{ type: 'set_material_variant', variant: null }
 	])('accepts %j', (command) => {
 		expect(isViewerCommand(command)).toBe(true)
 	})
@@ -52,7 +54,10 @@ describe('isViewerCommand', () => {
 		{ type: 'seek_animation_clip', clipId: 'spin', time: -1 },
 		{ type: 'seek_animation_clip', clipId: 'spin', time: Number.NaN },
 		{ type: 'seek_animation_clip', clipId: 'spin', time: Infinity },
-		{ type: 'seek_animation_clip', clipId: 'spin', time: '1' }
+		{ type: 'seek_animation_clip', clipId: 'spin', time: '1' },
+		// A missing name is not the file's own materials: that is null.
+		{ type: 'set_material_variant' },
+		{ type: 'set_material_variant', variant: 2 }
 	])('rejects %j', (command) => {
 		expect(isViewerCommand(command)).toBe(false)
 	})

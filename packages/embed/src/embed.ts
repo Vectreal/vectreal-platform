@@ -31,6 +31,8 @@ export interface EmbedReadyInfo {
 	 * an iframe older than this field - see `HostedPreviewPongMessage`.
 	 */
 	hotspots: EmbedHotspotDescriptor[]
+	/** Material variant names; `material_variant_changed` brings later ones. */
+	variants: string[]
 }
 
 export interface SetTransitionOptions {
@@ -81,6 +83,8 @@ export type EmbedEventMap = {
 		complete: boolean
 	}
 	animation_clip_finished: { clipId: string }
+	/** A model with variants arrived, or the variant changed; null is its own. */
+	material_variant_changed: { variant: string | null; variants: string[] }
 	/**
 	 * The scene's environment map could not be loaded, and the scene is lit by
 	 * a neutral room instead. Nothing on the page fails, so this is the only
@@ -202,7 +206,9 @@ export class VectrealEmbed {
 			const info = () => ({
 				sceneId: this.sceneId,
 				cameras: this.cameras,
-				hotspots: this.hotspots
+				hotspots: this.hotspots,
+				// A copy: a host that sorts its list must not reorder the SDK's.
+				variants: [...this.variants]
 			})
 			if (this.isReady) {
 				resolve(info())
@@ -374,6 +380,11 @@ export class VectrealEmbed {
 		this.sendCommand({ type: 'seek_animation_clip', clipId, time })
 	}
 
+	/** Show a material variant by name, or the model's own materials for `null`. */
+	setMaterialVariant(variant: string | null): void {
+		this.sendCommand({ type: 'set_material_variant', variant })
+	}
+
 	/**
 	 * Drive scroll-triggered interactions defined in the Publisher.
 	 * @param progress 0 (page top) – 1 (page bottom)
@@ -430,6 +441,7 @@ export class VectrealEmbed {
 	// Defaulted rather than left undefined: `ready()` promises an array, and an
 	// iframe older than this field sends no `hotspots` at all.
 	private hotspots: EmbedHotspotDescriptor[] = []
+	private variants: string[] = []
 	/**
 	 * The last load's failure, until the frame reports a load again, so a
 	 * ready() called after it rejects rather than waiting out the timeout.
@@ -552,6 +564,7 @@ export class VectrealEmbed {
 				this.sceneId = data.sceneId
 				this.cameras = data.cameras
 				this.hotspots = data.hotspots ?? []
+				this.variants = data.variants ?? this.variants
 				this.isReady = true
 				this.flushPendingCommands()
 				break
@@ -631,6 +644,13 @@ export class VectrealEmbed {
 				break
 			case 'animation_clip_finished':
 				this.emit('animation_clip_finished', { clipId: event.clipId })
+				break
+			case 'material_variant_changed':
+				this.variants = event.variants
+				this.emit('material_variant_changed', {
+					variant: event.variant,
+					variants: event.variants
+				})
 				break
 			case 'environment_load_failed':
 				this.emit('environment_load_failed', { files: event.files })

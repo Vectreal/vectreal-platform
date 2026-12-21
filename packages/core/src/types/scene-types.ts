@@ -884,6 +884,13 @@ export interface ScenePresentationSettings {
 	 * decides.
 	 */
 	locale?: SceneLocale
+	/**
+	 * The KHR_materials_variants variant the scene opens on, by its name in
+	 * the model. Absent, or a name the model does not list, opens on the
+	 * file's own materials. A host page can show another with
+	 * `set_material_variant`.
+	 */
+	materialVariant?: string
 }
 
 /** When a published scene loads; see `interactionStart`. */

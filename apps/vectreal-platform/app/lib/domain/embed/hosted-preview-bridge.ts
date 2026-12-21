@@ -125,6 +125,8 @@ export function useHostedPreviewBridge({
 	const lastScrollProgressRef = useRef<null | number>(null)
 	const camerasRef = useRef(cameras)
 	const hotspotsRef = useRef(hotspots)
+	// Heard from the viewer, which reads them off the model.
+	const variantsRef = useRef<string[]>([])
 	const initialCommandsFiredRef = useRef(false)
 	/*
 	  Whether the viewer accepts commands, which is what a pong tells the SDK:
@@ -194,7 +196,8 @@ export function useHostedPreviewBridge({
 				type: 'pong',
 				sceneId,
 				cameras: buildCameraDescriptors(camerasRef.current),
-				hotspots: buildHotspotDescriptors(hotspotsRef.current)
+				hotspots: buildHotspotDescriptors(hotspotsRef.current),
+				variants: variantsRef.current
 			}
 			window.parent.postMessage(pong, replyOrigin)
 		},
@@ -325,6 +328,9 @@ export function useHostedPreviewBridge({
 
 	const onInteractionEvent = useCallback(
 		(event: ViewerInteractionEvent) => {
+			if (event.type === 'material_variant_changed') {
+				variantsRef.current = event.variants
+			}
 			/*
 			  The viewer emits `viewer_ready` each time its camera layer comes
 			  up, which waits for the frame to come near the viewport. The page

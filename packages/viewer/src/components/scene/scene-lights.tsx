@@ -57,6 +57,12 @@ interface SceneLightsProps {
 	 * has its baked lights applied.
 	 */
 	displayedModel?: Object3D
+	/**
+	 * The material variant the drawn model shows. A variant puts other
+	 * materials on it, and baked lights are applied per material, so a new one
+	 * applies them again.
+	 */
+	materialVariant?: null | string
 	/** Re-measures the model when normalization rescales it. */
 	normalizationOptions?: NormalizationOptions
 	/**
@@ -92,10 +98,11 @@ const SceneLights = memo(
 		const isLit = litLights(props.lighting).length > 0
 		const hasLocalLights = drawnLocalLights(props.lighting).length > 0
 		const drawn = props.displayedModel ?? props.model
+		const { materialVariant } = props
 		// No studio light is on, so no map matches the lighting: each turns off.
 		useLayoutEffect(() => {
 			if (!isLit && drawn) applyBakedLights(drawn, '', 0)
-		}, [isLit, drawn])
+		}, [isLit, drawn, materialVariant])
 
 		if (!isLit && !hasLocalLights && !props.reserveLights) return null
 		return (
@@ -191,6 +198,7 @@ const StudioLightRig = ({
 	lighting,
 	model,
 	displayedModel,
+	materialVariant,
 	normalizationOptions,
 	irradiance,
 	reserveLights = false
@@ -202,7 +210,8 @@ const StudioLightRig = ({
 	useBakedLights(
 		isLit ? (displayedModel ?? model) : undefined,
 		lighting,
-		irradiance * lighting.environment.intensity
+		irradiance * lighting.environment.intensity,
+		materialVariant
 	)
 	// The model sits on the ground, centered under the origin, so its center
 	// is half its height up.
@@ -245,12 +254,13 @@ const StudioLightRig = ({
 function useBakedLights(
 	drawn: Object3D | undefined,
 	lighting: ResolvedLighting,
-	intensity: number
+	intensity: number,
+	materialVariant: null | string | undefined
 ) {
 	const signature = useMemo(() => drawnLightsSignature(lighting), [lighting])
 	useLayoutEffect(() => {
 		if (drawn) applyBakedLights(drawn, signature, intensity)
-	}, [drawn, signature, intensity])
+	}, [drawn, signature, intensity, materialVariant])
 }
 
 interface SceneLightProps {

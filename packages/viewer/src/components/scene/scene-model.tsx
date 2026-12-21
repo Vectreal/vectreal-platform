@@ -92,6 +92,11 @@ interface ModelProps {
 	onScreenshot?: (dataUrl: string) => void
 	onScreenshotCaptureReady?: (capture: null | SceneScreenshotCapture) => void
 	enableShadows?: boolean
+	/**
+	 * The material variant the model shows. A variant puts other materials on
+	 * it, which take their shadow flags and texture sampling from here again.
+	 */
+	materialVariant?: null | string
 	normalizationOptions?: NormalizationOptions
 	/**
 	 * Called with the raw (pre-normalization) bounding-box diagonal whenever the model object changes.
@@ -284,6 +289,7 @@ const SceneModel = memo((props: ModelProps) => {
 		onScreenshotCaptureReady,
 		backdrop,
 		enableShadows = false,
+		materialVariant,
 		normalizationOptions,
 		onRawDiagonalComputed,
 		animations,
@@ -608,7 +614,7 @@ const SceneModel = memo((props: ModelProps) => {
 				}
 			})
 		}
-	}, [enableShadows, drawnObjects])
+	}, [enableShadows, drawnObjects, materialVariant])
 
 	useLayoutEffect(() => {
 		const anisotropy = Math.min(
@@ -633,7 +639,7 @@ const SceneModel = memo((props: ModelProps) => {
 				}
 			})
 		}
-	}, [gl, drawnObjects])
+	}, [gl, drawnObjects, materialVariant])
 
 	// Refit when normalization toggles, or a new model loads while normalization
 	// is already on. Keyed on the frame rather than the object: a rendition of the

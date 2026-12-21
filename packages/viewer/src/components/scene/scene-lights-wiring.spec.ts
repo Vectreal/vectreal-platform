@@ -126,4 +126,22 @@ describe('a host that edits lights', () => {
 		expect(localLights).toMatch(/key=\{`glow-\$\{slot\}`\}/)
 		expect(localLights).toMatch(/key=\{`spot-\$\{slot\}`\}/)
 	})
+
+	/*
+	  Baked lights are switched on per material, and a material variant puts
+	  other materials on the model: without the variant in these effects'
+	  dependencies, a swapped-in material keeps its light map dark.
+	*/
+	it('apply the baked lights again when the model shows another material variant', () => {
+		expect(viewer).toMatch(
+			/<SceneLights[^>]*materialVariant=\{materialVariants\.shown\}/
+		)
+		expect(lights).toContain('}, [isLit, drawn, materialVariant])')
+		expect(lights).toContain(
+			'}, [drawn, signature, intensity, materialVariant])'
+		)
+		expect(viewer).toMatch(
+			/<SceneModel[^>]*materialVariant=\{materialVariants\.shown\}/
+		)
+	})
 })

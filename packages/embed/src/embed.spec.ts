@@ -160,6 +160,56 @@ describe('VectrealEmbed.seekAnimationClip', () => {
 	})
 })
 
+describe('VectrealEmbed material variants', () => {
+	it('sends a command the frame accepts', () => {
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own)
+		pong(own, 'scene-a')
+		viewerReady(own)
+
+		const post = vi.spyOn(own.contentWindow as Window, 'postMessage')
+		embed.setMaterialVariant('Peacock Velvet')
+		embed.setMaterialVariant(null)
+
+		const sent = post.mock.calls.map(
+			(call) => (call[0] as { command: unknown }).command
+		)
+		expect(sent).toEqual([
+			{ type: 'set_material_variant', variant: 'Peacock Velvet' },
+			{ type: 'set_material_variant', variant: null }
+		])
+		expect(sent.every(isViewerCommand)).toBe(true)
+		embed.destroy()
+	})
+
+	it('reports the names in ready(), from the pong or from the model arriving later', async () => {
+		const own = iframe('scene-a')
+		const embed = new VectrealEmbed(own)
+		const onChanged = vi.fn()
+		embed.on('material_variant_changed', onChanged)
+		pong(own, 'scene-a')
+		viewerReady(own)
+		expect((await embed.ready()).variants).toEqual([])
+
+		const changed = {
+			type: 'material_variant_changed',
+			variant: null,
+			variants: ['Mango Velvet', 'Peacock Velvet']
+		}
+		viewerEvent(own, changed)
+
+		expect(onChanged).toHaveBeenCalledWith({
+			variant: null,
+			variants: ['Mango Velvet', 'Peacock Velvet']
+		})
+		expect((await embed.ready()).variants).toEqual([
+			'Mango Velvet',
+			'Peacock Velvet'
+		])
+		embed.destroy()
+	})
+})
+
 function viewerEvent(from: HTMLIFrameElement, event: object) {
 	window.dispatchEvent(
 		new MessageEvent('message', {

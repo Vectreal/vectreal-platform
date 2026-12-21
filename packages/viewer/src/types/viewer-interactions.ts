@@ -92,6 +92,16 @@ export interface SetAnimationPlayingViewerCommand {
 	playing: boolean
 }
 
+/**
+ * Command that shows a material variant by name, or the model's own
+ * materials for `null`. The first variant of a name wins; an unknown name
+ * changes nothing.
+ */
+export interface SetMaterialVariantViewerCommand {
+	type: 'set_material_variant'
+	variant: null | string
+}
+
 /** Minimal imperative command surface currently supported by the viewer runtime. */
 export type ViewerCommand =
 	| ActivateCameraViewerCommand
@@ -104,6 +114,7 @@ export type ViewerCommand =
 	| SetControlsEnabledViewerCommand
 	| SetControlsOptionsViewerCommand
 	| SetInteractionHintViewerCommand
+	| SetMaterialVariantViewerCommand
 	| SetTransitionViewerCommand
 
 /** Emitted when the viewer command surface has been registered. */
@@ -290,6 +301,14 @@ export interface AnimationStateChangedInteractionEvent {
 	posed: boolean
 }
 
+/** Emitted when a model with material variants arrives, and on each switch. */
+export interface MaterialVariantChangedInteractionEvent {
+	type: 'material_variant_changed'
+	/** Null for the model's own materials. */
+	variant: null | string
+	variants: string[]
+}
+
 /** Minimal event surface currently emitted by the viewer runtime. */
 export type ViewerInteractionEvent =
 	| AnimationClipFinishedInteractionEvent
@@ -303,6 +322,7 @@ export type ViewerInteractionEvent =
 	| HotspotActivatedInteractionEvent
 	| InitialFramingCompletedInteractionEvent
 	| LoadProgressInteractionEvent
+	| MaterialVariantChangedInteractionEvent
 	| ModelLoadedInteractionEvent
 	| NodePickedInteractionEvent
 	| RenderFailedInteractionEvent

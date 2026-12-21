@@ -42,8 +42,11 @@ describe('a displayed model only changes what is drawn', () => {
 		expect(sceneModel).toContain(
 			'(displayedObject ? [object, displayedObject] : [object])'
 		)
-		expect(sceneModel).toContain('}, [enableShadows, drawnObjects])')
-		expect(sceneModel).toContain('}, [gl, drawnObjects])')
+		// Again for each material variant, whose materials are others.
+		expect(sceneModel).toContain(
+			'}, [enableShadows, drawnObjects, materialVariant])'
+		)
+		expect(sceneModel).toContain('}, [gl, drawnObjects, materialVariant])')
 		const shadows = between(
 			sceneModel,
 			'for (const drawn of drawnObjects)',

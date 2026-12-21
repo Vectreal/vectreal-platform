@@ -206,6 +206,7 @@ const SceneEmbedViewer = memo(
 						sceneData?.presentation
 					)}
 					locale={sceneData?.presentation?.locale}
+					materialVariant={sceneData?.presentation?.materialVariant}
 					label={resolveSceneAltText(sceneData?.presentation, sceneData?.meta)}
 					// Normalized, so a scene saved before a shadow field existed
 					// renders the way it was authored.

@@ -89,6 +89,8 @@ export interface HostedPreviewPongMessage {
 	 * waiting for a handshake that already arrived.
 	 */
 	hotspots?: EmbedHotspotDescriptor[]
+	/** Optional for the same reason as `hotspots`. */
+	variants?: string[]
 }
 
 export interface HostedPreviewViewerEventMessage {
@@ -196,6 +198,8 @@ export function isViewerCommand(value: unknown): value is ViewerCommand {
 			)
 		case 'set_animation_playing':
 			return typeof value.playing === 'boolean'
+		case 'set_material_variant':
+			return value.variant === null || typeof value.variant === 'string'
 		case 'restart_animation':
 		case 'return_to_scene_view':
 			return true
