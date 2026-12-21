@@ -5,14 +5,13 @@ import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router'
 
 import {
-	HOME_PAGE_COPY,
+	DOCS_PAGE_COPY,
 	OPEN_SOURCE_PACKAGES
 } from '../../constants/product-copy'
-import { ArrowLink } from './arrow-link'
-import { CameraDrawing } from './camera-drawing'
-import { StageBoundary } from './stage/stage-boundary'
+import { CameraDrawing } from '../home/camera-drawing'
+import { StageBoundary } from '../home/stage/stage-boundary'
 
-const COPY = HOME_PAGE_COPY.openSource
+const COPY = DOCS_PAGE_COPY.openSource
 
 // A function, not one module-level `lazy`: React caches a rejected import, so a retry after a failed chunk needs a fresh one.
 const loadResult = () => lazy(() => import('./snippet-result-client'))
@@ -184,8 +183,9 @@ const CodeWindow = () => (
 )
 
 /**
- * The open-source half of the company, told with what a developer would check
- * first: the license, the packages, and a snippet that runs.
+ * The open-source half of the company, on the docs landing where developers
+ * arrive, told with what a developer would check first: the license, the
+ * packages, and a snippet that runs.
  *
  * No star or download counts. They move every day, and a small number stated
  * as proof argues the opposite of what it was put there to say.
@@ -249,15 +249,5 @@ export const OpenSourceSection = () => (
 		<div data-reveal>
 			<CodeWindow />
 		</div>
-
-		<p
-			className="text-muted-foreground text-body flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4"
-			data-reveal
-		>
-			{COPY.developers.lead}
-			<ArrowLink to="/docs" className="text-foreground">
-				{COPY.developers.cta}
-			</ArrowLink>
-		</p>
 	</div>
 )

@@ -3,6 +3,7 @@ import { cn, formatFileSize } from '@shared/utils'
 import { ArrowRight } from 'lucide-react'
 import { Link, type MetaArgs } from 'react-router'
 
+import { OpenSourceSection } from '../../components/docs/open-source-section'
 import { PublicErrorBoundary } from '../../components/errors'
 import { Band, PageHero, SheetFrame } from '../../components/layout-components'
 import { ModelLinkRow } from '../../components/layout-components/model-link-row'
@@ -219,6 +220,11 @@ export default function DocsIndexPage() {
 						</Band>
 					)
 				})}
+
+				{/* The packages underneath, and a snippet that runs: the developer's door, moved here from the home page. */}
+				<Band aria-labelledby="open-source-heading">
+					<OpenSourceSection />
+				</Band>
 			</SheetFrame>
 		</main>
 	)

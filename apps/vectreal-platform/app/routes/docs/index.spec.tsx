@@ -9,6 +9,10 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+	DOCS_PAGE_COPY,
+	OPEN_SOURCE_PACKAGES
+} from '../../constants/product-copy'
 import { DOC_AUDIENCES, docsPages } from '../../lib/docs/docs-manifest'
 import DocsIndexPage from './index'
 
@@ -52,8 +56,29 @@ describe('the docs index', () => {
 		).toBeNull()
 	})
 
+	it('ends on the open-source packages, each linking its own page', () => {
+		renderPage()
+
+		const packages = within(
+			screen.getByRole('region', { name: DOCS_PAGE_COPY.openSource.heading })
+		)
+		for (const pkg of OPEN_SOURCE_PACKAGES) {
+			expect(
+				packages.getByRole('link', { name: pkg.name }).getAttribute('href')
+			).toBe(new URL(pkg.docs).pathname)
+		}
+	})
+
+	/*
+	  The open-source band's package list also links each package's page, by
+	  package name: that is a second way in for a developer, not a second copy
+	  of the paths, so it is left out of the count.
+	*/
 	it('lists every docs page once, on the path its category belongs to', () => {
 		renderPage()
+		const packages = screen.getByRole('region', {
+			name: DOCS_PAGE_COPY.openSource.heading
+		})
 
 		for (const page of docsPages) {
 			const audience = DOC_AUDIENCES.find((candidate) =>
@@ -65,7 +90,10 @@ describe('the docs index', () => {
 				.filter((link) => link.getAttribute('href') === href)
 			const onPage = screen
 				.getAllByRole('link')
-				.filter((link) => link.getAttribute('href') === href)
+				.filter(
+					(link) =>
+						link.getAttribute('href') === href && !packages.contains(link)
+				)
 
 			expect(onPath, href).toHaveLength(1)
 			expect(onPage, href).toHaveLength(1)
