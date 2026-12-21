@@ -14,7 +14,7 @@ Duplicated rules drift, and this repo has the receipts.
 | [controls.md](references/controls.md) | How a control is put together: the whole control is the target, state is its fill, and the controls to reuse first. Read it before planning a control |
 | [tokens.md](references/tokens.md) | Brand color and alpha, radius, the spacing rhythm, the `--z-index-*` tiers, viewport height, the page measure |
 | [elevation.md](references/elevation.md) | The `ds-*` ladder, and when a surface may carry a shadow |
-| [typography.md](references/typography.md) | The type scale, the faces, tooltip copy length |
+| [typography.md](references/typography.md) | The type scale, the faces, tooltip copy length, panel description length |
 | [motion.md](references/motion.md) | Durations, easings, and when motion is allowed at all |
 | [enforcement.md](references/enforcement.md) | The ESLint rules, the design specs, claims blocks, the Tailwind scanning hazard, how to verify in a browser |
 | [anti-ai-look.md](references/anti-ai-look.md) | What marketing surfaces must not look like, and what to do instead |
@@ -39,7 +39,7 @@ wrong form is wrong.
 | A z-index picked as a number; a full-viewport surface sized with a screen-height utility | [tokens.md](references/tokens.md) |
 | A hand-written hover background beside a `ds-*` class; a shadow on a page surface | [elevation.md](references/elevation.md) |
 | Font size set inline from a `--text-*` token; a heading hand-rolled as `text-4xl md:text-6xl` | [typography.md](references/typography.md) |
-| A tooltip that has become a paragraph | [typography.md](references/typography.md) |
+| A tooltip that has become a paragraph; a panel description past two lines | [typography.md](references/typography.md) |
 | Motion added to decorate; a new animation with no `prefers-reduced-motion` guard | [motion.md](references/motion.md) |
 | A variant on a `ds-*` or `text-*` class silently emitting nothing | [enforcement.md](references/enforcement.md) |
 | A marketing surface that reads as templated: uniform cards, a pill above the H1, decorative gradient | [anti-ai-look.md](references/anti-ai-look.md) |

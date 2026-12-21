@@ -30,7 +30,10 @@ interface ComposeToolDefinition {
 	needs?: ComposeToolData
 	label: string
 	shortLabel: string
+	/** The panel's description: two lines, `PANEL_DESCRIPTION_MAX_LENGTH`. */
 	description: string
+	/** What the description leaves out, behind the info button by the title. */
+	tooltip?: string
 	icon: LucideIcon
 	component: ComponentType
 }
@@ -41,7 +44,9 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		label: 'Lighting',
 		shortLabel: 'Lighting',
 		description:
-			'Light the model with a studio setup: the environment, up to three environment lights and the shadows they cast, and up to four scene lights.',
+			'Light the model with an environment, lights and the shadows they cast.',
+		tooltip:
+			'Up to three environment lights, with the shadows they cast, and up to four scene lights.',
 		icon: Lightbulb,
 		component: LightingSettings
 	},
@@ -49,8 +54,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		value: 'background',
 		label: 'Background',
 		shortLabel: 'Background',
-		description:
-			'Choose what sits behind the model: nothing, a color, a gradient or the environment itself.',
+		description: 'Choose what sits behind the model.',
+		tooltip: 'Nothing, a color, a gradient or the environment itself.',
 		icon: Image,
 		component: BackgroundSettings
 	},
@@ -60,6 +65,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		shortLabel: 'Materials',
 		description:
 			"Correct the colors and finishes of the model's own materials.",
+		tooltip:
+			'Color, metal, roughness, clearcoat, emission, transparency and shadows, for one material or several together.',
 		icon: Palette,
 		component: MaterialsSettings
 	},
@@ -86,8 +93,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		needs: 'animation-clips',
 		label: 'Animation',
 		shortLabel: 'Animation',
-		description:
-			'Play the animation clips that come with the model, together or one after another.',
+		description: 'Play the animation clips that come with the model.',
+		tooltip: 'Clips play together or one after another.',
 		icon: Clapperboard,
 		component: AnimationToolSettings
 	}
