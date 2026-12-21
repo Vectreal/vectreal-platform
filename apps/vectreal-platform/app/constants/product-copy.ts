@@ -710,16 +710,14 @@ export const HOME_PAGE_COPY = {
 				{
 					eyebrow: 'Fabric',
 					title: 'Two velvets, one scene',
-					body: "Pick a fabric here and the scene switches with it: your page's own controls drive the 3D."
+					body: 'Pick a fabric from the swatches on the scene: each one is cut from its own velvet, so you choose by what you see.'
 				},
 				{
 					eyebrow: 'Yours to run',
 					title: 'Built with you, then yours',
 					body: 'Your team changes the scene in the Publisher, and every page that shows it follows.'
 				}
-			],
-			/** The fabric control's name for assistive tech. */
-			fabricLabel: 'Fabric'
+			]
 		}
 	},
 	sample: {

@@ -33,12 +33,6 @@ interface Props {
 	loadOnSight?: boolean
 	/** Whether the wheel zooms the scene. Off where the page scrolls past it, so the scene does not take the page's scroll. */
 	zoom?: boolean
-	/**
-	 * The material variant the page shows, for a page whose own control
-	 * switches it. The viewer's picker is then left out, so the scene has one
-	 * switch. Absent: the example's own variant and picker.
-	 */
-	variant?: string
 }
 
 /**
@@ -55,8 +49,7 @@ export function ExampleScene({
 	caption,
 	className = 'my-10',
 	loadOnSight = false,
-	zoom = true,
-	variant
+	zoom = true
 }: Props) {
 	const example = exampleSceneById(id)
 	if (!example) {
@@ -126,11 +119,7 @@ export function ExampleScene({
 					*/
 					<RenderFallbackBoundary fallback={poster}>
 						<Suspense fallback={poster}>
-							<ExampleSceneClient
-								example={example}
-								zoom={zoom}
-								variant={variant}
-							/>
+							<ExampleSceneClient example={example} zoom={zoom} />
 						</Suspense>
 					</RenderFallbackBoundary>
 				) : (

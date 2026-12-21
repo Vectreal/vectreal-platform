@@ -27,14 +27,11 @@ import type { GLTFLoader as ThreeGLTFLoader } from 'three/examples/jsm/loaders/G
  */
 export default function ExampleSceneClient({
 	example,
-	zoom = true,
-	variant
+	zoom = true
 }: {
 	example: ExampleScene
 	/** Off where the page scrolls past the scene, whatever the example's controls say. */
 	zoom?: boolean
-	/** The variant the page's own control chose; the viewer's picker then stays out. */
-	variant?: string
 }) {
 	// Draco-compressed, decoded by the copy the app serves rather than a CDN's,
 	// with the file's material variants read as every other load reads them.
@@ -74,11 +71,10 @@ export default function ExampleSceneClient({
 			{...(!zoom && {
 				controlsOptions: { ...settings.controls, enableZoom: false }
 			})}
-			materialVariant={variant ?? settings.presentation?.materialVariant}
-			showMaterialVariantPicker={
-				variant === undefined &&
-				shouldShowMaterialVariantPicker(settings.presentation)
-			}
+			materialVariant={settings.presentation?.materialVariant}
+			showMaterialVariantPicker={shouldShowMaterialVariantPicker(
+				settings.presentation
+			)}
 		/>
 	)
 }
