@@ -40,6 +40,7 @@ import {
 	shownCameraIdAtom,
 	stageLightingAtom,
 	viewArrivedAtom,
+	viewHasOwnLensAtom,
 	viewMovedAtom,
 	viewportControlsAtom
 } from './publisher-config-store'
@@ -752,5 +753,22 @@ describe('every camera drawn small', () => {
 
 		expect(store.get(hotspotCameraModeAtom)).toBeNull()
 		expect(store.get(selectedCameraIdAtom)).toBe('side')
+	})
+})
+
+describe('viewHasOwnLensAtom', () => {
+	it('is your view off a camera, outside Preview and Look through', () => {
+		const store = createStore()
+		expect(store.get(viewHasOwnLensAtom)).toBe(false)
+		store.set(viewMovedAtom, true)
+		expect(store.get(viewHasOwnLensAtom)).toBe(true)
+
+		store.set(lookThroughAtom, { cameraId: 'detail' } as never)
+		expect(store.get(viewHasOwnLensAtom)).toBe(false)
+		store.set(lookThroughAtom, null)
+
+		store.set(enterPreviewModeAtom)
+		store.set(viewMovedAtom, true)
+		expect(store.get(viewHasOwnLensAtom)).toBe(false)
 	})
 })

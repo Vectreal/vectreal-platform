@@ -178,7 +178,6 @@ export function resolveCameraSelection(
 		{
 			position: sceneCamera.position,
 			target: currentControlsTarget,
-			fov: sceneCamera.fov,
 			viewportAspect: viewportAspectOf(sceneCamera),
 			modelBounds
 		},

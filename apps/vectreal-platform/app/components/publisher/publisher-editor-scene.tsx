@@ -29,7 +29,6 @@ import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
 import {
 	openComposeToolAtom,
 	isClickToPlaceActiveAtom,
-	isPreviewModeAtom,
 	localLightPlacementAtom,
 	materialHighlightAtom,
 	materialHoverAtom,
@@ -40,6 +39,7 @@ import {
 	cameraAimPickAtom,
 	uvCheckAtom,
 	viewArrivalsAtom,
+	viewHasOwnLensAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
 import { runningOperationAtom } from '../../lib/stores/save-progress-store'
@@ -50,7 +50,6 @@ import {
 import {
 	activeHotspotIdAtom,
 	hotspotsAtom,
-	lookThroughAtom,
 	materialsAtom
 } from '../../lib/stores/scene-settings-store'
 import { trackMaterialHover } from './material-hover'
@@ -476,8 +475,7 @@ export function EditorViewTracker() {
 			const lens = viewLens.current
 			if (
 				lens !== null &&
-				store.get(viewMovedAtom) &&
-				!store.get(isPreviewModeAtom) &&
+				store.get(viewHasOwnLensAtom) &&
 				camera instanceof THREE.PerspectiveCamera &&
 				camera.fov !== lens
 			) {
@@ -519,15 +517,7 @@ export function EditorViewTracker() {
 	// the viewer writes in between, a camera's new Field of view among them,
 	// never reaches the screen while the view is off that camera.
 	useFrame((_state, deltaS) => {
-		// Preview shows each camera's lens, as visitors see it, and looking
-		// through a camera the view is that camera, lens and all.
-		if (
-			!store.get(viewMovedAtom) ||
-			store.get(isPreviewModeAtom) ||
-			store.get(lookThroughAtom)
-		) {
-			return
-		}
+		if (!store.get(viewHasOwnLensAtom)) return
 		if (!(camera instanceof THREE.PerspectiveCamera)) return
 		const from = viewLens.current ?? camera.fov
 		const lens = prefersReducedMotion()

@@ -170,7 +170,6 @@ export function CameraLimitsDrawing({
 			{
 				position: camera.position,
 				target: controls?.target ?? new Vector3(),
-				fov: camera.fov,
 				viewportAspect: viewportAspectOf(camera),
 				modelBounds: bounds
 			},
@@ -276,7 +275,6 @@ export function posedOnViewport(
 		{
 			position: camera.position,
 			target: controls?.target ?? new Vector3(),
-			fov: camera.fov,
 			viewportAspect: viewportAspectOf(camera) ?? camera.aspect,
 			modelBounds: model ? worldBounds(model) : undefined
 		},

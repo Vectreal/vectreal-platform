@@ -8,6 +8,7 @@ import { Box3, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import { keepsOutside, resolveCameraPose } from './camera-pose'
+import { DEFAULT_CAMERA_FOV } from './camera-settings'
 import {
 	CameraFraming,
 	fittedFov,
@@ -25,8 +26,7 @@ const DESKTOP = 16 / 9
 const car = new Box3(new Vector3(-2, 0, -1), new Vector3(2, 1.5, 1))
 const live = {
 	position: new Vector3(0, 2, 10),
-	target: new Vector3(),
-	fov: 50
+	target: new Vector3()
 }
 const inside: CameraConfig = {
 	cameraId: 'driver',
@@ -122,22 +122,26 @@ describe('resolveCameraPose on a narrower viewport', () => {
 		expect(pose.framing?.scale).toBeCloseTo(DESKTOP / (4 / 3))
 	})
 
-	it('keeps an interior camera with no lens of its own as stored', () => {
+	it('widens the default lens for an interior camera with none of its own', () => {
 		const { fov: _fov, ...lensless } = inside
 		const pose = resolveCameraPose([lensless], 'driver', {
 			...live,
-			fov: 80,
 			viewportAspect: 4 / 3,
 			modelBounds: car
 		})
 		expect(pose.position.toArray()).toEqual([0.3, 1.1, 0.2])
-		expect(pose.fov).toBe(80)
-		expect(pose.framing).toEqual({ aspect: DESKTOP, scale: 1, fixed: true })
-		// And stays so: a resize backed it off through the model before.
+		expect(pose.framing?.lens).toEqual({
+			fov: DEFAULT_CAMERA_FOV,
+			scale: DESKTOP / (4 / 3)
+		})
+		expect(pose.fov).toBeCloseTo(
+			widenedFov(DEFAULT_CAMERA_FOV, DESKTOP / (4 / 3))
+		)
+		// And keeps its place on a resize: a back-off went through the model.
 		const framing = new CameraFraming(4 / 3)
 		framing.show(pose.framing)
-		const view = { position: pose.position, target: pose.target, fov: 80 }
-		expect(framing.refit(PHONE, view)).toBe(false)
+		const view = { position: pose.position, target: pose.target, fov: pose.fov }
+		framing.refit(PHONE, view)
 		expect(view.position.toArray()).toEqual([0.3, 1.1, 0.2])
 	})
 })
