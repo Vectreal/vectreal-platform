@@ -31,7 +31,10 @@ import type { ReactNode } from 'react'
 // stage; none is loaded here.
 vi.mock('@vctrl/hooks/use-load-model', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@vctrl/hooks/use-load-model')>()),
-	useModelContext: () => ({ file: null })
+	useModelContext: () => ({
+		file: null,
+		optimizer: { getSource: () => null }
+	})
 }))
 
 const mobile = vi.hoisted(() => ({ isMobile: false }))
