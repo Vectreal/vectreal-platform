@@ -428,6 +428,25 @@ describe('decidePublicEmbedAccess', () => {
 		).toEqual({ ok: false, error: 'domain_not_allowed' })
 	})
 
+	/*
+	  The home page's tour: our own page frames a keyless embed of a project
+	  limited to its own sites, and the frame's Referer is our host.
+	*/
+	it('serves a restricted project to a page on the application host itself', () => {
+		expect(
+			decidePublicEmbedAccess({
+				request: embedRequest({
+					token: null,
+					referer: 'https://vectreal.com/'
+				}),
+				project: publishedProject({
+					allowedEmbedDomains: 'store.example.com',
+					embedRestricted: true
+				})
+			}).ok
+		).toBe(true)
+	})
+
 	it('refuses a restricted project on a host that names no site', () => {
 		expect(
 			decidePublicEmbedAccess({
