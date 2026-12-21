@@ -38,8 +38,8 @@ import type { ModelSource } from '@vctrl/hooks/use-load-model'
  * The Sheen Chair (Eric Chadwick for Wayfair) is a product someone could find
  * in a shop, in fabric sheen. The Toy Car (Guido Odendahl, Eric Chadwick) puts
  * clearcoat, transmission and sheen on one small object. Both are the files as
- * Khronos ships them. The chair also carries material variants, which the
- * viewer does not switch, so it opens on its default fabric.
+ * Khronos ships them. The chair also carries two material variants, its
+ * fabrics, and opens on the default one.
  *
  * The camera is also the model the home page draws, untouched: the same file
  * the hero's "Original" figure describes, so what a visitor opens here is what

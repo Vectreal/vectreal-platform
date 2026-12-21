@@ -294,7 +294,15 @@ export const EXAMPLE_SCENES: ExampleScene[] = [
 				],
 				sceneTransition: LINEAR_QUICK
 			},
-			...STUDIO_STAGE
+			...STUDIO_STAGE,
+			/*
+			  The chair ships in two fabrics and the reader switches between
+			  them. It names the one it opens on, so the picker shows it chosen.
+			*/
+			presentation: {
+				materialVariant: 'Mango Velvet',
+				showMaterialVariantPicker: true
+			}
 		}
 	}
 ]
