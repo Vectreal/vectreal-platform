@@ -496,6 +496,7 @@ async function assertFolderQuota(organizationId: string): Promise<void> {
 	}
 
 	throw new QuotaExceededError({
+		organizationId,
 		limitKey: 'folders_total',
 		currentValue: current,
 		limit,

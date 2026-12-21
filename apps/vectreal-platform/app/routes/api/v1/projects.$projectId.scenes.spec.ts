@@ -18,6 +18,7 @@ import {
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { EntitlementRequiredError } from '../../../lib/domain/billing/entitlement-required-error'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
+import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
 import { action, loader } from './projects.$projectId.scenes'
 
 import type { StagedMutation } from '../../../lib/domain/agent/agent-idempotency.server'
@@ -34,6 +35,11 @@ const mocks = vi.hoisted(() => ({
 	getProjectsScenes: vi.fn()
 }))
 
+// What a refusal offers is resolved against the database; its rules are
+// held by upgrade-action.spec.ts, and this route only has to pass it on.
+vi.mock('../../../lib/domain/billing/upgrade-action.server', () => ({
+	resolveRefusalUpgrade: vi.fn(async () => null)
+}))
 vi.mock(
 	'../../../lib/domain/scene/server/scene-folder-repository.server',
 	() => ({
@@ -457,6 +463,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'a scene limit',
 			() => mocks.prepareSceneUpload,
 			new QuotaExceededError({
+				organizationId: 'org-1',
 				limitKey: 'scenes_total',
 				currentValue: 3,
 				limit: 3,
@@ -471,6 +478,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'a storage limit',
 			() => mocks.uploadSceneAssets,
 			new QuotaExceededError({
+				organizationId: 'org-1',
 				limitKey: 'storage_bytes_total',
 				currentValue: 10,
 				limit: 10,
@@ -485,6 +493,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'read-only billing',
 			() => mocks.prepareSceneUpload,
 			new EntitlementRequiredError({
+				organizationId: 'org-1',
 				entitlementKey: 'scene_upload',
 				plan: 'pro',
 				billingState: 'unpaid',
@@ -498,6 +507,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'a plan without uploads',
 			() => mocks.prepareSceneUpload,
 			new EntitlementRequiredError({
+				organizationId: 'org-1',
 				entitlementKey: 'scene_upload',
 				plan: 'free',
 				billingState: 'none',
@@ -517,6 +527,10 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			expect(response.status).toBe(status)
 			const body = await response.json()
 			expect(apiFailureSchema.parse(body).code).toBe(code)
+			expect(resolveRefusalUpgrade).toHaveBeenCalledWith(
+				error,
+				expect.any(String)
+			)
 			expect(body.upgradeUrl).toBe(
 				'https://vectreal.com/dashboard/billing/upgrade'
 			)

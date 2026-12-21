@@ -5,6 +5,7 @@ import { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router'
 import { UUID_REGEX } from '../../constants/utility-constants'
 import { authorizePreviewRequest } from '../../lib/domain/auth/preview-request-auth.server'
 import { billingRefusalResponse } from '../../lib/domain/billing/billing-refusal-response'
+import { resolveRefusalUpgrade } from '../../lib/domain/billing/upgrade-action.server'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { createEmbedAssetUrls } from '../../lib/domain/embed/embed-asset-signature.server'
@@ -504,7 +505,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
 						)
 					)
 				} catch (err) {
-					const refusal = billingRefusalResponse(err)
+					const refusal = billingRefusalResponse(
+						err,
+						await resolveRefusalUpgrade(err, authResult.user.id)
+					)
 					if (refusal) return refusal
 					throw err
 				}
@@ -625,7 +629,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
 				return ApiResponse.badRequest(`Unknown action: ${action}`)
 		}
 	} catch (error) {
-		const refusal = billingRefusalResponse(error)
+		const refusal = billingRefusalResponse(
+			error,
+			await resolveRefusalUpgrade(error, authResult.user.id)
+		)
 		if (refusal) return refusal
 
 		reportServerError(error, {

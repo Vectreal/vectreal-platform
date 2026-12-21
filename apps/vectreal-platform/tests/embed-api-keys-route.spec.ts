@@ -16,6 +16,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const PROJECT_ID = 'project-1'
 const ORG_ID = 'org-1'
 
+// What a refusal offers is resolved against the database; its rules are
+// held by upgrade-action.spec.ts, and this route only has to pass it on.
+vi.mock('../app/lib/domain/billing/upgrade-action.server', () => ({
+	resolveRefusalUpgrade: vi.fn(async () => null)
+}))
 vi.mock('../app/db/client', () => ({ getDbClient: () => ({}) }))
 
 vi.mock('../app/lib/domain/auth/api-key-repository.server', () => ({
@@ -400,6 +405,7 @@ describe('action', () => {
 		authenticateAs('owner')
 		vi.mocked(createApiKey).mockRejectedValue(
 			new QuotaExceededError({
+				organizationId: 'org-1',
 				limitKey: 'api_keys_per_org',
 				currentValue: 3,
 				limit: 3,

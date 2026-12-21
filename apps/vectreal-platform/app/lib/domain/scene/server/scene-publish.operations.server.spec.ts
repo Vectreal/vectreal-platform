@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
 	getProjectIdFromScene: vi.fn()
 }))
 
+// What a refusal offers is held by upgrade-action.server.spec.ts.
+vi.mock('../../billing/upgrade-action.server', () => ({
+	resolveRefusalUpgrade: vi.fn(async () => null)
+}))
 vi.mock('../../user/user-repository.server', () => ({
 	userExists: mocks.userExists
 }))

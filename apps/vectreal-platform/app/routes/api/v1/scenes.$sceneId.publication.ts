@@ -24,6 +24,7 @@ import { AGENT_OPERATION_SCOPES } from '../../../lib/domain/agent/agent-operatio
 import { agentGate } from '../../../lib/domain/agent/agent-request.server'
 import { resolveAgentScene } from '../../../lib/domain/agent/agent-resource.server'
 import { reclaimUploadBatch } from '../../../lib/domain/asset/asset-reclaim.server'
+import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
 import { type DashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 import {
 	assertPublishLimits,
@@ -87,7 +88,11 @@ async function publish(
 					})
 					return { assetId, effectivePlan }
 				} catch (error) {
-					const refusal = agentBillingRefusal(error, request)
+					const refusal = agentBillingRefusal(
+						error,
+						request,
+						await resolveRefusalUpgrade(error, actor.userId)
+					)
 					if (!refusal) throw error
 					return refusal
 				}
@@ -102,7 +107,11 @@ async function publish(
 						publishedAssetId: assetId
 					})
 				} catch (error) {
-					const refusal = agentBillingRefusal(error, request)
+					const refusal = agentBillingRefusal(
+						error,
+						request,
+						await resolveRefusalUpgrade(error, actor.userId)
+					)
 					if (!refusal) throw error
 					return refusal
 				}

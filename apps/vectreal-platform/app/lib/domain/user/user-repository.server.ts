@@ -162,27 +162,40 @@ async function createOrganizationDb(
 	return organization
 }
 
+/*
+  Which organization is a user's own: the one billing pages and checkout act
+  on. One lookup for both the get-or-create below and the read-only question,
+  so "can this reader buy a plan for that organization" cannot drift from
+  "which organization does checkout sell to".
+*/
+async function findDefaultOrganizationDb(
+	dbClient: DbClient,
+	userId: string
+): Promise<typeof organizations.$inferSelect | undefined> {
+	return dbClient
+		.select({ organization: organizations })
+		.from(organizations)
+		.innerJoin(
+			organizationMemberships,
+			eq(organizationMemberships.organizationId, organizations.id)
+		)
+		.where(
+			and(
+				eq(organizationMemberships.userId, userId),
+				eq(organizationMemberships.role, 'owner'),
+				eq(organizations.name, 'My Organization')
+			)
+		)
+		.limit(1)
+		.then((rows) => rows[0]?.organization)
+}
+
 async function getOrCreateDefaultOrganizationDb(
 	dbClient: DbClient,
 	userId: string
 ): Promise<typeof organizations.$inferSelect> {
 	return dbClient.transaction(async (tx) => {
-		const existingOrg = await tx
-			.select({ organization: organizations })
-			.from(organizations)
-			.innerJoin(
-				organizationMemberships,
-				eq(organizationMemberships.organizationId, organizations.id)
-			)
-			.where(
-				and(
-					eq(organizationMemberships.userId, userId),
-					eq(organizationMemberships.role, 'owner'),
-					eq(organizations.name, 'My Organization')
-				)
-			)
-			.limit(1)
-			.then((rows) => rows[0]?.organization)
+		const existingOrg = await findDefaultOrganizationDb(tx as DbClient, userId)
 
 		if (existingOrg) {
 			return existingOrg
@@ -258,6 +271,14 @@ export async function getOrCreateDefaultOrganization(
 	return await db.transaction(async (tx) => {
 		return await getOrCreateDefaultOrganizationDb(tx as DbClient, userId)
 	})
+}
+
+/** The user's own organization, without creating one when it is missing. */
+export async function findDefaultOrganizationId(
+	userId: string
+): Promise<string | null> {
+	const organization = await findDefaultOrganizationDb(db, userId)
+	return organization?.id ?? null
 }
 
 export async function getUserOrganizations(userId: string): Promise<
