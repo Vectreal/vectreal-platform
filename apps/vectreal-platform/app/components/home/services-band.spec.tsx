@@ -41,3 +41,15 @@ it('shows the still while no tour runs', () => {
 	)
 	expect(screen.getByRole('img', { name: COPY.stillAlt })).toBeTruthy()
 })
+
+it("makes Talk to us the band's one primary action", () => {
+	render(
+		<MemoryRouter>
+			<ServicesBand />
+		</MemoryRouter>
+	)
+	const primary = screen.getByRole('link', { name: COPY.doors.own.cta })
+	const quiet = screen.getByRole('link', { name: COPY.doors.clients.cta })
+	expect(primary.getAttribute('data-variant')).toBe('brand')
+	expect(quiet.hasAttribute('data-variant')).toBe(false)
+})

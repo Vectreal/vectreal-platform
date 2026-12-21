@@ -106,7 +106,9 @@ export const LibraryBand = () => {
 				<h2 id="library-heading" className="text-headline">
 					{COPY.heading}
 				</h2>
-				<p className="text-muted-foreground text-body-lg">{COPY.body}</p>
+				<p className="text-muted-foreground text-body-lg max-w-measure">
+					{COPY.body}
+				</p>
 			</div>
 
 			{/* One screen's worth of scroll a step, plus the stage the last one stands on. */}

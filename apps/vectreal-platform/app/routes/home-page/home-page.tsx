@@ -20,9 +20,10 @@ export function meta(_: Route.MetaArgs) {
 /*
   The hero runs edge to edge; below it one sheet frame holds the page, each
   section a band inside its rules, in the order a buyer asks: where the 3D
-  lives, how it reaches their pages, who sets it up, what it looks like, and
-  what it costs. The converters close the page, ruled into the frame's last
-  row above the footer: the answer to "will my files work?", not footer links.
+  lives, and right under it whether their files work (the converters, for the
+  formats the library names); how it reaches their pages, who sets it up, what
+  it looks like, and what it costs. Body copy keeps the reading measure
+  (`max-w-measure`) in every band.
 */
 const HomePage = () => (
 	<main>
@@ -31,6 +32,10 @@ const HomePage = () => (
 		<SheetFrame spacious>
 			<Band aria-labelledby="library-heading">
 				<LibraryBand />
+			</Band>
+
+			<Band aria-labelledby="converter-heading" flush>
+				<FormatStrip />
 			</Band>
 
 			<Band aria-labelledby="publish-heading">
@@ -54,12 +59,8 @@ const HomePage = () => (
 				</div>
 			</Band>
 
-			<Band aria-label={HOME_PAGE_COPY.closingLabel}>
+			<Band aria-label={HOME_PAGE_COPY.closingLabel} flush="both">
 				<ClosingLines />
-			</Band>
-
-			<Band aria-labelledby="converter-heading" flush>
-				<FormatStrip />
 			</Band>
 		</SheetFrame>
 	</main>
