@@ -15,7 +15,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
 	describeBillingSituation,
-	planChangeAppliesImmediately
+	planChangeAppliesImmediately,
+	routePlanChange
 } from './billing-situation'
 
 import type { BillingSituationInput } from './billing-situation'
@@ -378,15 +379,66 @@ describe('whether a plan change applies immediately', () => {
 	})
 
 	/*
-	  past_due and trialing carry a subscription and still fall through to
-	  hosted checkout, where payment details can be re-entered.
+	  Stripe keeps a trial running across a price change, so a trialing
+	  subscription is changed rather than replaced by a second one.
 	*/
-	it.each(['none', 'trialing', 'past_due', 'unpaid', 'canceled'] as const)(
-		'does not while billing is %s',
-		(billingState) => {
-			expect(planChangeAppliesImmediately({ ...COMPLETE, billingState })).toBe(
-				false
-			)
-		}
-	)
+	it('does while the subscription is trialing', () => {
+		expect(
+			planChangeAppliesImmediately({ ...COMPLETE, billingState: 'trialing' })
+		).toBe(true)
+	})
+
+	it.each([
+		'none',
+		'past_due',
+		'unpaid',
+		'paused',
+		'canceled',
+		'incomplete',
+		'incomplete_expired'
+	] as const)('does not while billing is %s', (billingState) => {
+		expect(planChangeAppliesImmediately({ ...COMPLETE, billingState })).toBe(
+			false
+		)
+	})
+})
+
+/*
+  Every state, so a new one is a decision rather than a default. Checkout
+  refuses `settle_first` and opens hosted checkout only for `new_checkout`, so
+  this table is what stops a second subscription opening beside a live one.
+*/
+describe('what a plan change does to the subscription', () => {
+	const IDS = { stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1' }
+
+	it.each([
+		['active', 'in_place'],
+		['trialing', 'in_place'],
+		['past_due', 'settle_first'],
+		['unpaid', 'settle_first'],
+		['paused', 'settle_first'],
+		['none', 'new_checkout'],
+		['canceled', 'new_checkout'],
+		['incomplete', 'new_checkout'],
+		['incomplete_expired', 'new_checkout']
+	] as const)('%s is %s', (billingState, route) => {
+		expect(routePlanChange({ ...IDS, billingState })).toBe(route)
+	})
+
+	it('opens checkout when there is no subscription to change', () => {
+		expect(
+			routePlanChange({
+				...IDS,
+				billingState: 'past_due',
+				stripeSubscriptionId: null
+			})
+		).toBe('new_checkout')
+		expect(
+			routePlanChange({
+				...IDS,
+				billingState: 'active',
+				stripeCustomerId: null
+			})
+		).toBe('new_checkout')
+	})
 })

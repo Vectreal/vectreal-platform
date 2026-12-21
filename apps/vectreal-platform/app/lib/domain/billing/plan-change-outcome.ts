@@ -144,10 +144,10 @@ export function describePlanChange({
 		What the reader is compared against. This is not the same question as
 		what the arrow shows, and conflating them was a bug: `isDirectUpdate`
 		says which code path Stripe took, not whether there was a prior plan.
-		`checkout.ts` sends everything `planChangeAppliesImmediately` refuses - `past_due`,
-		`trialing` - down the hosted-Checkout path carrying its real `from_plan`,
-		so gating the comparison on the path told a past-due Business org buying
-		Pro that it was welcome and had gained something.
+		`checkout.ts` sends a `canceled` or `incomplete` org down the
+		hosted-Checkout path carrying its real `from_plan`, so gating the
+		comparison on the path told a lapsed Business org buying Pro that it was
+		welcome and had gained something.
 
 		Known limit, filed rather than fixed here: `from_plan` carries the stored
 		plan and not the effective one, so a `canceled` org is compared against a

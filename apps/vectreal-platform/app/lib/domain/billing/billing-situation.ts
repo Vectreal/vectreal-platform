@@ -45,37 +45,66 @@ import { PLAN_DISPLAY_NAMES } from '../../../constants/product-copy'
  */
 
 /**
- * Whether a plan change is applied in place rather than through Stripe's
- * hosted checkout.
+ * What a plan change does to an organization's subscription, by its state.
  *
- * All three conditions, in one place, because two places had two answers. The
- * checkout route requires a subscription id, a customer id and an `active`
- * state: with them it updates the subscription and prorates, without them it
- * opens a hosted checkout so payment details can be re-entered. The upgrade
- * page re-derived it from `billingState` alone, under a comment saying it
- * "mirrors the server-side route decision", so an organization holding an
- * `active` row with no Stripe subscription was promised an immediate prorated
- * change and sent to a checkout page instead.
+ * - `in_place`: the subscription is changed with proration. Stripe keeps a
+ *   trial running across a price swap, so `trialing` is changed here too.
+ * - `settle_first`: a payment is outstanding (`past_due`, `unpaid`) or the
+ *   subscription is paused. A new checkout would open a second subscription
+ *   beside it, and the post-checkout cancel of the old one would drop its open
+ *   invoice, so checkout refuses and sends the reader to billing.
+ * - `new_checkout`: there is nothing live to change. The subscription never
+ *   started (`incomplete`, `incomplete_expired`), has ended (`canceled`), or
+ *   does not exist.
  *
- * The page cannot run this itself: the two ids do not leave the server, and
- * should not. The loader runs it and ships the answer.
+ * Both ids are required for `in_place` and `settle_first`, because there is no
+ * subscription to change or to settle without them. The checkout route asks
+ * this with Stripe's live status; the upgrade page asks it with the stored
+ * one, which is the best it has without a Stripe call per page view.
  */
-export function planChangeAppliesImmediately(input: {
+export type PlanChangeRoute = 'in_place' | 'settle_first' | 'new_checkout'
+
+export function routePlanChange(input: {
 	billingState: BillingState
 	stripeSubscriptionId: string | null | undefined
 	stripeCustomerId: string | null | undefined
-}): boolean {
+}): PlanChangeRoute {
 	/*
-	  `!= null` catches undefined too, which is what the route's original
-	  condition did. A missing column and a null one are the same absence here,
-	  and a predicate that is stricter than the code it replaced is a change
-	  nobody asked for.
+	  `== null` catches undefined too. A missing column and a null one are the
+	  same absence here.
 	*/
-	return (
-		input.billingState === 'active' &&
-		input.stripeSubscriptionId != null &&
-		input.stripeCustomerId != null
-	)
+	if (input.stripeSubscriptionId == null || input.stripeCustomerId == null) {
+		return 'new_checkout'
+	}
+
+	switch (input.billingState) {
+		case 'active':
+		case 'trialing':
+			return 'in_place'
+		case 'past_due':
+		case 'unpaid':
+		case 'paused':
+			return 'settle_first'
+		case 'none':
+		case 'canceled':
+		case 'incomplete':
+		case 'incomplete_expired':
+			return 'new_checkout'
+	}
+}
+
+/**
+ * Whether a plan change is applied in place rather than through Stripe's
+ * hosted checkout.
+ *
+ * The page cannot run this itself: the two ids do not leave the server, and
+ * should not. The loader runs it and ships the answer, so the page promises
+ * what the checkout route does.
+ */
+export function planChangeAppliesImmediately(
+	input: Parameters<typeof routePlanChange>[0]
+): boolean {
+	return routePlanChange(input) === 'in_place'
 }
 
 export interface BillingSituation {
