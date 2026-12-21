@@ -26,6 +26,12 @@ describe('the material variant picker in the viewer', () => {
 		)
 	})
 
+	it('puts the camera switcher in the shared column with a class that takes presses', () => {
+		expect(viewer).toMatch(
+			/<CameraControls\s+className=\{CHROME_PLACEMENT\.cameraControls\}/
+		)
+	})
+
 	it('shows what the viewer shows, and chooses through the command', () => {
 		expect(viewer).toMatch(
 			/showVariantPicker \? \(\s*<MaterialVariantPicker\s+variants=\{materialVariants\.variants\}\s+shown=\{materialVariants\.shown\}\s+onSelect=\{selectMaterialVariant\}/

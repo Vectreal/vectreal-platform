@@ -63,7 +63,9 @@ export function fitsTrack(
  *
  * Presentational, like `CameraControls`: the viewer draws it from its own
  * variant state, and a host can draw it from `material_variant_changed` and
- * `set_material_variant`.
+ * `set_material_variant`. It fills the width it is given and measures that,
+ * so a host places it in a box of definite width, as the viewer's
+ * bottom-center column is.
  */
 const MaterialVariantPicker = ({
 	variants,
@@ -80,22 +82,30 @@ const MaterialVariantPicker = ({
 	const trackWidth = measured?.key === key ? measured.width : null
 	const showsTrack = fitsTrack(variants.length, trackWidth, room)
 
+	/*
+	  Measured before the frame that would show the track too wide, and again
+	  whenever the row or the track resizes: a font arriving late widens the
+	  names. A viewer laid out hidden measures zero, which is no measurement.
+	*/
 	useLayoutEffect(() => {
 		const row = rowRef.current
-		if (!row || typeof ResizeObserver === 'undefined') return
-		setRoom(row.clientWidth)
-		const observer = new ResizeObserver(() => setRoom(row.clientWidth))
-		observer.observe(row)
-		return () => observer.disconnect()
-	}, [])
-
-	// Measured once per list, before the frame that would show it too wide.
-	useLayoutEffect(() => {
 		const track = trackRef.current
-		if (track && trackWidth === null) {
-			setMeasured({ key, width: track.scrollWidth })
+		const measure = () => {
+			setRoom(row?.clientWidth || null)
+			const width = track?.scrollWidth
+			if (width) {
+				setMeasured((last) =>
+					last?.key === key && last.width === width ? last : { key, width }
+				)
+			}
 		}
-	}, [key, trackWidth])
+		measure()
+		if (typeof ResizeObserver === 'undefined') return
+		const observer = new ResizeObserver(measure)
+		if (row) observer.observe(row)
+		if (track) observer.observe(track)
+		return () => observer.disconnect()
+	}, [key, showsTrack])
 
 	const options = useMemo(
 		() => variants.map((name) => ({ id: name, name })),
@@ -133,7 +143,8 @@ const MaterialVariantPicker = ({
 			{showsTrack ? (
 				<div
 					ref={trackRef}
-					role="radiogroup"
+					// As the shared ToggleGroup: a group of radios the arrows move between.
+					role="group"
 					aria-label={messages.materialVariants}
 					className={withHostClasses(classes.track, className)}
 					onKeyDown={handleKeyDown}

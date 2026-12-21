@@ -11,6 +11,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
+import { CHROME_PLACEMENT } from './chrome-classes'
 import Overlay from './overlay'
 
 import type { LoadingState } from '../hooks/use-viewer-loading'
@@ -143,5 +144,7 @@ describe('Overlay', () => {
 		expect(variants?.nextElementSibling).toBe(cameras)
 		expect(column?.className).toContain('vv:flex-col')
 		expect(column?.className).toContain('vv:pointer-events-none')
+		// So the switcher the viewer puts there takes its presses itself.
+		expect(CHROME_PLACEMENT.cameraControls).toContain('vv:pointer-events-auto')
 	})
 })

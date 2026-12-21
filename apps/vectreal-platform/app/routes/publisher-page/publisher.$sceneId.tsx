@@ -34,6 +34,7 @@ import {
 	shouldShowFullscreenButton,
 	shouldShowInfoPopover,
 	shouldShowInteractionHint,
+	shouldShowMaterialVariantPicker,
 	shouldShowSceneViewReturn
 } from '../../lib/domain/scene/scene-presentation'
 import { sceneViewerProps } from '../../lib/domain/scene/scene-viewer-props'
@@ -468,6 +469,11 @@ const PublisherPage = () => {
 						}
 						// A preview: the author's own presses never use the hint up.
 						interactionHintMode="whileEnabled"
+						materialVariant={presentation?.materialVariant}
+						showMaterialVariantPicker={
+							showsVisitorChrome &&
+							shouldShowMaterialVariantPicker(presentation)
+						}
 						label={resolveSceneAltText(presentation, sceneMeta)}
 						onHotspotPositionSetterReady={registerHotspotPositionSetter}
 						loadingThumbnail={loadingThumbnail}

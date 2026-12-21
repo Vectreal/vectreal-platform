@@ -41,13 +41,19 @@ function stubLayout(room: number, track: number) {
 	vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(
 		() => width.room
 	)
+	const natural = { track }
 	vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(
-		() => track
+		() => natural.track
 	)
+	const notify = () => act(() => resized.forEach((callback) => callback()))
 	return {
 		resizeTo(next: number) {
 			width.room = next
-			act(() => resized.forEach((callback) => callback()))
+			notify()
+		},
+		trackTo(next: number) {
+			natural.track = next
+			notify()
 		}
 	}
 }
@@ -61,7 +67,7 @@ describe('the material variant picker', () => {
 	it('shows a segment per variant, the one on show checked', () => {
 		renderPicker(chair, 'Peacock Velvet')
 
-		const group = screen.getByRole('radiogroup', { name: 'Finishes' })
+		const group = screen.getByRole('group', { name: 'Finishes' })
 		const segments = screen.getAllByRole('radio')
 		expect(group).toBeTruthy()
 		expect(segments.map((segment) => segment.textContent)).toEqual(chair)
@@ -75,6 +81,33 @@ describe('the material variant picker', () => {
 				.getByRole('radio', { name: 'Mango Velvet' })
 				.getAttribute('aria-checked')
 		).toBe('false')
+	})
+
+	it('takes presses on the control alone, so a drag beside it reaches the scene', () => {
+		const { container } = renderPicker(chair, 'Mango Velvet')
+		const row = container.firstElementChild as HTMLElement
+
+		expect(row.className).toContain('vv:pointer-events-none')
+		expect(screen.getByRole('group', { name: 'Finishes' }).className).toContain(
+			'vv:pointer-events-auto'
+		)
+	})
+
+	it('measures again once a hidden viewer is laid out', () => {
+		const layout = stubLayout(0, 0)
+		renderPicker(chair, 'Mango Velvet')
+		expect(screen.getAllByRole('radio')).toHaveLength(2)
+
+		layout.resizeTo(120)
+		layout.trackTo(260)
+		expect(screen.queryAllByRole('radio')).toEqual([])
+	})
+
+	it('takes a row of no width for no measurement, as a viewer laid out hidden reports', () => {
+		stubLayout(0, 200)
+		renderPicker(chair, 'Mango Velvet')
+
+		expect(screen.getAllByRole('radio')).toHaveLength(2)
 	})
 
 	it('chooses a variant with a press', () => {
@@ -109,7 +142,7 @@ describe('the material variant picker', () => {
 	it('steps through more variants than a track holds, with a list', () => {
 		const { onSelect } = renderPicker(five, 'Ash')
 
-		expect(screen.queryByRole('radiogroup')).toBeNull()
+		expect(screen.queryAllByRole('radio')).toEqual([])
 		expect(screen.getByRole('group', { name: 'Finishes' })).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Next finish' }))
 		expect(onSelect).toHaveBeenCalledWith('Black')
@@ -130,11 +163,11 @@ describe('the material variant picker', () => {
 		const layout = stubLayout(120, 260)
 		renderPicker(chair, 'Mango Velvet')
 
-		expect(screen.queryByRole('radiogroup')).toBeNull()
+		expect(screen.queryAllByRole('radio')).toEqual([])
 		expect(screen.getByRole('button', { name: 'Next finish' })).toBeTruthy()
 
 		layout.resizeTo(400)
-		expect(screen.getByRole('radiogroup', { name: 'Finishes' })).toBeTruthy()
+		expect(screen.getAllByRole('radio')).toHaveLength(2)
 	})
 })
 
