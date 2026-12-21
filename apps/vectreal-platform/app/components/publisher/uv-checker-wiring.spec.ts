@@ -44,8 +44,9 @@ describe('Check UVs, in the editor', () => {
 	})
 
 	it('checks the model on screen, a shown studio finish included', () => {
+		expect(scene).toMatch(/const shownModel = displayedModel \?\? modelRoot/)
 		expect(scene).toMatch(
-			/<UvChecker model=\{displayedModel \?\? modelRoot\} mode=\{shownUvCheck\} \/>/
+			/<UvChecker model=\{shownModel\} mode=\{shownUvCheck\} \/>/
 		)
 		expect(route).toMatch(
 			/const displayedModel = comparedModel\?\.model \?\? shownBake\.model/
@@ -57,13 +58,15 @@ describe('Check UVs, in the editor', () => {
 	})
 
 	it('pauses picking and previews, which find only the original materials', () => {
+		// Previews land on the same model the checker swaps:
+		// `publisher-editor-scene.spec.tsx` proves they follow the finish.
 		// On the switch itself, not what is shown: a save's stand-down must not
 		// let a pick open a material the checker returns over.
 		expect(scene).toMatch(
 			/<MaterialPicker[\s\S]{0,200}isActive=\{isMaterialsToolOpen && uvCheck === null\}/
 		)
 		expect(scene).toMatch(
-			/<MaterialPreview model=\{modelRoot\} paused=\{shownUvCheck !== null\} \/>/
+			/<MaterialPreview model=\{shownModel\} paused=\{shownUvCheck !== null\} \/>/
 		)
 	})
 

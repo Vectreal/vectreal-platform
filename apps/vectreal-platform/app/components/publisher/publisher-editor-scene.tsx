@@ -826,6 +826,12 @@ export const PublisherEditorScene = memo(({ displayedModel }: SceneProps) => {
 	// The object the viewer renders, and the only thing a hotspot anchors to.
 	const { file } = useModelContext()
 	const modelRoot = file?.model ?? null
+	/*
+	  The model on screen, which a shown studio finish replaces. Whatever is
+	  drawn on the model goes here; picking stays on `modelRoot`, whose
+	  materials the source list describes, in the same place.
+	*/
+	const shownModel = displayedModel ?? modelRoot
 	const gizmoGrabbedRef = useRef(false)
 	const cubeGrabbedRef = useRef(false)
 	/*
@@ -901,9 +907,8 @@ export const PublisherEditorScene = memo(({ displayedModel }: SceneProps) => {
 	return (
 		<>
 			<EditorViewTracker />
-			<MaterialPreview model={modelRoot} paused={shownUvCheck !== null} />
-			{/* The model on screen, which a shown studio finish replaces. */}
-			<UvChecker model={displayedModel ?? modelRoot} mode={shownUvCheck} />
+			<MaterialPreview model={shownModel} paused={shownUvCheck !== null} />
+			<UvChecker model={shownModel} mode={shownUvCheck} />
 
 			{isHotspotToolActive && activeHotspot && (
 				<HotspotGizmo
