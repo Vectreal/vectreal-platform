@@ -5,6 +5,7 @@
  * instead of rendering the frame again.
  */
 import { act, renderHook } from '@testing-library/react'
+import { DEFAULT_CAMERA_FOV } from '@vctrl/core/scene-camera'
 import { createStore, Provider } from 'jotai'
 import { Box3, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -184,6 +185,23 @@ describe('setting the opening view', () => {
 			expect(viewer.shotWith).toEqual([30])
 			// The view is on the camera it last went to.
 			expect(store.get(viewMovedAtom)).toBe(false)
+		})
+
+		it('stores the default lens in a camera with none, not the one on screen', async () => {
+			const { store, setOpeningView } = setup('side')
+			store.set(cameraAtom, {
+				cameras: [
+					{ cameraId: 'cam-main', name: 'Main' },
+					{ cameraId: 'side', name: 'Side', fov: 50 }
+				]
+			})
+			// Resting on Side, unmoved: the lens on screen is Side's 35.
+			store.set(viewMovedAtom, false)
+			viewer.shown = { ...snapshot, fov: 35 }
+			await act(() => setOpeningView({ announce: false }))
+
+			expect(store.get(cameraAtom).cameras?.[0]?.fov).toBe(DEFAULT_CAMERA_FOV)
+			expect(viewer.shotWith).toEqual([DEFAULT_CAMERA_FOV])
 		})
 
 		it('leaves the view moved when it last went to another camera', async () => {

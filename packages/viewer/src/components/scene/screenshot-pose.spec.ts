@@ -243,7 +243,7 @@ describe('a capture frames a camera as the viewer does at its aspect', () => {
 		const pose = resolveCapturePose(
 			cameras,
 			cameraId,
-			{ position: live.position, target: new Vector3(), fov: live.fov },
+			{ position: live.position, target: new Vector3() },
 			outputAspect,
 			null,
 			unlimited,
@@ -333,7 +333,7 @@ describe('a capture frames a camera as the viewer does at its aspect', () => {
 		const pose = resolveCapturePose(
 			[storedCamera(2.4)],
 			'opening',
-			{ position: new Vector3(), target: new Vector3(), fov: 50 },
+			{ position: new Vector3(), target: new Vector3() },
 			1,
 			null,
 			unlimited,
@@ -501,7 +501,6 @@ describe('a view put back keeps the narrow screens choice it was shown with', ()
 		const pose = resolveCameraPose([view], view.cameraId, {
 			position: new Vector3(),
 			target: new Vector3(),
-			fov: 50,
 			viewportAspect: 0.5
 		})
 

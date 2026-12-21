@@ -178,7 +178,6 @@ export function resolveCameraSelection(
 		{
 			position: sceneCamera.position,
 			target: currentControlsTarget,
-			fov: sceneCamera.fov,
 			viewportAspect: viewportAspectOf(sceneCamera),
 			modelBounds
 		},
@@ -858,10 +857,10 @@ export const SceneCamera: React.FC<SceneCameraProps> = (props) => {
 			// and then changes the field of view keeps the view they were exploring.
 			// A lens widened for the viewport stays the fit's (`CameraFraming`'s
 			// refit and stored pose): one it still owns, orbited about or not,
-			// takes the camera's new lens and widens it again, and so does the
-			// camera's own pose when it had no lens to widen. Anywhere else (the
-			// opening bounds fit, a lens set by someone else) the new lens is
-			// applied as stored.
+			// takes the camera's new lens and widens it again, and so does a view
+			// on the camera's own pose that no widening fit holds yet. Anywhere
+			// else (the opening bounds fit, a lens set by someone else) the new
+			// lens is applied as stored.
 			const activeCamera = sceneCamera as PerspectiveCamera
 			const lens = selection.framing?.lens
 			const shown = framing.current?.view

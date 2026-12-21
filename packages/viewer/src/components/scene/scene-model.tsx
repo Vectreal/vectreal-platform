@@ -425,7 +425,6 @@ const SceneModel = memo((props: ModelProps) => {
 			const live = {
 				position: activeCamera.position,
 				target: controls?.target?.clone() ?? new Vector3(),
-				fov: activeCamera.fov,
 				// A camera inside the model widens its lens for the output.
 				modelBounds: worldBounds(object)
 			}
@@ -465,9 +464,10 @@ const SceneModel = memo((props: ModelProps) => {
 				)
 
 				if (targetCameraConfig) {
-					// Fallbacks (a missing target, fov or position) read the live
-					// values at capture start, and a camera with no pose at all
-					// stands where the scene opened.
+					// Fallbacks (a missing target or position) read the live
+					// values at capture start, a missing fov is the default
+					// camera's, and a camera with no pose at all stands where the
+					// scene opened.
 					pose = resolveCapturePose(
 						cameraOptions.cameras,
 						targetCameraConfig.cameraId,

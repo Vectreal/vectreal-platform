@@ -4,7 +4,11 @@ import {
 	isCameraFov,
 	isCameraNarrowScreens
 } from '../camera-schema/camera-rules'
-import { DEFAULT_CAMERA, isSceneCamera } from './camera-settings'
+import {
+	DEFAULT_CAMERA,
+	DEFAULT_CAMERA_FOV,
+	isSceneCamera
+} from './camera-settings'
 import { withOpeningPose } from './opening-pose'
 import {
 	fittedFov,
@@ -33,7 +37,6 @@ export interface LiveCameraState {
 	position: Vector3
 	/** The orbit target the live camera looks at. */
 	target: Vector3
-	fov: number
 	/**
 	 * The viewport's width over its height (for a capture, its output's). With
 	 * it, a stored position is fitted to the viewport (`framingScale`); without
@@ -244,9 +247,14 @@ export function resolveCameraPose(
 				scale: 1
 			}
 		: null
-	// A stored fov the lens cannot take keeps the live one.
-	const storedFov = isCameraFov(selectedCamera.fov) ? selectedCamera.fov : null
-	let fov = storedFov ?? live.fov
+	// Every camera owns its lens: one it stores, else `DEFAULT_CAMERA_FOV`.
+	// Falling back to the live lens instead showed whatever was on screen last
+	// (another camera's, the editor's own, one widened for the viewport), so
+	// the same camera opened with a different lens depending on the way there.
+	const ownFov = isCameraFov(selectedCamera.fov)
+		? selectedCamera.fov
+		: DEFAULT_CAMERA_FOV
+	let fov = ownFov
 	if (framing) {
 		const scale =
 			live.viewportAspect === undefined
@@ -256,13 +264,11 @@ export function resolveCameraPose(
 		if (isCameraNarrowScreens(selectedCamera.narrowScreens)) {
 			framing.chosen = selectedCamera.narrowScreens
 		}
-		// Widening keeps the camera's place and widens its own lens. Without a
-		// lens of its own it has none to widen (the live one may already be
-		// widened), so it stays as stored, as `keep` does.
-		if (narrow === 'keep' || (narrow === 'widen' && storedFov === null)) {
+		// Widening keeps the camera's place and widens its own lens.
+		if (narrow === 'keep') {
 			framing.fixed = true
-		} else if (narrow === 'widen' && storedFov !== null) {
-			framing.lens = { fov: storedFov, scale }
+		} else if (narrow === 'widen') {
+			framing.lens = { fov: ownFov, scale }
 			fov = fittedFov(framing.lens)
 		} else {
 			framing.scale = scale

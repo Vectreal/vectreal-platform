@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { easeFlightProgress, sampleCameraFlight } from './camera-flight'
 import { resolveCameraPose } from './camera-pose'
+import { DEFAULT_CAMERA_FOV } from './camera-settings'
 import {
 	CameraFraming,
 	framingScale,
@@ -128,7 +129,6 @@ describe('resolveCameraPose fits a stored position to the viewport', () => {
 	const live = (viewportAspect?: number) => ({
 		position: new Vector3(0, 0, 7),
 		target: new Vector3(),
-		fov: 50,
 		viewportAspect
 	})
 	const camera = (overrides: Partial<CameraConfig> = {}): CameraConfig => ({
@@ -152,11 +152,11 @@ describe('resolveCameraPose fits a stored position to the viewport', () => {
 		expect(pose.framing).toEqual({ aspect: 2, scale: 4 })
 	})
 
-	it.each([0, 180, -5, Number.NaN])(
-		'keeps the live lens for a stored fov of %s it cannot take',
+	it.each([0, 180, -5, Number.NaN, undefined])(
+		'takes the default lens, not the live one, for a stored fov of %s',
 		(fov) => {
 			const pose = resolveCameraPose([camera({ fov })], 'front', live(2))
-			expect(pose.fov).toBe(50)
+			expect(pose.fov).toBe(DEFAULT_CAMERA_FOV)
 		}
 	)
 

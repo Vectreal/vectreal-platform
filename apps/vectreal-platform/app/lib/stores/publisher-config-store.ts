@@ -310,6 +310,16 @@ const viewArrivedAtom = atom(null, (_get, set, cameraId: string) => {
 const isPreviewModeAtom = atom((get) => get(previewModeStateAtom).active)
 
 /**
+ * Whether the lens on screen is your view's own (`EDITOR_VIEW_FOV`) rather
+ * than a camera's: the one rule for it. Moved off a camera, yes; in Preview,
+ * or looking through a camera, the view is that camera, lens and all.
+ */
+const viewHasOwnLensAtom = atom(
+	(get) =>
+		get(viewMovedAtom) && !get(isPreviewModeAtom) && !get(lookThroughAtom)
+)
+
+/**
  * Whether the Publish view (Publish settings) is the publish panel's open
  * view. Written by that panel, which owns the view's path.
  */
@@ -874,6 +884,7 @@ export {
 	viewArrivalsAtom,
 	viewArrivedAtom,
 	viewMovedAtom,
+	viewHasOwnLensAtom,
 	viewportControlsAtom,
 	cameraToolOpenRequestAtom,
 	cameraLimitsFocusAtom,

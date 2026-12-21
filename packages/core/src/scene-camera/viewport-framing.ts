@@ -112,9 +112,8 @@ export interface ViewportFraming {
 	 */
 	lens?: { fov: number; scale: number }
 	/**
-	 * Set for a pose shown as stored on any viewport (`narrowScreens: 'keep'`,
-	 * or a camera that would widen but has no lens of its own): no refit moves
-	 * it, and the sides crop on a narrower viewport.
+	 * Set for a pose shown as stored on any viewport (`narrowScreens: 'keep'`):
+	 * no refit moves it, and the sides crop on a narrower viewport.
 	 */
 	fixed?: boolean
 	/**

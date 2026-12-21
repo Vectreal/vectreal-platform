@@ -11,6 +11,7 @@
  */
 export {
 	DEFAULT_CAMERA,
+	DEFAULT_CAMERA_FOV,
 	DEFAULT_SCENE_TRANSITION,
 	isSceneCamera,
 	normalizeCameraSettings

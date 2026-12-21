@@ -22,7 +22,10 @@ import {
 	interactionSwitchesTo,
 	removeCamera
 } from '../../../../../lib/domain/scene/scene-hotspot-camera-links'
-import { viewMovedAtom } from '../../../../../lib/stores/publisher-config-store'
+import {
+	viewHasOwnLensAtom,
+	viewMovedAtom
+} from '../../../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
 	controlsAtom,
@@ -69,6 +72,7 @@ export function useSceneCameras() {
 	const [interactions, setInteractions] = useAtom(interactionsAtom)
 	const { requestSceneCameraSnapshot, showCamera } = usePublisherViewerCapture()
 	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
+	const viewHasOwnLens = useAtomValue(viewHasOwnLensAtom)
 	const [viewCameraId, setViewCameraId] = useAtom(viewCameraIdAtom)
 	const captureViewInto = useCaptureViewIntoCamera()
 
@@ -301,7 +305,9 @@ export function useSceneCameras() {
 	const add = useCallback(async () => {
 		const captured = await requestSceneCameraSnapshot()
 		const snapshot =
-			captured && isViewMoved ? { ...captured, fov: EDITOR_VIEW_FOV } : captured
+			captured && viewHasOwnLens
+				? { ...captured, fov: EDITOR_VIEW_FOV }
+				: captured
 		let newCameraId = ''
 		setCamera((prev) => {
 			const normalized = normalizeCameraState(prev)
@@ -352,12 +358,12 @@ export function useSceneCameras() {
 			setViewCameraId(newCameraId)
 		}
 	}, [
-		isViewMoved,
 		requestSceneCameraSnapshot,
 		selectCamera,
 		selectedCameraId,
 		setCamera,
-		setViewCameraId
+		setViewCameraId,
+		viewHasOwnLens
 	])
 
 	const removeSelected = useCallback(() => {

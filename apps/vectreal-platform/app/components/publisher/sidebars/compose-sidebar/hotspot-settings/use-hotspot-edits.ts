@@ -20,7 +20,7 @@ import {
 	reorderSequence,
 	setSequenceMembership
 } from '../../../../../lib/domain/scene/scene-hotspot-sequence'
-import { viewMovedAtom } from '../../../../../lib/stores/publisher-config-store'
+import { viewHasOwnLensAtom } from '../../../../../lib/stores/publisher-config-store'
 import {
 	activeHotspotIdAtom,
 	cameraAtom,
@@ -151,7 +151,7 @@ export function useHotspotEdits() {
 		const captured = await requestSceneCameraSnapshot()
 		// Off a camera, your view's own lens, which may still be easing in.
 		const snapshot =
-			captured && store.get(viewMovedAtom)
+			captured && store.get(viewHasOwnLensAtom)
 				? { ...captured, fov: EDITOR_VIEW_FOV }
 				: captured
 		const ids = mintHotspotIds()

@@ -1,4 +1,7 @@
-import { isInteriorPosition } from '@vctrl/core/scene-camera'
+import {
+	DEFAULT_CAMERA_FOV,
+	isInteriorPosition
+} from '@vctrl/core/scene-camera'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useRef, useState } from 'react'
@@ -154,7 +157,9 @@ export function withLensFraming(
  * Resolves to an undo that makes the view moved again, for a capture that then
  * fails or a camera the view is not on, unless the view has since gone to a
  * camera; or null when the view could not be read. A view already on the
- * camera, or a camera with no lens of its own, is left as it is.
+ * camera, or a camera that is not in the scene, is left as it is. A camera
+ * with no lens of its own has the default one (`DEFAULT_CAMERA_FOV`), as it
+ * shows, so a capture never stores whatever lens was on screen.
  */
 export function useCameraLensOnView() {
 	const { requestSceneCameraSnapshot, restoreSceneCameraSnapshot } =
@@ -171,14 +176,13 @@ export function useCameraLensOnView() {
 
 	return useCallback(
 		async (cameraId: string | undefined): Promise<null | (() => void)> => {
-			const lens = store
+			const entry = store
 				.get(cameraAtom)
-				.cameras?.find((entry) => entry.cameraId === cameraId)?.fov
+				.cameras?.find((camera) => camera.cameraId === cameraId)
 			const isOnCamera =
 				!store.get(viewMovedAtom) && store.get(viewCameraIdAtom) === cameraId
-			if (isOnCamera || typeof lens !== 'number') {
-				return () => undefined
-			}
+			if (isOnCamera || !entry) return () => undefined
+			const lens = entry.fov ?? DEFAULT_CAMERA_FOV
 			const view = await requestSceneCameraSnapshot()
 			if (!view) return null
 			// Before the restore, so your view's lens lets go of the view.

@@ -54,7 +54,7 @@ export type CameraTransitionType = 'linear' | 'object_avoidance' | 'none'
  * `move-back` backs off its target until the framed width fits, `widen`
  * keeps its place and widens its field of view (`widenedFov`), `keep` shows
  * the stored pose exactly and crops the sides. A camera with no `fov` of its
- * own has no lens to widen, so `widen` keeps it as `keep` does.
+ * own widens the default lens (`DEFAULT_CAMERA_FOV`).
  */
 export type CameraNarrowScreens = 'move-back' | 'widen' | 'keep'
 

@@ -3,6 +3,7 @@ import { Input } from '@shared/components/ui/input'
 import { Slider, type SliderPreset } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
 import { cn } from '@shared/utils'
+import { DEFAULT_CAMERA_FOV } from '@vctrl/core/scene-camera'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import {
 	ArrowUpToLine,
@@ -16,7 +17,6 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import { describeCameraLimits } from '../../../../../lib/domain/scene/camera-limits'
 import {
 	activeCameraPropertyAtom,
@@ -311,7 +311,9 @@ export function CameraDetail({
 					presets={FOV_PRESETS}
 					formatValue={(value) => `${Math.round(value)}°`}
 					disabled={isLocked}
-					value={cameras.selectedCamera?.fov ?? EDITOR_VIEW_FOV}
+					// A camera without a lens of its own shows this one
+					// (`resolveCameraPose`), so the slider reads the same.
+					value={cameras.selectedCamera?.fov ?? DEFAULT_CAMERA_FOV}
 					onValueChange={cameras.setFov}
 				/>
 			</div>
