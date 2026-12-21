@@ -48,8 +48,9 @@ export function useHomeTour(): PublishedEmbedScene | null {
  * Shopify scene tour (`examples/shopify/vectreal-scene-tour.liquid`): the
  * stage of a `ScrollStory`, which pins it and says which station the scroll
  * has reached. Each station is one of the scene's saved cameras, in order.
- * The page's scroll is the one control: the scene takes no drag, and its
- * camera moves station to station.
+ * The page's scroll moves the camera: the scene takes no drag and no zoom,
+ * so a wheel over it scrolls the page. What the scene shows of its own, such
+ * as its fabric picker, can still be pressed.
  *
  * The scene loads through its own embed once the stage nears the screen, so
  * no viewer code is in this page's bundle. Its poster stands until the scene
@@ -61,9 +62,7 @@ export function HomeSceneTour({
 	stations,
 	station,
 	label,
-	onUnavailable,
-	variant,
-	onVariants
+	onUnavailable
 }: {
 	scene: PublishedEmbedScene
 	stations: number
@@ -72,18 +71,14 @@ export function HomeSceneTour({
 	/** Names the scene for a screen reader when it has no name of its own. */
 	label: string
 	onUnavailable: () => void
-	/** The material variant the page's own control chose, put on the scene once it is ready and on each change. */
-	variant?: string
-	/** The scene's variants, by name, once it is ready, for that control to offer. */
-	onVariants?: (variants: string[]) => void
 }) {
 	const stageRef = useRef<HTMLDivElement>(null)
 	const iframeRef = useRef<HTMLIFrameElement>(null)
 	const [wanted, setWanted] = useState(false)
 	const [live, setLive] = useState(false)
 	// Read once: the effects below run once, and a changed callback must not restart them.
-	const latest = useRef({ onUnavailable, onVariants, variant, station })
-	latest.current = { onUnavailable, onVariants, variant, station }
+	const latest = useRef({ onUnavailable, station })
+	latest.current = { onUnavailable, station }
 	// The connection and its cameras once the scene is ready, for the stations to move.
 	const tour = useRef<{ embed: VectrealEmbed; cameras: string[] } | null>(null)
 
@@ -132,10 +127,6 @@ export function HomeSceneTour({
 					connection.setTransition(TOUR_TRANSITION)
 					// The station the reader already scrolled to, without waiting for the next scroll.
 					connection.activateCamera(cameras[latest.current.station])
-					latest.current.onVariants?.(info.variants)
-					if (latest.current.variant !== undefined) {
-						connection.setMaterialVariant(latest.current.variant)
-					}
 					setLive(true)
 				})
 			})
@@ -156,12 +147,6 @@ export function HomeSceneTour({
 		if (live && camera) tour.current?.embed.activateCamera(camera)
 	}, [live, station])
 
-	// The page's control changed the variant after the scene was ready.
-	useEffect(() => {
-		if (live && variant !== undefined)
-			tour.current?.embed.setMaterialVariant(variant)
-	}, [live, variant])
-
 	return (
 		<div
 			ref={stageRef}
@@ -181,11 +166,12 @@ export function HomeSceneTour({
 			<iframe
 				ref={iframeRef}
 				title={scene.title ?? label}
-				// Toured, not handled: a drag would fight the scroll that moves it.
-				tabIndex={-1}
+				// Out of the tab order until it shows the scene.
+				tabIndex={live ? undefined : -1}
 				className={cn(
 					'pointer-events-none absolute inset-0 size-full border-0 opacity-0 transition-opacity duration-(--duration-base)',
-					live && 'opacity-100'
+					// Pressable once toured: its controls are off, so only the scene's own picker answers.
+					live && 'pointer-events-auto opacity-100'
 				)}
 			/>
 		</div>

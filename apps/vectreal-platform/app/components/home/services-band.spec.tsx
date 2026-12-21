@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * We set it up with you: a scroll story (`ScrollStory`) beside a scene whose fabric the
- * story's own control switches, then one primary action and a quiet door.
+ * We set it up with you: a scroll story (`ScrollStory`) beside a scene that
+ * carries its own fabric picker, then one primary action and a quiet door.
  * The configured scene when there is one; the sample chair while there is not.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -28,8 +28,8 @@ vi.mock('./home-scene-tour', () => ({
 	}
 }))
 vi.mock('../examples/example-scene', () => ({
-	ExampleScene: ({ id, variant }: { id: string; variant?: string }) => (
-		<div data-testid="sample" data-id={id} data-variant={variant} />
+	ExampleScene: ({ id }: { id: string }) => (
+		<div data-testid="sample" data-id={id} />
 	)
 }))
 
@@ -74,25 +74,19 @@ it("makes Talk to us the band's one primary action", () => {
 	expect(quiet.hasAttribute('data-variant')).toBe(false)
 })
 
-it('stands the sample chair in while no scene is configured, and its fabric follows the story', () => {
+it("stands the sample chair in while no scene is configured, with the viewer's own fabric picker", () => {
 	renderBand()
 	const sample = screen.getByTestId('sample')
 	expect(sample.getAttribute('data-id')).toBe('sheen-chair-compressed')
-	expect(sample.getAttribute('data-variant')).toBe('Mango Velvet')
-
-	fireEvent.click(screen.getByRole('radio', { name: 'Peacock Velvet' }))
-	expect(sample.getAttribute('data-variant')).toBe('Peacock Velvet')
+	// The fabric is picked in the scene, so the page draws no control of its own.
+	expect(screen.queryByRole('radio')).toBeNull()
 })
 
-it('tours the configured scene, offers its own variants and switches them', () => {
+it('tours the configured scene by its stations, with no fabric control of the page', () => {
 	tour.scene = { embedPath: '/embed/scene' }
 	renderBand()
 	expect(screen.queryByTestId('sample')).toBeNull()
 	expect(tour.props?.stations).toBe(COPY.story.steps.length)
 	expect(tour.props?.station).toBe(0)
-
-	act(() => tour.props?.onVariants?.(['Linen', 'Wool']))
-	expect(tour.props?.variant).toBe('Linen')
-	fireEvent.click(screen.getByRole('radio', { name: 'Wool' }))
-	expect(tour.props?.variant).toBe('Wool')
+	expect(screen.queryByRole('radio')).toBeNull()
 })
