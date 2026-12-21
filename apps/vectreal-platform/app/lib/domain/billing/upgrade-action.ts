@@ -46,8 +46,9 @@ export interface LimitNoticeData {
 	title: string
 	body: string
 	upgrade: UpgradeAction | null
-	limitKey: LimitKey
-	plan: Plan
+	/** `null` for a payment refusal, which is about billing, not a limit. */
+	limitKey: LimitKey | null
+	plan: Plan | null
 }
 
 /** The billing period a jump-off buys. Annual is chosen on the upgrade page. */

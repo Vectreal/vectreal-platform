@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { defaultBoundsOptions } from '../../constants/viewer-defaults'
+import { createBillingLimitErrorFromResponse } from '../../lib/domain/billing/client/billing-limit-error'
 import {
 	capturedThumbnailFrameAtom,
 	environmentFilesOf,
@@ -346,7 +347,47 @@ describe('useSceneSaveFlow', () => {
 
 		expect(dispatchSaveProgress).toHaveBeenCalledWith({
 			type: 'failed',
-			message: 'disk full'
+			message: 'disk full',
+			limit: null
+		})
+	})
+
+	it('tells the save panel which limit refused the save, with its action', async () => {
+		const upgrade = { kind: 'contact', plan: 'business', href: '/contact' }
+		mockExecuteSceneSaveOrchestrator.mockRejectedValue(
+			createBillingLimitErrorFromResponse(
+				403,
+				{
+					success: false,
+					error: 'Storage limit reached for your plan (500 MB).',
+					quota: {
+						limitKey: 'storage_bytes_total',
+						currentValue: 499_000_000,
+						limit: 500_000_000,
+						plan: 'free',
+						upgradeTo: 'business'
+					},
+					upgrade
+				},
+				'Refused'
+			)
+		)
+		const apiRef = renderHarness()
+
+		await act(async () => {
+			await expect(apiRef.current?.saveSceneSettings()).rejects.toThrow()
+		})
+
+		expect(dispatchSaveProgress).toHaveBeenCalledWith({
+			type: 'failed',
+			message: 'Storage limit reached for your plan (500 MB).',
+			limit: {
+				title: 'Storage limit reached',
+				body: 'Free includes 500 MB of storage. Team gives you 100 GB of storage.',
+				upgrade,
+				limitKey: 'storage_bytes_total',
+				plan: 'free'
+			}
 		})
 	})
 

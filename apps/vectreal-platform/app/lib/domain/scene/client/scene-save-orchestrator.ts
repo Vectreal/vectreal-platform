@@ -770,11 +770,14 @@ export const executeSceneSaveOrchestrator = async ({
 				// Keeping the original is on by default, so a limit it alone hits
 				// would otherwise read as the scene not fitting at all.
 				if (!isBillingLimitError(error)) throw error
+				const detail = `Keeping the original adds ${formatFileSize(settledSource.bytes.byteLength)}; turn off "Keep the original" to save without it.`
 				throw new BillingLimitError({
 					reason: error.reason,
 					status: error.status,
 					quota: error.quota,
-					message: `${error.message} Keeping the original adds ${formatFileSize(settledSource.bytes.byteLength)}; turn off "Keep the original" to save without it.`
+					upgrade: error.upgrade,
+					detail,
+					message: `${error.message} ${detail}`
 				})
 			})
 			sourceAssetId = uploadedSource.assetId as string

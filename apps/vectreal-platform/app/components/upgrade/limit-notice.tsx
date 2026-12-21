@@ -20,7 +20,7 @@ interface LimitNoticeProps {
 	upgrade: UpgradeAction | null
 	/** What the reader was doing when the limit was reached, for analytics. */
 	actionAttempted: string
-	limitKey?: string
+	limitKey?: string | null
 	plan?: Plan | null
 	/**
 	 * Announce the notice when it appears. For a notice that answers something

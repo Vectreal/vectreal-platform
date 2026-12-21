@@ -29,7 +29,6 @@ import {
 	DynamicBreadcrumb,
 	LogoSidebar
 } from '../../components/dashboard'
-import { UpgradeModal } from '../../components/upgrade/upgrade-modal'
 import { useAuthResumeRevalidation } from '../../hooks/use-auth-resume-revalidation'
 import { useDashboardInternalPages } from '../../hooks/use-dashboard-internal-pages'
 import { loadAuthenticatedSession } from '../../lib/domain/auth/auth-loader.server'
@@ -202,7 +201,6 @@ const DashboardLayout = () => {
 					*/}
 				<SidebarInset className="relative grid min-w-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
 					<DashboardManagementDialogs />
-					<UpgradeModal />
 
 					{/*
 						  Rows are pinned explicitly because the dialogs above are also

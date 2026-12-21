@@ -59,6 +59,7 @@ function keysApi(
 		createKey: vi.fn(),
 		creating: false,
 		createError: null,
+		createLimit: null,
 		retry: vi.fn(),
 		loading: false
 	}

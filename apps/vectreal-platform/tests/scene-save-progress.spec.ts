@@ -8,7 +8,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { BillingLimitError } from '../app/lib/domain/billing/client/billing-limit-error'
+import {
+	BillingLimitError,
+	limitNoticeOf
+} from '../app/lib/domain/billing/client/billing-limit-error'
 import { executeSceneSaveOrchestrator } from '../app/lib/domain/scene/client/scene-save-orchestrator'
 import {
 	isSaveInFlight,
@@ -448,7 +451,18 @@ describe('what a save reports', () => {
 					failUpload: {
 						name: 'source.glb',
 						response: Response.json(
-							{ success: false, error: 'Storage limit reached' },
+							{
+								success: false,
+								error: 'Storage limit reached',
+								quota: {
+									limitKey: 'storage_bytes_total',
+									currentValue: 1,
+									limit: 524_288_000,
+									plan: 'free',
+									upgradeTo: 'business'
+								},
+								upgrade: { kind: 'contact', plan: 'business', href: '/contact' }
+							},
 							{ status: 403 }
 						)
 					}
@@ -460,6 +474,16 @@ describe('what a save reports', () => {
 			const error = await result.catch((caught: unknown) => caught)
 			expect(error).toBeInstanceOf(BillingLimitError)
 			expect((error as Error).message).toMatch(/turn off "Keep the original"/)
+			// The notice says the way around it too, beside the press that raises it.
+			expect(limitNoticeOf(error as BillingLimitError)?.body).toMatch(
+				/turn off "Keep the original"/
+			)
+			// The press that raises the limit survives the reworded refusal.
+			expect((error as BillingLimitError).upgrade).toEqual({
+				kind: 'contact',
+				plan: 'business',
+				href: '/contact'
+			})
 		})
 
 		it('commits no original when the save keeps none', async () => {

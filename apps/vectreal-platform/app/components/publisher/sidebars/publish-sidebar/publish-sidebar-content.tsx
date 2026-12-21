@@ -18,6 +18,7 @@ import { savePanelAtom } from '../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
 import { LiveEmbedSection } from '../../../embed/live-embed-section'
 import { useEmbedApiKeys } from '../../../embed/use-embed-api-keys'
+import { LimitNotice } from '../../../upgrade/limit-notice'
 import {
 	useDownloadExtras,
 	useLiveDownloadBytes,
@@ -112,7 +113,19 @@ const PublishSidebarContent: FC = () => {
 	const run = useAtomValue(savePanelAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
 	const progress =
-		run && !isPreviewMode ? <SaveProgressLine state={run} /> : undefined
+		run && !isPreviewMode ? (
+			<>
+				<SaveProgressLine state={run} />
+				{/* The floating panel stands down while this one is open, so its notice shows here. */}
+				{run.status === 'failed' && run.limit ? (
+					<LimitNotice
+						{...run.limit}
+						announce
+						actionAttempted={run.publish ? 'scene_publish' : 'scene_save'}
+					/>
+				) : null}
+			</>
+		) : undefined
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">

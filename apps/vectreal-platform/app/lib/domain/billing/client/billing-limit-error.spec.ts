@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+	BillingLimitError,
 	createBillingLimitErrorFromResponse,
-	limitNoticeFromRefusal
+	limitNoticeFromRefusal,
+	limitNoticeOf
 } from './billing-limit-error'
 
 describe('createBillingLimitErrorFromResponse', () => {
@@ -68,5 +70,91 @@ describe('limitNoticeFromRefusal', () => {
 		]
 	])('is null for %s', (_label, payload) => {
 		expect(limitNoticeFromRefusal(payload)).toBeNull()
+	})
+})
+
+describe('limitNoticeOf', () => {
+	const billing = {
+		kind: 'billing',
+		plan: 'business',
+		href: '/dashboard/billing'
+	}
+
+	it('says a refused save as the limit it reached', () => {
+		const error = createBillingLimitErrorFromResponse(
+			403,
+			{
+				success: false,
+				error: 'Storage limit reached for your plan.',
+				quota: {
+					limitKey: 'storage_bytes_total',
+					currentValue: 1,
+					limit: 524_288_000,
+					plan: 'free',
+					upgradeTo: 'business'
+				},
+				upgrade: billing
+			},
+			'Refused'
+		)
+
+		expect(error && limitNoticeOf(error)).toMatchObject({
+			title: 'Storage limit reached',
+			upgrade: billing,
+			limitKey: 'storage_bytes_total',
+			plan: 'free'
+		})
+	})
+
+	it('keeps the server sentence for a payment refusal, with its action', () => {
+		const error = createBillingLimitErrorFromResponse(
+			402,
+			{
+				success: false,
+				error: 'Your subscription is unpaid. Update your payment method.',
+				upgrade: billing
+			},
+			'Refused'
+		)
+
+		expect(error && limitNoticeOf(error)).toEqual({
+			title: 'Payment required',
+			body: 'Your subscription is unpaid. Update your payment method.',
+			upgrade: billing,
+			limitKey: null,
+			plan: null
+		})
+	})
+
+	it('says what else would let it through after the limit', () => {
+		const notice = limitNoticeOf(
+			new BillingLimitError({
+				reason: 'quota_exceeded',
+				status: 403,
+				message: 'Storage limit reached.',
+				quota: {
+					limitKey: 'storage_bytes_total',
+					currentValue: 1,
+					limit: 500_000_000,
+					plan: 'free',
+					upgradeTo: 'business'
+				},
+				detail: 'Turn off "Keep the original" to save without it.'
+			})
+		)
+
+		expect(notice?.body).toBe(
+			'Free includes 500 MB of storage. Team gives you 100 GB of storage. Turn off "Keep the original" to save without it.'
+		)
+	})
+
+	it('is null for a 403 that names no limit', () => {
+		const error = createBillingLimitErrorFromResponse(
+			403,
+			{ success: false, error: 'Forbidden' },
+			'Refused'
+		)
+
+		expect(error && limitNoticeOf(error)).toBeNull()
 	})
 })
