@@ -1,12 +1,17 @@
+// @vitest-environment jsdom
 /**
- * The library band steps its screens by scroll stations: the project, the
+ * The library band steps its frames by scroll stations: the project, the
  * team, the scene, and nothing between them. Which station the scroll has
  * reached is `scrollStation`'s, shared with the scene tour.
  */
+import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
-import { libraryScreenOffset } from './library-band'
+import { HOME_PAGE_COPY } from '../../constants/product-copy'
+import { LIBRARY_FRAMES, LibraryFrames } from './library-band'
 import { scrollStation } from './use-scroll-stations'
+
+const SCREENS = HOME_PAGE_COPY.library.screens
 
 describe('scrollStation', () => {
 	const TRAVEL = 900
@@ -33,23 +38,20 @@ describe('scrollStation', () => {
 	})
 })
 
-describe('libraryScreenOffset', () => {
-	it('shows each whole screen when the window is one screen tall', () => {
-		// Desktop: 16:10 screens in a 16:10 window.
-		expect(libraryScreenOffset(0, 1500, 500)).toBe(0)
-		expect(libraryScreenOffset(1, 1500, 500)).toBe(500)
-		expect(libraryScreenOffset(2, 1500, 500)).toBe(1000)
+describe('the frames', () => {
+	it('are one per caption', () => {
+		expect(LIBRARY_FRAMES).toHaveLength(SCREENS.length)
 	})
 
-	it('shows the top of each screen in a window shorter than one', () => {
-		// Phone: 390 x 844 screens in a 3:4 window, here 300 wide.
-		const screen = (844 / 390) * 300
-		const strip = screen * 3
-		expect(libraryScreenOffset(1, strip, 400)).toBeCloseTo(screen)
-		expect(libraryScreenOffset(2, strip, 400)).toBeCloseTo(2 * screen)
-	})
-
-	it('never moves past the strip’s end', () => {
-		expect(libraryScreenOffset(2, 1200, 500)).toBe(700)
+	it("shows the reached station's frame, and hides the others from assistive tech", () => {
+		render(<LibraryFrames station={1} />)
+		// Light and dark, desktop and phone: four pictures of the one frame.
+		expect(screen.getAllByRole('img', { name: SCREENS[1].alt })).toHaveLength(4)
+		expect(screen.queryAllByRole('img', { name: SCREENS[0].alt })).toHaveLength(
+			0
+		)
+		expect(screen.queryAllByRole('img', { name: SCREENS[2].alt })).toHaveLength(
+			0
+		)
 	})
 })

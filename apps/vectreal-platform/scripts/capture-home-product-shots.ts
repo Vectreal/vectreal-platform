@@ -1,11 +1,11 @@
 /**
- * Captures the home page's library band: one tall still per theme and width,
- * three real dashboard screens stacked top to bottom, which the band pans down
- * as the page scrolls (`library-band.tsx`).
+ * Captures the home page's library band: three frames per theme and width,
+ * each cut from a real dashboard screen to the part its caption names, which
+ * the band cross-fades as the page scrolls (`library-band.tsx`).
  *
- *   1. a project, its folders and its scenes
- *   2. the organization's members, each with a role
- *   3. one scene of that project
+ *   1. projects: a project's header and its folders and scenes
+ *   2. team: the organization's members, each with a role
+ *   3. scene: one scene, live, beside its publishing and details
  *
  * Run via: pnpm nx run vectreal-platform:capture-product-shots
  *
@@ -26,7 +26,12 @@ import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { chromium, type Browser, type Page } from '@playwright/test'
+import {
+	chromium,
+	type Browser,
+	type Locator,
+	type Page
+} from '@playwright/test'
 import { createClient } from '@supabase/supabase-js'
 import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 import postgres from 'postgres'
@@ -49,12 +54,14 @@ const OUTPUT_DIR = path.resolve(scriptDir, '../app/assets/home/product')
 const BASE_URL = process.env.CAPTURE_BASE_URL ?? 'http://localhost:4200'
 
 /*
-  Each screen at 2x. Desktop is the 16:10 frame the band shows at the width it
-  renders; phone is a phone's viewport, so its labels read at phone size.
+  Each frame at 2x. Desktop is the narrowest width that keeps the scene page's
+  two columns, so its labels are as large as they get;
+  phone is a phone's width, so its labels read at phone size. Both are tall
+  enough that what a frame shows is in view without scrolling.
 */
 const WIDTHS = {
-	desktop: { width: 1200, height: 750 },
-	phone: { width: 390, height: 844 }
+	desktop: { width: 1280, height: 1000 },
+	phone: { width: 430, height: 1100 }
 } as const
 type Width = keyof typeof WIDTHS
 const SCALE = 2
@@ -382,7 +389,10 @@ async function saveScenes(
   refresh its session just after it loads. Each attempt waits for the page to
   settle and for a painted frame first.
 */
-async function screenshot(page: Page): Promise<Buffer> {
+async function screenshot(
+	page: Page,
+	clip: { x: number; y: number; width: number; height: number }
+): Promise<Buffer> {
 	for (let attempt = 1; ; attempt++) {
 		await page.waitForLoadState('networkidle')
 		// Thumbnails load lazily, after the network has gone quiet once, so every image in view is waited for.
@@ -405,7 +415,11 @@ async function screenshot(page: Page): Promise<Buffer> {
 			() => new Promise((resolve) => requestAnimationFrame(resolve))
 		)
 		try {
-			return await page.screenshot({ type: 'png', animations: 'disabled' })
+			return await page.screenshot({
+				type: 'png',
+				animations: 'disabled',
+				clip
+			})
 		} catch (error) {
 			if (attempt === 3)
 				throw new Error(`Could not capture ${page.url()}`, { cause: error })
@@ -415,60 +429,84 @@ async function screenshot(page: Page): Promise<Buffer> {
 	}
 }
 
-/** The three screens, top to bottom, as the band pans them. */
-async function captureScreens(
+/** Air around what a frame shows, in CSS pixels. */
+const MARGIN = 16
+
+/** The frame around `parts`, with air, inside the page. */
+async function cut(page: Page, ...parts: Locator[]): Promise<Buffer> {
+	const boxes = await Promise.all(parts.map((part) => part.boundingBox()))
+	if (boxes.some((box) => !box))
+		throw new Error(`Nothing to cut on ${page.url()}`)
+	const left = Math.max(0, Math.min(...boxes.map((box) => box!.x)) - MARGIN)
+	const top = Math.max(0, Math.min(...boxes.map((box) => box!.y)) - MARGIN)
+	const right = Math.max(...boxes.map((box) => box!.x + box!.width)) + MARGIN
+	const bottom = Math.max(...boxes.map((box) => box!.y + box!.height)) + MARGIN
+	const { width, height } = page.viewportSize()!
+	return screenshot(page, {
+		x: left,
+		y: top,
+		width: Math.min(right, width) - left,
+		height: Math.min(bottom, height) - top
+	})
+}
+
+/** The three frames, in the band's order, each cut to what its caption names. */
+async function captureFrames(
 	page: Page,
 	seeded: Seeded,
 	featuredSceneId: string
-): Promise<Buffer[]> {
+): Promise<Record<Frame, Buffer>> {
 	const project = `${BASE_URL}/dashboard/projects/${seeded.projectId}`
 
 	await page.goto(project)
 	await page.getByRole('link', { name: FOLDERS[0] }).first().waitFor()
-	const projectShot = await screenshot(page)
+	const projects = await cut(
+		page,
+		page.getByRole('heading', { name: PROJECT, level: 1 }),
+		page.getByRole('table')
+	)
 
 	await page.goto(
 		`${BASE_URL}/dashboard/organizations/${seeded.organizationId}`
 	)
 	const members = page.getByRole('heading', { name: 'Members' })
 	await members.waitFor()
-	// The members are what this frame is for, below the organization's name: scrolled up to them, with the header's breadcrumb still in view.
-	await members.evaluate((node) => {
-		;(node as HTMLElement).style.scrollMarginTop = '6rem'
-		node.scrollIntoView({ block: 'start' })
-	})
-	const membersShot = await screenshot(page)
+	await members.scrollIntoViewIfNeeded()
+	const team = await cut(
+		page,
+		page.locator('section').filter({ has: members }).last()
+	)
 
 	await page.goto(`${project}/${featuredSceneId}`)
 	await page
 		.getByText('Preparing the scene')
 		.waitFor({ state: 'hidden', timeout: 120_000 })
 	await page.waitForTimeout(2000)
-	const sceneShot = await screenshot(page)
+	const scene = await cut(
+		page,
+		page.locator('canvas').first(),
+		page.locator('aside').first()
+	)
 
-	return [projectShot, membersShot, sceneShot]
+	return { projects, team, scene }
 }
 
-async function stack(shots: Buffer[], width: Width, theme: string) {
-	const { width: w, height: h } = WIDTHS[width]
-	const file = path.join(
-		OUTPUT_DIR,
-		`library-${width === 'phone' ? 'phone-' : ''}${theme}.webp`
-	)
-	await sharp({
-		create: {
-			width: w * SCALE,
-			height: h * SCALE * shots.length,
-			channels: 3,
-			background: '#000'
-		}
-	})
-		.composite(
-			shots.map((input, index) => ({ input, left: 0, top: h * SCALE * index }))
+const FRAMES = ['projects', 'team', 'scene'] as const
+type Frame = (typeof FRAMES)[number]
+
+async function write(
+	shots: Record<Frame, Buffer>,
+	width: Width,
+	theme: string
+) {
+	for (const frame of FRAMES) {
+		const file = path.join(
+			OUTPUT_DIR,
+			`library-${frame}-${width}-${theme}.webp`
 		)
-		.webp({ quality: 86 })
-		.toFile(file)
-	console.log(`  wrote ${path.relative(process.cwd(), file)}`)
+		await sharp(shots[frame]).webp({ quality: 86 }).toFile(file)
+		console.log(`  wrote ${path.relative(process.cwd(), file)}`)
+	}
 }
 
 async function main() {
@@ -486,8 +524,8 @@ async function main() {
 				console.log(`${theme}, ${width}:`)
 				const context = await newContext(browser, session, theme, width)
 				const page = await context.newPage()
-				await stack(
-					await captureScreens(page, seeded, featuredSceneId),
+				await write(
+					await captureFrames(page, seeded, featuredSceneId),
 					width,
 					theme
 				)

@@ -20,7 +20,8 @@ export function ScrollStory({
 	label,
 	stage,
 	captions,
-	onStation
+	onStation,
+	wideStage = false
 }: {
 	/** Names the story for assistive tech. */
 	label: string
@@ -29,6 +30,8 @@ export function ScrollStory({
 	/** One caption per station, in order. */
 	captions: readonly ReactNode[]
 	onStation?: (station: number) => void
+	/** Gives the media two thirds of a wide screen, for media whose detail has to read. */
+	wideStage?: boolean
 }) {
 	const stations = captions.length
 	const runwayRef = useRef<HTMLDivElement>(null)
@@ -58,7 +61,8 @@ export function ScrollStory({
 			<div
 				ref={pinRef}
 				className={cn(
-					'grid gap-8 lg:grid-cols-[11fr_9fr] lg:items-center lg:gap-16',
+					'grid gap-8 lg:items-center lg:gap-16',
+					wideStage ? 'lg:grid-cols-[2fr_1fr]' : 'lg:grid-cols-[11fr_9fr]',
 					moving &&
 						'top-below-nav sticky h-[calc(100svh-var(--spacing-below-nav))] grid-rows-[minmax(0,1fr)_auto] py-4 lg:grid-rows-[minmax(0,1fr)]'
 				)}
