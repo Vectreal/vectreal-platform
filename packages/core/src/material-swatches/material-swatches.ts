@@ -14,6 +14,8 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>. */
 
+import { Vector2 } from 'three'
+
 import {
 	type MeshVariants,
 	choosableVariantNames,
@@ -30,18 +32,30 @@ interface ColoredMaterial extends Material {
 	map?: null | Texture
 }
 
-/** Where the mesh samples its texture: the mean of its UVs, wrapped into 0 to 1. */
-function meanUv(mesh: Mesh): [number, number] {
-	const uv = mesh.geometry.getAttribute('uv')
-	if (!uv?.count) return [0.5, 0.5]
-	let u = 0
-	let v = 0
+/**
+ * Where on `map` the mesh samples, as a fraction of the image from its top
+ * left: the vertex nearest the mean of the UVs the map reads, so the point
+ * lies on the mesh's own island, never in the space between two of them.
+ * The map's own transform, wrapping and flip apply, as the shader's do.
+ */
+function sampledPoint(mesh: Mesh, map: Texture): Vector2 {
+	const uv = mesh.geometry.getAttribute(map.channel ? `uv${map.channel}` : 'uv')
+	const point = new Vector2(0.5, 0.5)
+	if (!uv?.count) return point
+	const mean = new Vector2()
+	for (let i = 0; i < uv.count; i++) mean.x += uv.getX(i)
+	for (let i = 0; i < uv.count; i++) mean.y += uv.getY(i)
+	mean.divideScalar(uv.count)
+	let nearest = Infinity
 	for (let i = 0; i < uv.count; i++) {
-		u += uv.getX(i)
-		v += uv.getY(i)
+		const distance = (uv.getX(i) - mean.x) ** 2 + (uv.getY(i) - mean.y) ** 2
+		if (distance < nearest) {
+			nearest = distance
+			point.set(uv.getX(i), uv.getY(i))
+		}
 	}
-	const wrap = (x: number) => x - Math.floor(x)
-	return [wrap(u / uv.count), wrap(v / uv.count)]
+	if (map.matrixAutoUpdate) map.updateMatrix()
+	return map.transformUv(point)
 }
 
 function vertexCount(mesh: Mesh): number {
@@ -78,14 +92,14 @@ function drawSwatch(
 	*/
 	try {
 		const side = Math.min(width, height) * CROP
-		const [u, v] = meanUv(mesh)
-		const x = Math.min(Math.max(u * width - side / 2, 0), width - side)
-		const y = (material.map.flipY ? 1 - v : v) * height - side / 2
+		const { x, y } = sampledPoint(mesh, material.map)
+		const inside = (at: number, length: number) =>
+			Math.min(Math.max(at * length - side / 2, 0), length - side)
 		base.context.globalCompositeOperation = 'multiply'
 		base.context.drawImage(
 			image as CanvasImageSource,
-			x,
-			Math.min(Math.max(y, 0), height - side),
+			inside(x, width),
+			inside(y, height),
 			side,
 			side,
 			0,

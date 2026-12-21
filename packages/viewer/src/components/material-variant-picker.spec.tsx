@@ -204,12 +204,17 @@ describe('the picker’s swatches', () => {
 		).toBeNull()
 	})
 
-	it('shows the chosen variant’s swatch in the stepper', () => {
-		const { container } = renderPicker(five, 'Ash', { Ash: 'data:ash' })
-		const shown = [
-			...container.querySelectorAll<HTMLElement>('[aria-hidden="true"]')
-		].map((spot) => spot.style.backgroundImage)
-		expect(shown).toContain('url("data:ash")')
+	it('shows the chosen variant’s swatch beside its name in the stepper, and no other', () => {
+		const { container } = renderPicker(five, 'Ash', {
+			Ash: 'data:ash',
+			Oak: 'data:oak'
+		})
+		const spots = container.querySelectorAll<HTMLElement>(
+			'span[aria-hidden="true"]'
+		)
+		expect(spots).toHaveLength(1)
+		expect(spots[0].style.backgroundImage).toBe('url("data:ash")')
+		expect(spots[0].nextElementSibling?.textContent).toBe('Ash')
 	})
 })
 
