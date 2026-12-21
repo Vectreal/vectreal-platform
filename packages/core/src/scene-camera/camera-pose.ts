@@ -14,6 +14,7 @@ import {
 	fittedFov,
 	framingScale,
 	isInteriorPosition,
+	MAX_WIDENED_FOV,
 	resolveFramingAspect,
 	scaleOrbitOffset,
 	widenedFov
@@ -296,7 +297,11 @@ interface StoredView {
 	/** The viewport's width over its height at capture. */
 	viewportAspect: number
 	insideModel?: boolean
+	narrowScreens?: CameraNarrowScreens
 }
+
+/** Closer than this, in degrees, a lens is at `MAX_WIDENED_FOV`. */
+const LENS_EPSILON = 1e-6
 
 /**
  * A captured view stored as framed at `framingAspect` instead of the aspect it
@@ -305,12 +310,16 @@ interface StoredView {
  *
  * For a view taken on a narrower viewport than the camera was framed for (the
  * Publisher's phone frame): stored as taken, the phone's framing became the
- * camera's, and a desktop then showed the phone's backed-off distance. This is
- * the fit `resolveCameraPose` makes, inverted: the distance it backs off by, or
- * the lens it widens to, comes off for `framingAspect` rather than the aspect
- * taken. Decided as the camera decides on screen (`narrowScreensOf`), so a
- * view that would come back inside the model by distance, which then shows by
- * its lens instead, is stored as taken.
+ * camera's, and a desktop then showed the phone's backed-off distance.
+ *
+ * Two steps. The pose shown at capture, from the view as `storedPose` wrote
+ * it: as stored for a view the camera on screen chose its fit for (stored as
+ * shown), by its lens inside the model, by distance outside. Then the fit
+ * `resolveCameraPose` makes for `camera` at `framingAspect`, inverted, decided
+ * as `camera` decides on screen (`narrowScreensOf`). A view the fit cannot give
+ * back exactly is stored as taken: a lens shown at `MAX_WIDENED_FOV`, which no
+ * longer says the lens it widened from, and a position the distance fit would
+ * bring inside the model, which then shows by its lens.
  */
 export function reframedView<T extends StoredView>(
 	view: T,
@@ -320,19 +329,33 @@ export function reframedView<T extends StoredView>(
 ): T {
 	const viewport = view.viewportAspect
 	const taken = framingScale(view.framingAspect, viewport)
-	const framed = framingScale(framingAspect, viewport)
-	const position = new Vector3(...view.position)
-	const narrow = narrowScreensOf(camera, position, modelBounds)
-	if (narrow === 'keep') return { ...view, framingAspect }
-	if (narrow === 'widen') {
-		const shown = widenedFov(view.fov, taken)
-		const fov =
-			(2 * Math.atan(Math.tan((shown * Math.PI) / 360) / framed) * 180) /
-			Math.PI
-		return { ...view, fov, framingAspect }
-	}
 	const target = new Vector3(...view.target)
-	scaleOrbitOffset(position, target, taken / framed)
+	const shown = new Vector3(...view.position)
+	let shownFov = view.fov
+	if (view.narrowScreens === undefined) {
+		if (view.insideModel) shownFov = widenedFov(view.fov, taken)
+		else scaleOrbitOffset(shown, target, taken)
+	}
+
+	const framed = framingScale(framingAspect, viewport)
+	const narrow = narrowScreensOf(camera, shown, modelBounds)
+	if (narrow === 'keep') {
+		return {
+			...view,
+			position: shown.toArray(),
+			fov: shownFov,
+			framingAspect
+		}
+	}
+	if (narrow === 'widen') {
+		const fov =
+			(2 * Math.atan(Math.tan((shownFov * Math.PI) / 360) / framed) * 180) /
+			Math.PI
+		// At the cap, the lens shown no longer says the one it widened from.
+		if (shownFov >= MAX_WIDENED_FOV - LENS_EPSILON) return view
+		return { ...view, position: shown.toArray(), fov, framingAspect }
+	}
+	const position = scaleOrbitOffset(shown.clone(), target, 1 / framed)
 	if (modelBounds && isInteriorPosition(position, modelBounds)) return view
-	return { ...view, position: position.toArray(), framingAspect }
+	return { ...view, position: position.toArray(), fov: shownFov, framingAspect }
 }

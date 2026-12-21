@@ -10,7 +10,8 @@ import { reframedView, resolveCameraPose } from './camera-pose'
 import {
 	CameraFraming,
 	LEGACY_FRAMING_ASPECT,
-	MAX_FRAMING_SCALE
+	MAX_FRAMING_SCALE,
+	MAX_WIDENED_FOV
 } from './viewport-framing'
 
 import type { CameraConfig } from '../types'
@@ -126,11 +127,44 @@ describe('reframedView', () => {
 		expect(onPhone.fov).toBeCloseTo(70)
 	})
 
-	it('changes only the framing of a camera that keeps its pose', () => {
+	it('keeps the pose shown, not the fit-free one, in a camera that keeps its pose', () => {
+		// Taken from a view fitted by distance, written into a camera that keeps.
 		const kept: CameraConfig = { ...camera, narrowScreens: 'keep' }
 		const taken = takenOnPhone(new Vector3(0, 0, 30))
 		const view = reframedView(taken, kept, DESKTOP)
-		expect(view).toEqual({ ...taken, framingAspect: DESKTOP })
+		expect(view.position[2]).toBeCloseTo(30)
+		expect(view.framingAspect).toBe(DESKTOP)
+		const onPhone = resolveCameraPose([holding(view, kept)], 'a', live(PHONE))
+		expect(onPhone.position.z).toBeCloseTo(30)
+	})
+
+	it('stores a lens widened to the cap as taken, never narrower', () => {
+		const car = new Box3(new Vector3(-5, -5, -5), new Vector3(5, 5, 5))
+		const inside: CameraConfig = { ...camera, position: [0, 0, 1] }
+		// On the phone the camera's 50 degrees widen to the 110 degree cap.
+		const onPhone = resolveCameraPose([inside], 'a', live(PHONE, car))
+		expect(onPhone.fov).toBeCloseTo(MAX_WIDENED_FOV)
+		// Captured as the viewer does, with the fit holding the camera's lens.
+		const framing = new CameraFraming(PHONE)
+		framing.show(onPhone.framing)
+		const stored = framing.storedPose(
+			onPhone.position,
+			onPhone.target,
+			onPhone.fov,
+			PHONE,
+			null,
+			car
+		)
+		const taken = {
+			position: stored.position.toArray(),
+			target: [0, 0, 0] as [number, number, number],
+			fov: stored.fov,
+			framingAspect: stored.framingAspect,
+			viewportAspect: PHONE,
+			insideModel: stored.insideModel
+		}
+		expect(taken.fov).toBe(50)
+		expect(reframedView(taken, inside, DESKTOP, car)).toEqual(taken)
 	})
 
 	it('stores a view as taken when the framing would bring it inside the model', () => {

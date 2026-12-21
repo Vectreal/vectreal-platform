@@ -1,8 +1,8 @@
 import { useIsMobile } from '@shared/components/hooks/use-mobile'
 import { cn } from '@shared/utils'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
-import { useAtomValue, useStore } from 'jotai/react'
-import { useCallback } from 'react'
+import { useAtom, useAtomValue, useStore } from 'jotai/react'
+import { useCallback, useEffect } from 'react'
 import { Box3 } from 'three'
 
 import {
@@ -55,7 +55,13 @@ export function usePhoneFrameStage(): {
 	insetClassName?: string
 } {
 	const isMobile = useIsMobile()
-	const isOn = useAtomValue(phoneFrameAtom)
+	const [isOn, setPhoneFrame] = useAtom(phoneFrameAtom)
+	// Below `md` the stage is a phone's, and the tool bar no longer offers the
+	// frame: it goes off rather than waiting to come back, so what it means
+	// (`usePhoneFrameFraming`) never outlives the frame on screen.
+	useEffect(() => {
+		if (isMobile && isOn) setPhoneFrame(false)
+	}, [isMobile, isOn, setPhoneFrame])
 	const { showSidebar } = useAtomValue(toolSidebarStateAtom)
 	const showPublishPanel = useAtomValue(showPublishPanelAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
@@ -90,10 +96,10 @@ export function usePhoneFrameStage(): {
 /**
  * What a capture into a camera keeps while the phone frame is on: the
  * camera's own framing (`applySnapshotToCamera`), so the phone frame checks
- * how each camera fits a phone and never redefines it. Null otherwise. The
- * tool bar offers the frame from `md` up only, so on a phone, where the stage
- * is the phone an author frames for, it is never on. Read when the capture is
- * made, with the model's bounds as they stand then.
+ * how each camera fits a phone and never redefines it. Null otherwise. On a
+ * phone, where the stage is the phone an author frames for, the frame is
+ * never on (`usePhoneFrameStage`). Read when the capture is made, with the
+ * model's bounds as they stand then.
  */
 export function usePhoneFrameFraming(): () => null | KeptFraming {
 	const store = useStore()
