@@ -19,7 +19,6 @@ import {
 } from '../../lib/domain/scene/server/scene-folder-repository.server'
 import { buildSceneManifest } from '../../lib/domain/scene/server/scene-manifest.server'
 import { getPublishedScenePreview } from '../../lib/domain/scene/server/scene-preview-repository.server'
-import { sceneSettingsService } from '../../lib/domain/scene/server/scene-settings-service.server'
 import { getOrCreateDefaultOrganization } from '../../lib/domain/user/user-repository.server'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { buildMeta } from '../../lib/seo'
@@ -116,7 +115,6 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 
 	let sceneManifest: SceneManifestResponse | null = null
 	let publishedMeta: PublishedSceneMetaResponse | null = null
-	let finishSource: string | null = null
 
 	if (sceneId && user?.id) {
 		const scene = await getScene(sceneId, user.id)
@@ -127,25 +125,22 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		projectId = scene.projectId
 		currentFolderId = scene.folderId
 
-		const [project, folder, manifest, scenePublishedMeta, finish] =
-			await Promise.all([
-				getProject(scene.projectId, user.id),
-				scene.folderId
-					? getSceneFolder(scene.folderId, user.id)
-					: Promise.resolve(null),
-				buildSceneManifest(
-					sceneId,
-					(assetId) => `/api/scenes/${sceneId}/assets/${assetId}`
-				),
-				getPublishedScenePreview(scene.projectId, sceneId).catch(() => null),
-				sceneSettingsService.readSceneFinishSource(sceneId).catch(() => null)
-			])
+		const [project, folder, manifest, scenePublishedMeta] = await Promise.all([
+			getProject(scene.projectId, user.id),
+			scene.folderId
+				? getSceneFolder(scene.folderId, user.id)
+				: Promise.resolve(null),
+			buildSceneManifest(
+				sceneId,
+				(assetId) => `/api/scenes/${sceneId}/assets/${assetId}`
+			),
+			getPublishedScenePreview(scene.projectId, sceneId).catch(() => null)
+		])
 
 		currentProjectName = project?.name ?? null
 		currentFolderName = folder?.name ?? null
 		sceneManifest = manifest
 		publishedMeta = scenePublishedMeta
-		finishSource = finish
 	} else if (!sceneId && user?.id) {
 		// New scene - read project/folder context from URL search params
 		const url = new URL(request.url)
@@ -191,8 +186,7 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		sceneManifest,
 		publishedMeta,
 		maxSceneBytes,
-		recentScenes,
-		finishSource
+		recentScenes
 	}
 
 	return loaderData as PublisherLoaderData

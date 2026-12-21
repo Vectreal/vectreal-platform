@@ -1,10 +1,9 @@
 /**
  * Asks a real Postgres what the server does with the studio finish now that
- * it stays on the author's device: a save describes what the saved scene's
- * finish would be made from, which keys the device's copy, and never links a
- * finish. A finish an older release stored stays linked, apart from the
- * model and off every embed, until it is removed as its own step. No page
- * shows it: a draft loads its working scene.
+ * it stays on the author's device: a save never links one. A finish an older
+ * release stored stays linked, apart from the model and off every embed,
+ * until it is removed as its own step. No page shows it: a draft loads its
+ * working scene.
  *
  * Opt-in, because it writes to whatever `DATABASE_URL` points at:
  *
@@ -132,9 +131,6 @@ describe('the studio finish and the server', () => {
 		bake: { lights: true }
 	}
 
-	const sourceOf = (sceneId: string) =>
-		sceneSettingsService.readSceneFinishSource(sceneId)
-
 	/**
 	 * A saved draft carrying a finish as a release before the finish moved to
 	 * the device stored it: linked under its own role, recorded against the
@@ -161,7 +157,8 @@ describe('the studio finish and the server', () => {
 			.update(schema.sceneSettings)
 			.set({
 				studioFinish: {
-					source: (await sourceOf(sceneId))!,
+					// What an older release recorded; nothing reads it now.
+					source: JSON.stringify({ model, bakes: 'stored' }),
 					reports,
 					unencoded: true
 				}
@@ -187,62 +184,6 @@ describe('the studio finish and the server', () => {
 			.map(({ assetId }) => assetId)
 			.filter((id) => names.get(id) === 'studio-finish.glb')
 	}
-
-	it('describes the saved scene by its model and its bakes', async () => {
-		const sceneId = randomUUID()
-		const model = [await makeAsset('scene.gltf')]
-		await save(sceneId, model, { lighting: baked })
-
-		const source = JSON.parse((await sourceOf(sceneId))!)
-		expect(source.model).toEqual([...model].sort())
-		expect(source.bakes).toEqual(expect.any(String))
-	})
-
-	// The device keys its finish by what the save answered, read in the
-	// save's own transaction, so a save beside it cannot answer for it.
-	it('answers a save with what the scene it saved is described as', async () => {
-		const sceneId = randomUUID()
-		const model = [await makeAsset('scene.gltf')]
-
-		const saved = await save(sceneId, model, { lighting: baked })
-
-		expect(saved.finishSource).toBe(await sourceOf(sceneId))
-		expect(saved.finishSource).not.toBeNull()
-		const unchanged = await save(sceneId, model, { lighting: baked })
-		expect(unchanged.finishSource).toBe(saved.finishSource)
-	})
-
-	it('describes it anew once a baked light moves', async () => {
-		const sceneId = randomUUID()
-		const model = [await makeAsset('scene.gltf')]
-		await save(sceneId, model, { lighting: baked })
-		const before = await sourceOf(sceneId)
-
-		await save(sceneId, model, {
-			lighting: { ...baked, lights: [{ role: 'key', azimuth: 31 }] }
-		})
-
-		expect(await sourceOf(sceneId)).not.toBe(before)
-	})
-
-	// A codec switch republishes the same finish, so it must keep its key.
-	it('describes it the same through a change to how publishing encodes it', async () => {
-		const sceneId = randomUUID()
-		const model = [await makeAsset('scene.gltf')]
-		await save(sceneId, model, { lighting: baked })
-		const before = await sourceOf(sceneId)
-
-		await save(sceneId, model, {
-			lighting: baked,
-			presentation: { compressTexturesForGpu: false }
-		})
-
-		expect(await sourceOf(sceneId)).toBe(before)
-	})
-
-	it('describes nothing for a scene with no saved settings', async () => {
-		expect(await sourceOf(randomUUID())).toBeNull()
-	})
 
 	it('links no finish on a save', async () => {
 		const sceneId = randomUUID()

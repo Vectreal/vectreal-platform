@@ -34,11 +34,7 @@ import {
 	sideAssetBytes
 } from '../embed-asset-policy'
 import { findNewRemoteArtwork } from '../hotspot-artwork'
-import {
-	describeFinishSource,
-	describePublishSource,
-	publishSourceMatches
-} from '../publish-source'
+import { describePublishSource, publishSourceMatches } from '../publish-source'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
 import {
@@ -86,20 +82,6 @@ async function readPublishSource(
 		presentation: saved.settings.presentation,
 		lighting: saved.settings.lighting
 	})
-}
-
-/** What a studio finish of the saved scene would be made from; see `describeFinishSource`. */
-async function readFinishSource(
-	tx: SceneSettingsTransaction,
-	sceneId: string
-): Promise<string | null> {
-	const saved = await getSceneSettingsWithAssetsRow(tx, sceneId)
-	return saved
-		? describeFinishSource({
-				assets: saved.assets,
-				lighting: saved.settings.lighting
-			})
-		: null
 }
 
 type SaveSceneFromAssetIdsParams = Omit<SaveSceneSettingsParams, 'gltfJson'> & {
@@ -252,13 +234,8 @@ class SceneSettingsService {
 			params.projectId
 		)
 
-		const { finishSource, ...saveResult } = await this.db.transaction(
-			async (tx) => ({
-				...(await this.saveInTransaction(tx, params)),
-				// Read with what this save wrote, so a save of the same scene
-				// committing beside it cannot answer for it.
-				finishSource: await readFinishSource(tx, params.sceneId)
-			})
+		const saveResult = await this.db.transaction((tx) =>
+			this.saveInTransaction(tx, params)
 		)
 
 		await this.updateSceneAggregateMetadata(
@@ -268,13 +245,13 @@ class SceneSettingsService {
 		)
 
 		if ('unchanged' in saveResult && saveResult.unchanged) {
-			return { ...saveResult, finishSource }
+			return saveResult
 		}
 
 		// Post-commit so storage deletes stay out of the DB transaction.
 		await this.collectUnreferencedAssets(saveResult.removedAssetIds ?? [])
 
-		return { ...saveResult.savedSettings, finishSource }
+		return saveResult.savedSettings
 	}
 
 	/**
@@ -867,15 +844,6 @@ class SceneSettingsService {
 			.where(eq(sceneStats.sceneId, sceneId))
 
 		return publishedRecord?.assetId ?? null
-	}
-
-	/**
-	 * What a studio finish of the saved scene would be made from, which keys
-	 * the finish kept on the author's device; see `describeFinishSource`.
-	 * Null when the scene has no saved settings.
-	 */
-	async readSceneFinishSource(sceneId: string): Promise<string | null> {
-		return this.db.transaction((tx) => readFinishSource(tx, sceneId))
 	}
 
 	/**
