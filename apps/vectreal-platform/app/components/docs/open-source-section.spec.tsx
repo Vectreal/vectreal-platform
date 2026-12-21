@@ -18,12 +18,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { HOME_PAGE_COPY } from '../../constants/product-copy'
+import { DOCS_PAGE_COPY } from '../../constants/product-copy'
 import { OpenSourceSection } from './open-source-section'
 
 import type { MockInstance } from 'vitest'
 
-const COPY = HOME_PAGE_COPY.openSource.result
+const COPY = DOCS_PAGE_COPY.openSource.result
 
 // A failure is kept until forgotten, the way the model loader's cache keeps a rejected load.
 const run = vi.hoisted(() => ({

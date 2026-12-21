@@ -1,7 +1,6 @@
 import { FormatStrip } from '../../components/home/format-strip'
 import { HeroSheet } from '../../components/home/hero/hero-sheet'
 import { MissionStatement } from '../../components/home/mission-statement'
-import { OpenSourceSection } from '../../components/home/open-source-section'
 import { ProductWindow } from '../../components/home/product-window'
 import {
 	Band,
@@ -42,10 +41,6 @@ const HomePage = () => (
 				backdrop={<DraftingBackdrop focusX={0.72} horizon={0.56} still />}
 			>
 				<MissionStatement />
-			</Band>
-
-			<Band aria-labelledby="open-source-heading">
-				<OpenSourceSection />
 			</Band>
 
 			<Band aria-labelledby="converter-heading" flush>

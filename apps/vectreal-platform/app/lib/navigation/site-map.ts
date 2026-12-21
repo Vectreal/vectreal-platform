@@ -1,5 +1,5 @@
 import {
-	HOME_PAGE_COPY,
+	DOCS_PAGE_COPY,
 	OPEN_SOURCE_PACKAGES
 } from '../../constants/product-copy'
 import { CONVERT_INDEX_PATH } from '../convert/convert-pairs'
@@ -36,7 +36,7 @@ export type NavItem = SiteSection | SiteLink
 export const isNavSection = (item: NavItem): item is SiteSection =>
 	'links' in item
 
-const { repositoryUrl, discordUrl } = HOME_PAGE_COPY.openSource
+const { repositoryUrl, discordUrl } = DOCS_PAGE_COPY.openSource
 
 const PUBLISHER: SiteLink = {
 	label: 'Publisher',

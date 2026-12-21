@@ -498,7 +498,23 @@ export const DOCS_PAGE_COPY = {
 		'Try the publisher with a sample model, with nothing to install and no account. Or build on the open-source packages underneath.',
 	publisherCta: 'Open the publisher',
 	rocketSampleCta: 'Open the rocket sample',
-	quickLinksLabel: 'Elsewhere'
+	quickLinksLabel: 'Elsewhere',
+	openSource: {
+		heading: 'Open source, down to the viewer',
+		lead: 'The platform and every package are published under AGPL-3.0. Read the code, run it yourself, or send a pull request.',
+		repositoryUrl: 'https://github.com/Vectreal/vectreal-platform',
+		discordUrl: 'https://discord.gg/A9a3nPkZw7',
+		repositoryCta: 'View on GitHub',
+		discordCta: 'Join the Discord',
+		contributingCta: 'How to contribute',
+		packagesLabel: 'Packages',
+		/** The pane under the snippet, which runs it. */
+		result: {
+			label: 'Result',
+			run: 'Run this code',
+			failed: 'It would not run in this browser. Try again'
+		}
+	}
 } as const
 
 // ---------------------------------------------------------------------------
@@ -611,27 +627,6 @@ export const HOME_PAGE_COPY = {
 			'.'
 		],
 		signature: 'Moritz Becker, founder'
-	},
-	openSource: {
-		heading: 'Open source, down to the viewer',
-		lead: 'The platform and every package are published under AGPL-3.0. Read the code, run it yourself, or send a pull request.',
-		repositoryUrl: 'https://github.com/Vectreal/vectreal-platform',
-		discordUrl: 'https://discord.gg/A9a3nPkZw7',
-		repositoryCta: 'View on GitHub',
-		discordCta: 'Join the Discord',
-		contributingCta: 'How to contribute',
-		packagesLabel: 'Packages',
-		/** The second reader's door, kept to one line under the section. */
-		developers: {
-			lead: 'Developer or 3D artist? The packages behind the publisher are on npm.',
-			cta: 'Read the docs'
-		},
-		/** The pane under the snippet, which runs it. */
-		result: {
-			label: 'Result',
-			run: 'Run this code',
-			failed: 'It would not run in this browser. Try again'
-		}
 	}
 } as const
 
