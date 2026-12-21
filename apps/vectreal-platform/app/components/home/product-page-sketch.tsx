@@ -49,8 +49,7 @@ const SWATCHES = ['bg-foreground/85', 'bg-foreground/40', 'bg-foreground/15']
  * "€ 000", the description stays skeleton lines (where invented marketing copy
  * would creep in), an "Embed demo" marker sits in the address bar, and one plain
  * line says nothing is for sale. The bag button is a drawing of a button: not
- * focusable, no hover. At 16:10, the shape of the product window's screenshots,
- * so it can stand in a view beside them.
+ * focusable, no hover. At 16:10, the shape of a dashboard screen.
  *
  * `compact` keeps the skeleton version, tighter, for a small drawing of the same
  * page where words would be too small to read.

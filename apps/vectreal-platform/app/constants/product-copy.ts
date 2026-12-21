@@ -635,9 +635,9 @@ export const HOME_PAGE_COPY = {
 		heading: 'Every model, in one place.',
 		/** CAD is named for where the files come from: STEP and IGES are not read, so the formats are listed from the owner. */
 		body: `Bring the 3D you already have, exported from CAD, Sketchfab or your configurator as ${SUPPORTED_FORMAT_NAMES.join(', ')}. Sort it into projects and folders, and from ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} up, give your team the access their role needs.`,
-		/** The screenshot's description: the dashboard with the camera's scene in it. */
+		/** The screenshots' description: the three dashboard screens the band pans. */
 		shotAlt:
-			'The Vectreal dashboard, with a published camera scene in its project'
+			'The Vectreal dashboard: a project with its folders and scenes, its team with their roles, and one of its scenes'
 	},
 	publish: {
 		heading: 'Change it once. Every page follows.',
