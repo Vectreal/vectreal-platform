@@ -66,7 +66,7 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	// shadows and the material tool after it, and from 360 to 365 on 21 Dec
 	// 2026 (Moritz) for the material variant picker, its track and the
 	// stepper it shares with the camera switcher (362.8), and from 365 to 367
-	// on 21 Dec 2026 (Moritz) for that picker's variant swatches (366.5); still
+	// on 21 Dec 2026 (Moritz) for that picker's variant swatches (366.6); still
 	// far below what an inlined dependency adds.
 	viewer: { firstLoadKB: 60, filesKB: 367 },
 	// The script tag a merchant pastes, loaded before anything shows. 2.4, 41.0.
