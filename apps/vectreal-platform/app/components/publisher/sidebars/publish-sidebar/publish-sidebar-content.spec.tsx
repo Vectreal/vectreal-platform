@@ -67,7 +67,12 @@ vi.mock('./sections/publish-action', () => ({
 	)
 }))
 vi.mock('./sections/publish-options', () => ({
-	PublishOptions: probe('publish')
+	PublishOptions: ({ keysApi }: { keysApi: unknown }) => (
+		<div
+			data-testid="publish"
+			data-shared-keys={String(keysApi === keys.api)}
+		/>
+	)
 }))
 const sheet = vi.hoisted(() => ({ coversCanvas: false }))
 vi.mock('../dynamic-sidebar', () => ({
@@ -175,14 +180,21 @@ describe('the live embed', () => {
 		).toBeTruthy()
 	})
 
-	it('reads the keys once, for the block and Publish settings alike', () => {
+	it('reads the keys once, for the block and Publish settings alike', async () => {
 		keys.calls.length = 0
 		renderSignedIn('scene-1', LIVE)
 
-		expect(keys.calls.at(-1)).toEqual({ projectId: 'project-1', enabled: true })
 		expect(
 			screen.getByTestId('live-embed').getAttribute('data-shared-keys')
 		).toBe('true')
+		fireEvent.click(screen.getByRole('button', { name: /Publish settings/ }))
+		expect(
+			(await screen.findByTestId('publish')).getAttribute('data-shared-keys')
+		).toBe('true')
+		// One reader, the sidebar, with one set of arguments on every render.
+		expect(new Set(keys.calls.map((call) => JSON.stringify(call)))).toEqual(
+			new Set([JSON.stringify({ projectId: 'project-1', enabled: true })])
+		)
 	})
 
 	it('is not there, and reads nothing, before a first publish', () => {

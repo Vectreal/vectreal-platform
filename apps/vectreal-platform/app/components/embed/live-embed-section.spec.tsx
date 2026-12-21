@@ -158,7 +158,10 @@ describe('the live embed', () => {
 		const prompt = writeText.mock.calls[0]?.[0] ?? ''
 		expect(prompt).toMatch(/^Add this Vectreal 3D scene to the site/)
 		expect(prompt).toContain(`Scene id: ${SCENE_ID}`)
-		expect(prompt).toContain('No API key is needed')
+		// jsdom's origin is localhost, so the prompt says the URL is for trying
+		// out, and never that it works as it is.
+		expect(prompt).toContain('local development instance')
+		expect(prompt).not.toContain('No API key is needed')
 		expect(prompt).toContain('It loads on any site.')
 	})
 })

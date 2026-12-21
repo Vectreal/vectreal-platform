@@ -698,15 +698,35 @@ describe('buildEmbedAgentPrompt', () => {
 		)
 	})
 
+	const keyless = buildEmbedUrl({
+		origin: ORIGIN,
+		projectId: PROJECT_ID,
+		sceneId: SCENE_ID
+	})
+	const keylessCode = {
+		html: buildResponsiveEmbedSnippet({ src: keyless }),
+		url: keyless
+	}
+	const NO_KEY = 'No API key is needed: the embed URL works as it is.'
+	const MCP = `If the Vectreal MCP server is connected, ${EMBED_SNIPPET_MCP_TOOL} with scene id ${SCENE_ID} returns this same snippet.`
+
 	it('says a keyless URL needs no key, and never says it of a keyed one', () => {
-		const keyless = buildEmbedUrl({
-			origin: ORIGIN,
+		expect(prompt([], keylessCode)).toContain(NO_KEY)
+		expect(prompt([])).not.toContain(NO_KEY)
+	})
+
+	it('never says the URL works where the lines above say it does not', () => {
+		// Restricted with none listed: refused on every site.
+		expect(prompt([], keylessCode, 'agent', true)).not.toContain(NO_KEY)
+		// A local instance no visitor can reach.
+		const local = buildEmbedUrl({
+			origin: 'http://localhost:4200',
 			projectId: PROJECT_ID,
 			sceneId: SCENE_ID
 		})
-		const line = 'No API key is needed: the embed URL works as it is.'
-		expect(prompt([], { html, url: keyless })).toContain(line)
-		expect(prompt([])).not.toContain(line)
+		expect(prompt([], { html: '', url: local })).not.toContain(NO_KEY)
+		// Listed sites: it works there, as the line above says.
+		expect(prompt(['shop.example.com'], keylessCode)).toContain(NO_KEY)
 	})
 
 	it('names the MCP tool that returns the same snippet, as the CLI serves it', () => {
@@ -718,8 +738,23 @@ describe('buildEmbedAgentPrompt', () => {
 			'utf8'
 		)
 		expect(operations).toContain(`name: '${EMBED_SNIPPET_MCP_TOOL}'`)
-		expect(prompt([])).toContain(
-			`If the Vectreal MCP server is connected, ${EMBED_SNIPPET_MCP_TOOL} with scene id ${SCENE_ID} returns this same snippet.`
+		expect(prompt([], keylessCode)).toContain(MCP)
+	})
+
+	it('offers the MCP tool only where it returns the same snippet, to an agent', () => {
+		// The tool answers keyless, on vectreal.com.
+		expect(prompt([])).not.toContain(EMBED_SNIPPET_MCP_TOOL)
+		const staging = buildEmbedUrl({
+			origin: 'https://staging.vectreal.com',
+			projectId: PROJECT_ID,
+			sceneId: SCENE_ID
+		})
+		expect(prompt([], { html: '', url: staging })).not.toContain(
+			EMBED_SNIPPET_MCP_TOOL
+		)
+		// A chat has no MCP server to call.
+		expect(prompt([], keylessCode, 'chat')).not.toContain(
+			EMBED_SNIPPET_MCP_TOOL
 		)
 	})
 

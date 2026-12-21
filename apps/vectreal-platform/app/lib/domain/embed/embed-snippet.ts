@@ -419,13 +419,37 @@ export function buildEmbedAgentPrompt(params: {
 	*/
 	// Compared as a string, like the origin below, so no URL shape can throw.
 	const keyed = /[?&]token=/.test(code.url)
-	const originNote = code.url.startsWith(`${SITE_URL}/`)
+	const canonical = code.url.startsWith(`${SITE_URL}/`)
+	const local = LOCAL_ORIGIN.test(code.url)
+	const originNote = canonical
 		? ''
-		: LOCAL_ORIGIN.test(code.url)
+		: local
 			? ' This embed URL is on a local development instance that visitors cannot reach: use it to try the integration, and tell me to swap in a production embed before it ships.'
 			: keyed
 				? ' It is not on vectreal.com: keep its host, the key only works there.'
 				: ' It is not on vectreal.com: keep its host, the scene lives there.'
+
+	/*
+	  Said only where nothing above contradicts it: not for a keyed URL, not
+	  for a local one no visitor can reach, and not where the project refuses
+	  the embed on every site.
+	*/
+	const refusedEverywhere =
+		embedRestricted === true && allowedDomains.length === 0
+	const noKeyNote =
+		!keyed && !local && !refusedEverywhere
+			? ' No API key is needed: the embed URL works as it is.'
+			: ''
+
+	/*
+	  The MCP tool answers with the keyless snippet on vectreal.com, so it is
+	  "this same snippet" only for a keyless one on vectreal.com. A chat has no
+	  MCP server to call, so only an agent is told about it.
+	*/
+	const mcpNote =
+		kind === 'agent' && !keyed && canonical
+			? `\n\nIf the Vectreal MCP server is connected, ${EMBED_SNIPPET_MCP_TOOL} with scene id ${sceneId} returns this same snippet.`
+			: ''
 
 	const task =
 		kind === 'agent'
@@ -440,9 +464,7 @@ Embed URL: ${code.url}
 
 ${domains}
 
-Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given${keyed ? ', token included' : ''}.${originNote}${keyed ? '' : ' No API key is needed: the embed URL works as it is.'}
-
-If the Vectreal MCP server is connected, ${EMBED_SNIPPET_MCP_TOOL} with scene id ${sceneId} returns this same snippet.
+Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given${keyed ? ', token included' : ''}.${originNote}${noKeyNote}${mcpNote}
 
 Iframe snippet:
 
