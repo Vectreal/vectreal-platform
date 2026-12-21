@@ -24,7 +24,7 @@ export function scrollStation(
  *
  * Calls `onStation` with the first station once enabled and again each time
  * it changes; the latest is in the returned ref (-1 before the first). The
- * home page's scene tour and its library band both step this way.
+ * home page's scroll stories (`ScrollStory`) step this way.
  */
 export function useScrollStations({
 	runwayRef,

@@ -637,7 +637,24 @@ export const HOME_PAGE_COPY = {
 		body: `Bring the 3D you already have, exported from CAD, Sketchfab or your configurator as ${SUPPORTED_FORMAT_NAMES.join(', ')}. Sort it into projects and folders, and from ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} up, give your team the access their role needs.`,
 		/** The screenshots' description: the three dashboard screens the band pans. */
 		shotAlt:
-			'The Vectreal dashboard: a project with its folders and scenes, its team with their roles, and one of its scenes'
+			'The Vectreal dashboard: a project with its folders and scenes, its team with their roles, and one of its scenes',
+		/** The scroll story's name for assistive tech. */
+		storyLabel: 'The dashboard, screen by screen',
+		/** One caption per captured screen, in the capture's order; the roles are `membershipRoleEnum`'s. */
+		screens: [
+			{
+				eyebrow: 'Projects and folders',
+				line: 'Each product line gets a project, sorted into folders, every scene with its thumbnail.'
+			},
+			{
+				eyebrow: 'Team and roles',
+				line: `From ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} up, invite your colleagues and give each one a role: owner, admin or member.`
+			},
+			{
+				eyebrow: 'One scene',
+				line: 'Open a scene to see it live, with its settings and where it is published.'
+			}
+		]
 	},
 	publish: {
 		heading: 'Change it once. Every page follows.',
@@ -677,15 +694,38 @@ export const HOME_PAGE_COPY = {
 		},
 		/** Names the toured scene for a screen reader when it has no name of its own. */
 		tourLabel: 'A product scene toured by scrolling',
-		/** The still a phone, reduced motion, or a missing tour shows: a sample model, said as one. */
-		stillAlt: 'A toy car, one of the sample models'
+		/**
+		 * The scroll story under the heading: a product page's scroll section,
+		 * the kind a project builds, told in three steps beside the scene. Shop
+		 * typography about the sample chair, said as a sample in the first step.
+		 */
+		story: {
+			label: 'A sample scroll section',
+			steps: [
+				{
+					eyebrow: 'A sample scroll section',
+					title: 'Sheen Lounge Chair',
+					body: 'Scroll on and the text walks through the product while the scene stays in view, as on a product page we build with you.'
+				},
+				{
+					eyebrow: 'Fabric',
+					title: 'Two velvets, one scene',
+					body: "Pick a fabric here and the scene switches with it: your page's own controls drive the 3D."
+				},
+				{
+					eyebrow: 'Yours to run',
+					title: 'Built with you, then yours',
+					body: 'Your team changes the scene in the Publisher, and every page that shows it follows.'
+				}
+			],
+			/** The fabric control's name for assistive tech. */
+			fabricLabel: 'Fabric'
+		}
 	},
 	sample: {
-		/** The band's name for assistive tech: it has no heading of its own. */
-		label: 'A sample scene',
-		/** A sample, said plainly, and the one switch it offers. */
+		/** The services band's stand-in scene, said plainly as a sample; its fabric switches from the story's text. */
 		caption:
-			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it, and switch between Mango Velvet and Peacock Velvet."
+			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it."
 	},
 	/** The band holding the pricing and developers lines, for assistive tech. */
 	closingLabel: 'Pricing and developers',

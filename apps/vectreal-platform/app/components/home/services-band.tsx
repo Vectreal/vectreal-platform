@@ -1,49 +1,122 @@
 import { Button } from '@shared/components/ui/button'
+import {
+	ToggleGroup,
+	ToggleGroupItem
+} from '@shared/components/ui/toggle-group'
 import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { HOME_PAGE_COPY } from '../../constants/product-copy'
-import { requireSampleModel } from '../../lib/samples/sample-models'
+import { ExampleScene } from '../examples/example-scene'
 import { ArrowLink } from './arrow-link'
 import { HomeSceneTour, useHomeTour } from './home-scene-tour'
+import { ScrollStory } from './scroll-story'
 
 const COPY = HOME_PAGE_COPY.services
+const STORY = COPY.story
 const { own, clients } = COPY.doors
 
-/** How many of the toured scene's saved cameras the scroll walks through. */
-const TOUR_STATIONS = 3
+/** One station of the scene per step of the story. */
+const STATIONS = STORY.steps.length
 
-const STILL = requireSampleModel('toy-car')
+/** The step whose text holds the fabric control. */
+const FABRIC_STEP = 1
+
+/** The sample chair's fabrics, as its file names its variants: what the control offers until a configured scene names its own. */
+const SAMPLE_FABRICS = ['Mango Velvet', 'Peacock Velvet']
 
 /**
- * What we build with you: a scene toured by scrolling, the kind of section a
- * project builds, beside the two ways in. Talk to us is the band's one
- * primary action, the brand button as in the hero; the agencies' door is a
- * quiet text link under it.
+ * We set it up with you: the heading, then a scroll section of the kind a
+ * project builds (a product scene pinned while three steps of shop
+ * typography take turns beside it, the PEX pattern), then the band's one
+ * primary action.
  *
- * The tour is the published scene `HOME_TOUR_SCENE` names, and runs only on a
- * wide screen without reduced motion. Everywhere else, and while no scene is
- * configured or it does not answer, the band shows a sample model's still,
- * which is also what the prerendered page holds.
+ * The story is a `ScrollStory`, as the library band's is: the scene pinned
+ * while its three captions fade in turn beside it, under it on a phone. The
+ * scene is the published one `HOME_TOUR_SCENE` names, toured by its saved
+ * cameras on a wide screen; everywhere else, and while none is configured or
+ * it does not answer, the sample chair stands in. The fabric caption holds
+ * the page's own control, the shared `ToggleGroup`, and the scene switches
+ * with it.
+ *
+ * Talk to us is the brand button, as in the hero; the agencies' door is a
+ * quiet text link under it.
  */
 export const ServicesBand = () => {
 	const scene = useHomeTour()
 	const [unavailable, setUnavailable] = useState(false)
 	const touring = scene !== null && !unavailable
+	const [fabrics, setFabrics] = useState(SAMPLE_FABRICS)
+	const [fabric, setFabric] = useState(SAMPLE_FABRICS[0])
 
 	return (
-		<div className="grid gap-10 lg:grid-cols-[11fr_9fr] lg:gap-16">
-			<div
-				className="lg:top-below-nav flex flex-col gap-6 self-start lg:sticky lg:order-2"
-				data-reveal
-			>
+		<div className="flex flex-col gap-16">
+			<div className="flex flex-col gap-6" data-reveal>
 				<h2 id="services-heading" className="text-headline">
 					{COPY.heading}
 				</h2>
 				<p className="text-muted-foreground text-body-lg max-w-measure">
 					{COPY.body}
 				</p>
+			</div>
+
+			<ScrollStory
+				label={STORY.label}
+				stage={(station) =>
+					touring ? (
+						<HomeSceneTour
+							scene={scene}
+							stations={STATIONS}
+							station={station}
+							label={COPY.tourLabel}
+							onUnavailable={() => setUnavailable(true)}
+							variant={fabrics.length > 1 ? fabric : undefined}
+							onVariants={(names) => {
+								setFabrics(names)
+								if (names[0]) setFabric(names[0])
+							}}
+						/>
+					) : (
+						<ExampleScene
+							id="sheen-chair-compressed"
+							className="w-full"
+							caption={HOME_PAGE_COPY.sample.caption}
+							loadOnSight
+							zoom={false}
+							variant={fabric}
+						/>
+					)
+				}
+				captions={STORY.steps.map((one, index) => (
+					<div key={one.title} className="max-w-measure flex flex-col gap-3">
+						<span className="text-eyebrow text-muted-foreground">
+							{one.eyebrow}
+						</span>
+						<h3 className="text-h3">{one.title}</h3>
+						<p className="text-muted-foreground text-body-lg">{one.body}</p>
+						{index === FABRIC_STEP && fabrics.length > 1 && (
+							<ToggleGroup
+								type="single"
+								aria-label={STORY.fabricLabel}
+								value={fabric}
+								onValueChange={(next) => {
+									if (next) setFabric(next)
+								}}
+								className="mt-2 w-fit"
+							>
+								{fabrics.map((name) => (
+									<ToggleGroupItem key={name} value={name}>
+										{name}
+									</ToggleGroupItem>
+								))}
+							</ToggleGroup>
+						)}
+					</div>
+				))}
+			/>
+
+			<div className="flex flex-col gap-5" data-reveal>
 				<div className="flex flex-col items-start gap-3">
 					<span className="text-muted-foreground text-body-sm">
 						{own.label}
@@ -69,24 +142,6 @@ export const ServicesBand = () => {
 					</ArrowLink>
 				</p>
 			</div>
-
-			{touring ? (
-				<HomeSceneTour
-					scene={scene}
-					stations={TOUR_STATIONS}
-					label={COPY.tourLabel}
-					onUnavailable={() => setUnavailable(true)}
-				/>
-			) : (
-				<div className="ds-sunken flex aspect-4/3 items-center justify-center overflow-hidden rounded-2xl">
-					<img
-						src={STILL.previewUrl}
-						alt={COPY.stillAlt}
-						loading="lazy"
-						className="h-3/4 w-3/4 object-contain"
-					/>
-				</div>
-			)}
 		</div>
 	)
 }
