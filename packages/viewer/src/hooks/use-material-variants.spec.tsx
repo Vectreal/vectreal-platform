@@ -14,23 +14,22 @@ import type { ViewerInteractionEvent } from '../types/viewer-interactions'
 
 const core = vi.hoisted(() => ({
 	listed: new Map<object, string[]>(),
-	applied: [] as [object, null | string][],
-	/** Renditions that list no variant, so a name is refused there. */
-	lacking: new Set<object>()
+	applied: [] as [object, null | string][]
 }))
 
 vi.mock('@vctrl/core', () => ({
 	listMaterialVariants: (model: object) => core.listed.get(model) ?? [],
 	applyMaterialVariant: (model: object, name: null | string) => {
-		if (name !== null && core.lacking.has(model)) return false
+		// As core does: a name the model does not list changes nothing.
+		if (name !== null && !core.listed.get(model)?.includes(name)) return false
 		core.applied.push([model, name])
 		return true
 	}
 }))
 
-function chair(): Object3D {
+function chair(variants = ['Mango', 'Peacock']): Object3D {
 	const model = new Object3D()
-	core.listed.set(model, ['Mango', 'Peacock'])
+	core.listed.set(model, variants)
 	return model
 }
 
@@ -55,7 +54,6 @@ const shownOn = (model: object) =>
 beforeEach(() => {
 	core.listed.clear()
 	core.applied.length = 0
-	core.lacking.clear()
 })
 
 describe('the material variant the viewer shows', () => {
@@ -190,21 +188,79 @@ describe('the material variant the viewer shows', () => {
 		expect(result.current.shown).toBeNull()
 	})
 
-	it('shows a rendition’s own materials when it lacks the variant shown', () => {
-		const model = chair()
-		const displayedModel = new Object3D()
-		core.lacking.add(displayedModel)
-		arrange({ model, displayedModel, variant: 'Mango' })
-
-		expect(shownOn(displayedModel)).toBeNull()
-	})
-
 	it('puts the same variant on the rendition drawn in the model’s place', () => {
 		const model = chair()
-		const displayedModel = new Object3D()
-		arrange({ model, displayedModel, variant: 'Mango' })
+		const displayedModel = chair()
+		const { result, onInteractionEvent } = arrange({
+			model,
+			displayedModel,
+			variant: 'Mango'
+		})
 
 		expect(shownOn(displayedModel)).toBe('Mango')
+		expect(result.current.shown).toBe('Mango')
+		expect(onInteractionEvent).toHaveBeenCalledExactlyOnceWith({
+			type: 'material_variant_changed',
+			variant: 'Mango',
+			variants: ['Mango', 'Peacock']
+		})
+	})
+
+	it('reports what a rendition without the variant draws, and the variant again once it goes', () => {
+		const model = chair()
+		const { result, rerender, onInteractionEvent } = arrange({
+			model,
+			variant: 'Mango'
+		})
+		onInteractionEvent.mockClear()
+
+		const displayedModel = new Object3D()
+		rerender({ model, displayedModel, variant: 'Mango' })
+		expect(result.current).toMatchObject({ shown: null, variants: [] })
+		expect(shownOn(displayedModel)).toBeNull()
+		expect(shownOn(model)).toBe('Mango')
+		expect(onInteractionEvent).toHaveBeenLastCalledWith({
+			type: 'material_variant_changed',
+			variant: null,
+			variants: []
+		})
+
+		rerender({ model, variant: 'Mango' })
+		expect(result.current.shown).toBe('Mango')
+		expect(onInteractionEvent).toHaveBeenLastCalledWith({
+			type: 'material_variant_changed',
+			variant: 'Mango',
+			variants: ['Mango', 'Peacock']
+		})
+	})
+
+	it('reports a rendition’s own materials when it lists other names only', () => {
+		const model = chair()
+		const displayedModel = chair(['Peacock'])
+		const { result, onInteractionEvent } = arrange({
+			model,
+			displayedModel,
+			variant: 'Mango'
+		})
+
+		expect(shownOn(displayedModel)).toBeNull()
+		expect(result.current).toMatchObject({ shown: null, variants: ['Peacock'] })
+		expect(onInteractionEvent).toHaveBeenLastCalledWith({
+			type: 'material_variant_changed',
+			variant: null,
+			variants: ['Peacock']
+		})
+	})
+
+	it('announces nothing again for a rendition that lists the same names', () => {
+		const model = chair()
+		const { rerender, onInteractionEvent } = arrange({
+			model,
+			variant: 'Mango'
+		})
+		rerender({ model, displayedModel: chair(), variant: 'Mango' })
+
+		expect(onInteractionEvent).toHaveBeenCalledOnce()
 	})
 
 	it('touches and announces nothing for a model without variants', () => {
