@@ -1,10 +1,14 @@
 {
 	"default": {
-		"caption": "Show your products in 3D on your website"
+		"caption": "Your products in 3D, everywhere"
 	},
 	"pricing": {
 		"eyebrow": "Pricing",
 		"caption": "One platform. Services when you need them."
+	},
+	"agencies": {
+		"eyebrow": "For agencies",
+		"caption": "One place for every client's 3D."
 	},
 	"docs": {
 		"eyebrow": "Docs",

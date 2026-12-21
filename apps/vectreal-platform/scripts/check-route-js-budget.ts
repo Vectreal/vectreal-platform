@@ -62,6 +62,8 @@ const BUDGETS_KB: Record<string, number> = {
 	'home-index': 405,
 	'routes/layouts/convert-layout': 395,
 	'routes/pricing-page/pricing-page': 395,
+	// Added 21 Dec 2026 with the page, at its sibling pricing page's budget.
+	'routes/agencies-page/agencies-page': 395,
 	'routes/contact-page': 400,
 	'routes/docs/index': 395,
 	'routes/news-room-page/news-room-page': 395,
