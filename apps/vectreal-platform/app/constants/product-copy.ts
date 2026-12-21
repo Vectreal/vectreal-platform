@@ -662,24 +662,28 @@ export const HOME_PAGE_COPY = {
 	},
 	publish: {
 		heading: 'Change it once. Every page follows.',
-		body: 'A scene is published once and embedded wherever you need it: product pages, campaigns, your store. Republish, and every page that shows it updates. You decide which domains may show it.',
-		/** The demo's one control. */
-		republish: 'Republish',
-		/** Each drawing's address bar: a sample store's, named as one. */
-		pages: {
-			product: 'sample-store.example/products/lounge-chair',
-			campaign: 'sample-store.example/autumn'
-		},
+		body: 'A scene is published once and embedded wherever you need it: product pages, campaigns, your store. Change the scene in Vectreal, and every page that shows it updates. You decide which domains may show it.',
+		/** The scene's tile, then the pages beside it. */
+		scene: 'The scene',
+		embeddedIn: 'Embedded on three pages',
+		/**
+		 * The demo's one control, which says what it does: a change made once,
+		 * to the scene, that every page shows.
+		 */
+		control: 'Change the fabric once',
+		/** Each page's address bar: a sample store's, named as one. */
+		pages: [
+			'sample-store.example/products/lounge-chair',
+			'sample-store.example/autumn',
+			'sample-store.example'
+		],
 		/** The sample chair's two fabrics, as its scene's variants name them. */
 		fabrics: {
 			mango: 'Mango Velvet',
 			peacock: 'Peacock Velvet'
 		},
-		/** Says what the demo is, so the drawing is not taken for two real pages. */
-		caption:
-			'Fig 02 · Two pages of a sample store that embed one scene. The swatches switch the fabric on the product page; Republish changes the fabric the scene opens on, and both pages follow.',
-		/** Read out after each republish. */
-		showing: 'Both pages now open on'
+		/** Read out after each change, for a reader who cannot see the pages follow. */
+		showing: 'Every page now shows'
 	},
 	services: {
 		heading: 'We set it up with you.',
