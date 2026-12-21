@@ -5,19 +5,23 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-	finishesToEvict,
-	readCachedFinish,
-	STUDIO_FINISH_CACHE_LIMITS,
-	writeCachedFinish
-} from './studio-finish-cache'
+import { finishesToEvict } from './studio-finish-cache'
+
+type Cache = typeof import('./studio-finish-cache')
+// The tab keeps one connection, so each test opens the cache afresh.
+let readCachedFinish: Cache['readCachedFinish']
+let writeCachedFinish: Cache['writeCachedFinish']
+let STUDIO_FINISH_CACHE_LIMITS: Cache['STUDIO_FINISH_CACHE_LIMITS']
 
 const store = vi.hoisted(() => ({
 	stores: new Map<string, Map<string, Record<string, unknown>>>(),
 	filePuts: 0,
 	failing: false,
+	opens: 0,
 	/** Another tab holds an older version open, so the upgrade waits. */
-	blockedByOlderTab: false
+	blockedByOlderTab: false,
+	/** Closes that tab: the upgrade waiting on it lands. */
+	closeOlderTab: () => {}
 }))
 const tableOf = (name: string) => {
 	if (!store.stores.has(name)) store.stores.set(name, new Map())
@@ -32,14 +36,9 @@ vi.mock('idb', () => ({
 		_version: number,
 		{ blocked }: { blocked?: () => void }
 	) => {
+		store.opens += 1
 		if (store.failing) throw new Error('storage blocked')
-		if (store.blockedByOlderTab) {
-			blocked?.()
-			// As idb does while it waits: it never settles.
-			return new Promise(() => {})
-		}
-		return {
-			close: () => {},
+		const db = {
 			get: async (name: string, key: string) => tableOf(name).get(key),
 			put: async (name: string, row: { key: string }) => {
 				if (name === 'files') store.filePuts += 1
@@ -50,6 +49,12 @@ vi.mock('idb', () => ({
 				tableOf(name).delete(key)
 			}
 		}
+		if (store.blockedByOlderTab) {
+			blocked?.()
+			// As idb does while it waits: it settles only once that tab closes.
+			return new Promise((resolve) => (store.closeOlderTab = () => resolve(db)))
+		}
+		return db
 	}
 }))
 
@@ -60,11 +65,15 @@ const finish = (bytes = 8, signature = 'read') => ({
 	finishInput: { signature, occlusion: true, lights: false }
 })
 
-beforeEach(() => {
+beforeEach(async () => {
 	store.stores.clear()
 	store.filePuts = 0
+	store.opens = 0
 	store.failing = false
 	store.blockedByOlderTab = false
+	vi.resetModules()
+	;({ readCachedFinish, writeCachedFinish, STUDIO_FINISH_CACHE_LIMITS } =
+		await import('./studio-finish-cache'))
 })
 
 describe('the finish this device keeps', () => {
@@ -134,7 +143,24 @@ describe('the finish this device keeps', () => {
 		store.blockedByOlderTab = true
 
 		expect(await readCachedFinish('s1')).toBeNull()
+		// Every call after the first fails as fast, rather than queueing.
 		expect(await writeCachedFinish('s1', finish())).toBe(false)
+		expect(await readCachedFinish('s1')).toBeNull()
+		expect(store.opens).toBe(1)
+
+		// The upgrade lands a moment after that tab closes.
+		store.closeOlderTab()
+		await new Promise((resolve) => setTimeout(resolve))
+
+		expect(await writeCachedFinish('s1', finish())).toBe(true)
+		expect(await readCachedFinish('s1')).not.toBeNull()
+	})
+
+	it('opens the cache once, for every read and write', async () => {
+		await writeCachedFinish('s1', finish())
+		await readCachedFinish('s1')
+
+		expect(store.opens).toBe(1)
 	})
 
 	it('reads as nothing, and writes nothing, when storage is blocked', async () => {

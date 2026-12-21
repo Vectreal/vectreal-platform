@@ -57,31 +57,56 @@ const USAGE = 'usage'
   Those rows cannot be found by what their bakes read, so they go: each is
   drawn again the next time it is asked for.
 
-  An upgrade waits for every other tab's connection to close, and idb's
-  promise never settles while it waits. A tab still open from before would
-  hold this one's reads and writes forever, so a blocked open fails instead,
-  read as no finish, and a connection steps aside for a newer version. Each
-  call closes its own connection, so none outlives its read or write.
+  An upgrade waits for every other tab's connection to close, and every open
+  of the database after it queues behind it, so a tab still open from before
+  would hold all of this one's reads and writes. The tab opens one connection
+  and shares it; while another tab blocks its upgrade, every call fails at
+  once and reads as no finish, and once that tab closes the upgrade lands and
+  calls work again. The connection steps aside for a newer version.
 */
-function openFinishDB() {
-	return new Promise<IDBPDatabase>((resolve, reject) => {
-		let blocked = false
-		openDB(DB_NAME, 2, {
-			upgrade(db) {
-				for (const name of [FILES, USAGE]) {
-					if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name)
-					db.createObjectStore(name, { keyPath: 'key' })
-				}
-			},
-			blocked() {
-				blocked = true
+interface FinishConnection {
+	db: Promise<IDBPDatabase>
+	/** Rejects as soon as another tab blocks the upgrade. */
+	blocked: Promise<never>
+}
+
+let connection: FinishConnection | null = null
+
+function finishDB(): Promise<IDBPDatabase> {
+	if (!connection) {
+		let markBlocked = () => {}
+		const blocked = new Promise<never>((_, reject) => {
+			markBlocked = () =>
 				reject(new Error('Another tab holds an older studio finish cache'))
-			},
-			blocking(_current, _next, event) {
-				;(event.target as IDBDatabase).close()
-			}
-		}).then((db) => (blocked ? db.close() : resolve(db)), reject)
-	})
+		})
+		// Read through the race below; unheard, it is no failure of its own.
+		blocked.catch(() => {})
+		const opened: FinishConnection = {
+			blocked,
+			db: openDB(DB_NAME, 2, {
+				upgrade(db) {
+					for (const name of [FILES, USAGE]) {
+						if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name)
+						db.createObjectStore(name, { keyPath: 'key' })
+					}
+				},
+				blocked: () => markBlocked(),
+				blocking(_current, _next, event) {
+					;(event.target as IDBDatabase).close()
+					if (connection === opened) connection = null
+				},
+				terminated() {
+					if (connection === opened) connection = null
+				}
+			})
+		}
+		opened.db.catch(() => {
+			if (connection === opened) connection = null
+		})
+		connection = opened
+	}
+	// Once open, the database wins even after a block: it is listed first.
+	return Promise.race([connection.db, connection.blocked])
 }
 
 /**
@@ -122,21 +147,20 @@ export async function readCachedFinish(
 	key: string
 ): Promise<CachedStudioFinish | null> {
 	try {
-		return await withFinishDB(async (db) => {
-			const row = (await db.get(FILES, key)) as FinishFile | undefined
-			if (!row) return null
-			const usage = (await db.get(USAGE, key)) as FinishUsage | undefined
-			await db.put(USAGE, {
-				key,
-				bytes: usage?.bytes ?? row.blob.size,
-				usedAt: Date.now()
-			} satisfies FinishUsage)
-			return {
-				reports: row.reports,
-				file: await row.blob.arrayBuffer(),
-				finishInput: row.finishInput
-			}
-		})
+		const db = await finishDB()
+		const row = (await db.get(FILES, key)) as FinishFile | undefined
+		if (!row) return null
+		const usage = (await db.get(USAGE, key)) as FinishUsage | undefined
+		await db.put(USAGE, {
+			key,
+			bytes: usage?.bytes ?? row.blob.size,
+			usedAt: Date.now()
+		} satisfies FinishUsage)
+		return {
+			reports: row.reports,
+			file: await row.blob.arrayBuffer(),
+			finishInput: row.finishInput
+		}
 	} catch {
 		return null
 	}
@@ -148,40 +172,29 @@ export async function writeCachedFinish(
 	finish: CachedStudioFinish
 ): Promise<boolean> {
 	try {
-		return await withFinishDB(async (db) => {
-			const bytes = finish.file.byteLength
-			const usage = (await db.getAll(USAGE)) as FinishUsage[]
-			const next: FinishUsage = { key, bytes, usedAt: Date.now() }
-			const evicted = finishesToEvict(
-				[...usage.filter((each) => each.key !== key), next],
-				key
+		const db = await finishDB()
+		const bytes = finish.file.byteLength
+		const usage = (await db.getAll(USAGE)) as FinishUsage[]
+		const next: FinishUsage = { key, bytes, usedAt: Date.now() }
+		const evicted = finishesToEvict(
+			[...usage.filter((each) => each.key !== key), next],
+			key
+		)
+		await Promise.all(
+			evicted.map((each) =>
+				Promise.all([db.delete(FILES, each), db.delete(USAGE, each)])
 			)
-			await Promise.all(
-				evicted.map((each) =>
-					Promise.all([db.delete(FILES, each), db.delete(USAGE, each)])
-				)
-			)
-			if (evicted.includes(key)) return false
-			await db.put(FILES, {
-				key,
-				reports: finish.reports,
-				finishInput: finish.finishInput,
-				blob: new Blob([finish.file], { type: 'model/gltf-binary' })
-			} satisfies FinishFile)
-			await db.put(USAGE, next)
-			return true
-		})
+		)
+		if (evicted.includes(key)) return false
+		await db.put(FILES, {
+			key,
+			reports: finish.reports,
+			finishInput: finish.finishInput,
+			blob: new Blob([finish.file], { type: 'model/gltf-binary' })
+		} satisfies FinishFile)
+		await db.put(USAGE, next)
+		return true
 	} catch {
 		return false
-	}
-}
-
-/** Runs `task` on a connection of its own, closed once it is done. */
-async function withFinishDB<T>(task: (db: IDBPDatabase) => Promise<T>) {
-	const db = await openFinishDB()
-	try {
-		return await task(db)
-	} finally {
-		db.close()
 	}
 }
