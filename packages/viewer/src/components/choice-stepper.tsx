@@ -8,7 +8,6 @@ import {
 	useState
 } from 'react'
 
-import CheckIcon from './assets/check-icon'
 import ChevronLeftIcon from './assets/chevron-left-icon'
 import ChevronRightIcon from './assets/chevron-right-icon'
 import { CHROME_BUTTON } from './chrome-classes'
@@ -59,10 +58,17 @@ const classes = {
 		'vv:flex vv:h-7 vv:min-w-0 vv:items-center vv:justify-center vv:gap-2 vv:rounded-full vv:px-3 vv:text-xs vv:leading-none vv:font-medium vv:sm:min-w-32',
 	counter: 'vv:text-muted-foreground vv:text-[11px] vv:tabular-nums',
 	list: 'shell-panel vv:absolute vv:bottom-full vv:left-1/2 vv:mb-2 vv:flex vv:max-h-64 vv:w-56 vv:-translate-x-1/2 vv:flex-col vv:overflow-y-auto vv:p-1',
-	// Marked the way the shared menus mark an item, by tint rather than a ring:
-	// a ring is clipped by the scrolling list and outweighs the rows around it.
-	option:
+	/*
+	  Focus is a tint rather than a ring: a ring is clipped by the scrolling
+	  list and outweighs the rows around it. The chosen row is the
+	  `--foreground` fill with its text inverted (controls.md, rules 4 and 5),
+	  stated for hover and focus too, which would otherwise tint it away; its
+	  focus is an inset outline in the background color, inside the fill.
+	*/
+	option: cn(
 		'vv:text-muted-foreground vv:hover:bg-foreground/5 vv:hover:text-foreground vv:focus-visible:bg-foreground/10 vv:focus-visible:text-foreground vv:flex vv:w-full vv:cursor-pointer vv:appearance-none vv:[font-family:inherit] vv:items-center vv:gap-2 vv:rounded-[var(--radius,1rem)] vv:border-0 vv:bg-transparent vv:px-3 vv:py-2 vv:text-left vv:text-xs vv:outline-hidden vv:transition-colors vv:duration-150 vv:motion-reduce:transition-none',
+		'vv:aria-selected:bg-foreground vv:aria-selected:text-background vv:aria-selected:hover:bg-foreground vv:aria-selected:hover:text-background vv:aria-selected:focus-visible:bg-foreground vv:aria-selected:focus-visible:text-background vv:aria-selected:focus-visible:outline-solid vv:aria-selected:focus-visible:outline-2 vv:aria-selected:focus-visible:-outline-offset-4 vv:aria-selected:focus-visible:outline-background'
+	),
 	icon: 'vv:h-3.5 vv:w-3.5 vv:shrink-0'
 } as const
 
@@ -328,20 +334,13 @@ const ChoiceList = ({
 								type="button"
 								role="option"
 								aria-selected={isActive}
-								className={cn(
-									classes.option,
-									// Marked by its check, not filled: a solid row fights the surface.
-									isActive && 'vv:text-foreground'
-								)}
+								className={classes.option}
 								onClick={() => {
 									onSelect(option.id)
 									close(true)
 								}}
 							>
 								<span className="vv:truncate">{option.name}</span>
-								{isActive ? (
-									<CheckIcon className={cn(classes.icon, 'vv:ml-auto')} />
-								) : null}
 							</button>
 						)
 					})}
