@@ -85,7 +85,8 @@ describe('the studio finish in Publish', () => {
 			(store) =>
 				store.set(studioFinishPlanAtom, {
 					source: { document, passRevision: 0 },
-					plan: { occlusion: report([]), lights: report(['body']) }
+					plan: { occlusion: report([]), lights: report(['body']) },
+					inputs: { occlusion: 'o', lights: 'l', both: 'b' }
 				})
 		)
 		expect(toggle().getAttribute('aria-checked')).toBe('false')
@@ -102,7 +103,8 @@ describe('the studio finish in Publish', () => {
 		renderToggle({ occlusion: { mode: 'off' } }, (store) =>
 			store.set(studioFinishPlanAtom, {
 				source: { document, passRevision: 0 },
-				plan: { occlusion: report([]), lights: report([]) }
+				plan: { occlusion: report([]), lights: report([]) },
+				inputs: { occlusion: 'o', lights: 'l', both: 'b' }
 			})
 		)
 

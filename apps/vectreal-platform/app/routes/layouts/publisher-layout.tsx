@@ -27,9 +27,7 @@ import { hasSupabaseAuthCookie } from '../../lib/sessions/supabase-auth-cookie'
 import {
 	currentLocationAtom,
 	maxSceneBytesAtom,
-	loadedFinishSource,
 	processAtom,
-	savedFinishSourceAtom,
 	saveLocationAtom,
 	showSidebarAtom
 } from '../../lib/stores/publisher-config-store'
@@ -229,14 +227,6 @@ const PublisherLayoutContent = ({
 	const setMaxSceneBytes = useSetAtom(maxSceneBytesAtom)
 	useAuthResumeRevalidation({ enabled: Boolean(loaderData.user) })
 	useDeviceFinish()
-
-	const setSavedFinishSource = useSetAtom(savedFinishSourceAtom)
-	const { sceneId, finishSource } = loaderData
-	useLayoutEffect(() => {
-		setSavedFinishSource((saved) =>
-			loadedFinishSource(saved, sceneId, finishSource)
-		)
-	}, [sceneId, finishSource, setSavedFinishSource])
 
 	const { currentLocation, projectId, maxSceneBytes } = loaderData
 	useLayoutEffect(() => {

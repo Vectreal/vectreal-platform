@@ -10,7 +10,7 @@ import type {
 	PublishExportOutcome,
 	PublishExportProgress,
 	PublishExportRequest,
-	StudioFinishPlan,
+	StudioFinishPlanResult,
 	StudioFinishPlanMessage,
 	StudioFinishPlanRequest,
 	StudioFinishRewriteMessage,
@@ -122,24 +122,25 @@ const createPublishWorker = () =>
 
 /**
  * Which materials each bake of the studio finish could take in the working
- * GLB, planned in the publish worker by the planners the bakes run. Planning
- * reads every triangle's UVs, a few hundred milliseconds on a large model,
- * so it stays off the main thread.
+ * GLB, and what each set of bakes would read from it, planned in the publish
+ * worker by the planners the bakes run. Planning reads every triangle's UVs,
+ * a few hundred milliseconds on a large model, so it stays off the main
+ * thread.
  */
 export function planStudioFinishInWorker(
 	glb: Uint8Array,
 	timeoutMs = PUBLISH_EXPORT_TIMEOUT_MS
-): Promise<StudioFinishPlan> {
+): Promise<StudioFinishPlanResult> {
 	const buffer = glb.slice().buffer as ArrayBuffer
 	const message: StudioFinishPlanRequest = { type: 'plan', buffer }
-	return runWorker<StudioFinishPlanMessage, StudioFinishPlan>(
+	return runWorker<StudioFinishPlanMessage, StudioFinishPlanResult>(
 		createPublishWorker,
 		{
 			message,
 			transfer: [buffer],
 			timeoutMs,
 			onProgress: () => {},
-			toResult: ({ occlusion, lights }) => ({ occlusion, lights }),
+			toResult: ({ plan, inputs }) => ({ plan, inputs }),
 			errors: {
 				timedOut: `Planning the studio finish timed out after ${timeoutMs / 1000}s`,
 				undeserializable: 'Publish worker sent an undeserializable message',
