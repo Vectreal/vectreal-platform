@@ -89,11 +89,7 @@ export interface HostedPreviewPongMessage {
 	 * waiting for a handshake that already arrived.
 	 */
 	hotspots?: EmbedHotspotDescriptor[]
-	/**
-	 * The model's material variants, by name, once it has arrived. Optional
-	 * for the same reason as `hotspots`; `material_variant_changed` brings
-	 * them when the pong went out before the model did.
-	 */
+	/** Optional for the same reason as `hotspots`. */
 	variants?: string[]
 }
 

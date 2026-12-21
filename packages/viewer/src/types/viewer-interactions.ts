@@ -93,12 +93,9 @@ export interface SetAnimationPlayingViewerCommand {
 }
 
 /**
- * Command that shows one of the model's KHR_materials_variants, by name, or
- * the file's own materials for `null`.
- *
- * Names come from `material_variant_changed`. A variant without a name, or
- * with the name of an earlier one, cannot be chosen: the first of a name
- * wins. A name the model does not list changes nothing.
+ * Command that shows a material variant by name, or the model's own
+ * materials for `null`. The first variant of a name wins; an unknown name
+ * changes nothing.
  */
 export interface SetMaterialVariantViewerCommand {
 	type: 'set_material_variant'
@@ -304,15 +301,11 @@ export interface AnimationStateChangedInteractionEvent {
 	posed: boolean
 }
 
-/**
- * Emitted when a model with material variants arrives, and whenever the
- * variant it shows changes.
- */
+/** Emitted when a model with material variants arrives, and on each switch. */
 export interface MaterialVariantChangedInteractionEvent {
 	type: 'material_variant_changed'
-	/** The variant shown, or null for the file's own materials. */
+	/** Null for the model's own materials. */
 	variant: null | string
-	/** Every variant the model can show, by name, in the file's order. */
 	variants: string[]
 }
 

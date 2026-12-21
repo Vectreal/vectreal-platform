@@ -31,12 +31,7 @@ export interface EmbedReadyInfo {
 	 * an iframe older than this field - see `HostedPreviewPongMessage`.
 	 */
 	hotspots: EmbedHotspotDescriptor[]
-	/**
-	 * The model's material variants, by name, for `setMaterialVariant`. Empty
-	 * for a model without any, for an iframe older than this field, and while
-	 * the model is still on its way: `material_variant_changed` then brings
-	 * them.
-	 */
+	/** Material variant names; `material_variant_changed` brings later ones. */
 	variants: string[]
 }
 
@@ -88,10 +83,7 @@ export type EmbedEventMap = {
 		complete: boolean
 	}
 	animation_clip_finished: { clipId: string }
-	/**
-	 * When a model with material variants arrives, and whenever the variant it
-	 * shows changes. `variant` is null while it shows the file's own materials.
-	 */
+	/** A model with variants arrived, or the variant changed; null is its own. */
 	material_variant_changed: { variant: string | null; variants: string[] }
 	/**
 	 * The scene's environment map could not be loaded, and the scene is lit by
@@ -388,15 +380,7 @@ export class VectrealEmbed {
 		this.sendCommand({ type: 'seek_animation_clip', clipId, time })
 	}
 
-	/**
-	 * Show one of the model's material variants, by name, or the file's own
-	 * materials for `null`.
-	 *
-	 * Names come from `ready()` and `material_variant_changed`. A variant
-	 * without a name, or with the name of an earlier one, cannot be chosen:
-	 * the first of a name wins. A name the model does not list changes
-	 * nothing.
-	 */
+	/** Show a material variant by name, or the model's own materials for `null`. */
 	setMaterialVariant(variant: string | null): void {
 		this.sendCommand({ type: 'set_material_variant', variant })
 	}
