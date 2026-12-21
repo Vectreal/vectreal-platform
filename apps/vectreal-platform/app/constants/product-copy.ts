@@ -677,15 +677,38 @@ export const HOME_PAGE_COPY = {
 		},
 		/** Names the toured scene for a screen reader when it has no name of its own. */
 		tourLabel: 'A product scene toured by scrolling',
-		/** The still a phone, reduced motion, or a missing tour shows: a sample model, said as one. */
-		stillAlt: 'A toy car, one of the sample models'
+		/**
+		 * The scroll story under the heading: a product page's scroll section,
+		 * the kind a project builds, told in three steps beside the scene. Shop
+		 * typography about the sample chair, said as a sample in the first step.
+		 */
+		story: {
+			label: 'A sample scroll section',
+			steps: [
+				{
+					eyebrow: 'A sample scroll section',
+					title: 'Sheen Lounge Chair',
+					body: 'The page scrolls and the scene follows the text, as on a product page we build with you.'
+				},
+				{
+					eyebrow: 'Fabric',
+					title: 'Two velvets, one scene',
+					body: "Pick a fabric here and the scene switches with it: your page's own controls drive the 3D."
+				},
+				{
+					eyebrow: 'Yours to run',
+					title: 'Built with you, then yours',
+					body: 'Your team changes the scene in the Publisher, and every page that shows it follows.'
+				}
+			],
+			/** The fabric control's name for assistive tech. */
+			fabricLabel: 'Fabric'
+		}
 	},
 	sample: {
-		/** The band's name for assistive tech: it has no heading of its own. */
-		label: 'A sample scene',
-		/** A sample, said plainly, and the one switch it offers. */
+		/** The services band's stand-in scene, said plainly as a sample; its fabric switches from the story's text. */
 		caption:
-			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it, and switch between Mango Velvet and Peacock Velvet."
+			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it."
 	},
 	/** The band holding the pricing and developers lines, for assistive tech. */
 	closingLabel: 'Pricing and developers',

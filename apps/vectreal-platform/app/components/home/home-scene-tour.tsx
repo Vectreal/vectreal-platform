@@ -3,7 +3,7 @@ import { cn } from '@shared/utils'
 import { useEffect, useRef, useState } from 'react'
 
 import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
-import { useScrollStations } from './use-scroll-stations'
+import { stationRunwayHeight, useScrollStations } from './use-scroll-stations'
 
 import type { PublishedEmbedScene } from '../../lib/domain/embed/published-embed-scene.server'
 import type { SetTransitionOptions, VectrealEmbed } from '@vctrl/embed'
@@ -61,7 +61,9 @@ export function HomeSceneTour({
 	stations,
 	label,
 	onStation,
-	onUnavailable
+	onUnavailable,
+	variant,
+	onVariants
 }: {
 	scene: PublishedEmbedScene
 	stations: number
@@ -70,6 +72,10 @@ export function HomeSceneTour({
 	/** The station the scroll has reached, from 0, for a band whose text follows the tour. */
 	onStation?: (station: number) => void
 	onUnavailable: () => void
+	/** The material variant the page's own control chose, put on the scene once it is ready and on each change. */
+	variant?: string
+	/** The scene's variants, by name, once it is ready, for that control to offer. */
+	onVariants?: (variants: string[]) => void
 }) {
 	const runwayRef = useRef<HTMLDivElement>(null)
 	const stageRef = useRef<HTMLDivElement>(null)
@@ -77,8 +83,8 @@ export function HomeSceneTour({
 	const [wanted, setWanted] = useState(false)
 	const [live, setLive] = useState(false)
 	// Read once: the effects below run once, and a changed callback must not restart them.
-	const callbacks = useRef({ onStation, onUnavailable })
-	callbacks.current = { onStation, onUnavailable }
+	const callbacks = useRef({ onStation, onUnavailable, onVariants, variant })
+	callbacks.current = { onStation, onUnavailable, onVariants, variant }
 	// The connection and its cameras once the scene is ready, for the stations to move.
 	const tour = useRef<{ embed: VectrealEmbed; cameras: string[] } | null>(null)
 
@@ -139,6 +145,10 @@ export function HomeSceneTour({
 					connection.setTransition(TOUR_TRANSITION)
 					// The station the reader already scrolled to, without waiting for the next scroll.
 					connection.activateCamera(cameras[Math.max(station.current, 0)])
+					callbacks.current.onVariants?.(info.variants)
+					if (callbacks.current.variant !== undefined) {
+						connection.setMaterialVariant(callbacks.current.variant)
+					}
 					setLive(true)
 				})
 			})
@@ -153,12 +163,15 @@ export function HomeSceneTour({
 		}
 	}, [wanted, scene.embedPath, stations, station])
 
+	// The page's control changed the variant after the scene was ready.
+	useEffect(() => {
+		if (live && variant !== undefined)
+			tour.current?.embed.setMaterialVariant(variant)
+	}, [live, variant])
+
 	return (
 		// One station a screen's worth of scroll apart, plus the stage the last one stands on.
-		<div
-			ref={runwayRef}
-			style={{ height: `calc(${stations} * 60svh + 70svh)` }}
-		>
+		<div ref={runwayRef} style={{ height: stationRunwayHeight(stations) }}>
 			<div
 				ref={stageRef}
 				className="top-below-nav ds-raised sticky aspect-4/3 overflow-hidden rounded-2xl"

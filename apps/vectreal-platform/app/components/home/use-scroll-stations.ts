@@ -17,6 +17,14 @@ export function scrollStation(
 }
 
 /**
+ * A runway for a stage of up to 70svh: a station's worth of scroll (60svh)
+ * per station, plus the stage the last one stands on. The scene tour and the
+ * story told beside it share it, so their steps line up.
+ */
+export const stationRunwayHeight = (stations: number) =>
+	`calc(${stations} * 60svh + 70svh)`
+
+/**
  * Scroll stations: a runway taller than the stage it holds, the stage pinned
  * (sticky) while the runway passes, and the runway's travel cut into
  * `stations` steps. The page's scroll picks a step and nothing in between, so

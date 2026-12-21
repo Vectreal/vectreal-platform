@@ -1,4 +1,3 @@
-import { ExampleScene } from '../../components/examples/example-scene'
 import { ClosingLines } from '../../components/home/closing-lines'
 import { FormatStrip } from '../../components/home/format-strip'
 import { HeroSheet } from '../../components/home/hero/hero-sheet'
@@ -21,8 +20,8 @@ export function meta(_: Route.MetaArgs) {
   The hero runs edge to edge; below it one sheet frame holds the page, each
   section a band inside its rules, in the order a buyer asks: where the 3D
   lives, and right under it whether their files work (the converters, for the
-  formats the library names); how it reaches their pages, who sets it up, what
-  it looks like, and what it costs. Body copy keeps the reading measure
+  formats the library names); how it reaches their pages; who sets it up,
+  shown as the scroll section a project builds; and what it costs. Body copy keeps the reading measure
   (`max-w-measure`) in every band.
 */
 const HomePage = () => (
@@ -44,19 +43,6 @@ const HomePage = () => (
 
 			<Band aria-labelledby="services-heading">
 				<ServicesBand />
-			</Band>
-
-			<Band aria-label={HOME_PAGE_COPY.sample.label}>
-				{/* At a reading width rather than the frame's, and live on sight: the scene is the section. */}
-				<div className="mx-auto max-w-4xl" data-reveal>
-					<ExampleScene
-						id="sheen-chair-compressed"
-						className=""
-						caption={HOME_PAGE_COPY.sample.caption}
-						loadOnSight
-						zoom={false}
-					/>
-				</div>
 			</Band>
 
 			<Band aria-label={HOME_PAGE_COPY.closingLabel} flush="both">
