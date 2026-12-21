@@ -264,7 +264,7 @@ describe('a camera inside the model widens its lens rather than backing off', ()
 		expect(edit).toMatch(
 			/if \(lens && shown\?\.lens && activeCamera\.fov === fittedFov\(shown\.lens\)\) \{\s*shown\.lens\.fov = lens\.fov\s*activeCamera\.fov = fittedFov\(shown\.lens\)/
 		)
-		// The camera's own pose, without a lens yet, gets the whole fit.
+		// A view on the camera's own pose that no widening fit holds gets it.
 		expect(edit).toMatch(
 			/activeCamera\.position\.distanceTo\(selection\.targetPosition\) <\s*POSE_EPSILON\s*\) \{\s*framing\.current\.view = \{ \.\.\.selection\.framing!, lens: \{ \.\.\.lens \} \}\s*activeCamera\.fov = selection\.targetFov/
 		)
