@@ -290,6 +290,21 @@ const LightingSettings = () => {
 					/>
 				</SettingGroup>
 
+				<StudioFinishCard
+					status={status}
+					progress={bakePreview.preview?.progress}
+					nothingCaption={nothingCaption(
+						takesAnything
+							? bakePreview.preview?.reports
+							: (nothingReports ?? undefined)
+					)}
+					canPreview={bakePreview.canBake}
+					isOptimizing={bakePreview.isOptimizing}
+					onAdd={addFinish}
+					onPreview={() => void bakePreview.bake()}
+					onShownChange={bakePreview.setShown}
+				/>
+
 				<DrillDownTrigger
 					to="environment"
 					icon={<Globe />}
@@ -321,21 +336,6 @@ const LightingSettings = () => {
 					lighting={lighting}
 					commit={commit}
 					onOpenLocalLight={setLocalLightId}
-				/>
-
-				<StudioFinishCard
-					status={status}
-					progress={bakePreview.preview?.progress}
-					nothingCaption={nothingCaption(
-						takesAnything
-							? bakePreview.preview?.reports
-							: (nothingReports ?? undefined)
-					)}
-					canPreview={bakePreview.canBake}
-					isOptimizing={bakePreview.isOptimizing}
-					onAdd={addFinish}
-					onPreview={() => void bakePreview.bake()}
-					onShownChange={bakePreview.setShown}
 				/>
 
 				<Toggle

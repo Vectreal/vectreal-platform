@@ -109,6 +109,18 @@ describe('adding the studio finish', () => {
 		expect(store.get(lightingAtom).bake?.lights).toBe(false)
 	})
 
+	// Near the top, where it is seen without scrolling past the lights.
+	it('sits right under Setup, above the environment and its lights', () => {
+		renderPanel(product.lighting)
+		const add = screen.getByRole('button', { name: 'Add studio finish' })
+		const before = (a: Element, b: Element) =>
+			Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+		expect(before(screen.getByText('Setup'), add)).toBe(true)
+		expect(
+			before(add, screen.getByRole('button', { name: /^Environment/ }))
+		).toBe(true)
+	})
+
 	it('replaces the separate occlusion and bake views', () => {
 		renderPanel(product.lighting)
 		expect(screen.queryByRole('button', { name: /Ambient occlusion/ })).toBe(
