@@ -20,9 +20,10 @@ const TOUR_EMBED_OPTIONS = [
 export const homeTourDeps = {
 	/**
 	 * `HOME_TOUR_SCENE`: the embed URL of the published scene a home page band
-	 * tours on scroll, as the publisher's embed panel copies it, token
-	 * included. Its saved cameras, in order, are the stations. Unset or empty
-	 * is no tour, and the home page's services band shows a still instead.
+	 * tours on scroll, exactly as the publisher's embed panel copies it; a URL
+	 * that carries a key keeps working. Its saved cameras, in order, are the
+	 * stations. Unset or empty is no tour, and the home page's services band
+	 * shows a still instead.
 	 */
 	raw: () => process.env.HOME_TOUR_SCENE,
 	...publishedEmbedSceneDeps
@@ -43,10 +44,9 @@ export async function resolveHomeTour(
 	if (!raw) return null
 	const ref = parseEmbedUrl(raw)
 	if (!ref) {
-		deps.reportServerError(
-			new Error('HOME_TOUR_SCENE is not an embed URL with a token.'),
-			{ request }
-		)
+		deps.reportServerError(new Error('HOME_TOUR_SCENE is not an embed URL.'), {
+			request
+		})
 		return null
 	}
 	return resolvePublishedEmbedScene(request, ref, TOUR_EMBED_OPTIONS, deps)

@@ -214,7 +214,7 @@ export function buildInternalPreviewPath(params: {
 }
 
 /**
- * The embed URL a visitor loads, token included.
+ * The embed URL a visitor loads, with the token when one is given.
  *
  * Built through `URLSearchParams` rather than string concatenation so the token
  * is percent-encoded. The panel used to emit a literal `YOUR_PREVIEW_API_KEY`
