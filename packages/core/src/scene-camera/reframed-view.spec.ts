@@ -1,0 +1,141 @@
+/**
+ * A view captured in the Publisher's phone frame keeps the camera's framing:
+ * stored as taken, the phone's framing became the camera's, and a desktop then
+ * showed the phone's backed-off distance.
+ */
+import { Box3, Vector3 } from 'three'
+import { describe, expect, it } from 'vitest'
+
+import { reframedView, resolveCameraPose } from './camera-pose'
+import {
+	CameraFraming,
+	LEGACY_FRAMING_ASPECT,
+	MAX_FRAMING_SCALE
+} from './viewport-framing'
+
+import type { CameraConfig } from '../types'
+
+const PHONE = 9 / 19.5
+const DESKTOP = 1.9
+const live = (viewportAspect: number, modelBounds?: Box3) => ({
+	position: new Vector3(0, 0, 10),
+	target: new Vector3(),
+	fov: 50,
+	viewportAspect,
+	modelBounds
+})
+const camera: CameraConfig = {
+	cameraId: 'a',
+	name: 'A',
+	position: [0, 0, 10],
+	target: [0, 0, 0],
+	fov: 50,
+	framingAspect: DESKTOP
+}
+
+/** Your view in the phone frame, as a capture stores it. */
+const takenOnPhone = (position: Vector3, fov = 50, bounds?: Box3) => {
+	const framing = new CameraFraming(PHONE)
+	const stored = framing.storedPose(
+		position,
+		new Vector3(),
+		fov,
+		PHONE,
+		null,
+		bounds
+	)
+	return {
+		position: stored.position.toArray(),
+		target: [0, 0, 0] as [number, number, number],
+		fov: stored.fov,
+		framingAspect: stored.framingAspect,
+		viewportAspect: PHONE,
+		insideModel: stored.insideModel
+	}
+}
+
+const holding = (
+	view: ReturnType<typeof takenOnPhone>,
+	entry: CameraConfig = camera
+): CameraConfig => ({
+	...entry,
+	position: view.position,
+	target: view.target,
+	fov: view.fov,
+	framingAspect: view.framingAspect
+})
+
+describe('reframedView', () => {
+	it('stored as taken, a phone capture shows the phone distance on desktop', () => {
+		// The defect: the view the phone frame shows became the camera's.
+		const view = takenOnPhone(new Vector3(0, 0, 30))
+		expect(view.framingAspect).toBeCloseTo(PHONE)
+		const onDesktop = resolveCameraPose([holding(view)], 'a', live(DESKTOP))
+		expect(onDesktop.position.z).toBeCloseTo(30)
+	})
+
+	it('keeps the camera framing, showing on the phone what was taken there', () => {
+		const view = reframedView(
+			takenOnPhone(new Vector3(0, 0, 30)),
+			camera,
+			DESKTOP
+		)
+		expect(view.framingAspect).toBe(DESKTOP)
+		const onPhone = resolveCameraPose([holding(view)], 'a', live(PHONE))
+		expect(onPhone.position.z).toBeCloseTo(30)
+		// And on desktop, the width taken on the phone, closer in, by the fit
+		// the phone gets (capped at MAX_FRAMING_SCALE).
+		const onDesktop = resolveCameraPose([holding(view)], 'a', live(DESKTOP))
+		expect(onDesktop.position.z).toBeCloseTo(
+			30 / Math.min(MAX_FRAMING_SCALE, DESKTOP / PHONE)
+		)
+	})
+
+	it('takes the legacy aspect for a camera framed nowhere yet', () => {
+		const { framingAspect: _, ...unframed } = camera
+		const view = reframedView(
+			takenOnPhone(new Vector3(0, 0, 30)),
+			unframed,
+			LEGACY_FRAMING_ASPECT
+		)
+		const onPhone = resolveCameraPose(
+			[holding(view, unframed)],
+			'a',
+			live(PHONE)
+		)
+		expect(onPhone.position.z).toBeCloseTo(30)
+	})
+
+	it('narrows the lens of an interior camera to the one that widens to it', () => {
+		const car = new Box3(new Vector3(-5, -5, -5), new Vector3(5, 5, 5))
+		const inside: CameraConfig = { ...camera, position: [0, 0, 1] }
+		// On the phone the author sees through a 70 degree lens.
+		const view = reframedView(
+			takenOnPhone(new Vector3(0, 0, 1), 70, car),
+			inside,
+			DESKTOP,
+			car
+		)
+		expect(view.position).toEqual([0, 0, 1])
+		expect(view.fov).toBeLessThan(70)
+		const onPhone = resolveCameraPose(
+			[holding(view, inside)],
+			'a',
+			live(PHONE, car)
+		)
+		expect(onPhone.fov).toBeCloseTo(70)
+	})
+
+	it('changes only the framing of a camera that keeps its pose', () => {
+		const kept: CameraConfig = { ...camera, narrowScreens: 'keep' }
+		const taken = takenOnPhone(new Vector3(0, 0, 30))
+		const view = reframedView(taken, kept, DESKTOP)
+		expect(view).toEqual({ ...taken, framingAspect: DESKTOP })
+	})
+
+	it('stores a view as taken when the framing would bring it inside the model', () => {
+		const car = new Box3(new Vector3(-5, -5, -5), new Vector3(5, 5, 5))
+		const taken = takenOnPhone(new Vector3(0, 0, 8), 50, car)
+		expect(reframedView(taken, camera, DESKTOP, car)).toEqual(taken)
+	})
+})

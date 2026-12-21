@@ -302,6 +302,45 @@ describe('Look through', () => {
 		await waitFor(() => expectViewBack(store))
 	})
 
+	it('writes nothing on Done when the view never left the camera', async () => {
+		const store = setup()
+		viewer.shown = yourView
+		await act(() => enter('side'))
+		// The viewer arrives; the author looks and leaves without moving it. A
+		// capture would store whatever shape the stage has as its framing.
+		act(() => {
+			store.set(viewCameraIdAtom, 'side')
+			store.set(viewMovedAtom, false)
+		})
+		viewer.shown = { ...navigated, framingAspect: 9 / 19.5 }
+		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+
+		await waitFor(() => expectViewBack(store))
+		expect(side(store)).toMatchObject({ position: [5, 0, 0], framingAspect: 1 })
+		expect(toasts.shown).toEqual([])
+	})
+
+	it('writes nothing, and says nothing, when another tool ends an unmoved look', async () => {
+		const store = setup()
+		viewer.shown = yourView
+		await act(() => enter('side'))
+		act(() => {
+			store.set(viewCameraIdAtom, 'side')
+			store.set(viewMovedAtom, false)
+		})
+		viewer.shown = navigated
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.position).toEqual([5, 0, 0])
+		expect(toasts.shown).toEqual([])
+	})
+
 	it('puts the camera back on Cancel, lens edits included', async () => {
 		const store = setup()
 		await lookThroughSide(store)

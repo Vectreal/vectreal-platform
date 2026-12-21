@@ -38,6 +38,7 @@ import {
 	viewCameraIdAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
+import { usePhoneFrameFraming } from '../../../shell/phone-frame'
 import { useCaptureViewIntoCamera } from '../../../shell/use-opening-view'
 import { hotspotDisplayName } from '../hotspot-settings/use-hotspot-edits'
 import { describeCameraRemoval } from './camera-removal-notice'
@@ -75,6 +76,7 @@ export function useSceneCameras() {
 	const viewHasOwnLens = useAtomValue(viewHasOwnLensAtom)
 	const [viewCameraId, setViewCameraId] = useAtom(viewCameraIdAtom)
 	const captureViewInto = useCaptureViewIntoCamera()
+	const keptFraming = usePhoneFrameFraming()
 
 	const normalizedCamera = useMemo(() => normalizeCameraState(camera), [camera])
 	const cameras = useMemo(
@@ -308,6 +310,7 @@ export function useSceneCameras() {
 			captured && viewHasOwnLens
 				? { ...captured, fov: EDITOR_VIEW_FOV }
 				: captured
+		const kept = keptFraming()
 		let newCameraId = ''
 		setCamera((prev) => {
 			const normalized = normalizeCameraState(prev)
@@ -334,7 +337,8 @@ export function useSceneCameras() {
 							cameraId: newCameraId,
 							name: newName
 						}) as CameraEntry,
-					snapshot
+					snapshot,
+					kept
 				),
 				cameraId: newCameraId,
 				name: newName,
@@ -358,6 +362,7 @@ export function useSceneCameras() {
 			setViewCameraId(newCameraId)
 		}
 	}, [
+		keptFraming,
 		requestSceneCameraSnapshot,
 		selectCamera,
 		selectedCameraId,

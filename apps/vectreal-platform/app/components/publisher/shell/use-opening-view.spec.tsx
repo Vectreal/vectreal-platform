@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildThumbnailFrameSignature } from '../../../lib/domain/scene/client/scene-change-detection'
 import {
 	capturedThumbnailFrameAtom,
+	phoneFrameAtom,
 	sceneMetaAtom,
 	viewArrivedAtom,
 	viewMovedAtom
@@ -122,6 +123,37 @@ describe('setting the opening view', () => {
 				lighting,
 				normalization
 			})
+		})
+	})
+
+	it('keeps the opening camera’s framing when set in the phone frame', async () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'cam-main', name: 'Main', fov: 40, framingAspect: 2 }
+			]
+		})
+		store.set(viewCameraIdAtom, 'cam-main')
+		store.set(phoneFrameAtom, true)
+		// Taken on a phone-shaped stage, framed at it.
+		viewer.shown = {
+			...snapshot,
+			position: [0, 0, 10],
+			framingAspect: 0.5,
+			viewportAspect: 0.5
+		} as typeof viewer.shown
+		const wrapper = ({ children }: { children: ReactNode }) => (
+			<Provider store={store}>{children}</Provider>
+		)
+
+		const { result } = renderHook(() => useOpeningViewCapture(), { wrapper })
+		await act(() => result.current.setOpeningView({ announce: false }))
+
+		// Framed at the camera's 2, a quarter of the way in, so the phone's fit
+		// (2 / 0.5) puts it back where it was taken.
+		expect(store.get(cameraAtom).cameras?.[0]).toMatchObject({
+			framingAspect: 2,
+			position: [0, 0, 2.5]
 		})
 	})
 

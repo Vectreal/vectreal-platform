@@ -27,6 +27,7 @@ import {
 } from '../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 import { applySnapshotToCamera } from '../sidebars/compose-sidebar/camera-controls-settings/camera-state'
+import { usePhoneFrameFraming } from './phone-frame'
 
 import type { CameraProps } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
@@ -224,6 +225,7 @@ export function useOpeningViewCapture() {
 	const amendSceneHistory = useSetAtom(amendSceneHistoryAtom)
 	const [isCapturing, setIsCapturing] = useState(false)
 	const showCameraLens = useCameraLensOnView()
+	const keptFraming = usePhoneFrameFraming()
 
 	const setOpeningView = useCallback(
 		async ({
@@ -267,6 +269,7 @@ export function useOpeningViewCapture() {
 					return false
 				}
 
+				const kept = keptFraming()
 				const toOpeningView = (previous: CameraProps): CameraProps => {
 					const defaultCameraId = resolveDefaultSceneCameraId(previous.cameras)
 					if (!defaultCameraId) return previous
@@ -275,7 +278,7 @@ export function useOpeningViewCapture() {
 						...previous,
 						cameras: previous.cameras?.map((entry) =>
 							entry.cameraId === defaultCameraId
-								? applySnapshotToCamera(entry, snapshot)
+								? applySnapshotToCamera(entry, snapshot, kept)
 								: entry
 						)
 					}
@@ -326,6 +329,7 @@ export function useOpeningViewCapture() {
 		[
 			amendSceneHistory,
 			isCapturing,
+			keptFraming,
 			requestSceneCameraSnapshot,
 			requestSceneScreenshot,
 			setCamera,
@@ -353,6 +357,7 @@ export function useCaptureViewIntoCamera() {
 	const { requestSceneCameraSnapshot } = usePublisherViewerCapture()
 	const { setOpeningView } = useOpeningViewCapture()
 	const showCameraLens = useCameraLensOnView()
+	const keptFraming = usePhoneFrameFraming()
 	const store = useStore()
 
 	return useCallback(
@@ -371,17 +376,24 @@ export function useCaptureViewIntoCamera() {
 				undoLens?.()
 				return false
 			}
+			const kept = keptFraming()
 			store.set(cameraAtom, (previous) => ({
 				...previous,
 				cameras: previous.cameras?.map((entry) =>
 					entry.cameraId === cameraId
-						? applySnapshotToCamera(entry, snapshot)
+						? applySnapshotToCamera(entry, snapshot, kept)
 						: entry
 				)
 			}))
 			return true
 		},
-		[requestSceneCameraSnapshot, setOpeningView, showCameraLens, store]
+		[
+			keptFraming,
+			requestSceneCameraSnapshot,
+			setOpeningView,
+			showCameraLens,
+			store
+		]
 	)
 }
 

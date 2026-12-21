@@ -2,6 +2,8 @@ import { slugify } from '@shared/utils'
 import { DEFAULT_SCENE_TRANSITION } from '@vctrl/core'
 import {
 	poseAtOrbitAnchor,
+	reframedView,
+	resolveFramingAspect,
 	resolveHotspotCameraTargets
 } from '@vctrl/core/scene-camera'
 import { Vector3 } from 'three'
@@ -23,6 +25,7 @@ import type {
 import type { HotspotDefinition } from '@vctrl/core'
 import type { OrbitAnchor } from '@vctrl/core/scene-camera'
 import type { SceneCameraSnapshot } from '@vctrl/viewer'
+import type { Box3 } from 'three'
 
 export type CameraEntry = NonNullable<CameraProps['cameras']>[number]
 
@@ -70,16 +73,38 @@ export function normalizeTransition(
 }
 
 /**
+ * How a captured view keeps its camera's framing: given while the stage
+ * shows the phone frame, which checks how a camera fits a phone and never
+ * redefines it (`usePhoneFrameFraming`).
+ */
+export interface KeptFraming {
+	modelBounds?: Box3
+}
+
+/**
  * A camera holding a captured view. Every write of a view into a camera goes
  * through here, so its limits always take in the view it is saved at.
+ *
+ * With `keptFraming`, the view is stored framed as the camera already was
+ * (`reframedView`): a phone-shaped capture otherwise became the camera's
+ * framing, and a desktop showed the phone's distance.
  */
 export function applySnapshotToCamera(
 	cameraEntry: CameraEntry,
-	snapshot: null | SceneCameraSnapshot
+	captured: null | SceneCameraSnapshot,
+	keptFraming: null | KeptFraming = null
 ): CameraEntry {
-	if (!snapshot) {
+	if (!captured) {
 		return cameraEntry
 	}
+	const snapshot = keptFraming
+		? reframedView(
+				captured,
+				cameraEntry,
+				resolveFramingAspect(cameraEntry.framingAspect),
+				keptFraming.modelBounds
+			)
+		: captured
 
 	const posed = {
 		...cameraEntry,

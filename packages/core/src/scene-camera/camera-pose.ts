@@ -15,7 +15,8 @@ import {
 	framingScale,
 	isInteriorPosition,
 	resolveFramingAspect,
-	scaleOrbitOffset
+	scaleOrbitOffset,
+	widenedFov
 } from './viewport-framing'
 
 import type { CameraConfig, CameraNarrowScreens, CameraProps } from '../types'
@@ -284,4 +285,54 @@ export function resolveCameraPose(
 		fov,
 		framing
 	}
+}
+
+/** A view as a capture stores it (`CameraFraming.storedPose`). */
+interface StoredView {
+	position: Vector3Tuple
+	target: Vector3Tuple
+	fov: number
+	framingAspect: number
+	/** The viewport's width over its height at capture. */
+	viewportAspect: number
+	insideModel?: boolean
+}
+
+/**
+ * A captured view stored as framed at `framingAspect` instead of the aspect it
+ * was taken at, so that `camera`, holding it, shows it exactly as captured on
+ * the viewport it was taken on and keeps that framing everywhere else.
+ *
+ * For a view taken on a narrower viewport than the camera was framed for (the
+ * Publisher's phone frame): stored as taken, the phone's framing became the
+ * camera's, and a desktop then showed the phone's backed-off distance. This is
+ * the fit `resolveCameraPose` makes, inverted: the distance it backs off by, or
+ * the lens it widens to, comes off for `framingAspect` rather than the aspect
+ * taken. Decided as the camera decides on screen (`narrowScreensOf`), so a
+ * view that would come back inside the model by distance, which then shows by
+ * its lens instead, is stored as taken.
+ */
+export function reframedView<T extends StoredView>(
+	view: T,
+	camera: CameraConfig,
+	framingAspect: number,
+	modelBounds?: Box3
+): T {
+	const viewport = view.viewportAspect
+	const taken = framingScale(view.framingAspect, viewport)
+	const framed = framingScale(framingAspect, viewport)
+	const position = new Vector3(...view.position)
+	const narrow = narrowScreensOf(camera, position, modelBounds)
+	if (narrow === 'keep') return { ...view, framingAspect }
+	if (narrow === 'widen') {
+		const shown = widenedFov(view.fov, taken)
+		const fov =
+			(2 * Math.atan(Math.tan((shown * Math.PI) / 360) / framed) * 180) /
+			Math.PI
+		return { ...view, fov, framingAspect }
+	}
+	const target = new Vector3(...view.target)
+	scaleOrbitOffset(position, target, taken / framed)
+	if (modelBounds && isInteriorPosition(position, modelBounds)) return view
+	return { ...view, position: position.toArray(), framingAspect }
 }
