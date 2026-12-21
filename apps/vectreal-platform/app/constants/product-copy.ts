@@ -644,21 +644,21 @@ export const HOME_PAGE_COPY = {
 		body: 'A scene is published once and embedded wherever you need it: product pages, campaigns, your store. Republish, and every page that shows it updates. You decide which domains may show it.',
 		/** The demo's one control. */
 		republish: 'Republish',
-		/** Each drawing's address bar: anyone's shop, not one we name. */
+		/** Each drawing's address bar: a sample store's, named as one. */
 		pages: {
-			product: 'your-store.example/products/camera',
-			campaign: 'your-store.example/campaign/autumn'
+			product: 'sample-store.example/products/lounge-chair',
+			campaign: 'sample-store.example/autumn'
 		},
-		/** The two saved cameras the demo swaps between, as the scene's own settings name them. */
-		views: {
-			telephoto: '35° telephoto view',
-			wide: '90° wide view'
+		/** The sample chair's two fabrics, as its scene's variants name them. */
+		fabrics: {
+			mango: 'Mango Velvet',
+			peacock: 'Peacock Velvet'
 		},
 		/** Says what the demo is, so the drawing is not taken for two real pages. */
 		caption:
-			'Fig 02 · A drawing of two pages that embed one scene. Republish switches the scene between two saved camera views, and both pages follow.',
-		/** Read out after each switch. */
-		showing: 'Both pages now show the'
+			'Fig 02 · Two pages of a sample store that embed one scene. The swatches switch the fabric on the product page; Republish changes the fabric the scene opens on, and both pages follow.',
+		/** Read out after each republish. */
+		showing: 'Both pages now open on'
 	},
 	services: {
 		heading: 'We set it up with you.',
