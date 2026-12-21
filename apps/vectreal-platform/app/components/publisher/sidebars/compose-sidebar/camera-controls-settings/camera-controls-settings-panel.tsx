@@ -25,11 +25,7 @@ import {
 	FineTuneFields,
 	TransitionsTrigger
 } from './camera-movement-settings'
-import {
-	CAMERA_REORDER_HINT_ID,
-	CameraDetail,
-	CameraList
-} from './camera-views'
+import { CameraDetail, CameraList } from './camera-views'
 import { TransitionSettings } from './transition-settings'
 import { useCameraSwitcherSetting } from './use-camera-switcher-setting'
 import { useSceneCameras } from './use-scene-cameras'
@@ -119,11 +115,6 @@ const CameraControlsSettingsPanel = memo(() => {
 			  move to the top in a camera's view) is not unmounted with it.
 			*/}
 			{regions}
-			<p id={CAMERA_REORDER_HINT_ID} className="sr-only">
-				Use the up and down arrow keys to move a camera through the order
-				visitors step through, or Home and End to send it to either end. The
-				scene opens on the first camera.
-			</p>
 			<DrillDown path={path} onPathChange={onPathChange} rootTitle="Camera">
 				<DrillDownView id="root">
 					<OpenRequestedCamera />

@@ -912,6 +912,31 @@ describe('CameraControlsSettingsPanel ordering the cameras', () => {
 		).toBeNull()
 	})
 
+	it('moves on with the arrows from the last scene camera to a hotspot’s', () => {
+		renderPanel(sceneWithCameras())
+		const top = screen.getByRole('button', { name: /^Top/ })
+		act(() => top.focus())
+		act(() => {
+			fireEvent.keyDown(top, { key: 'ArrowDown' })
+		})
+		expect(screen.getByRole('button', { name: /^Knob Camera/ })).toHaveFocus()
+	})
+
+	it('tells a handle what the order means', () => {
+		renderPanel(sceneWithCameras())
+		expect(handleFor('Top')).toHaveAccessibleDescription(
+			expect.stringContaining('The scene opens on the first camera.')
+		)
+	})
+
+	it('offers no handle while the cameras are locked in preview', () => {
+		const store = sceneWithCameras()
+		store.set(enterPreviewModeAtom)
+		renderPanel(store)
+
+		expect(screen.queryByRole('button', { name: /^Reorder / })).toBeNull()
+	})
+
 	it('saves a camera moved to the top as the opening view, and says so', () => {
 		const store = sceneWithCameras()
 		renderPanel(store)

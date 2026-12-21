@@ -1,4 +1,3 @@
-import { Button } from '@shared/components/ui/button'
 import { Slider } from '@shared/components/ui/slider'
 import { Toggle } from '@shared/components/ui/toggle'
 import {
@@ -8,8 +7,6 @@ import {
 import { describeAnimationClips } from '@vctrl/core'
 import { useAtom, useAtomValue } from 'jotai/react'
 import {
-	ArrowDown,
-	ArrowUp,
 	Check,
 	Clapperboard,
 	Infinity as InfinityIcon,
@@ -22,9 +19,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
 	clipLabel,
 	isForeverCutShort,
-	moveAnimationClip,
 	resolveAnimationDraft,
-	updateAnimationClip
+	updateAnimationClip,
+	withClipOrder
 } from '../../../../../lib/domain/scene/scene-animation-draft'
 import {
 	animationAtom,
@@ -35,8 +32,9 @@ import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-con
 import { usePendingSceneEdit } from '../../../use-scene-history-recorder'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { FieldSlider } from '../../field-slider'
-import { ListRow, ListRows } from '../../list-row'
+import { List, ListItem } from '../../list-item'
 import { SettingGroup } from '../../sidebar-section'
+import { useAnnouncer } from '../reorder-list'
 import {
 	ANIMATION_LOOP_LABELS,
 	ANIMATION_REPETITIONS_FIELD,
@@ -161,6 +159,10 @@ const AnimationSettingsPanel = () => {
 		[cancelPendingCommit, write]
 	)
 
+	// Outside the drill-down, so a move's announcement is not unmounted with
+	// the view it was made in.
+	const { announce, regions } = useAnnouncer()
+
 	const descriptorById = useMemo(
 		() =>
 			new Map(descriptors.map((descriptor) => [descriptor.clipId, descriptor])),
@@ -211,263 +213,254 @@ const AnimationSettingsPanel = () => {
 	}
 
 	return (
-		<DrillDown path={path} onPathChange={setPath} rootTitle="Animation">
-			<DrillDownView id="root">
-				{driftMessage && (
-					<InlineNotice tone="warning">{driftMessage}</InlineNotice>
-				)}
-
-				<div className="grid grid-cols-3 gap-2">
-					<Toggle
-						layout="tile"
-						label="Play animation"
-						icon={<Clapperboard />}
-						checked={draft.enabled}
-						onCheckedChange={(enabled) => commitNow({ ...draft, enabled })}
-					/>
-					{draft.enabled && (
-						<>
-							<Toggle
-								layout="tile"
-								label="Autoplay"
-								icon={<Play />}
-								checked={draft.autoplay}
-								onCheckedChange={(autoplay) =>
-									commitNow({ ...draft, autoplay })
-								}
-							/>
-							<Toggle
-								layout="tile"
-								label="Visitor controls"
-								icon={<MonitorPlay />}
-								checked={draft.showControls}
-								onCheckedChange={(showControls) =>
-									commitNow({ ...draft, showControls })
-								}
-							/>
-						</>
+		<>
+			{regions}
+			<DrillDown path={path} onPathChange={setPath} rootTitle="Animation">
+				<DrillDownView id="root">
+					{driftMessage && (
+						<InlineNotice tone="warning">{driftMessage}</InlineNotice>
 					)}
-				</div>
 
-				{draft.enabled ? (
-					<>
-						<SettingGroup
-							label="Playback"
-							description={
-								isSequence
-									? 'Included clips play one after another, in the order below.'
-									: 'Every included clip plays at the same time.'
-							}
-						>
-							<ToggleGroup
-								type="single"
-								aria-label="Playback mode"
-								value={draft.mode}
-								onValueChange={(mode) => {
-									if (mode)
-										commitNow({
-											...draft,
-											mode: mode as AnimationPlaybackMode
-										})
-								}}
+					<div className="grid grid-cols-3 gap-2">
+						<Toggle
+							layout="tile"
+							label="Play animation"
+							icon={<Clapperboard />}
+							checked={draft.enabled}
+							onCheckedChange={(enabled) => commitNow({ ...draft, enabled })}
+						/>
+						{draft.enabled && (
+							<>
+								<Toggle
+									layout="tile"
+									label="Autoplay"
+									icon={<Play />}
+									checked={draft.autoplay}
+									onCheckedChange={(autoplay) =>
+										commitNow({ ...draft, autoplay })
+									}
+								/>
+								<Toggle
+									layout="tile"
+									label="Visitor controls"
+									icon={<MonitorPlay />}
+									checked={draft.showControls}
+									onCheckedChange={(showControls) =>
+										commitNow({ ...draft, showControls })
+									}
+								/>
+							</>
+						)}
+					</div>
+
+					{draft.enabled ? (
+						<>
+							<SettingGroup
+								label="Playback"
+								description={
+									isSequence
+										? 'Included clips play one after another, in the order below.'
+										: 'Every included clip plays at the same time.'
+								}
 							>
-								<ToggleGroupItem value="simultaneous">Together</ToggleGroupItem>
-								<ToggleGroupItem value="sequence">In order</ToggleGroupItem>
-							</ToggleGroup>
-						</SettingGroup>
+								<ToggleGroup
+									type="single"
+									aria-label="Playback mode"
+									value={draft.mode}
+									onValueChange={(mode) => {
+										if (mode)
+											commitNow({
+												...draft,
+												mode: mode as AnimationPlaybackMode
+											})
+									}}
+								>
+									<ToggleGroupItem value="simultaneous">
+										Together
+									</ToggleGroupItem>
+									<ToggleGroupItem value="sequence">In order</ToggleGroupItem>
+								</ToggleGroup>
+							</SettingGroup>
 
-						{isSequence && (
+							{isSequence && (
+								<div className="grid grid-cols-3 gap-2">
+									<Toggle
+										layout="tile"
+										label="Loop sequence"
+										icon={<Repeat />}
+										checked={draft.loopSequence}
+										onCheckedChange={(loopSequence) =>
+											commitNow({ ...draft, loopSequence })
+										}
+									/>
+								</div>
+							)}
+
+							<SettingGroup label="Clips">
+								<List
+									reorder={
+										isSequence
+											? {
+													onReorder: (order, movedId) => {
+														const next = withClipOrder(draft, order)
+														if (next === draft) return null
+														commitNow(next)
+														return {
+															position: order.indexOf(movedId) + 1,
+															total: order.length
+														}
+													},
+													announce,
+													instructions:
+														'Drag, or use the arrow keys, Home and End, to move a clip through the order the sequence plays. Space opens the moves as a menu.'
+												}
+											: undefined
+									}
+								>
+									{listedClips.flatMap((clip) => {
+										const descriptor = descriptorById.get(clip.clipId)
+										if (!descriptor) return []
+										return (
+											<ListItem
+												key={clip.clipId}
+												id={clip.clipId}
+												open={{ to: clipViewId(clip.clipId) }}
+												label={clipLabel(descriptor)}
+												summary={
+													clip.enabled
+														? `${formatClipSeconds(descriptor.duration)} · ${clip.timeScale}x`
+														: 'Off'
+												}
+											/>
+										)
+									})}
+								</List>
+							</SettingGroup>
+						</>
+					) : (
+						<InlineNotice tone="neutral">
+							This model has {pluralize(descriptors.length, 'animation clip')}.
+							Turn on animation to choose which play and how.
+						</InlineNotice>
+					)}
+				</DrillDownView>
+
+				{listedClips.map((clip) => {
+					const descriptor = descriptorById.get(clip.clipId)
+					if (!descriptor) return null
+					const isForever =
+						clip.loop !== 'once' && clip.repetitions === undefined
+					const canScrub = draft.enabled && clip.enabled
+
+					return (
+						<DrillDownView
+							key={clip.clipId}
+							id={clipViewId(clip.clipId)}
+							title={clipLabel(descriptor)}
+							caption={`${formatClipSeconds(descriptor.duration)} long.`}
+						>
 							<div className="grid grid-cols-3 gap-2">
 								<Toggle
 									layout="tile"
-									label="Loop sequence"
-									icon={<Repeat />}
-									checked={draft.loopSequence}
-									onCheckedChange={(loopSequence) =>
-										commitNow({ ...draft, loopSequence })
+									label="Include"
+									icon={<Check />}
+									checked={clip.enabled}
+									onCheckedChange={(enabled) =>
+										updateClip(clip.clipId, { enabled })
 									}
 								/>
+								{clip.loop !== 'once' && (
+									<Toggle
+										layout="tile"
+										label="Forever"
+										icon={<InfinityIcon />}
+										checked={isForever}
+										onCheckedChange={(forever) =>
+											updateClip(clip.clipId, {
+												repetitions: forever
+													? undefined
+													: DEFAULT_FINITE_REPETITIONS
+											})
+										}
+									/>
+								)}
 							</div>
-						)}
 
-						<SettingGroup label="Clips">
-							<ListRows role="list">
-								{listedClips.map((clip, position) => {
-									const descriptor = descriptorById.get(clip.clipId)
-									if (!descriptor) return null
-									const label = clipLabel(descriptor)
-
-									return (
-										<ListRow
-											key={clip.clipId}
-											role="listitem"
-											to={clipViewId(clip.clipId)}
-											label={label}
-											summary={
-												clip.enabled
-													? `${formatClipSeconds(descriptor.duration)} · ${clip.timeScale}x`
-													: 'Off'
-											}
-											trailing={
-												isSequence ? (
-													<>
-														<Button
-															variant="ghost"
-															size="icon"
-															aria-label={`Move ${label} earlier`}
-															disabled={position === 0}
-															onClick={() =>
-																commitNow(
-																	moveAnimationClip(draft, clip.clipId, -1)
-																)
-															}
-														>
-															<ArrowUp />
-														</Button>
-														<Button
-															variant="ghost"
-															size="icon"
-															aria-label={`Move ${label} later`}
-															disabled={position === listedClips.length - 1}
-															onClick={() =>
-																commitNow(
-																	moveAnimationClip(draft, clip.clipId, 1)
-																)
-															}
-														>
-															<ArrowDown />
-														</Button>
-													</>
-												) : undefined
-											}
-										/>
-									)
-								})}
-							</ListRows>
-						</SettingGroup>
-					</>
-				) : (
-					<InlineNotice tone="neutral">
-						This model has {pluralize(descriptors.length, 'animation clip')}.
-						Turn on animation to choose which play and how.
-					</InlineNotice>
-				)}
-			</DrillDownView>
-
-			{listedClips.map((clip) => {
-				const descriptor = descriptorById.get(clip.clipId)
-				if (!descriptor) return null
-				const isForever = clip.loop !== 'once' && clip.repetitions === undefined
-				const canScrub = draft.enabled && clip.enabled
-
-				return (
-					<DrillDownView
-						key={clip.clipId}
-						id={clipViewId(clip.clipId)}
-						title={clipLabel(descriptor)}
-						caption={`${formatClipSeconds(descriptor.duration)} long.`}
-					>
-						<div className="grid grid-cols-3 gap-2">
-							<Toggle
-								layout="tile"
-								label="Include"
-								icon={<Check />}
-								checked={clip.enabled}
-								onCheckedChange={(enabled) =>
-									updateClip(clip.clipId, { enabled })
-								}
-							/>
-							{clip.loop !== 'once' && (
-								<Toggle
-									layout="tile"
-									label="Forever"
-									icon={<InfinityIcon />}
-									checked={isForever}
-									onCheckedChange={(forever) =>
+							<SettingGroup label="Loop">
+								<ToggleGroup
+									type="single"
+									aria-label="Loop mode"
+									value={clip.loop}
+									onValueChange={(loop) => {
+										if (!loop) return
 										updateClip(clip.clipId, {
-											repetitions: forever
-												? undefined
-												: DEFAULT_FINITE_REPETITIONS
+											loop: loop as AnimationLoopMode,
+											// A count means nothing for a single pass, and the
+											// normalizer drops it anyway.
+											...(loop === 'once' ? { repetitions: undefined } : {})
 										})
+									}}
+								>
+									{(
+										Object.entries(ANIMATION_LOOP_LABELS) as [
+											AnimationLoopMode,
+											string
+										][]
+									).map(([value, text]) => (
+										<ToggleGroupItem key={value} value={value}>
+											{text}
+										</ToggleGroupItem>
+									))}
+								</ToggleGroup>
+							</SettingGroup>
+
+							{clip.loop !== 'once' && !isForever && (
+								<FieldSlider
+									field={ANIMATION_REPETITIONS_FIELD}
+									value={clip.repetitions ?? DEFAULT_FINITE_REPETITIONS}
+									onChange={(_key, repetitions) =>
+										updateClip(clip.clipId, { repetitions }, scheduleCommit)
 									}
 								/>
 							)}
-						</div>
 
-						<SettingGroup label="Loop">
-							<ToggleGroup
-								type="single"
-								aria-label="Loop mode"
-								value={clip.loop}
-								onValueChange={(loop) => {
-									if (!loop) return
-									updateClip(clip.clipId, {
-										loop: loop as AnimationLoopMode,
-										// A count means nothing for a single pass, and the
-										// normalizer drops it anyway.
-										...(loop === 'once' ? { repetitions: undefined } : {})
-									})
-								}}
-							>
-								{(
-									Object.entries(ANIMATION_LOOP_LABELS) as [
-										AnimationLoopMode,
-										string
-									][]
-								).map(([value, text]) => (
-									<ToggleGroupItem key={value} value={value}>
-										{text}
-									</ToggleGroupItem>
-								))}
-							</ToggleGroup>
-						</SettingGroup>
+							{isForeverCutShort(draft, clip.clipId, clips) && (
+								<InlineNotice tone="neutral">
+									A clip has to finish before the next one can start, so in this
+									sequence it plays one pass each time through.
+								</InlineNotice>
+							)}
 
-						{clip.loop !== 'once' && !isForever && (
 							<FieldSlider
-								field={ANIMATION_REPETITIONS_FIELD}
-								value={clip.repetitions ?? DEFAULT_FINITE_REPETITIONS}
-								onChange={(_key, repetitions) =>
-									updateClip(clip.clipId, { repetitions }, scheduleCommit)
+								field={ANIMATION_SPEED_FIELD}
+								value={clip.timeScale}
+								onChange={(_key, timeScale) =>
+									updateClip(clip.clipId, { timeScale }, scheduleCommit)
 								}
 							/>
-						)}
+							{descriptor.duration > 0 && (
+								<FieldSlider
+									field={animationStartOffsetField(descriptor.duration)}
+									value={Math.min(clip.startOffset, descriptor.duration)}
+									onChange={(_key, startOffset) =>
+										updateClip(clip.clipId, { startOffset }, scheduleCommit)
+									}
+								/>
+							)}
 
-						{isForeverCutShort(draft, clip.clipId, clips) && (
-							<InlineNotice tone="neutral">
-								A clip has to finish before the next one can start, so in this
-								sequence it plays one pass each time through.
-							</InlineNotice>
-						)}
-
-						<FieldSlider
-							field={ANIMATION_SPEED_FIELD}
-							value={clip.timeScale}
-							onChange={(_key, timeScale) =>
-								updateClip(clip.clipId, { timeScale }, scheduleCommit)
-							}
-						/>
-						{descriptor.duration > 0 && (
-							<FieldSlider
-								field={animationStartOffsetField(descriptor.duration)}
-								value={Math.min(clip.startOffset, descriptor.duration)}
-								onChange={(_key, startOffset) =>
-									updateClip(clip.clipId, { startOffset }, scheduleCommit)
-								}
-							/>
-						)}
-
-						{descriptor.duration > 0 && (
-							<ClipScrubber
-								clipId={clip.clipId}
-								duration={descriptor.duration}
-								disabled={!canScrub}
-								execute={executeCommand}
-							/>
-						)}
-					</DrillDownView>
-				)
-			})}
-		</DrillDown>
+							{descriptor.duration > 0 && (
+								<ClipScrubber
+									clipId={clip.clipId}
+									duration={descriptor.duration}
+									disabled={!canScrub}
+									execute={executeCommand}
+								/>
+							)}
+						</DrillDownView>
+					)
+				})}
+			</DrillDown>
+		</>
 	)
 }
 

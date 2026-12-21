@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest'
 import {
 	hasAnimationDrift,
 	isForeverCutShort,
-	moveAnimationClip,
 	remapHotspotClipLinks,
 	resolveAnimationDraft,
-	updateAnimationClip
+	updateAnimationClip,
+	withClipOrder
 } from './scene-animation-draft'
 
 import type { AnimationSettings } from '@vctrl/core'
@@ -112,24 +112,32 @@ describe('hasAnimationDrift', () => {
 	})
 })
 
-describe('moveAnimationClip', () => {
+describe('withClipOrder', () => {
 	const orderOf = (settings: AnimationSettings) =>
 		[...settings.clips]
 			.sort((a, b) => a.order - b.order)
 			.map((clip) => clip.sourceName)
 
-	it('swaps a clip with its neighbor and keeps the order dense', () => {
-		const moved = moveAnimationClip(savedOn(), idOf('Survey'), -1)
+	it('puts the clips in the order given, kept dense', () => {
+		const moved = withClipOrder(savedOn(), [
+			idOf('Survey'),
+			idOf('Walk'),
+			idOf('Run')
+		])
 
-		expect(orderOf(moved)).toEqual(['Walk', 'Survey', 'Run'])
+		expect(orderOf(moved)).toEqual(['Survey', 'Walk', 'Run'])
 		expect(moved.clips.map((clip) => clip.order).sort()).toEqual([0, 1, 2])
 	})
 
-	it('leaves the order alone past either end', () => {
+	it('leaves the settings alone for the same order or one that is not theirs', () => {
 		const settings = savedOn()
+		const same = [idOf('Walk'), idOf('Run'), idOf('Survey')]
 
-		expect(moveAnimationClip(settings, idOf('Walk'), -1)).toBe(settings)
-		expect(moveAnimationClip(settings, idOf('Survey'), 1)).toBe(settings)
+		expect(withClipOrder(settings, same)).toBe(settings)
+		expect(withClipOrder(settings, same.slice(1))).toBe(settings)
+		expect(withClipOrder(settings, [...same.slice(1), 'other'])).toBe(settings)
+		// A clip twice is no reordering: two clips would share a place.
+		expect(withClipOrder(settings, [same[0], same[0], same[1]])).toBe(settings)
 	})
 })
 
