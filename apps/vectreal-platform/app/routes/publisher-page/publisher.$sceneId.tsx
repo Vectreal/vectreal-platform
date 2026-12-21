@@ -16,7 +16,6 @@ import {
 } from '../../components/publisher/shell/phone-frame'
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
 import { useAutomaticOpeningView } from '../../components/publisher/shell/use-opening-view'
-import { useStageMaterialVariants } from '../../components/publisher/use-stage-material-variants'
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
 import {
 	useAimCamera,
@@ -27,6 +26,7 @@ import { useShownBake } from '../../components/publisher/sidebars/compose-sideba
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useModelCameraImport } from '../../components/publisher/use-model-camera-import'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
+import { useStageMaterialVariants } from '../../components/publisher/use-stage-material-variants'
 import { VISITOR_CONTROLS } from '../../components/publisher/visitor-controls'
 import SceneEmbedInfoPopover from '../../components/scene-embed/scene-embed-info-popover'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
