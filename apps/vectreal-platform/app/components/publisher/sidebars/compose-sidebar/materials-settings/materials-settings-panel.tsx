@@ -38,6 +38,7 @@ import {
 	materialHighlightAtom,
 	materialPickAtom,
 	materialPreviewAtom,
+	stageMaterialVariantsAtom,
 	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
@@ -50,7 +51,10 @@ import {
 	materialsAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { InlineNotice } from '../../../../layout-components'
-import { useSourceMaterials } from '../../../use-source-materials'
+import {
+	useSourceMaterialVariants,
+	useSourceMaterials
+} from '../../../use-source-materials'
 import { useThumbCache, type ThumbCache } from '../../../use-texture-thumbs'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { List, ListItem, useListSelection } from '../../list-item'
@@ -797,6 +801,19 @@ const MaterialsSettings = () => {
 	// time a material's editor shows them.
 	for (const { src } of PRESET_OPTIONS) preload(src, { as: 'image' })
 	const { materials, textures, source, byFingerprint } = useSourceMaterials()
+	const variants = useSourceMaterialVariants()
+	const onStage = useAtomValue(stageMaterialVariantsAtom).variant
+	/**
+	 * The places listed: the materials on the model now. A model with
+	 * variants carries materials only another variant puts on, and they are
+	 * left out until that variant is on the stage.
+	 */
+	const listed = useMemo(() => {
+		const shown = variants?.shown.get(onStage) ?? variants?.shown.get(null)
+		return materials.flatMap((material, place) =>
+			!shown || shown.has(material.index) ? [place] : []
+		)
+	}, [materials, variants, onStage])
 	const thumbs = useThumbCache(source)
 	const store = useStore()
 	const setEdits = useSetAtom(materialsAtom)
@@ -824,10 +841,7 @@ const MaterialsSettings = () => {
 		selected: checked,
 		toggle,
 		clear: clearChecked
-	} = useListSelection(
-		materials.map((_, place) => place),
-		isEditable
-	)
+	} = useListSelection(listed, isEditable)
 	// Another source (another model, or its original once loaded) has other
 	// materials: a material opened on the last one is not this one's. Before
 	// the pick below, so a pick waiting as the tool opens is not undone.
@@ -836,6 +850,19 @@ const MaterialsSettings = () => {
 		setOpen([])
 		clearChecked()
 	}, [materials, clearChecked])
+	// Another variant on the stage lists other materials: a tick on the last
+	// list's rows is not a choice from this one.
+	useEffect(() => {
+		clearChecked()
+	}, [listed, clearChecked])
+	// It took the opened material off the model, so its view edits nothing
+	// the stage shows.
+	useEffect(() => {
+		if (open.some((place) => !listed.includes(place))) {
+			setPath([])
+			setOpen([])
+		}
+	}, [listed, open])
 	// A material picked on the model opens here.
 	const [pick, setPick] = useAtom(materialPickAtom)
 	useEffect(() => {
@@ -975,7 +1002,8 @@ const MaterialsSettings = () => {
 						}
 					}}
 				>
-					{materials.map((entry, place) => {
+					{listed.map((place) => {
+						const entry = materials[place]
 						const editable = isEditable(place)
 						const count = editedFields(bySource[place]?.edit).length
 						return (

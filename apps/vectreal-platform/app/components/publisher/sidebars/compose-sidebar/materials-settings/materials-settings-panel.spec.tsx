@@ -10,6 +10,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 	within
 } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
@@ -21,6 +22,7 @@ import {
 	materialHighlightAtom,
 	materialPickAtom,
 	materialPreviewAtom,
+	stageMaterialVariantsAtom,
 	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
@@ -36,6 +38,7 @@ import MaterialsSettings from './materials-settings-panel'
 
 import type { MaterialOverride } from '@vctrl/core'
 import type {
+	GlbMaterialVariants,
 	MaterialDescription,
 	MaterialTextureInfo
 } from '@vctrl/core/material-overrides'
@@ -43,7 +46,8 @@ import type {
 const sourceMaterials = vi.hoisted(() => ({
 	current: [] as unknown[],
 	textures: [] as MaterialTextureInfo[],
-	byFingerprint: true
+	byFingerprint: true,
+	variants: null as GlbMaterialVariants | null
 }))
 vi.mock('../../../use-source-materials', () => ({
 	useSourceMaterials: () => ({
@@ -51,7 +55,8 @@ vi.mock('../../../use-source-materials', () => ({
 		textures: sourceMaterials.textures,
 		source: null,
 		byFingerprint: sourceMaterials.byFingerprint
-	})
+	}),
+	useSourceMaterialVariants: () => sourceMaterials.variants
 }))
 /** Image 0 is a PNG drawn as a thumbnail; image 1 a KTX2, which draws none. */
 vi.mock('../../../use-texture-thumbs', () => ({
@@ -113,6 +118,7 @@ beforeEach(() => {
 	sourceMaterials.textures = []
 	sourceMaterials.current = [disc, unnamed]
 	sourceMaterials.byFingerprint = true
+	sourceMaterials.variants = null
 })
 afterEach(cleanup)
 
@@ -1206,5 +1212,79 @@ describe('Check UVs in the Materials tool', () => {
 		expect(
 			screen.queryByText('This model has no materials of its own to edit.')
 		).toBeNull()
+	})
+})
+
+/*
+  A model with variants carries materials only another variant puts on. The
+  list is what the stage shows, so an edit is made on a part the author sees.
+*/
+describe('the Materials tool on a model with variants', () => {
+	const velvet: MaterialDescription = {
+		...disc,
+		index: 2,
+		name: 'Velvet',
+		fingerprint: 'c3'
+	}
+	beforeEach(() => {
+		sourceMaterials.current = [disc, unnamed, velvet]
+		// Peacock puts Velvet on the part that shows the unnamed one.
+		sourceMaterials.variants = {
+			names: ['Peacock'],
+			shown: new Map([
+				[null, new Set([0, 1])],
+				['Peacock', new Set([0, 2])]
+			])
+		}
+	})
+
+	const listedNames = () =>
+		screen
+			.getAllByRole('button')
+			.map((button) => button.textContent ?? '')
+			.filter((text) => /BrakeDisc|Velvet|Unnamed/i.test(text))
+
+	it('lists the materials the stage shows, and none only another variant puts on', () => {
+		renderPanel()
+
+		expect(screen.queryByRole('button', { name: /Velvet/ })).toBeNull()
+		expect(listedNames()).toHaveLength(2)
+	})
+
+	it('lists the variant’s materials while it is on the stage', async () => {
+		const store = renderPanel()
+
+		await act(async () =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: 'Peacock',
+				variants: ['Peacock']
+			})
+		)
+
+		expect(screen.getByRole('button', { name: /Velvet/ })).toBeTruthy()
+		expect(listedNames()).toHaveLength(2)
+	})
+
+	it('closes a material another variant takes off the model', async () => {
+		const store = renderPanel((store) =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: 'Peacock',
+				variants: ['Peacock']
+			})
+		)
+		fireEvent.click(screen.getByRole('button', { name: /Velvet/ }))
+		await screen.findByRole('heading', { name: 'Velvet' })
+
+		await act(async () =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: null,
+				variants: ['Peacock']
+			})
+		)
+
+		await waitFor(() =>
+			expect(screen.queryByRole('heading', { name: 'Velvet' })).toBeNull()
+		)
+		expect(screen.getByRole('button', { name: /BrakeDisc/ })).toBeTruthy()
 	})
 })

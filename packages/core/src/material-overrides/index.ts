@@ -19,6 +19,10 @@ export {
 } from './material-description'
 export { describeGlbMaterials } from './material-glb-description'
 export {
+	describeGlbMaterialVariants,
+	type GlbMaterialVariants
+} from './material-glb-variants'
+export {
 	describeDocumentTextures,
 	describeGlbTextures,
 	type MaterialTextureInfo,

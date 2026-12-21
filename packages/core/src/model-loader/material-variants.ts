@@ -14,6 +14,11 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>. */
 
+import {
+	MATERIAL_VARIANTS_EXTENSION,
+	choosableVariantNames,
+	declaredVariantNames
+} from './material-variant-names'
 import { ignoreNonColorVertexColors } from './non-color-vertex-colors'
 
 import type { Material, Mesh, Object3D } from 'three'
@@ -24,7 +29,7 @@ import type {
 	GLTFParser
 } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
-export const MATERIAL_VARIANTS_EXTENSION = 'KHR_materials_variants'
+export { MATERIAL_VARIANTS_EXTENSION }
 
 interface VariantMapping {
 	material: number
@@ -84,10 +89,8 @@ async function attachMaterialVariants(
 		parser.json.extensions?.[MATERIAL_VARIANTS_EXTENSION] as
 			{ variants?: { name?: unknown }[] } | undefined
 	)?.variants
-	if (!Array.isArray(declared) || declared.length === 0) return
-	const names = declared.map((variant) =>
-		typeof variant?.name === 'string' ? variant.name : ''
-	)
+	const names = declaredVariantNames(declared)
+	if (names.length === 0) return
 
 	for (const scene of result.scenes) {
 		for (const mesh of meshesOf(scene)) {
@@ -152,7 +155,7 @@ export function registerMaterialVariants(loader: GLTFLoader): void {
 export function listMaterialVariants(model: Object3D): string[] {
 	for (const mesh of meshesOf(model)) {
 		const entry = variantsOf.get(mesh)
-		if (entry) return [...new Set(entry.names.filter(Boolean))]
+		if (entry) return choosableVariantNames(entry.names)
 	}
 	return []
 }

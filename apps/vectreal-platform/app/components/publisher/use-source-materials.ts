@@ -1,4 +1,5 @@
 import {
+	describeGlbMaterialVariants,
 	describeGlbMaterials,
 	describeGlbTextures
 } from '@vctrl/core/material-overrides'
@@ -9,6 +10,7 @@ import { useMemo } from 'react'
 import { optimizationAtom } from '../../lib/stores/scene-optimization-store'
 
 import type {
+	GlbMaterialVariants,
 	MaterialDescription,
 	MaterialTextureInfo
 } from '@vctrl/core/material-overrides'
@@ -46,4 +48,18 @@ export function useSourceMaterials(): {
 		source: source ?? null,
 		byFingerprint: !carriesEdits
 	}
+}
+
+/**
+ * The source's material variants, read from its JSON as its materials are,
+ * so a place in the list is a material's index in both. Null for a model
+ * that declares none.
+ */
+export function useSourceMaterialVariants(): GlbMaterialVariants | null {
+	const { optimizer } = useModelContext(true)
+	const source = optimizer.getSource()
+	return useMemo(
+		() => (source ? describeGlbMaterialVariants(source) : null),
+		[source]
+	)
 }

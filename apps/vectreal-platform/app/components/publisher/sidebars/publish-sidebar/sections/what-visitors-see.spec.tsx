@@ -7,14 +7,15 @@
 import { Accordion } from '@shared/components/ui/accordion'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
 	enterPreviewModeAtom,
 	litVisitorControlAtom,
 	processAtom,
 	publishViewOpenAtom,
-	showsVisitorChromeAtom
+	showsVisitorChromeAtom,
+	stageMaterialVariantsAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	animationAtom,
@@ -23,6 +24,10 @@ import {
 import { WhatVisitorsSee } from './what-visitors-see'
 
 import type { AnimationSettings } from '@vctrl/core'
+
+vi.mock('../../../publisher-viewer-capture-context', () => ({
+	usePublisherViewerCapture: () => ({ commandExecutor: { current: null } })
+}))
 
 // Radix's popper measures an open tooltip's trigger with a ResizeObserver,
 // which jsdom does not implement.
@@ -79,7 +84,59 @@ describe('What visitors see', () => {
 			[...document.querySelectorAll('[data-visitor-control]')].map((element) =>
 				element.getAttribute('data-visitor-control')
 			)
-		).toEqual(['info', 'hints', 'fullscreen', 'switcher', 'playback', 'back'])
+		).toEqual([
+			'info',
+			'hints',
+			'fullscreen',
+			'variants',
+			'switcher',
+			'playback',
+			'back'
+		])
+	})
+
+	it('keeps a variant picker saved on for a model without two variants within reach, to turn off', async () => {
+		const store = renderSection((store) =>
+			store.set(presentationAtom, (previous) => ({
+				...previous,
+				showMaterialVariantPicker: true
+			}))
+		)
+		// Not counted as a control visitors get: the viewer cannot draw it.
+		const trigger = screen.getByRole('button', { name: 'What visitors see' })
+		expect(
+			document.getElementById(trigger.getAttribute('aria-describedby') ?? '')
+				?.textContent
+		).not.toContain('Variant picker')
+		expect(await aboutOf('Variant picker')).toContain(
+			'Shown once the model has two material variants.'
+		)
+
+		fireEvent.click(switchOf('Variant picker'))
+		expect(store.get(presentationAtom).showMaterialVariantPicker).toBe(false)
+	})
+
+	it('offers the variant picker once the model has two variants, and opens it on the first', () => {
+		const store = renderSection((store) =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: null,
+				variants: ['Peacock']
+			})
+		)
+		expect(switchOf('Variant picker')).toHaveProperty('disabled', true)
+
+		act(() =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: null,
+				variants: ['Mango', 'Peacock']
+			})
+		)
+		fireEvent.click(switchOf('Variant picker'))
+
+		expect(store.get(presentationAtom)).toMatchObject({
+			showMaterialVariantPicker: true,
+			materialVariant: 'Mango'
+		})
 	})
 
 	it('writes the stored setting its tool writes', () => {

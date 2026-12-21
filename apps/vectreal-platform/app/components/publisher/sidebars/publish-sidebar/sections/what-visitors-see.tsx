@@ -20,6 +20,7 @@ import {
 } from '../../../visitor-controls'
 import { useCameraSwitcherSetting } from '../../compose-sidebar/camera-controls-settings/use-camera-switcher-setting'
 import { useSceneViewReturnSetting } from '../../compose-sidebar/use-scene-view-return-setting'
+import { useMaterialVariantSetting } from '../../compose-sidebar/variant-settings'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
 import { PanelCaption } from '../../sidebar-section'
 
@@ -30,6 +31,11 @@ interface VisitorControlSetting {
 	setShown: (shown: boolean) => void
 	/** Why the switch would change nothing yet, where it would not. */
 	unavailableReason?: string
+	/**
+	 * Whether a switch saved on stays in reach to turn off while it would
+	 * change nothing, rather than locked on.
+	 */
+	offStaysInReach?: boolean
 }
 
 /**
@@ -43,6 +49,7 @@ function useVisitorControlSettings(): Record<
 	const [presentation, setPresentation] = useAtom(presentationAtom)
 	const [animation, setAnimation] = useAtom(animationAtom)
 	const switcher = useCameraSwitcherSetting()
+	const variants = useMaterialVariantSetting()
 	const sceneViewReturn = useSceneViewReturnSetting()
 
 	const setPresentationFlag = useCallback(
@@ -65,6 +72,15 @@ function useVisitorControlSettings(): Record<
 		fullscreen: {
 			shown: shouldShowFullscreenButton(presentation),
 			setShown: (shown) => setPresentationFlag('showFullscreenButton', shown)
+		},
+		variants: {
+			shown: variants.pickerShown,
+			setShown: variants.setPickerShown,
+			unavailableReason: variants.available
+				? undefined
+				: 'Shown once the model has two material variants.',
+			// A picker saved on a model that lost its variants is turned off here.
+			offStaysInReach: true
 		},
 		switcher: {
 			shown: switcher.shown,
@@ -156,7 +172,10 @@ export const WhatVisitorsSee: FC = () => {
 								/>
 							}
 							checked={setting.shown}
-							disabled={Boolean(setting.unavailableReason)}
+							disabled={
+								Boolean(setting.unavailableReason) &&
+								!(setting.offStaysInReach && setting.shown)
+							}
 							onCheckedChange={setting.setShown}
 						/>
 					</div>

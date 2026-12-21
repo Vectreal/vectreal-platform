@@ -26,6 +26,7 @@ import { useShownBake } from '../../components/publisher/sidebars/compose-sideba
 import { usePlanStudioFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-studio-finish-plan'
 import { useModelCameraImport } from '../../components/publisher/use-model-camera-import'
 import { useSceneHistoryRecorder } from '../../components/publisher/use-scene-history-recorder'
+import { useStageMaterialVariants } from '../../components/publisher/use-stage-material-variants'
 import { VISITOR_CONTROLS } from '../../components/publisher/visitor-controls'
 import SceneEmbedInfoPopover from '../../components/scene-embed/scene-embed-info-popover'
 import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-viewer'
@@ -58,6 +59,7 @@ import {
 	litVisitorControlAtom,
 	publishViewShowingAtom,
 	showsVisitorChromeAtom,
+	materialVariantPreviewAtom,
 	openHotspotInHotspotToolAtom,
 	openingFramedAtom,
 	sceneMetaAtom,
@@ -144,6 +146,8 @@ const PublisherPage = () => {
 	const heldHotspotCardId = useAtomValue(heldHotspotCardIdAtom)
 	const sceneMeta = useAtomValue(sceneMetaAtom)
 	const presentation = useAtomValue(presentationAtom)
+	const materialVariantPreview = useAtomValue(materialVariantPreviewAtom)
+	const reportStageMaterialVariants = useStageMaterialVariants(file?.model)
 	// The tool whose panel is open, not the one merely selected. Every in-scene
 	// affordance below scopes to it, so no tool's handles outlive its drawer.
 	const openComposeTool = useAtomValue(openComposeToolAtom)
@@ -249,6 +253,9 @@ const PublisherPage = () => {
 			if (event.type === 'initial_framing_completed') {
 				setOpeningFramed({ sceneId: currentSceneId, file })
 			}
+			if (event.type === 'material_variant_changed') {
+				reportStageMaterialVariants(event)
+			}
 			captureOpeningView(event)
 		},
 		[
@@ -257,6 +264,7 @@ const PublisherPage = () => {
 			file,
 			setSettledEnvironment,
 			setOpeningFramed,
+			reportStageMaterialVariants,
 			viewArrived
 		]
 	)
@@ -469,7 +477,11 @@ const PublisherPage = () => {
 						}
 						// A preview: the author's own presses never use the hint up.
 						interactionHintMode="whileEnabled"
-						materialVariant={presentation?.materialVariant}
+						materialVariant={
+							materialVariantPreview
+								? materialVariantPreview.variant
+								: presentation?.materialVariant
+						}
 						showMaterialVariantPicker={
 							showsVisitorChrome &&
 							shouldShowMaterialVariantPicker(presentation)

@@ -115,6 +115,10 @@ vi.mock('../../../../embed/embed-access-section', () => ({
 vi.mock('../../../../embed/embed-code-section', () => ({
 	EmbedCodeSection: () => <div data-testid="embed-code" />
 }))
+// What visitors see moves the stage to a variant through the viewer.
+vi.mock('../../../publisher-viewer-capture-context', () => ({
+	usePublisherViewerCapture: () => ({ commandExecutor: { current: null } })
+}))
 vi.mock('../../../../../lib/domain/scene/client/scene-publish', () => ({
 	publishSceneFromGlb: mocks.publishSceneFromGlb
 }))

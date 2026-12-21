@@ -109,6 +109,34 @@ const materialHoverAtom = atom<number | null>(null)
 const materialPickAtom = atom<{ place: number } | null>(null)
 
 /**
+ * The material variant the Variants tool shows on the stage in place of the
+ * one the scene opens on, while the author looks at it. Null shows the saved
+ * one; `{ variant: null }` shows the model's own materials. Never saved.
+ */
+const materialVariantPreviewAtom = atom<{ variant: string | null } | null>(null)
+
+/**
+ * The material variants of the model on the stage and the one it shows now,
+ * as the viewer last reported them (`material_variant_changed`): the names a
+ * visitor's viewer offers, and the preview, the saved one or one a visitor's
+ * picker on the stage chose. `variant` is null while it shows the model's own
+ * materials.
+ */
+const NO_STAGE_MATERIAL_VARIANTS = {
+	variant: null,
+	variants: []
+} as const satisfies StageMaterialVariants
+
+interface StageMaterialVariants {
+	variant: string | null
+	variants: readonly string[]
+}
+
+const stageMaterialVariantsAtom = atom<StageMaterialVariants>(
+	NO_STAGE_MATERIAL_VARIANTS
+)
+
+/**
  * What the Materials tool's Check UVs shows on the model in place of its
  * materials, or null while it is off. The editor scene turns it off as the
  * tool closes.
@@ -819,6 +847,9 @@ export {
 	materialHoverAtom,
 	materialPickAtom,
 	materialPreviewAtom,
+	materialVariantPreviewAtom,
+	NO_STAGE_MATERIAL_VARIANTS,
+	stageMaterialVariantsAtom,
 	uvCheckAtom,
 	isFinishDisplayedAtom,
 	modelCamerasAtom,
