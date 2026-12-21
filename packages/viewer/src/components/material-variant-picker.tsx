@@ -11,6 +11,12 @@ export interface MaterialVariantPickerProps {
 	variants: readonly string[]
 	/** The variant on show, or null while the model shows its own materials. */
 	shown: null | string
+	/**
+	 * Each variant's swatch by name, as an image URL. Given, every segment
+	 * leads with a round swatch, a neutral spot where a variant has none yet,
+	 * so nothing moves when one arrives. Absent, the names stand alone.
+	 */
+	swatches?: Readonly<Record<string, string>>
 	onSelect: (variant: string) => void
 	className?: string
 }
@@ -38,8 +44,24 @@ const classes = {
 		*/
 		'vv:data-[state=on]:bg-foreground vv:data-[state=on]:text-background vv:data-[state=on]:hover:bg-foreground vv:data-[state=on]:hover:text-background vv:data-[state=on]:active:bg-foreground'
 	),
+	// The swatch leads inside the segment, which stays the target.
+	withSwatch: 'vv:inline-flex vv:items-center vv:gap-1.5 vv:pl-1.5',
+	/*
+	  A ring in the background color keeps a swatch apart from the chosen
+	  segment's foreground fill, which it sits on.
+	*/
+	swatch:
+		'vv:bg-foreground/15 vv:ring-background vv:size-4 vv:shrink-0 vv:rounded-full vv:bg-cover vv:bg-center vv:ring-1',
 	stepper: 'vv:pointer-events-auto vv:max-w-full'
 } as const
+
+const Swatch = ({ src }: { src?: string }) => (
+	<span
+		aria-hidden="true"
+		className={classes.swatch}
+		style={src ? { backgroundImage: `url("${src}")` } : undefined}
+	/>
+)
 
 /** Whether the track can show: few enough variants, and room for every name. */
 export function fitsTrack(
@@ -70,6 +92,7 @@ export function fitsTrack(
 const MaterialVariantPicker = ({
 	variants,
 	shown,
+	swatches,
 	onSelect,
 	className
 }: MaterialVariantPickerProps) => {
@@ -108,8 +131,13 @@ const MaterialVariantPicker = ({
 	}, [key, showsTrack])
 
 	const options = useMemo(
-		() => variants.map((name) => ({ id: name, name })),
-		[variants]
+		() =>
+			variants.map((name) => ({
+				id: name,
+				name,
+				lead: swatches && <Swatch src={swatches[name]} />
+			})),
+		[variants, swatches]
 	)
 	const labels = useMemo(
 		() => ({
@@ -163,9 +191,10 @@ const MaterialVariantPicker = ({
 										? 0
 										: -1
 								}
-								className={classes.segment}
+								className={cn(classes.segment, swatches && classes.withSwatch)}
 								onClick={() => onSelect(name)}
 							>
+								{swatches && <Swatch src={swatches[name]} />}
 								{name}
 							</button>
 						)

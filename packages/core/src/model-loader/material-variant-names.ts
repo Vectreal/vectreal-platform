@@ -16,8 +16,11 @@ along with this program. If not, see <http://www.gnu.org/licenses/>. */
 
 /*
   Apart from the loader plugin, so the GLB reader in `material-overrides`
-  reads names by the same rule without loading three.
+  reads names by the same rule without loading three, and the swatches in
+  `material-swatches` read the variants without loading the plugin.
 */
+
+import type { Material, Mesh } from 'three'
 
 export const MATERIAL_VARIANTS_EXTENSION = 'KHR_materials_variants'
 
@@ -40,3 +43,20 @@ export function declaredVariantNames(declared: unknown): string[] {
 export function choosableVariantNames(names: readonly string[]): string[] {
 	return [...new Set(names.filter(Boolean))]
 }
+
+export interface MeshVariants {
+	/** The variant names the file declares, shared by every mesh of one parse. */
+	names: readonly string[]
+	/** What the mesh shows with no variant chosen: the file's own material. */
+	own: Material | Material[]
+	/** The material each variant, by its index in `names`, puts on the mesh. */
+	byVariant: ReadonlyMap<number, Material>
+}
+
+/*
+  Keyed by the mesh, outside `userData`: three copies `userData` through JSON
+  when an object is cloned, so a material kept there would come back as a
+  plain object. A clone of a model therefore shows its current materials and
+  has no variants to switch until `copyMaterialVariants` gives it its source's.
+*/
+export const variantsOf = new WeakMap<Mesh, MeshVariants>()

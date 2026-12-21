@@ -49,6 +49,9 @@
 			],
 			"@vctrl/core/node": ["packages/core/src/node/index.ts"],
 			"@vctrl/core/light-bake": ["packages/core/src/light-bake/index.ts"],
+			"@vctrl/core/material-swatches": [
+				"packages/core/src/material-swatches/index.ts"
+			],
 			"@vctrl/core/material-overrides": [
 				"packages/core/src/material-overrides/index.ts"
 			],

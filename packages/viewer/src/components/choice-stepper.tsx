@@ -17,6 +17,8 @@ export interface ChoiceStepperOption {
 	id: string
 	/** Shown as given; the caller names an unnamed option. */
 	name: string
+	/** Shown before the name, in the stepper and the list: a variant's swatch. */
+	lead?: React.ReactNode
 }
 
 /** What the stepper says, in the viewer's language. */
@@ -126,6 +128,7 @@ const ChoiceStepper = ({
 
 	const label = (
 		<>
+			{isOffList ? null : options[activeIndex]?.lead}
 			{/* Announced on change so the option is not a purely visual state. */}
 			<span className="vv:truncate" aria-live="polite">
 				{activeName}
@@ -340,6 +343,7 @@ const ChoiceList = ({
 									close(true)
 								}}
 							>
+								{option.lead}
 								<span className="vv:truncate">{option.name}</span>
 							</button>
 						)

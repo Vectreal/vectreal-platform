@@ -137,6 +137,7 @@ import { useLoadEvents, useViewerLoadProgress } from './hooks/use-load-progress'
 import { useMaterialVariants } from './hooks/use-material-variants'
 import { useSceneViewReturn } from './hooks/use-scene-view-return'
 import { useSrcModel } from './hooks/use-src-model'
+import { useVariantSwatches } from './hooks/use-variant-swatches'
 import { useViewerColorScheme } from './hooks/use-viewer-color-scheme'
 import { useViewerLoading } from './hooks/use-viewer-loading'
 
@@ -1233,6 +1234,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	// Two variants at least: a picker with one segment chooses nothing.
 	const showVariantPicker =
 		showMaterialVariantPicker && materialVariants.variants.length > 1
+	const variantSwatches = useVariantSwatches(
+		displayedModel ?? model,
+		showVariantPicker
+	)
 	const selectMaterialVariant = useCallback(
 		(variant: string) =>
 			executeMaterialVariant({ type: 'set_material_variant', variant }),
@@ -1864,6 +1869,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											<MaterialVariantPicker
 												variants={materialVariants.variants}
 												shown={materialVariants.shown}
+												swatches={variantSwatches}
 												onSelect={selectMaterialVariant}
 											/>
 										) : null
