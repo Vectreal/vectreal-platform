@@ -48,6 +48,7 @@ design rules for every route module.
 | `z-index-tiers.spec.ts` | `--z-index-*` in the stylesheet equals `Z_INDEX_TIERS` in `styling.utils.ts`, and tailwind-merge resolves tiers against bare numbers both ways |
 | `container-scale.spec.ts` | The same two-file agreement for `--container-*` vs `CONTAINER_SCALE` |
 | `tooltip-copy-length.spec.ts` | Every tooltip string literal in `app/` is at most 140 characters |
+| `panel-description-length.spec.ts` | Every Compose tool description and literal `DynamicSidebar` description is two lines, `PANEL_DESCRIPTION_MAX_LENGTH` |
 | `documented-claims.spec.ts` | Executes the `claims` blocks in every skill and in the registered docs |
 | `eslint-house-rules.spec.ts` | The rules above actually fire, and survive config resolution |
 

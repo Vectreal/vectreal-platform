@@ -1,6 +1,6 @@
 # Typography
 
-Owner of: the type scale, the faces, and tooltip copy length.
+Owner of: the type scale, the faces, tooltip copy length and panel description length.
 
 ## The scale is the single source of truth
 
@@ -132,6 +132,24 @@ already have that slot: the optimization catalog gives every step a
 `description` rendered under its label, so the tooltip only has to carry what the
 caption does not.
 
+## Panel descriptions: two lines
+
+A Publisher panel's header (`PanelHeader` in `dynamic-sidebar.tsx`: every
+Compose tool and the Publish panel) says what the panel is for in at most two
+lines, `PANEL_DESCRIPTION_MAX_LENGTH` (72 characters, measured in the 21rem tool
+panel, where a third line starts between 76 and 82). The header clamps it to two
+lines, so longer copy would be cut short; it is never the place to list every
+field the panel edits.
+
+What does not fit goes one step closer to what it explains: the header's
+`tooltip` (an info button by the title, which the tool registry's `tooltip`
+fills) for the panel as a whole, and a `SettingGroup` or `SidebarSection`
+`tooltip`, or a caption, for one control. Tooltip copy keeps its own 140
+character ceiling above.
+
+`apps/vectreal-platform/tests/panel-description-length.spec.ts` enforces it over
+the tool registry and every literal `description` on a `<DynamicSidebar>`.
+
 The trigger is a real `<button>`, not the icon. Radix's `TooltipTrigger` adds no
 tabIndex of its own under `asChild`, and an `<svg>` is not a tab stop, so an icon
 handed straight to it cannot be reached or opened by keyboard at all.
@@ -147,6 +165,8 @@ present  eslint.config.mts                                                     h
 present  shared/components/src/styles/globals.css                              --text-display: clamp(2.75rem, 6.4vw, 5.5rem)
 present  shared/components/src/styles/globals.css                              --font-sans: 'DM Sans Variable'
 present  shared/components/src/styles/globals.css                              --font-heading: 'Funnel Display Variable'
+present  apps/vectreal-platform/app/components/publisher/sidebars/dynamic-sidebar.tsx  PANEL_DESCRIPTION_MAX_LENGTH = 72
+exists   apps/vectreal-platform/tests/panel-description-length.spec.ts
 present  shared/components/src/styles/globals.css                              font-family: var(--font-heading);
 absent   apps/vectreal-platform/app/components/layout-components/page-hero.tsx  font-heading
 absent   apps/vectreal-platform/app/routes/layouts/signin-layout.tsx            font-heading

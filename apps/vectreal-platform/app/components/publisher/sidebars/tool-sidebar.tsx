@@ -90,6 +90,7 @@ export const ToolSidebar = memo(({ isMobile = false }: ToolSidebarProps) => {
 			direction="left"
 			title={activeToolDefinition.label}
 			description={activeToolDefinition.description}
+			tooltip={activeToolDefinition.tooltip}
 			showDesktopHeader={true}
 			zIndexClassName={PUBLISHER_LAYER.sidebar}
 			containerClassName={PUBLISHER_BELOW_TOOL_BAR}

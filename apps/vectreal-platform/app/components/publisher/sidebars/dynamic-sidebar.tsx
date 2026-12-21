@@ -28,6 +28,7 @@ import {
 } from 'react'
 
 import { duration, ease } from '../../../lib/motion/motion-tokens'
+import { InfoTooltip } from '../../info-tooltip'
 import { DRILL_DOWN_HEADER_CLASS } from './drill-down'
 
 // ---------------------------------------------------------------------------
@@ -108,14 +109,24 @@ const CloseButton = ({
   description where the drawer uses `text-sm`, and a ghost icon button that
   was a fourth close treatment.
 */
+/**
+ * The most a panel's description may hold: two lines of the 21rem tool panel.
+ * Measured in the browser on the tools' own copy, a third line starts between
+ * 76 and 82 characters. What does not fit goes in the header's `tooltip`, or
+ * in a caption beside the control it explains, never in the description.
+ */
+export const PANEL_DESCRIPTION_MAX_LENGTH = 72
+
 const PanelHeader = ({
 	title,
 	description,
+	tooltip,
 	closeButton,
 	titleRef
 }: {
 	title: string
 	description?: string
+	tooltip?: string
 	closeButton: ReactNode
 	/** Set by a panel that moves focus to its title as it opens. */
 	titleRef?: RefObject<HTMLHeadingElement | null>
@@ -127,15 +138,21 @@ const PanelHeader = ({
 		)}
 	>
 		<div className="min-w-0">
-			<h2
-				ref={titleRef}
-				tabIndex={titleRef ? -1 : undefined}
-				className={cn('text-foreground text-h3', titleRef && 'outline-none')}
-			>
-				{title}
-			</h2>
+			<div className="flex items-center gap-2">
+				<h2
+					ref={titleRef}
+					tabIndex={titleRef ? -1 : undefined}
+					className={cn('text-foreground text-h3', titleRef && 'outline-none')}
+				>
+					{title}
+				</h2>
+				{tooltip && <InfoTooltip content={tooltip} label={`About ${title}`} />}
+			</div>
 			{description && (
-				<p className="text-muted-foreground text-sm">{description}</p>
+				// Held to two lines even when copy outgrows the limit above.
+				<p className="text-muted-foreground line-clamp-2 text-sm">
+					{description}
+				</p>
 			)}
 		</div>
 		{closeButton}
@@ -218,7 +235,10 @@ export interface DynamicSidebarProps {
 	direction?: 'left' | 'right'
 	/** Used as DrawerTitle on mobile (required for accessibility). Also shown when showDesktopHeader is true. */
 	title: string
+	/** At most `PANEL_DESCRIPTION_MAX_LENGTH` characters: two lines. */
 	description?: string
+	/** The detail the description leaves out, behind an info button by the title. */
+	tooltip?: string
 	/** Whether to render the built-in mobile drawer header. */
 	showMobileHeader?: boolean
 	/**
@@ -259,6 +279,7 @@ export const DynamicSidebar = ({
 	direction = 'left',
 	title,
 	description,
+	tooltip,
 	closeDisabled = false,
 	zIndexClassName = 'z-40',
 	showMobileHeader = true,
@@ -281,6 +302,7 @@ export const DynamicSidebar = ({
 			onClose={handleClose}
 			title={title}
 			description={description}
+			tooltip={tooltip}
 			closeDisabled={closeDisabled}
 			showDesktopHeader={showDesktopHeader}
 			zIndexClassName={zIndexClassName}
@@ -344,7 +366,12 @@ export const DynamicSidebar = ({
 									DRILL_DOWN_HEADER_CLASS
 								)}
 							>
-								<DrawerTitle>{title}</DrawerTitle>
+								<div className="flex items-center gap-2">
+									<DrawerTitle>{title}</DrawerTitle>
+									{tooltip && (
+										<InfoTooltip content={tooltip} label={`About ${title}`} />
+									)}
+								</div>
 								{description && (
 									// One line on a phone: a long one wrapped to three and
 									// took a third of the sheet from the controls.
@@ -413,6 +440,7 @@ export const DynamicSidebar = ({
 							<PanelHeader
 								title={title}
 								description={description}
+								tooltip={tooltip}
 								closeButton={closeButton}
 							/>
 						)}
@@ -460,6 +488,7 @@ interface MorphPanelProps {
 	onClose: () => void
 	title: string
 	description?: string
+	tooltip?: string
 	closeDisabled: boolean
 	showDesktopHeader: boolean
 	zIndexClassName: string
@@ -486,6 +515,7 @@ const MorphPanel = ({
 	onClose,
 	title,
 	description,
+	tooltip,
 	closeDisabled,
 	showDesktopHeader,
 	zIndexClassName,
@@ -606,6 +636,7 @@ const MorphPanel = ({
 										<PanelHeader
 											title={title}
 											description={description}
+											tooltip={tooltip}
 											closeButton={closeButton}
 											titleRef={titleRef}
 										/>

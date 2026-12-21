@@ -62,7 +62,7 @@ and humans can read as ordinary markdown:
 | [Controls](.agents/skills/vectreal-brand-ux-design/references/controls.md) | How a control is put together, its states, and the controls to reuse first |
 | [Tokens](.agents/skills/vectreal-brand-ux-design/references/tokens.md) | Brand color and alpha, radius, the spacing rhythm, stacking tiers, viewport height, the page measure |
 | [Elevation](.agents/skills/vectreal-brand-ux-design/references/elevation.md) | The `ds-*` ladder, and when a surface may carry a shadow |
-| [Typography](.agents/skills/vectreal-brand-ux-design/references/typography.md) | The type scale, the faces, tooltip copy length |
+| [Typography](.agents/skills/vectreal-brand-ux-design/references/typography.md) | The type scale, the faces, tooltip copy length, panel description length |
 | [Motion](.agents/skills/vectreal-brand-ux-design/references/motion.md) | Durations, easings, reduced motion |
 | [Enforcement](.agents/skills/vectreal-brand-ux-design/references/enforcement.md) | The ESLint rules, the design specs, how to verify a change |
 | [The look we are avoiding](.agents/skills/vectreal-brand-ux-design/references/anti-ai-look.md) | What marketing surfaces must not look like, and what to do instead |
