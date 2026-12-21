@@ -10,7 +10,10 @@ import type { EmbedSceneRef } from './embed-scene-ref'
 
 /** What a page of ours needs to show one of our published scenes through its own embed. */
 export interface PublishedEmbedScene {
-	/** The scene's own embed, on this deployment, key included. */
+	/**
+	 * The scene's own embed, on this deployment, with its key when the ref
+	 * carries one.
+	 */
 	embedPath: string
 	/** The scene's stored thumbnail, painted while the embed loads. */
 	posterUrl: string | null
@@ -52,7 +55,9 @@ export async function resolvePublishedEmbedScene(
 			previewScene,
 			settingsData,
 			token: ref.token,
-			allowUnsignedWithoutToken: false
+			// As on the embed itself: a published scene's unsigned asset URLs
+			// authenticate without a key, so a keyless ref still gets a poster.
+			allowUnsignedWithoutToken: true
 		})
 		const thumbnail = Object.values(manifest?.assetRefs ?? {}).find(
 			(asset) => asset.fileName === SCENE_THUMBNAIL_FILENAME
@@ -62,7 +67,7 @@ export async function resolvePublishedEmbedScene(
 				origin: 'http://localhost',
 				projectId: ref.projectId,
 				sceneId: ref.sceneId,
-				token: ref.token
+				token: ref.token ?? undefined
 			})
 		)
 		for (const [key, value] of options) embed.searchParams.set(key, value)

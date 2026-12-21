@@ -1,7 +1,9 @@
 /**
  * The home tour's scene comes from config per request, because the home page
  * is prerendered once for both deployments. Unset is no tour and no noise;
- * a value that is not an embed URL is reported, and is no tour either.
+ * a value that is not an embed URL is reported, and is no tour either. The
+ * URL is read as the embed panel copies it, keyless, and an older keyed one
+ * keeps its key.
  */
 import { describe, expect, it, vi } from 'vitest'
 
@@ -47,10 +49,23 @@ describe('resolveHomeTour', () => {
 		expect(deps.reportServerError).not.toHaveBeenCalled()
 	})
 
-	it('reports a value that is not an embed URL with a token, and tours nothing', async () => {
-		const deps = fakes(`https://vectreal.com/embed/${P}/${S}`)
+	it('reports a value that is not an embed URL, and tours nothing', async () => {
+		const deps = fakes(`https://vectreal.com/scenes/${P}/${S}`)
 		expect(await resolveHomeTour(request, deps)).toBeNull()
 		expect(deps.reportServerError).toHaveBeenCalledOnce()
+	})
+
+	it('tours the keyless URL exactly as the embed panel copies it', async () => {
+		const deps = fakes(`https://vectreal.com/embed/${P}/${S}`)
+		const scene = await resolveHomeTour(request, deps)
+		const embed = new URL(scene?.embedPath ?? '', 'http://localhost')
+		expect(embed.pathname).toBe(`/embed/${P}/${S}`)
+		expect(embed.searchParams.has('token')).toBe(false)
+		expect(deps.buildInlineEmbedManifest).toHaveBeenCalledWith(
+			request,
+			expect.objectContaining({ token: null, allowUnsignedWithoutToken: true })
+		)
+		expect(deps.reportServerError).not.toHaveBeenCalled()
 	})
 
 	it('names the scene by its embed path, toured: no switcher, markers, hint or turn', async () => {

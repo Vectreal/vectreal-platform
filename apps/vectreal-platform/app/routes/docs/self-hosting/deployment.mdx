@@ -63,7 +63,7 @@ pnpm nx run terraform:setup-fly-secrets-prod
 pnpm nx run terraform:verify-fly-secrets
 ```
 
-`HOME_TOUR_SCENE` is optional: the published scene a home page band tours on scroll, as the embed URL the publisher's embed panel copies, token included. Its saved cameras, in order, are the stations, and the scene must live on this deployment. A malformed value is ignored and reported. Unset, the band shows its steps without the tour. No band mounts the tour until the landing page is rebuilt. The CI sync reads it from a GitHub secret of the same name in each environment.
+`HOME_TOUR_SCENE` is optional: the published scene a home page band tours on scroll, as the embed URL exactly as the publisher's embed panel copies it. An older URL that carries `?token=` still works. Its saved cameras, in order, are the stations, and the scene must live on this deployment. The home page is the deployment's own host, so a project set to "Only show on my sites" still shows there. A malformed value is ignored and reported. Unset, the band shows its steps without the tour. The CI sync reads it from a GitHub secret of the same name in each environment.
 
 ---
 
