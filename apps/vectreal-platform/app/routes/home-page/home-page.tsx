@@ -42,11 +42,14 @@ const HomePage = () => (
 			</Band>
 
 			<Band aria-label={HOME_PAGE_COPY.sample.label}>
-				<div data-reveal>
+				{/* At a reading width rather than the frame's, and live on sight: the scene is the section. */}
+				<div className="mx-auto max-w-4xl" data-reveal>
 					<ExampleScene
 						id="sheen-chair-compressed"
 						className=""
 						caption={HOME_PAGE_COPY.sample.caption}
+						loadOnSight
+						zoom={false}
 					/>
 				</div>
 			</Band>
