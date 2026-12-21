@@ -1,6 +1,7 @@
 import { createStore, Provider } from 'jotai'
 import { useMemo } from 'react'
 
+import { PublisherViewerCaptureProvider } from '../../../publisher-viewer-capture-context'
 import { PublishOptions } from './publish-options'
 
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -14,7 +15,10 @@ function View() {
 	const store = useMemo(() => createStore(), [])
 	return (
 		<Provider store={store}>
-			<PublishOptions sceneId="scene-1" isPublished={false} />
+			{/* What visitors see moves the stage through the viewer it captures. */}
+			<PublisherViewerCaptureProvider>
+				<PublishOptions sceneId="scene-1" isPublished={false} />
+			</PublisherViewerCaptureProvider>
 		</Provider>
 	)
 }

@@ -95,13 +95,23 @@ describe('What visitors see', () => {
 		])
 	})
 
-	it('keeps a variant picker saved on for a model without two variants within reach, to turn off', () => {
+	it('keeps a variant picker saved on for a model without two variants within reach, to turn off', async () => {
 		const store = renderSection((store) =>
 			store.set(presentationAtom, (previous) => ({
 				...previous,
 				showMaterialVariantPicker: true
 			}))
 		)
+		// Not counted as a control visitors get: the viewer cannot draw it.
+		const trigger = screen.getByRole('button', { name: 'What visitors see' })
+		expect(
+			document.getElementById(trigger.getAttribute('aria-describedby') ?? '')
+				?.textContent
+		).not.toContain('Variant picker')
+		expect(await aboutOf('Variant picker')).toContain(
+			'Shown once the model has two material variants.'
+		)
+
 		fireEvent.click(switchOf('Variant picker'))
 		expect(store.get(presentationAtom).showMaterialVariantPicker).toBe(false)
 	})

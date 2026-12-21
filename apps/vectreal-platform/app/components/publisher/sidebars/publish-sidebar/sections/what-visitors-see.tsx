@@ -31,6 +31,11 @@ interface VisitorControlSetting {
 	setShown: (shown: boolean) => void
 	/** Why the switch would change nothing yet, where it would not. */
 	unavailableReason?: string
+	/**
+	 * Whether a switch saved on stays in reach to turn off while it would
+	 * change nothing, rather than locked on.
+	 */
+	offStaysInReach?: boolean
 }
 
 /**
@@ -71,11 +76,11 @@ function useVisitorControlSettings(): Record<
 		variants: {
 			shown: variants.pickerShown,
 			setShown: variants.setPickerShown,
-			// Off stays in reach for a picker saved on a model that lost a variant.
-			unavailableReason:
-				variants.available || variants.pickerShown
-					? undefined
-					: 'Shown once the model has two material variants.'
+			unavailableReason: variants.available
+				? undefined
+				: 'Shown once the model has two material variants.',
+			// A picker saved on a model that lost its variants is turned off here.
+			offStaysInReach: true
 		},
 		switcher: {
 			shown: switcher.shown,
@@ -167,7 +172,10 @@ export const WhatVisitorsSee: FC = () => {
 								/>
 							}
 							checked={setting.shown}
-							disabled={Boolean(setting.unavailableReason)}
+							disabled={
+								Boolean(setting.unavailableReason) &&
+								!(setting.offStaysInReach && setting.shown)
+							}
 							onCheckedChange={setting.setShown}
 						/>
 					</div>
