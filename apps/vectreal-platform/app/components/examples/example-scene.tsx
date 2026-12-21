@@ -19,6 +19,8 @@ interface Props {
 	id: string
 	/** Written the way an article captions an image: what the reader is looking at. */
 	caption?: ReactNode
+	/** The figure's spacing: an article's flow by default; a page that sets its own rhythm passes its own. */
+	className?: string
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * names the model's size, the one part of the download that varies by example;
  * the viewer, its decoder and the lighting come on top.
  */
-export function ExampleScene({ id, caption }: Props) {
+export function ExampleScene({ id, caption, className = 'my-10' }: Props) {
 	const example = exampleSceneById(id)
 	if (!example) {
 		throw new Error(`Unknown example scene "${id}"`)
@@ -60,7 +62,7 @@ export function ExampleScene({ id, caption }: Props) {
 	)
 
 	return (
-		<figure className="my-10">
+		<figure className={className}>
 			{/*
 			  min-w-0 because the canvas has an intrinsic width and a grid or flex
 			  item defaults to min-width: auto, so without it the page scrolls

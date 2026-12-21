@@ -132,7 +132,8 @@ export function entersFunnel(to: string): boolean {
 
 /**
  * The marketing nav, in the order it reads on every screen: the product first,
- * the open-source packages last, the plain links between. Then the two ways in.
+ * the open-source packages last, the plain links between. Then the ways in:
+ * talking to us is the main one, trying the publisher free the quiet one.
  */
 export const NAV = {
 	items: [
@@ -143,7 +144,8 @@ export const NAV = {
 		SITE_SECTIONS.openSource
 	] satisfies readonly NavItem[],
 	signIn: { label: 'Sign in', to: '/sign-in' },
-	getStarted: { label: 'Get started', to: PUBLISHER.to }
+	getStarted: { label: 'Try it free', to: PUBLISHER.to },
+	talkToUs: { label: 'Talk to us', to: '/contact' }
 } as const
 
 /** A signed-in reader's own places: the account menu on a desktop, the top of the drawer on a phone. */

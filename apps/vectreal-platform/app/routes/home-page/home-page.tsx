@@ -1,12 +1,12 @@
+import { ExampleScene } from '../../components/examples/example-scene'
+import { ClosingLines } from '../../components/home/closing-lines'
 import { FormatStrip } from '../../components/home/format-strip'
 import { HeroSheet } from '../../components/home/hero/hero-sheet'
-import { MissionStatement } from '../../components/home/mission-statement'
-import { ProductWindow } from '../../components/home/product-window'
-import {
-	Band,
-	DraftingBackdrop,
-	SheetFrame
-} from '../../components/layout-components'
+import { LibraryBand } from '../../components/home/library-band'
+import { PublishBand } from '../../components/home/publish-band'
+import { ServicesBand } from '../../components/home/services-band'
+import { Band, SheetFrame } from '../../components/layout-components'
+import { HOME_PAGE_COPY } from '../../constants/product-copy'
 import { buildPageMeta } from '../../lib/seo'
 import { PUBLIC_SEO_PAGES } from '../../lib/seo-registry'
 import { Route } from './+types/home-page'
@@ -19,28 +19,40 @@ export function meta(_: Route.MetaArgs) {
 
 /*
   The hero runs edge to edge; below it one sheet frame holds the page, each
-  section a band inside its rules. Each band a different shape: a product
-  window, a signed statement, a code panel, and the converters ruled into the
-  frame's last row. The mission statement is the page's one break,
-  full bleed and inverted, with the drafting floor under it; there is no floor
-  anywhere else on the page, so ground and light belong to an object, never to
-  the page as wallpaper.
+  section a band inside its rules, in the order a buyer asks: where the 3D
+  lives, how it reaches their pages, who sets it up, what it looks like, and
+  what it costs. The converters close the page, ruled into the frame's last
+  row above the footer: the answer to "will my files work?", not footer links.
 */
 const HomePage = () => (
 	<main>
 		<HeroSheet />
 
 		<SheetFrame spacious>
-			<Band aria-labelledby="product-heading">
-				<ProductWindow />
+			<Band aria-labelledby="library-heading">
+				<LibraryBand />
 			</Band>
 
-			<Band
-				aria-label="Mission"
-				inverted
-				backdrop={<DraftingBackdrop focusX={0.72} horizon={0.56} still />}
-			>
-				<MissionStatement />
+			<Band aria-labelledby="publish-heading">
+				<PublishBand />
+			</Band>
+
+			<Band aria-labelledby="services-heading">
+				<ServicesBand />
+			</Band>
+
+			<Band aria-label={HOME_PAGE_COPY.sample.label}>
+				<div data-reveal>
+					<ExampleScene
+						id="sheen-chair-compressed"
+						className=""
+						caption={HOME_PAGE_COPY.sample.caption}
+					/>
+				</div>
+			</Band>
+
+			<Band aria-label={HOME_PAGE_COPY.closingLabel}>
+				<ClosingLines />
 			</Band>
 
 			<Band aria-labelledby="converter-heading" flush>

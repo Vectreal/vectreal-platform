@@ -113,7 +113,7 @@ describe('the site nav', () => {
 		expect(desktopBar().dataset.scrolled).toBeUndefined()
 	})
 
-	it('signs in at sign-in and starts at the publisher', () => {
+	it('signs in at sign-in, tries the publisher, and talks to us at contact', () => {
 		renderAt('/pricing')
 		const bar = within(desktopBar())
 		expect(
@@ -122,6 +122,9 @@ describe('the site nav', () => {
 		expect(
 			bar.getByRole('link', { name: NAV.getStarted.label }).getAttribute('href')
 		).toBe('/publisher')
+		expect(
+			bar.getByRole('link', { name: NAV.talkToUs.label }).getAttribute('href')
+		).toBe('/contact')
 	})
 
 	it('opens a panel as a disclosure, and Escape hands focus back', () => {
@@ -443,6 +446,11 @@ describe('the site nav', () => {
 		expect(
 			drawer.getByRole('link', { name: NAV.getStarted.label })
 		).toBeTruthy()
+		expect(
+			drawer
+				.getByRole('link', { name: NAV.talkToUs.label })
+				.getAttribute('href')
+		).toBe('/contact')
 	})
 
 	it('makes the avatar the signed-in phone menu, with the account inside it', async () => {

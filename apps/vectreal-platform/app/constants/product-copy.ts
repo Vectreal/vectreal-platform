@@ -32,27 +32,27 @@ import type { EntitlementKey, LimitKey, PaidPlan, Plan } from './plan-config'
 // ---------------------------------------------------------------------------
 
 /*
-  The position these three carry, and the home page argues: companies that sell
-  physical products, most of which have photos of them rather than 3D files,
-  putting those products in 3D on their website, with developers as the
-  second reader. Configurators are not named here, because they are built per
-  pilot rather than shipped.
+  The position these three carry, copied from the Messaging Reference (sections
+  1 and 6) rather than rewritten: a company that already has 3D keeps it in one
+  place and publishes it on any site it runs, with services that set it up.
+  Buyer copy, so none of them describes the pipeline (upload, optimize,
+  publish); that belongs in the docs. Nothing here offers to make a model from
+  photos: image-to-3D is internal R&D and never claimed.
 */
 export const PLATFORM_TAGLINE =
-	'Your products in 3D on your website: from your photos or the 3D file you have, embedded on any page and managed in one place.'
+	'Keep your product models in one place and publish them on any site you run.'
 
+/** The boilerplate: llms.txt's summary, and anywhere a paragraph describes Vectreal to a stranger. */
 export const PLATFORM_SHORT_DESCRIPTION =
-	'Most brands that sell physical products have photos of them, not 3D files, so Vectreal makes models from photos as a service. The platform takes a 3D file, optimizes it for the browser, and publishes it as an embed on any website, with a dashboard for projects, scenes, team roles, API keys and allowed domains. The optimizer and format converters run in the browser with no account, and the viewer and embed SDK are open source on npm. The viewer needs no WebGL framework on the embedding page.'
+	"Vectreal keeps a company's product 3D in one place and publishes it on any site it runs, with services that set it up. Its viewer, embed SDK and processing core are open source."
 
 /*
   The most-read string in the product: it is DEFAULT_DESCRIPTION and the home
-  page's meta description. It used to stack two parallel triplets - "creating,
-  sharing, and exploring" then "upload, optimize, and publish" - which is the
-  rhythm rather than the content doing the work, and "exploring" named nothing
-  the product does. One enumeration, of the pipeline that actually exists.
+  page's meta description. The headline and the one sentence, as the home page
+  opens with them.
 */
 export const PLATFORM_SOCIAL_DESCRIPTION =
-	'Your products in 3D on your website. Bring a 3D file and embed it on any page you own, or send photos and we make the model. Open source.'
+	'Your products in 3D, everywhere. Keep your product models in one place and publish them on any site you run.'
 
 // ---------------------------------------------------------------------------
 // Supported upload formats
@@ -535,8 +535,8 @@ export const PILOT_CONTACT_PROMPT =
 
 /*
   The lowest plan that lets a whole team in with roles (`ALL_PLANS` is in
-  ladder order), read from the entitlements rather than named, so the home page stops naming the wrong plan
-  the day that moves.
+  ladder order), read from the entitlements rather than named, so the home
+  page stops naming the wrong plan the day that moves.
 */
 const TEAM_PLAN =
 	ALL_PLANS.find(
@@ -548,13 +548,12 @@ const TEAM_PLAN =
 export const HOME_PAGE_COPY = {
 	hero: {
 		/** One phrase per line, set as written: the breaks are part of the headline. */
-		heading: ['A free 3D model', 'from three photos.'],
-		/** The old brand offer, kept until the landing page is rebuilt on the messaging core. */
-		lead: "Send us three photos of one product. If they're enough, we make the model and you have it in two working days, as GLB and USDZ files for Shopify's own 3D slot. If you like it, a paid pilot makes five products for that slot, plus a 3D scene embedded on your page.",
-		/** Into the contact page, until the landing page is rebuilt on the messaging core. */
+		heading: ['Your products in 3D,', 'everywhere.'],
+		lead: 'Keep your product models in one place and publish them on any site you run.',
+		/** Into the contact page: the page's one orange action. */
 		primaryCta: 'Talk to us',
-		/** Into the publisher, where a visitor brings their own file. */
-		secondaryCta: 'Try the publisher',
+		/** Into the publisher, free and with no account. */
+		secondaryCta: 'Try it free',
 		/** For a visitor with no model at hand: the camera on the page, untouched, in the publisher. */
 		sampleCta: 'No file at hand? Open this camera in the publisher',
 		/** The fold's cue, a link to the first section below. */
@@ -577,56 +576,71 @@ export const HOME_PAGE_COPY = {
 			live: 'Live. Drag to turn'
 		}
 	},
-	product: {
-		/**
-		  The steps themselves are the tabs below it, so the heading names where
-		  they go rather than listing them a second time.
-		*/
-		heading: 'From your file to your product page, in three steps.',
-		/** The chain's accessible name: the heading is a sentence, this names the control. */
-		stepsLabel: 'The three steps',
-		views: {
-			prepare: {
-				label: 'Prepare',
-				body: `Upload ${SUPPORTED_FORMAT_NAMES.join(', ')}. Pick a preset, compare before and after, and download the result without an account.`,
-				link: 'Open the optimizer'
-			},
-			manage: {
-				label: 'Manage',
-				body: `Projects, folders and scenes in one place, with API keys and allowed domains for every embed. From the ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} plan up, your whole team works in it, and owners, admins and members each get the actions their role allows.`,
-				link: 'Compare plans'
-			},
-			embed: {
-				label: 'Publish',
-				body: 'One snippet puts a scene on your site. Allow only the domains you own, and drive the camera from your page with the JavaScript SDK.',
-				link: 'See the embed guide',
-				/** The address bar of the product page the view shows the camera on: anyone's shop, not one we name. */
-				pageAddress: 'your-store.example/products/camera'
-			}
-		}
+	library: {
+		heading: 'Every model, in one place.',
+		/** CAD is named for where the files come from: STEP and IGES are not read, so the formats are listed from the owner. */
+		body: `Bring the 3D you already have, exported from CAD, Sketchfab or your configurator as ${SUPPORTED_FORMAT_NAMES.join(', ')}. Sort it into projects and folders, and from ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} up, give your team the access their role needs.`,
+		/** The screenshot's description: the dashboard with the camera's scene in it. */
+		shotAlt:
+			'The Vectreal dashboard, with a published camera scene in its project'
 	},
-	mission: {
-		/** One paragraph, in parts: the `key` ones light up in turn as it scrolls through the screen; the `highlight` one is in full ink throughout. */
-		statement: [
-			'Most brands that sell physical products ',
-			{ key: 'have photos of them, not 3D files' },
-			'. ',
-			{
-				highlight: 'Very few can show those products in 3D on their website'
+	publish: {
+		heading: 'Change it once. Every page follows.',
+		body: 'A scene is published once and embedded wherever you need it: product pages, campaigns, your store. Republish, and every page that shows it updates. You decide which domains may show it.',
+		/** The demo's one control. */
+		republish: 'Republish',
+		/** Each drawing's address bar: anyone's shop, not one we name. */
+		pages: {
+			product: 'your-store.example/products/camera',
+			campaign: 'your-store.example/campaign/autumn'
+		},
+		/** The two saved cameras the demo swaps between, as the scene's own settings name them. */
+		views: {
+			telephoto: '35° telephoto view',
+			wide: '90° wide view'
+		},
+		/** Says what the demo is, so the drawing is not taken for two real pages. */
+		caption:
+			'Fig 02 · A drawing of two pages that embed one scene. Republish switches the scene between two saved camera views, and both pages follow.',
+		/** Read out after each switch. */
+		showing: 'Both pages now show the'
+	},
+	services: {
+		heading: 'We set it up with you.',
+		body: "Your first project is done with you: we bring your models in, build the scenes and scroll sections your pages need, and add custom features where you need them. Then it's yours to run.",
+		doors: {
+			own: {
+				label: 'For your own products',
+				cta: 'Talk to us',
+				to: '/contact'
 			},
-			' ',
-			{
-				key: 'without an agency, an enterprise platform or a plugin that keeps their data'
-			},
-			'. We make the model from ',
-			{ key: 'the photos you already have' },
-			', put it on ',
-			{ key: 'a product page that loads fast' },
-			', and ',
-			{ key: 'we build it in public' },
-			'.'
-		],
-		signature: 'Moritz Becker, founder'
+			clients: {
+				label: "For your clients' stores",
+				cta: 'For agencies',
+				to: '/agenturen'
+			}
+		},
+		/** Names the toured scene for a screen reader when it has no name of its own. */
+		tourLabel: 'A product scene toured by scrolling',
+		/** The still a phone, reduced motion, or a missing tour shows: a sample model, said as one. */
+		stillAlt: 'A toy car, one of the sample models'
+	},
+	sample: {
+		/** The band's name for assistive tech: it has no heading of its own. */
+		label: 'A sample scene',
+		/** A sample, said plainly: no customer, no configurator. */
+		caption:
+			"Fig 03 · A sample product scene, not a customer's: the Sheen Chair from Khronos's glTF sample models. Load it and drag to turn."
+	},
+	/** The band holding the pricing and developers lines, for assistive tech. */
+	closingLabel: 'Pricing and developers',
+	pricing: {
+		line: `Start free. ${PLAN_DISPLAY_NAMES.business} for ${euros(PLAN_FALLBACK_PRICES.business.monthly)} a month. Projects from ${euros(SERVICE_PRICES.starterProject)}.`,
+		cta: 'See pricing'
+	},
+	developers: {
+		line: 'Developers: the viewer, the embed SDK and the processing core are open source.',
+		cta: 'Read the docs'
 	}
 } as const
 
