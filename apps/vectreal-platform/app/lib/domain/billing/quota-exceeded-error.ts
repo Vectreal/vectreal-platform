@@ -6,6 +6,8 @@ import type { Plan } from '../../../constants/plan-config'
  * appropriate 402 / 403 HTTP response with machine-readable quota details.
  */
 export class QuotaExceededError extends Error {
+	/** The organization whose limit refused, which is where an upgrade goes. */
+	readonly organizationId: string
 	readonly limitKey: string
 	readonly currentValue: number
 	readonly limit: number | null
@@ -13,6 +15,7 @@ export class QuotaExceededError extends Error {
 	readonly upgradeTo: Plan | null
 
 	constructor(params: {
+		organizationId: string
 		limitKey: string
 		currentValue: number
 		limit: number | null
@@ -25,6 +28,7 @@ export class QuotaExceededError extends Error {
 				`Quota exceeded for limit key: ${params.limitKey}. Current: ${params.currentValue}, Limit: ${params.limit}.`
 		)
 		this.name = 'QuotaExceededError'
+		this.organizationId = params.organizationId
 		this.limitKey = params.limitKey
 		this.currentValue = params.currentValue
 		this.limit = params.limit

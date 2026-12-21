@@ -541,7 +541,7 @@ describe('the scene mutations', () => {
 	it('maps a billing refusal before reporting an error', () => {
 		const outerCatch = route.slice(route.lastIndexOf('} catch (error) {'))
 		const mapped = outerCatch.search(
-			/const refusal = billingRefusalResponse\(error\)\s*if \(refusal\) return refusal/
+			/const refusal = billingRefusalResponse\(\s*error,\s*await resolveRefusalUpgrade\(error, authResult\.user\.id\)\s*\)\s*if \(refusal\) return refusal/
 		)
 		expect(mapped).toBeGreaterThan(-1)
 		expect(mapped).toBeLessThan(outerCatch.indexOf('reportServerError('))

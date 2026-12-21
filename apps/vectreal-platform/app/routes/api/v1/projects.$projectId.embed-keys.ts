@@ -30,6 +30,7 @@ import {
 	getAllUserApiKeys
 } from '../../../lib/domain/auth/api-key-repository.server'
 import { resolveApiKeyValue } from '../../../lib/domain/auth/api-key-value.server'
+import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
 import {
 	isEmbedKeyUsable,
 	toEmbedApiKeyOptions,
@@ -139,7 +140,11 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 					{ headers: { 'Cache-Control': 'no-store' } }
 				)
 			} catch (error) {
-				const refusal = agentBillingRefusal(error, request)
+				const refusal = agentBillingRefusal(
+					error,
+					request,
+					await resolveRefusalUpgrade(error, actor.userId)
+				)
 				if (!refusal) throw error
 				return refusal
 			}

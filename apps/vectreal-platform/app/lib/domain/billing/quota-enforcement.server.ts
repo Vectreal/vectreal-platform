@@ -64,6 +64,7 @@ export async function assertWithinQuota(params: {
 	}
 
 	throw new QuotaExceededError({
+		organizationId,
 		limitKey,
 		currentValue: current,
 		limit,

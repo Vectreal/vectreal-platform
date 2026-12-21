@@ -155,12 +155,17 @@ export async function prepareSceneUpload(
 	// Named once. Written twice, the key consulted and the key reported could
 	// disagree, and the error would name an entitlement nothing checked.
 	const uploadEntitlementKey: EntitlementKey = 'scene_upload'
+	const entitledOrganizationId = await resolveOwningOrganizationId(
+		request,
+		userId
+	)
 	const uploadEntitlement = await hasEntitlement(
-		await resolveOwningOrganizationId(request, userId),
+		entitledOrganizationId,
 		uploadEntitlementKey
 	)
 	if (!uploadEntitlement.granted) {
 		throw new EntitlementRequiredError({
+			organizationId: entitledOrganizationId,
 			entitlementKey: uploadEntitlementKey,
 			plan: uploadEntitlement.effectivePlan,
 			billingState: uploadEntitlement.billingState,

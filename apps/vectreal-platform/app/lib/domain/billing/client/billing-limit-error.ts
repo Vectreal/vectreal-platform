@@ -1,4 +1,5 @@
 import { isPlan, type Plan } from '../../../../constants/plan-config'
+import { parseUpgradeAction, type UpgradeAction } from '../upgrade-action'
 
 export interface BillingQuotaPayload {
 	limitKey?: string
@@ -14,18 +15,22 @@ export class BillingLimitError extends Error {
 	readonly reason: BillingLimitReason
 	readonly status: number
 	readonly quota: BillingQuotaPayload | null
+	/** What the server says the reader can do about it, if anything. */
+	readonly upgrade: UpgradeAction | null
 
 	constructor(params: {
 		reason: BillingLimitReason
 		message: string
 		status: number
 		quota?: BillingQuotaPayload | null
+		upgrade?: UpgradeAction | null
 	}) {
 		super(params.message)
 		this.name = 'BillingLimitError'
 		this.reason = params.reason
 		this.status = params.status
 		this.quota = params.quota ?? null
+		this.upgrade = params.upgrade ?? null
 	}
 }
 
@@ -83,7 +88,8 @@ export function createBillingLimitErrorFromResponse(
 		reason: status === 402 ? 'plan_inactive' : 'quota_exceeded',
 		message,
 		status,
-		quota: parseQuotaPayload(payload)
+		quota: parseQuotaPayload(payload),
+		upgrade: parseUpgradeAction(payload)
 	})
 }
 

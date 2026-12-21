@@ -3,6 +3,7 @@ import { isBillingStateReadOnly } from '../../../constants/plan-config'
 import { EntitlementRequiredError } from '../billing/entitlement-required-error'
 import { QuotaExceededError } from '../billing/quota-exceeded-error'
 
+import type { UpgradeAction } from '../billing/upgrade-action'
 import type { ApiErrorCode, ApiFailure } from '@vctrl/sdk'
 
 /**
@@ -45,9 +46,20 @@ export function agentApiError(
  */
 export function agentBillingRefusal(
 	error: unknown,
-	request: Request
+	request: Request,
+	/** From `resolveRefusalUpgrade`, which needs the database and stays out of here. */
+	upgrade: UpgradeAction | null
 ): Response | null {
-	const upgradeUrl = new URL(DASHBOARD_ROUTES.BILLING_UPGRADE, request.url).href
+	/*
+	  The page the action opens, absolute so an agent or the CLI can print it
+	  for a person. Without an action (a member of someone else's organization)
+	  it stays the upgrade page, which is where the owner would go.
+	*/
+	const upgradeUrl = new URL(
+		upgrade?.href ?? DASHBOARD_ROUTES.BILLING_UPGRADE,
+		request.url
+	).href
+	const extra = upgrade ? { upgradeUrl, upgrade } : { upgradeUrl }
 
 	if (error instanceof QuotaExceededError) {
 		return agentApiError(403, 'quota_exceeded', error.message, {
@@ -59,18 +71,14 @@ export function agentBillingRefusal(
 					plan: error.plan,
 					upgradeTo: error.upgradeTo
 				},
-				upgradeUrl
+				...extra
 			}
 		})
 	}
 	if (error instanceof EntitlementRequiredError) {
 		return isBillingStateReadOnly(error.billingState)
-			? agentApiError(402, 'payment_required', error.message, {
-					extra: { upgradeUrl }
-				})
-			: agentApiError(403, 'insufficient_plan', error.message, {
-					extra: { upgradeUrl }
-				})
+			? agentApiError(402, 'payment_required', error.message, { extra })
+			: agentApiError(403, 'insufficient_plan', error.message, { extra })
 	}
 	return null
 }

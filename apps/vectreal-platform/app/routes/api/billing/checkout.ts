@@ -6,9 +6,13 @@
  * Request body (JSON):
  *   {
  *     planId: PaidPlan,           // target plan
- *     priceId: string,             // Stripe Price ID for the selected plan/period
+ *     priceId?: string,            // Stripe Price ID for the selected plan/period
  *     billingPeriod: 'monthly' | 'annual'
  *   }
+ *
+ *   Without `priceId` the live price for the plan and period is looked up
+ *   here. That is what lets a limit notice start checkout in one press: it
+ *   knows the plan it offers, and only this route needs to know Stripe's id.
  *
  * Response (201):
  *   {
@@ -29,7 +33,9 @@
 import { ApiResponse } from '@shared/utils'
 
 import { isPaidPlan, PURCHASABLE_PLANS } from '../../../constants/plan-config'
+import { PLAN_DISPLAY_NAMES } from '../../../constants/product-copy'
 import { loadAuthenticatedUser } from '../../../lib/domain/auth/auth-loader.server'
+import { getCheckoutOptions } from '../../../lib/domain/billing/billing-dashboard-loader.server'
 import { planChangeAppliesImmediately } from '../../../lib/domain/billing/billing-situation'
 import {
 	CHECKOUT_GATE_DENIAL,
@@ -51,6 +57,7 @@ import { reportServerError } from '../../../lib/observability/report-server-erro
 import { getStripeClient } from '../../../lib/stripe.server'
 import { Route } from './+types/checkout'
 
+import type { BillingPeriod } from '../../../lib/domain/billing/plan-price'
 import type { PostHogContext } from '../../../lib/posthog/posthog-middleware'
 
 // ---------------------------------------------------------------------------
@@ -129,7 +136,10 @@ export async function action({
 		)
 	}
 
-	if (typeof priceId !== 'string' || !priceId.startsWith('price_')) {
+	if (
+		priceId !== undefined &&
+		(typeof priceId !== 'string' || !priceId.startsWith('price_'))
+	) {
 		return ApiResponse.badRequest(
 			'priceId must be a valid Stripe Price ID (starts with "price_")'
 		)
@@ -186,8 +196,25 @@ export async function action({
 		)
 	}
 
+	/*
+	  The lookup the upgrade page's loader does, so the price sold here is the
+	  one it would have shown. No live price is a state, not a fault: Team can
+	  be listed before Stripe sells it, and the reader is told so.
+	*/
+	const resolvedPriceId =
+		typeof priceId === 'string'
+			? priceId
+			: (await getCheckoutOptions())[planId][billingPeriod as BillingPeriod]
+					?.priceId
+	if (!resolvedPriceId) {
+		return ApiResponse.error(
+			`${PLAN_DISPLAY_NAMES[planId]} can’t be bought here right now.`,
+			409
+		)
+	}
+
 	const stripe = getStripeClient()
-	const selectedPrice = await stripe.prices.retrieve(priceId, {
+	const selectedPrice = await stripe.prices.retrieve(resolvedPriceId, {
 		expand: ['product']
 	})
 
@@ -239,7 +266,7 @@ export async function action({
 		const updatedSubscription = await stripe.subscriptions.update(
 			existingSub!.stripeSubscriptionId!,
 			{
-				items: [{ id: itemId, price: priceId }],
+				items: [{ id: itemId, price: resolvedPriceId }],
 				proration_behavior: 'create_prorations',
 				expand: ['items.data.price.product']
 			}
@@ -273,7 +300,7 @@ export async function action({
 		customer_email: existingSub?.stripeCustomerId
 			? undefined
 			: (user.email ?? undefined),
-		line_items: [{ price: priceId, quantity: 1 }],
+		line_items: [{ price: resolvedPriceId, quantity: 1 }],
 		success_url: `${baseUrl}/dashboard/billing/upgrade-success?session_id={CHECKOUT_SESSION_ID}`,
 		cancel_url: `${baseUrl}/dashboard/billing/upgrade-canceled?plan=${planId}`,
 		metadata: {

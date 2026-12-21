@@ -24,6 +24,7 @@ import {
 } from '../../billing/entitlement-service.server'
 import { assertWithinQuota } from '../../billing/quota-enforcement.server'
 import { QuotaExceededError } from '../../billing/quota-exceeded-error'
+import { resolveRefusalUpgrade } from '../../billing/upgrade-action.server'
 import { getProject } from '../../project/project-repository.server'
 import { userExists } from '../../user/user-repository.server'
 import { assertParsed } from './scene-operation-context.server'
@@ -59,6 +60,7 @@ export async function requirePublishEntitlement(organizationId: string) {
 	const decision = await hasEntitlement(organizationId, entitlementKey)
 	if (!decision.granted) {
 		throw new EntitlementRequiredError({
+			organizationId,
 			entitlementKey,
 			plan: decision.effectivePlan,
 			billingState: decision.billingState,
@@ -134,6 +136,7 @@ export async function assertPublishLimits(
 		if (limit !== null && totalPublished >= limit) {
 			const upgradeTo = getRecommendedUpgrade(effectivePlan)
 			throw new QuotaExceededError({
+				organizationId,
 				limitKey: 'scenes_published_concurrent',
 				currentValue: totalPublished,
 				limit,
@@ -209,8 +212,11 @@ export async function publishScene(
 		// outcome only for a returned response, and leaves a thrown one pending.
 		const entitlement = await requirePublishEntitlement(
 			project.organizationId
-		).catch((error: unknown) => {
-			const refusal = billingRefusalResponse(error)
+		).catch(async (error: unknown) => {
+			const refusal = billingRefusalResponse(
+				error,
+				await resolveRefusalUpgrade(error, userId)
+			)
 			if (!refusal) throw error
 			return refusal
 		})
