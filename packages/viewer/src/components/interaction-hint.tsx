@@ -5,17 +5,20 @@ const classes = cn(
 	'vv:transition-opacity vv:duration-300 vv:ease-out vv:starting:opacity-0 vv:motion-reduce:transition-none'
 )
 
-/** Clear of the camera switcher's lane (`CHROME_PLACEMENT.cameraControls`). */
-const ABOVE_SWITCHER = 'vv:bottom-13'
-/** Level with the bottom corners' buttons, between them. */
-const BETWEEN_CORNERS = 'vv:bottom-4'
+/**
+ * Clear of the controls stacked at the bottom center
+ * (`CHROME_PLACEMENT.bottomCenter`), by how many there are: level with the
+ * bottom corners' buttons with none, above the one or two rows otherwise.
+ */
+const ABOVE_ROWS = ['vv:bottom-4', 'vv:bottom-13', 'vv:bottom-24'] as const
 
 /**
  * The first-time line telling a visitor how to move the scene.
  *
- * A quiet line of text on the lower edge, no panel: above the camera
- * switcher when there is one, between the bottom corners otherwise, and never
- * wider than the switcher's lane, so it covers no control on any surface. A
+ * A quiet line of text on the lower edge, no panel: above the controls at
+ * the bottom center when there are any, between the bottom corners
+ * otherwise, and never wider than their lane, so it covers no control on any
+ * surface. A
  * soft shadow in the scheme's background keeps it legible over the scene.
  * Hidden from screen readers, which hear the same keys in the viewer's own
  * description. It fades in, and under reduced motion simply appears.
@@ -28,16 +31,13 @@ const BETWEEN_CORNERS = 'vv:bottom-4'
  */
 const InteractionHint = ({
 	text,
-	aboveSwitcher
+	rowsBelow
 }: {
 	text: string
-	/** Whether the camera switcher holds the bottom center. */
-	aboveSwitcher: boolean
+	/** How many controls are stacked at the bottom center. */
+	rowsBelow: 0 | 1 | 2
 }) => (
-	<p
-		className={cn(classes, aboveSwitcher ? ABOVE_SWITCHER : BETWEEN_CORNERS)}
-		aria-hidden="true"
-	>
+	<p className={cn(classes, ABOVE_ROWS[rowsBelow])} aria-hidden="true">
 		{text}
 	</p>
 )

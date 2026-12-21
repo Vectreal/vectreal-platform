@@ -56,6 +56,17 @@ describe('the published viewer’s material variant', () => {
 		expect(renderEmbed({} as ServerSceneData).materialVariant).toBeUndefined()
 	})
 
+	it('comes with the picker only where the author turned it on', () => {
+		expect(renderEmbed({} as ServerSceneData).showMaterialVariantPicker).toBe(
+			false
+		)
+		expect(
+			renderEmbed({
+				presentation: { showMaterialVariantPicker: true }
+			} as ServerSceneData).showMaterialVariantPicker
+		).toBe(true)
+	})
+
 	it('is the one the author chose', () => {
 		expect(
 			renderEmbed({

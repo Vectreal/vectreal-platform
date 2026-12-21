@@ -18,6 +18,7 @@ import type { LoadingState } from '../hooks/use-viewer-loading'
 const POPOVER = <div>info popover</div>
 const CONTROLS = <div>playback controls</div>
 const CAMERAS = <div>camera switcher</div>
+const VARIANTS = <div>variant picker</div>
 const FULLSCREEN = <div>full screen button</div>
 const HINT = <div>interaction hint</div>
 const TAP_START = <div>tap to rotate</div>
@@ -31,6 +32,7 @@ function renderOverlay(loadingState: LoadingState) {
 			popover={POPOVER}
 			animationControls={CONTROLS}
 			cameraControls={CAMERAS}
+			materialVariantPicker={VARIANTS}
 			fullscreenControl={FULLSCREEN}
 			interactionHint={HINT}
 			tapToActivate={TAP_START}
@@ -42,6 +44,7 @@ function renderOverlay(loadingState: LoadingState) {
 		popover: screen.queryByText('info popover'),
 		controls: screen.queryByText('playback controls'),
 		cameras: screen.queryByText('camera switcher'),
+		variants: screen.queryByText('variant picker'),
 		fullscreen: screen.queryByText('full screen button'),
 		hint: screen.queryByText('interaction hint'),
 		tapStart: screen.queryByText('tap to rotate'),
@@ -130,5 +133,15 @@ describe('Overlay', () => {
 			expect(takesPresses(control)).toBe(true)
 		}
 		expect(takesPresses(hint)).toBe(false)
+	})
+
+	it('stacks the variant picker above the camera switcher, in a column that takes no presses', () => {
+		const { variants, cameras } = renderOverlay('ready')
+		const column = cameras?.parentElement
+
+		expect(variants?.parentElement).toBe(column)
+		expect(variants?.nextElementSibling).toBe(cameras)
+		expect(column?.className).toContain('vv:flex-col')
+		expect(column?.className).toContain('vv:pointer-events-none')
 	})
 })

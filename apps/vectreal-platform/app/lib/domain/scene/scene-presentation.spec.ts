@@ -6,6 +6,7 @@ import {
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
 	shouldShowInteractionHint,
+	shouldShowMaterialVariantPicker,
 	shouldUnloadWhenOffscreen,
 	shouldCompressTexturesForGpu,
 	shouldShowInfoPopover,
@@ -293,6 +294,21 @@ describe('the material variant a scene opens on', () => {
 		expect(
 			normalizePresentationSettings({ materialVariant: 3 })
 		).toBeUndefined()
+	})
+})
+
+describe('the material variant picker', () => {
+	it('is kept as a boolean only, and is off unless the author turned it on', () => {
+		expect(
+			normalizePresentationSettings({ showMaterialVariantPicker: true })
+		).toEqual({ showMaterialVariantPicker: true })
+		expect(
+			normalizePresentationSettings({ showMaterialVariantPicker: 'yes' })
+		).toBeUndefined()
+		expect(shouldShowMaterialVariantPicker(undefined)).toBe(false)
+		expect(
+			shouldShowMaterialVariantPicker({ showMaterialVariantPicker: true })
+		).toBe(true)
 	})
 })
 
