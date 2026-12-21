@@ -1,4 +1,4 @@
-import { PRICING_PAGE_COPY } from '../constants/product-copy'
+import { AGENCY_PAGE_COPY, PRICING_PAGE_COPY } from '../constants/product-copy'
 import { CONVERT_INDEX_COPY, CONVERT_PAIRS } from './convert/convert-pairs'
 import { PUBLIC_SEO_PAGES } from './seo-registry'
 import { SHARE_CARD_SIZE, shareCardImagePath } from './share-card-paths'
@@ -32,6 +32,11 @@ export const SHARE_CARDS = [
 		slug: 'pricing',
 		eyebrow: pageName(PUBLIC_SEO_PAGES.pricing.title),
 		caption: PRICING_PAGE_COPY.heading
+	},
+	{
+		slug: 'agencies',
+		eyebrow: pageName(PUBLIC_SEO_PAGES.agencies.title),
+		caption: AGENCY_PAGE_COPY.heading
 	},
 	{
 		slug: 'docs',

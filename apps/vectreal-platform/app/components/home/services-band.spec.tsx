@@ -30,7 +30,7 @@ it('opens a door for your own products and one for your clients', () => {
 		screen
 			.getByRole('link', { name: COPY.doors.clients.cta })
 			.getAttribute('href')
-	).toBe('/agenturen')
+	).toBe('/agencies')
 })
 
 it('shows the still while no tour runs', () => {

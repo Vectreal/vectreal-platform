@@ -40,11 +40,11 @@ describe('PLAN_OFFER_DESCRIPTIONS', () => {
 			PLAN_OFFER_DESCRIPTIONS,
 			'A plan number moved. The sentence below already carries the new number, because it reads PLAN_LIMITS - so read the whole sentence before updating this string. The claim wrapped around the number may no longer be true.'
 		).toEqual({
-			free: '10 scenes, 500 MB storage, 3 concurrent published scenes. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.',
+			free: '3 live scenes, 10 scenes, 1 project and 500 MB storage. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.',
 			business:
-				'100 live scenes, unlimited projects and unlimited seats with role-based access. No Vectreal badge on embedded scenes, and priority support.',
+				'100 live scenes, 100 GB storage, unlimited projects and unlimited seats with role-based access. No Vectreal badge on embedded scenes, and priority support.',
 			enterprise:
-				'Unlimited scenes, published scenes, projects and seats, with storage sized to your needs. Adds a dedicated support channel. Custom pricing via sales.'
+				'Live scenes and storage sized to your needs, and a dedicated support channel. From €390 a month, by quote.'
 		})
 	})
 })

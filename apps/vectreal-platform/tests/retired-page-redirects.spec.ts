@@ -1,6 +1,6 @@
 /**
- * `/free-model` and `/agenturen` left the product and answer with a permanent
- * redirect to `/contact`. Asserted from the route config too, because a
+ * `/free-model` left the product and answers with a permanent redirect to
+ * `/contact`; `/agenturen` moved to the English `/agencies`. Asserted from the route config too, because a
  * redirect module that no route reaches type-checks and tests clean.
  */
 import { describe, expect, it } from 'vitest'
@@ -25,8 +25,8 @@ describe('the retired pages', () => {
 		}
 	)
 
-	it('drops a letter code rather than carrying it to the contact page', () => {
-		expect(redirectFor('/agenturen?c=K7Q2M9AB').location).toBe('/contact')
+	it('drops a letter code rather than carrying it to the page that answers', () => {
+		expect(redirectFor('/agenturen?c=K7Q2M9AB').location).toBe('/agencies')
 		expect(redirectFor('/free-model?lang=de&c=K7Q2M9AB').location).toBe(
 			'/contact'
 		)

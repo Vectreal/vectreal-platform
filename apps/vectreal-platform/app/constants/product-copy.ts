@@ -162,16 +162,23 @@ export const OPEN_SOURCE_PACKAGES = [
 // `support_priority` and `support_dedicated` are true only if the business
 // honors them. That is a commitment to keep, not a claim this file can check -
 // which is also why the SLA hours came out of the labels.
+//
+// Buyer first, as the Messaging Reference orders it: one place for the 3D,
+// publish once and every page follows, the sites you allow, the team. The
+// pipeline (formats, optimization, the viewer, the SDK) follows for the
+// readers who check it.
 export const PLATFORM_FEATURE_LIST = [
+	'Product 3D models in one place, sorted into projects and folders',
+	'Publish a scene once and embed it on any page; republishing updates every page that shows it',
+	'Embeds that show on any site, or only on the sites you list',
+	'Team collaboration with role-based access',
 	`Upload ${SUPPORTED_FORMAT_NAMES.join(', ')} 3D models`,
 	'Automated 3D model optimization with Draco compression',
 	'Maximum quality, Balanced, and Smallest optimization presets',
 	'Embeddable 3D viewer via iframe, with no WebGL framework required on the embedding page',
 	'Viewer customization: environment lighting, shadows, and camera presets',
 	'JavaScript embed SDK for camera control, scroll interactions, and events',
-	'Embeds that show on any site, or only on the sites you list',
 	'Optional API keys to switch off the embed codes that carry them',
-	'Team collaboration with role-based access',
 	'MCP server and CLI for AI agents to upload, publish and embed scenes'
 ] as const
 
@@ -315,17 +322,27 @@ const count = (plan: Plan, key: LimitKey, noun: string) =>
   formats as "Unlimited" or "Custom", and "Custom storage" is not a sentence -
   which is why that entry was already written differently by hand.
 */
+/** Enterprise's visible floor, in euros a month: the rest is by quote. */
+export const ENTERPRISE_FROM_PRICE = 390
+
+const euros = (amount: number) =>
+	`€${amount.toLocaleString(PUBLISHED_COPY_LOCALE)}`
+
 /*
   The plans offered to a buyer: Free, what checkout sells, and Enterprise by
   quote. Pro is a `Plan` that is no longer offered, so it has no offer.
 */
 export type OfferedPlan = 'free' | PaidPlan | 'enterprise'
 
+/*
+  Only limits the product enforces are named: live scenes, scenes and projects,
+  seats, and storage, which every upload path checks against the bytes it
+  writes (`uploadSceneAssets`).
+*/
 export const PLAN_OFFER_DESCRIPTIONS: Record<OfferedPlan, string> = {
-	free: `${count('free', 'scenes_total', 'scene')}, ${publishedLimit('free', 'storage_bytes_total')} storage, ${count('free', 'scenes_published_concurrent', 'concurrent published scene')}. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.`,
-	business: `${count('business', 'scenes_published_concurrent', 'live scene')}, ${count('business', 'projects_total', 'project').toLowerCase()} and ${count('business', 'org_seats', 'seat').toLowerCase()} with role-based access. No Vectreal badge on embedded scenes, and priority support.`,
-	enterprise:
-		'Unlimited scenes, published scenes, projects and seats, with storage sized to your needs. Adds a dedicated support channel. Custom pricing via sales.'
+	free: `${count('free', 'scenes_published_concurrent', 'live scene')}, ${count('free', 'scenes_total', 'scene').toLowerCase()}, ${count('free', 'projects_total', 'project').toLowerCase()} and ${publishedLimit('free', 'storage_bytes_total')} storage. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.`,
+	business: `${count('business', 'scenes_published_concurrent', 'live scene')}, ${publishedLimit('business', 'storage_bytes_total')} storage, ${count('business', 'projects_total', 'project').toLowerCase()} and ${count('business', 'org_seats', 'seat').toLowerCase()} with role-based access. No Vectreal badge on embedded scenes, and priority support.`,
+	enterprise: `Live scenes and storage sized to your needs, and a dedicated support channel. From ${euros(ENTERPRISE_FROM_PRICE)} a month, by quote.`
 }
 
 /** Each offered plan under its display name, for schema.org offers and `/llms.txt`. */
@@ -344,9 +361,6 @@ export const OFFERED_PLANS = PLAN_OFFERS.map(({ plan }) => plan)
 // Pricing page copy
 // ---------------------------------------------------------------------------
 
-/** Enterprise's visible floor, in euros a month: the rest is by quote. */
-export const ENTERPRISE_FROM_PRICE = 390
-
 /*
   What the services cost, in euros, from the wireframe Moritz accepted on
   19 Dec. A starter project includes months of Team in the client's own
@@ -358,9 +372,6 @@ export const SERVICE_PRICES = {
 	starterProjectTeamMonths: 3,
 	customWorkPerDay: 750
 } as const
-
-const euros = (amount: number) =>
-	`€${amount.toLocaleString(PUBLISHED_COPY_LOCALE)}`
 
 /*
   What each plan's cell lists. The numbers come from PLAN_LIMITS, and only
@@ -492,6 +503,49 @@ export const PRICING_PAGE_COPY = {
 // what the sidebar reads too, so only the page's own prose lives here.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Agencies page (`/agencies`)
+//
+// From the Messaging Reference, section 2: agencies want one place for every
+// client's 3D, and help when a client needs more; they get the platform for
+// all their clients and the services under their own name. One Team plan per
+// agency; partner terms are not offered, so none are named.
+// ---------------------------------------------------------------------------
+
+export const AGENCY_PAGE_COPY = {
+	heading: "One place for every client's 3D.",
+	description:
+		"Keep your clients' product models in one place, publish them on any site they run, and bring us in when a client needs more.",
+	primaryCta: 'Talk to us',
+	secondaryCta: 'See pricing',
+	platform: {
+		heading: `All your clients on one ${PLAN_DISPLAY_NAMES.business} plan.`,
+		lead: 'Each client gets a project of its own, and your team works across all of them.',
+		points: [
+			{
+				title: 'A project per client',
+				body: `Each client's scenes and folders, kept apart from the others. ${count('business', 'projects_total', 'project')} on ${PLAN_DISPLAY_NAMES.business}.`
+			},
+			{
+				title: "Each client's own sites",
+				body: "Each project lists the sites its scenes may show on, and an API key can be limited to one client's project."
+			},
+			{
+				title: 'Your team, with roles',
+				body: `${count('business', 'org_seats', 'seat')} on ${PLAN_DISPLAY_NAMES.business}, each with the access their role needs.`
+			}
+		]
+	},
+	services: {
+		heading: 'Under your name, when a client needs more.',
+		lead: "We bring a client's models in and build the scenes, scroll sections and features their pages need. You deliver it as your own work."
+	},
+	plan: {
+		line: `One ${PLAN_DISPLAY_NAMES.business} plan for your agency, ${euros(PLAN_FALLBACK_PRICES.business.monthly)} a month. ${count('business', 'scenes_published_concurrent', 'live scene')}, shared across your clients.`,
+		cta: 'See pricing'
+	}
+} as const
+
 export const DOCS_PAGE_COPY = {
 	heading: 'Docs',
 	description:
@@ -617,7 +671,7 @@ export const HOME_PAGE_COPY = {
 			clients: {
 				label: "For your clients' stores",
 				cta: 'For agencies',
-				to: '/agenturen'
+				to: '/agencies'
 			}
 		},
 		/** Names the toured scene for a screen reader when it has no name of its own. */
