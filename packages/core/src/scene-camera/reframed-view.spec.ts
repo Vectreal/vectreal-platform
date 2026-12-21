@@ -167,6 +167,36 @@ describe('reframedView', () => {
 		expect(reframedView(taken, inside, DESKTOP, car)).toEqual(taken)
 	})
 
+	it('moves a camera that chose to move back inside the model if that is the fit', () => {
+		const car = new Box3(new Vector3(-5, -5, -5), new Vector3(5, 5, 5))
+		const movesBack: CameraConfig = { ...camera, narrowScreens: 'move-back' }
+		const taken = takenOnPhone(new Vector3(0, 0, 8), 50, car)
+		const view = reframedView(taken, movesBack, DESKTOP, car)
+		expect(view.framingAspect).toBe(DESKTOP)
+		const onPhone = resolveCameraPose(
+			[holding(view, movesBack)],
+			'a',
+			live(PHONE, car)
+		)
+		expect(onPhone.position.z).toBeCloseTo(8)
+	})
+
+	it('stores a capped view taken by distance as shown in a camera that widens', () => {
+		const widens: CameraConfig = { ...camera, narrowScreens: 'widen' }
+		// Fitted by distance on the phone: stored at 10, shown 4 times as far.
+		const taken = {
+			position: [0, 0, 10] as [number, number, number],
+			target: [0, 0, 0] as [number, number, number],
+			fov: 112,
+			framingAspect: DESKTOP,
+			viewportAspect: PHONE,
+			insideModel: false
+		}
+		const view = reframedView(taken, widens, DESKTOP)
+		expect(view).toMatchObject({ fov: 112, framingAspect: PHONE })
+		expect(view.position[2]).toBeCloseTo(10 * MAX_FRAMING_SCALE)
+	})
+
 	it('stores a view as taken when the framing would bring it inside the model', () => {
 		const car = new Box3(new Vector3(-5, -5, -5), new Vector3(5, 5, 5))
 		const taken = takenOnPhone(new Vector3(0, 0, 8), 50, car)

@@ -147,14 +147,18 @@ describe('setting the opening view', () => {
 		)
 
 		const { result } = renderHook(() => useOpeningViewCapture(), { wrapper })
+		let shotFrom: unknown = null
+		viewer.whileShooting = () => {
+			shotFrom = viewer.shown
+		}
 		await act(() => result.current.setOpeningView({ announce: false }))
 
 		// Framed at the camera's 2, a quarter of the way in, so the phone's fit
 		// (2 / 0.5) puts it back where it was taken.
-		expect(store.get(cameraAtom).cameras?.[0]).toMatchObject({
-			framingAspect: 2,
-			position: [0, 0, 2.5]
-		})
+		const framed = { framingAspect: 2, position: [0, 0, 2.5] }
+		expect(store.get(cameraAtom).cameras?.[0]).toMatchObject(framed)
+		// And the thumbnail is shot from the camera as stored.
+		expect(shotFrom).toMatchObject(framed)
 	})
 
 	it('keeps the opening camera’s limits taking in the view it now opens on', async () => {

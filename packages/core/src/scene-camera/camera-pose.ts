@@ -318,8 +318,9 @@ const LENS_EPSILON = 1e-6
  * `resolveCameraPose` makes for `camera` at `framingAspect`, inverted, decided
  * as `camera` decides on screen (`narrowScreensOf`). A view the fit cannot give
  * back exactly is stored as taken: a lens shown at `MAX_WIDENED_FOV`, which no
- * longer says the lens it widened from, and a position the distance fit would
- * bring inside the model, which then shows by its lens.
+ * longer says the lens it widened from, and, for a camera the automatic rule
+ * decides, a position the distance fit would bring inside the model, which
+ * then shows by its lens.
  */
 export function reframedView<T extends StoredView>(
 	view: T,
@@ -351,11 +352,30 @@ export function reframedView<T extends StoredView>(
 		const fov =
 			(2 * Math.atan(Math.tan((shownFov * Math.PI) / 360) / framed) * 180) /
 			Math.PI
-		// At the cap, the lens shown no longer says the one it widened from.
-		if (shownFov >= MAX_WIDENED_FOV - LENS_EPSILON) return view
+		// At the cap, the lens shown no longer says the one it widened from. A
+		// view taken by its lens keeps its own; any other is stored as shown,
+		// which a camera that widens shows exactly where it was taken.
+		if (shownFov >= MAX_WIDENED_FOV - LENS_EPSILON) {
+			return view.insideModel
+				? view
+				: {
+						...view,
+						position: shown.toArray(),
+						fov: shownFov,
+						framingAspect: viewport
+					}
+		}
 		return { ...view, position: shown.toArray(), fov, framingAspect }
 	}
 	const position = scaleOrbitOffset(shown.clone(), target, 1 / framed)
-	if (modelBounds && isInteriorPosition(position, modelBounds)) return view
+	// Only for a camera the automatic rule decides: one that chose to move
+	// back does so wherever it stands.
+	if (
+		!isCameraNarrowScreens(camera.narrowScreens) &&
+		modelBounds &&
+		isInteriorPosition(position, modelBounds)
+	) {
+		return view
+	}
 	return { ...view, position: position.toArray(), fov: shownFov, framingAspect }
 }

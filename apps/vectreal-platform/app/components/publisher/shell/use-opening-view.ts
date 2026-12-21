@@ -1,6 +1,8 @@
 import {
 	DEFAULT_CAMERA_FOV,
-	isInteriorPosition
+	isInteriorPosition,
+	reframedView,
+	resolveFramingAspect
 } from '@vctrl/core/scene-camera'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
@@ -216,8 +218,11 @@ export function useCameraLensOnView() {
  * makes them consistent by construction rather than by convention.
  */
 export function useOpeningViewCapture() {
-	const { requestSceneScreenshot, requestSceneCameraSnapshot } =
-		usePublisherViewerCapture()
+	const {
+		requestSceneScreenshot,
+		requestSceneCameraSnapshot,
+		restoreSceneCameraSnapshot
+	} = usePublisherViewerCapture()
 	const store = useStore()
 	const setSceneMeta = useSetAtom(sceneMetaAtom)
 	const setCapturedFrame = useSetAtom(capturedThumbnailFrameAtom)
@@ -248,6 +253,31 @@ export function useOpeningViewCapture() {
 					store.get(cameraAtom).cameras
 				)
 				undoLens = await showCameraLens(openingCameraId)
+				// In the phone frame the opening camera keeps its framing. Put on
+				// the view first, where it shows the same pose, so the image below
+				// is shot from the camera as it is stored: framed at the shot, the
+				// thumbnail and the opening camera described different views.
+				const kept = keptFraming()
+				const opening = store
+					.get(cameraAtom)
+					.cameras?.find((entry) => entry.cameraId === openingCameraId)
+				const taken =
+					undoLens && kept && opening
+						? await requestSceneCameraSnapshot()
+						: null
+				if (taken && kept && opening) {
+					await new Promise<void>((resolve) =>
+						restoreSceneCameraSnapshot(
+							reframedView(
+								taken,
+								opening,
+								resolveFramingAspect(opening.framingAspect),
+								kept.modelBounds
+							),
+							resolve
+						)
+					)
+				}
 				// Both reads come from the same frame, before anything is written back,
 				// so the pose and the image cannot describe different views.
 				const [snapshot, dataUrl] = undoLens
@@ -269,7 +299,6 @@ export function useOpeningViewCapture() {
 					return false
 				}
 
-				const kept = keptFraming()
 				const toOpeningView = (previous: CameraProps): CameraProps => {
 					const defaultCameraId = resolveDefaultSceneCameraId(previous.cameras)
 					if (!defaultCameraId) return previous
@@ -278,7 +307,7 @@ export function useOpeningViewCapture() {
 						...previous,
 						cameras: previous.cameras?.map((entry) =>
 							entry.cameraId === defaultCameraId
-								? applySnapshotToCamera(entry, snapshot, kept)
+								? applySnapshotToCamera(entry, snapshot)
 								: entry
 						)
 					}
@@ -332,6 +361,7 @@ export function useOpeningViewCapture() {
 			keptFraming,
 			requestSceneCameraSnapshot,
 			requestSceneScreenshot,
+			restoreSceneCameraSnapshot,
 			setCamera,
 			setCapturedFrame,
 			setSceneMeta,
