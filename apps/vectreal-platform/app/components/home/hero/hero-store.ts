@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
 import { HERO_MODEL } from '../../../lib/samples/sample-models'
-import { markHeroSettled } from '../stage/hero-settled'
 
 import type { HOME_PAGE_COPY } from '../../../constants/product-copy'
 
@@ -68,10 +67,8 @@ export function useHeroState<T>(
 
 /**
  * The stage could not run, or stopped partway, so the still stands and the
- * readout stops waiting. The hero is done with the GPU either way, so the
- * page's other stages stop waiting too.
+ * readout stops waiting.
  */
 export function fallBackToStill(store: HeroStore) {
 	store.set({ status: 'still', busy: false, shownBytes: HERO_MODEL.bytes })
-	markHeroSettled()
 }

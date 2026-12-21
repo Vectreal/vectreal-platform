@@ -59,10 +59,6 @@ export interface StageOptions {
 	reducedMotion: boolean
 	/** Bake mode: draw the elevation only, whole and unfaded, for a screenshot. */
 	posterMode?: boolean
-	/** Dissolve the model into the page in a band at the stage's top and bottom edges. On by default. */
-	edgeFade?: boolean
-	/** Hand the object to the reader to turn once it is shown. On by default; a stage set inside a picture of something else is looked at, not handled. */
-	turnable?: boolean
 	/** Stand the model on the drafting floor, drawn in the scene, and keep the tilt to a band. The home hero only: a 2D floor behind a freely orbiting model never agreed with its shadow. */
 	floor?: boolean
 	/**
@@ -94,8 +90,6 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 	const {
 		reducedMotion,
 		posterMode = false,
-		edgeFade = true,
-		turnable = true,
 		floor: withFloor = false,
 		lighting
 	} = options
@@ -270,13 +264,6 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 	let turned = false
 	let frameZoom = 1
 	let frameY = 0
-	/*
-	  The sample is framed tight, to land exactly on its baked poster: its
-	  bounding sphere is loose, so a sphere fit leaves it small. A model shown
-	  without a poster (the embed stage's) is framed whole, its sphere inside
-	  the frame.
-	*/
-	let matchPoster = true
 
 	function pose({ az, el: elev }: { az: number; el: number }) {
 		camera.position
@@ -355,7 +342,7 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 			beside ? (copyRight - 24) * dpr : -1,
 			beside ? (copyRight + 96) * dpr : -1
 		)
-		uniforms.uVFade.value = posterMode || !edgeFade ? 0 : 40 * dpr // a tight band: the frame, not a vignette
+		uniforms.uVFade.value = posterMode ? 0 : 40 * dpr // a tight band: the frame, not a vignette
 		uniforms.uRes.value.set(w * dpr, h * dpr)
 
 		const ss = Math.min(2, 4096 / (w * dpr))
@@ -386,16 +373,13 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 		const box = el.frame.getBoundingClientRect()
 		const cx = box.left + box.width / 2 - rect.left
 		const cy = box.top + box.height / 2 - rect.top
-		// A poster's framing is set by its height. A sphere is round, so without one it fits the box's shorter side.
-		const span = matchPoster
-			? frameZoom * box.height
-			: Math.min(box.width, box.height)
-		camera.zoom = span / h
+		// Framed on the baked poster, which its height sets.
+		camera.zoom = (frameZoom * box.height) / h
 		camera.setViewOffset(
 			w,
 			h,
 			w / 2 - cx,
-			h / 2 - cy + box.height * (matchPoster ? frameY : 0),
+			h / 2 - cy + box.height * frameY,
 			w,
 			h
 		)
@@ -515,9 +499,11 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 		bounds = new THREE.Box3().setFromObject(model, true)
 		const radius = bounds.getBoundingSphere(new THREE.Sphere()).radius
 		target = bounds.getCenter(new THREE.Vector3())
-		dist =
-			(radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) *
-			(matchPoster ? 0.92 : 1)
+		/*
+		  Framed tight, to land exactly on the baked poster: the sample's
+		  bounding sphere is loose, so a sphere fit leaves it small.
+		*/
+		dist = (radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.92
 		pose(elevation())
 		camera.near = dist / 50
 		camera.far = dist * 4
@@ -784,7 +770,7 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 		el.scale?.setAttribute('data-gone', '')
 		controls.target.copy(target)
 		controls.update()
-		controls.enabled = turnable
+		controls.enabled = true
 	}
 
 	function renderObjectPng() {
@@ -798,13 +784,10 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 	}
 
 	return {
-		/** Draws a GLB as its front elevation, framed on its poster when it has one. Its shadow is baked unless one is given. */
+		/** Draws a GLB as its front elevation, framed on its poster. Its shadow is baked unless one is given. */
 		async show(
 			buffer: ArrayBuffer,
-			{
-				bakedShadow = null,
-				poster = false
-			}: { bakedShadow?: THREE.Texture | null; poster?: boolean } = {}
+			{ bakedShadow = null }: { bakedShadow?: THREE.Texture | null } = {}
 		) {
 			// Parsed before anything on the stage changes, so a file that will not parse leaves the stage as it was.
 			const gltf = await loader.parseAsync(buffer, '')
@@ -820,7 +803,6 @@ export function createStageEngine(el: StageElements, options: StageOptions) {
 				return
 			}
 			running?.cancel()
-			matchPoster = poster
 			const size = new THREE.Box3()
 				.setFromObject(gltf.scene, true)
 				.getSize(new THREE.Vector3())

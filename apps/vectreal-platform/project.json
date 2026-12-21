@@ -333,6 +333,7 @@
 			"outputs": ["{projectRoot}/app/assets/home/product"],
 			"options": {
 				"cwd": "apps/vectreal-platform",
+				"envFile": ".env.development",
 				"command": "pnpm exec tsx scripts/capture-home-product-shots.ts"
 			}
 		},
