@@ -26,7 +26,7 @@ import type { CameraConfig } from '@vctrl/core'
 /**
  * How Look through ends. Done and an implicit end (another tool, another
  * camera, Preview) both write the view into the camera, one undo step either
- * way; only the implicit one says so, with a toast that can undo it, since the
+ * way, when the author moved it; only the implicit one says so, with a toast that can undo it, since the
  * author did not choose it. Cancel puts the camera back.
  */
 export type LookThroughEnd = 'done' | 'cancel' | 'implicit'
@@ -92,6 +92,9 @@ export function useLookThrough() {
 				returnViewCameraId: store.get(viewCameraIdAtom),
 				returnViewMoved: store.get(viewMovedAtom)
 			})
+			// The view is on its way into the camera: only a move from here on
+			// changes its shot (`finish`).
+			store.set(viewMovedAtom, false)
 			commandExecutor.current?.execute({ type: 'activate_camera', cameraId })
 		},
 		[commandExecutor, requestSceneCameraSnapshot, store]
@@ -113,9 +116,15 @@ export function useLookThrough() {
 			store.set(lookThroughAtom, null)
 			const { cameraId, before } = state
 
+			// Read before your view goes back, which sets it again. Not moved,
+			// the view is the camera's own pose, or a flight still on its way
+			// there: nothing to write, and writing it re-framed the camera at
+			// whatever shape the stage had (`framingAspect`). A lens or other
+			// setting changed here is already the camera's.
+			const changedShot = store.get(viewMovedAtom)
 			if (how === 'cancel') {
 				putBack(cameraId, before)
-			} else {
+			} else if (changedShot) {
 				const latest = () => store.get(sceneHistoryAtom).past.at(-1)?.id
 				const previous = latest()
 				const written = await captureViewInto(cameraId, { announce: false })
