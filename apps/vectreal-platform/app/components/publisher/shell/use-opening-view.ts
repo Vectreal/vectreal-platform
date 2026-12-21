@@ -1,9 +1,4 @@
-import {
-	DEFAULT_CAMERA_FOV,
-	isInteriorPosition,
-	reframedView,
-	resolveFramingAspect
-} from '@vctrl/core/scene-camera'
+import { DEFAULT_CAMERA_FOV, isInteriorPosition } from '@vctrl/core/scene-camera'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useRef, useState } from 'react'
@@ -218,11 +213,8 @@ export function useCameraLensOnView() {
  * makes them consistent by construction rather than by convention.
  */
 export function useOpeningViewCapture() {
-	const {
-		requestSceneScreenshot,
-		requestSceneCameraSnapshot,
-		restoreSceneCameraSnapshot
-	} = usePublisherViewerCapture()
+	const { requestSceneScreenshot, requestSceneCameraSnapshot } =
+		usePublisherViewerCapture()
 	const store = useStore()
 	const setSceneMeta = useSetAtom(sceneMetaAtom)
 	const setCapturedFrame = useSetAtom(capturedThumbnailFrameAtom)
@@ -253,39 +245,31 @@ export function useOpeningViewCapture() {
 					store.get(cameraAtom).cameras
 				)
 				undoLens = await showCameraLens(openingCameraId)
-				// In the phone frame the opening camera keeps its framing. Put on
-				// the view first, where it shows the same pose, so the image below
-				// is shot from the camera as it is stored: framed at the shot, the
-				// thumbnail and the opening camera described different views.
+				// Both reads come from the same frame, before anything is written back,
+				// so the pose and the image cannot describe different views. In the
+				// phone frame the camera keeps its own framing, so it would not hold
+				// the view as shot: the image is shot through the camera as it will
+				// be stored instead.
 				const kept = keptFraming()
 				const opening = store
 					.get(cameraAtom)
 					.cameras?.find((entry) => entry.cameraId === openingCameraId)
-				const taken =
-					undoLens && kept && opening
-						? await requestSceneCameraSnapshot()
+				let snapshot: null | SceneCameraSnapshot = null
+				let dataUrl: null | string = null
+				if (undoLens && kept && opening) {
+					snapshot = await requestSceneCameraSnapshot()
+					dataUrl = snapshot
+						? await requestSceneScreenshot({
+								...OPENING_VIEW_CAPTURE_OPTIONS,
+								camera: applySnapshotToCamera(opening, snapshot, kept)
+							})
 						: null
-				if (taken && kept && opening) {
-					await new Promise<void>((resolve) =>
-						restoreSceneCameraSnapshot(
-							reframedView(
-								taken,
-								opening,
-								resolveFramingAspect(opening.framingAspect),
-								kept.modelBounds
-							),
-							resolve
-						)
-					)
+				} else if (undoLens) {
+					;[snapshot, dataUrl] = await Promise.all([
+						requestSceneCameraSnapshot(),
+						requestSceneScreenshot(OPENING_VIEW_CAPTURE_OPTIONS)
+					])
 				}
-				// Both reads come from the same frame, before anything is written back,
-				// so the pose and the image cannot describe different views.
-				const [snapshot, dataUrl] = undoLens
-					? await Promise.all([
-							requestSceneCameraSnapshot(),
-							requestSceneScreenshot(OPENING_VIEW_CAPTURE_OPTIONS)
-						])
-					: [null, null]
 
 				// Writing one without the other would leave the thumbnail and the
 				// default camera describing different views.
@@ -307,7 +291,7 @@ export function useOpeningViewCapture() {
 						...previous,
 						cameras: previous.cameras?.map((entry) =>
 							entry.cameraId === defaultCameraId
-								? applySnapshotToCamera(entry, snapshot)
+								? applySnapshotToCamera(entry, snapshot, kept)
 								: entry
 						)
 					}
@@ -361,7 +345,6 @@ export function useOpeningViewCapture() {
 			keptFraming,
 			requestSceneCameraSnapshot,
 			requestSceneScreenshot,
-			restoreSceneCameraSnapshot,
 			setCamera,
 			setCapturedFrame,
 			setSceneMeta,

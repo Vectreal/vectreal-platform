@@ -420,6 +420,8 @@ describe('Look through', () => {
 		act(() => store.set(selectedCameraIdAtom, 'front'))
 		viewer.shown = yourView
 		await act(() => enter('front'))
+		// The author moves the view.
+		act(() => store.set(viewMovedAtom, true))
 		viewer.shown = navigated
 
 		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
@@ -702,7 +704,10 @@ describe('Look through', () => {
 		act(() => store.set(selectedCameraIdAtom, 'front'))
 		viewer.shown = yourView
 		await act(() => enter('front'))
-		act(() => store.set(viewCameraIdAtom, 'front'))
+		act(() => {
+			store.set(viewCameraIdAtom, 'front')
+			store.set(viewMovedAtom, true)
+		})
 		viewer.shown = navigated
 
 		act(() =>

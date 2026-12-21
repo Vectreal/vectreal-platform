@@ -52,6 +52,8 @@ const viewer = vi.hoisted(() => ({
 	shown: null as null | { fov: number },
 	screenshot: 'ok' as 'ok' | 'fails',
 	shotWith: [] as number[],
+	/** The camera the last screenshot was shot through, if one was given. */
+	shotThrough: null as null | object,
 	/** Runs while the screenshot is taken, as the author might act meanwhile. */
 	whileShooting: null as null | (() => void)
 }))
@@ -67,7 +69,8 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../publisher-viewer-capture-context', () => ({
 	usePublisherViewerCapture: () => ({
 		requestSceneCameraSnapshot: async () => viewer.shown,
-		requestSceneScreenshot: async () => {
+		requestSceneScreenshot: async (options?: { camera?: object }) => {
+			viewer.shotThrough = options?.camera ?? null
 			viewer.shotWith.push(viewer.shown?.fov ?? -1)
 			viewer.whileShooting?.()
 			return viewer.screenshot === 'ok' ? DATA_URL : null
@@ -88,6 +91,7 @@ beforeEach(() => {
 	viewer.shown = snapshot
 	viewer.screenshot = 'ok'
 	viewer.shotWith = []
+	viewer.shotThrough = null
 	viewer.whileShooting = null
 })
 
@@ -147,18 +151,14 @@ describe('setting the opening view', () => {
 		)
 
 		const { result } = renderHook(() => useOpeningViewCapture(), { wrapper })
-		let shotFrom: unknown = null
-		viewer.whileShooting = () => {
-			shotFrom = viewer.shown
-		}
 		await act(() => result.current.setOpeningView({ announce: false }))
 
 		// Framed at the camera's 2, a quarter of the way in, so the phone's fit
 		// (2 / 0.5) puts it back where it was taken.
 		const framed = { framingAspect: 2, position: [0, 0, 2.5] }
 		expect(store.get(cameraAtom).cameras?.[0]).toMatchObject(framed)
-		// And the thumbnail is shot from the camera as stored.
-		expect(shotFrom).toMatchObject(framed)
+		// And the thumbnail is shot through the camera as stored.
+		expect(viewer.shotThrough).toMatchObject(framed)
 	})
 
 	it('keeps the opening camera’s limits taking in the view it now opens on', async () => {

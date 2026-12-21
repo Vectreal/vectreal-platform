@@ -92,6 +92,9 @@ export function useLookThrough() {
 				returnViewCameraId: store.get(viewCameraIdAtom),
 				returnViewMoved: store.get(viewMovedAtom)
 			})
+			// The view is on its way into the camera: only a move from here on
+			// changes its shot (`finish`).
+			store.set(viewMovedAtom, false)
 			commandExecutor.current?.execute({ type: 'activate_camera', cameraId })
 		},
 		[commandExecutor, requestSceneCameraSnapshot, store]

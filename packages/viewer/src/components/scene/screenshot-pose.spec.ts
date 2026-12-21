@@ -440,12 +440,15 @@ describe('the scene screenshot', () => {
 		)
 	})
 
-	it('resolves a stored camera and the view on screen at the output aspect', () => {
+	it('resolves a given camera, a stored camera and the view on screen at the output aspect', () => {
 		expect(
 			capture.match(
 				/resolveCapturePose\(\s*[^,]+,\s*[^,]+,\s*live,\s*outputAspect,/g
 			)
-		).toHaveLength(2)
+		).toHaveLength(3)
+		expect(capture).toMatch(
+			/if \(options\.camera\) \{\s*pose = resolveCapturePose\(\s*\[options\.camera\],\s*options\.camera\.cameraId,/
+		)
 		expect(capture).toMatch(
 			/const view = storedView\?\.current\?\.\(\)[\s\S]*?viewCaptureCamera\(view\)/
 		)
