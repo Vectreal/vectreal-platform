@@ -1,5 +1,14 @@
-import { isPlan, type Plan } from '../../../../constants/plan-config'
-import { parseUpgradeAction, type UpgradeAction } from '../upgrade-action'
+import {
+	isLimitKey,
+	isPlan,
+	type Plan
+} from '../../../../constants/plan-config'
+import { describeLimitReached } from '../../../../constants/product-copy'
+import {
+	parseUpgradeAction,
+	type LimitNoticeData,
+	type UpgradeAction
+} from '../upgrade-action'
 
 export interface BillingQuotaPayload {
 	limitKey?: string
@@ -117,5 +126,32 @@ export function toUpgradeModalPayload(error: BillingLimitError): {
 		limit: error.quota?.limit,
 		plan: plan ?? undefined,
 		upgradeTo
+	}
+}
+
+/**
+ * The limit notice for a quota refusal body, or `null` when the body is not
+ * one. For a client that reads the JSON itself, such as a fetcher, where the
+ * status is not at hand; the words come from the same `describeLimitReached`
+ * the server uses for its own notices.
+ */
+export function limitNoticeFromRefusal(
+	payload: unknown
+): LimitNoticeData | null {
+	const quota = parseQuotaPayload(payload)
+	if (!quota || !isLimitKey(quota.limitKey) || !isPlan(quota.plan)) {
+		return null
+	}
+	const upgradeTo = asPlan(quota.upgradeTo)
+	return {
+		...describeLimitReached({
+			limitKey: quota.limitKey,
+			limit: quota.limit ?? null,
+			plan: quota.plan,
+			upgradeTo
+		}),
+		upgrade: parseUpgradeAction(payload),
+		limitKey: quota.limitKey,
+		plan: quota.plan
 	}
 }

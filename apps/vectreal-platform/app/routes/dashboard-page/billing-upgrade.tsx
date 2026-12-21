@@ -14,13 +14,7 @@ import {
 import { cn } from '@shared/utils'
 import { Loader2, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import {
-	data,
-	Link,
-	useFetcher,
-	useLoaderData,
-	useSearchParams
-} from 'react-router'
+import { data, Link, useLoaderData, useSearchParams } from 'react-router'
 
 import { InlineNotice } from '../../components/layout-components/inline-notice'
 import { isPaidPlan, type PaidPlan } from '../../constants/plan-config'
@@ -28,6 +22,7 @@ import {
 	PAYMENT_TRUST_COPY,
 	PLAN_DISPLAY_NAMES
 } from '../../constants/product-copy'
+import { useCheckoutRedirect } from '../../hooks/use-checkout-redirect'
 import { countLiveApiKeys } from '../../lib/domain/auth/api-key-repository.server'
 import {
 	getCheckoutOptions,
@@ -116,17 +111,6 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
 export { DashboardErrorBoundary as ErrorBoundary } from '../../components/errors'
 
-type CheckoutFetcherResponse = { data: { redirectUrl: string } }
-
-function hasCheckoutUrl(value: unknown): value is CheckoutFetcherResponse {
-	if (!value || typeof value !== 'object' || !('data' in value)) return false
-	const { data } = value as { data: unknown }
-	if (!data || typeof data !== 'object' || !('redirectUrl' in data)) {
-		return false
-	}
-	return typeof (data as { redirectUrl: unknown }).redirectUrl === 'string'
-}
-
 /**
  * Deciding whether to change plan, and changing it.
  *
@@ -164,7 +148,7 @@ function BillingUpgradeContent() {
 		checkoutEnabled: serverCheckoutEnabled
 	} = useLoaderData<typeof loader>()
 	const [searchParams] = useSearchParams()
-	const checkoutFetcher = useFetcher()
+	const checkout = useCheckoutRedirect()
 	const posthog = usePostHog()
 
 	/*
@@ -225,63 +209,7 @@ function BillingUpgradeContent() {
 		posthog?.capture('billing_upgrade_viewed', { plan: billing.plan })
 	}, [posthog, billing.plan])
 
-	/*
-	  Held across the redirect, because the fetcher does not stay busy for it.
-	  The response arrives, the fetcher returns to `idle`, and the assignment
-	  below starts a full-page navigation that takes as long as it takes - and
-	  for that whole stretch `isSubmitting` was false, so the button read
-	  "Continue to payment" and accepted a second click, opening a second
-	  checkout session.
-	*/
-	const [isRedirecting, setIsRedirecting] = useState(false)
-
-	useEffect(() => {
-		if (
-			checkoutFetcher.state !== 'idle' ||
-			!hasCheckoutUrl(checkoutFetcher.data)
-		) {
-			return
-		}
-		setIsRedirecting(true)
-		window.location.href = checkoutFetcher.data.data.redirectUrl
-	}, [checkoutFetcher.state, checkoutFetcher.data])
-
-	/*
-	  Cleared when the page is shown again, which is the common way back from
-	  Stripe: the browser restores this page from bfcache with React state
-	  intact, and the effect above does not re-run because its dependencies have
-	  not changed. Without this the reader returns to a panel whose only action
-	  reads "Opening Stripe" and is disabled for good, with nothing on screen
-	  suggesting a reload.
-	*/
-	useEffect(() => {
-		/*
-		  `persisted` only, because `pageshow` follows `load` on every navigation
-		  and this listener is installed at mount, which can be before `load`
-		  finishes. An unguarded handler could therefore fire while the checkout
-		  redirect assigned above is still in flight and re-enable the button the
-		  flag exists to hold shut.
-
-		  This page is served `no-store`, so Chrome and Firefox decline to
-		  bfcache it and reset the state by re-fetching anyway; what is left is
-		  Safari, which does restore it.
-		*/
-		const clear = (event: PageTransitionEvent) => {
-			if (event.persisted) setIsRedirecting(false)
-		}
-		window.addEventListener('pageshow', clear)
-		return () => window.removeEventListener('pageshow', clear)
-	}, [])
-
-	const checkoutError =
-		checkoutFetcher.state === 'idle' &&
-		checkoutFetcher.data &&
-		typeof checkoutFetcher.data === 'object' &&
-		'success' in checkoutFetcher.data &&
-		checkoutFetcher.data.success === false &&
-		'error' in checkoutFetcher.data
-			? String(checkoutFetcher.data.error)
-			: null
+	const checkoutError = checkout.error
 
 	useEffect(() => {
 		if (checkoutError) setConfirmOpen(false)
@@ -296,22 +224,15 @@ function BillingUpgradeContent() {
 			billing_period: price.period,
 			trigger: searchParams.get('trigger') ?? 'settings'
 		})
-		checkoutFetcher.submit(
-			JSON.stringify({
-				planId: target,
-				priceId: price.priceId,
-				// The period the id is billed in, which checkout checks it against.
-				billingPeriod: price.period
-			}),
-			{
-				method: 'POST',
-				action: '/api/billing/checkout',
-				encType: 'application/json'
-			}
-		)
+		checkout.start({
+			planId: target,
+			priceId: price.priceId,
+			// The period the id is billed in, which checkout checks it against.
+			billingPeriod: price.period
+		})
 	}
 
-	const isSubmitting = checkoutFetcher.state !== 'idle' || isRedirecting
+	const isSubmitting = checkout.isSubmitting
 	const targetLabel = target ? PLAN_DISPLAY_NAMES[target] : null
 
 	return (

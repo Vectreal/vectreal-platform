@@ -26,7 +26,6 @@ import {
 	SelectTrigger,
 	SelectValue
 } from '@shared/components/ui/select'
-import { useSetAtom } from 'jotai/react'
 import { AlertCircle, Plus } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
@@ -34,6 +33,8 @@ import { data, redirect, Form as RemixForm, useLocation } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { z, ZodError } from 'zod'
 
+import { LimitNotice } from '../../../components/upgrade/limit-notice'
+import { describeLimitReached } from '../../../constants/product-copy'
 import { useRouteDrawer } from '../../../hooks/use-route-drawer'
 import { loadAuthenticatedSession } from '../../../lib/domain/auth/auth-loader.server'
 import {
@@ -41,6 +42,7 @@ import {
 	getQuotaLimit,
 	getRecommendedUpgrade
 } from '../../../lib/domain/billing/entitlement-service.server'
+import { resolveUpgradeAction } from '../../../lib/domain/billing/upgrade-action.server'
 import { buildDashboardCapabilities } from '../../../lib/domain/dashboard/dashboard-capabilities'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 import {
@@ -49,11 +51,9 @@ import {
 } from '../../../lib/domain/project/project-repository.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../../lib/http/csrf.server'
-import {
-	buildUpgradeModalState,
-	upgradeModalAtom
-} from '../../../lib/stores/upgrade-modal-store'
 import { Route } from './+types/projects-new'
+
+import type { LimitNoticeData } from '../../../lib/domain/billing/upgrade-action'
 
 const projectFormSchema = z.object({
 	name: z
@@ -93,6 +93,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 				organization.id,
 				{
 					projectsLimit: quota.limit,
+					effectivePlan: quota.effectivePlan,
 					plan: subscription.plan,
 					upgradeTo: getRecommendedUpgrade(subscription.plan)
 				}
@@ -118,10 +119,57 @@ export async function loader({ request }: Route.LoaderArgs) {
 		projectQuotaByOrganization
 	)
 
+	/*
+	  The notice for each organization at its project limit, with its action.
+	  Read from the effective plan `getQuotaLimit` resolved, so a canceled Team
+	  organization is told what Free includes, which is what refused it.
+	*/
+	const canCreateByRole = new Set(
+		organizations
+			.filter(({ membership }) =>
+				canPerformDashboardOperation('project:create', {
+					role: membership.role
+				})
+			)
+			.map(({ organization }) => organization.id)
+	)
+	const projectLimitNotices: Record<string, LimitNoticeData> =
+		Object.fromEntries(
+			await Promise.all(
+				quotaEntries
+					.filter(
+						([organizationId]) =>
+							projectCreationCapabilities[organizationId]?.quotaExceeded &&
+							// Only where a project could be made but for the limit.
+							canCreateByRole.has(organizationId)
+					)
+					.map(async ([organizationId, quota]) => {
+						const upgradeTo = getRecommendedUpgrade(quota.effectivePlan)
+						const notice: LimitNoticeData = {
+							...describeLimitReached({
+								limitKey: 'projects_total',
+								limit: quota.projectsLimit,
+								plan: quota.effectivePlan,
+								upgradeTo
+							}),
+							upgrade: await resolveUpgradeAction({
+								organizationId,
+								actorUserId: user.id,
+								upgradeTo
+							}),
+							limitKey: 'projects_total',
+							plan: quota.effectivePlan
+						}
+						return [organizationId, notice] as const
+					})
+			)
+		)
+
 	const loaderData = {
 		user,
 		organizations,
-		projectCreationCapabilities
+		projectCreationCapabilities,
+		projectLimitNotices
 	}
 
 	return data(loaderData)
@@ -181,8 +229,8 @@ export async function action({ request }: Route.ActionArgs) {
 export { DashboardErrorBoundary as ErrorBoundary } from '../../../components/errors'
 
 const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
-	const { organizations, projectCreationCapabilities } = loaderData
-	const setUpgradeModal = useSetAtom(upgradeModalAtom)
+	const { organizations, projectCreationCapabilities, projectLimitNotices } =
+		loaderData
 	const csrfToken = useAuthenticityToken()
 
 	const location = useLocation()
@@ -242,33 +290,11 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 		canPerformDashboardOperation('project:create', { role: membership.role })
 	)
 
-	const openProjectQuotaUpgradeModal = () => {
-		const targetOrgCapability =
-			(selectedOrgQuota?.quotaExceeded && selectedOrgQuota) ||
-			quotaExceededCapabilities[0]
-
-		if (!targetOrgCapability) {
-			return
-		}
-
-		setUpgradeModal(
-			buildUpgradeModalState({
-				reason: 'quota_exceeded',
-				message:
-					targetOrgCapability.projectsLimit === null
-						? 'Project creation is currently unavailable for this organization. Upgrade to continue creating projects.'
-						: targetOrgCapability.projectsLimit === 1
-							? `Project quota reached (${targetOrgCapability.projectsTotal}/${targetOrgCapability.projectsLimit}). Free includes one project. Delete an existing project or upgrade to continue.`
-							: `Project quota reached (${targetOrgCapability.projectsTotal}/${targetOrgCapability.projectsLimit}). Upgrade to create more projects.`,
-				limitKey: 'projects_total',
-				currentValue: targetOrgCapability.projectsTotal,
-				limit: targetOrgCapability.projectsLimit,
-				plan: targetOrgCapability.plan ?? undefined,
-				upgradeTo: targetOrgCapability.upgradeTo,
-				actionAttempted: 'project_create'
-			})
-		)
-	}
+	// The organization chosen if it is at its limit, otherwise the first that is.
+	const limitNotice =
+		(selectedOrgId ? projectLimitNotices[selectedOrgId] : undefined) ??
+		Object.values(projectLimitNotices)[0] ??
+		null
 
 	const organizationsById = Object.fromEntries(
 		organizations.map(({ organization }) => [organization.id, organization])
@@ -291,61 +317,57 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 
 				<div className="overflow-y-auto p-6">
 					{/* No permission / quota warning */}
-					{!hasAnyCreatePermission && (
+					{!hasAnyCreatePermission &&
+					hasAnyQuotaExceeded &&
+					hasAnyRolePermission &&
+					limitNotice ? (
+						<LimitNotice
+							{...limitNotice}
+							className="mb-6"
+							actionAttempted="project_create"
+						/>
+					) : !hasAnyCreatePermission ? (
 						<div className="border-warning-border bg-warning-bg mb-6 flex items-start gap-3 rounded-lg border p-4">
 							<AlertCircle className="text-warning mt-0.5 h-5 w-5 shrink-0" />
 							<div className="space-y-2">
 								<p className="text-warning-foreground font-semibold">
-									{hasAnyQuotaExceeded && hasAnyRolePermission
-										? 'Project quota exceeded'
-										: 'No permission to create projects'}
+									No permission to create projects
 								</p>
 								<p className="text-warning-muted-foreground text-sm">
-									{hasAnyQuotaExceeded && hasAnyRolePermission
-										? 'Every organization you can access has reached its project quota. Upgrade to continue creating projects.'
-										: "You don't have permission to create projects in any of your organizations. Contact an organization owner or admin."}
+									You don&apos;t have permission to create projects in any of
+									your organizations. Contact an organization owner or admin.
 								</p>
-								{hasAnyQuotaExceeded && hasAnyRolePermission && (
-									<Button type="button" onClick={openProjectQuotaUpgradeModal}>
-										Upgrade plan
-									</Button>
-								)}
 							</div>
 						</div>
-					)}
+					) : null}
 
 					{/* Selected org permission warning */}
 					{selectedOrgId &&
-						!canCreateInSelectedOrg &&
-						hasAnyCreatePermission && (
-							<div className="border-warning-border bg-warning-bg mb-6 flex items-start gap-3 rounded-lg border p-4">
-								<AlertCircle className="text-warning mt-0.5 h-5 w-5 shrink-0" />
-								<div className="space-y-2">
-									<p className="text-warning-foreground font-semibold">
-										{selectedOrgQuota?.quotaExceeded
-											? 'Project quota exceeded'
-											: 'Insufficient permissions'}
-									</p>
-									<p className="text-warning-muted-foreground text-sm">
-										{selectedOrgQuota?.quotaExceeded
-											? selectedOrgQuota.projectsLimit === null
-												? 'Project creation is temporarily unavailable for this organization.'
-												: selectedOrgQuota.projectsLimit === 1
-													? `This organization reached its project quota (${selectedOrgQuota.projectsTotal}/${selectedOrgQuota.projectsLimit}). Free includes one project. Delete an existing project or upgrade to continue.`
-													: `This organization reached its project quota (${selectedOrgQuota.projectsTotal}/${selectedOrgQuota.projectsLimit}). Upgrade to create more projects.`
-											: "You don't have permission to create projects in this organization. Please select a different organization."}
-									</p>
-									{selectedOrgQuota?.quotaExceeded && (
-										<Button
-											type="button"
-											onClick={openProjectQuotaUpgradeModal}
-										>
-											Upgrade plan
-										</Button>
-									)}
-								</div>
+					!canCreateInSelectedOrg &&
+					hasAnyCreatePermission &&
+					selectedOrgQuota?.quotaExceeded &&
+					projectLimitNotices[selectedOrgId] ? (
+						<LimitNotice
+							{...projectLimitNotices[selectedOrgId]}
+							className="mb-6"
+							actionAttempted="project_create"
+						/>
+					) : selectedOrgId &&
+					  !canCreateInSelectedOrg &&
+					  hasAnyCreatePermission ? (
+						<div className="border-warning-border bg-warning-bg mb-6 flex items-start gap-3 rounded-lg border p-4">
+							<AlertCircle className="text-warning mt-0.5 h-5 w-5 shrink-0" />
+							<div className="space-y-2">
+								<p className="text-warning-foreground font-semibold">
+									Insufficient permissions
+								</p>
+								<p className="text-warning-muted-foreground text-sm">
+									You don&apos;t have permission to create projects in this
+									organization. Please select a different organization.
+								</p>
 							</div>
-						)}
+						</div>
+					) : null}
 
 					{/* Form */}
 					<Form {...form}>

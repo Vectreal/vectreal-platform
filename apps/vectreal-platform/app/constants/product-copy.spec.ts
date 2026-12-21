@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import { PLAN_ENTITLEMENTS } from './plan-config'
 import {
+	describeLimitReached,
 	ENTITLEMENT_DISPLAY_LABELS,
 	EVERY_PLAN_INCLUDES,
 	OFFERED_PLANS,
 	PLAN_COMPARISON_ROWS,
 	PLAN_OFFER_DESCRIPTIONS,
-	PRICING_PAGE_COPY
+	PRICING_PAGE_COPY,
+	upgradeActionLabel
 } from './product-copy'
 
 /**
@@ -142,5 +144,79 @@ describe('ENTITLEMENT_DISPLAY_LABELS', () => {
 			.map(([label]) => label)
 
 		expect(shared).toEqual([])
+	})
+})
+
+describe('describeLimitReached', () => {
+	it('names the limit, what the plan includes and what Team gives', () => {
+		expect(
+			describeLimitReached({
+				limitKey: 'scenes_total',
+				limit: 10,
+				plan: 'free',
+				upgradeTo: 'business'
+			})
+		).toEqual({
+			title: 'Scenes limit reached',
+			body: 'Free includes 10 scenes. Team gives you 2,000 scenes.'
+		})
+	})
+
+	it('reads a size as a size, and one of something in the singular', () => {
+		expect(
+			describeLimitReached({
+				limitKey: 'storage_bytes_total',
+				limit: 500_000_000,
+				plan: 'free',
+				upgradeTo: 'business'
+			}).body
+		).toBe('Free includes 500 MB of storage. Team gives you 100 GB of storage.')
+		expect(
+			describeLimitReached({
+				limitKey: 'projects_total',
+				limit: 1,
+				plan: 'free',
+				upgradeTo: 'business'
+			}).body
+		).toBe('Free includes 1 project. Team gives you unlimited projects.')
+	})
+
+	it('states the organization’s own limit, override included', () => {
+		expect(
+			describeLimitReached({
+				limitKey: 'folders_total',
+				limit: 40,
+				plan: 'free',
+				upgradeTo: 'business'
+			}).body
+		).toBe('Free includes 40 folders. Team gives you 5,000 folders.')
+	})
+
+	it('hands Enterprise to a conversation, and says nothing above it', () => {
+		const team = {
+			limitKey: 'scenes_published_concurrent',
+			limit: 100,
+			plan: 'business'
+		} as const
+		expect(
+			describeLimitReached({ ...team, upgradeTo: 'enterprise' }).body
+		).toBe(
+			'Team includes 100 published scenes. Enterprise sets your limits with you.'
+		)
+		expect(describeLimitReached({ ...team, upgradeTo: null }).body).toBe(
+			'Team includes 100 published scenes.'
+		)
+	})
+})
+
+describe('upgradeActionLabel', () => {
+	it.each([
+		['checkout', 'business', 'Upgrade to Team'],
+		['change', 'business', 'Change to Team'],
+		['contact', 'business', 'Talk to us about Team'],
+		['contact', 'enterprise', 'Talk to us about Enterprise'],
+		['billing', null, 'Update payment']
+	] as const)('labels %s %s as "%s"', (kind, plan, label) => {
+		expect(upgradeActionLabel(kind, plan)).toBe(label)
 	})
 })

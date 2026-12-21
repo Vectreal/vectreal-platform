@@ -1,5 +1,10 @@
 import { DASHBOARD_ROUTES } from '../../../constants/dashboard'
-import { isPaidPlan, isPlan, type Plan } from '../../../constants/plan-config'
+import {
+	isPaidPlan,
+	isPlan,
+	type LimitKey,
+	type Plan
+} from '../../../constants/plan-config'
 
 /**
  * Where a refusal sends the reader, decided once on the server.
@@ -31,6 +36,18 @@ export interface UpgradeAction {
 	/** The plan the action moves to; `null` for `billing`. */
 	plan: Plan | null
 	href: string
+}
+
+/**
+ * Everything the limit notice draws for a refusal the server already has:
+ * the words and the action. Built by `limitNoticeFor`, read by `LimitNotice`.
+ */
+export interface LimitNoticeData {
+	title: string
+	body: string
+	upgrade: UpgradeAction | null
+	limitKey: LimitKey
+	plan: Plan
 }
 
 /** The billing period a jump-off buys. Annual is chosen on the upgrade page. */

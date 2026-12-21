@@ -30,7 +30,7 @@ import {
 } from '../../components/dashboard'
 import { EmptyState } from '../../components/layout-components'
 import { ConfirmDestructiveDialog } from '../../components/shared/confirm-destructive-dialog'
-import { FeatureUnavailablePanel } from '../../components/upgrade/feature-unavailable-panel'
+import { LimitNotice } from '../../components/upgrade/limit-notice'
 import { useDashboardTableState } from '../../hooks/use-dashboard-table-state'
 import { useOncePerFetcherResponse } from '../../hooks/use-once-per-fetcher-response'
 import { resolveApiKeyState } from '../../lib/domain/auth/api-key-lifecycle'
@@ -43,10 +43,10 @@ import {
 import { resolveApiKeyValue } from '../../lib/domain/auth/api-key-value.server'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import {
-	getOrgSubscription,
 	hasEntitlement,
 	getRecommendedUpgrade
 } from '../../lib/domain/billing/entitlement-service.server'
+import { resolveUpgradeAction } from '../../lib/domain/billing/upgrade-action.server'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
@@ -131,17 +131,27 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 	const apiKeyEntitlementEntries = await Promise.all(
 		keyReaderOrgs.map(async ({ organization }) => {
-			const [entitlement, subscription] = await Promise.all([
-				hasEntitlement(organization.id, 'org_api_keys'),
-				getOrgSubscription(organization.id)
-			])
+			/*
+			  The effective plan, which `hasEntitlement` already resolved: a
+			  canceled Team organization is on Free, and its way back is Team,
+			  not Enterprise.
+			*/
+			const entitlement = await hasEntitlement(organization.id, 'org_api_keys')
 
+			const upgradeTo = getRecommendedUpgrade(entitlement.effectivePlan)
 			return [
 				organization.id,
 				{
 					granted: entitlement.granted,
-					plan: subscription.plan,
-					upgradeTo: getRecommendedUpgrade(subscription.plan)
+					plan: entitlement.effectivePlan,
+					// Resolved only where the notice is drawn: an org without keys.
+					upgrade: entitlement.granted
+						? null
+						: await resolveUpgradeAction({
+								organizationId: organization.id,
+								actorUserId: user.id,
+								upgradeTo
+							})
 				}
 			] as const
 		})
@@ -165,7 +175,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 	  includes API keys. The role is already settled by `api-key:read`, the same
 	  rule `getAllUserApiKeys` filters by in SQL through `rolesFor`.
 
-	  An organization without `org_api_keys` renders `FeatureUnavailablePanel`
+	  An organization without `org_api_keys` renders `LimitNotice`
 	  instead of a table, so decrypting its keys spends AES on markup that does
 	  not exist and puts plaintext in memory for nobody.
 	*/
@@ -651,15 +661,15 @@ export default function ApiKeysPage({ loaderData }: Route.ComponentProps) {
 								onRotate={handleRotate}
 							/>
 						) : (
-							<FeatureUnavailablePanel
+							<LimitNotice
 								title="API key management is temporarily unavailable"
-								description="This organization currently cannot manage API keys. Check billing state or organization access and try again."
+								body="This organization currently cannot manage API keys. Check billing state or organization access and try again."
 								plan={
 									apiKeysAccessByOrg[organizations[0].organization.id]?.plan
 								}
-								upgradeTo={
+								upgrade={
 									apiKeysAccessByOrg[organizations[0].organization.id]
-										?.upgradeTo ?? null
+										?.upgrade ?? null
 								}
 								actionAttempted="api_keys_view"
 							/>
@@ -700,13 +710,12 @@ export default function ApiKeysPage({ loaderData }: Route.ComponentProps) {
 											onRotate={handleRotate}
 										/>
 									) : (
-										<FeatureUnavailablePanel
+										<LimitNotice
 											title="API key management is temporarily unavailable"
-											description="This organization currently cannot manage API keys. Check billing state or organization access and try again."
+											body="This organization currently cannot manage API keys. Check billing state or organization access and try again."
 											plan={apiKeysAccessByOrg[org.organization.id]?.plan}
-											upgradeTo={
-												apiKeysAccessByOrg[org.organization.id]?.upgradeTo ??
-												null
+											upgrade={
+												apiKeysAccessByOrg[org.organization.id]?.upgrade ?? null
 											}
 											actionAttempted="api_keys_view"
 										/>
