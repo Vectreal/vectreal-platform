@@ -16,6 +16,7 @@ import { lightingAtom } from '../../../../../lib/stores/scene-settings-store'
 import { usePublishExport } from './use-bake-preview'
 import {
 	usePlanStudioFinish,
+	useStudioFinishInputs,
 	useStudioFinishPlan
 } from './use-studio-finish-plan'
 
@@ -53,6 +54,9 @@ const takesNothing = {
 	skipped: [{ material: 'body', reason: 'tiling-uvs' as const }]
 }
 const depthOnly: StudioFinishPlan = { occlusion: takes, lights: takesNothing }
+const inputs = { occlusion: 'reads-o', lights: 'reads-l', both: 'reads-b' }
+/** What the worker answers for `plan`. */
+const planned = (plan: StudioFinishPlan) => ({ plan, inputs })
 const neither: StudioFinishPlan = {
 	occlusion: takesNothing,
 	lights: takesNothing
@@ -83,6 +87,7 @@ function setup() {
 			usePlanStudioFinish()
 			return {
 				plan: useStudioFinishPlan(),
+				inputs: useStudioFinishInputs(),
 				publishExport: usePublishExport()
 			}
 		},
@@ -104,7 +109,7 @@ beforeEach(() => {
 	vi.clearAllMocks()
 	mocks.document = {}
 	mocks.exportDocumentGLB.mockResolvedValue({ data: new Uint8Array(4) })
-	mocks.planStudioFinishInWorker.mockResolvedValue(depthOnly)
+	mocks.planStudioFinishInWorker.mockResolvedValue(planned(depthOnly))
 	consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 
@@ -120,6 +125,8 @@ describe('planning the studio finish', () => {
 		const { hook } = setup()
 
 		await waitFor(() => expect(hook.result.current.plan).toEqual(depthOnly))
+		// And what each set of bakes would read, which a kept finish is found by.
+		expect(hook.result.current.inputs).toEqual(inputs)
 		expect(mocks.planStudioFinishInWorker).toHaveBeenCalledOnce()
 		expect(mocks.planStudioFinishInWorker).toHaveBeenCalledWith(
 			expect.any(Uint8Array)
@@ -147,7 +154,7 @@ describe('planning the studio finish', () => {
 	})
 
 	it('asks for no bake at all when no material can take either', async () => {
-		mocks.planStudioFinishInWorker.mockResolvedValue(neither)
+		mocks.planStudioFinishInWorker.mockResolvedValue(planned(neither))
 		const { hook } = setup()
 
 		await waitFor(() => expect(hook.result.current.plan).toEqual(neither))
@@ -156,10 +163,10 @@ describe('planning the studio finish', () => {
 	})
 
 	it('never applies a plan for an earlier pass that lands after a later one', async () => {
-		const first = deferred<StudioFinishPlan>()
+		const first = deferred<ReturnType<typeof planned>>()
 		mocks.planStudioFinishInWorker
 			.mockReturnValueOnce(first.promise)
-			.mockResolvedValueOnce(depthOnly)
+			.mockResolvedValueOnce(planned(depthOnly))
 		const { hook, store, setPassRevision } = setup()
 		await waitFor(() =>
 			expect(mocks.planStudioFinishInWorker).toHaveBeenCalledOnce()
@@ -167,7 +174,7 @@ describe('planning the studio finish', () => {
 
 		setPassRevision(1)
 		await waitFor(() => expect(hook.result.current.plan).toEqual(depthOnly))
-		await act(async () => first.resolve(neither))
+		await act(async () => first.resolve(planned(neither)))
 
 		expect(hook.result.current.plan).toEqual(depthOnly)
 		expect(store.get(studioFinishPlanAtom)?.source.passRevision).toBe(1)
@@ -228,11 +235,13 @@ describe('planning the studio finish', () => {
 		act(() =>
 			store.set(studioFinishPlanAtom, {
 				source: { document: {}, passRevision: 0 },
-				plan: neither
+				plan: neither,
+				inputs
 			})
 		)
 
 		expect(hook.result.current.plan).toBeNull()
+		expect(hook.result.current.inputs).toBeNull()
 	})
 
 	it('reads no plan made for another document, and lets go of it', async () => {

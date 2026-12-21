@@ -1,84 +1,98 @@
 /**
- * The studio finish this device keeps: one per scene, the least recently
+ * The studio finishes this device keeps: one per key, the least recently
  * used dropped past the limits, and never a reason for a save or publish to
  * fail. IndexedDB is stood in for by a map behind `idb`'s `openDB`.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import {
-	deleteCachedFinish,
-	finishesToEvict,
-	readCachedFinish,
-	STUDIO_FINISH_CACHE_LIMITS,
-	writeCachedFinish
-} from './studio-finish-cache'
+import { finishesToEvict } from './studio-finish-cache'
+
+type Cache = typeof import('./studio-finish-cache')
+// The tab keeps one connection, so each test opens the cache afresh.
+let readCachedFinish: Cache['readCachedFinish']
+let writeCachedFinish: Cache['writeCachedFinish']
+let STUDIO_FINISH_CACHE_LIMITS: Cache['STUDIO_FINISH_CACHE_LIMITS']
 
 const store = vi.hoisted(() => ({
 	stores: new Map<string, Map<string, Record<string, unknown>>>(),
 	filePuts: 0,
-	failing: false
+	failing: false,
+	opens: 0,
+	/** Another tab holds an older version open, so the upgrade waits. */
+	blockedByOlderTab: false,
+	/** Closes that tab: the upgrade waiting on it lands. */
+	closeOlderTab: () => {}
 }))
 const tableOf = (name: string) => {
 	if (!store.stores.has(name)) store.stores.set(name, new Map())
 	return store.stores.get(name)!
 }
-/** The scenes whose file is kept. */
+/** The keys whose file is kept. */
 const kept = () => tableOf('files')
 
 vi.mock('idb', () => ({
-	openDB: async () => {
+	openDB: async (
+		_name: string,
+		_version: number,
+		{ blocked }: { blocked?: () => void }
+	) => {
+		store.opens += 1
 		if (store.failing) throw new Error('storage blocked')
-		return {
+		const db = {
 			get: async (name: string, key: string) => tableOf(name).get(key),
-			put: async (name: string, row: { sceneId: string }) => {
+			put: async (name: string, row: { key: string }) => {
 				if (name === 'files') store.filePuts += 1
-				tableOf(name).set(row.sceneId, row)
+				tableOf(name).set(row.key, row)
 			},
 			getAll: async (name: string) => [...tableOf(name).values()],
 			delete: async (name: string, key: string) => {
 				tableOf(name).delete(key)
 			}
 		}
+		if (store.blockedByOlderTab) {
+			blocked?.()
+			// As idb does while it waits: it settles only once that tab closes.
+			return new Promise((resolve) => (store.closeOlderTab = () => resolve(db)))
+		}
+		return db
 	}
 }))
 
 const reports = { occlusion: { baked: ['body'], skipped: [] } }
-const finish = (bytes = 8, source = 'source-1') => ({
-	source,
+const finish = (bytes = 8, signature = 'read') => ({
 	reports,
-	file: new Uint8Array(bytes).fill(7).buffer
+	file: new Uint8Array(bytes).fill(7).buffer,
+	finishInput: { signature, occlusion: true, lights: false }
 })
 
-beforeEach(() => {
+beforeEach(async () => {
 	store.stores.clear()
 	store.filePuts = 0
+	store.opens = 0
 	store.failing = false
+	store.blockedByOlderTab = false
+	vi.resetModules()
+	;({ readCachedFinish, writeCachedFinish, STUDIO_FINISH_CACHE_LIMITS } =
+		await import('./studio-finish-cache'))
 })
 
 describe('the finish this device keeps', () => {
-	it('reads back what was written for the scene', async () => {
+	it('reads back what was written under the key', async () => {
 		await writeCachedFinish('s1', finish())
 
 		const kept = await readCachedFinish('s1')
 
-		expect(kept?.source).toBe('source-1')
 		expect(kept?.reports).toEqual(reports)
+		expect(kept?.finishInput).toEqual(finish().finishInput)
 		expect(new Uint8Array(kept!.file)).toEqual(new Uint8Array(8).fill(7))
 	})
 
-	it('reads back what its bakes read, so a later edit can keep it', async () => {
-		const finishInput = { signature: 'read', occlusion: true, lights: false }
-		await writeCachedFinish('s1', { ...finish(), finishInput })
-
-		expect((await readCachedFinish('s1'))?.finishInput).toEqual(finishInput)
-	})
-
-	it('keeps one per scene, the newest', async () => {
+	it('keeps one per key, the newest', async () => {
 		await writeCachedFinish('s1', finish(8, 'old'))
 		await writeCachedFinish('s1', finish(8, 'new'))
 
 		expect(kept().size).toBe(1)
-		expect((await readCachedFinish('s1'))?.source).toBe('new')
+		expect((await readCachedFinish('s1'))?.finishInput.signature).toBe('new')
 	})
 
 	it('marks a finish used without writing its file again', async () => {
@@ -90,15 +104,8 @@ describe('the finish this device keeps', () => {
 		expect(store.filePuts).toBe(puts)
 	})
 
-	it('has nothing for a scene it never kept one for', async () => {
+	it('has nothing for a key it never kept one under', async () => {
 		expect(await readCachedFinish('s2')).toBeNull()
-	})
-
-	it('drops a scene on request', async () => {
-		await writeCachedFinish('s1', finish())
-		await deleteCachedFinish('s1')
-
-		expect(await readCachedFinish('s1')).toBeNull()
 	})
 
 	it('drops the least recently used past the row limit', async () => {
@@ -132,12 +139,35 @@ describe('the finish this device keeps', () => {
 		}
 	})
 
+	it('reads as nothing, and writes nothing, while a tab from before holds the old cache', async () => {
+		store.blockedByOlderTab = true
+
+		expect(await readCachedFinish('s1')).toBeNull()
+		// Every call after the first fails as fast, rather than queueing.
+		expect(await writeCachedFinish('s1', finish())).toBe(false)
+		expect(await readCachedFinish('s1')).toBeNull()
+		expect(store.opens).toBe(1)
+
+		// The upgrade lands a moment after that tab closes.
+		store.closeOlderTab()
+		await new Promise((resolve) => setTimeout(resolve))
+
+		expect(await writeCachedFinish('s1', finish())).toBe(true)
+		expect(await readCachedFinish('s1')).not.toBeNull()
+	})
+
+	it('opens the cache once, for every read and write', async () => {
+		await writeCachedFinish('s1', finish())
+		await readCachedFinish('s1')
+
+		expect(store.opens).toBe(1)
+	})
+
 	it('reads as nothing, and writes nothing, when storage is blocked', async () => {
 		store.failing = true
 
 		expect(await readCachedFinish('s1')).toBeNull()
 		expect(await writeCachedFinish('s1', finish())).toBe(false)
-		await expect(deleteCachedFinish('s1')).resolves.toBeUndefined()
 	})
 })
 
@@ -148,9 +178,9 @@ describe('which finishes go', () => {
 		expect(
 			finishesToEvict(
 				[
-					{ sceneId: 'a', bytes: 1, usedAt: 1 },
-					{ sceneId: 'b', bytes: 1, usedAt: 3 },
-					{ sceneId: 'c', bytes: 1, usedAt: 2 }
+					{ key: 'a', bytes: 1, usedAt: 1 },
+					{ key: 'b', bytes: 1, usedAt: 3 },
+					{ key: 'c', bytes: 1, usedAt: 2 }
 				],
 				'b',
 				limits
@@ -162,8 +192,8 @@ describe('which finishes go', () => {
 		expect(
 			finishesToEvict(
 				[
-					{ sceneId: 'old', bytes: 60, usedAt: 9 },
-					{ sceneId: 'new', bytes: 60, usedAt: 1 }
+					{ key: 'old', bytes: 60, usedAt: 9 },
+					{ key: 'new', bytes: 60, usedAt: 1 }
 				],
 				'new',
 				limits
@@ -173,11 +203,7 @@ describe('which finishes go', () => {
 
 	it('drops the one just written when it alone is over the byte limit', () => {
 		expect(
-			finishesToEvict(
-				[{ sceneId: 'big', bytes: 101, usedAt: 1 }],
-				'big',
-				limits
-			)
+			finishesToEvict([{ key: 'big', bytes: 101, usedAt: 1 }], 'big', limits)
 		).toEqual(['big'])
 	})
 })

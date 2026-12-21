@@ -9,8 +9,7 @@ import { createBillingLimitErrorFromResponse } from '../../lib/domain/billing/cl
 import {
 	capturedThumbnailFrameAtom,
 	environmentFilesOf,
-	settledEnvironmentAtom,
-	savedFinishSourceAtom
+	settledEnvironmentAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
 import { amendSceneHistoryAtom } from '../../lib/stores/scene-history-store'
@@ -546,36 +545,6 @@ describe('useSceneSaveFlow', () => {
 		expect(recordSavedSource).not.toHaveBeenCalled()
 	})
 
-	// The finish source names the scene on screen, never the one left behind.
-	it('records no finish source once another scene has opened', async () => {
-		const store = getDefaultStore()
-		store.set(savedFinishSourceAtom, { sceneId: 'scene-2', source: 'source-2' })
-		let finish: (result: unknown) => void = () => {}
-		mockExecuteSceneSaveOrchestrator.mockReturnValue(
-			new Promise((resolve) => (finish = resolve))
-		)
-		const apiRef = renderHarness()
-
-		let saving: Promise<unknown> = Promise.resolve()
-		act(() => {
-			saving = apiRef.current?.saveSceneSettings() ?? saving
-		})
-		act(() => apiRef.current?.openScene('scene-2'))
-		await act(async () => {
-			finish({
-				sceneId: 'scene-1',
-				keptOriginal: null,
-				finishSource: 'source-1'
-			})
-			await saving
-		})
-
-		expect(store.get(savedFinishSourceAtom)).toEqual({
-			sceneId: 'scene-2',
-			source: 'source-2'
-		})
-	})
-
 	it('reports a choice about the original as unsaved again when the save fails', async () => {
 		mockExecuteSceneSaveOrchestrator.mockRejectedValue(new Error('offline'))
 		const settings = createSettings(1)
@@ -650,29 +619,6 @@ describe('useSceneSaveFlow', () => {
 		await waitFor(() =>
 			expect(changed.apiRef.current?.getHasUnsavedChanges()).toBe(true)
 		)
-	})
-
-	// The device keeps the finish under this key, so it must name the scene
-	// the save wrote before the save reads as done.
-	it("records the saved scene's finish source as the save lands", async () => {
-		const store = getDefaultStore()
-		store.set(savedFinishSourceAtom, null)
-		mockExecuteSceneSaveOrchestrator.mockResolvedValue({
-			sceneId: 'scene-1',
-			keptOriginal: null,
-			hotspotArtworkRewrites: [],
-			finishSource: 'source-1'
-		})
-		const apiRef = renderHarness()
-
-		await act(async () => {
-			await apiRef.current?.saveSceneSettings()
-		})
-
-		expect(store.get(savedFinishSourceAtom)).toEqual({
-			sceneId: 'scene-1',
-			source: 'source-1'
-		})
 	})
 
 	it('counts a pass since the last save as unsaved until it is saved', async () => {

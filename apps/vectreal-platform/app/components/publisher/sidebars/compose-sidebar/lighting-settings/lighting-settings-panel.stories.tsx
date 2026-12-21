@@ -76,7 +76,8 @@ function PanelOverScene({ plan }: { plan?: StudioFinishPlan }) {
 		if (plan) {
 			store.set(studioFinishPlanAtom, {
 				source: { document: undefined, passRevision: 0 },
-				plan
+				plan,
+				inputs: { occlusion: 'o', lights: 'l', both: 'b' }
 			})
 		}
 		return store

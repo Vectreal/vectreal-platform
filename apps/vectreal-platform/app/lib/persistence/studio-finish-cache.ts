@@ -1,36 +1,35 @@
-import { openDB } from 'idb'
+import { openDB, type IDBPDatabase } from 'idb'
 
 import type { StudioFinishInput } from '../../workers/publish-export.worker.types'
 import type { SavedStudioFinish } from '../domain/scene/studio-finish'
 
 /**
- * The studio finish kept on this device, one per scene.
+ * The studio finishes kept on this device.
  *
  * A finish is the working copy with its bakes drawn in and no codec applied.
- * It can always be drawn again from the draft, so it is never uploaded: it
- * stays here, where it lets the next publish of the same scene skip the bake.
+ * It can always be drawn again from the model, so it is never uploaded: it
+ * stays here, where it lets the next preview or publish skip the bake.
  * Another device, cleared site data or the browser's own eviction leaves no
- * row, and publish then bakes as it does the first time.
+ * row, and the finish is then drawn as it is the first time.
  *
- * `source` is what the server describes the saved scene as
- * (`describeFinishSource`: its model and its bakes), so a row is used only
- * while the saved scene is still what the finish was drawn from.
+ * A row is kept under what its bakes read (`keptFinishKey`): the model as
+ * the bakes see it and the bakes asked for. A finish is found again whenever
+ * the model and lighting on screen would bake the same thing, saved or not,
+ * in whichever scene.
  */
 export interface CachedStudioFinish {
-	source: string
 	reports: SavedStudioFinish['reports']
 	file: ArrayBuffer
-	/** What its bakes read; absent on a finish kept before it was recorded. */
-	finishInput?: StudioFinishInput
+	/** What its bakes read, so it can be written onto the model as it is now. */
+	finishInput: StudioFinishInput
 }
 
 /** The finish itself, read only when it is used. */
 interface FinishFile {
-	sceneId: string
-	source: string
+	key: string
 	reports: SavedStudioFinish['reports']
 	blob: Blob
-	finishInput?: StudioFinishInput
+	finishInput: StudioFinishInput
 }
 
 /**
@@ -38,7 +37,7 @@ interface FinishFile {
  * marking it used and choosing what to evict never rewrite or load the file.
  */
 interface FinishUsage {
-	sceneId: string
+	key: string
 	bytes: number
 	usedAt: number
 }
@@ -53,16 +52,65 @@ const DB_NAME = 'vectreal-studio-finish'
 const FILES = 'files'
 const USAGE = 'usage'
 
-const openFinishDB = () =>
-	openDB(DB_NAME, 1, {
-		upgrade(db) {
-			db.createObjectStore(FILES, { keyPath: 'sceneId' })
-			db.createObjectStore(USAGE, { keyPath: 'sceneId' })
+/*
+  Version 1 kept one finish per scene, under the saved scene's description.
+  Those rows cannot be found by what their bakes read, so they go: each is
+  drawn again the next time it is asked for.
+
+  An upgrade waits for every other tab's connection to close, and every open
+  of the database after it queues behind it, so a tab still open from before
+  would hold all of this one's reads and writes. The tab opens one connection
+  and shares it; while another tab blocks its upgrade, every call fails at
+  once and reads as no finish, and once that tab closes the upgrade lands and
+  calls work again. The connection steps aside for a newer version.
+*/
+interface FinishConnection {
+	db: Promise<IDBPDatabase>
+	/** Rejects as soon as another tab blocks the upgrade. */
+	blocked: Promise<never>
+}
+
+let connection: FinishConnection | null = null
+
+function finishDB(): Promise<IDBPDatabase> {
+	if (!connection) {
+		let markBlocked = () => {}
+		const blocked = new Promise<never>((_, reject) => {
+			markBlocked = () =>
+				reject(new Error('Another tab holds an older studio finish cache'))
+		})
+		// Read through the race below; unheard, it is no failure of its own.
+		blocked.catch(() => {})
+		const opened: FinishConnection = {
+			blocked,
+			db: openDB(DB_NAME, 2, {
+				upgrade(db) {
+					for (const name of [FILES, USAGE]) {
+						if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name)
+						db.createObjectStore(name, { keyPath: 'key' })
+					}
+				},
+				blocked: () => markBlocked(),
+				blocking(_current, _next, event) {
+					;(event.target as IDBDatabase).close()
+					if (connection === opened) connection = null
+				},
+				terminated() {
+					if (connection === opened) connection = null
+				}
+			})
 		}
-	})
+		opened.db.catch(() => {
+			if (connection === opened) connection = null
+		})
+		connection = opened
+	}
+	// Once open, the database wins even after a block: it is listed first.
+	return Promise.race([connection.db, connection.blocked])
+}
 
 /**
- * The scenes whose rows go so the rest fit the limits, least recently used
+ * The keys whose rows go so the rest fit the limits, least recently used
  * first. The row just written stays unless it alone is over the byte limit.
  */
 export function finishesToEvict(
@@ -75,11 +123,11 @@ export function finishesToEvict(
 	let bytes = 0
 	const evicted: string[] = []
 	for (const row of [
-		...byRecency.filter((each) => each.sceneId === keep),
-		...byRecency.filter((each) => each.sceneId !== keep)
+		...byRecency.filter((each) => each.key === keep),
+		...byRecency.filter((each) => each.key !== keep)
 	]) {
 		if (count + 1 > limits.rows || bytes + row.bytes > limits.bytes) {
-			evicted.push(row.sceneId)
+			evicted.push(row.key)
 			continue
 		}
 		count += 1
@@ -90,26 +138,25 @@ export function finishesToEvict(
 
 /*
   Every call is best effort: storage that is blocked, full or gone reads as no
-  finish, and a write that fails leaves publish to bake again. Neither may
-  fail a save or a publish.
+  finish, and a write that fails leaves the next publish to bake again.
+  Neither may fail a save or a publish.
 */
 
-/** The finish kept for `sceneId`, marked as just used; null without one. */
+/** The finish kept under `key`, marked as just used; null without one. */
 export async function readCachedFinish(
-	sceneId: string
+	key: string
 ): Promise<CachedStudioFinish | null> {
 	try {
-		const db = await openFinishDB()
-		const row = (await db.get(FILES, sceneId)) as FinishFile | undefined
+		const db = await finishDB()
+		const row = (await db.get(FILES, key)) as FinishFile | undefined
 		if (!row) return null
-		const usage = (await db.get(USAGE, sceneId)) as FinishUsage | undefined
+		const usage = (await db.get(USAGE, key)) as FinishUsage | undefined
 		await db.put(USAGE, {
-			sceneId,
+			key,
 			bytes: usage?.bytes ?? row.blob.size,
 			usedAt: Date.now()
 		} satisfies FinishUsage)
 		return {
-			source: row.source,
 			reports: row.reports,
 			file: await row.blob.arrayBuffer(),
 			finishInput: row.finishInput
@@ -119,25 +166,28 @@ export async function readCachedFinish(
 	}
 }
 
-/** Keeps `finish` as the scene's, replacing any it had, within the limits. */
+/** Keeps `finish` under `key`, replacing any kept there, within the limits. */
 export async function writeCachedFinish(
-	sceneId: string,
+	key: string,
 	finish: CachedStudioFinish
 ): Promise<boolean> {
 	try {
-		const db = await openFinishDB()
+		const db = await finishDB()
 		const bytes = finish.file.byteLength
 		const usage = (await db.getAll(USAGE)) as FinishUsage[]
-		const next: FinishUsage = { sceneId, bytes, usedAt: Date.now() }
+		const next: FinishUsage = { key, bytes, usedAt: Date.now() }
 		const evicted = finishesToEvict(
-			[...usage.filter((each) => each.sceneId !== sceneId), next],
-			sceneId
+			[...usage.filter((each) => each.key !== key), next],
+			key
 		)
-		await Promise.all(evicted.map((id) => removeFinish(db, id)))
-		if (evicted.includes(sceneId)) return false
+		await Promise.all(
+			evicted.map((each) =>
+				Promise.all([db.delete(FILES, each), db.delete(USAGE, each)])
+			)
+		)
+		if (evicted.includes(key)) return false
 		await db.put(FILES, {
-			sceneId,
-			source: finish.source,
+			key,
 			reports: finish.reports,
 			finishInput: finish.finishInput,
 			blob: new Blob([finish.file], { type: 'model/gltf-binary' })
@@ -147,20 +197,4 @@ export async function writeCachedFinish(
 	} catch {
 		return false
 	}
-}
-
-/** Drops the scene's finish, as when it no longer matches the saved scene. */
-export async function deleteCachedFinish(sceneId: string): Promise<void> {
-	try {
-		await removeFinish(await openFinishDB(), sceneId)
-	} catch {
-		// Nothing to undo: a row left behind is never used while it mismatches.
-	}
-}
-
-async function removeFinish(
-	db: Awaited<ReturnType<typeof openFinishDB>>,
-	sceneId: string
-) {
-	await Promise.all([db.delete(FILES, sceneId), db.delete(USAGE, sceneId)])
 }

@@ -58,11 +58,13 @@ import type {
 	PublishExportMessage,
 	PublishExportOutcome,
 	PublishExportRequest,
+	StudioFinishInputs,
 	StudioFinishPlanMessage,
 	StudioFinishPlanRequest,
 	StudioFinishRewriteMessage,
 	StudioFinishRewriteRequest
 } from './publish-export.worker.types'
+import type { FinishBakes } from '@vctrl/core/light-bake'
 import type { BakeFailure } from '@vctrl/core/occlusion-bake'
 
 function post(
@@ -123,16 +125,21 @@ async function planStudioFinish({ buffer }: StudioFinishPlanRequest) {
 		const document = await new ModelExporter().readGlbDocument(
 			new Uint8Array(buffer)
 		)
-		const layout = await planBakeUvsFor(document, {
-			occlusion: true,
-			lights: true
-		})
+		const both = { occlusion: true, lights: true }
+		const layout = await planBakeUvsFor(document, both)
 		const occlusion = planOcclusionBake(document, { layout })
 		const lights = await planLightBake(document, layout)
 		post({
 			type: 'done',
-			occlusion: bakeReport(document, occlusion.targets, occlusion.skipped),
-			lights: bakeReport(document, lights.targets, lights.skipped)
+			plan: {
+				occlusion: bakeReport(document, occlusion.targets, occlusion.skipped),
+				lights: bakeReport(document, lights.targets, lights.skipped)
+			},
+			inputs: {
+				both: await finishInputSignature(document, layout, both),
+				occlusion: await inputOf(document, { occlusion: true, lights: false }),
+				lights: await inputOf(document, { occlusion: false, lights: true })
+			} satisfies StudioFinishInputs
 		})
 	} catch (error) {
 		post({
@@ -141,6 +148,18 @@ async function planStudioFinish({ buffer }: StudioFinishPlanRequest) {
 				error instanceof Error ? error.message : 'Studio finish plan failed'
 		})
 	}
+}
+
+/** What `bakes` alone would read, laid out as an export of only them lays it out. */
+async function inputOf(
+	document: Parameters<typeof finishInputSignature>[0],
+	bakes: FinishBakes
+) {
+	return finishInputSignature(
+		document,
+		await planBakeUvsFor(document, bakes),
+		bakes
+	)
 }
 
 /**

@@ -1,6 +1,7 @@
 import { bakedLightsSignature, litLights, resolveLighting } from '@vctrl/core'
 
 import type {
+	FinishBakesId,
 	PublishExportOutcome,
 	PublishExportRequest,
 	StudioFinishPlan
@@ -75,3 +76,26 @@ export function bakesKey(
 		lights: lights && bakedLightsSignature(lights)
 	})
 }
+
+/**
+ * Which set of bakes a request holds, as `StudioFinishInputs` names it; null
+ * when it bakes nothing.
+ */
+export function finishBakesId({
+	occlusion,
+	lights
+}: Pick<PublishExportRequest, 'occlusion' | 'lights'>): FinishBakesId | null {
+	if (occlusion && lights) return 'both'
+	if (occlusion) return 'occlusion'
+	return lights ? 'lights' : null
+}
+
+/**
+ * What a studio finish this device keeps is stored and found under: what the
+ * bakes that can run would read from the model (`StudioFinishInputs`, from the
+ * plan, never the bake's own record) and the bakes asked for, down to the
+ * lights a light map holds (`bakesKey`). Nothing else: no scene, no save, no
+ * codec.
+ */
+export const keptFinishKey = (signature: string, bakes: string) =>
+	`${signature}\n${bakes}`
