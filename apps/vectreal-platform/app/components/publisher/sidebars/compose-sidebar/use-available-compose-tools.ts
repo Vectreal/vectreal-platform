@@ -7,7 +7,6 @@ import {
 	processAtom
 } from '../../../../lib/stores/publisher-config-store'
 import { animationDriftAtom } from '../../../../lib/stores/scene-settings-store'
-import { useSourceMaterialVariants } from '../../use-source-materials'
 import { useModelClips } from './animation-settings/use-animation-reconciliation'
 import {
 	COMPOSE_TOOL_DEFINITIONS,
@@ -18,10 +17,8 @@ import {
 /**
  * The Compose tools the model has something for, in the toolbar's order.
  *
- * Variants are read from the source, so an optimization pass, which keeps
- * the source, never takes the tool away. Animation also stays while the
- * model lost clips a saved scene played and that change is not saved yet,
- * so the tool can still say what changed.
+ * Animation also stays while the model lost clips a saved scene played and
+ * that change is not saved yet, so the tool can still say what changed.
  *
  * While no model is loaded the tools that need one are left out, but an open
  * one is not closed: the model arriving may have what it edits. Once a model
@@ -34,17 +31,15 @@ export function useAvailableComposeTools(): ComposeToolDefinition[] {
 	const source = file ? optimizer.getSource() : null
 	const hasClips = useModelClips().length > 0
 	const hasDrift = useAtomValue(animationDriftAtom) !== null
-	const hasVariants = (useSourceMaterialVariants()?.names.length ?? 0) > 0
 
 	const tools = useMemo(() => {
 		const has: Record<ComposeToolData, boolean> = {
-			'material-variants': hasVariants,
 			'animation-clips': hasClips || hasDrift
 		}
 		return COMPOSE_TOOL_DEFINITIONS.filter(
 			({ needs }) => needs === undefined || has[needs]
 		)
-	}, [hasVariants, hasClips, hasDrift])
+	}, [hasClips, hasDrift])
 
 	const openTool = useAtomValue(openComposeToolAtom)
 	const setProcess = useSetAtom(processAtom)

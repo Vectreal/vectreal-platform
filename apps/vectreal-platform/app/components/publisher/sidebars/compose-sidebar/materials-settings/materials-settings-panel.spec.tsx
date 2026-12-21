@@ -22,6 +22,7 @@ import {
 	materialHighlightAtom,
 	materialPickAtom,
 	materialPreviewAtom,
+	materialVariantPreviewAtom,
 	stageMaterialVariantsAtom,
 	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
@@ -57,6 +58,12 @@ vi.mock('../../../use-source-materials', () => ({
 		byFingerprint: sourceMaterials.byFingerprint
 	}),
 	useSourceMaterialVariants: () => sourceMaterials.variants
+}))
+const viewer = vi.hoisted(() => ({ execute: vi.fn() }))
+vi.mock('../../../publisher-viewer-capture-context', () => ({
+	usePublisherViewerCapture: () => ({
+		commandExecutor: { current: { execute: viewer.execute } }
+	})
 }))
 /** Image 0 is a PNG drawn as a thumbnail; image 1 a KTX2, which draws none. */
 vi.mock('../../../use-texture-thumbs', () => ({
@@ -1286,5 +1293,65 @@ describe('the Materials tool on a model with variants', () => {
 			expect(screen.queryByRole('heading', { name: 'Velvet' })).toBeNull()
 		)
 		expect(screen.getByRole('button', { name: /BrakeDisc/ })).toBeTruthy()
+	})
+
+	it('marks the materials another variant swaps, and only those', () => {
+		renderPanel()
+
+		expect(
+			screen.getByRole('button', { name: /Unnamed/ }).textContent
+		).toContain('Per variant')
+		expect(
+			screen.getByRole('button', { name: /BrakeDisc/ }).textContent
+		).not.toContain('Per variant')
+	})
+
+	it('chooses the variant on the stage at its top, and lists what it puts on', async () => {
+		const store = renderPanel((store) =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: null,
+				variants: ['Peacock']
+			})
+		)
+
+		fireEvent.click(screen.getByRole('radio', { name: 'Peacock' }))
+		expect(store.get(materialVariantPreviewAtom)).toEqual({
+			variant: 'Peacock'
+		})
+		// The stage reports the variant it now shows.
+		await act(async () =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: 'Peacock',
+				variants: ['Peacock']
+			})
+		)
+
+		expect(
+			screen.getByRole('radio', { name: 'Peacock' }).getAttribute('data-state')
+		).toBe('on')
+		expect(screen.getByRole('button', { name: /Velvet/ })).toBeTruthy()
+	})
+
+	it('puts the stage back on the variant the scene opens on when Materials closes', () => {
+		const store = createStore()
+		store.set(stageMaterialVariantsAtom, {
+			variant: 'Peacock',
+			variants: ['Peacock']
+		})
+		store.set(materialVariantPreviewAtom, { variant: 'Peacock' })
+		const { unmount } = render(
+			<Provider store={store}>
+				<MaterialsSettings />
+			</Provider>
+		)
+		viewer.execute.mockClear()
+
+		unmount()
+
+		expect(store.get(materialVariantPreviewAtom)).toBeNull()
+		expect(viewer.execute).toHaveBeenCalledWith({
+			type: 'set_material_variant',
+			variant: null
+		})
 	})
 })

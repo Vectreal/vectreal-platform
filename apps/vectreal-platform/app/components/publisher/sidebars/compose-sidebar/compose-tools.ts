@@ -4,8 +4,7 @@ import {
 	Image,
 	Lightbulb,
 	Locate,
-	Palette,
-	SwatchBook
+	Palette
 } from 'lucide-react'
 
 import { AnimationToolSettings } from './animation-settings'
@@ -14,7 +13,6 @@ import { CameraControlsSettings } from './camera-controls-settings'
 import { HotspotsSettings } from './hotspot-settings'
 import { LightingSettings } from './lighting-settings'
 import { MaterialsSettings } from './materials-settings'
-import { VariantSettings } from './variant-settings'
 
 import type { ComposeTool } from '../../../../types/publisher-config'
 import type { LucideIcon } from 'lucide-react'
@@ -25,7 +23,7 @@ import type { ComponentType } from 'react'
  * names one shows only while the model has it; the others always show,
  * because what they edit is the scene's own or something the author adds.
  */
-type ComposeToolData = 'material-variants' | 'animation-clips'
+type ComposeToolData = 'animation-clips'
 
 interface ComposeToolDefinition {
 	value: ComposeTool
@@ -61,19 +59,9 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 		label: 'Materials',
 		shortLabel: 'Materials',
 		description:
-			"Correct the model's own materials: color, metal, roughness, clearcoat, emission, transparency and shadows.",
+			"Correct the colors and finishes of the model's own materials.",
 		icon: Palette,
 		component: MaterialsSettings
-	},
-	{
-		value: 'variants',
-		needs: 'material-variants',
-		label: 'Variants',
-		shortLabel: 'Variants',
-		description:
-			'Show the finishes the model carries as material variants, choose the one the scene opens on, and give visitors a picker.',
-		icon: SwatchBook,
-		component: VariantSettings
 	},
 	{
 		value: 'camera-controls',

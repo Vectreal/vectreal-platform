@@ -18,8 +18,7 @@ import type { ReactNode } from 'react'
 
 const model = vi.hoisted(() => ({
 	file: null as null | { animations: unknown[] },
-	source: null as null | Uint8Array,
-	variants: null as null | { names: string[] }
+	source: null as null | Uint8Array
 }))
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
@@ -27,9 +26,6 @@ vi.mock('@vctrl/hooks/use-load-model', () => ({
 		file: model.file,
 		optimizer: { getSource: () => model.source }
 	})
-}))
-vi.mock('../../use-source-materials', () => ({
-	useSourceMaterialVariants: () => model.variants
 }))
 
 /** A saved clip's config, as a drift report names one. */
@@ -63,30 +59,13 @@ const openTool = (store: ReturnType<typeof createStore>, tool: ComposeTool) =>
 beforeEach(() => {
 	model.file = { animations: [] }
 	model.source = new Uint8Array([1])
-	model.variants = null
 })
 
 describe('useAvailableComposeTools', () => {
-	it('leaves out Variants and Animation for a model with neither', () => {
+	it('leaves out Animation for a model without clips', () => {
 		const { result } = runHook(createStore())
 
 		expect(result.current).toEqual(ALWAYS)
-	})
-
-	it('shows Variants for a model with named variants', () => {
-		model.variants = { names: ['Linen', 'Leather'] }
-
-		const { result } = runHook(createStore())
-
-		expect(result.current).toContain('variants')
-	})
-
-	it('leaves out Variants when no declared variant can be chosen', () => {
-		model.variants = { names: [] }
-
-		const { result } = runHook(createStore())
-
-		expect(result.current).not.toContain('variants')
 	})
 
 	it('shows Animation for a model with clips', () => {
@@ -125,24 +104,6 @@ describe('useAvailableComposeTools', () => {
 		model.source = new Uint8Array([2])
 		act(() => rerender())
 		expect(store.get(processAtom).showSidebar).toBe(false)
-	})
-
-	it('waits for the source before closing Variants on the next model', () => {
-		model.variants = { names: ['Linen'] }
-		const store = createStore()
-		openTool(store, 'variants')
-		const { rerender } = runHook(store)
-
-		// While the next model's source is read, its variants are not known.
-		model.source = null
-		model.variants = null
-		act(() => rerender())
-		expect(store.get(processAtom).showSidebar).toBe(true)
-
-		model.source = new Uint8Array([2])
-		model.variants = { names: ['Leather'] }
-		act(() => rerender())
-		expect(store.get(processAtom).showSidebar).toBe(true)
 	})
 
 	it('leaves Animation open when a save clears the drift that kept it', () => {

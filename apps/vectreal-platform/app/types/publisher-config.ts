@@ -4,7 +4,6 @@ export type ComposeTool =
 	| 'lighting'
 	| 'background'
 	| 'materials'
-	| 'variants'
 	| 'camera-controls'
 	| 'hotspots'
 	| 'animation'
