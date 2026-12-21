@@ -16,7 +16,6 @@ import { sceneMetaAtom } from '../../../../../lib/stores/publisher-config-store'
 import { presentationAtom } from '../../../../../lib/stores/scene-settings-store'
 import { EmbedAccessSection } from '../../../../embed/embed-access-section'
 import { EmbedCodeSection } from '../../../../embed/embed-code-section'
-import { useEmbedApiKeys } from '../../../../embed/use-embed-api-keys'
 import { InfoTooltip } from '../../../../info-tooltip'
 import { DetailPanelSection, InlineNotice } from '../../../../layout-components'
 import {
@@ -32,11 +31,18 @@ import { LoadSceneSetting } from './load-scene-setting'
 import { ViewerLanguageSetting } from './viewer-language-setting'
 import { WhatVisitorsSee } from './what-visitors-see'
 
+import type { EmbedApiKeysApi } from '../../../../embed/use-embed-api-keys'
+
 interface PublishOptionsProps {
 	sceneId?: string
 	projectId?: string
 	/** Access and Embed code are about a live scene, so they wait for one. */
 	isPublished: boolean
+	/**
+	 * The project's keys, read once by the sidebar for these items and the
+	 * live block on its root.
+	 */
+	keysApi: EmbedApiKeysApi
 }
 
 /**
@@ -58,7 +64,8 @@ interface PublishOptionsProps {
 export const PublishOptions: FC<PublishOptionsProps> = ({
 	sceneId,
 	projectId,
-	isPublished
+	isPublished,
+	keysApi
 }) => {
 	const [presentation, setPresentation] = useAtom(presentationAtom)
 	const compressesTexturesForGpu = useCompressesTexturesForGpu()
@@ -176,7 +183,19 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 				</DetailPanelSection>
 
 				{isPublished && sceneId && projectId && (
-					<EmbedItems sceneId={sceneId} projectId={projectId} />
+					<>
+						<EmbedAccessSection
+							projectId={projectId}
+							keysApi={keysApi}
+							collapsible={{ value: 'access' }}
+						/>
+						<EmbedCodeSection
+							sceneId={sceneId}
+							projectId={projectId}
+							keysApi={keysApi}
+							collapsible={{ value: 'embed-code' }}
+						/>
+					</>
 				)}
 
 				<DetailPanelSection
@@ -191,33 +210,5 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 				</DetailPanelSection>
 			</Accordion>
 		</motion.div>
-	)
-}
-
-/**
- * Access and Embed code over one read of the project's keys, so each closed
- * item's hint knows what is inside without opening it. Its own component so
- * the keys are read only once the scene is live.
- */
-const EmbedItems: FC<{ sceneId: string; projectId: string }> = ({
-	sceneId,
-	projectId
-}) => {
-	const keysApi = useEmbedApiKeys({ projectId, enabled: true })
-
-	return (
-		<>
-			<EmbedAccessSection
-				projectId={projectId}
-				keysApi={keysApi}
-				collapsible={{ value: 'access' }}
-			/>
-			<EmbedCodeSection
-				sceneId={sceneId}
-				projectId={projectId}
-				keysApi={keysApi}
-				collapsible={{ value: 'embed-code' }}
-			/>
-		</>
 	)
 }

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { AI_HANDOFF_TARGETS } from '../../ai-handoff/ai-handoff-targets'
 import { docsPages } from '../../docs/docs-manifest'
 import {
+	AGENTS_DOCS_PATH,
 	buildEmbedAgentPrompt,
 	buildEmbedPath,
 	buildEmbedUrl,
@@ -17,6 +18,7 @@ import {
 	EMBED_COPY,
 	EMBED_DOCS_PATH,
 	EMBED_SDK_DOCS_PATH,
+	EMBED_SNIPPET_MCP_TOOL,
 	escapeHtmlAttributeValue
 } from './embed-snippet'
 
@@ -696,9 +698,73 @@ describe('buildEmbedAgentPrompt', () => {
 		)
 	})
 
-	it('points at both guides as markdown twins on the canonical site', () => {
+	const keyless = buildEmbedUrl({
+		origin: ORIGIN,
+		projectId: PROJECT_ID,
+		sceneId: SCENE_ID
+	})
+	const keylessCode = {
+		html: buildResponsiveEmbedSnippet({ src: keyless }),
+		url: keyless
+	}
+	const NO_KEY = 'No API key is needed: the embed URL works as it is.'
+	const MCP = `If the Vectreal MCP server is connected, ${EMBED_SNIPPET_MCP_TOOL} with scene id ${SCENE_ID} returns this same snippet.`
+
+	it('says a keyless URL needs no key, and never says it of a keyed one', () => {
+		expect(prompt([], keylessCode)).toContain(NO_KEY)
+		expect(prompt([])).not.toContain(NO_KEY)
+	})
+
+	it('never says the URL works where the lines above say it does not', () => {
+		// Restricted with none listed: refused on every site.
+		expect(prompt([], keylessCode, 'agent', true)).not.toContain(NO_KEY)
+		// A local instance no visitor can reach.
+		const local = buildEmbedUrl({
+			origin: 'http://localhost:4200',
+			projectId: PROJECT_ID,
+			sceneId: SCENE_ID
+		})
+		expect(prompt([], { html: '', url: local })).not.toContain(NO_KEY)
+		// Listed sites: it works there, as the line above says.
+		expect(prompt(['shop.example.com'], keylessCode)).toContain(NO_KEY)
+	})
+
+	it('names the MCP tool that returns the same snippet, as the CLI serves it', () => {
+		const operations = readFileSync(
+			join(
+				dirname(fileURLToPath(import.meta.url)),
+				'../../../../../../packages/cli/src/operations/scenes.ts'
+			),
+			'utf8'
+		)
+		expect(operations).toContain(`name: '${EMBED_SNIPPET_MCP_TOOL}'`)
+		expect(prompt([], keylessCode)).toContain(MCP)
+	})
+
+	it('offers the MCP tool only where it returns the same snippet, to an agent', () => {
+		// The tool answers keyless, on vectreal.com.
+		expect(prompt([])).not.toContain(EMBED_SNIPPET_MCP_TOOL)
+		const staging = buildEmbedUrl({
+			origin: 'https://staging.vectreal.com',
+			projectId: PROJECT_ID,
+			sceneId: SCENE_ID
+		})
+		expect(prompt([], { html: '', url: staging })).not.toContain(
+			EMBED_SNIPPET_MCP_TOOL
+		)
+		// A chat has no MCP server to call.
+		expect(prompt([], keylessCode, 'chat')).not.toContain(
+			EMBED_SNIPPET_MCP_TOOL
+		)
+	})
+
+	it('points at every guide as markdown twins on the canonical site', () => {
 		const text = prompt(['shop.example.com'])
-		for (const path of [EMBED_DOCS_PATH, EMBED_SDK_DOCS_PATH]) {
+		for (const path of [
+			EMBED_DOCS_PATH,
+			EMBED_SDK_DOCS_PATH,
+			AGENTS_DOCS_PATH
+		]) {
 			expect(text).toContain(`https://vectreal.com${path}.md`)
 			expect(docsPages.map((page) => `/docs/${page.slug}`)).toContain(path)
 		}

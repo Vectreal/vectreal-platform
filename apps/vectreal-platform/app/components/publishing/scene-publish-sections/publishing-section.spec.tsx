@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
 	act,
+	cleanup,
 	fireEvent,
 	render,
 	screen,
@@ -12,7 +13,12 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { formatShortDate } from '../../../constants/limit-format'
-import { PublishingSection, type PublishingAction } from './publishing-section'
+import {
+	FIRST_PUBLISH_DESCRIPTION,
+	FIRST_PUBLISH_LABEL,
+	PublishingSection,
+	type PublishingAction
+} from './publishing-section'
 
 import type { ScenePublishStateResponse } from '../../../types/api'
 
@@ -114,18 +120,47 @@ describe('the Publisher action', () => {
 		const onPublish = vi.fn()
 		renderSection(DRAFT, publish(onPublish))
 
-		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(screen.getByRole('button', { name: FIRST_PUBLISH_LABEL }))
 		expect(onPublish).not.toHaveBeenCalled()
 
 		fireEvent.click(await confirmButton())
 		await waitFor(() => expect(onPublish).toHaveBeenCalledTimes(1))
 	})
 
+	it('names what a first publish leads to, and only a first one', () => {
+		renderSection(DRAFT, publish())
+		expect(
+			screen.getByRole('button', { name: 'Publish and get embed code' })
+		).not.toBeNull()
+		cleanup()
+
+		renderSection(PUBLISHED, publish())
+		expect(screen.getByRole('button', { name: 'Republish' })).not.toBeNull()
+		expect(
+			screen.queryByRole('button', { name: FIRST_PUBLISH_LABEL })
+		).toBeNull()
+	})
+
+	it('says in the confirmation that the embed code comes next and nothing lists it', async () => {
+		renderSection(DRAFT, publish())
+		fireEvent.click(screen.getByRole('button', { name: FIRST_PUBLISH_LABEL }))
+
+		const dialog = await screen.findByRole('alertdialog', {
+			name: 'Publish this scene?'
+		})
+		expect(dialog.textContent).toContain(
+			"Next you get its embed code. Vectreal doesn't list it anywhere."
+		)
+		expect(FIRST_PUBLISH_DESCRIPTION).toBe(
+			"Next you get its embed code. Vectreal doesn't list it anywhere."
+		)
+	})
+
 	it('closes the dialog as the publish starts, not when it ends', async () => {
 		const onPublish = vi.fn(() => new Promise<void>(() => {}))
 		renderSection(DRAFT, publish(onPublish))
 
-		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(screen.getByRole('button', { name: FIRST_PUBLISH_LABEL }))
 		fireEvent.click(await confirmButton())
 
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
@@ -164,7 +199,7 @@ describe('the Publisher action', () => {
 		}
 		const router = createMemoryRouter([{ path: '/', element: <Host /> }])
 		render(<RouterProvider router={router} />)
-		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(screen.getByRole('button', { name: FIRST_PUBLISH_LABEL }))
 		fireEvent.click(await confirmButton())
 
 		act(() => show({ ...DRAFT, sceneId: 'scene-2' }))
@@ -189,7 +224,7 @@ describe('the Publisher action', () => {
 			publish(() => Promise.resolve(PUBLISHED))
 		)
 
-		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(screen.getByRole('button', { name: FIRST_PUBLISH_LABEL }))
 		fireEvent.click(await confirmButton())
 
 		expect(await screen.findByText('Live')).not.toBeNull()
@@ -310,7 +345,7 @@ describe('revoking', () => {
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByRole('button', { name: 'Publish' })
+				screen.getByRole('button', { name: FIRST_PUBLISH_LABEL })
 			)
 		)
 	})
@@ -334,7 +369,7 @@ describe('revoking', () => {
 		}
 
 		await revoke()
-		fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+		fireEvent.click(screen.getByRole('button', { name: FIRST_PUBLISH_LABEL }))
 		fireEvent.click(await confirmButton())
 		expect(await screen.findByText('Live')).not.toBeNull()
 		await revoke()
