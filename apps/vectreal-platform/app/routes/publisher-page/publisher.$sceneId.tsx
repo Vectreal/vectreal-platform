@@ -58,6 +58,8 @@ import {
 	litVisitorControlAtom,
 	publishViewShowingAtom,
 	showsVisitorChromeAtom,
+	materialVariantPreviewAtom,
+	stageMaterialVariantsAtom,
 	openHotspotInHotspotToolAtom,
 	openingFramedAtom,
 	sceneMetaAtom,
@@ -144,6 +146,8 @@ const PublisherPage = () => {
 	const heldHotspotCardId = useAtomValue(heldHotspotCardIdAtom)
 	const sceneMeta = useAtomValue(sceneMetaAtom)
 	const presentation = useAtomValue(presentationAtom)
+	const materialVariantPreview = useAtomValue(materialVariantPreviewAtom)
+	const setStageMaterialVariants = useSetAtom(stageMaterialVariantsAtom)
 	// The tool whose panel is open, not the one merely selected. Every in-scene
 	// affordance below scopes to it, so no tool's handles outlive its drawer.
 	const openComposeTool = useAtomValue(openComposeToolAtom)
@@ -249,6 +253,12 @@ const PublisherPage = () => {
 			if (event.type === 'initial_framing_completed') {
 				setOpeningFramed({ sceneId: currentSceneId, file })
 			}
+			if (event.type === 'material_variant_changed') {
+				setStageMaterialVariants({
+					variant: event.variant,
+					variants: event.variants
+				})
+			}
 			captureOpeningView(event)
 		},
 		[
@@ -257,6 +267,7 @@ const PublisherPage = () => {
 			file,
 			setSettledEnvironment,
 			setOpeningFramed,
+			setStageMaterialVariants,
 			viewArrived
 		]
 	)
@@ -469,7 +480,11 @@ const PublisherPage = () => {
 						}
 						// A preview: the author's own presses never use the hint up.
 						interactionHintMode="whileEnabled"
-						materialVariant={presentation?.materialVariant}
+						materialVariant={
+							materialVariantPreview
+								? materialVariantPreview.variant
+								: presentation?.materialVariant
+						}
 						showMaterialVariantPicker={
 							showsVisitorChrome &&
 							shouldShowMaterialVariantPicker(presentation)

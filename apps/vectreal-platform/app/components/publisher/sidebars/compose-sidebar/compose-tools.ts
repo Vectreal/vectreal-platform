@@ -4,7 +4,8 @@ import {
 	Image,
 	Lightbulb,
 	Locate,
-	Palette
+	Palette,
+	SwatchBook
 } from 'lucide-react'
 
 import { AnimationToolSettings } from './animation-settings'
@@ -13,6 +14,7 @@ import { CameraControlsSettings } from './camera-controls-settings'
 import { HotspotsSettings } from './hotspot-settings'
 import { LightingSettings } from './lighting-settings'
 import { MaterialsSettings } from './materials-settings'
+import { VariantSettings } from './variant-settings'
 
 import type { ComposeTool } from '../../../../types/publisher-config'
 import type { LucideIcon } from 'lucide-react'
@@ -54,6 +56,15 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 			"Correct the model's own materials: color, metal, roughness, clearcoat, emission, transparency and shadows.",
 		icon: Palette,
 		component: MaterialsSettings
+	},
+	{
+		value: 'variants',
+		label: 'Variants',
+		shortLabel: 'Variants',
+		description:
+			'Show the finishes the model carries as material variants, choose the one the scene opens on, and give visitors a picker.',
+		icon: SwatchBook,
+		component: VariantSettings
 	},
 	{
 		value: 'camera-controls',

@@ -14,7 +14,8 @@ import {
 	litVisitorControlAtom,
 	processAtom,
 	publishViewOpenAtom,
-	showsVisitorChromeAtom
+	showsVisitorChromeAtom,
+	stageMaterialVariantsAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	animationAtom,
@@ -79,7 +80,38 @@ describe('What visitors see', () => {
 			[...document.querySelectorAll('[data-visitor-control]')].map((element) =>
 				element.getAttribute('data-visitor-control')
 			)
-		).toEqual(['info', 'hints', 'fullscreen', 'switcher', 'playback', 'back'])
+		).toEqual([
+			'info',
+			'hints',
+			'fullscreen',
+			'variants',
+			'switcher',
+			'playback',
+			'back'
+		])
+	})
+
+	it('offers the variant picker once the model has two variants, and opens it on the first', () => {
+		const store = renderSection((store) =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: null,
+				variants: ['Peacock']
+			})
+		)
+		expect(switchOf('Variant picker')).toHaveProperty('disabled', true)
+
+		act(() =>
+			store.set(stageMaterialVariantsAtom, {
+				variant: null,
+				variants: ['Mango', 'Peacock']
+			})
+		)
+		fireEvent.click(switchOf('Variant picker'))
+
+		expect(store.get(presentationAtom)).toMatchObject({
+			showMaterialVariantPicker: true,
+			materialVariant: 'Mango'
+		})
 	})
 
 	it('writes the stored setting its tool writes', () => {

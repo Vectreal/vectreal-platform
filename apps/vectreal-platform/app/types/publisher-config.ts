@@ -4,12 +4,19 @@ export type ComposeTool =
 	| 'lighting'
 	| 'background'
 	| 'materials'
+	| 'variants'
 	| 'camera-controls'
 	| 'hotspots'
 	| 'animation'
 /** A control the published viewer draws for visitors (`visitor-controls.ts`). */
 export type VisitorControl =
-	'info' | 'hints' | 'fullscreen' | 'switcher' | 'playback' | 'back'
+	| 'info'
+	| 'hints'
+	| 'fullscreen'
+	| 'variants'
+	| 'switcher'
+	| 'playback'
+	| 'back'
 export interface SceneMetaState {
 	name: string
 	description: string

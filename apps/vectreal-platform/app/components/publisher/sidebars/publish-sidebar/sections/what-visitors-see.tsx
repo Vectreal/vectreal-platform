@@ -20,6 +20,7 @@ import {
 } from '../../../visitor-controls'
 import { useCameraSwitcherSetting } from '../../compose-sidebar/camera-controls-settings/use-camera-switcher-setting'
 import { useSceneViewReturnSetting } from '../../compose-sidebar/use-scene-view-return-setting'
+import { useMaterialVariantSetting } from '../../compose-sidebar/variant-settings'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
 import { PanelCaption } from '../../sidebar-section'
 
@@ -43,6 +44,7 @@ function useVisitorControlSettings(): Record<
 	const [presentation, setPresentation] = useAtom(presentationAtom)
 	const [animation, setAnimation] = useAtom(animationAtom)
 	const switcher = useCameraSwitcherSetting()
+	const variants = useMaterialVariantSetting()
 	const sceneViewReturn = useSceneViewReturnSetting()
 
 	const setPresentationFlag = useCallback(
@@ -65,6 +67,13 @@ function useVisitorControlSettings(): Record<
 		fullscreen: {
 			shown: shouldShowFullscreenButton(presentation),
 			setShown: (shown) => setPresentationFlag('showFullscreenButton', shown)
+		},
+		variants: {
+			shown: variants.pickerShown,
+			setShown: variants.setPickerShown,
+			unavailableReason: variants.available
+				? undefined
+				: 'Shown once the model has two material variants.'
 		},
 		switcher: {
 			shown: switcher.shown,
