@@ -306,12 +306,9 @@ describe('Look through', () => {
 		const store = setup()
 		viewer.shown = yourView
 		await act(() => enter('side'))
-		// The viewer arrives; the author looks and leaves without moving it. A
-		// capture would store whatever shape the stage has as its framing.
-		act(() => {
-			store.set(viewCameraIdAtom, 'side')
-			store.set(viewMovedAtom, false)
-		})
+		// Your view had moved before (`setup`); the author looks and leaves
+		// without moving it, while the flight may still be on its way. A capture
+		// would store whatever shape the stage has as its framing.
 		viewer.shown = { ...navigated, framingAspect: 9 / 19.5 }
 		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
 
