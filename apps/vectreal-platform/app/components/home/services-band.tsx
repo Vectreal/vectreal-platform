@@ -1,4 +1,7 @@
+import { Button } from '@shared/components/ui/button'
+import { ArrowRight } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { HOME_PAGE_COPY } from '../../constants/product-copy'
 import { requireSampleModel } from '../../lib/samples/sample-models'
@@ -6,6 +9,7 @@ import { ArrowLink } from './arrow-link'
 import { HomeSceneTour, useHomeTour } from './home-scene-tour'
 
 const COPY = HOME_PAGE_COPY.services
+const { own, clients } = COPY.doors
 
 /** How many of the toured scene's saved cameras the scroll walks through. */
 const TOUR_STATIONS = 3
@@ -14,7 +18,9 @@ const STILL = requireSampleModel('toy-car')
 
 /**
  * What we build with you: a scene toured by scrolling, the kind of section a
- * project builds, beside the two ways in.
+ * project builds, beside the two ways in. Talk to us is the band's one
+ * primary action, the brand button as in the hero; the agencies' door is a
+ * quiet text link under it.
  *
  * The tour is the published scene `HOME_TOUR_SCENE` names, and runs only on a
  * wide screen without reduced motion. Everywhere else, and while no scene is
@@ -35,20 +41,33 @@ export const ServicesBand = () => {
 				<h2 id="services-heading" className="text-headline">
 					{COPY.heading}
 				</h2>
-				<p className="text-muted-foreground text-body-lg">{COPY.body}</p>
-				<ul className="flex flex-col gap-3">
-					{Object.values(COPY.doors).map((door) => (
-						<li
-							key={door.to}
-							className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
-						>
-							<span className="text-body">{door.label}</span>
-							<ArrowLink to={door.to} className="text-foreground">
-								{door.cta}
-							</ArrowLink>
-						</li>
-					))}
-				</ul>
+				<p className="text-muted-foreground text-body-lg max-w-measure">
+					{COPY.body}
+				</p>
+				<div className="flex flex-col items-start gap-3">
+					<span className="text-muted-foreground text-body-sm">
+						{own.label}
+					</span>
+					<Button
+						variant="brand"
+						asChild
+						size="lg"
+						className="tap-target relative"
+					>
+						<Link to={own.to}>
+							{own.cta}
+							<ArrowRight aria-hidden="true" />
+						</Link>
+					</Button>
+				</div>
+				<p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+					<span className="text-muted-foreground text-body-sm">
+						{clients.label}
+					</span>
+					<ArrowLink to={clients.to} className="text-foreground">
+						{clients.cta}
+					</ArrowLink>
+				</p>
 			</div>
 
 			{touring ? (

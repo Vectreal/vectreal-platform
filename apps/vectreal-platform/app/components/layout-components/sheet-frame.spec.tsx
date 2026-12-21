@@ -36,3 +36,17 @@ it('gives a spacious sheet its bands’ larger padding', () => {
 it('keeps every other sheet at the frame’s usual padding', () => {
 	expect(sheet()?.hasAttribute('data-spacious')).toBe(false)
 })
+
+it('runs a band that is one ruled row from its own rule to the next', () => {
+	const cell = (flush: boolean | 'both') =>
+		render(
+			<SheetFrame>
+				<Band aria-label="Row" flush={flush}>
+					Cells
+				</Band>
+			</SheetFrame>
+		).container.querySelector('section')?.lastElementChild
+	expect(cell('both')?.getAttribute('data-flush')).toBe('both')
+	expect(cell(true)?.getAttribute('data-flush')).toBe('')
+	expect(cell(false)?.hasAttribute('data-flush')).toBe(false)
+})

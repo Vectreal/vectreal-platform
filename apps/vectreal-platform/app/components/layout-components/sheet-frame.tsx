@@ -37,8 +37,12 @@ export const Band = ({
 	className,
 	...props
 }: ComponentProps<'section'> & {
-	/** The last row is ruled into the frame, so the band ends on the sheet's rule rather than in padding. */
-	flush?: boolean
+	/**
+	 * The last row is ruled into the frame, so the band ends on the sheet's
+	 * rule rather than in padding. `both`: the band is that one row, from its
+	 * own rule to the next.
+	 */
+	flush?: boolean | 'both'
 	/** The page's one break: the band runs to both edges in the opposite scheme. */
 	inverted?: boolean
 	/** Drawn behind the whole band, edge to edge, rather than inside the rules. */
@@ -49,7 +53,10 @@ export const Band = ({
 		className={cn(styles.band, inverted && styles.inverted, className)}
 	>
 		{backdrop}
-		<div className={styles.cell} data-flush={flush ? '' : undefined}>
+		<div
+			className={styles.cell}
+			data-flush={flush === 'both' ? 'both' : flush ? '' : undefined}
+		>
 			<Reveal>{children}</Reveal>
 		</div>
 	</section>
