@@ -1,13 +1,14 @@
 import { Toggle } from '@shared/components/ui/toggle'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { Layers, SwatchBook } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import {
 	materialVariantPreviewAtom,
 	stageMaterialVariantsAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { InlineNotice } from '../../../../layout-components'
+import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { List, ListItem } from '../../list-item'
 import { SettingGroup } from '../../sidebar-section'
@@ -32,6 +33,20 @@ const VariantSettingsPanel = () => {
 	const onStage = useAtomValue(stageMaterialVariantsAtom).variant
 	const [path, setPath] = useState<string[]>([])
 	const [opened, setOpened] = useState<string | null>(null)
+	const { commandExecutor } = usePublisherViewerCapture()
+	/*
+	  Told to the viewer as well as through its prop: a visitor's picker used
+	  on the stage holds its own choice until the prop changes, and the prop
+	  does not change when the row is the one it already names.
+	*/
+	const showOnStage = useCallback(
+		(variant: string | null) =>
+			commandExecutor.current?.execute({
+				type: 'set_material_variant',
+				variant
+			}),
+		[commandExecutor]
+	)
 
 	if (setting.names.length === 0) {
 		return (
@@ -54,7 +69,7 @@ const VariantSettingsPanel = () => {
 	// The picker needs a variant to open on: the model's own materials cannot
 	// open the scene, and the variant it opens on cannot be turned off.
 	const isOpeningLocked =
-		setting.pickerShown && (opened === null || opened === setting.opening)
+		setting.requiresOpening && (opened === null || opened === setting.opening)
 
 	return (
 		<DrillDown path={path} onPathChange={setPath} rootTitle="Variants">
@@ -67,7 +82,8 @@ const VariantSettingsPanel = () => {
 							: 'Shown once the model has two variants.'
 					}
 					checked={setting.pickerShown}
-					disabled={!setting.available}
+					// Off stays in reach for a picker saved on a model that lost a variant.
+					disabled={!setting.available && !setting.pickerShown}
 					onCheckedChange={setting.setPickerShown}
 				/>
 				<SettingGroup
@@ -84,6 +100,7 @@ const VariantSettingsPanel = () => {
 									onSelect: () => {
 										setOpened(variant)
 										setPreview({ variant })
+										showOnStage(variant)
 									}
 								}}
 								leading={variant === null ? <Layers /> : <SwatchBook />}
@@ -114,9 +131,11 @@ const VariantSettingsPanel = () => {
 					}
 					checked={opened === setting.opening}
 					disabled={isOpeningLocked}
-					onCheckedChange={(checked) =>
-						setting.setOpening(checked ? opened : null)
-					}
+					onCheckedChange={(checked) => {
+						const variant = checked ? opened : null
+						setting.setOpening(variant)
+						showOnStage(variant)
+					}}
 				/>
 			</DrillDownView>
 		</DrillDown>

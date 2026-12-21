@@ -7,7 +7,7 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
 	materialVariantPreviewAtom,
@@ -18,6 +18,14 @@ import { COMPOSE_TOOL_DEFINITIONS } from '../compose-tools'
 import VariantSettingsPanel from './variant-settings-panel'
 
 import type { ScenePresentationSettings } from '@vctrl/core'
+
+const viewer = vi.hoisted(() => ({ execute: vi.fn() }))
+vi.mock('../../../publisher-viewer-capture-context', () => ({
+	usePublisherViewerCapture: () => ({
+		commandExecutor: { current: { execute: viewer.execute } }
+	})
+}))
+beforeEach(() => viewer.execute.mockClear())
 
 globalThis.ResizeObserver ??= class {
 	observe() {}
@@ -89,6 +97,11 @@ describe('the Variants tool', () => {
 		expect(store.get(materialVariantPreviewAtom)).toEqual({
 			variant: 'Peacock'
 		})
+		// Told to the viewer too, past a choice a visitor's picker holds there.
+		expect(viewer.execute).toHaveBeenCalledWith({
+			type: 'set_material_variant',
+			variant: 'Peacock'
+		})
 		expect(store.get(presentationAtom).materialVariant).toBeUndefined()
 	})
 
@@ -154,5 +167,22 @@ describe('the Variants tool', () => {
 			})
 		)
 		expect(rowOf('Mango').textContent).toContain('On the stage')
+	})
+
+	it('lets a picker saved on for a model with one variant be turned off, and asks nothing of it', async () => {
+		const store = renderPanel(['Mango'], {
+			materialVariant: 'Mango',
+			showMaterialVariantPicker: true
+		})
+		await open('Original')
+		expect(
+			screen.getByRole('switch', { name: 'Opens the scene' })
+		).toHaveProperty('disabled', false)
+
+		fireEvent.click(screen.getByRole('button', { name: /^Back to/ }))
+		fireEvent.click(
+			await screen.findByRole('switch', { name: 'Visitor picker' })
+		)
+		expect(store.get(presentationAtom).showMaterialVariantPicker).toBe(false)
 	})
 })

@@ -64,9 +64,11 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 		expect(source).toMatch(
 			/materialVariant=\{\s*materialVariantPreview\s*\?\s*materialVariantPreview\.variant\s*:\s*presentation\?\.materialVariant\s*\}/
 		)
-		// What the stage then shows, and offers, is what the sidebar lists.
+		// What the stage then shows, and offers, is what the sidebar lists,
+		// for the model the stage is given.
+		expect(source).toContain('useStageMaterialVariants(file?.model)')
 		expect(source).toMatch(
-			/event\.type === 'material_variant_changed'\) \{\s*setStageMaterialVariants\(\{\s*variant: event\.variant,\s*variants: event\.variants\s*\}\)/
+			/event\.type === 'material_variant_changed'\) \{\s*reportStageMaterialVariants\(event\)/
 		)
 	})
 

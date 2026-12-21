@@ -71,6 +71,8 @@ export function useMaterialVariantSetting() {
 		names,
 		opening,
 		pickerShown,
+		// A picker saved on for a model that cannot have one asks for nothing.
+		requiresOpening: pickerShown && available,
 		available,
 		setOpening,
 		setPickerShown

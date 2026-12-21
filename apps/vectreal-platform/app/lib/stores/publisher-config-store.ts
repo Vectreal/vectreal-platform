@@ -122,10 +122,19 @@ const materialVariantPreviewAtom = atom<{ variant: string | null } | null>(null)
  * picker on the stage chose. `variant` is null while it shows the model's own
  * materials.
  */
-const stageMaterialVariantsAtom = atom<{
+const NO_STAGE_MATERIAL_VARIANTS = {
+	variant: null,
+	variants: []
+} as const satisfies StageMaterialVariants
+
+interface StageMaterialVariants {
 	variant: string | null
 	variants: readonly string[]
-}>({ variant: null, variants: [] })
+}
+
+const stageMaterialVariantsAtom = atom<StageMaterialVariants>(
+	NO_STAGE_MATERIAL_VARIANTS
+)
 
 /**
  * What the Materials tool's Check UVs shows on the model in place of its
@@ -839,6 +848,7 @@ export {
 	materialPickAtom,
 	materialPreviewAtom,
 	materialVariantPreviewAtom,
+	NO_STAGE_MATERIAL_VARIANTS,
 	stageMaterialVariantsAtom,
 	uvCheckAtom,
 	isFinishDisplayedAtom,

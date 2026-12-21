@@ -16,6 +16,7 @@ import {
 } from '../../components/publisher/shell/phone-frame'
 import { PUBLISHER_LAYER } from '../../components/publisher/shell/shell-layout'
 import { useAutomaticOpeningView } from '../../components/publisher/shell/use-opening-view'
+import { useStageMaterialVariants } from '../../components/publisher/use-stage-material-variants'
 import { useAnimationReconciliation } from '../../components/publisher/sidebars/compose-sidebar/animation-settings'
 import {
 	useAimCamera,
@@ -59,7 +60,6 @@ import {
 	publishViewShowingAtom,
 	showsVisitorChromeAtom,
 	materialVariantPreviewAtom,
-	stageMaterialVariantsAtom,
 	openHotspotInHotspotToolAtom,
 	openingFramedAtom,
 	sceneMetaAtom,
@@ -147,7 +147,7 @@ const PublisherPage = () => {
 	const sceneMeta = useAtomValue(sceneMetaAtom)
 	const presentation = useAtomValue(presentationAtom)
 	const materialVariantPreview = useAtomValue(materialVariantPreviewAtom)
-	const setStageMaterialVariants = useSetAtom(stageMaterialVariantsAtom)
+	const reportStageMaterialVariants = useStageMaterialVariants(file?.model)
 	// The tool whose panel is open, not the one merely selected. Every in-scene
 	// affordance below scopes to it, so no tool's handles outlive its drawer.
 	const openComposeTool = useAtomValue(openComposeToolAtom)
@@ -254,10 +254,7 @@ const PublisherPage = () => {
 				setOpeningFramed({ sceneId: currentSceneId, file })
 			}
 			if (event.type === 'material_variant_changed') {
-				setStageMaterialVariants({
-					variant: event.variant,
-					variants: event.variants
-				})
+				reportStageMaterialVariants(event)
 			}
 			captureOpeningView(event)
 		},
@@ -267,7 +264,7 @@ const PublisherPage = () => {
 			file,
 			setSettledEnvironment,
 			setOpeningFramed,
-			setStageMaterialVariants,
+			reportStageMaterialVariants,
 			viewArrived
 		]
 	)
