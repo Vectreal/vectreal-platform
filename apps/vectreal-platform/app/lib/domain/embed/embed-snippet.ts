@@ -110,7 +110,20 @@ export const EMBED_COPY = {
 	tabUrl: 'URL',
 	copyAgentPrompt: 'Copy a prompt for your coding agent',
 	copyAgentPromptSuccess: 'Prompt copied. Paste it into your coding agent.',
-	copyAgentPromptFailure: 'Failed to copy the prompt.'
+	copyAgentPromptFailure: 'Failed to copy the prompt.',
+	copyForAgent: 'Copy for your agent',
+	/*
+	  Where a live scene shows, in the words the Publisher's live block says
+	  it. Each one states only what the embed route enforces: nothing lists a
+	  scene (no gallery, `/embed` is noindex and out of the sitemap), and
+	  whoever has the URL can load it wherever the project's domain rule lets
+	  them (`embed-access-policy.ts`).
+	*/
+	visibilityAnySite:
+		'Unlisted. Anyone with this code can view it, on any site.',
+	visibilityListedSites: 'Unlisted. Shows only on your listed sites.',
+	visibilityNoSites:
+		'Unlisted. Shows on no site until you list one in project settings.'
 } as const
 
 type EmbedSnippetOptions = {
@@ -338,6 +351,17 @@ const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/)/
 /** The SDK guide, which the agent prompt points at beside the embedding guide. */
 export const EMBED_SDK_DOCS_PATH = '/docs/guides/embed-sdk'
 
+/** The agents guide: the MCP server and its `get_embed_snippet` tool. */
+export const AGENTS_DOCS_PATH = '/docs/agents'
+
+/**
+ * The MCP tool that returns the same snippet, named in the agent prompt so
+ * an agent with the Vectreal MCP server connected can fetch it itself.
+ * `packages/cli/src/operations/scenes.ts` owns the name; the spec holds them
+ * together.
+ */
+export const EMBED_SNIPPET_MCP_TOOL = 'get_embed_snippet'
+
 /**
  * A prompt that has a coding agent put this scene on the user's site.
  *
@@ -416,7 +440,9 @@ Embed URL: ${code.url}
 
 ${domains}
 
-Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given${keyed ? ', token included' : ''}.${originNote}
+Use the iframe snippet below as it is for plain HTML or a template. If the page needs to switch cameras or react to viewer events, keep the same iframe and control it with @vctrl/embed (npm install @vctrl/embed), following ${docs(EMBED_SDK_DOCS_PATH)}. Keep the embed URL exactly as given${keyed ? ', token included' : ''}.${originNote}${keyed ? '' : ' No API key is needed: the embed URL works as it is.'}
+
+If the Vectreal MCP server is connected, ${EMBED_SNIPPET_MCP_TOOL} with scene id ${sceneId} returns this same snippet.
 
 Iframe snippet:
 
@@ -424,5 +450,6 @@ Iframe snippet:
 ${code.html}
 \`\`\`
 
-Embedding guide: ${docs(EMBED_DOCS_PATH)}`
+Embedding guide: ${docs(EMBED_DOCS_PATH)}
+Agents and MCP: ${docs(AGENTS_DOCS_PATH)}`
 }

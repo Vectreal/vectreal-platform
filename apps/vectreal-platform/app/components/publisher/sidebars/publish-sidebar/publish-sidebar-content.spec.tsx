@@ -74,6 +74,31 @@ vi.mock('../dynamic-sidebar', () => ({
 	useSidebarCoversCanvas: () => sheet.coversCanvas
 }))
 vi.mock('./sections/save-options', () => ({ SaveOptions: probe('download') }))
+const keys = vi.hoisted(() => ({
+	calls: [] as { projectId?: string; enabled: boolean }[],
+	api: { hasAnswer: true }
+}))
+vi.mock('../../../embed/use-embed-api-keys', () => ({
+	useEmbedApiKeys: (params: { projectId?: string; enabled: boolean }) => {
+		keys.calls.push(params)
+		return keys.api
+	}
+}))
+vi.mock('../../../embed/live-embed-section', () => ({
+	LiveEmbedSection: ({
+		sceneId,
+		keysApi
+	}: {
+		sceneId: string
+		keysApi: unknown
+	}) => (
+		<div
+			data-testid="live-embed"
+			data-scene-id={sceneId}
+			data-shared-keys={String(keysApi === keys.api)}
+		/>
+	)
+}))
 vi.mock('./sections/opening-view-setting', () => ({
 	OpeningViewSetting: probe('opening-view')
 }))
@@ -107,21 +132,67 @@ describe('the publish panel, signed out', () => {
 	})
 })
 
-function renderSignedIn(sceneId?: string) {
+function renderSignedIn(
+	sceneId?: string,
+	{ projectId, publishedAt }: { projectId?: string; publishedAt?: string } = {}
+) {
 	render(
 		<PublishSidebarProvider
 			value={{
+				sceneId,
+				projectId,
 				saveSceneSettings: vi.fn(),
 				publish: { publish: vi.fn(), isPublishing: false, error: null },
 				saveAvailability: { canSave: true, reason: 'ready' },
 				onOpenOptimizationDrawer: vi.fn(),
-				viewModel: buildPublishSidebarViewModel({ userId: 'user-1', sceneId })
+				viewModel: buildPublishSidebarViewModel({
+					userId: 'user-1',
+					sceneId,
+					publishedAt
+				})
 			}}
 		>
 			<PublishSidebarContent />
 		</PublishSidebarProvider>
 	)
 }
+
+/*
+  Once the scene is live, taking its embed code away is the next step, so
+  the root leads with it, above the model preparation.
+*/
+describe('the live embed', () => {
+	const LIVE = { projectId: 'project-1', publishedAt: '2026-12-01T10:00:00Z' }
+
+	it('leads the root of a live scene, above the delivery summary', () => {
+		renderSignedIn('scene-1', LIVE)
+
+		const live = screen.getByTestId('live-embed')
+		expect(live.getAttribute('data-scene-id')).toBe('scene-1')
+		expect(
+			live.compareDocumentPosition(screen.getByTestId('delivery')) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+	})
+
+	it('reads the keys once, for the block and Publish settings alike', () => {
+		keys.calls.length = 0
+		renderSignedIn('scene-1', LIVE)
+
+		expect(keys.calls.at(-1)).toEqual({ projectId: 'project-1', enabled: true })
+		expect(
+			screen.getByTestId('live-embed').getAttribute('data-shared-keys')
+		).toBe('true')
+	})
+
+	it('is not there, and reads nothing, before a first publish', () => {
+		keys.calls.length = 0
+		renderSignedIn('scene-1', { projectId: 'project-1' })
+
+		expect(screen.queryByTestId('live-embed')).toBeNull()
+		expect(keys.calls.every((call) => !call.enabled)).toBe(true)
+	})
+})
 
 /*
   The primary action sits below the scrolling column, so it stays in view

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { AI_HANDOFF_TARGETS } from '../../ai-handoff/ai-handoff-targets'
 import { docsPages } from '../../docs/docs-manifest'
 import {
+	AGENTS_DOCS_PATH,
 	buildEmbedAgentPrompt,
 	buildEmbedPath,
 	buildEmbedUrl,
@@ -17,6 +18,7 @@ import {
 	EMBED_COPY,
 	EMBED_DOCS_PATH,
 	EMBED_SDK_DOCS_PATH,
+	EMBED_SNIPPET_MCP_TOOL,
 	escapeHtmlAttributeValue
 } from './embed-snippet'
 
@@ -696,9 +698,38 @@ describe('buildEmbedAgentPrompt', () => {
 		)
 	})
 
-	it('points at both guides as markdown twins on the canonical site', () => {
+	it('says a keyless URL needs no key, and never says it of a keyed one', () => {
+		const keyless = buildEmbedUrl({
+			origin: ORIGIN,
+			projectId: PROJECT_ID,
+			sceneId: SCENE_ID
+		})
+		const line = 'No API key is needed: the embed URL works as it is.'
+		expect(prompt([], { html, url: keyless })).toContain(line)
+		expect(prompt([])).not.toContain(line)
+	})
+
+	it('names the MCP tool that returns the same snippet, as the CLI serves it', () => {
+		const operations = readFileSync(
+			join(
+				dirname(fileURLToPath(import.meta.url)),
+				'../../../../../../packages/cli/src/operations/scenes.ts'
+			),
+			'utf8'
+		)
+		expect(operations).toContain(`name: '${EMBED_SNIPPET_MCP_TOOL}'`)
+		expect(prompt([])).toContain(
+			`If the Vectreal MCP server is connected, ${EMBED_SNIPPET_MCP_TOOL} with scene id ${SCENE_ID} returns this same snippet.`
+		)
+	})
+
+	it('points at every guide as markdown twins on the canonical site', () => {
 		const text = prompt(['shop.example.com'])
-		for (const path of [EMBED_DOCS_PATH, EMBED_SDK_DOCS_PATH]) {
+		for (const path of [
+			EMBED_DOCS_PATH,
+			EMBED_SDK_DOCS_PATH,
+			AGENTS_DOCS_PATH
+		]) {
 			expect(text).toContain(`https://vectreal.com${path}.md`)
 			expect(docsPages.map((page) => `/docs/${page.slug}`)).toContain(path)
 		}

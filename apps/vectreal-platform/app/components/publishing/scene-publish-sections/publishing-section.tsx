@@ -119,6 +119,16 @@ export function PublishStatusLine({
 	)
 }
 
+/** The Publisher's button before a first publish: what publishing leads to. */
+export const FIRST_PUBLISH_LABEL = 'Publish and get embed code'
+
+/**
+ * What the first publish's confirmation says. Only what holds for every
+ * project: nothing lists a published scene, whatever its domain rule.
+ */
+export const FIRST_PUBLISH_DESCRIPTION =
+	"Next you get its embed code. Vectreal doesn't list it anywhere."
+
 export type PublishingAction =
 	| {
 			/** The Publisher: publishes the model it has loaded. */
@@ -301,7 +311,7 @@ export function PublishingSection({
 							disabled={isMutationBusy || Boolean(disabledReason)}
 							className="flex-1"
 						>
-							{isPublished ? 'Republish' : 'Publish'}
+							{isPublished ? 'Republish' : FIRST_PUBLISH_LABEL}
 						</Button>
 					)}
 
@@ -350,8 +360,7 @@ export function PublishingSection({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Publish this scene?</AlertDialogTitle>
 							<AlertDialogDescription>
-								Your embeds and preview links will show this version. You can
-								keep editing while it publishes.
+								{FIRST_PUBLISH_DESCRIPTION}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>
