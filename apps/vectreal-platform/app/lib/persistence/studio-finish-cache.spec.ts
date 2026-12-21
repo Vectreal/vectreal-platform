@@ -15,7 +15,9 @@ import {
 const store = vi.hoisted(() => ({
 	stores: new Map<string, Map<string, Record<string, unknown>>>(),
 	filePuts: 0,
-	failing: false
+	failing: false,
+	/** Another tab holds an older version open, so the upgrade waits. */
+	blockedByOlderTab: false
 }))
 const tableOf = (name: string) => {
 	if (!store.stores.has(name)) store.stores.set(name, new Map())
@@ -25,9 +27,19 @@ const tableOf = (name: string) => {
 const kept = () => tableOf('files')
 
 vi.mock('idb', () => ({
-	openDB: async () => {
+	openDB: async (
+		_name: string,
+		_version: number,
+		{ blocked }: { blocked?: () => void }
+	) => {
 		if (store.failing) throw new Error('storage blocked')
+		if (store.blockedByOlderTab) {
+			blocked?.()
+			// As idb does while it waits: it never settles.
+			return new Promise(() => {})
+		}
 		return {
+			close: () => {},
 			get: async (name: string, key: string) => tableOf(name).get(key),
 			put: async (name: string, row: { key: string }) => {
 				if (name === 'files') store.filePuts += 1
@@ -52,6 +64,7 @@ beforeEach(() => {
 	store.stores.clear()
 	store.filePuts = 0
 	store.failing = false
+	store.blockedByOlderTab = false
 })
 
 describe('the finish this device keeps', () => {
@@ -115,6 +128,13 @@ describe('the finish this device keeps', () => {
 		} finally {
 			limits.bytes = bytes
 		}
+	})
+
+	it('reads as nothing, and writes nothing, while a tab from before holds the old cache', async () => {
+		store.blockedByOlderTab = true
+
+		expect(await readCachedFinish('s1')).toBeNull()
+		expect(await writeCachedFinish('s1', finish())).toBe(false)
 	})
 
 	it('reads as nothing, and writes nothing, when storage is blocked', async () => {

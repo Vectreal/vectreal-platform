@@ -435,8 +435,11 @@ export function useDeviceFinish() {
 	const { finishRequest, finishKey } = usePublishExport()
 	const inputs = useStudioFinishInputs()
 	const bakes = finishBakesId(finishRequest)
-	useFinishFor(inputs && bakes ? keptFinishKey(inputs[bakes], finishKey) : null)
-	useKeepFinish()
+	// One key for both directions, from the plan: a finish drawn before the
+	// plan landed, or laid out without the planned UV set, is still found.
+	const key = inputs && bakes ? keptFinishKey(inputs[bakes], finishKey) : null
+	useFinishFor(key)
+	useKeepFinish(key)
 }
 
 /*
@@ -486,10 +489,12 @@ function useFinishFor(key: string | null) {
 
 /*
   Keeps every finish drawn for the model on screen whose bakes all worked
-  and changed something, once per file: neither a re-render mid-write nor a
-  write the device refused (full, blocked, over the limit) repeats it.
+  and changed something, under `key`, once per file: neither a re-render
+  mid-write nor a write the device refused (full, blocked, over the limit)
+  repeats it. Until the plan says what the bakes read there is no key, and
+  the finish is kept once it lands.
 */
-function useKeepFinish() {
+function useKeepFinish(key: string | null) {
 	const setPreview = useSetAtom(bakePreviewAtom)
 	const current = useCurrentPreview()
 	const writtenRef = useRef<ArrayBuffer | null>(null)
@@ -497,8 +502,7 @@ function useKeepFinish() {
 	useEffect(() => {
 		const finish = reusableFinish(current)
 		const finishInput = current?.finishInput
-		if (!finish || !finishInput || !bakedAnything(current)) return
-		const key = keptFinishKey(finishInput.signature, current.source.bakes)
+		if (!key || !finish || !finishInput || !bakedAnything(current)) return
 		if (current.keptAs === key || writtenRef.current === finish.bytes) return
 		writtenRef.current = finish.bytes
 		void writeCachedFinish(key, {
@@ -511,7 +515,7 @@ function useKeepFinish() {
 				now?.file === finish.bytes ? { ...now, keptAs: key } : now
 			)
 		})
-	}, [current, setPreview])
+	}, [key, current, setPreview])
 }
 
 /**

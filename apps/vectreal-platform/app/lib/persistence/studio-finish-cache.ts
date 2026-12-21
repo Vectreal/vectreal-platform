@@ -1,4 +1,4 @@
-import { openDB } from 'idb'
+import { openDB, type IDBPDatabase } from 'idb'
 
 import type { StudioFinishInput } from '../../workers/publish-export.worker.types'
 import type { SavedStudioFinish } from '../domain/scene/studio-finish'
@@ -56,16 +56,33 @@ const USAGE = 'usage'
   Version 1 kept one finish per scene, under the saved scene's description.
   Those rows cannot be found by what their bakes read, so they go: each is
   drawn again the next time it is asked for.
+
+  An upgrade waits for every other tab's connection to close, and idb's
+  promise never settles while it waits. A tab still open from before would
+  hold this one's reads and writes forever, so a blocked open fails instead,
+  read as no finish, and a connection steps aside for a newer version. Each
+  call closes its own connection, so none outlives its read or write.
 */
-const openFinishDB = () =>
-	openDB(DB_NAME, 2, {
-		upgrade(db) {
-			for (const name of [FILES, USAGE]) {
-				if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name)
-				db.createObjectStore(name, { keyPath: 'key' })
+function openFinishDB() {
+	return new Promise<IDBPDatabase>((resolve, reject) => {
+		let blocked = false
+		openDB(DB_NAME, 2, {
+			upgrade(db) {
+				for (const name of [FILES, USAGE]) {
+					if (db.objectStoreNames.contains(name)) db.deleteObjectStore(name)
+					db.createObjectStore(name, { keyPath: 'key' })
+				}
+			},
+			blocked() {
+				blocked = true
+				reject(new Error('Another tab holds an older studio finish cache'))
+			},
+			blocking(_current, _next, event) {
+				;(event.target as IDBDatabase).close()
 			}
-		}
+		}).then((db) => (blocked ? db.close() : resolve(db)), reject)
 	})
+}
 
 /**
  * The keys whose rows go so the rest fit the limits, least recently used
@@ -105,20 +122,21 @@ export async function readCachedFinish(
 	key: string
 ): Promise<CachedStudioFinish | null> {
 	try {
-		const db = await openFinishDB()
-		const row = (await db.get(FILES, key)) as FinishFile | undefined
-		if (!row) return null
-		const usage = (await db.get(USAGE, key)) as FinishUsage | undefined
-		await db.put(USAGE, {
-			key,
-			bytes: usage?.bytes ?? row.blob.size,
-			usedAt: Date.now()
-		} satisfies FinishUsage)
-		return {
-			reports: row.reports,
-			file: await row.blob.arrayBuffer(),
-			finishInput: row.finishInput
-		}
+		return await withFinishDB(async (db) => {
+			const row = (await db.get(FILES, key)) as FinishFile | undefined
+			if (!row) return null
+			const usage = (await db.get(USAGE, key)) as FinishUsage | undefined
+			await db.put(USAGE, {
+				key,
+				bytes: usage?.bytes ?? row.blob.size,
+				usedAt: Date.now()
+			} satisfies FinishUsage)
+			return {
+				reports: row.reports,
+				file: await row.blob.arrayBuffer(),
+				finishInput: row.finishInput
+			}
+		})
 	} catch {
 		return null
 	}
@@ -130,29 +148,40 @@ export async function writeCachedFinish(
 	finish: CachedStudioFinish
 ): Promise<boolean> {
 	try {
-		const db = await openFinishDB()
-		const bytes = finish.file.byteLength
-		const usage = (await db.getAll(USAGE)) as FinishUsage[]
-		const next: FinishUsage = { key, bytes, usedAt: Date.now() }
-		const evicted = finishesToEvict(
-			[...usage.filter((each) => each.key !== key), next],
-			key
-		)
-		await Promise.all(
-			evicted.map((each) =>
-				Promise.all([db.delete(FILES, each), db.delete(USAGE, each)])
+		return await withFinishDB(async (db) => {
+			const bytes = finish.file.byteLength
+			const usage = (await db.getAll(USAGE)) as FinishUsage[]
+			const next: FinishUsage = { key, bytes, usedAt: Date.now() }
+			const evicted = finishesToEvict(
+				[...usage.filter((each) => each.key !== key), next],
+				key
 			)
-		)
-		if (evicted.includes(key)) return false
-		await db.put(FILES, {
-			key,
-			reports: finish.reports,
-			finishInput: finish.finishInput,
-			blob: new Blob([finish.file], { type: 'model/gltf-binary' })
-		} satisfies FinishFile)
-		await db.put(USAGE, next)
-		return true
+			await Promise.all(
+				evicted.map((each) =>
+					Promise.all([db.delete(FILES, each), db.delete(USAGE, each)])
+				)
+			)
+			if (evicted.includes(key)) return false
+			await db.put(FILES, {
+				key,
+				reports: finish.reports,
+				finishInput: finish.finishInput,
+				blob: new Blob([finish.file], { type: 'model/gltf-binary' })
+			} satisfies FinishFile)
+			await db.put(USAGE, next)
+			return true
+		})
 	} catch {
 		return false
+	}
+}
+
+/** Runs `task` on a connection of its own, closed once it is done. */
+async function withFinishDB<T>(task: (db: IDBPDatabase) => Promise<T>) {
+	const db = await openFinishDB()
+	try {
+		return await task(db)
+	} finally {
+		db.close()
 	}
 }

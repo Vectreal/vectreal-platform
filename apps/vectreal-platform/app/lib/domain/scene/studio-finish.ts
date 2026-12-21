@@ -91,10 +91,11 @@ export function finishBakesId({
 }
 
 /**
- * What a studio finish this device keeps is stored and found under: what its
- * bakes read from the model (`finishInputSignature`) and the bakes asked for,
- * down to the lights a light map holds (`bakesKey`). Nothing else: no scene,
- * no save, no codec.
+ * What a studio finish this device keeps is stored and found under: what the
+ * bakes that can run would read from the model (`StudioFinishInputs`, from the
+ * plan, never the bake's own record) and the bakes asked for, down to the
+ * lights a light map holds (`bakesKey`). Nothing else: no scene, no save, no
+ * codec.
  */
 export const keptFinishKey = (signature: string, bakes: string) =>
 	`${signature}\n${bakes}`

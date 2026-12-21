@@ -10,7 +10,10 @@ import { createStore, Provider } from 'jotai'
 import { Group } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
+import {
+	bakesKey,
+	keptFinishKey
+} from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
 	studioFinishPlanAtom,
@@ -1207,6 +1210,32 @@ describe('the finish this device keeps', () => {
 			store.set(bakePreviewAtom, (now) => now && { ...now, shown: false })
 		)
 		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
+	})
+
+	// The plan answers what it is looked up by, whatever the bake recorded:
+	// both bakes run before the plan said the lights could take nothing, or
+	// a layout given up for time, read otherwise than planned.
+	it('keeps a finish drawn before the plan landed under the key it is looked up by', async () => {
+		const { store } = mount((store) => {
+			store.set(studioFinishPlanAtom, null)
+			store.set(bakePreviewAtom, {
+				...drawn(),
+				finishInput: { signature: 'read-both', occlusion: true, lights: true }
+			})
+		})
+		await act(async () => {})
+		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
+
+		await act(async () => planned(store))
+
+		await waitFor(() =>
+			expect(mocks.writeCachedFinish).toHaveBeenCalledWith(
+				keptFinishKey(inputs.occlusion, bakes),
+				expect.objectContaining({
+					finishInput: expect.objectContaining({ signature: 'read-both' })
+				})
+			)
+		)
 	})
 
 	it('restores it on the next open, written onto the model as it is now, without baking', async () => {
