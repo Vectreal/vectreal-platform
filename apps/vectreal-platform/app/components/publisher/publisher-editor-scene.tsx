@@ -24,6 +24,7 @@ import {
 	prepareHotspotRaycaster,
 	resolveHotspotAnchor
 } from '../../lib/domain/scene/scene-hotspot-placement'
+import { showUvChecker } from '../../lib/domain/scene/uv-checker'
 import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
 import {
 	openComposeToolAtom,
@@ -37,9 +38,11 @@ import {
 	showsVisitorChromeAtom,
 	cameraAimArmedAtom,
 	cameraAimPickAtom,
+	uvCheckAtom,
 	viewArrivalsAtom,
 	viewMovedAtom
 } from '../../lib/stores/publisher-config-store'
+import { runningOperationAtom } from '../../lib/stores/save-progress-store'
 import {
 	optimizationAtom,
 	optimizationRuntimeAtom
@@ -56,6 +59,7 @@ import { usePublisherViewerCapture } from './publisher-viewer-capture-context'
 import { useLocalLightPlacement } from './use-local-light-placement'
 import { useSourceMaterials } from './use-source-materials'
 
+import type { UvCheckMode } from '../../lib/domain/scene/uv-checker'
 import type { HotspotDefinition } from '@vctrl/core'
 
 // ---------------------------------------------------------------------------
@@ -544,8 +548,19 @@ export function EditorViewTracker() {
  * Shows on the model what it does not carry yet: a material edit while the
  * model is derived with it, and a field being dragged. Puts every value back
  * as it was once there is nothing left to show.
+ *
+ * Shows nothing while `paused`: Check UVs has the model's materials swapped
+ * out, so a patch would find none of them. Its effect runs again as the
+ * pause ends, after the originals are back, since React runs every cleanup
+ * of a commit before any effect.
  */
-function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
+function MaterialPreview({
+	model,
+	paused
+}: {
+	model: THREE.Object3D | null
+	paused: boolean
+}) {
 	const drag = useAtomValue(materialPreviewAtom)
 	const highlight = useAtomValue(materialHighlightAtom)
 	const hover = useAtomValue(materialHoverAtom)
@@ -580,7 +595,7 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 	)
 
 	useEffect(() => {
-		if (!model || patches.length === 0) return
+		if (!model || paused || patches.length === 0) return
 		const restores = patches.map(({ name, patch }) =>
 			previewMaterialPatch(materialsNamed(model, name), patch)
 		)
@@ -589,8 +604,32 @@ function MaterialPreview({ model }: { model: THREE.Object3D | null }) {
 			for (const restore of restores.reverse()) restore()
 			invalidate()
 		}
-	}, [patches, model, invalidate])
+	}, [patches, model, paused, invalidate])
 
+	return null
+}
+
+/**
+ * Check UVs: a checker on `model` in place of its materials, for as long as
+ * `mode` is set. Every original is back once it is not.
+ */
+function UvChecker({
+	model,
+	mode
+}: {
+	model: THREE.Object3D | null
+	mode: UvCheckMode | null
+}) {
+	const invalidate = useThree((state) => state.invalidate)
+	useEffect(() => {
+		if (!model || !mode) return
+		const restore = showUvChecker(model, mode)
+		invalidate()
+		return () => {
+			restore()
+			invalidate()
+		}
+	}, [model, mode, invalidate])
 	return null
 }
 
@@ -743,6 +782,11 @@ function MaterialPicker({
 // Main editor scene
 // ---------------------------------------------------------------------------
 
+interface SceneProps {
+	/** What the viewer draws in place of the model, if anything. */
+	displayedModel?: THREE.Object3D
+}
+
 /**
  * What the publisher adds on top of the viewer, and nothing more.
  *
@@ -752,7 +796,7 @@ function MaterialPicker({
  * outside an editor - the transform gizmo, click-to-place, and getting the view
  * cube out of the way while placement is armed.
  */
-export const PublisherEditorScene = memo(() => {
+export const PublisherEditorScene = memo(({ displayedModel }: SceneProps) => {
 	// Read for rendering; every write goes through the store below, so the pair
 	// of atoms a placement touches stays one edit.
 	const hotspots = useAtomValue(hotspotsAtom)
@@ -767,20 +811,32 @@ export const PublisherEditorScene = memo(() => {
 	// drawer has to take the gizmo and click-to-place with it.
 	const isHotspotToolActive = openComposeTool === 'hotspots'
 	const isPlacementArmed = isClickToPlaceActive && isHotspotToolActive
+	const isMaterialsToolOpen = openComposeTool === 'materials'
+	const [uvCheck, setUvCheck] = useAtom(uvCheckAtom)
+	// Check UVs ends with the tool, wherever it was closed from.
+	useEffect(() => {
+		if (!isMaterialsToolOpen) setUvCheck(null)
+	}, [isMaterialsToolOpen, setUvCheck])
+	/*
+  It stands down while a save or publish runs: the save's thumbnail is a
+  screenshot of the canvas, taken after the save's first uploads.
+*/
+	const isSaving = useAtomValue(runningOperationAtom) !== null
+	const shownUvCheck = isMaterialsToolOpen && !isSaving ? uvCheck : null
 	// The object the viewer renders, and the only thing a hotspot anchors to.
 	const { file } = useModelContext()
 	const modelRoot = file?.model ?? null
 	const gizmoGrabbedRef = useRef(false)
 	const cubeGrabbedRef = useRef(false)
 	/*
-	  The edit needs both atoms at once - which camera a hotspot owns is a fact
-	  about the two together - and this callback has to keep a stable identity:
-	  it reaches `HotspotGizmo` as `onMove`, whose unmount cleanup commits an
-	  interrupted drag, so a new identity mid-drag would re-run that effect and
-	  commit the drag out from under the author. Reading through the store keeps
-	  both properties; putting `hotspots` in the dependency list would lose the
-	  second.
-	*/
+  The edit needs both atoms at once - which camera a hotspot owns is a fact
+  about the two together - and this callback has to keep a stable identity:
+  it reaches `HotspotGizmo` as `onMove`, whose unmount cleanup commits an
+  interrupted drag, so a new identity mid-drag would re-run that effect and
+  commit the drag out from under the author. Reading through the store keeps
+  both properties; putting `hotspots` in the dependency list would lose the
+  second.
+*/
 	const store = useStore()
 
 	/**
@@ -845,7 +901,9 @@ export const PublisherEditorScene = memo(() => {
 	return (
 		<>
 			<EditorViewTracker />
-			<MaterialPreview model={modelRoot} />
+			<MaterialPreview model={modelRoot} paused={shownUvCheck !== null} />
+			{/* The model on screen, which a shown studio finish replaces. */}
+			<UvChecker model={displayedModel ?? modelRoot} mode={shownUvCheck} />
 
 			{isHotspotToolActive && activeHotspot && (
 				<HotspotGizmo
@@ -872,7 +930,9 @@ export const PublisherEditorScene = memo(() => {
 				onPick={pickCameraAim}
 			/>
 			<MaterialPicker
-				isActive={openComposeTool === 'materials'}
+				// Off for a save's stand-down too: a pick would open a material
+				// the checker returns over.
+				isActive={isMaterialsToolOpen && uvCheck === null}
 				model={modelRoot}
 				cubeGrabbedRef={cubeGrabbedRef}
 			/>

@@ -20,7 +20,8 @@ import {
 	materialClipboardAtom,
 	materialHighlightAtom,
 	materialPickAtom,
-	materialPreviewAtom
+	materialPreviewAtom,
+	uvCheckAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	keptOriginalAtom,
@@ -1176,5 +1177,34 @@ describe('the Materials tool', () => {
 			await screen.findByRole('heading', { name: '2 materials' })
 			expect(chips()).toEqual([])
 		})
+	})
+})
+
+describe('Check UVs in the Materials tool', () => {
+	it('gives the list way while the checker stands in for the materials', () => {
+		const store = renderPanel()
+		expect(
+			screen.getByRole('button', { name: /BrakeDisc/ })
+		).toBeInTheDocument()
+
+		fireEvent.click(screen.getByRole('switch', { name: 'Check UVs' }))
+		expect(screen.queryByRole('button', { name: /BrakeDisc/ })).toBeNull()
+		expect(screen.getByText('Turn off Check UVs to edit.')).toBeInTheDocument()
+
+		act(() => store.set(uvCheckAtom, null))
+		expect(
+			screen.getByRole('button', { name: /BrakeDisc/ })
+		).toBeInTheDocument()
+	})
+
+	it('keeps its switch in reach where the model has no materials to list', () => {
+		sourceMaterials.current = []
+		renderPanel((store) => store.set(uvCheckAtom, 'layout'))
+		expect(
+			screen.getByRole('switch', { name: 'Check UVs' })
+		).toBeInTheDocument()
+		expect(
+			screen.queryByText('This model has no materials of its own to edit.')
+		).toBeNull()
 	})
 })
