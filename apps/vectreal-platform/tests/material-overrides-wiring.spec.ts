@@ -79,8 +79,10 @@ describe('a material field being changed, on the model', () => {
 
 	it('is shown inside the canvas, on the model the viewer draws', () => {
 		expect(scene).toMatch(
-			/<EditorViewTracker \/>\s*<MaterialPreview\s+model=\{modelRoot\}\s+paused=/
+			/<EditorViewTracker \/>\s*<MaterialPreview\s+model=\{shownModel\}\s+paused=/
 		)
+		// A shown studio finish is drawn in place of the model.
+		expect(scene).toMatch(/const shownModel = displayedModel \?\? modelRoot/)
 	})
 
 	it('shows what the rule says the model lacks, and puts it back after', () => {
