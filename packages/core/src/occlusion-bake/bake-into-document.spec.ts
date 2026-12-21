@@ -1,5 +1,8 @@
 import { Document, type Material } from '@gltf-transform/core'
-import { EXTTextureWebP } from '@gltf-transform/extensions'
+import {
+	EXTTextureWebP,
+	KHRMaterialsVariants
+} from '@gltf-transform/extensions'
 import { describe, expect, it, vi } from 'vitest'
 
 import { bakeOcclusionIntoDocument } from './bake-into-document'
@@ -141,5 +144,77 @@ describe('bakeOcclusionIntoDocument', () => {
 
 		expect(body.getOcclusionTexture()?.getName()).toBe('body_occlusion')
 		expect(document.getRoot().listTextures()).toHaveLength(1)
+	})
+
+	/*
+	  A KHR_materials_variants switch puts another material on the baked part,
+	  which reads the same UVs, so the map has to be on it too.
+	*/
+	describe('on a part with material variants', () => {
+		function withVariant(document: Document, variant: Material) {
+			const extension = document.createExtension(KHRMaterialsVariants)
+			const primitive = document.getRoot().listMeshes()[0].listPrimitives()[0]
+			primitive.setExtension(
+				'KHR_materials_variants',
+				extension
+					.createMappingList()
+					.addMapping(
+						extension
+							.createMapping()
+							.setMaterial(variant)
+							.addVariant(extension.createVariant('Peacock'))
+					)
+			)
+		}
+
+		it('writes the bake on every material a variant can put there', async () => {
+			const document = new Document()
+			const body = document.createMaterial('body')
+			const peacock = document.createMaterial('peacock')
+			sceneDrawing(document, body)
+			withVariant(document, peacock)
+
+			const report = await bakeOcclusionIntoDocument(document, vi.fn())
+
+			expect(report.baked).toEqual(['body'])
+			expect(peacock.getOcclusionTexture()).toBe(body.getOcclusionTexture())
+			expect(peacock.getOcclusionTextureInfo()?.getTexCoord()).toBe(0)
+		})
+
+		it('writes it apart from the metallic-roughness texture it packs into', async () => {
+			const document = new Document()
+			const metallicRoughness = document
+				.createTexture('mr')
+				.setImage(PNG_4)
+				.setMimeType('image/png')
+			const body = document
+				.createMaterial('body')
+				.setMetallicRoughnessTexture(metallicRoughness)
+			const peacock = document.createMaterial('peacock')
+			sceneDrawing(document, body)
+			withVariant(document, peacock)
+
+			await bakeOcclusionIntoDocument(document, vi.fn())
+
+			expect(body.getOcclusionTexture()).toBe(metallicRoughness)
+			expect(peacock.getOcclusionTexture()).toBeTruthy()
+			expect(peacock.getOcclusionTexture()).not.toBe(metallicRoughness)
+		})
+
+		it('keeps the occlusion a variant brings of its own', async () => {
+			const document = new Document()
+			const body = document.createMaterial('body')
+			const authored = document.createTexture('authored')
+			const peacock = document
+				.createMaterial('peacock')
+				.setOcclusionTexture(authored)
+			sceneDrawing(document, body)
+			withVariant(document, peacock)
+
+			await bakeOcclusionIntoDocument(document, vi.fn())
+
+			expect(body.getOcclusionTexture()).toBeTruthy()
+			expect(peacock.getOcclusionTexture()).toBe(authored)
+		})
 	})
 })

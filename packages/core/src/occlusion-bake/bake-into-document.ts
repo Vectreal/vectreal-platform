@@ -7,6 +7,7 @@ import {
 	type OcclusionBakePlan,
 	type OcclusionBakeSkipReason
 } from './plan'
+import { variantMaterialsFor } from './variant-materials'
 import { writeOcclusionBake, type BakedOcclusionImage } from './write-occlusion'
 
 import type { OcclusionBakeOptions } from './options'
@@ -41,17 +42,25 @@ export async function bakeOcclusionIntoDocument(
 			: []
 	const encode = encodeOnce(encodeOcclusionPng)
 	const images = await Promise.all(baked.map(encode))
+	const variants = variantMaterialsFor(plan.targets)
 	const separate: BakedOcclusionImage[] = []
 	// One at a time: each holds a decoded metallic-roughness image.
 	for (const [i, bake] of baked.entries()) {
-		const image = images[i]
-		if (await packOcclusionIntoMetallicRoughness(bake, image)) continue
-		separate.push({
-			material: bake.material,
-			image,
-			mimeType: 'image/png',
+		const written = {
+			image: images[i],
+			mimeType: 'image/png' as const,
 			texCoord: bake.texCoord
-		})
+		}
+		if (!(await packOcclusionIntoMetallicRoughness(bake, written.image))) {
+			separate.push({ material: bake.material, ...written })
+		}
+		// As a separate map: the variant's own metallic-roughness is not this one.
+		// One with occlusion of its own keeps it, as the material itself would.
+		for (const variant of variants.get(bake.material) ?? []) {
+			if (!variant.getOcclusionTexture()) {
+				separate.push({ material: variant, ...written })
+			}
+		}
 	}
 	writeOcclusionBake(document, separate)
 	// A packed WebP texture is a PNG now.

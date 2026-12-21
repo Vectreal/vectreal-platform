@@ -18,6 +18,7 @@ import {
 	type OcclusionBakeTarget
 } from '../occlusion-bake/plan'
 import { encodeBakePng } from '../occlusion-bake/uv-trace'
+import { variantMaterialsFor } from '../occlusion-bake/variant-materials'
 import { bakedLightsSignature } from '../scene-lighting/baked-lights'
 import { bakeLights, type LightBakeOptions } from './bake-lights'
 import { VectrealLightmap } from './extension'
@@ -51,17 +52,25 @@ export async function bakeLightsIntoDocument(
 			? await bakeLights(plan, lighting, renderer(), options, onProgress)
 			: []
 	const encode = encodeOnce(encodeBakePng)
+	// Every variant a baked part can switch to carries its map too.
+	const variants = variantMaterialsFor(plan.targets)
 	writeLightmaps(
 		document,
 		bakedLightsSignature(lighting),
-		await Promise.all(
-			baked.map(async (bake) => ({
-				material: bake.material,
-				scale: bake.scale,
-				image: await encode(bake),
-				texCoord: bake.texCoord
-			}))
-		)
+		(
+			await Promise.all(
+				baked.map(async (bake) => {
+					const written = {
+						scale: bake.scale,
+						image: await encode(bake),
+						texCoord: bake.texCoord
+					}
+					return [bake.material, ...(variants.get(bake.material) ?? [])].map(
+						(material) => ({ material, ...written })
+					)
+				})
+			)
+		).flat()
 	)
 	return bakeReport(document, baked, plan.skipped)
 }
