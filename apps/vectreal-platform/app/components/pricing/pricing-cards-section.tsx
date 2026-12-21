@@ -108,11 +108,16 @@ function PlanCell({
 		  box. The recommended plan is the one lit pane in the row, set inside its
 		  cell so the pane's rim never lies on the frame's rules; the light must
 		  reach past the cell, so nothing here clips.
+
+		  Below lg the frame pads by nothing, so the lit cell pads itself: the
+		  pane's 12px inset plus 16px inside it. Without that, its content started
+		  at the cell edge, outside the pane, and the badge and button crossed
+		  the rim.
 		*/
 		<div
 			className={cn(
 				'border-foreground/10 relative flex h-full flex-col gap-6 px-(--frame-pad) py-10 not-last:border-b md:not-first:border-l md:not-last:border-b-0 lg:px-8',
-				highlighted && 'ds-lit [--lit-inset:12px] [--lit-radius:1.5rem]'
+				highlighted && 'ds-lit px-7 [--lit-inset:12px] [--lit-radius:1.5rem]'
 			)}
 		>
 			<div className="space-y-2">
