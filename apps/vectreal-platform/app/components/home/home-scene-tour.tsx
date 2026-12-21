@@ -3,6 +3,7 @@ import { cn } from '@shared/utils'
 import { useEffect, useRef, useState } from 'react'
 
 import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
+import { useScrollStations } from './use-scroll-stations'
 
 import type { PublishedEmbedScene } from '../../lib/domain/embed/published-embed-scene.server'
 import type { SetTransitionOptions, VectrealEmbed } from '@vctrl/embed'
@@ -19,8 +20,6 @@ const TOUR_TRANSITION: SetTransitionOptions = {
 
 /** How long the scene may take to say it is ready before the band keeps its still. */
 const READY_TIMEOUT_MS = 60_000
-
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 /**
  * The scene the home page tours, asked for once the page is running, and only
@@ -80,6 +79,20 @@ export function HomeSceneTour({
 	// Read once: the effects below run once, and a changed callback must not restart them.
 	const callbacks = useRef({ onStation, onUnavailable })
 	callbacks.current = { onStation, onUnavailable }
+	// The connection and its cameras once the scene is ready, for the stations to move.
+	const tour = useRef<{ embed: VectrealEmbed; cameras: string[] } | null>(null)
+
+	const station = useScrollStations({
+		runwayRef,
+		stageRef,
+		stations,
+		enabled: wanted,
+		onStation: (next) => {
+			callbacks.current.onStation?.(next)
+			const camera = tour.current?.cameras[next]
+			if (camera) tour.current?.embed.activateCamera(camera)
+		}
+	})
 
 	// The embed loads only once the runway is near the screen.
 	useEffect(() => {
@@ -98,32 +111,10 @@ export function HomeSceneTour({
 	}, [])
 
 	useEffect(() => {
-		const runway = runwayRef.current
-		const stage = stageRef.current
 		const iframe = iframeRef.current
-		if (!wanted || !runway || !stage || !iframe) return
+		if (!wanted || !iframe) return
 		let embed: VectrealEmbed | null = null
-		let cameras: string[] = []
-		let station = -1
-		let frame = 0
 		let cancelled = false
-
-		// Where the stage is pinned, read once: the runway's travel is the scroll the stations share.
-		const pinnedTop = parseFloat(getComputedStyle(stage).top) || 0
-		const follow = () => {
-			frame = 0
-			const travel = runway.offsetHeight - stage.offsetHeight
-			const top = runway.getBoundingClientRect().top - pinnedTop
-			const progress = travel > 0 ? clamp01(-top / travel) : 0
-			const next = Math.min(stations - 1, Math.floor(progress * stations))
-			if (next === station) return
-			station = next
-			callbacks.current.onStation?.(next)
-			if (embed && cameras[next]) embed.activateCamera(cameras[next])
-		}
-		const onScroll = () => {
-			frame ||= requestAnimationFrame(follow)
-		}
 
 		iframe.src = scene.embedPath
 		import('@vctrl/embed')
@@ -139,12 +130,15 @@ export function HomeSceneTour({
 						callbacks.current.onUnavailable()
 						return
 					}
-					cameras = info.cameras.slice(0, stations).map((camera) => camera.id)
+					const cameras = info.cameras
+						.slice(0, stations)
+						.map((camera) => camera.id)
+					tour.current = { embed: connection, cameras }
 					connection.setZoomEnabled(false)
 					connection.setControlsEnabled(false)
 					connection.setTransition(TOUR_TRANSITION)
 					// The station the reader already scrolled to, without waiting for the next scroll.
-					connection.activateCamera(cameras[Math.max(station, 0)])
+					connection.activateCamera(cameras[Math.max(station.current, 0)])
 					setLive(true)
 				})
 			})
@@ -152,15 +146,12 @@ export function HomeSceneTour({
 				if (!cancelled) callbacks.current.onUnavailable()
 			})
 
-		window.addEventListener('scroll', onScroll, { passive: true })
-		follow()
 		return () => {
 			cancelled = true
-			window.removeEventListener('scroll', onScroll)
-			cancelAnimationFrame(frame)
+			tour.current = null
 			embed?.destroy()
 		}
-	}, [wanted, scene.embedPath, stations])
+	}, [wanted, scene.embedPath, stations, station])
 
 	return (
 		// One station a screen's worth of scroll apart, plus the stage the last one stands on.
