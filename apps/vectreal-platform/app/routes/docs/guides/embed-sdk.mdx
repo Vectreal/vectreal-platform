@@ -122,7 +122,7 @@ other origin are dropped.
 
 | Method | Signature | Description |
 |---|---|---|
-| `ready` | `() => Promise<EmbedReadyInfo>` | Resolves once the scene has loaded and the viewer accepts commands, wherever the frame sits on the page. Returns `{ sceneId, cameras, hotspots }` for that scene. |
+| `ready` | `() => Promise<EmbedReadyInfo>` | Resolves once the scene has loaded and the viewer accepts commands, wherever the frame sits on the page. Returns `{ sceneId, cameras, hotspots, variants }` for that scene. |
 | `activateCamera` | `(cameraId: string) => void` | Switch to a named camera. |
 | `focusHotspot` | `(hotspotId: string) => void` | Reveal a hotspot's content and fly its camera. Sets rather than toggles, so calling it twice does not close the card; there is no close command. |
 | `returnToSceneView` | `() => void` | Leave a hotspot's camera for the scene camera the visitor was on before, or the scene's default. Does nothing while the view is not at a hotspot. Visitors get the same from the viewer's own "Back to scene view" control and from Escape, unless the author switched that off in the publisher; this method works either way. |
@@ -135,6 +135,7 @@ other origin are dropped.
 | `setAnimationPlaying` | `(playing: boolean) => void` | Start or suspend animation playback. |
 | `restartAnimation` | `() => void` | Play the animation program from the beginning. |
 | `seekAnimationClip` | `(clipId: string, time: number) => void` | Move one clip to a time offset in seconds. Clip ids arrive with the `animation_state_changed` and `animation_clip_finished` events. A negative or non-finite time is dropped. |
+| `setMaterialVariant` | `(variant: string \| null) => void` | Show one of the model's material variants by name, or the model's own materials for `null`. A name the model does not have changes nothing. See [Material variants](#material-variants). |
 | `sendScrollProgress` | `(progress: number) => void` | Drive scroll-triggered interactions (0–1). |
 | `sendMessage` | `(message: string, payload?) => void` | Trigger a named `host_message` interaction. |
 | `on` | `(type, handler) => () => void` | Subscribe to an event. Returns an unsubscribe function. |
@@ -143,7 +144,7 @@ other origin are dropped.
 
 #### Calls made before the viewer is ready
 
-The camera, controls, hotspot and animation methods are queued and flushed once the viewer reports ready, so
+The camera, controls, hotspot, animation and variant methods are queued and flushed once the viewer reports ready, so
 you can call them immediately after constructing the SDK. `sendScrollProgress` and
 `sendMessage` are not queued: they post straight to the iframe, and a call made before
 the viewer is ready is silently dropped. Await `ready()` before wiring a scroll handler
@@ -162,6 +163,7 @@ or sending a host message. `destroy()` discards anything still queued.
 | `hotspot_activated` | `{ hotspotId: string, cameraId: string \| null }` | A visitor clicked a marker. `cameraId` is `null` for one that only reveals content. Not emitted for your own `focusHotspot` call. |
 | `animation_state_changed` | `{ playing, activeClipId, complete }` | Playback started, stopped or advanced. `activeClipId` is `null` in simultaneous mode. |
 | `animation_clip_finished` | `{ clipId: string }` | A single clip ran to its end. |
+| `material_variant_changed` | `{ variant: string \| null, variants: string[] }` | A model with material variants arrived, or the variant it shows changed. `variant` is `null` while it shows the model's own materials. |
 | `environment_load_failed` | `{ files: string[] }` | The scene's environment map could not be loaded, so the scene is lit by a neutral room instead. Nothing on the page fails; this is the only sign of it. |
 | `environment_loaded` | `{ files: string[] }` | The environment map loaded and lights the scene, including after an earlier `environment_load_failed`. |
 | `context_lost` | none | The browser took the viewer's WebGL context away, which phones do when a page runs short of graphics memory. The scene is blank until `context_restored` or `render_failed` follows. |
@@ -207,6 +209,26 @@ To drive the whole thing yourself, hide the markers and keep the ids:
 ```
 
 `focusHotspot` still flies a camera with nothing drawn on the model. Use `?hotspotContent=0` instead to keep the markers and draw only the card yourself - the markers stay clickable there, so `hotspot_activated` still tells you which one to open.
+
+---
+
+## Material variants
+
+A model can carry several finishes of one product, such as two fabrics for one chair, as glTF material variants (`KHR_materials_variants`). `ready()` lists them by name, and `setMaterialVariant` switches between them, so your own swatches can drive the scene:
+
+```js
+const { variants } = await embed.ready()
+// ['Mango Velvet', 'Peacock Velvet']
+
+embed.setMaterialVariant('Peacock Velvet')
+embed.setMaterialVariant(null) // back to the model's own materials
+
+embed.on('material_variant_changed', ({ variant }) => {
+  highlightSwatch(variant)
+})
+```
+
+The scene opens on the variant its author chose, or on the model's own materials. Variants are addressed by name, as the model names them. A variant without a name cannot be chosen, and when two share a name, the first one in the model is the one that name shows. `variants` is empty until the model has arrived; a `material_variant_changed` event brings the names when it lands after `ready()`.
 
 ---
 
@@ -264,7 +286,7 @@ If you prefer zero dependencies, you can implement the protocol directly. Both s
 
 | `type` | Additional fields | Meaning |
 |---|---|---|
-| `pong` | `sceneId`, `cameras: EmbedCameraDescriptor[]`, `hotspots?: EmbedHotspotDescriptor[]` | Response to `ping` - scene is ready. `hotspots` is absent on iframes older than the field. |
+| `pong` | `sceneId`, `cameras: EmbedCameraDescriptor[]`, `hotspots?: EmbedHotspotDescriptor[]`, `variants?: string[]` | Response to `ping` - scene is ready. `hotspots` and `variants` are absent on iframes older than the field. |
 | `viewer_event` | `event: ViewerInteractionEvent`, `sceneId?` | Viewer lifecycle event. |
 | `load_failed` | `code: string`, `recoverable: boolean`, `sceneId?` | The scene could not be loaded. Sent even before your first `ping` is answered, once the frame knows your origin. Absent on iframes older than the message. |
 | `interaction_event` | `eventName`, `interactionId?`, `payload?` | A Publisher custom event fired. |
@@ -342,6 +364,9 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-presentation.ts params
 present apps/vectreal-platform/app/lib/domain/embed/embed-presentation.ts const HEX_COLOR
 present packages/viewer/src/types/viewer-interactions.ts type: 'hotspot_activated'
 present packages/embed/src/protocol.ts hotspots?: EmbedHotspotDescriptor[]
+present packages/embed/src/embed.ts setMaterialVariant(variant: string | null): void
+present packages/embed/src/protocol.ts case 'set_material_variant':
+present packages/core/src/model-loader/material-variants.ts if (!byVariant.has(variant)) {
 present apps/vectreal-platform/app/lib/domain/embed/hosted-preview-bridge.ts if (event.source !== window.parent) return
 present packages/embed/src/embed.ts if (event.source !== this.iframe.contentWindow) return
 present packages/embed/src/embed.ts if (this.hasEmittedReady) break

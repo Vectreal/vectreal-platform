@@ -96,6 +96,21 @@ describe('unloading off-screen, through a presentation patch', () => {
 	})
 })
 
+describe('the opening material variant, through a presentation patch', () => {
+	it('is accepted as a name only', () => {
+		expect(
+			updateSceneSettingsInputSchema.safeParse({
+				presentation: { materialVariant: 'Peacock Velvet' }
+			}).success
+		).toBe(true)
+		expect(
+			updateSceneSettingsInputSchema.safeParse({
+				presentation: { materialVariant: '' }
+			}).success
+		).toBe(false)
+	})
+})
+
 describe('a lighting patch', () => {
 	it('is accepted by the public contract', () => {
 		const parsed = updateSceneSettingsInputSchema.safeParse({

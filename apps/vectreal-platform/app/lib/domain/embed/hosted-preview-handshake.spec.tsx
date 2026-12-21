@@ -137,4 +137,37 @@ describe('embed handshake', () => {
 		await expect(secondReady).resolves.toMatchObject({ sceneId: 'scene-1' })
 		second.destroy()
 	})
+
+	it('tells an SDK the model’s variants, and runs its choice of one', async () => {
+		const execute = vi.fn()
+		const { result } = renderHook(() =>
+			useHostedPreviewBridge({ sceneId: 'scene-1' })
+		)
+		// The model arrives, and the viewer reads its variants off it.
+		act(() => {
+			result.current.onInteractionEvent?.({
+				type: 'material_variant_changed',
+				variant: null,
+				variants: ['Mango Velvet', 'Peacock Velvet']
+			})
+			result.current.onCommandExecutorReady?.({
+				execute
+			} as ViewerCommandExecutor)
+		})
+
+		const embed = new VectrealEmbed(iframe, { readyTimeout: 2000 })
+		const ready = embed.ready()
+		await settle()
+		await expect(ready).resolves.toMatchObject({
+			variants: ['Mango Velvet', 'Peacock Velvet']
+		})
+
+		embed.setMaterialVariant('Peacock Velvet')
+		await settle()
+		expect(execute).toHaveBeenCalledWith({
+			type: 'set_material_variant',
+			variant: 'Peacock Velvet'
+		})
+		embed.destroy()
+	})
 })

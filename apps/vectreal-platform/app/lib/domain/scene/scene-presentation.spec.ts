@@ -282,6 +282,20 @@ describe('unloading when off-screen', () => {
 	})
 })
 
+describe('the material variant a scene opens on', () => {
+	it('keeps a name exactly as written, and drops a blank or a non-string', () => {
+		expect(
+			normalizePresentationSettings({ materialVariant: ' Peacock Velvet' })
+		).toEqual({ materialVariant: ' Peacock Velvet' })
+		expect(
+			normalizePresentationSettings({ materialVariant: '' })
+		).toBeUndefined()
+		expect(
+			normalizePresentationSettings({ materialVariant: 3 })
+		).toBeUndefined()
+	})
+})
+
 describe('when interaction starts', () => {
 	it('keeps a known start and locale and drops anything else', () => {
 		expect(

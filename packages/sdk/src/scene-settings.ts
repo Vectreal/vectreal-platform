@@ -408,7 +408,8 @@ export const updateSceneSettingsInputSchema = z.strictObject({
 			showInteractionHint: z.boolean().optional(),
 			unloadWhenOffscreen: z.boolean().optional(),
 			interactionStart: z.enum(['immediate', 'tap']).optional(),
-			locale: viewerLocale.optional()
+			locale: viewerLocale.optional(),
+			materialVariant: z.string().min(1).optional()
 		})
 		.optional()
 })

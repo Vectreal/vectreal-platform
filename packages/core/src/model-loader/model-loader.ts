@@ -40,6 +40,7 @@ import {
 	getThreeKtx2Loader,
 	prepareThreeKtx2Transcoder
 } from './ktx2-three-loader'
+import { registerMaterialVariants } from './material-variants'
 import {
 	dropTexturesWithoutImage,
 	missingAssetsError,
@@ -151,6 +152,7 @@ export class ModelLoader {
 		const loader = new GLTFLoader(tracked)
 		registerNonColorVertexColors(loader)
 		registerBakedLightmap(loader)
+		registerMaterialVariants(loader)
 		loader.setDRACOLoader(dracoLoader)
 		if (meshoptDecoder) loader.setMeshoptDecoder(meshoptDecoder)
 		if (ktx2Loader) loader.setKTX2Loader(ktx2Loader)

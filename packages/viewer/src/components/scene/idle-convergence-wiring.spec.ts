@@ -53,8 +53,18 @@ describe('idle convergence is told about every change', () => {
 			'redrawRequest.current = () => live.current?.activity.redraw()'
 		)
 		expect(viewer).toContain('redrawRequest={redrawRequest}')
+		expect(viewer).toContain(
+			'const redrawScene = useCallback(() => redrawRequest.current?.(), [])'
+		)
 		expect(viewer).toMatch(
-			/onCommandExecutorReady\?\.\(\{\s*execute: executeViewerCommand,\s*redraw: \(\) => redrawRequest\.current\?\.\(\)\s*\}\)/
+			/onCommandExecutorReady\?\.\(\{\s*execute: executeViewerCommand,\s*redraw: redrawScene\s*\}\)/
+		)
+	})
+
+	// A material variant changes nothing a camera or a frame count can see.
+	it('restarts when the model shows another material variant', () => {
+		expect(viewer).toMatch(
+			/useMaterialVariants\(\{[^}]*redraw: redrawScene[^}]*\}\)/
 		)
 	})
 })

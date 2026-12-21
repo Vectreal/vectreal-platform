@@ -60,7 +60,8 @@ export function normalizePresentationSettings(
 		showInteractionHint,
 		unloadWhenOffscreen,
 		interactionStart,
-		locale
+		locale,
+		materialVariant
 	} = presentation as ScenePresentationSettings
 	const sceneLocale = normalizeSceneLocale(locale)
 	const trimmedAltText = typeof altText === 'string' ? altText.trim() : ''
@@ -88,7 +89,11 @@ export function normalizePresentationSettings(
 		...(INTERACTION_STARTS.includes(interactionStart as SceneInteractionStart)
 			? { interactionStart }
 			: {}),
-		...(sceneLocale ? { locale: sceneLocale } : {})
+		...(sceneLocale ? { locale: sceneLocale } : {}),
+		// Kept as written: a variant is addressed by its exact name in the model.
+		...(typeof materialVariant === 'string' && materialVariant
+			? { materialVariant }
+			: {})
 	}
 
 	return Object.keys(normalized).length > 0 ? normalized : undefined

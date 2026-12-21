@@ -27,6 +27,15 @@ export {
 // For a page that draws a published file with three's own loader.
 export { registerBakedLightmap } from './baked-lightmap-plugin'
 /*
+  Read by the viewer, which switches the variants of the model it is given;
+  the loader attaches them on every parse.
+*/
+export {
+	applyMaterialVariant,
+	listMaterialVariants,
+	registerMaterialVariants
+} from './material-variants'
+/*
   A model at a URL, as the files a drop would produce. Here, beside
   `referencedUris`, because it follows a glTF's references by that rule, and
   both the loading hook and the viewer's `src` read through it.

@@ -133,6 +133,7 @@ import { type ContextLossEvent } from './hooks/use-context-loss-recovery'
 import { useHeldExecutor } from './hooks/use-held-executor'
 import { pointerInput, useInteractionHint } from './hooks/use-interaction-hint'
 import { useLoadEvents, useViewerLoadProgress } from './hooks/use-load-progress'
+import { useMaterialVariants } from './hooks/use-material-variants'
 import { useSceneViewReturn } from './hooks/use-scene-view-return'
 import { useSrcModel } from './hooks/use-src-model'
 import { useViewerColorScheme } from './hooks/use-viewer-color-scheme'
@@ -253,6 +254,14 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * Absent, or `enabled: false`, leaves the model on its rest pose.
 	 */
 	animationOptions?: AnimationSettings
+
+	/**
+	 * The KHR_materials_variants variant `model` shows, by name. Absent, null
+	 * or a name the model does not list shows the file's own materials. The
+	 * `set_material_variant` command picks another until this changes or a
+	 * new model arrives; `material_variant_changed` reports the names.
+	 */
+	materialVariant?: null | string
 
 	// --- Container & appearance ---
 
@@ -949,6 +958,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		displayedModel,
 		animations,
 		animationOptions,
+		materialVariant,
 		// Container & appearance
 		className,
 		label,
@@ -1202,6 +1212,16 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 
 	const { forwardCommand: forwardAnimationCommand } = animation
 
+	const redrawScene = useCallback(() => redrawRequest.current?.(), [])
+	const materialVariants = useMaterialVariants({
+		model,
+		displayedModel,
+		variant: materialVariant,
+		onInteractionEvent,
+		redraw: redrawScene
+	})
+	const { execute: executeMaterialVariant } = materialVariants
+
 	// Filled in below, once the camera state it reads exists. A ref keeps the
 	// command executor's identity independent of every camera change.
 	const returnToSceneViewRef = useRef<() => boolean>(() => false)
@@ -1245,9 +1265,15 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 				case 'set_animation_playing':
 					forwardAnimationCommand(command)
 					break
+				case 'set_material_variant':
+					executeMaterialVariant(command)
+					break
+				default:
+					// A command added to the union without a case here fails to compile.
+					command satisfies never
 			}
 		},
-		[cameraLayer, forwardAnimationCommand, hotspotLayer]
+		[cameraLayer, executeMaterialVariant, forwardAnimationCommand, hotspotLayer]
 	)
 
 	// A hotspot's linked camera goes through the same command path an external
@@ -1664,13 +1690,13 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	useEffect(() => {
 		onCommandExecutorReady?.({
 			execute: executeViewerCommand,
-			redraw: () => redrawRequest.current?.()
+			redraw: redrawScene
 		})
 
 		return () => {
 			onCommandExecutorReady?.(null)
 		}
-	}, [executeViewerCommand, onCommandExecutorReady])
+	}, [executeViewerCommand, onCommandExecutorReady, redrawScene])
 
 	// The first frame shown is the scene's final look: framed, its shaders
 	// compiled and its ground shadow drawn. Without the composer nothing
@@ -2117,6 +2143,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 														displayedObject={displayedModel}
 														modelKey={modelKey}
 														enableShadows={shadowsEnabled}
+														materialVariant={materialVariants.shown}
 														normalizationOptions={normalizationOptions}
 														onRawDiagonalComputed={onRawDiagonalComputed}
 														animations={animations}
@@ -2136,6 +2163,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												environmentMap={shownEnvironment.map}
 												model={model}
 												displayedModel={displayedModel}
+												materialVariant={materialVariants.shown}
 												normalizationOptions={normalizationOptions}
 												// A host that moves local lights edits the lights.
 												reserveLights={onShownLocalLightMove !== undefined}

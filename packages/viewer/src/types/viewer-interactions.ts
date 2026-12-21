@@ -92,6 +92,19 @@ export interface SetAnimationPlayingViewerCommand {
 	playing: boolean
 }
 
+/**
+ * Command that shows one of the model's KHR_materials_variants, by name, or
+ * the file's own materials for `null`.
+ *
+ * Names come from `material_variant_changed`. A variant without a name, or
+ * with the name of an earlier one, cannot be chosen: the first of a name
+ * wins. A name the model does not list changes nothing.
+ */
+export interface SetMaterialVariantViewerCommand {
+	type: 'set_material_variant'
+	variant: null | string
+}
+
 /** Minimal imperative command surface currently supported by the viewer runtime. */
 export type ViewerCommand =
 	| ActivateCameraViewerCommand
@@ -104,6 +117,7 @@ export type ViewerCommand =
 	| SetControlsEnabledViewerCommand
 	| SetControlsOptionsViewerCommand
 	| SetInteractionHintViewerCommand
+	| SetMaterialVariantViewerCommand
 	| SetTransitionViewerCommand
 
 /** Emitted when the viewer command surface has been registered. */
@@ -290,6 +304,18 @@ export interface AnimationStateChangedInteractionEvent {
 	posed: boolean
 }
 
+/**
+ * Emitted when a model with material variants arrives, and whenever the
+ * variant it shows changes.
+ */
+export interface MaterialVariantChangedInteractionEvent {
+	type: 'material_variant_changed'
+	/** The variant shown, or null for the file's own materials. */
+	variant: null | string
+	/** Every variant the model can show, by name, in the file's order. */
+	variants: string[]
+}
+
 /** Minimal event surface currently emitted by the viewer runtime. */
 export type ViewerInteractionEvent =
 	| AnimationClipFinishedInteractionEvent
@@ -303,6 +329,7 @@ export type ViewerInteractionEvent =
 	| HotspotActivatedInteractionEvent
 	| InitialFramingCompletedInteractionEvent
 	| LoadProgressInteractionEvent
+	| MaterialVariantChangedInteractionEvent
 	| ModelLoadedInteractionEvent
 	| NodePickedInteractionEvent
 	| RenderFailedInteractionEvent
