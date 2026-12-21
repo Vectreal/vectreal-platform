@@ -1,4 +1,7 @@
-import { DEFAULT_CAMERA_FOV, isInteriorPosition } from '@vctrl/core/scene-camera'
+import {
+	DEFAULT_CAMERA_FOV,
+	isInteriorPosition
+} from '@vctrl/core/scene-camera'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useRef, useState } from 'react'

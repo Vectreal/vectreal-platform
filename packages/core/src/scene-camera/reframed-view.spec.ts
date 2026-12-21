@@ -21,7 +21,6 @@ const DESKTOP = 1.9
 const live = (viewportAspect: number, modelBounds?: Box3) => ({
 	position: new Vector3(0, 0, 10),
 	target: new Vector3(),
-	fov: 50,
 	viewportAspect,
 	modelBounds
 })
