@@ -12,6 +12,7 @@ import { describeGlbMaterials } from '../material-overrides/material-glb-descrip
 import { describeGlbMaterialVariants } from '../material-overrides/material-glb-variants'
 import {
 	applyMaterialVariant,
+	copyMaterialVariants,
 	listMaterialVariants,
 	registerMaterialVariants
 } from './material-variants'
@@ -184,6 +185,17 @@ describe('material variants, as the viewer switches them', () => {
 		expect(listMaterialVariants(plain)).toEqual([])
 		expect(applyMaterialVariant(plain, 'Mango')).toBe(false)
 		expect(listMaterialVariants(model.clone())).toEqual([])
+	})
+
+	it('switches a clone given its source’s variants, apart from the source', async () => {
+		const model = await load()
+		const clone = model.clone()
+		copyMaterialVariants(model, clone)
+
+		expect(listMaterialVariants(clone)).toEqual(['Mango', 'Peacock'])
+		expect(applyMaterialVariant(clone, 'Peacock')).toBe(true)
+		expect(shown(clone)['fabric']).toBe('fabric 1')
+		expect(shown(model)['fabric']).toBe('fabric own')
 	})
 
 	/*

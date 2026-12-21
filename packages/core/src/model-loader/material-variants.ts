@@ -49,7 +49,7 @@ interface MeshVariants {
   Keyed by the mesh, outside `userData`: three copies `userData` through JSON
   when an object is cloned, so a material kept there would come back as a
   plain object. A clone of a model therefore shows its current materials and
-  has no variants to switch.
+  has no variants to switch until `copyMaterialVariants` gives it its source's.
 */
 const variantsOf = new WeakMap<Mesh, MeshVariants>()
 
@@ -142,6 +142,22 @@ export function registerMaterialVariants(loader: GLTFLoader): void {
 }
 
 /**
+ * Gives a clone of `source` the variants `source` can switch, mesh for mesh in
+ * traversal order, which is the order a clone keeps. For a page that shows one
+ * loaded model in several places, each a clone: every clone then switches its
+ * own meshes, and shares the variant materials the way a clone shares the
+ * rest of its materials.
+ */
+export function copyMaterialVariants(source: Object3D, clone: Object3D): void {
+	const cloned = meshesOf(clone)
+	meshesOf(source).forEach((mesh, index) => {
+		const entry = variantsOf.get(mesh)
+		const target = cloned[index]
+		if (entry && target) variantsOf.set(target, entry)
+	})
+}
+
+/**
  * The material variants a model can switch to, by name, in the file's order.
  *
  * Names are how a variant is addressed, as model-viewer does: they survive a
@@ -150,7 +166,7 @@ export function registerMaterialVariants(loader: GLTFLoader): void {
  * and cannot be chosen: the first variant of a name wins.
  *
  * Empty for a model whose file declares no variants, and for a clone of one
- * (see `variantsOf`).
+ * that `copyMaterialVariants` was not given (see `variantsOf`).
  */
 export function listMaterialVariants(model: Object3D): string[] {
 	for (const mesh of meshesOf(model)) {

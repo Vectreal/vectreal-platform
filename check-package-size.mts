@@ -72,8 +72,10 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	embed: { firstLoadKB: 3, filesKB: 44 },
 	// The scene API client and the save schema it checks against. 4.5, 75.8.
 	sdk: { firstLoadKB: 5, filesKB: 79 },
-	// A Node program, read from disk once per command. 20.1, 61.5.
-	cli: { firstLoadKB: 25, filesKB: 62 }
+	// A Node program, read from disk once per command. 20.1, 61.5. Files
+	// raised from 62 to 63 on 21 Dec 2026 (Moritz) after #1728's upgrade URL
+	// line put them at 62.02.
+	cli: { firstLoadKB: 25, filesKB: 63 }
 }
 
 function filesUnder(dir: string): string[] {

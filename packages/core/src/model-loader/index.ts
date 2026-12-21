@@ -28,10 +28,12 @@ export {
 export { registerBakedLightmap } from './baked-lightmap-plugin'
 /*
   Read by the viewer, which switches the variants of the model it is given;
-  the loader attaches them on every parse.
+  the loader attaches them on every parse, and a page that clones a loaded
+  model copies them across.
 */
 export {
 	applyMaterialVariant,
+	copyMaterialVariants,
 	listMaterialVariants,
 	registerMaterialVariants
 } from './material-variants'

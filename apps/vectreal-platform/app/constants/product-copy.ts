@@ -683,9 +683,9 @@ export const HOME_PAGE_COPY = {
 	sample: {
 		/** The band's name for assistive tech: it has no heading of its own. */
 		label: 'A sample scene',
-		/** A sample, said plainly: no customer, no configurator. */
+		/** A sample, said plainly, and the one switch it offers. */
 		caption:
-			"Fig 03 · A sample product scene, not a customer's: the Sheen Chair from Khronos's glTF sample models. Load it and drag to turn."
+			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Load it, drag to turn, and switch between Mango Velvet and Peacock Velvet."
 	},
 	/** The band holding the pricing and developers lines, for assistive tech. */
 	closingLabel: 'Pricing and developers',
