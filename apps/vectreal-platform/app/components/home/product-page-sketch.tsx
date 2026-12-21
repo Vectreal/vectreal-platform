@@ -5,8 +5,6 @@ import { HERO_MODEL } from '../../lib/samples/sample-models'
 
 import type { ReactNode } from 'react'
 
-const ADDRESS = HOME_PAGE_COPY.product.views.embed.pageAddress
-
 /*
   The page's words. Kept here rather than in the product copy because none of
   them is a claim about Vectreal: they are props on a drawing of somebody else's
@@ -59,10 +57,13 @@ const SWATCHES = ['bg-foreground/85', 'bg-foreground/40', 'bg-foreground/15']
  */
 export const ProductPageSketch = ({
 	gallery,
+	address = HOME_PAGE_COPY.publish.pages.product,
 	compact = false,
 	className
 }: {
 	gallery: ReactNode
+	/** The address bar: which of the shop's pages this is. */
+	address?: string
 	compact?: boolean
 	className?: string
 }) => (
@@ -74,11 +75,11 @@ export const ProductPageSketch = ({
 		)}
 	>
 		<div className="flex items-center gap-2">
-			<span className="ds-field text-muted-foreground text-label-xs w-fit rounded-full px-3 py-1">
-				{ADDRESS}
+			<span className="ds-field text-muted-foreground text-label-xs w-fit max-w-full truncate rounded-full px-3 py-1">
+				{address}
 			</span>
 			{!compact && (
-				<span className="text-eyebrow text-orange-ink ml-auto">
+				<span className="text-eyebrow text-muted-foreground ml-auto">
 					{SHOP.marker}
 				</span>
 			)}

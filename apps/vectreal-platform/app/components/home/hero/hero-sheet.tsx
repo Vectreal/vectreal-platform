@@ -187,7 +187,7 @@ export function HeroSheet() {
 					</div>
 				</figure>
 
-				<a href="#product-heading" className={styles.cue}>
+				<a href="#library-heading" className={styles.cue}>
 					<span className={styles.cueTrack} aria-hidden="true" />
 					{HERO.foldCue}
 				</a>

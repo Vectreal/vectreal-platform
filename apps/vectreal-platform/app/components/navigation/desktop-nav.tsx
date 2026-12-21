@@ -96,14 +96,24 @@ function DesktopNav({
 						)}
 
 						{!user && (
-							<Button asChild size="sm" className="rounded-xl">
-								<Link
-									to={NAV.getStarted.to}
-									viewTransition={entersFunnel(NAV.getStarted.to)}
+							<>
+								<Button
+									asChild
+									variant="ghost"
+									size="sm"
+									className="rounded-xl"
 								>
-									{NAV.getStarted.label}
-								</Link>
-							</Button>
+									<Link
+										to={NAV.getStarted.to}
+										viewTransition={entersFunnel(NAV.getStarted.to)}
+									>
+										{NAV.getStarted.label}
+									</Link>
+								</Button>
+								<Button asChild size="sm" className="ml-1 rounded-xl">
+									<Link to={NAV.talkToUs.to}>{NAV.talkToUs.label}</Link>
+								</Button>
+							</>
 						)}
 
 						{user && (
