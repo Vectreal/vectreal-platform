@@ -28,6 +28,13 @@ import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
  */
 const VIEWS = [
 	{
+		id: 'url',
+		tab: EMBED_COPY.tabUrl,
+		copy: EMBED_COPY.copyUrl,
+		success: EMBED_COPY.copyUrlSuccess,
+		failure: EMBED_COPY.copyUrlFailure
+	},
+	{
 		id: 'html',
 		tab: EMBED_COPY.tabHtml,
 		copy: EMBED_COPY.copyHtml,
@@ -40,13 +47,6 @@ const VIEWS = [
 		copy: EMBED_COPY.copySdk,
 		success: EMBED_COPY.copySdkSuccess,
 		failure: EMBED_COPY.copySdkFailure
-	},
-	{
-		id: 'url',
-		tab: EMBED_COPY.tabUrl,
-		copy: EMBED_COPY.copyUrl,
-		success: EMBED_COPY.copyUrlSuccess,
-		failure: EMBED_COPY.copyUrlFailure
 	}
 ] as const
 
@@ -65,7 +65,8 @@ export const EmbedSnippetCard: FC<EmbedSnippetCardProps> = ({
 	ready,
 	onTest
 }) => {
-	const [view, setView] = useState<ViewId>('html')
+	// The URL first and open: one line to read, where the markup is a page.
+	const [view, setView] = useState<ViewId>('url')
 	const clipboard = useClipboardCopy()
 
 	const active = VIEWS.find((candidate) => candidate.id === view) ?? VIEWS[0]

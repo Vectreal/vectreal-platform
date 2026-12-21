@@ -120,8 +120,9 @@ export const LiveEmbedSection: FC<LiveEmbedSectionProps> = ({
 					</Button>
 				</>
 			) : (
-				// The snippet's height for the frame before the page origin is read.
-				<Skeleton aria-hidden className="h-66 w-full rounded-xl" />
+				// The URL view's height (three lines of a production URL) until the page
+				// origin is read.
+				<Skeleton aria-hidden className="h-30 w-full rounded-xl" />
 			)}
 		</DetailPanelSection>
 	)

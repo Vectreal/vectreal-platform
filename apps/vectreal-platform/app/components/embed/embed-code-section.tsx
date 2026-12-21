@@ -135,7 +135,8 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 			*/}
 			{/*
 			  While the keys load, the snippet's place: the format tabs, the card
-			  at the HTML snippet's height and the Ask AI row, so a project with
+			  at the height of the URL it opens on (three lines of a production URL)
+			  and the Ask AI row, so a project with
 			  a key opens at its final height. It stays until the snippet takes
 			  over (which also waits a frame for the page origin), and goes with
 			  an answer that has no usable key, since the snippet never comes.
@@ -147,7 +148,7 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 					<div aria-hidden className="space-y-3">
 						<div className="space-y-2">
 							<Skeleton className="h-9 w-full" />
-							<Skeleton className="h-66 w-full rounded-xl" />
+							<Skeleton className="h-30 w-full rounded-xl" />
 						</div>
 						<Skeleton className="h-8 w-48" />
 					</div>

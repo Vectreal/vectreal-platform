@@ -142,7 +142,8 @@ describe('the live embed', () => {
 	it('offers the keyless snippet', async () => {
 		renderSection(keysApi({ allowedDomains: [], embedRestricted: false }))
 
-		const code = await screen.findByRole('group', { name: EMBED_COPY.tabHtml })
+		// The URL view, shown first.
+		const code = await screen.findByRole('group', { name: EMBED_COPY.tabUrl })
 		expect(code.textContent).toContain(`/embed/${PROJECT_ID}/${SCENE_ID}`)
 		expect(code.textContent).not.toContain('token=')
 	})
