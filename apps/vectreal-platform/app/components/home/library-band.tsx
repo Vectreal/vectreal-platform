@@ -63,6 +63,20 @@ export function libraryPanProgress(
 }
 
 /**
+ * How far to move the strip for `progress`: a rest at each screen's top, so a
+ * window shorter than a screen (a phone's) still rests on the start of the
+ * team and of the scene. Never past the strip's end.
+ */
+export function libraryPanOffset(
+	progress: number,
+	stripHeight: number,
+	windowHeight: number
+): number {
+	const screen = stripHeight / SCREENS
+	return Math.min(progress * (SCREENS - 1) * screen, stripHeight - windowHeight)
+}
+
+/**
  * One place for your 3D: the dashboard, panned by the page's scroll from a
  * project down to one of its scenes. Text first on a phone, the app beside it
  * from a wide screen. Under reduced motion it holds still on the project.
@@ -84,8 +98,12 @@ export const LibraryBand = () => {
 				box.height,
 				window.innerHeight
 			)
-			const travel = strip.offsetHeight - view.clientHeight
-			strip.style.transform = `translateY(${-progress * travel}px)`
+			const offset = libraryPanOffset(
+				progress,
+				strip.offsetHeight,
+				view.clientHeight
+			)
+			strip.style.transform = `translateY(${-offset}px)`
 		}
 		const onScroll = () => {
 			frame ||= requestAnimationFrame(follow)

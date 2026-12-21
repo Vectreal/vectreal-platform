@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { libraryPanProgress } from './library-band'
+import { libraryPanOffset, libraryPanProgress } from './library-band'
 
 const SCREEN = 800
 const PANEL = 400
@@ -34,5 +34,27 @@ describe('libraryPanProgress', () => {
 
 	it('holds on the scene once the panel has passed', () => {
 		expect(libraryPanProgress(topAt(-0.3), PANEL, SCREEN)).toBe(1)
+	})
+})
+
+describe('libraryPanOffset', () => {
+	it('rests at the top of each screen when the window is one screen tall', () => {
+		// Desktop: 16:10 screens in a 16:10 window.
+		expect(libraryPanOffset(0, 1500, 500)).toBe(0)
+		expect(libraryPanOffset(0.5, 1500, 500)).toBe(500)
+		expect(libraryPanOffset(1, 1500, 500)).toBe(1000)
+	})
+
+	it('rests at the top of each screen in a window shorter than one', () => {
+		// Phone: 390 x 844 screens in a 3:4 window, here 300 wide.
+		const screen = (844 / 390) * 300
+		const strip = screen * 3
+		const window = 400
+		expect(libraryPanOffset(0.5, strip, window)).toBeCloseTo(screen)
+		expect(libraryPanOffset(1, strip, window)).toBeCloseTo(2 * screen)
+	})
+
+	it('never moves past the strip’s end', () => {
+		expect(libraryPanOffset(1, 1200, 500)).toBe(700)
 	})
 })
