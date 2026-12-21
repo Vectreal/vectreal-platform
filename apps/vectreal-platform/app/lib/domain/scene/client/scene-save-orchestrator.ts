@@ -185,11 +185,6 @@ export const executeSceneSaveOrchestrator = async ({
 		keptOriginal: KeptOriginalRef | null
 		/** Marker artwork the save moved to a scene asset address. */
 		hotspotArtworkRewrites: HotspotArtworkRewrite[]
-		/**
-		 * What the saved scene's studio finish would be made from, which keys
-		 * the finish this device keeps; null when unknown.
-		 */
-		finishSource: string | null
 	}
 > => {
 	if (!userId) {
@@ -863,15 +858,11 @@ export const executeSceneSaveOrchestrator = async ({
 	})
 
 	onProgress?.({ type: 'saved', unchanged: Boolean(data.unchanged) })
-	const finishSource =
-		typeof data.finishSource === 'string' ? data.finishSource : null
-
 	if (data.unchanged) {
 		return {
 			unchanged: true,
 			keptOriginal,
-			hotspotArtworkRewrites: artwork.rewrites,
-			finishSource
+			hotspotArtworkRewrites: artwork.rewrites
 		}
 	}
 
@@ -879,7 +870,6 @@ export const executeSceneSaveOrchestrator = async ({
 		...data,
 		sceneMeta: sceneMetaForSave,
 		keptOriginal,
-		hotspotArtworkRewrites: artwork.rewrites,
-		finishSource
+		hotspotArtworkRewrites: artwork.rewrites
 	}
 }

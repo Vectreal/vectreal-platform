@@ -301,11 +301,6 @@ export interface PublisherLoaderData {
 	readonly maxSceneBytes: number | null
 	/** Signed in with no scene open: the scenes to offer on the empty stage. Empty otherwise. */
 	readonly recentScenes: readonly SceneSummary[]
-	/**
-	 * What the open scene's studio finish would be made from, keying the one
-	 * this device keeps; see `describeFinishSource`. Null without a scene.
-	 */
-	readonly finishSource: string | null
 }
 
 // ============================================================================

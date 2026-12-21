@@ -60,26 +60,6 @@ export function describePublishSource({
 	})
 }
 
-/**
- * Describes what a studio finish saved before any codec is made from: the
- * model document and what it bakes in, as `describePublishSource` reads both.
- * Publish encodes such a finish with whatever codecs the scene asks for at the
- * time, so a change to Draco or GPU texture compression leaves it current; only
- * a new model or a change to what is baked retires it.
- */
-export function describeFinishSource({
-	assets,
-	lighting
-}: {
-	assets: readonly { id: string; name: string; mimeType: string | null }[]
-	lighting: LightingSettings | null | undefined
-}): string {
-	return JSON.stringify({
-		model: modelAssetIds(assets),
-		bakes: bakesKey(lighting ?? undefined)
-	})
-}
-
 /** The ids standing in for the model document; see `describePublishSource`. */
 function modelAssetIds(
 	assets: readonly { id: string; name: string; mimeType: string | null }[]
