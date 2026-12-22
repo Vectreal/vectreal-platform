@@ -294,6 +294,9 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 					canDelete:
 						projectCreationCapabilities[organizationId]?.canDeleteProject ??
 						false,
+					canUpdate:
+						projectCreationCapabilities[organizationId]?.canUpdateProject ??
+						false,
 					sceneCount: projectScenes.length,
 					counts,
 					thumbnailUrl,

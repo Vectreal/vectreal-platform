@@ -29,6 +29,8 @@ interface ProjectCardProps {
 	/** Omit to render the card without an actions menu at all. */
 	onDelete?: (project: ProjectCardData) => void
 	canDelete?: boolean
+	/** Without it the menu does not offer to edit. */
+	canUpdate?: boolean
 }
 
 /**
@@ -43,7 +45,8 @@ export function ProjectCard({
 	project,
 	className,
 	onDelete,
-	canDelete = false
+	canDelete = false,
+	canUpdate = false
 }: ProjectCardProps) {
 	const location = useLocation()
 
@@ -71,19 +74,21 @@ export function ProjectCard({
 			}
 			menuItems={
 				<>
-					<DropdownMenuItem asChild>
-						<Link
-							// Carries the list's view and filters - see the table's edit link.
-							to={{
-								pathname: `/dashboard/projects/edit/${project.id}`,
-								search: location.search
-							}}
-							className="flex w-full items-center gap-2"
-						>
-							<Pencil className="mr-2 size-4" />
-							Edit project
-						</Link>
-					</DropdownMenuItem>
+					{canUpdate ? (
+						<DropdownMenuItem asChild>
+							<Link
+								// Carries the list's view and filters - see the table's edit link.
+								to={{
+									pathname: `/dashboard/projects/edit/${project.id}`,
+									search: location.search
+								}}
+								className="flex w-full items-center gap-2"
+							>
+								<Pencil className="mr-2 size-4" />
+								Edit project
+							</Link>
+						</DropdownMenuItem>
+					) : null}
 					<DropdownMenuItem
 						disabled={!canDelete || !onDelete}
 						onClick={() => onDelete?.(project)}

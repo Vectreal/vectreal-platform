@@ -808,6 +808,26 @@ describe('the allowed-domains readout', () => {
 		expect(chipList()).toBeNull()
 	})
 
+	it.each([
+		['once the keys answer', () => undefined, 1],
+		['while they load', () => (hasAnswer = false), 0],
+		[
+			'when they are refused',
+			() => (loadError = 'You do not have permission to view API keys'),
+			0
+		]
+	])(
+		'offers the project settings only to someone the keys answer, %s',
+		(_case, arrange, links) => {
+			arrange()
+			renderPanel()
+
+			expect(
+				sectionOf(EMBED_COPY.accessTitle)?.querySelectorAll('a[href$="/edit"]')
+			).toHaveLength(links)
+		}
+	)
+
 	it('shows the domains as chips once they are known', () => {
 		allowedDomains = ['shop.example.com', '*.myshop.com']
 		renderPanel()

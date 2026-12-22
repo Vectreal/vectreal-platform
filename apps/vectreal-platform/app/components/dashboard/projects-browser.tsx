@@ -30,6 +30,7 @@ export interface ProjectBrowseItem {
 	organizationId: string
 	organizationName: string
 	canDelete: boolean
+	canUpdate: boolean
 	sceneCount: number
 	counts: SceneStatusCounts
 	/** Borrowed from the project's most recently updated scene that has one. */
@@ -56,6 +57,7 @@ function toProjectRow(item: ProjectBrowseItem): ProjectRow {
 		name: item.name,
 		organizationName: item.organizationName,
 		canDelete: item.canDelete,
+		canUpdate: item.canUpdate,
 		sceneCount: item.sceneCount,
 		counts: item.counts,
 		updatedAt: item.updatedAt
@@ -261,6 +263,7 @@ export function ProjectsBrowser({
 								updatedAt: item.updatedAt
 							}}
 							canDelete={item.canDelete}
+							canUpdate={item.canUpdate}
 							// The grid gets the same delete path as the table, which is
 							// what it was missing: deletion used to require switching to
 							// table view and multi-selecting.

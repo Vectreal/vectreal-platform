@@ -91,6 +91,7 @@ export interface ProjectLoaderData {
 	folders: Array<typeof sceneFolders.$inferSelect>
 	scenes: Array<typeof scenes.$inferSelect>
 	organization: OrganizationWithMembership | null
+	canUpdate: boolean
 }
 
 /**
