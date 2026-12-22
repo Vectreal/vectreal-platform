@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Change it once, every page follows: the product page's swatches switch
- * that page only, and Republish changes the scene in both pages, saying so to
- * a reader who cannot see the pictures.
+ * Change it once, every page follows: one control changes the scene, and
+ * every page that embeds it shows the change at once, saying so to a reader
+ * who cannot see the pictures. The pages are outlines tagged as a demo, with
+ * nothing that reads as a link.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { expect, it } from 'vitest'
 
@@ -14,7 +15,7 @@ import { PublishBand } from './publish-band'
 
 const COPY = HOME_PAGE_COPY.publish
 
-/** The still each page shows, product page first. */
+/** The still each picture shows, the scene's first, then each page's. */
 const shown = (container: HTMLElement) =>
 	[...container.querySelectorAll('img.opacity-100')].map((img) =>
 		img.getAttribute('src')
@@ -27,47 +28,26 @@ const renderBand = () =>
 		</MemoryRouter>
 	).container
 
-it('opens both pages on the published fabric, and Republish moves both to the other', () => {
+it('changes the scene and every page with it, from the one control', () => {
 	const container = renderBand()
-	expect(shown(container)).toEqual([FABRIC_STILLS.mango, FABRIC_STILLS.mango])
+	expect(shown(container)).toEqual(Array(4).fill(FABRIC_STILLS.mango))
 
-	fireEvent.click(screen.getByRole('button', { name: COPY.republish }))
-	expect(shown(container)).toEqual([
-		FABRIC_STILLS.peacock,
-		FABRIC_STILLS.peacock
-	])
+	const control = screen.getByRole('radiogroup', { name: COPY.control })
+	fireEvent.click(
+		within(control).getByRole('radio', { name: COPY.fabrics.peacock })
+	)
+	expect(shown(container)).toEqual(Array(4).fill(FABRIC_STILLS.peacock))
 	expect(
 		screen.getByText(`${COPY.showing} ${COPY.fabrics.peacock}.`)
 	).toBeTruthy()
 })
 
-it('lets a swatch switch the product page alone, until the next republish', () => {
-	const container = renderBand()
-
-	fireEvent.click(screen.getByRole('radio', { name: COPY.fabrics.peacock }))
-	expect(shown(container)).toEqual([FABRIC_STILLS.peacock, FABRIC_STILLS.mango])
-	expect(
-		screen
-			.getByRole('radio', { name: COPY.fabrics.peacock })
-			.getAttribute('aria-checked')
-	).toBe('true')
-
-	// The store republishes: every page follows, the shopper's pick included.
-	fireEvent.click(screen.getByRole('button', { name: COPY.republish }))
-	expect(shown(container)).toEqual([
-		FABRIC_STILLS.peacock,
-		FABRIC_STILLS.peacock
-	])
-	fireEvent.click(screen.getByRole('button', { name: COPY.republish }))
-	expect(shown(container)).toEqual([FABRIC_STILLS.mango, FABRIC_STILLS.mango])
-})
-
-it('draws both pages by their own address, tags them as a demo and captions the drawing as one', () => {
+it('draws each page by its own address and tags it as a demo', () => {
 	renderBand()
-	expect(screen.getByText(COPY.pages.product)).toBeTruthy()
-	expect(screen.getByText(COPY.pages.campaign)).toBeTruthy()
-	expect(screen.getAllByText('Demo')).toHaveLength(2)
-	expect(screen.getByText(COPY.caption)).toBeTruthy()
+	for (const address of COPY.pages) {
+		expect(screen.getByText(address)).toBeTruthy()
+	}
+	expect(screen.getAllByText('Demo')).toHaveLength(COPY.pages.length)
 })
 
 it('draws nothing that reads as a link: no link, and no underlined words', () => {
