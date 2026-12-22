@@ -20,6 +20,17 @@ const TOUR_TRANSITION: SetTransitionOptions = {
 /** How long the scene may take to say it is ready before the band keeps its still. */
 const READY_TIMEOUT_MS = 60_000
 
+/** The scene the home page tours, or null while none is configured. */
+export async function fetchHomeTour(
+	signal?: AbortSignal
+): Promise<PublishedEmbedScene | null> {
+	const response = await fetch('/api/home-tour', { signal })
+	if (!response.ok) return null
+	const body: { success: boolean; data?: PublishedEmbedScene } =
+		await response.json()
+	return body.success && body.data ? body.data : null
+}
+
 /**
  * The scene the home page tours, asked for once the page is running, and only
  * where the tour would run. Null while none is configured, on a phone, under
@@ -31,11 +42,8 @@ export function useHomeTour(): PublishedEmbedScene | null {
 	useEffect(() => {
 		if (prefersReducedMotion() || !window.matchMedia(TOUR_MEDIA).matches) return
 		const abort = new AbortController()
-		fetch('/api/home-tour', { signal: abort.signal })
-			.then((response) => (response.ok ? response.json() : null))
-			.then((body: { success: boolean; data?: PublishedEmbedScene } | null) => {
-				if (body?.success && body.data) setScene(body.data)
-			})
+		fetchHomeTour(abort.signal)
+			.then(setScene)
 			// No tour is no harm: the band keeps its still.
 			.catch(() => {})
 		return () => abort.abort()

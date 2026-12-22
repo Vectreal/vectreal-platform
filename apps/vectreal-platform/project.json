@@ -336,6 +336,14 @@
 				"command": "pnpm exec tsx scripts/capture-home-shop-stills.ts"
 			}
 		},
+		"capture-tour-stills": {
+			"executor": "nx:run-commands",
+			"outputs": ["{projectRoot}/app/assets/home/tour"],
+			"options": {
+				"cwd": "apps/vectreal-platform",
+				"command": "pnpm exec tsx scripts/capture-home-tour-stills.ts"
+			}
+		},
 		"capture-product-shots": {
 			"executor": "nx:run-commands",
 			"outputs": ["{projectRoot}/app/assets/home/product"],
