@@ -46,6 +46,7 @@ export { formatDistance, formatHeight, formatTurn } from './orbit-format'
 export {
 	DEFAULT_HIGHEST_TILT,
 	DEFAULT_ZOOM_FACTOR,
+	canTurn,
 	defaultCameraConstraints,
 	orbitAnchor,
 	orbitLimitsFor,

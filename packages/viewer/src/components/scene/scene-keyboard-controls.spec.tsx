@@ -5,10 +5,13 @@
  * A key it takes never scrolls the page and never moves focus.
  */
 import { render } from '@testing-library/react'
+import { createRef } from 'react'
 import { PerspectiveCamera, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import SceneKeyboardControls from './scene-keyboard-controls'
+import SceneKeyboardControls, {
+	type ViewerKeyPress
+} from './scene-keyboard-controls'
 
 import type { ViewerKeys } from './viewer-keys'
 
@@ -120,5 +123,48 @@ describe('SceneKeyboardControls', () => {
 		unmount()
 		keydown(container, 'ArrowRight')
 		expect(azimuth).toBe(0)
+	})
+
+	it('hands the view buttons a press that moves as the key does, and takes it back on unmount', () => {
+		const pressRef = createRef<ViewerKeyPress | null>()
+		const { unmount } = render(
+			<SceneKeyboardControls
+				container={container}
+				keys={ALL}
+				onHome={vi.fn()}
+				pressRef={pressRef}
+			/>
+		)
+		pressRef.current?.('ArrowRight')
+		expect(azimuth).toBeGreaterThan(0)
+		unmount()
+		expect(pressRef.current).toBeNull()
+	})
+
+	it('turns with damping off under reduced motion, so the step lands at once', () => {
+		const controls = state.controls as {
+			enableDamping: boolean
+			update: () => void
+		}
+		controls.enableDamping = true
+		let dampedAtTurn: boolean | undefined
+		Object.assign(controls, {
+			setAzimuthalAngle: (value: number) => {
+				azimuth = value
+				dampedAtTurn = controls.enableDamping
+			}
+		})
+		vi.stubGlobal(
+			'matchMedia',
+			vi.fn(() => ({ matches: true }))
+		)
+		try {
+			mount()
+			keydown(container, 'ArrowRight')
+		} finally {
+			vi.unstubAllGlobals()
+		}
+		expect(dampedAtTurn).toBe(false)
+		expect(controls.enableDamping).toBe(true)
 	})
 })

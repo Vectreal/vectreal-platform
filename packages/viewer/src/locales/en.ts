@@ -51,6 +51,15 @@ export const en = {
 	pauseAnimation: 'Pause animation',
 	restartAnimation: 'Restart animation',
 
+	viewButtons: 'Zoom and turn',
+	zoomIn: 'Zoom in',
+	zoomOut: 'Zoom out',
+	turnUp: 'Turn up',
+	turnLeft: 'Turn left',
+	turnRight: 'Turn right',
+	turnDown: 'Turn down',
+	resetView: 'Reset view',
+
 	enterFullscreen: 'Full screen',
 	exitFullscreen: 'Exit full screen',
 

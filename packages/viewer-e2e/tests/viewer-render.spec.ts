@@ -170,6 +170,35 @@ test('a keyboard or screen reader user can find and turn the viewer', async ({
 		.toContain('camera_changed')
 })
 
+test('a visitor who cannot drag or pinch zooms and turns with the view buttons', async ({
+	page
+}) => {
+	test.setTimeout(60000)
+
+	await page.goto('/')
+	await page.waitForFunction(
+		() => window.__VIEWER_READY__ === true,
+		undefined,
+		{ timeout: 30000 }
+	)
+
+	const viewer = page.getByRole('application', { name: 'A blue box' })
+	const buttons = viewer.getByRole('group', { name: 'Zoom and turn' })
+	const cameraPosition = () =>
+		page.evaluate(async () => (await window.__CAMERA__?.())?.position ?? null)
+
+	// Loaded from the package's own chunk, only because the prop asks for it.
+	const still = await cameraPosition()
+	expect(still).not.toBeNull()
+	await buttons.getByRole('button', { name: 'Turn left' }).click()
+	await expect.poll(cameraPosition).not.toEqual(still)
+
+	const turned = await cameraPosition()
+	await buttons.getByRole('button', { name: 'Zoom in' }).click()
+	await expect.poll(cameraPosition).not.toEqual(turned)
+	await expect(buttons.getByRole('button', { name: 'Zoom in' })).toBeFocused()
+})
+
 test('the full screen button shows the viewer full screen and back', async ({
 	page
 }) => {

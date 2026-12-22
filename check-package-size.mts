@@ -68,11 +68,11 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	// stepper it shares with the camera switcher (362.8), and from 365 to 367
 	// on 21 Dec 2026 (Moritz) for that picker's variant swatches (366.6), and
 	// from 367 to 369 for the fade a variant switch makes (368.1), which the
-	// staggered entrance of the bottom controls fits in too (368.8), under the
-	// 373 Moritz set on 22 Dec 2026 for it, the staggered controls entrance and
-	// the zoom and turn buttons together; still far below what an inlined
+	// staggered entrance of the bottom controls fits in too (368.8), and from
+	// 369 to 373 on 22 Dec 2026 (Moritz) for the zoom and turn buttons (372.8),
+	// the cap he set for those three together; still far below what an inlined
 	// dependency adds.
-	viewer: { firstLoadKB: 60, filesKB: 369 },
+	viewer: { firstLoadKB: 60, filesKB: 373 },
 	// The script tag a merchant pastes, loaded before anything shows. 2.4, 41.0.
 	embed: { firstLoadKB: 3, filesKB: 44 },
 	// The scene API client and the save schema it checks against. 4.5, 75.8.

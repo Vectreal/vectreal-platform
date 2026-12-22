@@ -2,6 +2,7 @@ import { Object3D, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
 import {
+	canTurn,
 	defaultCameraConstraints,
 	orbitAnchor,
 	orbitLimitsFor,
@@ -239,5 +240,33 @@ describe('defaultCameraConstraints', () => {
 			lowest: 0,
 			highest: 88
 		})
+	})
+})
+
+describe('canTurn', () => {
+	it('turns with rotation on and room to move, around or up and down', () => {
+		expect(canTurn(resolveCameraConstraints(undefined, {}))).toBe(true)
+		expect(
+			canTurn(
+				resolveCameraConstraints(
+					{ orbit: { left: 0, right: 0 }, tilt: { lowest: 0, highest: 20 } },
+					{}
+				)
+			)
+		).toBe(true)
+	})
+
+	it('does not turn a camera held in place, or with rotation off', () => {
+		expect(
+			canTurn(
+				resolveCameraConstraints(
+					{ orbit: { left: 0, right: 0 }, tilt: { lowest: 10, highest: 10 } },
+					{}
+				)
+			)
+		).toBe(false)
+		expect(
+			canTurn(resolveCameraConstraints(undefined, { enableRotate: false }))
+		).toBe(false)
 	})
 })

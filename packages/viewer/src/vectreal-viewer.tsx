@@ -35,6 +35,7 @@ import {
 	ShadowsProps
 } from '@vctrl/core'
 import {
+	canTurn,
 	resolveCameraConstraints,
 	resolveCameraMotion,
 	resolveHotspotCameraTargets,
@@ -108,7 +109,9 @@ import { useModelFrame, type ModelKey } from './components/scene/model-frame'
 import { prefersReducedMotion } from './components/scene/reduced-motion'
 import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
-import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
+import SceneKeyboardControls, {
+	type ViewerKeyPress
+} from './components/scene/scene-keyboard-controls'
 import { litLights } from './components/scene/scene-lighting'
 import {
 	resolveHotspotViewName,
@@ -555,6 +558,11 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 */
 	showFullscreenButton?: boolean
 	/**
+	 * Zoom, turn and reset buttons at the right edge, for visitors who cannot
+	 * drag or pinch. Default false.
+	 */
+	showViewButtons?: boolean
+	/**
 	 * Whether the viewer shows a short line on how to move the scene once it
 	 * is ready, worded for touch, mouse or keys and for the controls that are
 	 * on, on the lower edge. Default false. Gone on the first interaction and
@@ -956,6 +964,9 @@ const SceneScreenAnchors = lazy(
 	() => import('./components/scene/scene-screen-anchors')
 )
 
+// The view buttons, in a chunk only a scene that shows them loads.
+const ViewControls = lazy(() => import('./components/view-controls'))
+
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
 )
@@ -1009,6 +1020,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		revealHotspotContent,
 		showSceneViewReturn = true,
 		showFullscreenButton = false,
+		showViewButtons = false,
 		showInteractionHint = false,
 		interactionHintMode = 'once',
 		interactionStart = 'immediate',
@@ -1650,6 +1662,12 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 			activeCameraId
 		]
 	)
+	// The key press the view buttons send, filled from inside the canvas.
+	const pressViewerKey = useRef<ViewerKeyPress | null>(null)
+	const pressViewButton = useCallback(
+		(key: string) => pressViewerKey.current?.(key),
+		[]
+	)
 	const returnHome = useCallback(() => {
 		if (activeCameraId !== null) activateCamera(activeCameraId)
 	}, [activeCameraId, activateCamera])
@@ -1671,6 +1689,23 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 				: viewerKeys,
 		[inputLocked, viewerKeys]
 	)
+	/*
+	  The view buttons offer what a visitor gets at the camera in view: its own
+	  limits under the visitor's controls, even on a free editing camera, and
+	  turning only where the camera has room to turn.
+	*/
+	const viewButtonKeys = useMemo(() => {
+		const visitor = resolveCameraConstraints(
+			aimedCameras?.find((camera) => camera.cameraId === cameraInViewId)
+				?.constraints,
+			visitorLimits
+		)
+		return {
+			zoom: liveKeys.zoom && visitor.zoom,
+			rotate: liveKeys.rotate && canTurn(visitor),
+			home: liveKeys.home
+		}
+	}, [aimedCameras, cameraInViewId, visitorLimits, liveKeys])
 	const setTapStartedAndFocus = useCallback(
 		(started: boolean) => {
 			setTapStarted(started)
@@ -1912,6 +1947,18 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 												/>
 											) : null
 										}
+										viewControls={
+											showViewButtons &&
+											(viewButtonKeys.zoom || viewButtonKeys.rotate) ? (
+												<Suspense fallback={null}>
+													<ViewControls
+														keys={viewButtonKeys}
+														onPress={pressViewButton}
+														stage={container}
+													/>
+												</Suspense>
+											) : null
+										}
 										fullscreenControl={
 											showFullscreenButton ? (
 												<FullscreenControl target={container} />
@@ -2041,6 +2088,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											container={container}
 											keys={liveKeys}
 											onHome={returnHome}
+											pressRef={pressViewerKey}
 										/>
 										{interactionHint.visible && (
 											<Suspense fallback={null}>

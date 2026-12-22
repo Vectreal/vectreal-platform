@@ -20,6 +20,8 @@ interface OverlayProps {
 	materialVariantPicker?: React.ReactNode
 	/** The way back from a hotspot's camera. */
 	sceneViewReturn?: React.ReactNode
+	/** The zoom and turn buttons, at the top of the corner stack's controls. */
+	viewControls?: React.ReactNode
 	/** The full screen button, where the author asked for one. */
 	fullscreenControl?: React.ReactNode
 	/** The first-time line on how to move the scene. */
@@ -42,6 +44,7 @@ const Overlay = ({
 	cameraControls,
 	materialVariantPicker,
 	sceneViewReturn,
+	viewControls,
 	fullscreenControl,
 	interactionHint,
 	interactionHand,
@@ -112,9 +115,13 @@ const Overlay = ({
 				<div className={CHROME_PLACEMENT.layer}>
 					{/* Presses reach the controls; drags pass the hint and hand. */}
 					<div className="vv:pointer-events-auto vv:contents">
-						{(tapToDeactivate || fullscreenControl || animationControls) && (
+						{(tapToDeactivate ||
+							viewControls ||
+							fullscreenControl ||
+							animationControls) && (
 							<div className={CHROME_PLACEMENT.cornerStack}>
 								{tapToDeactivate}
+								{viewControls}
 								{fullscreenControl}
 								{animationControls}
 							</div>
