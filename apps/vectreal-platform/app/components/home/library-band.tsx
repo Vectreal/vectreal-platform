@@ -1,126 +1,166 @@
 import { ProgressiveImage } from '@shared/components/ui/progressive-image'
-import { useEffect, useRef } from 'react'
+import { cn } from '@shared/utils'
 
-import libraryDarkUrl from '../../assets/home/product/library-dark.webp?url'
-import libraryLightUrl from '../../assets/home/product/library-light.webp?url'
-import libraryPhoneDarkUrl from '../../assets/home/product/library-phone-dark.webp?url'
-import libraryPhoneLightUrl from '../../assets/home/product/library-phone-light.webp?url'
+import projectsDesktopDarkUrl from '../../assets/home/product/library-projects-desktop-dark.webp?url'
+import projectsDesktopLightUrl from '../../assets/home/product/library-projects-desktop-light.webp?url'
+import projectsPhoneDarkUrl from '../../assets/home/product/library-projects-phone-dark.webp?url'
+import projectsPhoneLightUrl from '../../assets/home/product/library-projects-phone-light.webp?url'
+import sceneDesktopDarkUrl from '../../assets/home/product/library-scene-desktop-dark.webp?url'
+import sceneDesktopLightUrl from '../../assets/home/product/library-scene-desktop-light.webp?url'
+import scenePhoneDarkUrl from '../../assets/home/product/library-scene-phone-dark.webp?url'
+import scenePhoneLightUrl from '../../assets/home/product/library-scene-phone-light.webp?url'
+import teamDesktopDarkUrl from '../../assets/home/product/library-team-desktop-dark.webp?url'
+import teamDesktopLightUrl from '../../assets/home/product/library-team-desktop-light.webp?url'
+import teamPhoneDarkUrl from '../../assets/home/product/library-team-phone-dark.webp?url'
+import teamPhoneLightUrl from '../../assets/home/product/library-team-phone-light.webp?url'
 import { HOME_PAGE_COPY } from '../../constants/product-copy'
 import { ScrollStory } from './scroll-story'
 
 const COPY = HOME_PAGE_COPY.library
 
+interface Shot {
+	light: string
+	dark: string
+	width: number
+	height: number
+}
+
 /*
-  The dashboard as `scripts/capture-home-product-shots.ts` captured it: three
-  screens stacked top to bottom (a project, its team, one of its scenes), one
-  file per theme and per width, imported so each URL carries a hash of its
-  content. A phone gets screens captured at a phone's width, so their labels
-  read at that size.
+  The dashboard as `scripts/capture-home-product-shots.ts` cut it: one frame
+  per caption, cut to what that caption names, per theme and per width,
+  imported so each URL carries a hash of its content. A phone gets frames
+  captured at a phone's width, so their labels read at that size.
 */
-const SHOTS = [
+export const LIBRARY_FRAMES: readonly { desktop: Shot; phone: Shot }[] = [
 	{
-		light: libraryLightUrl,
-		dark: libraryDarkUrl,
-		width: 1200,
-		height: 2250,
-		// Wider than a phone, so `sm:` shows it and hides the phone's.
-		className: 'hidden sm:block'
+		desktop: {
+			light: projectsDesktopLightUrl,
+			dark: projectsDesktopDarkUrl,
+			width: 2016,
+			height: 1190
+		},
+		phone: {
+			light: projectsPhoneLightUrl,
+			dark: projectsPhoneDarkUrl,
+			width: 860,
+			height: 1276
+		}
 	},
 	{
-		light: libraryPhoneLightUrl,
-		dark: libraryPhoneDarkUrl,
-		width: 390,
-		height: 2532,
-		className: 'block sm:hidden'
+		desktop: {
+			light: teamDesktopLightUrl,
+			dark: teamDesktopDarkUrl,
+			width: 2032,
+			height: 946
+		},
+		phone: {
+			light: teamPhoneLightUrl,
+			dark: teamPhoneDarkUrl,
+			width: 860,
+			height: 1418
+		}
+	},
+	{
+		desktop: {
+			light: sceneDesktopLightUrl,
+			dark: sceneDesktopDarkUrl,
+			width: 2032,
+			height: 1880
+		},
+		phone: {
+			light: scenePhoneLightUrl,
+			dark: scenePhoneDarkUrl,
+			width: 860,
+			height: 2120
+		}
 	}
 ]
 
-/** The screens stacked in each capture, one caption each. */
-const SCREENS = COPY.screens.length
+/** One frame in one width, a picture per theme. */
+const FrameShot = ({
+	shot,
+	alt,
+	className,
+	fit
+}: {
+	shot: Shot
+	alt: string
+	className: string
+	fit: 'contain' | 'cover'
+}) => (
+	<>
+		<ProgressiveImage
+			src={shot.light}
+			alt={alt}
+			width={shot.width}
+			height={shot.height}
+			loading="lazy"
+			fit={fit}
+			className={cn(className, 'dark:hidden')}
+		/>
+		<ProgressiveImage
+			src={shot.dark}
+			alt={alt}
+			width={shot.width}
+			height={shot.height}
+			loading="lazy"
+			fit={fit}
+			className={cn(className, 'hidden dark:block')}
+		/>
+	</>
+)
 
 /**
- * How far to move the strip to show screen `index`, from 0: its top, so a
- * window shorter than a screen (a phone's) still shows the start of the team
- * and of the scene. Never past the strip's end.
+ * The dashboard's frames in their lit frame, the story's stage: the frame of
+ * the station the scroll has reached shows, and the others fade out under it.
+ * A wide screen shows each frame whole. A phone holds the window to about
+ * half the view, so the caption under it stays in sight, and shows the top of
+ * each frame, where what its caption names begins.
  */
-export function libraryScreenOffset(
-	index: number,
-	stripHeight: number,
-	windowHeight: number
-): number {
-	const screen = stripHeight / SCREENS
-	return Math.min(index * screen, stripHeight - windowHeight)
-}
-
-/**
- * The dashboard's screens in their lit frame, the story's stage: the strip
- * slides to show screen `station` whole, and again after a resize changes a
- * screen's height. On a phone the window is held to about half the view, so
- * the caption under it stays in sight; a phone capture is taller than that,
- * and the window shows the top of each screen.
- */
-const LibraryScreens = ({ station }: { station: number }) => {
-	const windowRef = useRef<HTMLDivElement>(null)
-	const stripRef = useRef<HTMLDivElement>(null)
-
-	useEffect(() => {
-		const place = () => {
-			const view = windowRef.current
-			const strip = stripRef.current
-			if (!view || !strip) return
-			const offset = libraryScreenOffset(
-				station,
-				strip.offsetHeight,
-				view.clientHeight
-			)
-			strip.style.transform = `translateY(${-offset}px)`
-		}
-		place()
-		window.addEventListener('resize', place, { passive: true })
-		return () => window.removeEventListener('resize', place)
-	}, [station])
-
-	return (
-		<div className="ds-lit w-full rounded-3xl p-3 sm:p-10" data-reveal>
-			<div
-				ref={windowRef}
-				className="ds-raised relative aspect-3/4 max-h-[55svh] w-full overflow-hidden rounded-2xl sm:aspect-16/10 sm:max-h-none"
-			>
-				<div
-					ref={stripRef}
-					className="transition-transform duration-(--duration-slow) ease-(--ease-out) will-change-transform motion-reduce:transition-none"
-				>
-					{SHOTS.map((shot) => (
-						<div key={shot.width} className={shot.className}>
-							<ProgressiveImage
-								src={shot.light}
-								alt={COPY.shotAlt}
-								width={shot.width}
-								height={shot.height}
-								loading="lazy"
-								className="block w-full dark:hidden"
-							/>
-							<ProgressiveImage
-								src={shot.dark}
-								alt={COPY.shotAlt}
-								width={shot.width}
-								height={shot.height}
-								loading="lazy"
-								className="hidden w-full dark:block"
+export const LibraryFrames = ({ station }: { station: number }) => (
+	<div className="ds-lit w-full rounded-3xl p-3 sm:p-4" data-reveal>
+		<div className="grid aspect-3/4 max-h-[55svh] w-full grid-cols-1 grid-rows-1 sm:aspect-16/10 sm:max-h-none">
+			{LIBRARY_FRAMES.map((frame, index) => {
+				const shown = index === station
+				return (
+					<div
+						key={frame.desktop.light}
+						aria-hidden={!shown}
+						className={cn(
+							'min-h-0 transition-opacity duration-(--duration-slow) ease-(--ease-out) [grid-area:1/1] motion-reduce:transition-none',
+							!shown && 'opacity-0'
+						)}
+					>
+						<div className="hidden size-full sm:block">
+							<FrameShot
+								shot={frame.desktop}
+								alt={COPY.screens[index].alt}
+								className="size-full"
+								fit="contain"
 							/>
 						</div>
-					))}
-				</div>
-			</div>
+						<div className="size-full overflow-hidden rounded-2xl sm:hidden">
+							<FrameShot
+								shot={frame.phone}
+								alt={COPY.screens[index].alt}
+								// Its own height, so the window shows its top.
+								className="w-full"
+								fit="cover"
+							/>
+						</div>
+					</div>
+				)
+			})}
 		</div>
-	)
-}
+	</div>
+)
 
 /**
  * One place for your 3D: the heading, then the dashboard as a scroll story
- * (`ScrollStory`), a viewport of scroll per screen: a project and its
- * folders, its team and their roles, one of its scenes, each with its own
- * caption fading in beside it, under it on a phone.
+ * (`ScrollStory`), a viewport of scroll per frame: a project and its folders,
+ * its team and their roles, one of its scenes, each with its own caption
+ * fading in beside it, under it on a phone. The frames take two thirds of a
+ * wide screen, so the dashboard's own labels read.
  */
 export const LibraryBand = () => (
 	<div className="flex flex-col gap-16">
@@ -134,7 +174,8 @@ export const LibraryBand = () => (
 		</div>
 		<ScrollStory
 			label={COPY.storyLabel}
-			stage={(station) => <LibraryScreens station={station} />}
+			wideStage
+			stage={(station) => <LibraryFrames station={station} />}
 			captions={COPY.screens.map((screen) => (
 				<div key={screen.eyebrow} className="max-w-measure flex flex-col gap-3">
 					<span className="text-eyebrow text-muted-foreground">
