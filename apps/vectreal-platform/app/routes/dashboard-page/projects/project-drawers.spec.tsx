@@ -5,7 +5,13 @@
  * nothing.
  */
 import { act, render, screen } from '@testing-library/react'
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
+import {
+	createMemoryRouter,
+	Outlet,
+	RouterProvider,
+	useActionData,
+	useLoaderData
+} from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
@@ -13,13 +19,15 @@ const {
 	reportServerError,
 	createProject,
 	getProject,
-	getUserOrganizations
+	getUserOrganizations,
+	updateProject
 } = vi.hoisted(() => ({
 	toastError: vi.fn(),
 	reportServerError: vi.fn(),
 	createProject: vi.fn(),
 	getProject: vi.fn(),
-	getUserOrganizations: vi.fn()
+	getUserOrganizations: vi.fn(),
+	updateProject: vi.fn()
 }))
 
 vi.mock('sonner', () => ({ toast: { error: toastError } }))
@@ -38,7 +46,7 @@ vi.mock('../../../lib/domain/project/project-repository.server', () => ({
 	createProject,
 	getProject,
 	getUserProjects: vi.fn(),
-	updateProject: vi.fn()
+	updateProject
 }))
 vi.mock('../../../lib/observability/report-server-error.server', () => ({
 	reportServerError
@@ -52,6 +60,7 @@ vi.mock('remix-utils/csrf/react', () => ({
 
 import { DashboardErrorBoundary } from '../../../components/errors'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
+import { DashboardPermissionError } from '../../../lib/domain/dashboard/dashboard-operations'
 import * as editRoute from './projects-edit'
 import ProjectsEditPage from './projects-edit'
 import ProjectsNewPage, { action as createAction } from './projects-new'
@@ -73,11 +82,15 @@ const NewPage = ProjectsNewPage as unknown as ComponentType<
 	Record<string, unknown>
 >
 
+const ProjectsEdit = ProjectsEditPage as unknown as ComponentType<
+	Record<string, unknown>
+>
+
 const DRAWERS = [
 	{
 		name: 'edit',
 		path: '/dashboard/projects/project-1/edit',
-		Page: ProjectsEditPage as unknown as ComponentType<Record<string, unknown>>,
+		Page: ProjectsEdit,
 		loaderData: {
 			project: { id: 'project-1', name: 'Shop', organizationId: 'org-1' },
 			organizations,
@@ -130,14 +143,10 @@ describe.each(DRAWERS)(
 			})
 		}
 
-		it('says why a save was refused', async () => {
-			await answer({
-				error: 'Only organization owners and admins can edit this.'
-			})
+		it('says that a save failed', async () => {
+			await answer({ error: 'Failed to update project' })
 
-			expect(toastError).toHaveBeenCalledWith(
-				'Only organization owners and admins can edit this.'
-			)
+			expect(toastError).toHaveBeenCalledWith('Failed to update project')
 		})
 
 		it('leaves a mistake in a field to the field', async () => {
@@ -213,6 +222,9 @@ describe('a project limit reached since the page loaded', () => {
 		})
 
 		expect(screen.getAllByText('Projects limit reached')).toHaveLength(1)
+		expect(screen.getByRole('status').textContent).toContain(
+			'Projects limit reached'
+		)
 		expect(toastError).not.toHaveBeenCalled()
 	})
 })
@@ -225,34 +237,83 @@ it('keeps any other failure to create a project to the report', async () => {
 	expect(reportServerError).toHaveBeenCalledWith(failure, expect.anything())
 })
 
-it('puts a refused edit in place of the project, not below it', async () => {
-	getProject.mockResolvedValue({ id: 'project-1', organizationId: 'org-1' })
-	getUserOrganizations.mockResolvedValue([
-		{ organization: { id: 'org-1' }, membership: { role: 'member' } }
-	])
-	const router = createMemoryRouter(
-		[
-			{
-				path: '/dashboard/projects/:projectId',
-				HydrateFallback: () => null,
-				ErrorBoundary: DashboardErrorBoundary,
-				element: (
-					<>
-						Add your first scene
-						<Outlet />
-					</>
-				),
-				children: [
-					{ path: 'edit', ...(editRoute as object), Component: () => null }
-				]
-			}
-		],
-		{ initialEntries: ['/dashboard/projects/project-1/edit'] }
-	)
-	render(<RouterProvider router={router} />)
+describe('a refused edit takes the place of the project', () => {
+	const as = (role: string) => [
+		{ organization: { id: 'org-1' }, membership: { role } }
+	]
+	const pageLoader = vi.fn(() => null)
+	const open = async () => {
+		pageLoader.mockClear()
+		getProject.mockResolvedValue({ id: 'project-1', organizationId: 'org-1' })
+		const router = createMemoryRouter(
+			[
+				{
+					path: '/dashboard/projects/:projectId',
+					HydrateFallback: () => null,
+					loader: () => pageLoader(),
+					ErrorBoundary: DashboardErrorBoundary,
+					element: (
+						<>
+							Add your first scene
+							<Outlet />
+						</>
+					),
+					children: [
+						{
+							path: 'edit',
+							...(editRoute as object),
+							Component: () => (
+								<ProjectsEdit
+									loaderData={useLoaderData()}
+									actionData={useActionData()}
+								/>
+							)
+						}
+					]
+				}
+			],
+			{ initialEntries: ['/dashboard/projects/project-1/edit'] }
+		)
+		await act(async () => {
+			render(<RouterProvider router={router} />)
+		})
+		return router
+	}
+	const expectOnlyTheRefusal = async () => {
+		await screen.findByText(
+			/Only organization owners and admins can edit this project\./
+		)
+		expect(screen.queryByText('Add your first scene')).toBeNull()
+		expect(toastError).not.toHaveBeenCalled()
+	}
 
-	await screen.findByText(
-		'Only organization owners and admins can edit this project.'
-	)
-	expect(screen.queryByText('Add your first scene')).toBeNull()
+	it('when a member opens it', async () => {
+		getUserOrganizations.mockResolvedValue(as('member'))
+		await open()
+
+		await expectOnlyTheRefusal()
+	})
+
+	it('when the role is lost before saving', async () => {
+		getUserOrganizations.mockResolvedValue(as('admin'))
+		const router = await open()
+		await screen.findByText('Add your first scene')
+
+		getUserOrganizations.mockResolvedValue(as('member'))
+		updateProject.mockRejectedValue(
+			new DashboardPermissionError('project:update', 'member')
+		)
+		const formData = new FormData()
+		formData.set('name', 'Storefront')
+		await act(() =>
+			router.navigate('/dashboard/projects/project-1/edit', {
+				formMethod: 'post',
+				formData
+			})
+		)
+
+		await expectOnlyTheRefusal()
+		// The page too, or it would go on offering to edit.
+		expect(pageLoader).toHaveBeenCalledTimes(2)
+	})
 })
