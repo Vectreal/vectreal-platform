@@ -46,6 +46,7 @@ import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import { cancelStripeSubscriptionsForOrganization } from '../../lib/domain/billing/stripe-subscription-sync.server'
 import {
 	deleteUserAndRelatedData,
+	findOrganizationIdsDeletedWithUser,
 	updateUserProfile
 } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
@@ -180,11 +181,14 @@ export async function action({ request }: Route.ActionArgs) {
 
 			const { client } = await createSupabaseClient(request)
 
-			// Cancel any active Stripe subscription before the DB cascade removes
-			// the subscription record - otherwise Stripe keeps billing the card.
-			await cancelStripeSubscriptionsForOrganization(
-				userWithDefaults.organization.id
-			)
+			// Cancel active Stripe subscriptions before the DB cascade removes the
+			// subscription records - otherwise Stripe keeps billing the card. Only
+			// for organizations that go: the person's own can be one they co-own.
+			for (const organizationId of await findOrganizationIdsDeletedWithUser(
+				userWithDefaults.user.id
+			)) {
+				await cancelStripeSubscriptionsForOrganization(organizationId)
+			}
 
 			await deleteUserAndRelatedData(userWithDefaults.user.id)
 

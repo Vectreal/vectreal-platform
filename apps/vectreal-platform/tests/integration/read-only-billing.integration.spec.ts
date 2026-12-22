@@ -36,14 +36,20 @@ describe('uploads while billing is read-only', () => {
 	const organizationId = randomUUID()
 	const projectId = randomUUID()
 
+	/*
+	  The owner's own organization, always in good standing, and not the one the
+	  uploads name. A guard that falls back to the caller's own organization is
+	  then granted, and every refusal assertion below fails.
+	*/
+	const ownOrganizationId = randomUUID()
+
 	// A second organization the caller was invited into, holding a scene of its
 	// own. The guard has to grade this one when that scene is the one being
 	// uploaded to, whatever state the caller's own organization is in.
 	/*
 	  A user who owns nothing. The rejection test below has to run as someone
 	  `getOrCreateDefaultOrganization` would genuinely create an organization
-	  for - the fixture owner acquires one from an earlier test, which made the
-	  same assertion pass whether or not the guard rejected.
+	  for, which the fixture owner is not.
 	*/
 	const strayUserId = randomUUID()
 
@@ -94,14 +100,6 @@ describe('uploads while billing is read-only', () => {
 		await db
 			.insert(schema.users)
 			.values({ id: ownerId, email: `owner-${ownerId}@ro.test`, name: 'Owner' })
-		/*
-		  Deliberately NOT named 'My Organization'. `getOrCreateDefaultOrganization`
-		  matches on that literal and creates one when it misses, and the guard
-		  used to reach it on every upload. Naming the fixture anything else means
-		  a regression back to that fallback resolves a freshly created, always
-		  granted organization - and every refusal assertion below goes green when
-		  it should not. The name is the assertion.
-		*/
 		await db.insert(schema.organizations).values({
 			id: organizationId,
 			name: `read-only-${organizationId}`,
@@ -110,6 +108,18 @@ describe('uploads while billing is read-only', () => {
 		await db
 			.insert(schema.organizationMemberships)
 			.values({ userId: ownerId, organizationId, role: 'owner' })
+		await db
+			.insert(schema.organizations)
+			.values({ id: ownOrganizationId, name: 'Own', ownerId })
+		await db.insert(schema.organizationMemberships).values({
+			userId: ownerId,
+			organizationId: ownOrganizationId,
+			role: 'owner'
+		})
+		await db
+			.update(schema.users)
+			.set({ defaultOrganizationId: ownOrganizationId })
+			.where(eq(schema.users.id, ownerId))
 		await db.insert(schema.projects).values({
 			id: projectId,
 			organizationId,
@@ -173,8 +183,6 @@ describe('uploads while billing is read-only', () => {
 		await db
 			.delete(schema.organizations)
 			.where(inArray(schema.organizations.id, [organizationId, invitedOrgId]))
-		// The no-destination test makes `getOrCreateDefaultOrganization` create
-		// one, so sweep anything else this user came to own.
 		await db
 			.delete(schema.organizations)
 			.where(eq(schema.organizations.ownerId, ownerId))
@@ -302,8 +310,7 @@ describe('uploads while billing is read-only', () => {
 		/*
 		  `resolveSceneAndProject` throws for this shape, so the guard has to as
 		  well. Falling through to the caller's default organization would resolve
-		  it - and `getOrCreateDefaultOrganization` matches on a literal name, so
-		  for anyone who renamed theirs it inserts an organization, a membership
+		  it, which for someone who owns none inserts an organization, a membership
 		  and a subscription on the way to a request that cannot succeed.
 		*/
 		/*
