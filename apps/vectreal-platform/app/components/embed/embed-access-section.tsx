@@ -69,22 +69,27 @@ export const EmbedAccessSection: FC<EmbedAccessSectionProps> = ({
 			  the two className strings rather than merging them through `cn()`,
 			  so `hover:text-foreground` on the child lost to ghost's own
 			  `hover:text-foreground/90` on source order alone and never applied.
+
+			  With the answer only: it comes to the roles that may save there, and
+			  anyone else would follow the link to a refusal.
 			*/
-			<Button
-				variant="ghost"
-				size="sm"
-				asChild
-				className={collapsible ? CONTENT_LINK_CLASS : HEADING_LINK_CLASS}
-			>
-				<Link
-					to={`/dashboard/projects/${projectId}/edit`}
-					target="_blank"
-					rel="noreferrer"
+			keysApi.hasAnswer && (
+				<Button
+					variant="ghost"
+					size="sm"
+					asChild
+					className={collapsible ? CONTENT_LINK_CLASS : HEADING_LINK_CLASS}
 				>
-					{EMBED_COPY.editProject}
-					<ExternalLink />
-				</Link>
-			</Button>
+					<Link
+						to={`/dashboard/projects/${projectId}/edit`}
+						target="_blank"
+						rel="noreferrer"
+					>
+						{EMBED_COPY.editProject}
+						<ExternalLink />
+					</Link>
+				</Button>
+			)
 		}
 	>
 		{/*

@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { DashboardPermissionError } from '../../../lib/domain/dashboard/dashboard-operations'
 import { action, loader } from './projects-edit'
 
 import type { Route } from './+types/projects-edit'
@@ -13,10 +14,12 @@ const {
 	updateProject,
 	ensureValidCsrfFormData,
 	getProject,
-	getUserOrganizations
+	getUserOrganizations,
+	reportServerError
 } = vi.hoisted(() => ({
 	getProject: vi.fn(),
 	getUserOrganizations: vi.fn(),
+	reportServerError: vi.fn(),
 	updateProject: vi.fn(),
 	ensureValidCsrfFormData: vi.fn()
 }))
@@ -32,6 +35,9 @@ vi.mock('../../../lib/domain/project/project-repository.server', () => ({
 }))
 vi.mock('../../../lib/domain/user/user-repository.server', () => ({
 	getUserOrganizations
+}))
+vi.mock('../../../lib/observability/report-server-error.server', () => ({
+	reportServerError
 }))
 
 function submit(fields: Record<string, string>) {
@@ -157,6 +163,29 @@ describe('project edit action', () => {
 			{ name: 'Storefront', allowedEmbedDomains: null, embedRestricted: false },
 			'user-1'
 		)
+	})
+})
+
+describe('a save the server refuses', () => {
+	const save = async () =>
+		(
+			(await submit({ name: 'Storefront' })) as unknown as {
+				data: { error: string }
+			}
+		).data.error
+
+	it('passes on what was written for the person', async () => {
+		updateProject.mockRejectedValue(
+			new DashboardPermissionError('project:update', 'member')
+		)
+		expect(await save()).toMatch(/Only organization owners and admins/)
+	})
+
+	it('keeps any other failure to the report', async () => {
+		const failure = new Error('Failed query: update "projects" set')
+		updateProject.mockRejectedValue(failure)
+		expect(await save()).toBe('Failed to update project')
+		expect(reportServerError).toHaveBeenCalledWith(failure, expect.anything())
 	})
 })
 

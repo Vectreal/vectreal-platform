@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
  * A save the server refuses says so. Both project drawers read only
- * `fieldErrors`, so a refusal without a field, such as a missing right or a
- * reached limit, looked like a button that does nothing.
+ * `fieldErrors`, so a refusal without a field looked like a button that does
+ * nothing.
  */
-import { act, render } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -42,6 +42,10 @@ const organizations = [
 	{ organization: { id: 'org-1', name: 'Acme' }, membership: { role: 'owner' } }
 ]
 
+const NewPage = ProjectsNewPage as unknown as ComponentType<
+	Record<string, unknown>
+>
+
 const DRAWERS = [
 	{
 		name: 'edit',
@@ -56,7 +60,7 @@ const DRAWERS = [
 	{
 		name: 'new',
 		path: '/dashboard/projects/new',
-		Page: ProjectsNewPage as unknown as ComponentType<Record<string, unknown>>,
+		Page: NewPage,
 		loaderData: {
 			organizations,
 			projectCreationCapabilities: {},
@@ -108,3 +112,35 @@ describe.each(DRAWERS)(
 		})
 	}
 )
+
+it('shows a reached project limit once, with the way past it', async () => {
+	const router = createMemoryRouter(
+		[
+			{
+				path: '*',
+				element: (
+					<NewPage
+						loaderData={DRAWERS[1].loaderData}
+						actionData={{
+							error: 'Project limit reached',
+							notice: {
+								title: 'Projects limit reached',
+								body: 'Free includes 1 project.',
+								upgrade: null,
+								limitKey: 'projects_total',
+								plan: 'free'
+							}
+						}}
+					/>
+				)
+			}
+		],
+		{ initialEntries: [DRAWERS[1].path] }
+	)
+	await act(async () => {
+		render(<RouterProvider router={router} />)
+	})
+
+	expect(screen.getAllByText('Projects limit reached')).toHaveLength(1)
+	expect(toastError).not.toHaveBeenCalled()
+})

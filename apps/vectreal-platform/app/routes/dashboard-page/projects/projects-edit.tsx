@@ -59,7 +59,10 @@ import {
 	planDeleteConfirmation,
 	toProjectRef
 } from '../../../lib/domain/dashboard/dashboard-confirmation'
-import { describeDashboardOperationRequirement } from '../../../lib/domain/dashboard/dashboard-operations'
+import {
+	DashboardPermissionError,
+	describeDashboardOperationRequirement
+} from '../../../lib/domain/dashboard/dashboard-operations'
 import {
 	isEmbedRestricted,
 	validateAllowedDomainInput
@@ -70,6 +73,7 @@ import {
 } from '../../../lib/domain/project/project-repository.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../../lib/http/csrf.server'
+import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { Route } from './+types/projects-edit'
 
 const projectEditSchema = z.object({
@@ -250,9 +254,13 @@ export async function action({ request, params }: Route.ActionArgs) {
 			})
 		}
 
-		return data({
-			error: error instanceof Error ? error.message : 'Failed to update project'
-		})
+		if (error instanceof DashboardPermissionError) {
+			return data({ error: error.message })
+		}
+
+		// Anything else was written for a log, not for the person saving.
+		reportServerError(error, { request })
+		return data({ error: 'Failed to update project' })
 	}
 }
 

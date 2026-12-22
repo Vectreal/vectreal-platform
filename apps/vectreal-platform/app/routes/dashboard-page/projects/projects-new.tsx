@@ -43,7 +43,11 @@ import {
 	getQuotaLimit,
 	getRecommendedUpgrade
 } from '../../../lib/domain/billing/entitlement-service.server'
-import { resolveUpgradeAction } from '../../../lib/domain/billing/upgrade-action.server'
+import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
+import {
+	limitNoticeFor,
+	resolveUpgradeAction
+} from '../../../lib/domain/billing/upgrade-action.server'
 import { buildDashboardCapabilities } from '../../../lib/domain/dashboard/dashboard-capabilities'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 import {
@@ -52,6 +56,7 @@ import {
 } from '../../../lib/domain/project/project-repository.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../../lib/http/csrf.server'
+import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { Route } from './+types/projects-new'
 
 import type { LimitNoticeData } from '../../../lib/domain/billing/upgrade-action'
@@ -220,10 +225,17 @@ export async function action({ request }: Route.ActionArgs) {
 			})
 		}
 
-		// Return general error for display
-		return data({
-			error: error instanceof Error ? error.message : 'Failed to create project'
-		})
+		// Drawn where the loader draws the same limit, with the way past it.
+		if (error instanceof QuotaExceededError) {
+			return data({
+				error: error.message,
+				notice: await limitNoticeFor(error, user.id)
+			})
+		}
+
+		// Anything else was written for a log, not for the person saving.
+		reportServerError(error, { request })
+		return data({ error: 'Failed to create project' })
 	}
 }
 
@@ -262,7 +274,12 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 					message: String(message)
 				})
 			})
-		} else if (actionData && 'error' in actionData && actionData.error) {
+		} else if (
+			actionData &&
+			'error' in actionData &&
+			actionData.error &&
+			!('notice' in actionData)
+		) {
 			toast.error(actionData.error)
 		}
 	}, [actionData, form])
@@ -294,6 +311,10 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 	)
 
 	// The organization chosen if it is at its limit, otherwise the first that is.
+	const refusedNotice =
+		actionData && 'notice' in actionData
+			? (actionData.notice as LimitNoticeData)
+			: null
 	const limitNotice =
 		(selectedOrgId ? projectLimitNotices[selectedOrgId] : undefined) ??
 		Object.values(projectLimitNotices)[0] ??
@@ -320,10 +341,17 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 
 				<div className="overflow-y-auto p-6">
 					{/* No permission / quota warning */}
-					{!hasAnyCreatePermission &&
-					hasAnyQuotaExceeded &&
-					hasAnyRolePermission &&
-					limitNotice ? (
+					{refusedNotice ? (
+						<LimitNotice
+							{...refusedNotice}
+							announce
+							className="mb-6"
+							actionAttempted="project_create"
+						/>
+					) : !hasAnyCreatePermission &&
+					  hasAnyQuotaExceeded &&
+					  hasAnyRolePermission &&
+					  limitNotice ? (
 						<LimitNotice
 							{...limitNotice}
 							className="mb-6"
