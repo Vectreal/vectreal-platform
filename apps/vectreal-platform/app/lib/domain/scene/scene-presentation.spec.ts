@@ -5,6 +5,7 @@ import {
 	resolveInteractionStart,
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
+	shouldShowViewButtons,
 	shouldShowInteractionHint,
 	shouldShowMaterialVariantPicker,
 	shouldUnloadWhenOffscreen,
@@ -244,6 +245,23 @@ describe('the full screen button', () => {
 		expect(shouldShowFullscreenButton({ showFullscreenButton: true })).toBe(
 			true
 		)
+	})
+})
+
+describe('the zoom and turn buttons', () => {
+	it('are kept as a boolean and dropped as anything else', () => {
+		expect(normalizePresentationSettings({ showViewButtons: true })).toEqual({
+			showViewButtons: true
+		})
+		expect(
+			normalizePresentationSettings({ showViewButtons: 'yes' })
+		).toBeUndefined()
+	})
+
+	it('are drawn only for an author who switched them on', () => {
+		expect(shouldShowViewButtons(undefined)).toBe(false)
+		expect(shouldShowViewButtons({})).toBe(false)
+		expect(shouldShowViewButtons({ showViewButtons: true })).toBe(true)
 	})
 })
 

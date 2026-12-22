@@ -34,6 +34,14 @@ describe('the Viewer summary on scene detail', () => {
 		).not.toBeNull()
 	})
 
+	it('names the zoom and turn buttons when the scene draws them', () => {
+		renderSummary({ showViewButtons: true })
+
+		expect(
+			screen.getByText('Loads right away · Info button · Zoom and turn buttons')
+		).not.toBeNull()
+	})
+
 	it('reads a scene with nothing stored as loading right away with its info button', () => {
 		renderSummary({})
 

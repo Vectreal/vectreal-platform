@@ -139,6 +139,16 @@ present packages/embed/src/embed.ts loadScene(): void
 present packages/sdk/src/scene-settings.ts interactionStart: z.enum(['immediate', 'tap'])
 */}
 
+### Zoom and turn buttons
+
+Switch on **Zoom and turn buttons** under **What visitors see** in **Publish settings** to give visitors a column of buttons at the scene's right edge: zoom in and out, turn the view up, left, right and down, and go back to the camera's own view. It is for visitors who can't drag, pinch or scroll, and a press moves as far as the matching key does. A camera whose zoom or turning you switched off shows only the buttons it allows, and the row is offered while a camera lets visitors zoom or turn. It is off by default and applies to embeds and preview links as soon as you save.
+
+{/* claims
+present apps/vectreal-platform/app/components/publisher/visitor-controls.ts label: 'Zoom and turn buttons'
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/what-visitors-see.tsx 'Shown while a camera lets visitors zoom or turn.'
+present packages/viewer/src/components/view-controls.tsx label: 'resetView'
+*/}
+
 ### Full screen button
 
 Switch on **Full screen** under **What visitors see** in **Publish settings** to give visitors a button in the scene's bottom-right corner that shows it full screen. It is off by default, applies to embeds and preview links as soon as you save, and appears only where the browser allows it: the embed snippet's iframe carries `allowfullscreen`, and Safari on iPhone shows nothing, since it takes only video full screen.

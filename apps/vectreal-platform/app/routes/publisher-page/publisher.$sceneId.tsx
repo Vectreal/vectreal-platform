@@ -33,6 +33,7 @@ import { ClientVectrealViewer } from '../../components/viewer/client-vectreal-vi
 import {
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
+	shouldShowViewButtons,
 	shouldShowInfoPopover,
 	shouldShowInteractionHint,
 	shouldShowMaterialVariantPicker,
@@ -471,6 +472,9 @@ const PublisherPage = () => {
 						}
 						showFullscreenButton={
 							showsVisitorChrome && shouldShowFullscreenButton(presentation)
+						}
+						showViewButtons={
+							showsVisitorChrome && shouldShowViewButtons(presentation)
 						}
 						showInteractionHint={
 							showsVisitorChrome && shouldShowInteractionHint(presentation)

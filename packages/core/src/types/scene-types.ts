@@ -856,6 +856,12 @@ export interface ScenePresentationSettings {
 	 */
 	showFullscreenButton?: boolean
 	/**
+	 * Whether the viewer draws zoom, turn and reset buttons at the right edge,
+	 * for visitors who cannot drag, pinch or scroll. Absent means not shown, so
+	 * scenes saved before this field existed keep the viewer they had.
+	 */
+	showViewButtons?: boolean
+	/**
 	 * Whether the viewer shows a first-time line on how to move the scene.
 	 * Absent means not shown, so scenes saved before this field existed keep
 	 * the viewer they had; a new scene starts with it on.
