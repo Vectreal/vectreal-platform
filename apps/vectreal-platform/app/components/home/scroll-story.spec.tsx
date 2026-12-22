@@ -16,15 +16,18 @@ vi.mock('../../lib/motion/motion-tokens', () => ({
 /* The scroll itself is `useScrollStations`'s, tested with it; here the story is told a station. */
 const stations = vi.hoisted(() => ({
 	onStation: null as null | ((station: number) => void),
-	enabled: false
+	enabled: false,
+	fade: false
 }))
 vi.mock('./use-scroll-stations', () => ({
 	useScrollStations: (options: {
 		onStation: (station: number) => void
 		enabled: boolean
+		fade?: boolean
 	}) => {
 		stations.onStation = options.onStation
 		stations.enabled = options.enabled
+		stations.fade = options.fade ?? false
 		return { current: -1 }
 	}
 }))
@@ -33,10 +36,11 @@ afterEach(() => {
 	motion.reduced = false
 })
 
-const renderStory = () =>
+const renderStory = (bleed = false) =>
 	render(
 		<ScrollStory
 			label="Story"
+			bleed={bleed}
 			stage={(station) => <p data-testid="stage">{`at ${station}`}</p>}
 			captions={['First', 'Second', 'Third'].map((text) => (
 				<button key={text} type="button">
@@ -70,4 +74,20 @@ it('lists every caption on the first station where motion is reduced', () => {
 	expect(screen.getByTestId('stage').textContent).toBe('at 0')
 	for (const text of ['First', 'Second', 'Third'])
 		expect(captionOf(text).hasAttribute('inert')).toBe(false)
+})
+
+it('runs a bleed story edge to edge with a scrim under its captions, fading in and out', () => {
+	const { container } = renderStory(true)
+	expect(stations.fade).toBe(true)
+	const pinned = container.querySelector('[role="group"] > div') as HTMLElement
+	expect(pinned.className).toContain('lg:w-screen')
+	expect(container.querySelector('.bg-linear-to-r')).not.toBeNull()
+})
+
+it('keeps a bleed story in the column, without a scrim, where motion is reduced', () => {
+	motion.reduced = true
+	const { container } = renderStory(true)
+	const pinned = container.querySelector('[role="group"] > div') as HTMLElement
+	expect(pinned.className).not.toContain('lg:w-screen')
+	expect(container.querySelector('.bg-linear-to-r')).toBeNull()
 })

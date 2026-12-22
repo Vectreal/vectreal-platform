@@ -15,13 +15,21 @@ import { useScrollStations } from './use-scroll-stations'
  * not on show is inert, so a control inside one is reachable only while it
  * can be seen. Under reduced motion nothing is pinned: the media shows the
  * first station and every caption is listed.
+ *
+ * `bleed` makes the story a break in the page on a wide screen: the media
+ * runs edge to edge, the full height under the nav, over the sheet's rules,
+ * and the captions sit over its left side on a scrim of the page, lined up
+ * with the page's own column. The story fades in from the page as it pins and
+ * out as it leaves, so the break has no hard edge. A phone keeps the stacked
+ * story.
  */
 export function ScrollStory({
 	label,
 	stage,
 	captions,
 	onStation,
-	wideStage = false
+	wideStage = false,
+	bleed = false
 }: {
 	/** Names the story for assistive tech. */
 	label: string
@@ -32,6 +40,8 @@ export function ScrollStory({
 	onStation?: (station: number) => void
 	/** Gives the media two thirds of a wide screen, for media whose detail has to read. */
 	wideStage?: boolean
+	/** Runs the media edge to edge on a wide screen, with the captions over it. */
+	bleed?: boolean
 }) {
 	const stations = captions.length
 	const runwayRef = useRef<HTMLDivElement>(null)
@@ -44,6 +54,7 @@ export function ScrollStory({
 		stageRef: pinRef,
 		stations,
 		enabled: moving,
+		fade: bleed,
 		onStation: (next) => {
 			setStation(next)
 			onStation?.(next)
@@ -62,15 +73,39 @@ export function ScrollStory({
 				ref={pinRef}
 				className={cn(
 					'grid gap-8 lg:items-center lg:gap-16',
-					wideStage ? 'lg:grid-cols-[2fr_1fr]' : 'lg:grid-cols-[11fr_9fr]',
+					moving && bleed
+						? // Out of the sheet's column to the window's edges; the sheet clips nothing a window shows.
+							'lg:ml-[calc(50%-50vw)] lg:w-screen lg:grid-cols-1 lg:py-0'
+						: wideStage
+							? 'lg:grid-cols-[2fr_1fr]'
+							: 'lg:grid-cols-[11fr_9fr]',
 					moving &&
 						'top-below-nav sticky h-[calc(100svh-var(--spacing-below-nav))] grid-rows-[minmax(0,1fr)_auto] py-4 lg:grid-rows-[minmax(0,1fr)]'
 				)}
 			>
-				<div className="flex min-h-0 items-center justify-center">
+				<div
+					className={cn(
+						'flex min-h-0 items-center justify-center',
+						moving && bleed && 'lg:size-full lg:[grid-area:1/1]'
+					)}
+				>
 					{stage(station)}
 				</div>
-				<ol className={moving ? 'grid' : 'flex flex-col gap-10'}>
+				{moving && bleed && (
+					<div
+						aria-hidden="true"
+						className="from-background via-background/70 pointer-events-none hidden w-1/2 bg-linear-to-r to-transparent [grid-area:1/1] lg:z-1 lg:block lg:h-full"
+					/>
+				)}
+				<ol
+					className={cn(
+						moving ? 'grid' : 'flex flex-col gap-10',
+						moving &&
+							bleed &&
+							// Over the media, lined up with the sheet's column; only a caption takes presses.
+							'lg:pointer-events-none lg:z-10 lg:max-w-[calc(var(--frame-x)+var(--frame-pad)+var(--container-measure))] lg:pl-[calc(var(--frame-x)+var(--frame-pad))] lg:[grid-area:1/1] lg:*:pointer-events-auto'
+					)}
+				>
 					{captions.map((caption, index) => {
 						const shown = !moving || index === station
 						return (
