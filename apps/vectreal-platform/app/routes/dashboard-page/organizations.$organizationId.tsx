@@ -37,6 +37,10 @@ import {
 } from '../../lib/domain/billing/entitlement-service.server'
 import { QuotaExceededError } from '../../lib/domain/billing/quota-exceeded-error'
 import {
+	findSubscribedOrganizations,
+	SubscriptionNotCanceledError
+} from '../../lib/domain/billing/stripe-subscription-sync.server'
+import {
 	limitNoticeFor,
 	resolveUpgradeAction
 } from '../../lib/domain/billing/upgrade-action.server'
@@ -48,6 +52,7 @@ import {
 	type MembershipRole
 } from '../../lib/domain/dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../../lib/domain/dashboard/dashboard-permissions.server'
+import { OrganizationNotDeletedError } from '../../lib/domain/organization/end-organization.server'
 import { mayManageMember } from '../../lib/domain/organization/organization-member-rules'
 import {
 	changeOrganizationMembership,
@@ -61,6 +66,7 @@ import {
 } from '../../lib/domain/organization/organization-repository.server'
 import { getUserByEmail } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
+import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { Route } from './+types/organizations.$organizationId'
 
 import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
@@ -190,7 +196,8 @@ function makeOwnerAction(
 }
 
 function deleteOrganizationAction(
-	organizationName: string
+	organizationName: string,
+	hasPaidSubscription: boolean
 ): PendingOrganizationAction {
 	return {
 		plan: {
@@ -200,6 +207,9 @@ function deleteOrganizationAction(
 			consequences: [
 				'Every member loses access immediately',
 				'API keys scoped to this organization stop working',
+				...(hasPaidSubscription
+					? ['Its paid subscription is canceled immediately']
+					: []),
 				'This cannot be undone'
 			],
 			confirmLabel: 'Delete organization',
@@ -242,14 +252,16 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		subscription,
 		orgMultiMember,
 		orgRoles,
-		seats
+		seats,
+		subscribed
 	] = await Promise.all([
 		getOrganizationMembers(organizationId, user.id),
 		getOrganizationProjectsTotal(organizationId, user.id),
 		getOrgSubscription(organizationId),
 		hasEntitlement(organizationId, 'org_multi_member'),
 		hasEntitlement(organizationId, 'org_roles'),
-		getQuotaLimit(organizationId, 'org_seats')
+		getQuotaLimit(organizationId, 'org_seats'),
+		findSubscribedOrganizations([organizationId])
 	])
 
 	/*
@@ -288,6 +300,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		members,
 		projectsTotal,
 		billing: subscription,
+		hasPaidSubscription: subscribed.length > 0,
 		entitlements: {
 			orgMultiMember: orgMultiMember.granted,
 			orgRoles: orgRoles.granted
@@ -485,7 +498,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 		}
 
 		await deleteOrganization(organizationId, user.id)
-		return data({ success: true, intent, message: 'Organization deleted.' })
+		return redirect(DASHBOARD_ROUTES.ORGANIZATIONS)
 	} catch (error) {
 		if (error instanceof DashboardPermissionError) {
 			return data({ error: error.message, intent }, { status: 403 })
@@ -493,6 +506,14 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 		if (error instanceof OrganizationChangeError) {
 			return data({ error: error.message, intent }, { status: error.status })
+		}
+
+		if (error instanceof SubscriptionNotCanceledError) {
+			return data({ error: error.message, intent }, { status: 502 })
+		}
+
+		if (error instanceof OrganizationNotDeletedError) {
+			return data({ error: error.message, intent }, { status: 500 })
 		}
 
 		/*
@@ -532,6 +553,19 @@ export async function action({ request, params }: Route.ActionArgs) {
 			)
 		}
 
+		// The database failed, and its own message is SQL.
+		if (intent === 'delete-organization') {
+			reportServerError(error, { request })
+			return data(
+				{
+					error:
+						'We could not delete this organization. Try again, or contact us if it keeps happening.',
+					intent
+				},
+				{ status: 500 }
+			)
+		}
+
 		return data(
 			{
 				error:
@@ -568,6 +602,7 @@ export default function OrganizationDetailPage({
 		*/
 		entitlements,
 		seatNotice,
+		hasPaidSubscription,
 		isReadOnlyBillingState,
 		user
 	} = loaderData
@@ -966,7 +1001,9 @@ export default function OrganizationDetailPage({
 					<DestructiveActionButton
 						disabled={!canDeleteOrg || isReadOnlyBillingState}
 						onClick={() =>
-							setPendingAction(deleteOrganizationAction(organization.name))
+							setPendingAction(
+								deleteOrganizationAction(organization.name, hasPaidSubscription)
+							)
 						}
 					>
 						Delete organization

@@ -1,13 +1,25 @@
 import { and, asc, count, eq, sql } from 'drizzle-orm'
 
-import { getDbClient, type DbTransaction } from '../../../db/client'
+import {
+	getDbClient,
+	type DbExecutor,
+	type DbTransaction
+} from '../../../db/client'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
 import { projects } from '../../../db/schema/project/projects'
+import { reportServerError } from '../../observability/report-server-error.server'
 import { deleteAgentGrantsInOrganization } from '../agent/agent-grant-repository.server'
+import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
+import { cancelOrganizationSubscriptions } from '../billing/stripe-subscription-sync.server'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
+import {
+	deleteOrganizationRows,
+	lockOrganizations,
+	OrganizationNotDeletedError
+} from './end-organization.server'
 import { mayManageMember } from './organization-member-rules'
 
 import type {
@@ -40,9 +52,10 @@ export class OrganizationChangeError extends Error {
 
 async function getOrganizationDetailRow(
 	organizationId: string,
-	userId: string
+	userId: string,
+	executor: DbExecutor
 ): Promise<OrganizationDetail | null> {
-	const rows = await db
+	const rows = await executor
 		.select({
 			organization: organizations,
 			membership: organizationMemberships
@@ -73,9 +86,14 @@ async function getOrganizationDetailRow(
 
 export async function getOrganizationDetailForUser(
 	organizationId: string,
-	userId: string
+	userId: string,
+	executor: DbExecutor = db
 ): Promise<OrganizationDetail> {
-	const detail = await getOrganizationDetailRow(organizationId, userId)
+	const detail = await getOrganizationDetailRow(
+		organizationId,
+		userId,
+		executor
+	)
 	if (!detail) {
 		throw new OrganizationChangeError(
 			'Organization not found or access denied',
@@ -261,11 +279,7 @@ export async function changeOrganizationMembership(
 	change: MembershipChange
 ): Promise<void> {
 	await db.transaction(async (tx) => {
-		await tx
-			.select({ id: organizations.id })
-			.from(organizations)
-			.where(eq(organizations.id, organizationId))
-			.for('no key update')
+		await lockOrganizations(tx, [organizationId])
 
 		const memberships = await tx
 			.select()
@@ -361,30 +375,63 @@ async function setRole(
 		.where(eq(organizationMemberships.id, membershipId))
 }
 
+/**
+ * Deletes an organization its owner has emptied. The projects-first rule is
+ * this page's own, so nobody loses scenes to a button about the organization.
+ *
+ * What can refuse is asked twice: before Stripe, so nothing is canceled for a
+ * deletion that was never going to happen, and again once nothing can change.
+ */
 export async function deleteOrganization(
 	organizationId: string,
 	userId: string
 ): Promise<void> {
-	const detail = await getOrganizationDetailForUser(organizationId, userId)
+	await assertMayDeleteOrganization(db, organizationId, userId)
+	const canceledIds = await cancelOrganizationSubscriptions([organizationId])
+
+	let files: string[]
+	try {
+		files = await db.transaction(async (tx) => {
+			await lockOrganizations(tx, [organizationId], 'update')
+			await assertMayDeleteOrganization(tx, organizationId, userId)
+			return deleteOrganizationRows(tx, [organizationId])
+		})
+	} catch (error) {
+		// Someone else deleted it in between: then nothing is left half done.
+		const isGone =
+			error instanceof OrganizationChangeError && error.status === 404
+		if (canceledIds.length === 0 || isGone) throw error
+		reportServerError(error, {
+			properties: { organizationId, canceledIds: canceledIds.join(',') }
+		})
+		throw new OrganizationNotDeletedError(error)
+	}
+
+	await deleteStorageObjects(files)
+}
+
+async function assertMayDeleteOrganization(
+	executor: DbExecutor,
+	organizationId: string,
+	userId: string
+): Promise<void> {
+	const detail = await getOrganizationDetailForUser(
+		organizationId,
+		userId,
+		executor
+	)
 	assertDashboardPermission('organization:delete', {
 		role: detail.membership.role
 	})
 
-	const projectsTotal = await getOrganizationProjectsTotal(
-		organizationId,
-		userId
+	const projectsTotal = await executor.$count(
+		projects,
+		eq(projects.organizationId, organizationId)
 	)
 	if (projectsTotal > 0) {
-		throw new Error(
-			'Delete all projects in this organization before deleting it'
+		throw new OrganizationChangeError(
+			'Delete all projects in this organization before deleting it',
+			409
 		)
 	}
-
-	// No storage cleanup here, and this guard is why. Assets reach an
-	// organization only through `projects -> folders -> assets`, so an
-	// organization with no projects owns no assets, and `deleteProject` has
-	// already removed the objects for each project on the way out. Remove this
-	// check and organization deletion starts stranding storage that nothing can
-	// name afterwards.
-	await db.delete(organizations).where(eq(organizations.id, organizationId))
 }

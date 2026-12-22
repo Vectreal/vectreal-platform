@@ -41,6 +41,8 @@ type Schema = typeof import('../../app/db/schema')
 type Db = ReturnType<typeof import('../../app/db/client').getDbClient>
 type Page =
 	typeof import('../../app/routes/dashboard-page/organizations.$organizationId')
+type EndOrganization =
+	typeof import('../../app/lib/domain/organization/end-organization.server')
 type Repository =
 	typeof import('../../app/lib/domain/organization/organization-repository.server')
 type Grants =
@@ -58,6 +60,7 @@ describe('organization memberships', () => {
 	let page: Page
 	let grants: Grants
 	let repository: Repository
+	let ending: EndOrganization
 
 	const ana = randomUUID()
 	const ben = randomUUID()
@@ -135,6 +138,8 @@ describe('organization memberships', () => {
 		db = (await import('../../app/db/client')).getDbClient()
 		page =
 			await import('../../app/routes/dashboard-page/organizations.$organizationId')
+		ending =
+			await import('../../app/lib/domain/organization/end-organization.server')
 		repository =
 			await import('../../app/lib/domain/organization/organization-repository.server')
 		grants =
@@ -224,11 +229,7 @@ describe('organization memberships', () => {
 				*/
 				let second: Promise<Answer> | undefined
 				await db.transaction(async (tx) => {
-					await tx
-						.select({ id: schema.organizations.id })
-						.from(schema.organizations)
-						.where(eq(schema.organizations.id, organizationId))
-						.for('no key update')
+					await ending.lockOrganizations(tx, [organizationId])
 					await tx
 						.delete(schema.organizationMemberships)
 						.where(
@@ -502,6 +503,7 @@ describe('organization memberships', () => {
 			const lateClientId = randomUUID()
 			let approval: Promise<unknown> | undefined
 			await db.transaction(async (tx) => {
+				await ending.lockOrganizations(tx, [organizationId])
 				await tx
 					.delete(schema.organizationMemberships)
 					.where(
