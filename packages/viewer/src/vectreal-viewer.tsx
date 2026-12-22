@@ -106,7 +106,6 @@ import {
 import { type LocalLightMove } from './components/scene/local-light-drawing'
 import { useModelFrame, type ModelKey } from './components/scene/model-frame'
 import { prefersReducedMotion } from './components/scene/reduced-motion'
-import { VariantFadeCapture, type VariantFade } from './components/variant-fade'
 import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
 import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
@@ -125,6 +124,7 @@ import {
 	TapToDeactivateButton,
 	tapToActivateWords
 } from './components/tap-to-activate'
+import { VariantFadeCapture, type VariantFade } from './components/variant-fade'
 import { ViewerKeysContext } from './components/viewer-keys-context'
 import {
 	useResolvedViewerMessages,

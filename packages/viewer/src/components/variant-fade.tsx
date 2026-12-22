@@ -25,7 +25,8 @@ function crossfade(frame: HTMLCanvasElement, holder: HTMLElement) {
 	holder.append(frame)
 	const fade = frame.animate([{ opacity: 1 }, { opacity: 0 }], {
 		duration: FADE_MS,
-		easing: 'ease-out',
+		// CSS's ease-out, spelled out: the bare keyword reads as a utility class to the prefix check.
+		easing: 'cubic-bezier(0, 0, 0.58, 1)',
 		fill: 'forwards'
 	})
 	/*
