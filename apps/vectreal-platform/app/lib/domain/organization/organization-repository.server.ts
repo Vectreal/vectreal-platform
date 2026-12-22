@@ -397,7 +397,12 @@ export async function deleteOrganization(
 			return deleteOrganizationRows(tx, [organizationId])
 		})
 	} catch (error) {
-		if (canceledIds.length === 0) throw error
+		// Someone else may have deleted it since: then nothing is left half done.
+		const remains = await db.$count(
+			organizations,
+			eq(organizations.id, organizationId)
+		)
+		if (canceledIds.length === 0 || remains === 0) throw error
 		reportServerError(error, {
 			properties: { organizationId, canceledIds: canceledIds.join(',') }
 		})

@@ -795,7 +795,11 @@ describe('ending an organization', () => {
 	})
 
 	it('cancels nothing when two organizations stored one without a label', async () => {
-		const { id, subscriptionIds } = await organization([{ metadata: {} }])
+		const { id, subscriptionIds } = await organization([
+			{ metadata: {} },
+			// Its own beyond doubt, and still not touched.
+			{}
+		])
 		const other = await organization([{ metadata: {} }])
 		await db
 			.update(schema.orgSubscriptions)
@@ -807,21 +811,24 @@ describe('ending an organization', () => {
 		expect(await left([id])).toEqual([id])
 	})
 
-	it('says it is gone, not half done, when someone else deleted it first', async () => {
-		const { id } = await organization([{}])
-		const cancel = stripe.subscriptions.cancel.getMockImplementation()!
-		let first = true
-		stripe.subscriptions.cancel.mockImplementation(async (subscriptionId) => {
-			if (first) {
+	it.each(['before', 'after'])(
+		'says it is gone, not half done, when someone else deletes it just %s the cancellation',
+		async (moment) => {
+			const { id } = await organization([{}])
+			const cancel = stripe.subscriptions.cancel.getMockImplementation()!
+			let first = true
+			stripe.subscriptions.cancel.mockImplementation(async (subscriptionId) => {
+				if (!first) return cancel(subscriptionId)
 				first = false
+				const early = moment === 'after' && (await cancel(subscriptionId))
 				expect((await remove(ana, id)).status).toBe(302)
-			}
-			return cancel(subscriptionId)
-		})
+				return early || cancel(subscriptionId)
+			})
 
-		expect((await remove(ana, id)).status).toBe(404)
-		expect(reported).not.toHaveBeenCalled()
-	})
+			expect((await remove(ana, id)).status).toBe(404)
+			expect(reported).not.toHaveBeenCalled()
+		}
+	)
 
 	describe('with projects', () => {
 		async function project(organizationId: string) {
