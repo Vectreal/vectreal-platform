@@ -39,6 +39,7 @@ import {
 	useNavigate
 } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
+import { toast } from 'sonner'
 import { z, ZodError } from 'zod'
 
 import {
@@ -58,7 +59,10 @@ import {
 	planDeleteConfirmation,
 	toProjectRef
 } from '../../../lib/domain/dashboard/dashboard-confirmation'
-import { describeDashboardOperationRequirement } from '../../../lib/domain/dashboard/dashboard-operations'
+import {
+	DashboardPermissionError,
+	describeDashboardOperationRequirement
+} from '../../../lib/domain/dashboard/dashboard-operations'
 import {
 	isEmbedRestricted,
 	validateAllowedDomainInput
@@ -69,6 +73,7 @@ import {
 } from '../../../lib/domain/project/project-repository.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../../lib/http/csrf.server'
+import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { Route } from './+types/projects-edit'
 
 const projectEditSchema = z.object({
@@ -105,12 +110,22 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw new Response('Project not found', { status: 404 })
 	}
 
-	const capabilities = buildDashboardCapabilities(organizations)
+	const capabilities =
+		buildDashboardCapabilities(organizations)[project.organizationId]
+
+	if (!capabilities?.canUpdateProject) {
+		throw new Response(
+			describeDashboardOperationRequirement('project:update'),
+			{
+				status: 403
+			}
+		)
+	}
 
 	return data({
 		project,
 		organizations,
-		canDelete: capabilities[project.organizationId]?.canDeleteProject ?? false
+		canDelete: capabilities.canDeleteProject
 	})
 }
 
@@ -239,13 +254,21 @@ export async function action({ request, params }: Route.ActionArgs) {
 			})
 		}
 
-		return data({
-			error: error instanceof Error ? error.message : 'Failed to update project'
-		})
+		if (error instanceof DashboardPermissionError) {
+			return data({ error: error.message })
+		}
+
+		// Anything else was written for a log, not for the person saving.
+		reportServerError(error, { request })
+		return data({ error: 'Failed to update project' })
 	}
 }
 
-export { DashboardErrorBoundary as ErrorBoundary } from '../../../components/errors'
+/*
+  No boundary of its own. This is a drawer over a page, so an error caught here
+  would be drawn below that page's content, a refusal under an invitation to
+  upload. The page's boundary takes its place instead.
+*/
 
 const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 	const { project, organizations, canDelete } = loaderData
@@ -307,6 +330,8 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 					message: String(message)
 				})
 			})
+		} else if (actionData && 'error' in actionData && actionData.error) {
+			toast.error(actionData.error)
 		}
 	}, [actionData, form])
 

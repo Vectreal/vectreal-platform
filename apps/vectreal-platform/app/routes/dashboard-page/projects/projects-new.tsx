@@ -31,6 +31,7 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { data, redirect, Form as RemixForm, useLocation } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
+import { toast } from 'sonner'
 import { z, ZodError } from 'zod'
 
 import { LimitNotice } from '../../../components/upgrade/limit-notice'
@@ -42,6 +43,7 @@ import {
 	getQuotaLimit,
 	getRecommendedUpgrade
 } from '../../../lib/domain/billing/entitlement-service.server'
+import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
 import { resolveUpgradeAction } from '../../../lib/domain/billing/upgrade-action.server'
 import { buildDashboardCapabilities } from '../../../lib/domain/dashboard/dashboard-capabilities'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
@@ -51,6 +53,7 @@ import {
 } from '../../../lib/domain/project/project-repository.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../../lib/http/csrf.server'
+import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { Route } from './+types/projects-new'
 
 import type { LimitNoticeData } from '../../../lib/domain/billing/upgrade-action'
@@ -219,10 +222,17 @@ export async function action({ request }: Route.ActionArgs) {
 			})
 		}
 
-		// Return general error for display
-		return data({
-			error: error instanceof Error ? error.message : 'Failed to create project'
-		})
+		/*
+		  Marked, not toasted: the loader runs again after this and draws the
+		  limit for the chosen organization, with the way past it.
+		*/
+		if (error instanceof QuotaExceededError) {
+			return data({ error: error.message, limitReached: true })
+		}
+
+		// Anything else was written for a log, not for the person saving.
+		reportServerError(error, { request })
+		return data({ error: 'Failed to create project' })
 	}
 }
 
@@ -261,6 +271,13 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 					message: String(message)
 				})
 			})
+		} else if (
+			actionData &&
+			'error' in actionData &&
+			actionData.error &&
+			!('limitReached' in actionData)
+		) {
+			toast.error(actionData.error)
 		}
 	}, [actionData, form])
 
@@ -268,6 +285,8 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 		form.clearErrors('name')
 		form.setValue('name', value, { shouldValidate: true })
 	}
+
+	const limitReached = Boolean(actionData && 'limitReached' in actionData)
 
 	// Get selected organization ID and check if user can create projects in it
 	const selectedOrgId = form.watch('organizationId')
@@ -323,6 +342,7 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 					limitNotice ? (
 						<LimitNotice
 							{...limitNotice}
+							announce={limitReached}
 							className="mb-6"
 							actionAttempted="project_create"
 						/>
@@ -349,6 +369,7 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 					projectLimitNotices[selectedOrgId] ? (
 						<LimitNotice
 							{...projectLimitNotices[selectedOrgId]}
+							announce={limitReached}
 							className="mb-6"
 							actionAttempted="project_create"
 						/>

@@ -2,12 +2,14 @@ import { data, Outlet, useLocation } from 'react-router'
 
 import { ContentListing } from '../../../components/dashboard'
 import { loadAuthenticatedSession } from '../../../lib/domain/auth/auth-loader.server'
+import { buildDashboardCapabilities } from '../../../lib/domain/dashboard/dashboard-capabilities'
 import { getProject } from '../../../lib/domain/project/project-repository.server'
 import {
 	getRootSceneFolders,
 	getRootScenes,
 	getSceneFolderChildCounts
 } from '../../../lib/domain/scene/server/scene-folder-repository.server'
+import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboard-route-behavior'
 import { Route } from './+types/project'
 
@@ -29,10 +31,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw new Response('Project not found', { status: 404 })
 	}
 
-	// Fetch root folders and root scenes in parallel
-	const [folders, scenes] = await Promise.all([
+	const [folders, scenes, organizations] = await Promise.all([
 		getRootSceneFolders(projectId, user.id),
-		getRootScenes(projectId, user.id)
+		getRootScenes(projectId, user.id),
+		getUserOrganizations(user.id)
 	])
 
 	const folderChildCounts = await getSceneFolderChildCounts(
@@ -45,7 +47,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			...folder,
 			childCount: folderChildCounts.get(folder.id) ?? 0
 		})),
-		scenes
+		scenes,
+		// Read by the header, for its menu.
+		canUpdate:
+			buildDashboardCapabilities(organizations)[project.organizationId]
+				?.canUpdateProject ?? false
 	})
 }
 
