@@ -107,7 +107,8 @@ export function ScrollStory({
 						moving &&
 							bleed &&
 							// Over the media, lined up with the sheet's column; only a caption takes presses.
-							'lg:pt-below-nav lg:pointer-events-none lg:z-10 lg:ml-[calc(var(--frame-x)+var(--frame-pad))] lg:w-84 lg:[grid-area:1/1] lg:*:pointer-events-auto'
+							// Below xl it stands higher, clear of media that runs in under it.
+							'xl:pt-below-nav lg:pointer-events-none lg:z-10 lg:ml-[calc(var(--frame-x)+var(--frame-pad))] lg:w-84 lg:[grid-area:1/1] lg:*:pointer-events-auto'
 					)}
 				>
 					{captions.map((caption, index) => {

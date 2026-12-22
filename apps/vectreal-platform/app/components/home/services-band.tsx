@@ -176,8 +176,8 @@ export const ServicesBand = () => {
 									<ToggleGroupItem key={one} value={one} className="gap-2">
 										<span
 											aria-hidden="true"
-											className="ring-foreground/20 size-4 shrink-0 rounded-full bg-size-[800%] bg-position-[55%_60%] ring-1"
-											// The fabric itself, cropped from its first still, rather than a color that would average the velvet away.
+											className="ring-foreground/20 size-4 shrink-0 rounded-full bg-size-[1000%] bg-position-[47%_26%] ring-1"
+											// The fabric itself, cropped from the backrest in its first still, rather than a color that would average the velvet away.
 											style={{ backgroundImage: `url(${TOUR_STILLS[0][one]})` }}
 										/>
 										{one}
