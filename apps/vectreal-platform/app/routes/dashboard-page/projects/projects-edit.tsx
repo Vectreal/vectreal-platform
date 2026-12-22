@@ -264,7 +264,11 @@ export async function action({ request, params }: Route.ActionArgs) {
 	}
 }
 
-export { DashboardErrorBoundary as ErrorBoundary } from '../../../components/errors'
+/*
+  No boundary of its own. This is a drawer over a page, so an error caught here
+  would be drawn below that page's content, a refusal under an invitation to
+  upload. The page's boundary takes its place instead.
+*/
 
 const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 	const { project, organizations, canDelete } = loaderData
