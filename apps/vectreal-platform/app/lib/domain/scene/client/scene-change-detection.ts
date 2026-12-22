@@ -148,18 +148,18 @@ export const hasOptimizationChanges = ({
 }
 
 /**
- * Whether the scene's row already holds its model's counts. Only a scene
- * without any takes them from a save no pass ran before: a reopened scene's
- * report starts from its saved version, so it would record that one as never
- * optimized. `stats` can still be another scene's, which says nothing here.
+ * Whether a save has to bring the model's counts because the scene has none: a
+ * new scene, or one whose row is known to lack them. Stats that are missing or
+ * another scene's say nothing about this one, and a reopened scene's report
+ * measures its saved version as if nothing had been optimized, so sending it
+ * then could overwrite what an earlier pass recorded.
  */
-export const hasStoredModelCounts = (
+export const lacksModelCounts = (
 	stats: SceneStatsData | null,
 	sceneId: null | string
 ): boolean =>
-	stats !== null &&
-	stats.sceneId === sceneId &&
-	Boolean(stats.baseline ?? stats.optimized)
+	sceneId === null ||
+	(stats?.sceneId === sceneId && !stats.baseline && !stats.optimized)
 
 interface UnsavedChangesArgs {
 	suppressDirtyDetection: boolean

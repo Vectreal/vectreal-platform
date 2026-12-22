@@ -734,6 +734,19 @@ describe('useSceneSaveFlow', () => {
 			expect(sentReport()).toBe(false)
 		})
 
+		// Their read can fail, which says nothing about what is stored.
+		it('are left alone when a saved scene has no stats to ask', async () => {
+			await saveWith({ initialStats: null })
+
+			expect(sentReport()).toBe(false)
+		})
+
+		it("are left alone when the stats are another scene's", async () => {
+			await saveWith({ initialStats: statsOf('scene-0', {}) })
+
+			expect(sentReport()).toBe(false)
+		})
+
 		it('do not make a scene without them read as unsaved', async () => {
 			const settings = createSettings(1)
 			const apiRef: { current: HarnessApi | null } = { current: null }

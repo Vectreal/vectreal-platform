@@ -12,8 +12,8 @@ import {
 	hasSceneMetaChanged,
 	hasSceneSettingsChanged,
 	hasOptimizationChanges,
-	hasStoredModelCounts,
 	hasUnsavedSceneChanges,
+	lacksModelCounts,
 	resolveSaveAvailability,
 	type SaveSceneOrchestratorOptions,
 	type SaveAvailabilityState
@@ -292,7 +292,7 @@ export const useSceneSaveFlow = ({
 					// whether or not it was ever optimized.
 					includeOptimizationReport:
 						hasOptimizationReportChanges ||
-						!hasStoredModelCounts(latestSceneStats, currentSceneId),
+						lacksModelCounts(latestSceneStats, currentSceneId),
 					initialSceneBytes: sceneInitialBytes,
 					targetProjectId: target?.targetProjectId,
 					targetFolderId: target?.targetFolderId
