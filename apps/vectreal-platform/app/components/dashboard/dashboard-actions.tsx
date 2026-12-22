@@ -32,6 +32,8 @@ import { identifyDrawerRoute } from './utils'
 interface DashboardActionsProps {
 	variant: ACTION_VARIANT
 	className?: string
+	/** Whether this person's role may edit the project the page shows. */
+	canEditProject?: boolean
 }
 
 /** Context supplied to dynamic route resolver functions. */
@@ -121,14 +123,7 @@ const ACTION_CONFIGS: Record<ACTION_VARIANT, ActionGroupConfig | null> = {
 			to: ({ projectId }: RouteContext) =>
 				PUBLISHER_ROUTES.withContext(projectId),
 			variant: 'default'
-		},
-		menu: [
-			{
-				label: 'Edit Project',
-				icon: Edit,
-				to: '/dashboard/projects/:projectId/edit'
-			}
-		]
+		}
 	},
 	[ACTION_VARIANT.FOLDER_DETAIL]: {
 		primary: {
@@ -152,6 +147,12 @@ const ACTION_CONFIGS: Record<ACTION_VARIANT, ActionGroupConfig | null> = {
 		}
 	},
 	[ACTION_VARIANT.ORG_LIST]: null
+}
+
+const EDIT_PROJECT: ActionConfig = {
+	label: 'Edit Project',
+	icon: Edit,
+	to: '/dashboard/projects/:projectId/edit'
 }
 
 // Components
@@ -254,7 +255,7 @@ ActionsMenu.displayName = 'SecondaryActionsMenu'
  * Memoized to prevent unnecessary re-renders
  */
 export const DashboardActions = memo<DashboardActionsProps>(
-	({ variant, className }) => {
+	({ variant, className, canEditProject = false }) => {
 		const { sceneId, projectId, folderId } = useParams()
 		const setCreateFolderDialog = useSetAtom(createFolderDialogAtom)
 
@@ -282,6 +283,10 @@ export const DashboardActions = memo<DashboardActionsProps>(
 					}
 				}
 			}
+		}
+
+		if (config && variant === ACTION_VARIANT.PROJECT_DETAIL && canEditProject) {
+			config = { ...config, menu: [EDIT_PROJECT] }
 		}
 
 		if (!config) {

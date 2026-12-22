@@ -234,6 +234,7 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 							[project.scenes?.length || 0, 'scene']
 						),
 						actionVariant: ACTION_VARIANT.PROJECT_DETAIL,
+						canEditProject: project.canUpdate,
 						breadcrumbs
 					}
 				}

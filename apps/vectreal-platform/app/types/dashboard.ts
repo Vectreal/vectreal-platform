@@ -93,6 +93,8 @@ export interface DynamicHeaderContent {
 	title: string | ReactNode
 	description?: string | ReactNode
 	actionVariant?: ACTION_VARIANT
+	/** On a project's page: whether this person's role may edit it. */
+	canEditProject?: boolean
 	breadcrumbs?: BreadcrumbItem[]
 }
 

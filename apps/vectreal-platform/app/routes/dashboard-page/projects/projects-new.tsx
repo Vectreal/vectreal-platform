@@ -31,6 +31,7 @@ import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { data, redirect, Form as RemixForm, useLocation } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
+import { toast } from 'sonner'
 import { z, ZodError } from 'zod'
 
 import { LimitNotice } from '../../../components/upgrade/limit-notice'
@@ -261,6 +262,8 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 					message: String(message)
 				})
 			})
+		} else if (actionData && 'error' in actionData && actionData.error) {
+			toast.error(actionData.error)
 		}
 	}, [actionData, form])
 

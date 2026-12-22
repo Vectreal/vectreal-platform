@@ -23,6 +23,7 @@ export interface ProjectRow {
 	name: string
 	organizationName: string
 	canDelete: boolean
+	canUpdate: boolean
 	sceneCount: number
 	counts: SceneStatusCounts
 	/**
@@ -74,23 +75,25 @@ const ProjectActionsCell = memo(function ProjectActionsCell({
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						<DropdownMenuItem asChild>
-							<Link
-								/*
+						{row.canUpdate ? (
+							<DropdownMenuItem asChild>
+								<Link
+									/*
 								  The search carries the list's view, filters and page. A bare
 								  pathname here dropped all of it, so opening the drawer from
 								  the table flipped the list behind it back to cards.
 								*/
-								to={{
-									pathname: `/dashboard/projects/edit/${row.id}`,
-									search: location.search
-								}}
-								className="flex w-full items-center gap-2"
-							>
-								<Pencil className="mr-2 h-4 w-4" />
-								Edit project
-							</Link>
-						</DropdownMenuItem>
+									to={{
+										pathname: `/dashboard/projects/edit/${row.id}`,
+										search: location.search
+									}}
+									className="flex w-full items-center gap-2"
+								>
+									<Pencil className="mr-2 h-4 w-4" />
+									Edit project
+								</Link>
+							</DropdownMenuItem>
+						) : null}
 						<DropdownMenuItem
 							disabled={!canDelete || isActionsDisabled}
 							onClick={() => onDeleteItem?.(row)}

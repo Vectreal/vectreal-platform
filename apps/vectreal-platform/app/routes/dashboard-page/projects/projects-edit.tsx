@@ -39,6 +39,7 @@ import {
 	useNavigate
 } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
+import { toast } from 'sonner'
 import { z, ZodError } from 'zod'
 
 import {
@@ -105,12 +106,22 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw new Response('Project not found', { status: 404 })
 	}
 
-	const capabilities = buildDashboardCapabilities(organizations)
+	const capabilities =
+		buildDashboardCapabilities(organizations)[project.organizationId]
+
+	if (!capabilities?.canUpdateProject) {
+		throw new Response(
+			describeDashboardOperationRequirement('project:update'),
+			{
+				status: 403
+			}
+		)
+	}
 
 	return data({
 		project,
 		organizations,
-		canDelete: capabilities[project.organizationId]?.canDeleteProject ?? false
+		canDelete: capabilities.canDeleteProject
 	})
 }
 
@@ -307,6 +318,8 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 					message: String(message)
 				})
 			})
+		} else if (actionData && 'error' in actionData && actionData.error) {
+			toast.error(actionData.error)
 		}
 	}, [actionData, form])
 

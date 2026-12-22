@@ -131,6 +131,7 @@ export const ProjectCards: Story = {
 						thumbnailUrl: null,
 						updatedAt: new Date()
 					}}
+					canUpdate
 				/>
 				<ProjectCard
 					project={{

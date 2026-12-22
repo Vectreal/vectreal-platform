@@ -5,11 +5,18 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { action } from './projects-edit'
+import { action, loader } from './projects-edit'
 
 import type { Route } from './+types/projects-edit'
 
-const { updateProject, ensureValidCsrfFormData } = vi.hoisted(() => ({
+const {
+	updateProject,
+	ensureValidCsrfFormData,
+	getProject,
+	getUserOrganizations
+} = vi.hoisted(() => ({
+	getProject: vi.fn(),
+	getUserOrganizations: vi.fn(),
 	updateProject: vi.fn(),
 	ensureValidCsrfFormData: vi.fn()
 }))
@@ -20,11 +27,11 @@ vi.mock('../../../lib/domain/auth/auth-loader.server', () => ({
 	loadAuthenticatedUser: vi.fn(async () => ({ user: { id: 'user-1' } }))
 }))
 vi.mock('../../../lib/domain/project/project-repository.server', () => ({
-	getProject: vi.fn(),
+	getProject,
 	updateProject
 }))
 vi.mock('../../../lib/domain/user/user-repository.server', () => ({
-	getUserOrganizations: vi.fn()
+	getUserOrganizations
 }))
 
 function submit(fields: Record<string, string>) {
@@ -150,5 +157,26 @@ describe('project edit action', () => {
 			{ name: 'Storefront', allowedEmbedDomains: null, embedRestricted: false },
 			'user-1'
 		)
+	})
+})
+
+describe('project edit page', () => {
+	const open = (role: string) => {
+		getProject.mockResolvedValue({ id: 'project-1', organizationId: 'org-1' })
+		getUserOrganizations.mockResolvedValue([
+			{ organization: { id: 'org-1' }, membership: { role } }
+		])
+		return loader({
+			request: new Request('https://vectreal.com/'),
+			params: { projectId: 'project-1' }
+		} as unknown as Route.LoaderArgs)
+	}
+
+	it('refuses a member, who could not save it', async () => {
+		await expect(open('member')).rejects.toMatchObject({ status: 403 })
+	})
+
+	it.each(['owner', 'admin'])('opens for an %s', async (role) => {
+		await expect(open(role)).resolves.toBeDefined()
 	})
 })
