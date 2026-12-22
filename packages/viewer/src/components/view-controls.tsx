@@ -33,7 +33,8 @@ const STACK_EDGE_PX = 8
 const STACK_GAP_PX = 8
 
 const classes = {
-	root: 'vctrl-viewer-view-controls shell-panel vv:flex vv:flex-col vv:items-center vv:gap-1.5 vv:p-1',
+	root: 'vctrl-viewer-view-controls shell-panel vv:gap-1.5 vv:p-1',
+	column: 'vv:flex vv:flex-col vv:items-center',
 	group: 'vv:flex vv:flex-col vv:items-center vv:gap-0.5',
 	button: cn(
 		CHROME_BUTTON,
@@ -91,7 +92,6 @@ const RESET: readonly ViewButton[] = [
   keeps its element (and a focused button its focus) as the shape changes.
 */
 const TWO_COLUMNS = {
-	display: 'grid',
 	gridTemplateColumns: 'auto auto',
 	gridTemplateRows: 'auto 1fr'
 } as const
@@ -161,7 +161,10 @@ const ViewControls = ({
 	return (
 		<div
 			ref={pill}
-			className={withHostClasses(classes.root, className)}
+			className={withHostClasses(
+				cn(classes.root, column ? classes.column : 'vv:grid'),
+				className
+			)}
 			style={column ? undefined : TWO_COLUMNS}
 			role="group"
 			aria-label={messages.viewButtons}

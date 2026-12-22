@@ -70,9 +70,9 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	// from 367 to 369 for the fade a variant switch makes (368.1), which the
 	// staggered entrance of the bottom controls fits in too (368.8), under the
 	// 373 Moritz set on 22 Dec 2026 for it, the staggered controls entrance and
-	// the zoom and turn buttons together; still far below what an inlined
-	// dependency adds.
-	viewer: { firstLoadKB: 60, filesKB: 369 },
+	// the zoom and turn buttons together, and from 369 to that 373 for the zoom
+	// and turn buttons (372.1); still far below what an inlined dependency adds.
+	viewer: { firstLoadKB: 60, filesKB: 373 },
 	// The script tag a merchant pastes, loaded before anything shows. 2.4, 41.0.
 	embed: { firstLoadKB: 3, filesKB: 44 },
 	// The scene API client and the save schema it checks against. 4.5, 75.8.

@@ -95,12 +95,12 @@ describe('ViewControls', () => {
 			render(<ViewControls keys={ALL} onPress={vi.fn()} stage={stage} />)
 			const group = screen.getByRole('group', { name: 'Zoom and turn' })
 			const reset = screen.getByRole('button', { name: 'Reset view' })
-			expect(group.style.display).toBe('')
+			expect(group.className).toContain('vv:flex-col')
 
 			// The stack's two margins come off the stage's height.
 			height = COLUMN_PX + 15
 			act(remeasure)
-			expect(group.style.display).toBe('grid')
+			expect(group.className).toContain('vv:grid')
 			expect(reset.className).toContain('vv:h-7')
 
 			height = TWO_COLUMNS_PX + 15
@@ -112,7 +112,7 @@ describe('ViewControls', () => {
 
 			height = COLUMN_PX + 16
 			act(remeasure)
-			expect(group.style.display).toBe('')
+			expect(group.className).toContain('vv:flex-col')
 		} finally {
 			vi.unstubAllGlobals()
 		}
