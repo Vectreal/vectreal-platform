@@ -12,6 +12,7 @@ import {
 	hasSceneMetaChanged,
 	hasSceneSettingsChanged,
 	hasOptimizationChanges,
+	hasStoredModelCounts,
 	hasUnsavedSceneChanges,
 	resolveSaveAvailability,
 	type SaveSceneOrchestratorOptions,
@@ -61,6 +62,7 @@ export const useSceneSaveFlow = ({
 		optimizationSettings,
 		optimizationReport,
 		clientSceneBytes,
+		latestSceneStats,
 		lastSavedReportSignature,
 		passRevision,
 		savedPassRevision,
@@ -286,7 +288,11 @@ export const useSceneSaveFlow = ({
 
 			try {
 				result = await saveToDB({
-					includeOptimizationReport: hasOptimizationReportChanges,
+					// The report also holds the model's counts, which a scene keeps
+					// whether or not it was ever optimized.
+					includeOptimizationReport:
+						hasOptimizationReportChanges ||
+						!hasStoredModelCounts(latestSceneStats, currentSceneId),
 					initialSceneBytes: sceneInitialBytes,
 					targetProjectId: target?.targetProjectId,
 					targetFolderId: target?.targetFolderId
@@ -423,6 +429,7 @@ export const useSceneSaveFlow = ({
 			passRevision,
 			savedPassRevision,
 			clientSceneBytes,
+			latestSceneStats,
 			setOptimizationRuntime,
 			setCurrentLocation,
 			setSaveLocation,

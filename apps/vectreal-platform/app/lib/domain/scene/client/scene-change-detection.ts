@@ -1,5 +1,6 @@
 import { buildDefaultCameraSignature } from '../scene-camera'
 
+import type { SceneStatsData } from '../../../../types/api'
 import type { SceneMetaState } from '../../../../types/publisher-config'
 import type { OptimizationReport, SceneSettings } from '@vctrl/core'
 
@@ -145,6 +146,20 @@ export const hasOptimizationChanges = ({
 
 	return hasReportChanges || passRevision !== savedPassRevision
 }
+
+/**
+ * Whether the scene's row already holds its model's counts. Only a scene
+ * without any takes them from a save no pass ran before: a reopened scene's
+ * report starts from its saved version, so it would record that one as never
+ * optimized. `stats` can still be another scene's, which says nothing here.
+ */
+export const hasStoredModelCounts = (
+	stats: SceneStatsData | null,
+	sceneId: null | string
+): boolean =>
+	stats !== null &&
+	stats.sceneId === sceneId &&
+	Boolean(stats.baseline ?? stats.optimized)
 
 interface UnsavedChangesArgs {
 	suppressDirtyDetection: boolean

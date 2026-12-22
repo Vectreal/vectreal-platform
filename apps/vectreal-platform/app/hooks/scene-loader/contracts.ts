@@ -1,5 +1,6 @@
 import type { KeptOriginalRef } from '../../lib/domain/scene/client/scene-save-orchestrator'
 import type { SourceToSave } from '../../lib/domain/scene/client/scene-source-to-save'
+import type { SceneStatsData } from '../../types/api'
 import type { SceneMetaState } from '../../types/publisher-config'
 import type { SaveLocationTarget } from '../../types/publisher-scene'
 import type { SceneOptimizationRuntimeState } from '../../types/scene-optimization'
@@ -45,6 +46,7 @@ export interface SceneOptimizationSaveState {
 	optimizationSettings: Optimizations
 	optimizationReport: OptimizationReport | null | undefined
 	clientSceneBytes: null | number
+	latestSceneStats: SceneStatsData | null
 	lastSavedReportSignature: null | string
 	passRevision: number
 	savedPassRevision: null | number
