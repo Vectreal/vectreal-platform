@@ -28,6 +28,7 @@ import {
 	downloadAssets,
 	selectUnreferencedAssetIds
 } from '../../asset/asset-storage.server'
+import { lockProject } from '../../project/project-lock.server'
 import { optimizationsMatch } from '../client/optimization-inference'
 import {
 	selectEmbedServableAssets,
@@ -951,18 +952,11 @@ class SceneSettingsService {
 		}
 
 		// Create new scene
-		await this.ensureSceneFolderExists(params.projectId, params.userId, tx)
-
-		const userFolder = await tx
-			.select()
-			.from(sceneFolders)
-			.where(
-				and(
-					eq(sceneFolders.ownerId, params.userId),
-					eq(sceneFolders.projectId, params.projectId)
-				)
-			)
-			.limit(1)
+		const defaultFolderId = await this.ensureSceneFolder(
+			params.projectId,
+			params.userId,
+			tx
+		)
 
 		const [newScene] = await tx
 			.insert(scenes)
@@ -974,7 +968,7 @@ class SceneSettingsService {
 					'Scene created from publisher',
 				thumbnailUrl: params.sceneMeta?.thumbnailUrl?.trim() || null,
 				projectId: params.projectId,
-				folderId: params.preferredFolderId ?? userFolder[0]?.id,
+				folderId: params.preferredFolderId ?? defaultFolderId,
 				status: 'draft'
 			})
 			.returning()
@@ -1165,33 +1159,46 @@ class SceneSettingsService {
 	 */
 
 	/**
-	 * Ensures user has a default scene folder.
+	 * The folder a person's new scenes land in: one they own in the project,
+	 * created when they have none yet.
 	 */
-	private async ensureSceneFolderExists(
+	private async ensureSceneFolder(
 		projectId: string,
 		userId: string,
 		tx: SceneSettingsTransaction
-	) {
-		const existingFolder = await tx
-			.select()
-			.from(sceneFolders)
-			.where(
-				and(
-					eq(sceneFolders.ownerId, userId),
-					eq(sceneFolders.projectId, projectId)
+	): Promise<string> {
+		const findOwnFolderId = async () => {
+			const [folder] = await tx
+				.select({ id: sceneFolders.id })
+				.from(sceneFolders)
+				.where(
+					and(
+						eq(sceneFolders.ownerId, userId),
+						eq(sceneFolders.projectId, projectId)
+					)
 				)
-			)
-			.limit(1)
+				.limit(1)
+			return folder?.id
+		}
 
-		if (existingFolder.length === 0) {
-			await tx.insert(sceneFolders).values({
+		const existingFolderId = await findOwnFolderId()
+		if (existingFolderId) return existingFolderId
+
+		await lockProject(tx, projectId)
+		const createdMeanwhile = await findOwnFolderId()
+		if (createdMeanwhile) return createdMeanwhile
+
+		const [created] = await tx
+			.insert(sceneFolders)
+			.values({
 				name: 'My Scenes',
 				description: 'Default folder for scenes',
-				projectId: projectId,
+				projectId,
 				ownerId: userId,
 				parentFolderId: null
 			})
-		}
+			.returning({ id: sceneFolders.id })
+		return created.id
 	}
 }
 
