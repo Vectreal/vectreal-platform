@@ -10,7 +10,7 @@
  * Run via: pnpm nx run vectreal-platform:capture-product-shots
  *
  * Needs the dev server (`pnpm nx dev vectreal-platform`) and the local
- * Supabase stack. It builds its own data first: a capture owner and three
+ * Supabase stack. It builds its own data first: a capture owner and five
  * teammates, their organization on the plan that has roles, a project with
  * folders, and three scenes saved from the sample models through the
  * Publisher, so their thumbnails are the ones a save renders. Run again, it
@@ -60,11 +60,19 @@ const BASE_URL = process.env.CAPTURE_BASE_URL ?? 'http://localhost:4200'
   enough that what a frame shows is in view without scrolling.
 */
 const WIDTHS = {
-	desktop: { width: 1280, height: 1000 },
+	desktop: { width: 1280, height: 1400 },
 	phone: { width: 430, height: 1100 }
 } as const
 type Width = keyof typeof WIDTHS
 const SCALE = 2
+
+/**
+ * The window every desktop frame fills (`DESKTOP_FRAME` in `library-band.tsx`,
+ * at `SCALE`): as wide as the dashboard's content, so nothing is cut at a side.
+ */
+const DESKTOP_FRAME = { width: 1008, height: 630 }
+/** The scene page fills the view's height, so at this one it is as tall as the window. */
+const SCENE_VIEW_HEIGHT = 690
 
 const THEMES: Exclude<ThemeMode, 'system'>[] = ['light', 'dark']
 
@@ -76,7 +84,9 @@ const OWNER = { email: 'capture-owner@example.test', name: 'Mara Lindgren' }
 const TEAMMATES = [
 	{ email: 'capture-admin@example.test', name: 'Jonas Weber', role: 'admin' },
 	{ email: 'capture-member@example.test', name: 'Aiko Tanaka', role: 'member' },
-	{ email: 'capture-viewer@example.test', name: 'Luca Romano', role: 'member' }
+	{ email: 'capture-viewer@example.test', name: 'Luca Romano', role: 'member' },
+	{ email: 'capture-studio@example.test', name: 'Sofia Marin', role: 'member' },
+	{ email: 'capture-shop@example.test', name: 'Emil Novak', role: 'member' }
 ] as const
 const ORGANIZATION = 'Home & Living'
 const PROJECT = 'Spring collection'
@@ -432,8 +442,15 @@ async function screenshot(
 /** Air around what a frame shows, in CSS pixels. */
 const MARGIN = 16
 
-/** The frame around `parts`, with air, inside the page. */
-async function cut(page: Page, ...parts: Locator[]): Promise<Buffer> {
+/**
+ * The frame around `parts`, with air, inside the page. On a wide screen it is
+ * the window's shape, from the top of `parts` down and centered across them.
+ */
+async function cut(
+	page: Page,
+	width: Width,
+	...parts: Locator[]
+): Promise<Buffer> {
 	const boxes = await Promise.all(parts.map((part) => part.boundingBox()))
 	if (boxes.some((box) => !box))
 		throw new Error(`Nothing to cut on ${page.url()}`)
@@ -441,18 +458,25 @@ async function cut(page: Page, ...parts: Locator[]): Promise<Buffer> {
 	const top = Math.max(0, Math.min(...boxes.map((box) => box!.y)) - MARGIN)
 	const right = Math.max(...boxes.map((box) => box!.x + box!.width)) + MARGIN
 	const bottom = Math.max(...boxes.map((box) => box!.y + box!.height)) + MARGIN
-	const { width, height } = page.viewportSize()!
+	const view = page.viewportSize()!
+	if (width === 'desktop')
+		return screenshot(page, {
+			x: (left + right - DESKTOP_FRAME.width) / 2,
+			y: Math.min(top, view.height - DESKTOP_FRAME.height),
+			...DESKTOP_FRAME
+		})
 	return screenshot(page, {
 		x: left,
 		y: top,
-		width: Math.min(right, width) - left,
-		height: Math.min(bottom, height) - top
+		width: Math.min(right, view.width) - left,
+		height: Math.min(bottom, view.height) - top
 	})
 }
 
 /** The three frames, in the band's order, each cut to what its caption names. */
 async function captureFrames(
 	page: Page,
+	width: Width,
 	seeded: Seeded,
 	featuredSceneId: string
 ): Promise<Record<Frame, Buffer>> {
@@ -460,8 +484,16 @@ async function captureFrames(
 
 	await page.goto(project)
 	await page.getByRole('link', { name: FOLDERS[0] }).first().waitFor()
+	// The table's footer would fall on the window's bottom edge and be cut there.
+	await page
+		.getByText('row(s) selected')
+		.locator('..')
+		.evaluate((footer) => {
+			footer.style.visibility = 'hidden'
+		})
 	const projects = await cut(
 		page,
+		width,
 		page.getByRole('heading', { name: PROJECT, level: 1 }),
 		page.getByRole('table')
 	)
@@ -474,9 +506,15 @@ async function captureFrames(
 	await members.scrollIntoViewIfNeeded()
 	const team = await cut(
 		page,
+		width,
 		page.locator('section').filter({ has: members }).last()
 	)
 
+	if (width === 'desktop')
+		await page.setViewportSize({
+			width: WIDTHS.desktop.width,
+			height: SCENE_VIEW_HEIGHT
+		})
 	await page.goto(`${project}/${featuredSceneId}`)
 	await page
 		.getByText('Preparing the scene')
@@ -484,6 +522,7 @@ async function captureFrames(
 	await page.waitForTimeout(2000)
 	const scene = await cut(
 		page,
+		width,
 		page.locator('canvas').first(),
 		page.locator('aside').first()
 	)
@@ -525,7 +564,7 @@ async function main() {
 				const context = await newContext(browser, session, theme, width)
 				const page = await context.newPage()
 				await write(
-					await captureFrames(page, seeded, featuredSceneId),
+					await captureFrames(page, width, seeded, featuredSceneId),
 					width,
 					theme
 				)
