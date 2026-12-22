@@ -42,7 +42,9 @@ type Explored = 'asking' | 'sample' | PublishedEmbedScene
  * primary action.
  *
  * The story is a `ScrollStory`, as the library band's is: the scene pinned
- * while its three captions fade in turn beside it, under it on a phone. The
+ * while its three captions fade in turn over it, under it on a phone. On a
+ * wide screen it is the page's one full-bleed break, the scene edge to edge
+ * and fading in and out of the page, to show the viewer at its best. The
  * scene is the published one `HOME_TOUR_SCENE` names, toured by its saved
  * cameras on a wide screen; everywhere else, and while none is configured or
  * it does not answer, the sample chair stands in. The fabric is chosen in
@@ -84,9 +86,10 @@ export const ServicesBand = () => {
 
 			<ScrollStory
 				label={STORY.label}
+				bleed
 				stage={(station) => (
 					<>
-						<div className="hidden w-full lg:block">
+						<div className="hidden w-full lg:flex lg:h-full lg:items-center lg:justify-center">
 							{touring ? (
 								<HomeSceneTour
 									scene={scene}
@@ -94,6 +97,8 @@ export const ServicesBand = () => {
 									station={station}
 									label={COPY.tourLabel}
 									onUnavailable={() => setUnavailable(true)}
+									// Edge to edge: the scene is the page here, not a card on it.
+									className="aspect-auto size-full max-h-none rounded-none shadow-none"
 								/>
 							) : (
 								<ExampleScene

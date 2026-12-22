@@ -70,7 +70,8 @@ export function HomeSceneTour({
 	stations,
 	station,
 	label,
-	onUnavailable
+	onUnavailable,
+	className
 }: {
 	scene: PublishedEmbedScene
 	stations: number
@@ -79,6 +80,8 @@ export function HomeSceneTour({
 	/** Names the scene for a screen reader when it has no name of its own. */
 	label: string
 	onUnavailable: () => void
+	/** The stage's box: a 4:3 card unless the page sizes it. */
+	className?: string
 }) {
 	const stageRef = useRef<HTMLDivElement>(null)
 	const iframeRef = useRef<HTMLIFrameElement>(null)
@@ -158,7 +161,10 @@ export function HomeSceneTour({
 	return (
 		<div
 			ref={stageRef}
-			className="ds-raised relative aspect-4/3 max-h-full w-full overflow-hidden rounded-2xl"
+			className={cn(
+				'ds-raised relative aspect-4/3 max-h-full w-full overflow-hidden rounded-2xl',
+				className
+			)}
 		>
 			{scene.posterUrl && (
 				<ProgressiveImage

@@ -17,6 +17,17 @@ export function scrollStation(
 }
 
 /**
+ * How much of a stage shows, from 0 to 1, with the runway's top `top` pixels
+ * from where the stage is pinned: it fades in over the last `ramp` pixels of
+ * its way to the pin and out over the first `ramp` after the runway's
+ * `travel` has passed, and shows whole between.
+ */
+export function stageFade(top: number, travel: number, ramp: number): number {
+	if (ramp <= 0) return 1
+	return clamp01(Math.min(1 - top / ramp, 1 - (-top - travel) / ramp))
+}
+
+/**
  * Scroll stations: a runway taller than the stage it holds, the stage pinned
  * (sticky) while the runway passes, and the runway's travel cut into
  * `stations` steps. The page's scroll picks a step and nothing in between, so
@@ -25,19 +36,25 @@ export function scrollStation(
  * Calls `onStation` with the first station once enabled and again each time
  * it changes; the latest is in the returned ref (-1 before the first). The
  * home page's scroll stories (`ScrollStory`) step this way.
+ *
+ * With `fade`, the stage also fades in from the page as it pins and out as it
+ * leaves (`stageFade`, over half a view), set on its style at each frame so
+ * the page renders nothing for it.
  */
 export function useScrollStations({
 	runwayRef,
 	stageRef,
 	stations,
 	onStation,
-	enabled = true
+	enabled = true,
+	fade = false
 }: {
 	runwayRef: RefObject<HTMLElement | null>
 	stageRef: RefObject<HTMLElement | null>
 	stations: number
 	onStation: (station: number) => void
 	enabled?: boolean
+	fade?: boolean
 }): RefObject<number> {
 	const stationRef = useRef(-1)
 	// Read at each change: a new callback must not restart the listener.
@@ -53,11 +70,13 @@ export function useScrollStations({
 		let frame = 0
 		const follow = () => {
 			frame = 0
-			const next = scrollStation(
-				runway.getBoundingClientRect().top - pinnedTop,
-				runway.offsetHeight - stage.offsetHeight,
-				stations
-			)
+			const top = runway.getBoundingClientRect().top - pinnedTop
+			const travel = runway.offsetHeight - stage.offsetHeight
+			if (fade)
+				stage.style.opacity = String(
+					stageFade(top, travel, window.innerHeight / 2)
+				)
+			const next = scrollStation(top, travel, stations)
 			if (next === stationRef.current) return
 			stationRef.current = next
 			onStationRef.current(next)
@@ -72,8 +91,9 @@ export function useScrollStations({
 			window.removeEventListener('scroll', onScroll)
 			window.removeEventListener('resize', onScroll)
 			cancelAnimationFrame(frame)
+			stage.style.opacity = ''
 		}
-	}, [enabled, stations, runwayRef, stageRef])
+	}, [enabled, fade, stations, runwayRef, stageRef])
 
 	return stationRef
 }
