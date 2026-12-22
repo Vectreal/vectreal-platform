@@ -232,37 +232,11 @@ export async function findOrganizationBySubscriptionId(
 // Ending organizations
 // ---------------------------------------------------------------------------
 
-/**
- * The subscription as Stripe has it now, or `null` when Stripe has none by
- * that id: a row copied across accounts, or a test-mode id. Every other
- * failure propagates.
- */
-export async function retrieveSubscription(
-	subscriptionId: string,
-	options?: Stripe.RequestOptions
-): Promise<Stripe.Subscription | null> {
-	try {
-		return await getStripeClient().subscriptions.retrieve(
-			subscriptionId,
-			{},
-			options
-		)
-	} catch (error) {
-		if (
-			error instanceof Stripe.errors.StripeInvalidRequestError &&
-			error.code === 'resource_missing'
-		) {
-			return null
-		}
-		throw error
-	}
-}
-
 /** Stripe did not confirm that every subscription has ended. */
 export class SubscriptionNotCanceledError extends Error {
 	constructor(cause: unknown) {
 		super(
-			'We could not confirm that the subscription is canceled, so nothing was deleted. Try again in a few minutes.',
+			'We could not confirm that the subscription is canceled, so nothing was deleted. Try again in a few minutes, or contact us if it keeps happening.',
 			{ cause }
 		)
 		this.name = 'SubscriptionNotCanceledError'
@@ -275,8 +249,8 @@ function hasEnded({ status }: Stripe.Subscription): boolean {
 }
 
 /*
-  A transaction waits on these calls, so they give up long before the SDK's own
-  80 seconds would.
+  For each call: a transaction waits on it, and the SDK's own limit is 80
+  seconds.
 */
 const WHILE_LOCKED: Stripe.RequestOptions = {
 	timeout: 10_000,
@@ -288,9 +262,9 @@ const WHILE_LOCKED: Stripe.RequestOptions = {
  * and returns only once Stripe has confirmed that none is left running.
  *
  * All of them are read before the first is canceled, so an outage or a wrong
- * key usually shows while nothing has changed. The stored row names one
- * subscription, but a customer can hold another that a plan change failed to
- * cancel, so both are looked up.
+ * key usually shows while nothing has changed. An id Stripe does not know is
+ * such a failure, not an ended subscription: Stripe keeps those, so it means
+ * this is not the account that bills for it.
  *
  * The rows stay locked: a webhook that would store a new subscription waits,
  * and then fails loudly on the missing organization.
@@ -314,7 +288,7 @@ export async function cancelOrganizationSubscriptions(
 	try {
 		const running = new Set<string>()
 		for (const row of rows) {
-			for (const id of await findRunningSubscriptionIds(row)) {
+			for (const { id } of await findRunningSubscriptions(row)) {
 				running.add(id)
 			}
 		}
@@ -329,57 +303,59 @@ export async function cancelOrganizationSubscriptions(
 	}
 }
 
-async function findRunningSubscriptionIds(row: {
+/**
+ * The stored row names one subscription, but its customer can hold another
+ * that a plan change failed to cancel, so both are looked up.
+ */
+async function findRunningSubscriptions(row: {
 	organizationId: string
 	stripeCustomerId: string | null
 	stripeSubscriptionId: string | null
-}): Promise<string[]> {
-	const running: string[] = []
+}): Promise<Stripe.Subscription[]> {
+	const found: Stripe.Subscription[] = []
 
 	if (row.stripeSubscriptionId) {
-		const stored = await retrieveSubscription(
-			row.stripeSubscriptionId,
-			WHILE_LOCKED
+		found.push(
+			await getStripeClient().subscriptions.retrieve(
+				row.stripeSubscriptionId,
+				{},
+				WHILE_LOCKED
+			)
 		)
-		if (stored && !hasEnded(stored)) {
-			running.push(stored.id)
-		}
 	}
-
 	if (row.stripeCustomerId) {
 		const onCustomer = getStripeClient().subscriptions.list(
 			{ customer: row.stripeCustomerId, limit: 100 },
 			WHILE_LOCKED
 		)
 		for await (const subscription of onCustomer) {
-			// Checkout labels each one; never cancel what another one pays for.
-			const owner = subscription.metadata.organization_id
-			if (!hasEnded(subscription) && (!owner || owner === row.organizationId)) {
-				running.push(subscription.id)
-			}
+			found.push(subscription)
 		}
 	}
 
-	return running
+	return found.filter((subscription) => {
+		// Checkout labels each one; never cancel what another one pays for.
+		const owner = subscription.metadata.organization_id
+		return !hasEnded(subscription) && (!owner || owner === row.organizationId)
+	})
 }
 
 async function cancelAndConfirm(subscriptionId: string): Promise<void> {
-	let subscription: Stripe.Subscription | null
+	const { subscriptions } = getStripeClient()
+	let subscription: Stripe.Subscription
 	try {
-		subscription = await getStripeClient().subscriptions.cancel(
+		subscription = await subscriptions.cancel(subscriptionId, {}, WHILE_LOCKED)
+	} catch (error) {
+		// It may have ended in the meantime, or only the answer got lost.
+		subscription = await subscriptions.retrieve(
 			subscriptionId,
 			{},
 			WHILE_LOCKED
 		)
-	} catch (error) {
-		// It may have ended in the meantime, or only the answer got lost.
-		subscription = await retrieveSubscription(subscriptionId, WHILE_LOCKED)
-		if (subscription && !hasEnded(subscription)) {
-			throw error
-		}
+		if (!hasEnded(subscription)) throw error
 	}
 
-	if (subscription && !hasEnded(subscription)) {
+	if (!hasEnded(subscription)) {
 		throw new Error(
 			`Stripe left subscription ${subscriptionId} ${subscription.status}`
 		)

@@ -191,7 +191,7 @@ describe('ending an organization', () => {
 			if (!subscription) throw missing()
 			return { ...subscription }
 		})
-		// Stripe leaves canceled subscriptions out unless they are asked for.
+		// Stripe leaves canceled ones out, and refuses a customer it never had.
 		stripe.subscriptions.list.mockReset().mockImplementation(async function* ({
 			customer
 		}) {
@@ -278,6 +278,26 @@ describe('ending an organization', () => {
 			expect(await left([id])).toEqual([id])
 		})
 
+		it('never takes a project added while Stripe answers', async () => {
+			const { id } = await organization([{}])
+			const cancel = stripe.subscriptions.cancel.getMockImplementation()!
+			let added: Promise<unknown> | undefined
+			stripe.subscriptions.cancel.mockImplementation(async (subscriptionId) => {
+				added = db
+					.insert(schema.projects)
+					.values({ organizationId: id, name: 'Just added' })
+					.then(
+						() => 'added',
+						() => 'refused'
+					)
+				await new Promise((resolve) => setTimeout(resolve, 300))
+				return cancel(subscriptionId)
+			})
+
+			expect((await remove(ana, id)).status).toBe(302)
+			expect(await added).toBe('refused')
+		})
+
 		it('refuses an admin', async () => {
 			const { id } = await organization([{}])
 			await join(id, { [ben]: 'admin' })
@@ -318,27 +338,30 @@ describe('ending an organization', () => {
 		})
 	})
 
-	it('ends while a member approves an agent for it', async () => {
-		const { upsertAgentGrant, AgentGrantOrganizationError } =
+	it('ends while a member approves an agent for it, approval included', async () => {
+		const { upsertAgentGrant } =
 			await import('../../app/lib/domain/agent/agent-grant-repository.server')
 		const { id } = await organization([{}])
 		const cancel = stripe.subscriptions.cancel.getMockImplementation()!
-		let approval: Promise<unknown> | undefined
 		stripe.subscriptions.cancel.mockImplementation(async (subscriptionId) => {
-			approval = upsertAgentGrant({
+			await upsertAgentGrant({
 				userId: ana,
 				organizationId: id,
 				oauthClientId: randomUUID(),
 				scopes: ['projects:read']
-			}).catch((error: unknown) => error)
-			await new Promise((resolve) => setTimeout(resolve, 300))
+			})
 			return cancel(subscriptionId)
 		})
 
 		await end([id])
 
 		expect(await left([id])).toEqual([])
-		expect(await approval).toBeInstanceOf(AgentGrantOrganizationError)
+		expect(
+			await db
+				.select()
+				.from(schema.agentGrants)
+				.where(eq(schema.agentGrants.organizationId, id))
+		).toEqual([])
 	})
 
 	describe('what counts as confirmed', () => {
@@ -354,13 +377,12 @@ describe('ending an organization', () => {
 			}
 		)
 
-		it('a subscription Stripe does not have', async () => {
+		it('not a subscription Stripe does not know', async () => {
 			const { id } = await organization([{}])
 			atStripe.clear()
 
-			await end([id])
-
-			expect(await left([id])).toEqual([])
+			await expect(end([id])).rejects.toThrow(/nothing was deleted/i)
+			expect(await left([id])).toEqual([id])
 		})
 
 		it('a cancellation that went through although its answer was lost', async () => {
@@ -449,6 +471,30 @@ describe('ending an organization', () => {
 		})
 	})
 
+	it('never cancels a subscription another organization pays for', async () => {
+		const other = randomUUID()
+		const { id } = await organization([
+			{ metadata: { organization_id: other } }
+		])
+
+		await end([id])
+
+		expect(canceled()).toEqual([])
+		expect(await left([id])).toEqual([])
+	})
+
+	it('gives Stripe 10 seconds a call, and asks for every status', async () => {
+		const { id, customer } = await organization([{}])
+
+		await end([id])
+
+		const limits = { timeout: 10_000, maxNetworkRetries: 1 }
+		const { retrieve, list, cancel } = stripe.subscriptions
+		expect(retrieve.mock.calls.map((call) => call[2])).toEqual([limits])
+		expect(cancel.mock.calls.map((call) => call[2])).toEqual([limits])
+		expect(list.mock.calls).toEqual([[{ customer, limit: 100 }, limits]])
+	})
+
 	it("leaves another organization's subscription on a shared customer alone", async () => {
 		const other = await organization([{}])
 		const { id, subscriptionIds } = await organization([{}], {
@@ -461,43 +507,108 @@ describe('ending an organization', () => {
 		expect(await left([other.id])).toEqual([other.id])
 	})
 
-	it('ends projects with it and names their files, only its own', async () => {
-		const withFile = async (organizationId: string) => {
-			const [project] = await db
+	describe('with projects', () => {
+		async function project(organizationId: string) {
+			const [{ id: projectId }] = await db
 				.insert(schema.projects)
 				.values({ organizationId, name: 'Project' })
 				.returning()
-			const [folder] = await db
-				.insert(schema.folders)
-				.values({
-					id: randomUUID(),
-					projectId: project.id,
-					name: 'Scene Assets'
-				})
-				.returning()
-			const filePath = `scenes/${randomUUID()}/model.glb`
-			await db.insert(schema.assets).values({
-				id: randomUUID(),
-				folderId: folder.id,
-				name: 'model.glb',
-				type: 'model',
-				filePath,
-				ownerId: ana
-			})
-			return filePath
-		}
-		const { id } = await organization()
-		const other = await organization()
-		const filePath = await withFile(id)
-		await withFile(other.id)
-
-		expect(await end([id])).toEqual([filePath])
-		expect(
+			const folderId = randomUUID()
 			await db
-				.select()
-				.from(schema.projects)
-				.where(eq(schema.projects.organizationId, id))
-		).toEqual([])
-		expect(await left([other.id])).toEqual([other.id])
+				.insert(schema.folders)
+				.values({ id: folderId, projectId, name: 'Scene Assets' })
+			return { projectId, folderId }
+		}
+
+		const file = (folderId: string) => ({
+			id: randomUUID(),
+			folderId,
+			name: 'model.glb',
+			type: 'model' as const,
+			filePath: `scenes/${randomUUID()}/model.glb`,
+			ownerId: ana
+		})
+
+		const pause = (ms: number) =>
+			new Promise((resolve) => setTimeout(resolve, ms))
+
+		it('ends them with it and names their files, only its own', async () => {
+			const { id } = await organization()
+			const other = await organization()
+			const mine = file((await project(id)).folderId)
+			const theirs = file((await project(other.id)).folderId)
+			await db.insert(schema.assets).values([mine, theirs])
+
+			expect(await end([id])).toEqual([mine.filePath])
+			expect(
+				await db
+					.select()
+					.from(schema.projects)
+					.where(eq(schema.projects.organizationId, id))
+			).toEqual([])
+			expect(await left([other.id])).toEqual([other.id])
+		})
+
+		it('names a file that is just being recorded', async () => {
+			const { id } = await organization()
+			const { folderId } = await project(id)
+			const late = file(folderId)
+
+			let ended: Promise<string[]> | undefined
+			await db.transaction(async (tx) => {
+				await tx.insert(schema.assets).values(late)
+				ended = end([id])
+				await pause(300)
+			})
+
+			expect(await ended).toEqual([late.filePath])
+		})
+
+		it('lets ordinary work finish while Stripe answers', async () => {
+			const { id } = await organization([{}])
+			const cancel = stripe.subscriptions.cancel.getMockImplementation()!
+			let work: 'done' | 'waiting' | undefined
+			stripe.subscriptions.cancel.mockImplementation(async (subscriptionId) => {
+				work = await Promise.race([
+					project(id).then(() => 'done' as const),
+					pause(1000).then(() => 'waiting' as const)
+				])
+				return cancel(subscriptionId)
+			})
+
+			await end([id])
+
+			expect(work).toBe('done')
+			expect(await left([id])).toEqual([])
+		})
+
+		it('still ends when a running save and the delete wait for each other', async () => {
+			const { id } = await organization()
+			const { projectId } = await project(id)
+			const sceneId = randomUUID()
+			await db
+				.insert(schema.scenes)
+				.values({ id: sceneId, projectId, folderId: null, name: 'Scene' })
+
+			let ended: Promise<string[]> | undefined
+			const save = db.transaction(async (tx) => {
+				await tx
+					.update(schema.scenes)
+					.set({ name: 'Saving' })
+					.where(eq(schema.scenes.id, sceneId))
+				ended = end([id])
+				await pause(300)
+				// What every agent write ends with: a row naming the organization.
+				await tx
+					.select({ id: schema.organizations.id })
+					.from(schema.organizations)
+					.where(eq(schema.organizations.id, id))
+					.for('key share')
+			})
+
+			await expect(save).resolves.toBeUndefined()
+			await expect(ended).resolves.toEqual([])
+			expect(await left([id])).toEqual([])
+		})
 	})
 })

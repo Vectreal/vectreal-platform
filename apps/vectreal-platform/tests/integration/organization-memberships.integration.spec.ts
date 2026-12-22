@@ -559,11 +559,16 @@ describe('organization memberships', () => {
 			const lateClientId = randomUUID()
 			let removal: Promise<Answer> | undefined
 			await db.transaction(async (tx) => {
-				// `upsertAgentGrant`, stopped between its lock and its insert.
+				// `upsertAgentGrant`, stopped between its membership check and commit.
 				await tx
-					.select({ id: schema.organizations.id })
-					.from(schema.organizations)
-					.where(eq(schema.organizations.id, organizationId))
+					.select({ id: schema.organizationMemberships.id })
+					.from(schema.organizationMemberships)
+					.where(
+						and(
+							eq(schema.organizationMemberships.userId, cleo),
+							eq(schema.organizationMemberships.organizationId, organizationId)
+						)
+					)
 					.for('key share')
 				removal = post(ana, { intent: 'remove-member', targetUserId: cleo })
 				await new Promise((resolve) => setTimeout(resolve, 300))

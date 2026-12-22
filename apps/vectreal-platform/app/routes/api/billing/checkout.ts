@@ -35,6 +35,7 @@
  */
 
 import { ApiResponse } from '@shared/utils'
+import Stripe from 'stripe'
 
 import { DASHBOARD_ROUTES } from '../../../constants/dashboard'
 import { isPaidPlan, PURCHASABLE_PLANS } from '../../../constants/plan-config'
@@ -54,7 +55,6 @@ import {
 import {
 	getOrgStripeIds,
 	mapStripeStatusToBillingState,
-	retrieveSubscription,
 	syncSubscriptionFromStripe
 } from '../../../lib/domain/billing/stripe-subscription-sync.server'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
@@ -76,6 +76,28 @@ const ALLOWED_BILLING_PERIODS: ReadonlySet<string> = new Set([
 	'monthly',
 	'annual'
 ])
+
+/**
+ * The stored subscription as Stripe has it now, or `null` when Stripe has no
+ * such subscription (a row copied across accounts, or a test-mode id). There
+ * is then nothing live to duplicate, so checkout opens a new session as it
+ * did before it asked Stripe. Every other failure propagates.
+ */
+async function retrieveLiveSubscription(
+	subscriptionId: string
+): Promise<Stripe.Subscription | null> {
+	try {
+		return await getStripeClient().subscriptions.retrieve(subscriptionId)
+	} catch (error) {
+		if (
+			error instanceof Stripe.errors.StripeInvalidRequestError &&
+			error.code === 'resource_missing'
+		) {
+			return null
+		}
+		throw error
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Action
@@ -213,7 +235,7 @@ export async function action({
 	  had since gone live sent this route to open a second one.
 	*/
 	const liveSubscription = existingSub?.stripeSubscriptionId
-		? await retrieveSubscription(existingSub.stripeSubscriptionId)
+		? await retrieveLiveSubscription(existingSub.stripeSubscriptionId)
 		: null
 
 	const route = routePlanChange({

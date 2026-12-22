@@ -346,6 +346,11 @@ export async function changeOrganizationMembership(
 			return
 		}
 
+		/*
+		  Membership first. `upsertAgentGrant` holds a lock on that row while it
+		  records an approval, so this waits for one in flight and the delete
+		  below then sees it.
+		*/
 		await tx
 			.delete(organizationMemberships)
 			.where(eq(organizationMemberships.id, target.id))
@@ -373,7 +378,8 @@ export async function deleteOrganization(
 	userId: string
 ): Promise<void> {
 	const files = await db.transaction(async (tx) => {
-		await lockOrganizations(tx, [organizationId])
+		// Not even a project may be added between the count and the delete.
+		await lockOrganizations(tx, [organizationId], 'update')
 
 		const detail = await getOrganizationDetailForUser(
 			organizationId,
