@@ -1,17 +1,22 @@
 /**
- * The sidebar's plan label and the analytics group speak about the person's
- * own organization, whichever they joined first and whichever holds the first
- * project in the sidebar.
+ * The dashboard layout's loader reports the person's own organization and its
+ * plan, whichever they joined first and whichever holds the first project in
+ * the sidebar. The sidebar's plan label and the analytics group read these.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findDefaultOrganizationId, getOrgSubscription, getUserOrganizations } =
-	vi.hoisted(() => ({
-		findDefaultOrganizationId: vi.fn(),
-		getOrgSubscription: vi.fn(),
-		getUserOrganizations: vi.fn()
-	}))
+const {
+	findDefaultOrganizationId,
+	getOrCreateDefaultOrganization,
+	getOrgSubscription,
+	getUserOrganizations
+} = vi.hoisted(() => ({
+	findDefaultOrganizationId: vi.fn(),
+	getOrCreateDefaultOrganization: vi.fn(),
+	getOrgSubscription: vi.fn(),
+	getUserOrganizations: vi.fn()
+}))
 
 vi.mock('../app/lib/domain/auth/auth-loader.server', () => ({
 	loadAuthenticatedSession: vi.fn(async () => ({
@@ -28,6 +33,7 @@ vi.mock('../app/lib/domain/project/project-repository.server', () => ({
 }))
 vi.mock('../app/lib/domain/user/user-repository.server', () => ({
 	findDefaultOrganizationId,
+	getOrCreateDefaultOrganization,
 	getUserOrganizations
 }))
 
@@ -57,11 +63,12 @@ describe('dashboard layout loader', () => {
 		})
 	})
 
-	it('reports no organization for a member who owns none yet', async () => {
+	it('creates one for a member who owns none yet', async () => {
 		findDefaultOrganizationId.mockResolvedValue(null)
+		getOrCreateDefaultOrganization.mockResolvedValue({ id: 'own' })
 
 		expect(await load()).toMatchObject({
-			data: { organizationId: null, plan: 'free' }
+			data: { organizationId: 'own', plan: 'pro' }
 		})
 	})
 

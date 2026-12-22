@@ -441,6 +441,17 @@ export async function updateUserProfile(
 	return updatedUser
 }
 
+/** The organizations `deleteUserAndRelatedData` takes with the user. */
+export async function findOrganizationIdsDeletedWithUser(
+	userId: string
+): Promise<string[]> {
+	const rows = await db
+		.select({ id: organizations.id })
+		.from(organizations)
+		.where(eq(organizations.ownerId, userId))
+	return rows.map((row) => row.id)
+}
+
 export async function deleteUserAndRelatedData(userId: string): Promise<void> {
 	// Two cascades reach assets from a user: `assets.owner_id` directly, and
 	// `organizations.owner_id -> projects -> folders -> assets`. Both drop the

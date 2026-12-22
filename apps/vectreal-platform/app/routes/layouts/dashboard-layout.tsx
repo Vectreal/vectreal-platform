@@ -36,6 +36,7 @@ import { getOrgSubscription } from '../../lib/domain/billing/entitlement-service
 import { getSidebarProjects } from '../../lib/domain/project/project-repository.server'
 import {
 	findDefaultOrganizationId,
+	getOrCreateDefaultOrganization,
 	getUserOrganizations
 } from '../../lib/domain/user/user-repository.server'
 import { shouldRevalidateWithinScope } from '../../lib/navigation/dashboard-route-behavior'
@@ -58,7 +59,7 @@ export const meta: MetaFunction = () =>
 
 export async function loader({ request }: Route.LoaderArgs) {
 	const { user } = await loadAuthenticatedSession(request)
-	const [sidebarProjects, orgs, organizationId] = await Promise.all([
+	const [sidebarProjects, orgs, ownOrganizationId] = await Promise.all([
 		getSidebarProjects(user.id, 3),
 		getUserOrganizations(user.id),
 		findDefaultOrganizationId(user.id)
@@ -70,10 +71,11 @@ export async function loader({ request }: Route.LoaderArgs) {
 		return redirect('/onboarding')
 	}
 
-	// Null for a member who owns nothing yet: the route below creates theirs.
-	const { plan } = organizationId
-		? await getOrgSubscription(organizationId)
-		: { plan: 'free' as const }
+	// A member who owns nothing yet gets theirs here. The route below creates it
+	// too, but this loader runs beside it and is not revalidated after.
+	const organizationId =
+		ownOrganizationId ?? (await getOrCreateDefaultOrganization(user.id)).id
+	const { plan } = await getOrgSubscription(organizationId)
 
 	/*
 	  Four fields of the actor, not the actor.
@@ -143,7 +145,6 @@ const DashboardLayout = () => {
 	const [sidebarOpen, setSidebarOpen] = useState(true)
 
 	useEffect(() => {
-		if (!organizationId) return
 		posthog?.group('organization', organizationId, { plan })
 	}, [organizationId, plan, posthog])
 
