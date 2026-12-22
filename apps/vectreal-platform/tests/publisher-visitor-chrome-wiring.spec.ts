@@ -43,6 +43,10 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 			/showFullscreenButton=\{\s*showsVisitorChrome && shouldShowFullscreenButton\(presentation\)/
 		],
 		[
+			'the zoom and turn buttons',
+			/showViewButtons=\{\s*showsVisitorChrome && shouldShowViewButtons\(presentation\)/
+		],
+		[
 			'hints',
 			/showInteractionHint=\{\s*showsVisitorChrome && shouldShowInteractionHint\(presentation\)/
 		]

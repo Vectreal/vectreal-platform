@@ -1,5 +1,5 @@
 import { Toggle } from '@shared/components/ui/toggle'
-import { resolveCameraConstraints } from '@vctrl/core/scene-camera'
+import { canTurn, resolveCameraConstraints } from '@vctrl/core/scene-camera'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
 import { useCallback, useMemo, type FC } from 'react'
 
@@ -44,7 +44,8 @@ interface VisitorControlSetting {
 
 /**
  * Whether the view buttons would draw anything: some camera a visitor can
- * stand on lets them zoom or turn, read the way the viewer reads its limits.
+ * stand on lets them zoom, or turn with room to move, read the way the viewer
+ * reads its limits.
  * A scene with no saved camera is held to the scene-wide controls.
  */
 function useCanZoomOrTurn(): boolean {
@@ -57,7 +58,7 @@ function useCanZoomOrTurn(): boolean {
 					resolveCameraConstraints(entry.constraints, controls)
 				)
 			: [resolveCameraConstraints(undefined, controls)]
-		return limits.some((limit) => limit.zoom || limit.rotate)
+		return limits.some((limit) => limit.zoom || canTurn(limit))
 	}, [camera, controls])
 }
 
