@@ -334,12 +334,26 @@ export async function cancelOrganizationSubscriptions(
 			)
 		}
 
+		// A customer can be shared, and not every subscription carries a label.
+		const storedElsewhere = await db
+			.select({ id: orgSubscriptions.stripeSubscriptionId })
+			.from(orgSubscriptions)
+			.where(
+				and(
+					inArray(
+						orgSubscriptions.stripeSubscriptionId,
+						[...running.values()].flatMap((ids) => [...ids])
+					),
+					notInArray(orgSubscriptions.organizationId, [...organizationIds])
+				)
+			)
+		const keep = new Set(storedElsewhere.map(({ id }) => id))
+
 		for (const { organizationId, stripeSubscriptionId } of rows) {
 			for (const id of running.get(organizationId) ?? []) {
 				// Two of them can share a customer.
-				if (canceledIds.includes(id)) continue
-				await cancelAndConfirm(id)
-				canceledIds.push(id)
+				if (keep.has(id) || canceledIds.includes(id)) continue
+				if (await cancelAndConfirm(id)) canceledIds.push(id)
 			}
 			if (!stripeSubscriptionId) continue
 			// Only the subscription that was read: a newer one is not confirmed.
@@ -430,19 +444,25 @@ function mayBelongTo(
 	)
 }
 
-async function cancelAndConfirm(subscriptionId: string): Promise<void> {
+/** Whether this call canceled it, rather than someone else a moment before. */
+async function cancelAndConfirm(subscriptionId: string): Promise<boolean> {
 	const { subscriptions } = getStripeClient()
 	let subscription: Stripe.Subscription
+	let canceledHere = true
 	try {
 		subscription = await subscriptions.cancel(subscriptionId, {}, WHILE_WAITING)
 	} catch (error) {
-		// It may have ended in the meantime, or only the answer got lost.
 		subscription = await subscriptions.retrieve(
 			subscriptionId,
 			{},
 			WHILE_WAITING
 		)
 		if (!hasEnded(subscription)) throw error
+		// Stripe's answer for one already canceled. Any other lost only the answer.
+		canceledHere = !(
+			error instanceof Stripe.errors.StripeError &&
+			error.code === 'resource_missing'
+		)
 	}
 
 	if (!hasEnded(subscription)) {
@@ -450,6 +470,7 @@ async function cancelAndConfirm(subscriptionId: string): Promise<void> {
 			`Stripe left subscription ${subscriptionId} ${subscription.status}`
 		)
 	}
+	return canceledHere
 }
 
 // ---------------------------------------------------------------------------

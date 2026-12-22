@@ -500,6 +500,29 @@ describe('ending an organization', () => {
 	})
 
 	describe('the rows', () => {
+		it('stay for a subscription that is just being stored', async () => {
+			const { id } = await organization([{}])
+			await billing.cancelOrganizationSubscriptions([id])
+
+			let deletion: Promise<unknown> | undefined
+			await db.transaction(async (tx) => {
+				await tx
+					.update(schema.orgSubscriptions)
+					.set({
+						stripeSubscriptionId: `sub_${randomUUID()}`,
+						billingState: 'active'
+					})
+					.where(eq(schema.orgSubscriptions.organizationId, id))
+				deletion = deleteRows([id]).catch((error: unknown) => error)
+				await new Promise((resolve) => setTimeout(resolve, 300))
+			})
+
+			expect(await deletion).toBeInstanceOf(
+				billing.SubscriptionNotCanceledError
+			)
+			expect(await left([id])).toEqual([id])
+		})
+
 		it('stay while nothing has confirmed the subscription', async () => {
 			const { id } = await organization([{}])
 
@@ -586,9 +609,11 @@ describe('ending an organization', () => {
 				throw new Error('socket hang up')
 			})
 
-			await end([id])
-
-			expect(canceled()).toEqual(subscriptionIds)
+			// Counted as canceled here: nobody else did it.
+			expect(await billing.cancelOrganizationSubscriptions([id])).toEqual(
+				subscriptionIds
+			)
+			await deleteRows([id])
 			expect(await left([id])).toEqual([])
 		})
 
@@ -740,6 +765,33 @@ describe('ending an organization', () => {
 
 		expect(canceled()).toEqual(subscriptionIds)
 		expect(await left([other.id])).toEqual([other.id])
+	})
+
+	it('leaves an unlabeled subscription alone that another organization stored', async () => {
+		const other = await organization([{ metadata: {} }])
+		const { id, subscriptionIds } = await organization([{}], {
+			customer: other.customer
+		})
+
+		await end([id])
+
+		expect(canceled()).toEqual(subscriptionIds)
+	})
+
+	it('says it is gone, not half done, when someone else deleted it first', async () => {
+		const { id } = await organization([{}])
+		const cancel = stripe.subscriptions.cancel.getMockImplementation()!
+		let first = true
+		stripe.subscriptions.cancel.mockImplementation(async (subscriptionId) => {
+			if (first) {
+				first = false
+				expect((await remove(ana, id)).status).toBe(302)
+			}
+			return cancel(subscriptionId)
+		})
+
+		expect((await remove(ana, id)).status).toBe(404)
+		expect(reported).not.toHaveBeenCalled()
 	})
 
 	describe('with projects', () => {
