@@ -27,6 +27,7 @@ const tour = vi.hoisted(() => ({
 vi.mock('./home-scene-tour', () => ({
 	useHomeTour: () => tour.scene,
 	fetchHomeTour: async () => tour.explored,
+	TOUR_MOVE_MS: 1200,
 	HomeSceneTour: (props: ComponentProps<typeof HomeSceneTour>) => {
 		tour.props = props
 		return <div data-testid="tour" />
@@ -92,6 +93,8 @@ it('stands the sample chair in on a wide screen while no scene is configured', (
 	const sample = screen.getByTestId('sample')
 	expect(sample.getAttribute('data-id')).toBe('sheen-chair-compressed')
 	expect(screen.queryByTestId('tour')).toBeNull()
+	// Beside its captions, not under them: the sample's chair is centered.
+	expect(sample.closest('.light')).toBeNull()
 })
 
 it('tours the configured scene by its stations on a wide screen', () => {
@@ -100,6 +103,7 @@ it('tours the configured scene by its stations on a wide screen', () => {
 	expect(screen.queryByTestId('sample')).toBeNull()
 	expect(tour.props?.stations).toBe(COPY.story.steps.length)
 	expect(tour.props?.station).toBe(0)
+	expect(screen.getByTestId('tour').closest('.light')).not.toBeNull()
 })
 
 it('shows a phone the first station’s still, and switches its fabric from the caption', () => {
