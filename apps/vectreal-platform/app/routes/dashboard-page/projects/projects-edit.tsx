@@ -254,8 +254,12 @@ export async function action({ request, params }: Route.ActionArgs) {
 			})
 		}
 
+		/*
+		  Returned, so every loader on the page runs again: this one refuses in
+		  the page's place, and the page drops what the role no longer allows.
+		*/
 		if (error instanceof DashboardPermissionError) {
-			return data({ error: error.message })
+			return data({ refused: true })
 		}
 
 		// Anything else was written for a log, not for the person saving.

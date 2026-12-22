@@ -174,11 +174,13 @@ describe('a save the server refuses', () => {
 			}
 		).data.error
 
-	it('passes on what was written for the person', async () => {
+	it('leaves a lost role to the loader, which runs next', async () => {
 		updateProject.mockRejectedValue(
 			new DashboardPermissionError('project:update', 'member')
 		)
-		expect(await save()).toMatch(/Only organization owners and admins/)
+		expect(await submit({ name: 'Storefront' })).toMatchObject({
+			data: { refused: true }
+		})
 	})
 
 	it('keeps any other failure to the report', async () => {

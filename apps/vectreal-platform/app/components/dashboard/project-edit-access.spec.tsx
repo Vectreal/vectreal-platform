@@ -1,25 +1,31 @@
 // @vitest-environment jsdom
 /**
  * The menus that offer "Edit project" do so only to people whose role may save:
- * on a project's card, in the table, and on the project's own page. The page is
- * driven from its real loader, because its menu sits in the header, three hops
- * away from the role.
+ * on a project's card, in the table, and on the project's own page. Each is
+ * driven from the role, because the menu sits several hops away from it.
  */
-import { flexRender } from '@tanstack/react-table'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
+import { buildDashboardCapabilities } from '../../lib/domain/dashboard/dashboard-capabilities'
 import { loader } from '../../routes/dashboard-page/projects/project'
+import ProjectsPage from '../../routes/dashboard-page/projects/projects'
 import { DashboardHeader } from './dashboard-header'
-import { ProjectCard } from './project-card'
-import { createProjectColumns, type ProjectRow } from './table-columns'
 
-import type { ReactNode } from 'react'
+import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
+import type { ComponentType } from 'react'
+
+const ListPage = ProjectsPage as unknown as ComponentType<{
+	loaderData: unknown
+}>
 
 const PROJECT_ID = '11111111-1111-1111-1111-111111111111'
 const role = vi.hoisted(() => ({ current: 'member' }))
 
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'token'
+}))
 vi.mock('../../db/client', () => ({ getDbClient: () => ({}) }))
 vi.mock('../../lib/domain/auth/auth-loader.server', () => ({
 	loadAuthenticatedSession: async () => ({ user: { id: 'user-1' } })
@@ -49,38 +55,6 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 }
 
-const counts = { published: 1, draft: 0, archived: 0 }
-
-function card(canUpdate: boolean): ReactNode {
-	return (
-		<ProjectCard
-			project={{
-				id: 'project-1',
-				name: 'Shop',
-				organizationName: 'Acme',
-				counts,
-				updatedAt: null
-			}}
-			canUpdate={canUpdate}
-		/>
-	)
-}
-
-function tableRow(canUpdate: boolean): ReactNode {
-	const original: ProjectRow = {
-		id: 'project-1',
-		name: 'Shop',
-		organizationName: 'Acme',
-		canDelete: false,
-		canUpdate,
-		sceneCount: 1,
-		counts,
-		updatedAt: null
-	}
-	const actions = createProjectColumns().find(({ id }) => id === 'actions')
-	return flexRender(actions?.cell, { row: { original } } as never)
-}
-
 function openMenu() {
 	const trigger = screen.queryByRole('button', { name: /actions/i })
 	if (trigger) {
@@ -90,25 +64,43 @@ function openMenu() {
 }
 
 describe.each([
-	{ place: 'card', content: card },
-	{ place: 'table', content: tableRow }
-])('the menu on the $place', ({ content }) => {
-	const show = (canUpdate: boolean) =>
+	{ place: 'card', view: 'grid' },
+	{ place: 'table row', view: 'table' }
+])('the menu on the $place', ({ view }) => {
+	const show = (as: MembershipRole) => {
+		const organizations = [
+			{ organization: { id: 'org-1', name: 'Acme' }, membership: { role: as } }
+		]
+		const loaderData = {
+			organizations,
+			projects: [
+				{ project: { id: PROJECT_ID, name: 'Shop' }, organizationId: 'org-1' }
+			],
+			scenes: [],
+			projectCreationCapabilities: buildDashboardCapabilities(
+				organizations as never
+			)
+		}
 		render(
 			<RouterProvider
-				router={createMemoryRouter([
-					{ path: '*', element: content(canUpdate) }
-				])}
+				router={createMemoryRouter(
+					[{ path: '*', element: <ListPage loaderData={loaderData} /> }],
+					{
+						initialEntries: [`/dashboard/projects?projects-list-view=${view}`]
+					}
+				)}
 			/>
 		)
+	}
 
-	it('offers to edit with the right to', () => {
-		show(true)
+	it.each(['owner', 'admin'] as const)('offers to edit to an %s', (as) => {
+		show(as)
 		expect(openMenu()).not.toBeNull()
 	})
 
-	it('does not without it', () => {
-		show(false)
+	it('does not to a member', () => {
+		show('member')
+		expect(screen.getByText('Shop')).not.toBeNull()
 		expect(openMenu()).toBeNull()
 	})
 })
