@@ -33,16 +33,17 @@ const SDK = path.resolve(scriptDir, '../../../packages/embed/src/index.ts')
 const BASE_URL = process.env.CAPTURE_BASE_URL ?? 'http://localhost:4200'
 
 /*
-  A 4:3 frame, the phone stage's, at twice a phone's stage width. The scene is
-  shot as wide as the tour shows it, because its cameras hold the product
-  right of center there, and the still is cut around the product
-  (`productCenter`). The viewer draws its own controls (the fabric picker, the
-  info button) along the bottom, and a picture of a control that does nothing
-  would mislead, so that strip is cut away.
+  A 4:3 frame, the phone stage's, at twice a phone's stage width. The tour's
+  cameras hold the product right of center, so the scene is shot far wider
+  than the still, which is then cut around the product (`productCenter`).
 */
 const STILL = { width: 960, height: 720 }
-const VIEW = { width: 1440, height: 900 }
-const CONTROLS_STRIP = 72
+const VIEW = { width: 2000, height: 900 }
+const CUT_WIDTH = (VIEW.height * STILL.width) / STILL.height
+
+/** The scene alone: a picture of the viewer's own controls, which would do nothing, misleads. */
+const SCENE_ONLY =
+	'body :not(iframe, canvas, :has(canvas)) { visibility: hidden !important }'
 
 /** How far a pixel's channels lie apart before it is the product: its velvet and wood have color, the studio and its shadows are gray. */
 const COLOR_SPREAD = 40
@@ -95,11 +96,6 @@ async function main() {
 	})
 	try {
 		const { width, height } = VIEW
-		const shot = { width, height: height - CONTROLS_STRIP }
-		const cut = {
-			width: Math.round((shot.height * STILL.width) / STILL.height),
-			height: shot.height
-		}
 		const page = await browser.newPage({ viewport: { width, height } })
 		// A page of this origin: the embed answers a host with an origin of its own, never a blank page.
 		await page.goto(`${BASE_URL}/robots.txt`)
@@ -118,6 +114,8 @@ async function main() {
 		}, `/@fs${SDK}`)
 
 		for (const [station, camera] of cameras.entries()) {
+			// Found once, so the product holds its place when the fabric changes.
+			let center: number | undefined
 			for (const fabric of TOUR_STILL_FABRICS) {
 				await page.evaluate(
 					([id, variant]) => {
@@ -135,15 +133,17 @@ async function main() {
 				await page.waitForTimeout(SETTLE_MS)
 				const png = await page.screenshot({
 					type: 'png',
-					clip: { x: 0, y: 0, ...shot }
+					style: SCENE_ONLY
 				})
-				const left = Math.round((await productCenter(png)) - cut.width / 2)
+				center ??= await productCenter(png)
+				const left = Math.round(center - CUT_WIDTH / 2)
 				const target = path.join(OUTPUT_DIR, tourStillFile(station, fabric))
 				await sharp(png)
 					.extract({
-						left: Math.min(Math.max(left, 0), shot.width - cut.width),
+						left: Math.min(Math.max(left, 0), width - CUT_WIDTH),
 						top: 0,
-						...cut
+						width: CUT_WIDTH,
+						height
 					})
 					.resize(STILL.width, STILL.height)
 					.webp({ quality: 80 })
