@@ -33,13 +33,17 @@ const SDK = path.resolve(scriptDir, '../../../packages/embed/src/index.ts')
 const BASE_URL = process.env.CAPTURE_BASE_URL ?? 'http://localhost:4200'
 
 /*
-  A 4:3 frame, the phone stage's, at twice a phone's stage width. The viewer
-  draws its own controls (the fabric picker, the info button) along the
-  bottom, and a picture of a control that does nothing would mislead, so the
-  frame is captured taller and that strip cut away.
+  A 4:3 frame, the phone stage's, at twice a phone's stage width: the middle
+  of the scene as the tour shows it on a wide screen, where it stands larger
+  than in a frame of the still's own shape.
 */
 const STILL = { width: 960, height: 720 }
-const CONTROLS_STRIP = 72
+const VIEW = { width: 1440, height: 900 }
+const CUT_WIDTH = (VIEW.height * STILL.width) / STILL.height
+
+/** The scene alone: a picture of the viewer's own controls, which would do nothing, misleads. */
+const SCENE_ONLY =
+	'body :not(iframe, canvas, :has(canvas)) { visibility: hidden !important }'
 
 /** The viewer renders 32 jittered frames once the camera rests, then stops; this outlasts them. */
 const SETTLE_MS = 6000
@@ -67,8 +71,7 @@ async function main() {
 		args: ['--use-angle=metal', '--enable-gpu']
 	})
 	try {
-		const width = STILL.width
-		const height = STILL.height + CONTROLS_STRIP
+		const { width, height } = VIEW
 		const page = await browser.newPage({ viewport: { width, height } })
 		// A page of this origin: the embed answers a host with an origin of its own, never a blank page.
 		await page.goto(`${BASE_URL}/robots.txt`)
@@ -104,10 +107,19 @@ async function main() {
 				await page.waitForTimeout(SETTLE_MS)
 				const png = await page.screenshot({
 					type: 'png',
-					clip: { x: 0, y: 0, width, height: STILL.height }
+					style: SCENE_ONLY
 				})
 				const target = path.join(OUTPUT_DIR, tourStillFile(station, fabric))
-				await sharp(png).webp({ quality: 80 }).toFile(target)
+				await sharp(png)
+					.extract({
+						left: (width - CUT_WIDTH) / 2,
+						top: 0,
+						width: CUT_WIDTH,
+						height
+					})
+					.resize(STILL.width, STILL.height)
+					.webp({ quality: 80 })
+					.toFile(target)
 				console.log(`wrote ${path.relative(process.cwd(), target)}`)
 			}
 		}
