@@ -11,7 +11,7 @@ import {
 } from '@shared/components/ui/select'
 import { AlertCircle } from 'lucide-react'
 import { useState } from 'react'
-import { data, Form as RemixForm, useSubmit } from 'react-router'
+import { data, Form as RemixForm, redirect, useSubmit } from 'react-router'
 import {
 	AuthenticityTokenInput,
 	useAuthenticityToken
@@ -25,6 +25,7 @@ import {
 } from '../../components/layout-components'
 import { ConfirmDestructiveDialog } from '../../components/shared/confirm-destructive-dialog'
 import { LimitNotice } from '../../components/upgrade/limit-notice'
+import { DASHBOARD_ROUTES } from '../../constants/dashboard'
 import { isBillingStateReadOnly } from '../../constants/plan-config'
 import { describeLimitReached } from '../../constants/product-copy'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
@@ -42,17 +43,20 @@ import {
 import { DASHBOARD_CONFIRMATION_TOKEN } from '../../lib/domain/dashboard/dashboard-confirmation'
 import {
 	canPerformDashboardOperation,
+	DashboardPermissionError,
+	type DashboardOperation,
 	type MembershipRole
 } from '../../lib/domain/dashboard/dashboard-operations'
+import { assertDashboardPermission } from '../../lib/domain/dashboard/dashboard-permissions.server'
+import { mayManageMember } from '../../lib/domain/organization/organization-member-rules'
 import {
+	changeOrganizationMembership,
 	deleteOrganization,
 	getOrganizationDetailForUser,
 	getOrganizationMembers,
 	getOrganizationProjectsTotal,
 	inviteOrganizationMember,
-	leaveOrganization,
-	removeOrganizationMember,
-	updateOrganizationMemberRole,
+	OrganizationChangeError,
 	updateOrganizationName
 } from '../../lib/domain/organization/organization-repository.server'
 import { getUserByEmail } from '../../lib/domain/user/user-repository.server'
@@ -79,9 +83,47 @@ const updateRoleSchema = z.object({
 	role: z.enum(['owner', 'admin', 'member'])
 })
 
-const removeMemberSchema = z.object({
+const targetMemberSchema = z.object({
 	targetUserId: z.string().uuid('Invalid member id')
 })
+
+/**
+ * What each form on this page asks for, checked before the action reads the
+ * plan or looks up an email, so neither is answered to someone who may not ask.
+ *
+ * Giving up or taking away access goes through in a read-only billing state:
+ * an unpaid bill must not keep someone in who has left.
+ */
+const ORGANIZATION_ACTIONS = {
+	'update-name': { operation: 'organization:update', whenReadOnly: false },
+	'invite-member': {
+		operation: 'organization-member:invite',
+		whenReadOnly: false
+	},
+	'update-role': {
+		operation: 'organization-member:update',
+		whenReadOnly: false
+	},
+	'make-owner': { operation: 'organization:hand-over', whenReadOnly: true },
+	'remove-member': {
+		operation: 'organization-member:remove',
+		whenReadOnly: true
+	},
+	'leave-organization': { operation: null, whenReadOnly: true },
+	'delete-organization': {
+		operation: 'organization:delete',
+		whenReadOnly: false
+	}
+} as const satisfies Record<
+	string,
+	{ operation: DashboardOperation | null; whenReadOnly: boolean }
+>
+
+type OrganizationIntent = keyof typeof ORGANIZATION_ACTIONS
+
+function isOrganizationIntent(intent: string): intent is OrganizationIntent {
+	return Object.hasOwn(ORGANIZATION_ACTIONS, intent)
+}
 
 /**
  * A destructive organization action waiting on confirmation: the copy to show,
@@ -118,12 +160,32 @@ function removeMemberAction(
 			description: 'They lose access to this organization immediately.',
 			consequences: [
 				'Their projects and scenes stay with the organization',
-				'You can invite them back at any time'
+				'Coming back takes a new invitation'
 			],
 			confirmLabel: 'Remove member',
 			token: null
 		},
 		fields: { intent: 'remove-member', targetUserId }
+	}
+}
+
+function makeOwnerAction(
+	targetUserId: string,
+	displayName: string
+): PendingOrganizationAction {
+	return {
+		plan: {
+			tier: 'acknowledge',
+			title: `Make ${displayName} the owner?`,
+			description: 'You hand over this organization and become a member.',
+			consequences: [
+				'You lose what only owners and admins can do, such as managing members, billing and API keys, and deleting scenes',
+				'Only an owner can make you an owner again'
+			],
+			confirmLabel: 'Make owner',
+			token: null
+		},
+		fields: { intent: 'make-owner', targetUserId }
 	}
 }
 
@@ -249,19 +311,39 @@ export async function action({ request, params }: Route.ActionArgs) {
 	}
 
 	const intent = String(formData.get('intent') ?? '')
-	const subscription = await getOrgSubscription(organizationId)
-	if (isBillingStateReadOnly(subscription.billingState)) {
-		return data(
-			{
-				error:
-					'This organization is currently read-only due to its billing state.',
-				intent
-			},
-			{ status: 403 }
-		)
+	if (!isOrganizationIntent(intent)) {
+		return data({ error: 'Unknown action', intent }, { status: 400 })
 	}
 
+	let detail
 	try {
+		detail = await getOrganizationDetailForUser(organizationId, user.id)
+	} catch (error) {
+		if (error instanceof OrganizationChangeError) {
+			throw new Response('Organization not found', { status: 404 })
+		}
+		throw error
+	}
+
+	const { operation, whenReadOnly } = ORGANIZATION_ACTIONS[intent]
+
+	try {
+		if (operation) {
+			assertDashboardPermission(operation, { role: detail.membership.role })
+		}
+
+		const subscription = await getOrgSubscription(organizationId)
+		if (isBillingStateReadOnly(subscription.billingState) && !whenReadOnly) {
+			return data(
+				{
+					error:
+						'This organization is currently read-only due to its billing state.',
+					intent
+				},
+				{ status: 403 }
+			)
+		}
+
 		if (intent === 'update-name') {
 			const validated = updateOrganizationSchema.parse({
 				name: formData.get('name')
@@ -357,64 +439,62 @@ export async function action({ request, params }: Route.ActionArgs) {
 				role: formData.get('role')
 			})
 
-			await updateOrganizationMemberRole(
-				organizationId,
-				user.id,
-				validated.targetUserId,
-				validated.role
-			)
+			await changeOrganizationMembership(organizationId, user.id, {
+				type: 'set-role',
+				userId: validated.targetUserId,
+				role: validated.role
+			})
 
 			return data({ success: true, intent, message: 'Member role updated.' })
 		}
 
-		if (intent === 'remove-member') {
-			// The UI hides this behind `canManageMembers`, which folds in the
-			// multi-member entitlement - but the action only checked the role, so a
-			// direct POST bypassed the plan gate that every sibling intent enforces.
-			const memberEntitlement = await hasEntitlement(
-				organizationId,
-				'org_multi_member'
-			)
-			if (!memberEntitlement.granted) {
-				return data(
-					{
-						error:
-							'Team members are not available for this organization on the current plan.',
-						intent
-					},
-					{ status: 403 }
-				)
-			}
-
-			const validated = removeMemberSchema.parse({
+		if (intent === 'make-owner') {
+			const { targetUserId } = targetMemberSchema.parse({
 				targetUserId: formData.get('targetUserId')
 			})
+			await changeOrganizationMembership(organizationId, user.id, {
+				type: 'hand-over',
+				userId: targetUserId
+			})
 
-			await removeOrganizationMember(
-				organizationId,
-				user.id,
-				validated.targetUserId
-			)
+			return data({
+				success: true,
+				intent,
+				message: 'Ownership handed over. You are now a member.'
+			})
+		}
+
+		if (intent === 'remove-member') {
+			const { targetUserId } = targetMemberSchema.parse({
+				targetUserId: formData.get('targetUserId')
+			})
+			await changeOrganizationMembership(organizationId, user.id, {
+				type: 'remove',
+				userId: targetUserId
+			})
 
 			return data({ success: true, intent, message: 'Member removed.' })
 		}
 
 		if (intent === 'leave-organization') {
-			await leaveOrganization(organizationId, user.id)
-			return data({
-				success: true,
-				intent,
-				message: 'You left the organization.'
+			await changeOrganizationMembership(organizationId, user.id, {
+				type: 'leave'
 			})
+			// This page is no longer theirs to see: staying would answer 404.
+			return redirect(DASHBOARD_ROUTES.ORGANIZATIONS)
 		}
 
-		if (intent === 'delete-organization') {
-			await deleteOrganization(organizationId, user.id)
-			return data({ success: true, intent, message: 'Organization deleted.' })
-		}
-
-		return data({ error: 'Unknown action', intent }, { status: 400 })
+		await deleteOrganization(organizationId, user.id)
+		return data({ success: true, intent, message: 'Organization deleted.' })
 	} catch (error) {
+		if (error instanceof DashboardPermissionError) {
+			return data({ error: error.message, intent }, { status: 403 })
+		}
+
+		if (error instanceof OrganizationChangeError) {
+			return data({ error: error.message, intent }, { status: error.status })
+		}
+
 		/*
 		  A seat refusal is not a server error. `inviteOrganizationMember` began
 		  throwing `QuotaExceededError` when `org_seats` moved off the inert
@@ -498,28 +578,29 @@ export default function OrganizationDetailPage({
 	const canDeleteOrg = canPerformDashboardOperation('organization:delete', {
 		role: membership.role
 	})
-	const canManageMembers = canManageOrg && entitlements.orgMultiMember
-	const canManageRoles = canManageOrg && entitlements.orgRoles
+	const canInviteMembers =
+		canManageOrg && entitlements.orgMultiMember && !isReadOnlyBillingState
+	const canManageRoles =
+		canManageOrg && entitlements.orgRoles && !isReadOnlyBillingState
+	// Neither depends on the plan or the billing state, and the server agrees.
+	const canHandOver = canPerformDashboardOperation('organization:hand-over', {
+		role: membership.role
+	})
+	const canRemoveMembers = canPerformDashboardOperation(
+		'organization-member:remove',
+		{ role: membership.role }
+	)
+
+	const ownersTotal = members.filter(
+		(member) => member.membership.role === 'owner'
+	).length
 
 	const [nameDraft, setNameDraft] = useState(organization.name)
 	const isNameDirty = nameDraft.trim() !== organization.name
 
 	/*
-	  Whether the Actions column can hold anything at all. Role editing needs the
-	  entitlement; removal needs someone other than yourself to remove. On a free
-	  single-member organization - which is every organization in production -
-	  neither is ever true, so the column drew a heading over four empty cells.
-	*/
-	const hasMemberActions =
-		!isReadOnlyBillingState &&
-		(canManageRoles ||
-			(canManageMembers && members.some((m) => m.user.id !== user.id)))
-
-	/*
-	  All three of these used to be bare submit buttons: one click removed a
-	  teammate, left the organization, or deleted it outright. They now route
-	  through the shared confirmation, with deletion at the typed tier because it
-	  is the only one of the three that cannot be undone by re-inviting someone.
+	  Everything that takes access away is confirmed first. Deletion sits at the
+	  typed tier because it is the only one nobody can undo.
 	*/
 	const submit = useSubmit()
 	const csrfToken = useAuthenticityToken()
@@ -592,8 +673,9 @@ export default function OrganizationDetailPage({
 				<Alert variant="destructive">
 					<AlertCircle className="h-4 w-4" />
 					<AlertDescription>
-						This organization is in a read-only billing state. Management
-						actions are temporarily disabled.
+						This organization is in a read-only billing state. Until that is
+						settled, only removing people, leaving and handing over ownership
+						still work.
 					</AlertDescription>
 				</Alert>
 			)}
@@ -677,7 +759,7 @@ export default function OrganizationDetailPage({
 				description="Invite collaborators and manage access by role."
 				contentClassName="space-y-4"
 			>
-				{canManageMembers && !isReadOnlyBillingState && (
+				{canInviteMembers && (
 					<RemixForm method="post" className="grid gap-4 md:grid-cols-4">
 						<AuthenticityTokenInput />
 						<input type="hidden" name="intent" value="invite-member" />
@@ -730,13 +812,26 @@ export default function OrganizationDetailPage({
 				<ul className="divide-border divide-y overflow-hidden rounded-xl border">
 					{members.map((member) => {
 						const isCurrentUser = member.user.id === user.id
+						const displayName =
+							member.user.name || member.user.email || 'this member'
+						const canMakeOwner =
+							canHandOver && member.membership.role !== 'owner'
+						const mayManage = mayManageMember(
+							membership.role,
+							member.membership.role
+						)
+						const isOnlyOwner =
+							member.membership.role === 'owner' && ownersTotal === 1
+						const canChangeRole = canManageRoles && mayManage && !isOnlyOwner
+						const canRemove = canRemoveMembers && !isCurrentUser && mayManage
 
 						return (
 							<li
 								key={member.membership.id}
 								className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
 							>
-								<div className="min-w-0 flex-1">
+								{/* A floor on the name, so the controls wrap before it vanishes. */}
+								<div className="min-w-40 flex-1">
 									<p className="truncate font-medium">
 										{member.user.name}
 										{isCurrentUser ? (
@@ -755,9 +850,9 @@ export default function OrganizationDetailPage({
 									{member.membership.role}
 								</Badge>
 
-								{hasMemberActions ? (
-									<div className="flex flex-wrap items-center gap-2">
-										{canManageRoles && !isReadOnlyBillingState && (
+								{canChangeRole || canMakeOwner || canRemove ? (
+									<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+										{canChangeRole && (
 											<RemixForm method="post" className="flex gap-2">
 												<AuthenticityTokenInput />
 												<input
@@ -791,27 +886,35 @@ export default function OrganizationDetailPage({
 											</RemixForm>
 										)}
 
-										{canManageMembers &&
-											!isReadOnlyBillingState &&
-											!isCurrentUser && (
-												<Button
-													size="sm"
-													variant="destructive"
-													type="button"
-													onClick={() =>
-														setPendingAction(
-															removeMemberAction(
-																member.user.id,
-																member.user.name ||
-																	member.user.email ||
-																	'this member'
-															)
-														)
-													}
-												>
-													Remove
-												</Button>
-											)}
+										{canMakeOwner && (
+											<Button
+												size="sm"
+												variant="ghost"
+												type="button"
+												onClick={() =>
+													setPendingAction(
+														makeOwnerAction(member.user.id, displayName)
+													)
+												}
+											>
+												Make owner
+											</Button>
+										)}
+
+										{canRemove && (
+											<Button
+												size="sm"
+												variant="destructive"
+												type="button"
+												onClick={() =>
+													setPendingAction(
+														removeMemberAction(member.user.id, displayName)
+													)
+												}
+											>
+												Remove
+											</Button>
+										)}
 									</div>
 								) : null}
 							</li>
@@ -838,12 +941,11 @@ export default function OrganizationDetailPage({
 					  an outline button because you can be invited back, deleting is the
 					  quiet ghost every destroying surface in the app shares.
 					*/}
-				<DestructiveAction description="Leaving gives up your own access. An owner or admin can invite you back.">
+				<DestructiveAction description="Leaving gives up your own access. Coming back takes a new invitation from an owner or admin.">
 					<Button
 						type="button"
 						variant="outline"
 						size="sm"
-						disabled={isReadOnlyBillingState}
 						onClick={() => setPendingAction(LEAVE_ORGANIZATION_ACTION)}
 					>
 						Leave organization

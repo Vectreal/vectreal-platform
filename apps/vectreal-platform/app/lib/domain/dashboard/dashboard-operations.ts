@@ -39,6 +39,7 @@ export type DashboardOperation =
 	| 'scene:delete'
 	| 'organization:update'
 	| 'organization:delete'
+	| 'organization:hand-over'
 	| 'organization-member:invite'
 	| 'organization-member:update'
 	| 'organization-member:remove'
@@ -116,6 +117,8 @@ export const DASHBOARD_OPERATION_ROLES: Record<
 
 	'organization:update': ['owner', 'admin'],
 	'organization:delete': ['owner'],
+	/** Making someone else the owner and stepping down, in one step. */
+	'organization:hand-over': ['owner'],
 
 	'organization-member:invite': ['owner', 'admin'],
 	'organization-member:update': ['owner', 'admin'],
@@ -206,6 +209,7 @@ const OPERATION_SUBJECTS: Record<DashboardOperation, string> = {
 	'scene:delete': 'delete this scene',
 	'organization:update': 'edit this organization',
 	'organization:delete': 'delete this organization',
+	'organization:hand-over': 'hand over this organization',
 	'organization-member:invite': 'invite members',
 	'organization-member:update': 'change member roles',
 	'organization-member:remove': 'remove members',
