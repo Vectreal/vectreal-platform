@@ -95,13 +95,27 @@ async function main() {
 		if ((await press.count()) > 0) await press.dispatchEvent('click')
 		await band.locator('canvas').waitFor({ timeout: 60_000 })
 
+		/*
+		  The viewer's own controls (its fabric picker, the info button) are
+		  hidden for each shot: a still shows the chair, and a picture of a
+		  control that does nothing would mislead. Shown again to press the next
+		  fabric.
+		*/
+		const chrome = (visibility: string) =>
+			band.locator('.vctrl-viewer-chrome').evaluateAll((layers, value) => {
+				for (const layer of layers)
+					(layer as HTMLElement).style.visibility = value
+			}, visibility)
+
 		for (const { variant, file } of FABRICS) {
-			// The story's fabric control: its caption is inert until the scroll reaches it, so it is found hidden.
+			// The scene's own fabric picker, which the chair shows since the story's caption has none.
 			await band
 				.getByRole('radio', { name: variant, includeHidden: true })
 				.dispatchEvent('click')
 			await page.waitForTimeout(SETTLE_MS)
+			await chrome('hidden')
 			const png = await frame.screenshot({ type: 'png' })
+			await chrome('')
 			const target = path.join(OUTPUT_DIR, file)
 			await sharp(png)
 				.resize({ width: WIDTH })
