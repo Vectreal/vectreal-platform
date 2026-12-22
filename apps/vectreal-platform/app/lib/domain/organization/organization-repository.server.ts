@@ -241,7 +241,8 @@ export class MembershipChangeError extends Error {
 }
 
 /**
- * The only place a membership changes or ends.
+ * The only place a role changes, or a membership ends while its organization
+ * and its person go on.
  *
  * The organization row is locked first, so changes to one organization run one
  * after another and the owners counted here are the owners there are. Without

@@ -41,6 +41,8 @@ type Schema = typeof import('../../app/db/schema')
 type Db = ReturnType<typeof import('../../app/db/client').getDbClient>
 type Page =
 	typeof import('../../app/routes/dashboard-page/organizations.$organizationId')
+type Repository =
+	typeof import('../../app/lib/domain/organization/organization-repository.server')
 type Grants =
 	typeof import('../../app/lib/domain/agent/agent-grant-repository.server')
 
@@ -54,6 +56,7 @@ describe('organization memberships', () => {
 	let db: Db
 	let page: Page
 	let grants: Grants
+	let repository: Repository
 
 	const ana = randomUUID()
 	const ben = randomUUID()
@@ -131,6 +134,8 @@ describe('organization memberships', () => {
 		db = (await import('../../app/db/client')).getDbClient()
 		page =
 			await import('../../app/routes/dashboard-page/organizations.$organizationId')
+		repository =
+			await import('../../app/lib/domain/organization/organization-repository.server')
 		grants =
 			await import('../../app/lib/domain/agent/agent-grant-repository.server')
 
@@ -342,6 +347,70 @@ describe('organization memberships', () => {
 		)
 	})
 
+	describe('who may change a role', () => {
+		beforeEach(async () => {
+			await subscribe('business', 'active')
+			await join({ [ana]: 'owner', [ben]: 'admin', [cleo]: 'member' })
+		})
+
+		it.each([
+			['promote a member to owner', () => cleo, 'owner'],
+			['make themselves the owner', () => ben, 'owner'],
+			['demote the owner', () => ana, 'member'],
+			['change an admin', () => ben, 'member']
+		] as const)('an admin cannot %s', async (_name, target, role) => {
+			const answer = await post(ben, {
+				intent: 'update-role',
+				targetUserId: target(),
+				role
+			})
+
+			expect(answer.status).toBe(403)
+			expect(await roles()).toEqual({
+				[ana]: 'owner',
+				[ben]: 'admin',
+				[cleo]: 'member'
+			})
+		})
+
+		it('an admin can promote a member to admin', async () => {
+			const answer = await post(ben, {
+				intent: 'update-role',
+				targetUserId: cleo,
+				role: 'admin'
+			})
+
+			expect(answer.status).toBe(200)
+			expect((await roles())[cleo]).toBe('admin')
+		})
+	})
+
+	/*
+	  The page asks first, from a read made before the lock. These skip it, for
+	  the check that decides: the role held once the lock is.
+	*/
+	it.each([
+		['hand over', { type: 'hand-over', userId: ben }],
+		['remove a member', { type: 'remove', userId: stranger }],
+		['change a member', { type: 'set-role', userId: stranger, role: 'admin' }]
+	] as const)(
+		'the repository itself refuses a member who tries to %s',
+		async (_name, change) => {
+			const before = {
+				[ana]: 'owner',
+				[ben]: 'admin',
+				[cleo]: 'member',
+				[stranger]: 'member'
+			} as const
+			await join(before)
+
+			await expect(
+				repository.changeOrganizationMembership(organizationId, cleo, change)
+			).rejects.toThrow('Your role is member.')
+			expect(await roles()).toEqual(before)
+		}
+	)
+
 	describe('answers nothing before it knows who asks', () => {
 		const invite = (email: string) => ({
 			intent: 'invite-member',
@@ -423,6 +492,40 @@ describe('organization memberships', () => {
 				expect(await grants.findAgentGrantForMember(cleo, clientId)).toBeNull()
 			}
 		)
+
+		it('refuses an approval while the person is being removed', async () => {
+			const lateClientId = randomUUID()
+			let approval: Promise<unknown> | undefined
+			await db.transaction(async (tx) => {
+				await tx
+					.delete(schema.organizationMemberships)
+					.where(
+						and(
+							eq(schema.organizationMemberships.userId, cleo),
+							eq(schema.organizationMemberships.organizationId, organizationId)
+						)
+					)
+				approval = approve(organizationId, lateClientId).catch(
+					(error: unknown) => error
+				)
+				await new Promise((resolve) => setTimeout(resolve, 300))
+			})
+
+			expect(await approval).toBeInstanceOf(grants.AgentGrantOrganizationError)
+		})
+
+		it("keeps everyone else's approvals in the organization", async () => {
+			await grants.upsertAgentGrant({
+				userId: ana,
+				organizationId,
+				oauthClientId: clientId,
+				scopes: ['projects:read']
+			})
+
+			await post(ana, { intent: 'remove-member', targetUserId: cleo })
+
+			expect(await grants.findAgentGrantForMember(ana, clientId)).not.toBeNull()
+		})
 
 		it('keeps their approvals in other organizations', async () => {
 			const otherOrganizationId = randomUUID()

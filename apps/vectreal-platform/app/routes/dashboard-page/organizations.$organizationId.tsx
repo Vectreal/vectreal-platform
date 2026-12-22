@@ -160,7 +160,7 @@ function removeMemberAction(
 			description: 'They lose access to this organization immediately.',
 			consequences: [
 				'Their projects and scenes stay with the organization',
-				'You can invite them back at any time'
+				'Coming back takes a new invitation'
 			],
 			confirmLabel: 'Remove member',
 			token: null
@@ -179,7 +179,7 @@ function makeOwnerAction(
 			title: `Make ${displayName} the owner?`,
 			description: 'You hand over this organization and become a member.',
 			consequences: [
-				'You can no longer manage its members, billing or API keys',
+				'You lose what only owners and admins can do, such as managing members, billing and API keys, and deleting scenes',
 				'Only an owner can make you an owner again'
 			],
 			confirmLabel: 'Make owner',
@@ -811,10 +811,12 @@ export default function OrganizationDetailPage({
 							member.user.name || member.user.email || 'this member'
 						const canMakeOwner =
 							canHandOver && member.membership.role !== 'owner'
-						const canRemove =
-							canRemoveMembers &&
-							!isCurrentUser &&
-							mayManageMember(membership.role, member.membership.role)
+						const mayManage = mayManageMember(
+							membership.role,
+							member.membership.role
+						)
+						const canChangeRole = canManageRoles && mayManage
+						const canRemove = canRemoveMembers && !isCurrentUser && mayManage
 
 						return (
 							<li
@@ -840,9 +842,9 @@ export default function OrganizationDetailPage({
 									{member.membership.role}
 								</Badge>
 
-								{canManageRoles || canMakeOwner || canRemove ? (
-									<div className="flex flex-wrap items-center gap-2">
-										{canManageRoles && (
+								{canChangeRole || canMakeOwner || canRemove ? (
+									<div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+										{canChangeRole && (
 											<RemixForm method="post" className="flex gap-2">
 												<AuthenticityTokenInput />
 												<input
@@ -931,7 +933,7 @@ export default function OrganizationDetailPage({
 					  an outline button because you can be invited back, deleting is the
 					  quiet ghost every destroying surface in the app shares.
 					*/}
-				<DestructiveAction description="Leaving gives up your own access. An owner or admin can invite you back.">
+				<DestructiveAction description="Leaving gives up your own access. Coming back takes a new invitation from an owner or admin.">
 					<Button
 						type="button"
 						variant="outline"
