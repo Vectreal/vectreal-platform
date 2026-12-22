@@ -47,7 +47,6 @@ const KNOWN_UNSTORIED = [
 	'shared/components/src/ui/badge.tsx',
 	'shared/components/src/ui/breadcrumb.tsx',
 	'shared/components/src/ui/checkbox.tsx',
-	'shared/components/src/ui/dialog.tsx',
 	'shared/components/src/ui/dropdown-menu.tsx',
 	'shared/components/src/ui/form.tsx',
 	'shared/components/src/ui/kbd.tsx',

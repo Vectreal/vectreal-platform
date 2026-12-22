@@ -5,6 +5,11 @@ import { cn } from '@shared/utils'
 import * as React from 'react'
 
 import { buttonVariants } from './button'
+import {
+	OVERLAY_BODY_CLASSNAME,
+	OVERLAY_FIT_CLASSNAME,
+	OVERLAY_FOOTER_CLASSNAME
+} from './overlay-scroll'
 
 function AlertDialog({
 	...props
@@ -46,6 +51,7 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
 	className,
+	children,
 	container,
 	...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
@@ -67,11 +73,16 @@ function AlertDialogContent({
 			<AlertDialogPrimitive.Content
 				data-slot="alert-dialog-content"
 				className={cn(
-					'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 z-overlay fixed top-[50%] left-[50%] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border p-6 shadow-lg duration-200 sm:max-w-lg',
+					'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 z-overlay fixed top-[50%] left-[50%] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border shadow-lg duration-200 sm:max-w-lg',
+					OVERLAY_FIT_CLASSNAME,
 					className
 				)}
 				{...props}
-			/>
+			>
+				<div data-slot="alert-dialog-body" className={OVERLAY_BODY_CLASSNAME}>
+					{children}
+				</div>
+			</AlertDialogPrimitive.Content>
 		</AlertDialogPortal>
 	)
 }
@@ -104,6 +115,7 @@ function AlertDialogFooter({
 			data-slot="alert-dialog-footer"
 			className={cn(
 				'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+				OVERLAY_FOOTER_CLASSNAME,
 				className
 			)}
 			{...props}
