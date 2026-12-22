@@ -43,12 +43,21 @@ import {
 import { ConfirmDestructiveDialog } from '../../components/shared/confirm-destructive-dialog'
 import { applyTheme } from '../../components/theme'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
-import { cancelStripeSubscriptionsForOrganization } from '../../lib/domain/billing/stripe-subscription-sync.server'
+import { SubscriptionNotCanceledError } from '../../lib/domain/billing/stripe-subscription-sync.server'
+import { OrganizationNotDeletedError } from '../../lib/domain/organization/end-organization.server'
 import {
-	deleteUserAndRelatedData,
-	findOrganizationIdsDeletedWithUser,
-	updateUserProfile
-} from '../../lib/domain/user/user-repository.server'
+	ACCOUNT_DELETION_TOKEN,
+	describeOrganizationsWithoutOwner,
+	planAccountDeletionConfirmation
+} from '../../lib/domain/user/account-deletion-confirmation'
+import {
+	AccountDeletionRefusedError,
+	deleteAccount,
+	deleteAccountFiles,
+	deleteRecreatedProfile,
+	planAccountDeletion
+} from '../../lib/domain/user/account-deletion.server'
+import { updateUserProfile } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
 import {
@@ -61,7 +70,6 @@ import {
 } from '../../lib/theme/theme-cookie'
 import { Route } from './+types/settings'
 
-import type { DashboardConfirmationPlan } from '../../lib/domain/dashboard/dashboard-confirmation'
 import type { SettingsLoaderData } from '../../lib/domain/dashboard/dashboard-types'
 
 const profileSettingsSchema = z.object({
@@ -77,9 +85,9 @@ const preferencesSchema = z.object({
 })
 
 const accountDeletionSchema = z.object({
-	confirmationText: z.literal('DELETE MY ACCOUNT', {
+	confirmationText: z.literal(ACCOUNT_DELETION_TOKEN, {
 		error: () => ({
-			message: 'Type DELETE MY ACCOUNT to confirm account deletion.'
+			message: `Type ${ACCOUNT_DELETION_TOKEN} to confirm account deletion.`
 		})
 	})
 })
@@ -97,32 +105,13 @@ type SettingsActionData = {
 
 type ThemeModeValue = 'system' | 'light' | 'dark'
 
-/**
- * Account deletion keeps its own, longer token rather than the dashboard-wide
- * `DELETE`. It is heavier than any entity delete - it cancels billing and
- * removes the user - and the extra typing is the point. The server mirrors this
- * exact string in `accountDeletionSchema`.
- */
-const ACCOUNT_DELETION_PLAN: DashboardConfirmationPlan = {
-	tier: 'typed',
-	title: 'Delete account',
-	description:
-		'This permanently deletes your account and all related platform data.',
-	consequences: [
-		'Any active paid subscription is canceled immediately, with no further charges',
-		'Every organization, project and scene you solely own is deleted',
-		'This cannot be undone'
-	],
-	confirmLabel: 'Delete account',
-	token: 'DELETE MY ACCOUNT'
-}
-
 export async function loader({ request }: Route.LoaderArgs) {
 	const { userWithDefaults } = await loadAuthenticatedUser(request)
 	const themeMode = parseThemeCookieHeader(request.headers.get('Cookie'))
 
 	const loaderData: SettingsLoaderData = {
 		userWithDefaults,
+		accountDeletion: await planAccountDeletion(userWithDefaults.user.id),
 		themeMode
 	}
 
@@ -181,33 +170,67 @@ export async function action({ request }: Route.ActionArgs) {
 
 			const { client } = await createSupabaseClient(request)
 
-			// Cancel active Stripe subscriptions before the DB cascade removes the
-			// subscription records - otherwise Stripe keeps billing the card. Only
-			// for organizations that go: the person's own can be one they co-own.
-			for (const organizationId of await findOrganizationIdsDeletedWithUser(
-				userWithDefaults.user.id
-			)) {
-				await cancelStripeSubscriptionsForOrganization(organizationId)
+			let adminClient: ReturnType<typeof createSupabaseAdminClient>
+			let filePaths: string[]
+			try {
+				// Before anything goes: it throws when it is not configured.
+				adminClient = createSupabaseAdminClient()
+				filePaths = await deleteAccount(
+					userWithDefaults.user.id,
+					formData.getAll('endingOrganizationId').map(String)
+				)
+			} catch (error) {
+				// Written for the person, and reported where that is due.
+				if (error instanceof AccountDeletionRefusedError) {
+					return data({ error: error.message, intent }, { status: 409 })
+				}
+				if (
+					error instanceof SubscriptionNotCanceledError ||
+					error instanceof OrganizationNotDeletedError
+				) {
+					return data({ error: error.message, intent }, { status: 503 })
+				}
+				reportServerError(error, { request })
+				return data(
+					{
+						error:
+							'We could not delete your account, and nothing was removed. Try again in a few minutes.',
+						intent
+					},
+					{ status: 500 }
+				)
 			}
 
-			await deleteUserAndRelatedData(userWithDefaults.user.id)
-
-			const adminClient = createSupabaseAdminClient()
-			const { error: deleteAuthError } =
-				await adminClient.auth.admin.deleteUser(authenticatedUser.id)
+			/*
+			  Right after the data and before the files, which can take a while: a
+			  request in another tab creates the profile again for as long as the
+			  sign-in works.
+			*/
+			const deleteAuthError = await adminClient.auth.admin
+				.deleteUser(authenticatedUser.id)
+				.then(
+					// Gone already, when another tab was first.
+					({ error }) => (error?.code === 'user_not_found' ? null : error),
+					(error: unknown) => error
+				)
+			if (!deleteAuthError) {
+				filePaths.push(
+					...(await deleteRecreatedProfile(userWithDefaults.user.id))
+				)
+			}
+			await deleteAccountFiles(filePaths)
 			if (deleteAuthError) {
-				/*
-				  Reported here rather than left to the throw below: that throw
-				  carries a message written for the user, so the provider's own
-				  error - the only thing that says why the delete failed - would
-				  not survive it.
-				*/
 				reportServerError(deleteAuthError, {
 					request,
 					properties: { userId: authenticatedUser.id }
 				})
-				throw new Error(
-					'Your account data was deleted, but we could not fully remove your sign-in account. Please contact support.'
+				return data(
+					{
+						error:
+							'Your account data was deleted, but we could not remove your sign-in. Reload this page and delete your account once more, or contact support.',
+						intent
+					},
+					{ status: 500 }
 				)
 			}
 
@@ -259,6 +282,7 @@ export default function SettingsPage({
 }: Route.ComponentProps) {
 	const [deleteModalOpen, setDeleteModalOpen] = useState(false)
 	const [themeMode, setThemeMode] = useState(loaderData.themeMode)
+	const { accountDeletion } = loaderData
 	const { setPreferencesOpen } = useConsent()
 	const navigation = useNavigation()
 
@@ -310,7 +334,8 @@ export default function SettingsPage({
 		}
 
 		if (actionError) {
-			toast.error(actionError)
+			// The deletion dialog stays open and shows its own.
+			if (actionIntent !== 'delete-account') toast.error(actionError)
 			return
 		}
 
@@ -333,17 +358,25 @@ export default function SettingsPage({
 			<ConfirmDestructiveDialog
 				open={deleteModalOpen}
 				onOpenChange={setDeleteModalOpen}
-				plan={ACCOUNT_DELETION_PLAN}
+				plan={planAccountDeletionConfirmation(accountDeletion)}
+				blockedReason={
+					accountDeletion.needsOwner.length > 0
+						? describeOrganizationsWithoutOwner(accountDeletion.needsOwner)
+						: null
+				}
 				isPending={isDeleteSubmitting}
+				errorMessage={
+					actionIntent === 'delete-account' ? (actionError ?? null) : null
+				}
 				onConfirm={(typedText) => {
-					submit(
-						{
-							intent: 'delete-account',
-							confirmationText: typedText ?? '',
-							csrf: csrfToken
-						},
-						{ method: 'post' }
-					)
+					const body = new FormData()
+					body.set('intent', 'delete-account')
+					body.set('confirmationText', typedText ?? '')
+					body.set('csrf', csrfToken)
+					for (const { id } of accountDeletion.ends) {
+						body.append('endingOrganizationId', id)
+					}
+					submit(body, { method: 'post' })
 				}}
 			/>
 
@@ -446,7 +479,7 @@ export default function SettingsPage({
 			</DetailPanelSection>
 
 			<DetailPanelSection surface="raised">
-				<DestructiveAction description="Permanently remove your account and all related data.">
+				<DestructiveAction description="Permanently delete your account and the organizations only you belong to.">
 					<DestructiveActionButton
 						disabled={isDeleteSubmitting}
 						onClick={() => setDeleteModalOpen(true)}

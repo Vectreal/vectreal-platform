@@ -58,11 +58,14 @@ export interface DashboardEntityRef {
 	publishedCount?: number
 }
 
+/** One thing that happens, or one that happens to each of several names. */
+export type DashboardConsequence = string | { text: string; names: string[] }
+
 export interface DashboardConfirmationPlan {
 	tier: DashboardConfirmationTier
 	title: string
 	description: string
-	consequences: string[]
+	consequences: DashboardConsequence[]
 	confirmLabel: string
 	/** The string the user must type, or null when the tier is `acknowledge`. */
 	token: string | null

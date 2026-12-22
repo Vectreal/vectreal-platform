@@ -56,9 +56,10 @@ export const sceneSettings = pgTable(
 		// Audit fields
 		createdAt: timestamp('created_at').defaultNow().notNull(),
 		updatedAt: timestamp('updated_at').defaultNow().notNull(),
-		createdBy: uuid('created_by')
-			.references(() => users.id, { onDelete: 'cascade' })
-			.notNull()
+		// The work outlives its author's account.
+		createdBy: uuid('created_by').references(() => users.id, {
+			onDelete: 'set null'
+		})
 	},
 	(table) => [
 		index('scene_settings_created_by_idx').on(table.createdBy),

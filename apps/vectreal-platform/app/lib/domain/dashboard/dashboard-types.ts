@@ -11,6 +11,7 @@ import type {
 	scenes,
 	users
 } from '../../../db/schema'
+import type { AccountDeletionPlan } from '../user/account-deletion-confirmation'
 import type { UserWithDefaults } from '../user/user-repository.server'
 import type { User } from '@supabase/supabase-js'
 
@@ -125,6 +126,8 @@ export interface SceneLoaderData {
  */
 export interface SettingsLoaderData {
 	userWithDefaults: UserWithDefaults
+	/** What deleting this account would do to each organization. */
+	accountDeletion: AccountDeletionPlan
 	themeMode: 'system' | 'light' | 'dark'
 }
 

@@ -255,6 +255,16 @@ describe('the api keys loader payload', () => {
 		])
 	})
 
+	it('names who made a key, also once their account is gone', async () => {
+		expect(firstRow((await load()).data)?.createdBy).toBe('Moritz')
+
+		vi.mocked(getAllUserApiKeys).mockResolvedValue([
+			{ ...storedKey(), creator: null }
+		] as unknown as Awaited<ReturnType<typeof getAllUserApiKeys>>)
+
+		expect(firstRow((await load()).data)?.createdBy).toBe('Former member')
+	})
+
 	it('asks the permission table which organizations it shows at all', async () => {
 		/*
 		  Mocked at the predicate rather than driven by a role, because no role

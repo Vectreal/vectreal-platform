@@ -381,7 +381,8 @@ export interface SceneStatsData {
 	// Extended persisted metrics that do not fit the snapshot count schema.
 	readonly additionalMetrics?: SceneAdditionalMetrics | null
 	readonly createdAt: Date
-	readonly createdBy: string
+	/** Null once that person's account is deleted. */
+	readonly createdBy: string | null
 }
 
 export interface SceneAdditionalMetrics {
