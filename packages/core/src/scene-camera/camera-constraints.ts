@@ -100,6 +100,17 @@ export function resolveCameraConstraints(
 	}
 }
 
+/**
+ * Whether a visitor can turn the view at all: rotation is on and the camera
+ * has some room to move around its target or up and down.
+ */
+export function canTurn({ rotate, azimuth, polar }: ResolvedCameraConstraints) {
+	const around = azimuth.relative
+		? azimuth.left + azimuth.right > 0
+		: azimuth.max > azimuth.min
+	return rotate && (around || polar.max > polar.min)
+}
+
 /** Where a camera sits around the point it orbits. */
 export interface OrbitAnchor {
 	distance: number
