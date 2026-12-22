@@ -10,11 +10,14 @@ import type { SetTransitionOptions, VectrealEmbed } from '@vctrl/embed'
 /** Where the tour runs: a wide screen. A phone keeps the band's still until the tour is tested on a real device. */
 const TOUR_MEDIA = '(min-width: 64rem)'
 
-/** The camera moves between stations the way the Shopify scene tour moves it. */
+/** How long the camera takes between stations: short enough that a reader who scrolls on is not left watching it catch up. */
+export const TOUR_MOVE_MS = 1200
+
+/** The camera eases both ways, so it sets off as one caption leaves and settles as the next arrives. */
 const TOUR_TRANSITION: SetTransitionOptions = {
 	type: 'object_avoidance',
-	duration: 2000,
-	easing: 'ease_out'
+	duration: TOUR_MOVE_MS,
+	easing: 'ease_in_out'
 }
 
 /** How long the scene may take to say it is ready before the band keeps its still. */

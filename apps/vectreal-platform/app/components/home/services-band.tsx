@@ -3,6 +3,7 @@ import {
 	ToggleGroup,
 	ToggleGroupItem
 } from '@shared/components/ui/toggle-group'
+import { cn } from '@shared/utils'
 import { ArrowRight, Box } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -10,7 +11,12 @@ import { Link } from 'react-router'
 import { HOME_PAGE_COPY } from '../../constants/product-copy'
 import { ExampleScene } from '../examples/example-scene'
 import { ArrowLink } from './arrow-link'
-import { fetchHomeTour, HomeSceneTour, useHomeTour } from './home-scene-tour'
+import {
+	fetchHomeTour,
+	HomeSceneTour,
+	TOUR_MOVE_MS,
+	useHomeTour
+} from './home-scene-tour'
 import { ScrollStory } from './scroll-story'
 import { TOUR_STILL_FABRICS, type TourFabric } from './tour-stills'
 import { TOUR_STILLS, TourStillsStage } from './tour-stills-stage'
@@ -42,12 +48,13 @@ type Explored = 'asking' | 'sample' | PublishedEmbedScene
  * primary action.
  *
  * The story is a `ScrollStory`, as the library band's is: the scene pinned
- * while its three captions fade in turn over it, under it on a phone. On a
- * wide screen it is the page's one full-bleed break, the scene edge to edge
- * and fading in and out of the page, to show the viewer at its best. The
- * scene is the published one `HOME_TOUR_SCENE` names, toured by its saved
- * cameras on a wide screen; everywhere else, and while none is configured or
- * it does not answer, the sample chair stands in. The fabric is chosen in
+ * while its three captions take turns over it, under it on a phone. The scene
+ * is the published one `HOME_TOUR_SCENE` names, toured on a wide screen as
+ * the page's one full-bleed break, to show the viewer at its best. Its saved
+ * cameras frame the product right of center, clear of the captions. While
+ * none is configured or it does not answer, the sample chair stands in, in
+ * the page's column with the captions beside it: its one camera is centered,
+ * so captions over it would cover the chair. The fabric is chosen in
  * the scene itself, with the viewer's own picker and its swatches cut from
  * each velvet: the chair's is on, and a configured scene shows its picker
  * as it was published.
@@ -86,7 +93,8 @@ export const ServicesBand = () => {
 
 			<ScrollStory
 				label={STORY.label}
-				bleed
+				bleed={touring}
+				moveMs={touring ? TOUR_MOVE_MS : undefined}
 				stage={(station) => (
 					<>
 						<div className="hidden w-full lg:flex lg:h-full lg:items-center lg:justify-center">
@@ -137,11 +145,23 @@ export const ServicesBand = () => {
 				)}
 				captions={STORY.steps.map((one, index) => (
 					<div key={one.title} className="max-w-measure flex flex-col gap-3">
-						<span className="text-eyebrow text-muted-foreground">
+						<span
+							className={cn(
+								'text-eyebrow',
+								!touring && 'text-muted-foreground'
+							)}
+						>
 							{one.eyebrow}
 						</span>
 						<h3 className="text-h3">{one.title}</h3>
-						<p className="text-muted-foreground text-body-lg">{one.body}</p>
+						<p
+							className={cn(
+								'text-body-lg',
+								touring ? 'text-foreground' : 'text-muted-foreground'
+							)}
+						>
+							{one.body}
+						</p>
 						{index === FABRIC_STEP && explored === null && (
 							<ToggleGroup
 								type="single"

@@ -33,13 +33,40 @@ const SDK = path.resolve(scriptDir, '../../../packages/embed/src/index.ts')
 const BASE_URL = process.env.CAPTURE_BASE_URL ?? 'http://localhost:4200'
 
 /*
-  A 4:3 frame, the phone stage's, at twice a phone's stage width. The viewer
-  draws its own controls (the fabric picker, the info button) along the
-  bottom, and a picture of a control that does nothing would mislead, so the
-  frame is captured taller and that strip cut away.
+  A 4:3 frame, the phone stage's, at twice a phone's stage width. The scene is
+  shot as wide as the tour shows it, because its cameras hold the product
+  right of center there, and the still is cut around the product
+  (`productCenter`). The viewer draws its own controls (the fabric picker, the
+  info button) along the bottom, and a picture of a control that does nothing
+  would mislead, so that strip is cut away.
 */
 const STILL = { width: 960, height: 720 }
+const VIEW = { width: 1440, height: 900 }
 const CONTROLS_STRIP = 72
+
+/** How far a pixel's channels lie apart before it is the product: its velvet and wood have color, the studio and its shadows are gray. */
+const COLOR_SPREAD = 40
+
+/** The middle of the product across a shot, in pixels: halfway between its first and last columns of color. */
+async function productCenter(png: Buffer): Promise<number> {
+	const { data, info } = await sharp(png)
+		.removeAlpha()
+		.raw()
+		.toBuffer({ resolveWithObject: true })
+	let first = info.width
+	let last = -1
+	for (let i = 0; i < data.length; i += info.channels) {
+		const spread =
+			Math.max(data[i], data[i + 1], data[i + 2]) -
+			Math.min(data[i], data[i + 1], data[i + 2])
+		if (spread < COLOR_SPREAD) continue
+		const x = (i / info.channels) % info.width
+		first = Math.min(first, x)
+		last = Math.max(last, x)
+	}
+	if (last < 0) throw new Error('No product in the shot.')
+	return (first + last) / 2
+}
 
 /** The viewer renders 32 jittered frames once the camera rests, then stops; this outlasts them. */
 const SETTLE_MS = 6000
@@ -67,8 +94,12 @@ async function main() {
 		args: ['--use-angle=metal', '--enable-gpu']
 	})
 	try {
-		const width = STILL.width
-		const height = STILL.height + CONTROLS_STRIP
+		const { width, height } = VIEW
+		const shot = { width, height: height - CONTROLS_STRIP }
+		const cut = {
+			width: Math.round((shot.height * STILL.width) / STILL.height),
+			height: shot.height
+		}
 		const page = await browser.newPage({ viewport: { width, height } })
 		// A page of this origin: the embed answers a host with an origin of its own, never a blank page.
 		await page.goto(`${BASE_URL}/robots.txt`)
@@ -104,10 +135,19 @@ async function main() {
 				await page.waitForTimeout(SETTLE_MS)
 				const png = await page.screenshot({
 					type: 'png',
-					clip: { x: 0, y: 0, width, height: STILL.height }
+					clip: { x: 0, y: 0, ...shot }
 				})
+				const left = Math.round((await productCenter(png)) - cut.width / 2)
 				const target = path.join(OUTPUT_DIR, tourStillFile(station, fabric))
-				await sharp(png).webp({ quality: 80 }).toFile(target)
+				await sharp(png)
+					.extract({
+						left: Math.min(Math.max(left, 0), shot.width - cut.width),
+						top: 0,
+						...cut
+					})
+					.resize(STILL.width, STILL.height)
+					.webp({ quality: 80 })
+					.toFile(target)
 				console.log(`wrote ${path.relative(process.cwd(), target)}`)
 			}
 		}
