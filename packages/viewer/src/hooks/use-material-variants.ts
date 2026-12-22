@@ -1,6 +1,7 @@
 import { applyMaterialVariant, listMaterialVariants } from '@vctrl/core'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import type { VariantFade } from '../components/variant-fade'
 import type {
 	SetMaterialVariantViewerCommand,
 	ViewerInteractionEvent
@@ -20,6 +21,11 @@ interface UseMaterialVariantsOptions {
 	onInteractionEvent?: (event: ViewerInteractionEvent) => void
 	/** Draws again after the materials change, which moves nothing on screen. */
 	redraw: () => void
+	/**
+	 * Shows a switch of variant on the same model, given the call that does
+	 * it, so the switch can fade in. The first variant a model shows needs none.
+	 */
+	fade?: VariantFade
 }
 
 export interface MaterialVariantsRuntime {
@@ -56,7 +62,8 @@ export function useMaterialVariants({
 	displayedModel,
 	variant = null,
 	onInteractionEvent,
-	redraw
+	redraw,
+	fade
 }: UseMaterialVariantsOptions): MaterialVariantsRuntime {
 	const modelVariants = useMemo(
 		() => (model ? listMaterialVariants(model) : []),
@@ -88,14 +95,26 @@ export function useMaterialVariants({
 	const wanted =
 		override?.model === (model ?? null) ? override.variant : variant
 	// A host's name the model does not list shows the file's own materials.
-	const chosen =
-		wanted !== null && modelVariants.includes(wanted) ? wanted : null
+	const next = wanted !== null && modelVariants.includes(wanted) ? wanted : null
+	// What the model shows: a new model's at once, a switch once `fade` shows it.
+	const [onScreen, setOnScreen] = useState({ model, chosen: next })
+	if (onScreen.model !== model) setOnScreen({ model, chosen: next })
+	const chosen = onScreen.model === model ? onScreen.chosen : next
 	// A rendition without that name draws its own materials, not the last.
 	const shown = chosen !== null && variants.includes(chosen) ? chosen : null
 
-	const live = useRef({ onInteractionEvent, redraw, model })
-	live.current = { onInteractionEvent, redraw, model }
+	const live = useRef({ onInteractionEvent, redraw, model, fade, next })
+	live.current = { onInteractionEvent, redraw, model, fade, next }
 	const announced = useRef<Announced | null>(null)
+
+	useLayoutEffect(() => {
+		if (chosen === next) return
+		// What is wanted when it shows: a switch taken back meanwhile shows nothing new.
+		const show = () => setOnScreen({ model, chosen: live.current.next })
+		const { fade } = live.current
+		if (fade) fade(show)
+		else show()
+	}, [model, chosen, next])
 
 	useLayoutEffect(() => {
 		if (!model) return
