@@ -163,13 +163,13 @@ export const resolveSceneMetrics = ({
 		runtime
 	})
 
-	// When a fresh optimization has run, trust info.optimized over stale persisted DB values.
-	// persistedCurrent reflects the *previous* save's optimized state, not the current run.
-	const stalePersistCurrent = hasAppliedOptimizations ? null : undefined
+	// A report that names applied steps describes a newer document than the
+	// stored counts, which are the previous save's.
+	const storedCounts = hasAppliedOptimizations ? null : stats?.optimized
 
 	const vertices = resolvePair({
 		persistedInitial: stats?.baseline?.verticesCount,
-		persistedCurrent: stalePersistCurrent ?? stats?.optimized?.verticesCount,
+		persistedCurrent: storedCounts?.verticesCount,
 		reportInitial: allowReportBaseline
 			? report?.stats.verticesCount.before
 			: null,
@@ -183,7 +183,7 @@ export const resolveSceneMetrics = ({
 
 	const primitives = resolvePair({
 		persistedInitial: stats?.baseline?.primitivesCount,
-		persistedCurrent: stalePersistCurrent ?? stats?.optimized?.primitivesCount,
+		persistedCurrent: storedCounts?.primitivesCount,
 		reportInitial: allowReportBaseline
 			? report?.stats.primitivesCount.before
 			: null,
@@ -197,9 +197,11 @@ export const resolveSceneMetrics = ({
 
 	const meshes = resolvePair({
 		persistedInitial: stats?.baseline?.meshesCount,
-		persistedCurrent: stalePersistCurrent ?? stats?.optimized?.meshesCount,
-		reportInitial: allowReportBaseline ? report?.stats.meshBytes.before : null,
-		reportCurrent: allowReportCurrent ? report?.stats.meshBytes.after : null,
+		persistedCurrent: storedCounts?.meshesCount,
+		reportInitial: allowReportBaseline
+			? report?.stats.meshesCount.before
+			: null,
+		reportCurrent: allowReportCurrent ? report?.stats.meshesCount.after : null,
 		infoInitial: info?.initial.meshesCount,
 		infoCurrent: info?.optimized.meshesCount,
 		allowInfo
@@ -207,7 +209,7 @@ export const resolveSceneMetrics = ({
 
 	const textureCount = resolvePair({
 		persistedInitial: stats?.baseline?.texturesCount,
-		persistedCurrent: stalePersistCurrent ?? stats?.optimized?.texturesCount,
+		persistedCurrent: storedCounts?.texturesCount,
 		reportInitial: allowReportBaseline
 			? report?.stats.texturesCount.before
 			: null,

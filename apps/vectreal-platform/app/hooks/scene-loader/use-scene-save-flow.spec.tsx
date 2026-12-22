@@ -20,11 +20,16 @@ import {
 import { useSceneSaveFlow } from './use-scene-save-flow'
 
 import type { SceneEditSettings } from '../../lib/domain/scene/client/scene-history'
+import type { SceneStatsData } from '../../types/api'
 import type { SceneMetaState } from '../../types/publisher-config'
 import type { SaveSceneResult } from '../../types/publisher-scene'
 import type { SceneOptimizationRuntimeState } from '../../types/scene-optimization'
 import type { ScenePersistenceState } from './contracts'
-import type { HotspotDefinition, SceneSettings } from '@vctrl/core'
+import type {
+	HotspotDefinition,
+	OptimizationReport,
+	SceneSettings
+} from '@vctrl/core'
 import type { MockInstance } from 'vitest'
 
 const {
@@ -107,13 +112,19 @@ interface SceneSaveFlowHarnessProps {
 	initialCurrentSettings: SceneSettings
 	initialLastSavedSettings: SceneSettings | null
 	hasUnsavedOriginalChoice?: boolean
+	initialSceneId?: string | null
+	initialStats?: SceneStatsData | null
+	optimizationReport?: OptimizationReport | null
 }
 
 function SceneSaveFlowHarness({
 	apiRef,
 	initialCurrentSettings,
 	initialLastSavedSettings,
-	hasUnsavedOriginalChoice = false
+	hasUnsavedOriginalChoice = false,
+	initialSceneId = 'scene-1',
+	initialStats = null,
+	optimizationReport = null
 }: SceneSaveFlowHarnessProps) {
 	const [currentSettings, setCurrentSettings] = useState(initialCurrentSettings)
 	const [sceneMetaState, setSceneMetaState] = useState(sceneMeta)
@@ -126,7 +137,7 @@ function SceneSaveFlowHarness({
 	)
 	const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
 	const [currentSceneId, setCurrentSceneIdState] = useState<string | null>(
-		'scene-1'
+		initialSceneId
 	)
 	const [optimizationRuntime, setOptimizationRuntime] =
 		useState<SceneOptimizationRuntimeState>({
@@ -140,7 +151,7 @@ function SceneSaveFlowHarness({
 			clientTextureBytes: null,
 			failedMaterials: null,
 			lastSavedReportSignature: null,
-			latestSceneStats: null,
+			latestSceneStats: initialStats,
 			dracoReport: null,
 			unmatchedMaterials: [],
 			publishedEncoding: null,
@@ -186,7 +197,8 @@ function SceneSaveFlowHarness({
 		scenePersistence,
 		optimizationState: {
 			optimizationSettings: OPTIMIZATION_SETTINGS,
-			optimizationReport: null,
+			optimizationReport,
+			latestSceneStats: optimizationRuntime.latestSceneStats,
 			clientSceneBytes: optimizationRuntime.clientSceneBytes,
 			lastSavedReportSignature: optimizationRuntime.lastSavedReportSignature,
 			passRevision: optimizationRuntime.passRevision,
@@ -651,6 +663,105 @@ describe('useSceneSaveFlow', () => {
 		)
 		// What opening the next scene compares against.
 		expect(apiRef.current?.getSavedPassRevision()).toBe(1)
+	})
+
+	describe('the model counts a scene page shows', () => {
+		const report = { appliedOptimizations: [] } as unknown as OptimizationReport
+		const statsOf = (sceneId: string, counts: Partial<SceneStatsData>) =>
+			({ sceneId, ...counts }) as SceneStatsData
+		const counts = { meshesCount: 5, texturesCount: 7, verticesCount: 900 }
+		const saveWith = async (props: Partial<SceneSaveFlowHarnessProps>) => {
+			mockExecuteSceneSaveOrchestrator.mockResolvedValue({
+				sceneId: 'scene-1',
+				sceneMeta,
+				stats: statsOf('scene-1', { baseline: counts, optimized: counts })
+			})
+			const apiRef: { current: HarnessApi | null } = { current: null }
+			renderHarnessWith({
+				apiRef,
+				initialCurrentSettings: createSettings(2),
+				initialLastSavedSettings: createSettings(1),
+				optimizationReport: report,
+				...props
+			})
+			await act(async () => {
+				await apiRef.current?.saveSceneSettings()
+			})
+			return apiRef
+		}
+		const sentReport = (call = 0) =>
+			mockExecuteSceneSaveOrchestrator.mock.calls[call][0].options
+				.includeOptimizationReport
+
+		it('go with a first save no pass ran before', async () => {
+			await saveWith({ initialSceneId: null, initialLastSavedSettings: null })
+
+			expect(sentReport()).toBe(true)
+		})
+
+		it('go with a first save after another scene that has them', async () => {
+			await saveWith({
+				initialSceneId: null,
+				initialStats: statsOf('scene-0', { optimized: counts })
+			})
+
+			expect(sentReport()).toBe(true)
+		})
+
+		it('go with the next save of a scene stored without them, once', async () => {
+			const apiRef = await saveWith({
+				initialStats: statsOf('scene-1', { baseline: null, optimized: null })
+			})
+			expect(sentReport()).toBe(true)
+
+			act(() => apiRef.current?.setCurrentSettings(createSettings(3)))
+			await act(async () => {
+				await apiRef.current?.saveSceneSettings()
+			})
+			expect(sentReport(1)).toBe(false)
+		})
+
+		// Opened again, its report measures the saved version as if it were the
+		// original, and names no optimization.
+		it('are left alone where they are stored and no pass ran', async () => {
+			await saveWith({
+				initialStats: statsOf('scene-1', {
+					baseline: { ...counts, verticesCount: 5000 },
+					optimized: counts
+				})
+			})
+
+			expect(sentReport()).toBe(false)
+		})
+
+		// Their read can fail, which says nothing about what is stored.
+		it('are left alone when a saved scene has no stats to ask', async () => {
+			await saveWith({ initialStats: null })
+
+			expect(sentReport()).toBe(false)
+		})
+
+		it("are left alone when the stats are another scene's", async () => {
+			await saveWith({ initialStats: statsOf('scene-0', {}) })
+
+			expect(sentReport()).toBe(false)
+		})
+
+		it('do not make a scene without them read as unsaved', async () => {
+			const settings = createSettings(1)
+			const apiRef: { current: HarnessApi | null } = { current: null }
+			renderHarnessWith({
+				apiRef,
+				initialCurrentSettings: settings,
+				initialLastSavedSettings: settings,
+				optimizationReport: report,
+				initialStats: statsOf('scene-1', {})
+			})
+
+			await waitFor(() =>
+				expect(apiRef.current?.getHasUnsavedChanges()).toBe(false)
+			)
+		})
 	})
 
 	// A pass can rebuild exactly the document the scene stores; the server then
