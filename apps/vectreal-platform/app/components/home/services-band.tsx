@@ -50,8 +50,8 @@ type Explored = 'asking' | 'sample' | PublishedEmbedScene
  * The story is a `ScrollStory`, as the library band's is: the scene pinned
  * while its three captions take turns over it, under it on a phone. The scene
  * is the published one `HOME_TOUR_SCENE` names, toured on a wide screen as
- * the page's one full-bleed break, to show the viewer at its best. Its saved
- * cameras frame the product right of center, clear of the captions. While
+ * the page's one full-bleed break, to show the viewer at its best, drawn
+ * right of center so the product stands clear of the captions. While
  * none is configured or it does not answer, the sample chair stands in, in
  * the page's column with the captions beside it: its one camera is centered,
  * so captions over it would cover the chair. The fabric is chosen in

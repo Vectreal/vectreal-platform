@@ -20,6 +20,14 @@ const TOUR_TRANSITION: SetTransitionOptions = {
 	easing: 'ease_in_out'
 }
 
+/**
+ * How far right of the middle the scene is drawn, in percent of its width, so
+ * the captions over its left side stand clear of the product at every width
+ * the tour runs at. This page's layout, never the scene's cameras: those stay
+ * centered for everywhere else it is shown.
+ */
+const TOUR_OFFSET_PERCENT = 12.5
+
 /** How long the scene may take to say it is ready before the band keeps its still. */
 const READY_TIMEOUT_MS = 60_000
 
@@ -118,7 +126,9 @@ export function HomeSceneTour({
 		let embed: VectrealEmbed | null = null
 		let cancelled = false
 
-		iframe.src = scene.embedPath
+		const src = new URL(scene.embedPath, window.location.origin)
+		src.searchParams.set('offsetX', String(TOUR_OFFSET_PERCENT))
+		iframe.src = src.href
 		import('@vctrl/embed')
 			.then(({ VectrealEmbed }) => {
 				if (cancelled) return

@@ -33,41 +33,17 @@ const SDK = path.resolve(scriptDir, '../../../packages/embed/src/index.ts')
 const BASE_URL = process.env.CAPTURE_BASE_URL ?? 'http://localhost:4200'
 
 /*
-  A 4:3 frame, the phone stage's, at twice a phone's stage width. The tour's
-  cameras hold the product right of center, so the scene is shot far wider
-  than the still, which is then cut around the product (`productCenter`).
+  A 4:3 frame, the phone stage's, at twice a phone's stage width: the middle
+  of the scene as the tour shows it on a wide screen, where it stands larger
+  than in a frame of the still's own shape.
 */
 const STILL = { width: 960, height: 720 }
-const VIEW = { width: 2000, height: 900 }
+const VIEW = { width: 1440, height: 900 }
 const CUT_WIDTH = (VIEW.height * STILL.width) / STILL.height
 
 /** The scene alone: a picture of the viewer's own controls, which would do nothing, misleads. */
 const SCENE_ONLY =
 	'body :not(iframe, canvas, :has(canvas)) { visibility: hidden !important }'
-
-/** How far a pixel's channels lie apart before it is the product: its velvet and wood have color, the studio and its shadows are gray. */
-const COLOR_SPREAD = 40
-
-/** The middle of the product across a shot, in pixels: halfway between its first and last columns of color. */
-async function productCenter(png: Buffer): Promise<number> {
-	const { data, info } = await sharp(png)
-		.removeAlpha()
-		.raw()
-		.toBuffer({ resolveWithObject: true })
-	let first = info.width
-	let last = -1
-	for (let i = 0; i < data.length; i += info.channels) {
-		const spread =
-			Math.max(data[i], data[i + 1], data[i + 2]) -
-			Math.min(data[i], data[i + 1], data[i + 2])
-		if (spread < COLOR_SPREAD) continue
-		const x = (i / info.channels) % info.width
-		first = Math.min(first, x)
-		last = Math.max(last, x)
-	}
-	if (last < 0) throw new Error('No product in the shot.')
-	return (first + last) / 2
-}
 
 /** The viewer renders 32 jittered frames once the camera rests, then stops; this outlasts them. */
 const SETTLE_MS = 6000
@@ -114,8 +90,6 @@ async function main() {
 		}, `/@fs${SDK}`)
 
 		for (const [station, camera] of cameras.entries()) {
-			// Found once, so the product holds its place when the fabric changes.
-			let center: number | undefined
 			for (const fabric of TOUR_STILL_FABRICS) {
 				await page.evaluate(
 					([id, variant]) => {
@@ -135,12 +109,10 @@ async function main() {
 					type: 'png',
 					style: SCENE_ONLY
 				})
-				center ??= await productCenter(png)
-				const left = Math.round(center - CUT_WIDTH / 2)
 				const target = path.join(OUTPUT_DIR, tourStillFile(station, fabric))
 				await sharp(png)
 					.extract({
-						left: Math.min(Math.max(left, 0), width - CUT_WIDTH),
+						left: (width - CUT_WIDTH) / 2,
 						top: 0,
 						width: CUT_WIDTH,
 						height
