@@ -1,14 +1,19 @@
 import { and, asc, count, eq, sql } from 'drizzle-orm'
 
-import { getDbClient } from '../../../db/client'
+import { getDbClient, type DbTransaction } from '../../../db/client'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
 import { projects } from '../../../db/schema/project/projects'
+import { deleteAgentGrantsInOrganization } from '../agent/agent-grant-repository.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
+import { mayManageMember } from './organization-member-rules'
 
-import type { MembershipRole } from '../dashboard/dashboard-operations'
+import type {
+	DashboardOperation,
+	MembershipRole
+} from '../dashboard/dashboard-operations'
 
 const db = getDbClient()
 
@@ -53,23 +58,6 @@ async function getOrganizationDetailRow(
 		organization: row.organization,
 		membership: row.membership
 	}
-}
-
-async function getMembershipCountByRole(
-	organizationId: string,
-	role: MembershipRole
-): Promise<number> {
-	const rows = await db
-		.select({ count: sql<number>`count(*)::int` })
-		.from(organizationMemberships)
-		.where(
-			and(
-				eq(organizationMemberships.organizationId, organizationId),
-				eq(organizationMemberships.role, role)
-			)
-		)
-
-	return rows[0]?.count ?? 0
 }
 
 export async function getOrganizationDetailForUser(
@@ -223,120 +211,150 @@ export async function inviteOrganizationMember(
 	return membership
 }
 
-export async function updateOrganizationMemberRole(
+export type MembershipChange =
+	| { type: 'set-role'; userId: string; role: MembershipRole }
+	/** `userId` becomes an owner and the caller a member, in one step. */
+	| { type: 'hand-over'; userId: string }
+	| { type: 'remove'; userId: string }
+	| { type: 'leave' }
+
+/** Leaving asks for no role: anyone may give up their own access. */
+const MEMBERSHIP_CHANGE_OPERATIONS: Record<
+	MembershipChange['type'],
+	DashboardOperation | null
+> = {
+	'set-role': 'organization-member:update',
+	'hand-over': 'organization:hand-over',
+	remove: 'organization-member:remove',
+	leave: null
+}
+
+/** A membership change this organization cannot make, said for the person asking. */
+export class MembershipChangeError extends Error {
+	readonly status: 403 | 404 | 409
+
+	constructor(message: string, status: 403 | 404 | 409) {
+		super(message)
+		this.name = 'MembershipChangeError'
+		this.status = status
+	}
+}
+
+/**
+ * The only place a membership changes or ends.
+ *
+ * The organization row is locked first, so changes to one organization run one
+ * after another and the owners counted here are the owners there are. Without
+ * it, two owners leaving at the same moment each still count the other.
+ *
+ * It knows nothing about plans: giving up or taking away access has to work
+ * whatever the organization pays for. A caller that sells role management
+ * checks that entitlement itself.
+ */
+export async function changeOrganizationMembership(
 	organizationId: string,
 	actorUserId: string,
-	targetUserId: string,
-	nextRole: MembershipRole
-): Promise<typeof organizationMemberships.$inferSelect> {
-	const detail = await getOrganizationDetailForUser(organizationId, actorUserId)
-	assertDashboardPermission('organization-member:update', {
-		role: detail.membership.role
-	})
+	change: MembershipChange
+): Promise<void> {
+	await db.transaction(async (tx) => {
+		await tx
+			.select({ id: organizations.id })
+			.from(organizations)
+			.where(eq(organizations.id, organizationId))
+			.for('no key update')
 
-	const [targetMembership] = await db
-		.select()
-		.from(organizationMemberships)
-		.where(
-			and(
-				eq(organizationMemberships.organizationId, organizationId),
-				eq(organizationMemberships.userId, targetUserId)
-			)
-		)
-		.limit(1)
+		const memberships = await tx
+			.select()
+			.from(organizationMemberships)
+			.where(eq(organizationMemberships.organizationId, organizationId))
 
-	if (!targetMembership) {
-		throw new Error('Member not found')
-	}
-
-	if (detail.membership.role !== 'owner') {
-		if (nextRole === 'owner' || targetMembership.role !== 'member') {
-			throw new Error(
-				'Only organization owners can assign or edit privileged roles'
+		const actor = memberships.find(({ userId }) => userId === actorUserId)
+		if (!actor) {
+			throw new MembershipChangeError(
+				'Organization not found or access denied',
+				404
 			)
 		}
-	}
 
-	const [updatedMembership] = await db
+		const operation = MEMBERSHIP_CHANGE_OPERATIONS[change.type]
+		if (operation) {
+			assertDashboardPermission(operation, { role: actor.role })
+		}
+
+		const target =
+			change.type === 'leave'
+				? actor
+				: memberships.find(({ userId }) => userId === change.userId)
+		if (!target) {
+			throw new MembershipChangeError('Member not found', 404)
+		}
+
+		if (change.type === 'hand-over') {
+			if (target.role === 'owner') {
+				throw new MembershipChangeError(
+					'This person is already an owner of the organization.',
+					409
+				)
+			}
+			await setRole(tx, target.id, 'owner')
+			await setRole(tx, actor.id, 'member')
+			return
+		}
+
+		if (change.type !== 'leave' && !mayManageMember(actor.role, target.role)) {
+			throw new MembershipChangeError(
+				'Only organization owners can change or remove admins and owners.',
+				403
+			)
+		}
+		if (
+			change.type === 'set-role' &&
+			change.role === 'owner' &&
+			actor.role !== 'owner'
+		) {
+			throw new MembershipChangeError(
+				'Only organization owners can make someone an owner.',
+				403
+			)
+		}
+
+		const staysOwner = change.type === 'set-role' && change.role === 'owner'
+		const otherOwners = memberships.some(
+			({ id, role }) => role === 'owner' && id !== target.id
+		)
+		if (target.role === 'owner' && !staysOwner && !otherOwners) {
+			throw new MembershipChangeError(
+				'An organization needs an owner. Make someone else the owner first.',
+				409
+			)
+		}
+
+		if (change.type === 'set-role') {
+			await setRole(tx, target.id, change.role)
+			return
+		}
+
+		/*
+		  Membership first. `upsertAgentGrant` holds a lock on that row while it
+		  records an approval, so this waits for one in flight and the delete
+		  below then sees it.
+		*/
+		await tx
+			.delete(organizationMemberships)
+			.where(eq(organizationMemberships.id, target.id))
+		await deleteAgentGrantsInOrganization(tx, target.userId, organizationId)
+	})
+}
+
+async function setRole(
+	tx: DbTransaction,
+	membershipId: string,
+	role: MembershipRole
+): Promise<void> {
+	await tx
 		.update(organizationMemberships)
-		.set({ role: nextRole })
-		.where(eq(organizationMemberships.id, targetMembership.id))
-		.returning()
-
-	if (!updatedMembership) {
-		throw new Error('Failed to update member role')
-	}
-
-	return updatedMembership
-}
-
-export async function removeOrganizationMember(
-	organizationId: string,
-	actorUserId: string,
-	targetUserId: string
-): Promise<void> {
-	const detail = await getOrganizationDetailForUser(organizationId, actorUserId)
-	assertDashboardPermission('organization-member:remove', {
-		role: detail.membership.role
-	})
-
-	const [targetMembership] = await db
-		.select()
-		.from(organizationMemberships)
-		.where(
-			and(
-				eq(organizationMemberships.organizationId, organizationId),
-				eq(organizationMemberships.userId, targetUserId)
-			)
-		)
-		.limit(1)
-
-	if (!targetMembership) {
-		throw new Error('Member not found')
-	}
-
-	if (
-		detail.membership.role !== 'owner' &&
-		targetMembership.role !== 'member'
-	) {
-		throw new Error('Only organization owners can remove admins or owners')
-	}
-
-	if (targetMembership.role === 'owner') {
-		const ownerCount = await getMembershipCountByRole(organizationId, 'owner')
-		if (ownerCount <= 1) {
-			throw new Error('Cannot remove the last organization owner')
-		}
-	}
-
-	await db
-		.delete(organizationMemberships)
-		.where(eq(organizationMemberships.id, targetMembership.id))
-}
-
-export async function leaveOrganization(
-	organizationId: string,
-	userId: string
-): Promise<void> {
-	const detail = await getOrganizationDetailForUser(organizationId, userId)
-
-	if (detail.membership.role === 'owner') {
-		const ownerCount = await getMembershipCountByRole(organizationId, 'owner')
-		if (ownerCount <= 1) {
-			throw new Error(
-				'You are the last owner. Add another owner before leaving this organization.'
-			)
-		}
-	}
-
-	await db
-		.delete(organizationMemberships)
-		.where(
-			and(
-				eq(organizationMemberships.organizationId, organizationId),
-				eq(organizationMemberships.userId, userId)
-			)
-		)
+		.set({ role })
+		.where(eq(organizationMemberships.id, membershipId))
 }
 
 export async function deleteOrganization(

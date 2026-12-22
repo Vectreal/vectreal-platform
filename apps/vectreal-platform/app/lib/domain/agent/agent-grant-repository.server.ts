@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 
-import { getDbClient } from '../../../db/client'
+import { getDbClient, type DbTransaction } from '../../../db/client'
 import { agentGrants } from '../../../db/schema/auth/agent-grants'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { organizations } from '../../../db/schema/core/organizations'
@@ -59,10 +59,31 @@ export async function deleteAgentGrant(
 }
 
 /**
+ * Remove everything the user approved in one organization, for a membership
+ * that ends. Left behind, an approval would work again the day they are added
+ * back.
+ */
+export async function deleteAgentGrantsInOrganization(
+	tx: DbTransaction,
+	userId: string,
+	organizationId: string
+): Promise<void> {
+	await tx
+		.delete(agentGrants)
+		.where(
+			and(
+				eq(agentGrants.userId, userId),
+				eq(agentGrants.organizationId, organizationId)
+			)
+		)
+}
+
+/**
  * The grant an agent token acts under, with the user's current role in its
- * organization and that organization's name, all read in one query: null when there is no grant for this client, or when the user
- * is no longer a member of the organization it names. Leaving an organization
- * deletes the membership but not the grant, so the join is what retires it.
+ * organization and that organization's name, all read in one query: null when
+ * there is no grant for this client, or when the user is no longer a member of
+ * the organization it names. Ending a membership deletes its grants too; the
+ * join still holds for a grant left from before it did.
  */
 export async function findAgentGrantForMember(
 	userId: string,
@@ -107,6 +128,9 @@ export async function findAgentGrantForMember(
  * no caller can record a grant into an organization the user is not part of.
  * Role is deliberately not checked: what a member may do is decided per
  * request, as the intersection of these scopes and their role.
+ *
+ * The membership row stays locked until the grant is written, so a removal at
+ * the same moment waits and then deletes this grant with the membership.
  */
 export async function upsertAgentGrant(input: {
 	userId: string
@@ -125,6 +149,7 @@ export async function upsertAgentGrant(input: {
 				)
 			)
 			.limit(1)
+			.for('key share')
 
 		if (!membership) {
 			throw new AgentGrantOrganizationError()

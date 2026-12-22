@@ -1,8 +1,8 @@
 /**
  * `findAgentGrantForMember` against real tables: the database half of the
  * agent token check. It decides which organization a token acts in, so it
- * must return nothing once the user has left that organization, even though
- * leaving deletes only the membership and not the grant.
+ * must return nothing once the user has left that organization, also for a
+ * grant that outlived the membership.
  *
  * Also the dashboard's half: listing a user's grants with their organization
  * names, and deleting one, which must never reach another user's row for the
@@ -79,7 +79,7 @@ describe('findAgentGrantForMember', () => {
 			scopes: ['projects:read', 'embed:manage']
 		})
 
-		// Leaving the organization removes the membership; the grant stays.
+		// The membership alone, as a grant from before leaving deleted both.
 		await db
 			.delete(schema.organizationMemberships)
 			.where(

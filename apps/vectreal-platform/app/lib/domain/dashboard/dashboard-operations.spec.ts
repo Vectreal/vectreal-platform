@@ -38,6 +38,7 @@ const EXPECTED: Record<DashboardOperation, MembershipRole[]> = {
 	'scene:delete': ['owner', 'admin'],
 	'organization:update': ['owner', 'admin'],
 	'organization:delete': ['owner'],
+	'organization:hand-over': ['owner'],
 	'organization-member:invite': ['owner', 'admin'],
 	'organization-member:update': ['owner', 'admin'],
 	'organization-member:remove': ['owner', 'admin'],
