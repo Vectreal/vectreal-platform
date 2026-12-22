@@ -325,16 +325,15 @@ export async function cancelOrganizationSubscriptions(
 
 	const canceledIds: string[] = []
 	try {
-		const running = new Map<string, Set<string>>()
+		const running = new Map<string, Stripe.Subscription[]>()
 		for (const row of rows) {
-			const subscriptions = await findRunningSubscriptions(row)
-			running.set(
-				row.organizationId,
-				new Set(subscriptions.map(({ id }) => id))
-			)
+			running.set(row.organizationId, await findRunningSubscriptions(row))
 		}
 
-		// A customer can be shared, and not every subscription carries a label.
+		// A label settles whose it is. Without one, whoever stored it has it.
+		const unlabeled = [...running.values()]
+			.flat()
+			.filter(({ metadata }) => !metadata.organization_id)
 		const storedElsewhere = await db
 			.select({ id: orgSubscriptions.stripeSubscriptionId })
 			.from(orgSubscriptions)
@@ -342,16 +341,25 @@ export async function cancelOrganizationSubscriptions(
 				and(
 					inArray(
 						orgSubscriptions.stripeSubscriptionId,
-						[...running.values()].flatMap((ids) => [...ids])
+						unlabeled.map(({ id }) => id)
 					),
 					notInArray(orgSubscriptions.organizationId, [...organizationIds])
 				)
 			)
 		const keep = new Set(storedElsewhere.map(({ id }) => id))
+		const contested = rows.find(
+			({ stripeSubscriptionId }) =>
+				stripeSubscriptionId && keep.has(stripeSubscriptionId)
+		)
+		if (contested) {
+			throw new Error(
+				`Subscription ${contested.stripeSubscriptionId} is stored for more than one organization`
+			)
+		}
 
 		for (const { organizationId, stripeSubscriptionId } of rows) {
-			for (const id of running.get(organizationId) ?? []) {
-				// Two of them can share a customer.
+			for (const { id } of running.get(organizationId) ?? []) {
+				// The lookups overlap, and two of them can share a customer.
 				if (keep.has(id) || canceledIds.includes(id)) continue
 				if (await cancelAndConfirm(id)) canceledIds.push(id)
 			}
@@ -450,7 +458,15 @@ async function cancelAndConfirm(subscriptionId: string): Promise<boolean> {
 	let subscription: Stripe.Subscription
 	let canceledHere = true
 	try {
-		subscription = await subscriptions.cancel(subscriptionId, {}, WHILE_WAITING)
+		/*
+		  No retry by the SDK: after a lost answer it would be told that the
+		  subscription is missing, as if someone else had canceled it.
+		*/
+		subscription = await subscriptions.cancel(
+			subscriptionId,
+			{},
+			{ ...WHILE_WAITING, maxNetworkRetries: 0 }
+		)
 	} catch (error) {
 		subscription = await subscriptions.retrieve(
 			subscriptionId,

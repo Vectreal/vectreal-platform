@@ -750,7 +750,10 @@ describe('ending an organization', () => {
 		const limits = { timeout: 10_000, maxNetworkRetries: 1 }
 		const { retrieve, list, search, cancel } = stripe.subscriptions
 		expect(retrieve.mock.calls.map((call) => call[2])).toEqual([limits])
-		expect(cancel.mock.calls.map((call) => call[2])).toEqual([limits])
+		// Retried by the SDK, its own cancellation would look like someone else's.
+		expect(cancel.mock.calls.map((call) => call[2])).toEqual([
+			{ ...limits, maxNetworkRetries: 0 }
+		])
 		expect(list.mock.calls).toEqual([[{ customer, limit: 100 }, limits]])
 		expect(search.mock.calls.map((call) => call[1])).toEqual([limits])
 	})
@@ -776,6 +779,32 @@ describe('ending an organization', () => {
 		await end([id])
 
 		expect(canceled()).toEqual(subscriptionIds)
+	})
+
+	it('cancels one labeled for it, whoever else stored it', async () => {
+		const { id, subscriptionIds } = await organization([{}])
+		const other = await organization([{ metadata: {} }])
+		await db
+			.update(schema.orgSubscriptions)
+			.set({ stripeSubscriptionId: subscriptionIds[0] })
+			.where(eq(schema.orgSubscriptions.organizationId, other.id))
+
+		await end([id])
+
+		expect(canceled()).toEqual(subscriptionIds)
+	})
+
+	it('cancels nothing when two organizations stored one without a label', async () => {
+		const { id, subscriptionIds } = await organization([{ metadata: {} }])
+		const other = await organization([{ metadata: {} }])
+		await db
+			.update(schema.orgSubscriptions)
+			.set({ stripeSubscriptionId: subscriptionIds[0] })
+			.where(eq(schema.orgSubscriptions.organizationId, other.id))
+
+		await expect(end([id])).rejects.toThrow(/nothing was deleted/i)
+		expect(canceled()).toEqual([])
+		expect(await left([id])).toEqual([id])
 	})
 
 	it('says it is gone, not half done, when someone else deleted it first', async () => {
