@@ -6,6 +6,7 @@ import {
 	newAccountDestination,
 	getSafeNextPath
 } from '../../../lib/domain/auth/auth-redirect.server'
+import { EmailConflictError } from '../../../lib/domain/user/email-conflict'
 import { initializeUserDefaults } from '../../../lib/domain/user/user-repository.server'
 import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { createSupabaseClient } from '../../../lib/supabase.server'
@@ -57,7 +58,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 			})
 		}
 
-		return redirect(buildSigninErrorRedirect('user_init_failed', next))
+		return redirect(
+			buildSigninErrorRedirect(
+				dbError instanceof EmailConflictError
+					? 'email_conflict'
+					: 'user_init_failed',
+				next
+			)
+		)
 	}
 
 	const posthog = (context as PostHogContext).posthog

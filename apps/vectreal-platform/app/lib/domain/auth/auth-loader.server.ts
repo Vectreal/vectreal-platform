@@ -4,6 +4,7 @@ import { getAuthUser } from '../../http/auth.server'
 import { reportServerError } from '../../observability/report-server-error.server'
 import { hasSupabaseAuthCookie } from '../../sessions/supabase-auth-cookie'
 import { createSupabaseClient } from '../../supabase.server'
+import { EmailConflictError } from '../user/email-conflict'
 import {
 	initializeUserDefaults,
 	type UserWithDefaults
@@ -87,17 +88,26 @@ export async function loadAuthenticatedUser(
 	request: Request
 ): Promise<AuthLoaderResult> {
 	const { user } = await loadAuthenticatedSession(request)
+	return { user, userWithDefaults: await setUpUser(request, user) }
+}
 
+/**
+ * Makes sure a signed-in person has a profile, an organization and a project,
+ * for a caller that has the user already. Asking for the session again would
+ * fail once a loader beside it has ended that session.
+ *
+ * @throws Redirects to /sign-in when their email is on another profile
+ */
+export async function setUpUser(
+	request: Request,
+	user: User
+): Promise<UserWithDefaults> {
 	try {
-		// Initialize user defaults (creates user in local DB, default org, and project)
-		const userWithDefaults = await initializeUserDefaults(user)
-
-		return { user, userWithDefaults }
+		return await initializeUserDefaults(user)
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error)
 		reportServerError(error, { request })
 
-		if (message.startsWith('email_conflict:')) {
+		if (error instanceof EmailConflictError) {
 			const { client } = await createSupabaseClient(request)
 			try {
 				await client.auth.signOut({ scope: 'local' })

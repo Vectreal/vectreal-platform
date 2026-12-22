@@ -31,7 +31,10 @@ import {
 } from '../../components/dashboard'
 import { useAuthResumeRevalidation } from '../../hooks/use-auth-resume-revalidation'
 import { useDashboardInternalPages } from '../../hooks/use-dashboard-internal-pages'
-import { loadAuthenticatedSession } from '../../lib/domain/auth/auth-loader.server'
+import {
+	loadAuthenticatedSession,
+	setUpUser
+} from '../../lib/domain/auth/auth-loader.server'
 import { getOrgSubscription } from '../../lib/domain/billing/entitlement-service.server'
 import { getSidebarProjects } from '../../lib/domain/project/project-repository.server'
 import {
@@ -66,8 +69,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 	])
 
 	// Safety net: if the user has no org yet (e.g. bypassed onboarding), send them
-	// through onboarding which calls initializeUserDefaults and creates the org.
+	// through onboarding. Set up first, because this redirect wins over the route
+	// below, which would send someone who cannot have a profile to the sign-in.
 	if (orgs.length === 0) {
+		await setUpUser(request, user)
 		return redirect('/onboarding')
 	}
 
