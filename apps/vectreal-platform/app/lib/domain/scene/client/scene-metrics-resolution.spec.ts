@@ -40,6 +40,19 @@ describe('resolveSceneMetrics', () => {
 		expect(metrics.textureCount).toEqual({ initial: 7, current: 6 })
 	})
 
+	// Its report starts from the saved version and names no steps.
+	it('shows the stored counts of an optimized scene opened again', () => {
+		const metrics = resolveSceneMetrics({
+			stats: {
+				...stats,
+				optimized: { ...COUNTS, primitivesCount: 100 }
+			} as SceneStatsData,
+			report: reportWith([])
+		})
+
+		expect(metrics.primitives).toEqual({ initial: 300, current: 100 })
+	})
+
 	it('shows no improvement for a scene stored without a pass', () => {
 		const metrics = resolveSceneMetrics({ stats, report: reportWith([]) })
 

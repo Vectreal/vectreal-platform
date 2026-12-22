@@ -163,8 +163,8 @@ export const resolveSceneMetrics = ({
 		runtime
 	})
 
-	// Once a pass has run, the stored counts are the previous save's, so what
-	// this run left is read from its report.
+	// A report that names applied steps describes a newer document than the
+	// stored counts, which are the previous save's.
 	const storedCounts = hasAppliedOptimizations ? null : stats?.optimized
 
 	const vertices = resolvePair({
