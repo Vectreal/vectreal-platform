@@ -9,11 +9,17 @@ import { organizationMemberships } from '../../../db/schema/core/organization-me
 import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
 import { projects } from '../../../db/schema/project/projects'
+import { reportServerError } from '../../observability/report-server-error.server'
 import { deleteAgentGrantsInOrganization } from '../agent/agent-grant-repository.server'
 import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
+import { cancelOrganizationSubscriptions } from '../billing/stripe-subscription-sync.server'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
-import { endOrganizations, lockOrganizations } from './end-organization.server'
+import {
+	deleteOrganizationRows,
+	lockOrganizations,
+	OrganizationNotDeletedError
+} from './end-organization.server'
 import { mayManageMember } from './organization-member-rules'
 
 import type {
@@ -372,37 +378,57 @@ async function setRole(
 /**
  * Deletes an organization its owner has emptied. The projects-first rule is
  * this page's own, so nobody loses scenes to a button about the organization.
+ *
+ * What can refuse is asked twice: before Stripe, so nothing is canceled for a
+ * deletion that was never going to happen, and again once nothing can change.
  */
 export async function deleteOrganization(
 	organizationId: string,
 	userId: string
 ): Promise<void> {
-	const files = await db.transaction(async (tx) => {
-		// Not even a project may be added between the count and the delete.
-		await lockOrganizations(tx, [organizationId], 'update')
+	await assertMayDeleteOrganization(db, organizationId, userId)
+	const canceledIds = await cancelOrganizationSubscriptions([organizationId])
 
-		const detail = await getOrganizationDetailForUser(
-			organizationId,
-			userId,
-			tx
-		)
-		assertDashboardPermission('organization:delete', {
-			role: detail.membership.role
+	let files: string[]
+	try {
+		files = await db.transaction(async (tx) => {
+			await lockOrganizations(tx, [organizationId], 'update')
+			await assertMayDeleteOrganization(tx, organizationId, userId)
+			return deleteOrganizationRows(tx, [organizationId])
 		})
-
-		const projectsTotal = await tx.$count(
-			projects,
-			eq(projects.organizationId, organizationId)
-		)
-		if (projectsTotal > 0) {
-			throw new OrganizationChangeError(
-				'Delete all projects in this organization before deleting it',
-				409
-			)
-		}
-
-		return endOrganizations(tx, [organizationId])
-	})
+	} catch (error) {
+		if (canceledIds.length === 0) throw error
+		reportServerError(error, {
+			properties: { organizationId, canceledIds: canceledIds.join(',') }
+		})
+		throw new OrganizationNotDeletedError(error)
+	}
 
 	await deleteStorageObjects(files)
+}
+
+async function assertMayDeleteOrganization(
+	executor: DbExecutor,
+	organizationId: string,
+	userId: string
+): Promise<void> {
+	const detail = await getOrganizationDetailForUser(
+		organizationId,
+		userId,
+		executor
+	)
+	assertDashboardPermission('organization:delete', {
+		role: detail.membership.role
+	})
+
+	const projectsTotal = await executor.$count(
+		projects,
+		eq(projects.organizationId, organizationId)
+	)
+	if (projectsTotal > 0) {
+		throw new OrganizationChangeError(
+			'Delete all projects in this organization before deleting it',
+			409
+		)
+	}
 }

@@ -36,7 +36,10 @@ import {
 	hasEntitlement
 } from '../../lib/domain/billing/entitlement-service.server'
 import { QuotaExceededError } from '../../lib/domain/billing/quota-exceeded-error'
-import { SubscriptionNotCanceledError } from '../../lib/domain/billing/stripe-subscription-sync.server'
+import {
+	findSubscribedOrganizations,
+	SubscriptionNotCanceledError
+} from '../../lib/domain/billing/stripe-subscription-sync.server'
 import {
 	limitNoticeFor,
 	resolveUpgradeAction
@@ -49,6 +52,7 @@ import {
 	type MembershipRole
 } from '../../lib/domain/dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../../lib/domain/dashboard/dashboard-permissions.server'
+import { OrganizationNotDeletedError } from '../../lib/domain/organization/end-organization.server'
 import { mayManageMember } from '../../lib/domain/organization/organization-member-rules'
 import {
 	changeOrganizationMembership,
@@ -192,7 +196,8 @@ function makeOwnerAction(
 }
 
 function deleteOrganizationAction(
-	organizationName: string
+	organizationName: string,
+	hasPaidSubscription: boolean
 ): PendingOrganizationAction {
 	return {
 		plan: {
@@ -202,6 +207,9 @@ function deleteOrganizationAction(
 			consequences: [
 				'Every member loses access immediately',
 				'API keys scoped to this organization stop working',
+				...(hasPaidSubscription
+					? ['Its paid subscription is canceled immediately']
+					: []),
 				'This cannot be undone'
 			],
 			confirmLabel: 'Delete organization',
@@ -244,14 +252,16 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		subscription,
 		orgMultiMember,
 		orgRoles,
-		seats
+		seats,
+		subscribed
 	] = await Promise.all([
 		getOrganizationMembers(organizationId, user.id),
 		getOrganizationProjectsTotal(organizationId, user.id),
 		getOrgSubscription(organizationId),
 		hasEntitlement(organizationId, 'org_multi_member'),
 		hasEntitlement(organizationId, 'org_roles'),
-		getQuotaLimit(organizationId, 'org_seats')
+		getQuotaLimit(organizationId, 'org_seats'),
+		findSubscribedOrganizations([organizationId])
 	])
 
 	/*
@@ -290,6 +300,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		members,
 		projectsTotal,
 		billing: subscription,
+		hasPaidSubscription: subscribed.length > 0,
 		entitlements: {
 			orgMultiMember: orgMultiMember.granted,
 			orgRoles: orgRoles.granted
@@ -501,6 +512,10 @@ export async function action({ request, params }: Route.ActionArgs) {
 			return data({ error: error.message, intent }, { status: 502 })
 		}
 
+		if (error instanceof OrganizationNotDeletedError) {
+			return data({ error: error.message, intent }, { status: 500 })
+		}
+
 		/*
 		  A seat refusal is not a server error. `inviteOrganizationMember` began
 		  throwing `QuotaExceededError` when `org_seats` moved off the inert
@@ -538,16 +553,13 @@ export async function action({ request, params }: Route.ActionArgs) {
 			)
 		}
 
-		/*
-		  The database failed, perhaps after Stripe had canceled. The error's own
-		  message is SQL, and the organization is still there.
-		*/
+		// The database failed, and its own message is SQL.
 		if (intent === 'delete-organization') {
 			reportServerError(error, { request })
 			return data(
 				{
 					error:
-						'We could not finish deleting this organization, but its subscription may already be canceled. Try again, or contact us if it keeps happening.',
+						'We could not delete this organization. Try again, or contact us if it keeps happening.',
 					intent
 				},
 				{ status: 500 }
@@ -590,6 +602,7 @@ export default function OrganizationDetailPage({
 		*/
 		entitlements,
 		seatNotice,
+		hasPaidSubscription,
 		isReadOnlyBillingState,
 		user
 	} = loaderData
@@ -988,7 +1001,9 @@ export default function OrganizationDetailPage({
 					<DestructiveActionButton
 						disabled={!canDeleteOrg || isReadOnlyBillingState}
 						onClick={() =>
-							setPendingAction(deleteOrganizationAction(organization.name))
+							setPendingAction(
+								deleteOrganizationAction(organization.name, hasPaidSubscription)
+							)
 						}
 					>
 						Delete organization

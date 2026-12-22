@@ -16,7 +16,7 @@
  *     (idempotent at the record level).
  */
 
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, notInArray } from 'drizzle-orm'
 import Stripe from 'stripe'
 
 import {
@@ -24,7 +24,7 @@ import {
 	type BillingState,
 	type Plan
 } from '../../../constants/plan-config'
-import { getDbClient, type DbTransaction } from '../../../db/client'
+import { getDbClient, type DbExecutor } from '../../../db/client'
 import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
 import { reportServerError } from '../../observability/report-server-error.server'
 import { getStripeClient } from '../../stripe.server'
@@ -232,50 +232,84 @@ export async function findOrganizationBySubscriptionId(
 // Ending organizations
 // ---------------------------------------------------------------------------
 
-/** Stripe did not confirm that every subscription has ended. */
+/** Not every subscription is confirmed to have ended. */
 export class SubscriptionNotCanceledError extends Error {
-	constructor(cause: unknown) {
+	/** What was canceled before it went wrong. That is not undone. */
+	readonly canceledIds: readonly string[]
+
+	constructor(canceledIds: readonly string[] = [], cause?: unknown) {
 		super(
-			'We could not confirm that the subscription is canceled, so nothing was deleted. Try again in a few minutes, or contact us if it keeps happening.',
+			canceledIds.length > 0
+				? 'A subscription was already canceled, but we could not confirm the rest, so nothing was deleted. Try again in a few minutes, or contact us if it keeps happening.'
+				: 'We could not confirm that the subscription is canceled, so nothing was deleted. Try again in a few minutes, or contact us if it keeps happening.',
 			{ cause }
 		)
 		this.name = 'SubscriptionNotCanceledError'
+		this.canceledIds = canceledIds
 	}
 }
 
 /** Stripe never bills these again, and refuses to cancel them. */
+const ENDED_STATES = [
+	'canceled',
+	'incomplete_expired'
+] as const satisfies readonly BillingState[]
+
 function hasEnded({ status }: Stripe.Subscription): boolean {
-	return status === 'canceled' || status === 'incomplete_expired'
+	return ENDED_STATES.some((ended) => ended === status)
 }
 
-/*
-  For each call: a transaction waits on it, and the SDK's own limit is 80
-  seconds.
-*/
-const WHILE_LOCKED: Stripe.RequestOptions = {
+/** For each call: a person waits on it, and the SDK's own limit is 80 seconds. */
+const WHILE_WAITING: Stripe.RequestOptions = {
 	timeout: 10_000,
 	maxNetworkRetries: 1
 }
 
 /**
+ * Which of these organizations have a subscription that is not recorded as
+ * ended. Reads only our own rows, never Stripe.
+ */
+export async function findSubscribedOrganizations(
+	organizationIds: readonly string[],
+	executor: DbExecutor = getDbClient()
+): Promise<string[]> {
+	const rows = await executor
+		.select({ organizationId: orgSubscriptions.organizationId })
+		.from(orgSubscriptions)
+		.where(
+			and(
+				inArray(orgSubscriptions.organizationId, [...organizationIds]),
+				isNotNull(orgSubscriptions.stripeSubscriptionId),
+				notInArray(orgSubscriptions.billingState, [...ENDED_STATES])
+			)
+		)
+	return rows.map(({ organizationId }) => organizationId)
+}
+
+/**
  * Cancels every subscription of organizations that are about to be deleted,
- * and returns only once Stripe has confirmed that none is left running.
+ * and returns only once Stripe has confirmed that none is left running. Each
+ * organization's row then says `canceled`, which `deleteOrganizationRows`
+ * asks for.
+ *
+ * Never call it inside a transaction: a slow Stripe would hold the locks, and
+ * a rollback does not undo a cancellation. Do whatever can still refuse the
+ * deletion first.
  *
  * All of them are read before the first is canceled, so an outage or a wrong
  * key usually shows while nothing has changed. An id Stripe does not know is
  * such a failure, not an ended subscription: Stripe keeps those, so it means
- * this is not the account that bills for it.
+ * this is not the account that bills for it. One that has ended counts as
+ * confirmed, so a retry finishes what an earlier call began.
  *
- * The rows stay locked: a webhook that would store a new subscription waits,
- * and then fails loudly on the missing organization.
- *
+ * @returns the ids this call canceled.
  * @throws {SubscriptionNotCanceledError} already reported.
  */
 export async function cancelOrganizationSubscriptions(
-	tx: DbTransaction,
 	organizationIds: readonly string[]
-): Promise<void> {
-	const rows = await tx
+): Promise<string[]> {
+	const db = getDbClient()
+	const rows = await db
 		.select({
 			organizationId: orgSubscriptions.organizationId,
 			stripeCustomerId: orgSubscriptions.stripeCustomerId,
@@ -283,24 +317,45 @@ export async function cancelOrganizationSubscriptions(
 		})
 		.from(orgSubscriptions)
 		.where(inArray(orgSubscriptions.organizationId, [...organizationIds]))
-		.for('update')
 
+	const canceledIds: string[] = []
 	try {
-		const running = new Set<string>()
+		const running = new Map<string, Set<string>>()
 		for (const row of rows) {
-			for (const { id } of await findRunningSubscriptions(row)) {
-				running.add(id)
-			}
+			const subscriptions = await findRunningSubscriptions(row)
+			running.set(
+				row.organizationId,
+				new Set(subscriptions.map(({ id }) => id))
+			)
 		}
-		for (const id of running) {
-			await cancelAndConfirm(id)
+
+		for (const { organizationId, stripeSubscriptionId } of rows) {
+			for (const id of running.get(organizationId) ?? []) {
+				await cancelAndConfirm(id)
+				canceledIds.push(id)
+			}
+			if (!stripeSubscriptionId) continue
+			// Only the subscription that was read: a newer one is not confirmed.
+			await db
+				.update(orgSubscriptions)
+				.set({ billingState: 'canceled', updatedAt: new Date() })
+				.where(
+					and(
+						eq(orgSubscriptions.organizationId, organizationId),
+						eq(orgSubscriptions.stripeSubscriptionId, stripeSubscriptionId)
+					)
+				)
 		}
 	} catch (error) {
 		reportServerError(error, {
-			properties: { organizationIds: organizationIds.join(',') }
+			properties: {
+				organizationIds: organizationIds.join(','),
+				canceledIds: canceledIds.join(',')
+			}
 		})
-		throw new SubscriptionNotCanceledError(error)
+		throw new SubscriptionNotCanceledError(canceledIds, error)
 	}
+	return canceledIds
 }
 
 /**
@@ -316,20 +371,22 @@ async function findRunningSubscriptions(row: {
 	stripeSubscriptionId: string | null
 }): Promise<Stripe.Subscription[]> {
 	const found: Stripe.Subscription[] = []
+	// Never been through a checkout, as every free organization.
+	if (!row.stripeSubscriptionId && !row.stripeCustomerId) return found
 
 	if (row.stripeSubscriptionId) {
 		found.push(
 			await getStripeClient().subscriptions.retrieve(
 				row.stripeSubscriptionId,
 				{},
-				WHILE_LOCKED
+				WHILE_WAITING
 			)
 		)
 	}
 	if (row.stripeCustomerId) {
 		const onCustomer = getStripeClient().subscriptions.list(
 			{ customer: row.stripeCustomerId, limit: 100 },
-			WHILE_LOCKED
+			WHILE_WAITING
 		)
 		for await (const subscription of onCustomer) {
 			found.push(subscription)
@@ -340,7 +397,7 @@ async function findRunningSubscriptions(row: {
 			query: `metadata['organization_id']:'${row.organizationId}'`,
 			limit: 100
 		},
-		WHILE_LOCKED
+		WHILE_WAITING
 	)
 	for await (const subscription of labeled) {
 		found.push(subscription)
@@ -357,13 +414,13 @@ async function cancelAndConfirm(subscriptionId: string): Promise<void> {
 	const { subscriptions } = getStripeClient()
 	let subscription: Stripe.Subscription
 	try {
-		subscription = await subscriptions.cancel(subscriptionId, {}, WHILE_LOCKED)
+		subscription = await subscriptions.cancel(subscriptionId, {}, WHILE_WAITING)
 	} catch (error) {
 		// It may have ended in the meantime, or only the answer got lost.
 		subscription = await subscriptions.retrieve(
 			subscriptionId,
 			{},
-			WHILE_LOCKED
+			WHILE_WAITING
 		)
 		if (!hasEnded(subscription)) throw error
 	}

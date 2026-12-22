@@ -1,10 +1,14 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 
+import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
 import { organizations } from '../../../db/schema/core/organizations'
 import { assets } from '../../../db/schema/project/assets'
 import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
-import { cancelOrganizationSubscriptions } from '../billing/stripe-subscription-sync.server'
+import {
+	findSubscribedOrganizations,
+	SubscriptionNotCanceledError
+} from '../billing/stripe-subscription-sync.server'
 
 import type { DbTransaction } from '../../../db/client'
 
@@ -35,50 +39,65 @@ export async function lockOrganizations(
 		.for(strength)
 }
 
+/** Nothing was deleted, but a subscription had already been canceled for it. */
+export class OrganizationNotDeletedError extends Error {
+	constructor(cause: unknown) {
+		super(
+			'A subscription was already canceled, but nothing was deleted. Try again, or contact us if it keeps happening.',
+			{ cause }
+		)
+		this.name = 'OrganizationNotDeletedError'
+	}
+}
+
 /**
- * The only way an organization ends: its Stripe subscriptions are canceled,
- * then its rows go, projects, scenes and keys with them.
+ * Deletes organizations with their projects, scenes and keys, inside the
+ * caller's transaction. The second of two steps:
  *
- * Runs inside the caller's transaction, after the caller has decided that
- * these organizations end. Whether they may is the caller's rule.
+ * 1. Check whatever can refuse, then `cancelOrganizationSubscriptions`,
+ *    outside any transaction.
+ * 2. In a transaction: `lockOrganizations`, check again, then this.
  *
- * Stripe comes first because the row naming a subscription goes with the
- * organization: canceled too late, a card is charged and nothing here knows
- * for what. It cannot be rolled back, so do whatever can still refuse before
- * calling this.
+ * The row that names a subscription goes with the organization. Deleted before
+ * Stripe has stopped, a card is charged and nothing here knows for what. So
+ * this refuses while one is not recorded as ended, such as one started between
+ * the two steps.
  *
  * Returns the storage paths of the files that went. Pass them to
  * `deleteStorageObjects` once the transaction has committed, never inside it:
  * a rollback brings the rows back, not the files.
  *
- * @throws {SubscriptionNotCanceledError} when Stripe does not confirm. Let it
- * roll the transaction back. A retry skips what is already canceled. Any other
- * error is the database's, and can leave the organization there with its
- * subscription canceled: report it and say so.
+ * @throws {SubscriptionNotCanceledError} Let it roll the transaction back.
  */
-export async function endOrganizations(
+export async function deleteOrganizationRows(
 	tx: DbTransaction,
 	organizationIds: readonly string[]
 ): Promise<string[]> {
 	if (organizationIds.length === 0) return []
 
-	const ids = [...organizationIds]
-	await lockOrganizations(tx, ids)
-	await cancelOrganizationSubscriptions(tx, ids)
-
-	return retryOnDeadlock(tx, (attempt) => deleteWithContent(attempt, ids))
+	return retryOnDeadlock(tx, (attempt) =>
+		deleteWithContent(attempt, [...organizationIds])
+	)
 }
 
-/** Deletes the organizations and names every file that went with them. */
 async function deleteWithContent(
 	tx: DbTransaction,
 	organizationIds: string[]
 ): Promise<string[]> {
 	/*
-	  Stripe has answered, so from here nothing may be added: a project made
-	  after they are listed would go with the organization, its files unnamed.
+	  From here nothing may be added: a project made after they are listed would
+	  go with the organization, its files unnamed.
 	*/
 	await lockOrganizations(tx, organizationIds, 'update')
+
+	// Held, so a webhook storing a new one waits, then fails loudly.
+	await tx
+		.select({ id: orgSubscriptions.id })
+		.from(orgSubscriptions)
+		.where(inArray(orgSubscriptions.organizationId, organizationIds))
+		.for('update')
+	const subscribed = await findSubscribedOrganizations(organizationIds, tx)
+	if (subscribed.length > 0) throw new SubscriptionNotCanceledError()
 
 	/*
 	  The cascade takes the rows that name the files, so they are read first.
