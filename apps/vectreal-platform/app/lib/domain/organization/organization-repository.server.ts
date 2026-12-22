@@ -27,6 +27,17 @@ export interface OrganizationDetail {
 	membership: typeof organizationMemberships.$inferSelect
 }
 
+/** A change this organization cannot make, said for the person asking. */
+export class OrganizationChangeError extends Error {
+	readonly status: 403 | 404 | 409
+
+	constructor(message: string, status: 403 | 404 | 409) {
+		super(message)
+		this.name = 'OrganizationChangeError'
+		this.status = status
+	}
+}
+
 async function getOrganizationDetailRow(
 	organizationId: string,
 	userId: string
@@ -66,7 +77,10 @@ export async function getOrganizationDetailForUser(
 ): Promise<OrganizationDetail> {
 	const detail = await getOrganizationDetailRow(organizationId, userId)
 	if (!detail) {
-		throw new Error('Organization not found or access denied')
+		throw new OrganizationChangeError(
+			'Organization not found or access denied',
+			404
+		)
 	}
 
 	return detail
@@ -229,17 +243,6 @@ const MEMBERSHIP_CHANGE_OPERATIONS: Record<
 	leave: null
 }
 
-/** A membership change this organization cannot make, said for the person asking. */
-export class MembershipChangeError extends Error {
-	readonly status: 403 | 404 | 409
-
-	constructor(message: string, status: 403 | 404 | 409) {
-		super(message)
-		this.name = 'MembershipChangeError'
-		this.status = status
-	}
-}
-
 /**
  * The only place a role changes, or a membership ends while its organization
  * and its person go on.
@@ -271,7 +274,7 @@ export async function changeOrganizationMembership(
 
 		const actor = memberships.find(({ userId }) => userId === actorUserId)
 		if (!actor) {
-			throw new MembershipChangeError(
+			throw new OrganizationChangeError(
 				'Organization not found or access denied',
 				404
 			)
@@ -287,12 +290,12 @@ export async function changeOrganizationMembership(
 				? actor
 				: memberships.find(({ userId }) => userId === change.userId)
 		if (!target) {
-			throw new MembershipChangeError('Member not found', 404)
+			throw new OrganizationChangeError('Member not found', 404)
 		}
 
 		if (change.type === 'hand-over') {
 			if (target.role === 'owner') {
-				throw new MembershipChangeError(
+				throw new OrganizationChangeError(
 					'This person is already an owner of the organization.',
 					409
 				)
@@ -303,7 +306,7 @@ export async function changeOrganizationMembership(
 		}
 
 		if (change.type !== 'leave' && !mayManageMember(actor.role, target.role)) {
-			throw new MembershipChangeError(
+			throw new OrganizationChangeError(
 				'Only organization owners can change or remove admins and owners.',
 				403
 			)
@@ -313,7 +316,7 @@ export async function changeOrganizationMembership(
 			change.role === 'owner' &&
 			actor.role !== 'owner'
 		) {
-			throw new MembershipChangeError(
+			throw new OrganizationChangeError(
 				'Only organization owners can make someone an owner.',
 				403
 			)
@@ -324,8 +327,8 @@ export async function changeOrganizationMembership(
 			({ id, role }) => role === 'owner' && id !== target.id
 		)
 		if (target.role === 'owner' && !staysOwner && !otherOwners) {
-			throw new MembershipChangeError(
-				'An organization needs an owner. Make someone else the owner first.',
+			throw new OrganizationChangeError(
+				'An organization needs an owner. Make someone else the owner first, or delete the organization.',
 				409
 			)
 		}

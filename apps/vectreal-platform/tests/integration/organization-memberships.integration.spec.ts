@@ -49,6 +49,7 @@ type Grants =
 interface Answer {
 	status: number
 	error?: string
+	location?: string | null
 }
 
 describe('organization memberships', () => {
@@ -91,7 +92,7 @@ describe('organization memberships', () => {
 			} as never)) as
 				Response | { data: { error?: string }; init: ResponseInit | null }
 			return result instanceof Response
-				? { status: result.status }
+				? { status: result.status, location: result.headers.get('location') }
 				: { status: result.init?.status ?? 200, error: result.data.error }
 		} catch (thrown) {
 			if (thrown instanceof Response) {
@@ -271,7 +272,11 @@ describe('organization memberships', () => {
 		it('a member can leave', async () => {
 			const answer = await post(cleo, { intent: 'leave-organization' })
 
-			expect(answer.status).toBeLessThan(400)
+			// Off the page they can no longer see, which would answer 404.
+			expect(answer).toEqual({
+				status: 302,
+				location: '/dashboard/organizations'
+			})
 			expect(await roles()).toEqual({ [ana]: 'owner', [ben]: 'admin' })
 		})
 

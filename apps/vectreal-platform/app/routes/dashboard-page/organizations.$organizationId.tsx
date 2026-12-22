@@ -56,7 +56,7 @@ import {
 	getOrganizationMembers,
 	getOrganizationProjectsTotal,
 	inviteOrganizationMember,
-	MembershipChangeError,
+	OrganizationChangeError,
 	updateOrganizationName
 } from '../../lib/domain/organization/organization-repository.server'
 import { getUserByEmail } from '../../lib/domain/user/user-repository.server'
@@ -318,8 +318,11 @@ export async function action({ request, params }: Route.ActionArgs) {
 	let detail
 	try {
 		detail = await getOrganizationDetailForUser(organizationId, user.id)
-	} catch {
-		throw new Response('Organization not found', { status: 404 })
+	} catch (error) {
+		if (error instanceof OrganizationChangeError) {
+			throw new Response('Organization not found', { status: 404 })
+		}
+		throw error
 	}
 
 	const { operation, whenReadOnly } = ORGANIZATION_ACTIONS[intent]
@@ -488,7 +491,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 			return data({ error: error.message, intent }, { status: 403 })
 		}
 
-		if (error instanceof MembershipChangeError) {
+		if (error instanceof OrganizationChangeError) {
 			return data({ error: error.message, intent }, { status: error.status })
 		}
 
@@ -588,14 +591,16 @@ export default function OrganizationDetailPage({
 		{ role: membership.role }
 	)
 
+	const ownersTotal = members.filter(
+		(member) => member.membership.role === 'owner'
+	).length
+
 	const [nameDraft, setNameDraft] = useState(organization.name)
 	const isNameDirty = nameDraft.trim() !== organization.name
 
 	/*
-	  All three of these used to be bare submit buttons: one click removed a
-	  teammate, left the organization, or deleted it outright. They now route
-	  through the shared confirmation, with deletion at the typed tier because it
-	  is the only one of the three that cannot be undone by re-inviting someone.
+	  Everything that takes access away is confirmed first. Deletion sits at the
+	  typed tier because it is the only one nobody can undo.
 	*/
 	const submit = useSubmit()
 	const csrfToken = useAuthenticityToken()
@@ -669,8 +674,8 @@ export default function OrganizationDetailPage({
 					<AlertCircle className="h-4 w-4" />
 					<AlertDescription>
 						This organization is in a read-only billing state. Until that is
-						settled, you can only change who has access: remove someone, leave,
-						or make someone else the owner.
+						settled, only removing people, leaving and handing over ownership
+						still work.
 					</AlertDescription>
 				</Alert>
 			)}
@@ -815,7 +820,9 @@ export default function OrganizationDetailPage({
 							membership.role,
 							member.membership.role
 						)
-						const canChangeRole = canManageRoles && mayManage
+						const isOnlyOwner =
+							member.membership.role === 'owner' && ownersTotal === 1
+						const canChangeRole = canManageRoles && mayManage && !isOnlyOwner
 						const canRemove = canRemoveMembers && !isCurrentUser && mayManage
 
 						return (
@@ -823,7 +830,8 @@ export default function OrganizationDetailPage({
 								key={member.membership.id}
 								className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
 							>
-								<div className="min-w-0 flex-1">
+								{/* A floor on the name, so the controls wrap before it vanishes. */}
+								<div className="min-w-40 flex-1">
 									<p className="truncate font-medium">
 										{member.user.name}
 										{isCurrentUser ? (
@@ -843,7 +851,7 @@ export default function OrganizationDetailPage({
 								</Badge>
 
 								{canChangeRole || canMakeOwner || canRemove ? (
-									<div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+									<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
 										{canChangeRole && (
 											<RemixForm method="post" className="flex gap-2">
 												<AuthenticityTokenInput />
