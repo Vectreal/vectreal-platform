@@ -670,6 +670,21 @@ describe('ending an organization', () => {
 			expect(await left(ids)).toEqual([])
 		})
 
+		it('cancels one found on a customer they share once', async () => {
+			const first = await organization([{ metadata: {} }])
+			const second = await organization([{}], { customer: first.customer })
+
+			const ids = await billing.cancelOrganizationSubscriptions([
+				first.id,
+				second.id
+			])
+
+			expect(ids.sort()).toEqual(
+				[...first.subscriptionIds, ...second.subscriptionIds].sort()
+			)
+			await deleteRows([first.id, second.id])
+		})
+
 		it('does nothing for none', async () => {
 			expect(await end([])).toEqual([])
 		})

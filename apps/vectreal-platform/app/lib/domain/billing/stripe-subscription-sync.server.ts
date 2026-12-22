@@ -331,6 +331,8 @@ export async function cancelOrganizationSubscriptions(
 
 		for (const { organizationId, stripeSubscriptionId } of rows) {
 			for (const id of running.get(organizationId) ?? []) {
+				// Two of them can share a customer.
+				if (canceledIds.includes(id)) continue
 				await cancelAndConfirm(id)
 				canceledIds.push(id)
 			}
