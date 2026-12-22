@@ -249,25 +249,19 @@ describe("a person's own organization", () => {
 		expect(await ownedBy(withoutOne)).toHaveLength(1)
 	})
 
-	it('keeps answering with the same project when there are several', async () => {
+	it('answers with the lowest project id when there are several', async () => {
 		const id = randomUUID()
 		userIds.push(id)
 		const { organization } = await signIn(id)
-		await db
-			.insert(schema.projects)
-			.values({ organizationId: organization.id, name: 'Second' })
-		const answered = (await signIn(id)).project
-		if (!answered) throw new Error('A new person gets a project')
+		// Written last, so only the order can bring it first.
+		const lowest = `00000000-0000-4000-8000-${id.slice(-12)}`
+		await db.insert(schema.projects).values({
+			id: lowest,
+			organizationId: organization.id,
+			name: 'Second'
+		})
 
-		// Rewrites the row, which moves it behind the other in an unordered read.
-		await db
-			.update(schema.projects)
-			.set({ name: 'Renamed' })
-			.where(eq(schema.projects.id, answered.id))
-
-		expect((await signIn(id)).project?.id).toBe(answered.id)
-		expect((await userRepository.getOrCreateDefaultProject(id)).id).toBe(
-			answered.id
-		)
+		expect((await signIn(id)).project?.id).toBe(lowest)
+		expect((await userRepository.getOrCreateDefaultProject(id)).id).toBe(lowest)
 	})
 })
