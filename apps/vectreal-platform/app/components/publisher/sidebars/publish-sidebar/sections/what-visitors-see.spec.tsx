@@ -19,6 +19,8 @@ import {
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	animationAtom,
+	cameraAtom,
+	controlsAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { WhatVisitorsSee } from './what-visitors-see'
@@ -88,6 +90,7 @@ describe('What visitors see', () => {
 			'info',
 			'hints',
 			'fullscreen',
+			'view',
 			'variants',
 			'switcher',
 			'playback',
@@ -151,6 +154,38 @@ describe('What visitors see', () => {
 		expect(store.get(presentationAtom).showFullscreenButton).toBe(true)
 		fireEvent.click(switchOf('Hints'))
 		expect(store.get(presentationAtom).showInteractionHint).toBe(true)
+	})
+
+	it('writes the zoom and turn buttons to the scene, and says what they do', async () => {
+		const store = renderSection()
+		fireEvent.click(switchOf('Zoom and turn buttons'))
+		expect(store.get(presentationAtom).showViewButtons).toBe(true)
+		expect(await aboutOf('Zoom and turn buttons')).toBe(
+			"Right edge, above full screen. Lets visitors who can't drag or pinch zoom, turn the view and reset it, one press at a time."
+		)
+	})
+
+	it('offers the zoom and turn buttons only while a camera lets visitors zoom or turn', async () => {
+		renderSection((store) => {
+			// Turning is scene-wide; zoom is each camera's own.
+			store.set(controlsAtom, (previous) => ({
+				...previous,
+				enableRotate: false
+			}))
+			store.set(cameraAtom, (previous) => ({
+				...previous,
+				cameras: previous.cameras?.map((camera) => ({
+					...camera,
+					constraints: { ...camera.constraints, zoom: { enabled: false } }
+				}))
+			}))
+		})
+		expect(switchOf('Zoom and turn buttons').hasAttribute('disabled')).toBe(
+			true
+		)
+		expect(await aboutOf('Zoom and turn buttons')).toBe(
+			'Shown while a camera lets visitors zoom or turn.'
+		)
 	})
 
 	it('turns playback on for a scene that animates', () => {

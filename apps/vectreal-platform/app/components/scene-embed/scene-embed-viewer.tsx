@@ -8,6 +8,7 @@ import { resolveBakedShadowSource } from '../../lib/domain/scene/client/baked-sh
 import {
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
+	shouldShowViewButtons,
 	shouldShowMaterialVariantPicker,
 	shouldShowInteractionHint,
 	shouldUnloadWhenOffscreen,
@@ -199,6 +200,7 @@ const SceneEmbedViewer = memo(
 					showFullscreenButton={shouldShowFullscreenButton(
 						sceneData?.presentation
 					)}
+					showViewButtons={shouldShowViewButtons(sceneData?.presentation)}
 					showInteractionHint={
 						allowInteractionHint &&
 						shouldShowInteractionHint(sceneData?.presentation)

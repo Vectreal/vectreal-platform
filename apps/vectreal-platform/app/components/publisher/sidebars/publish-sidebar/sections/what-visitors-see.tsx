@@ -1,15 +1,19 @@
 import { Toggle } from '@shared/components/ui/toggle'
-import { useAtom, useSetAtom } from 'jotai/react'
-import { useCallback, type FC } from 'react'
+import { canTurn, resolveCameraConstraints } from '@vctrl/core/scene-camera'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai/react'
+import { useCallback, useMemo, type FC } from 'react'
 
 import {
 	shouldShowFullscreenButton,
 	shouldShowInfoPopover,
-	shouldShowInteractionHint
+	shouldShowInteractionHint,
+	shouldShowViewButtons
 } from '../../../../../lib/domain/scene/scene-presentation'
 import { litVisitorControlAtom } from '../../../../../lib/stores/publisher-config-store'
 import {
 	animationAtom,
+	cameraAtom,
+	controlsAtom,
 	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { InfoTooltip } from '../../../../info-tooltip'
@@ -39,6 +43,26 @@ interface VisitorControlSetting {
 }
 
 /**
+ * Whether the view buttons would draw anything: some camera a visitor can
+ * stand on lets them zoom, or turn with room to move, read the way the viewer
+ * reads its limits.
+ * A scene with no saved camera is held to the scene-wide controls.
+ */
+function useCanZoomOrTurn(): boolean {
+	const camera = useAtomValue(cameraAtom)
+	const controls = useAtomValue(controlsAtom)
+	return useMemo(() => {
+		const cameras = camera?.cameras ?? []
+		const limits = cameras.length
+			? cameras.map((entry) =>
+					resolveCameraConstraints(entry.constraints, controls)
+				)
+			: [resolveCameraConstraints(undefined, controls)]
+		return limits.some((limit) => limit.zoom || canTurn(limit))
+	}, [camera, controls])
+}
+
+/**
  * Each visitor control's one stored setting, read and written as its tool
  * does, so a switch here and its twin in that tool are the same switch.
  */
@@ -51,10 +75,15 @@ function useVisitorControlSettings(): Record<
 	const switcher = useCameraSwitcherSetting()
 	const variants = useMaterialVariantSetting()
 	const sceneViewReturn = useSceneViewReturnSetting()
+	const canZoomOrTurn = useCanZoomOrTurn()
 
 	const setPresentationFlag = useCallback(
 		(
-			key: 'showInfoPopover' | 'showInteractionHint' | 'showFullscreenButton',
+			key:
+				| 'showInfoPopover'
+				| 'showInteractionHint'
+				| 'showFullscreenButton'
+				| 'showViewButtons',
 			shown: boolean
 		) => setPresentation((previous) => ({ ...previous, [key]: shown })),
 		[setPresentation]
@@ -72,6 +101,15 @@ function useVisitorControlSettings(): Record<
 		fullscreen: {
 			shown: shouldShowFullscreenButton(presentation),
 			setShown: (shown) => setPresentationFlag('showFullscreenButton', shown)
+		},
+		view: {
+			shown: shouldShowViewButtons(presentation),
+			setShown: (shown) => setPresentationFlag('showViewButtons', shown),
+			unavailableReason: canZoomOrTurn
+				? undefined
+				: 'Shown while a camera lets visitors zoom or turn.',
+			// Saved on before every camera's zoom and turning went off.
+			offStaysInReach: true
 		},
 		variants: {
 			shown: variants.pickerShown,

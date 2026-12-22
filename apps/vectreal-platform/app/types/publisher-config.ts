@@ -12,6 +12,7 @@ export type VisitorControl =
 	| 'info'
 	| 'hints'
 	| 'fullscreen'
+	| 'view'
 	| 'variants'
 	| 'switcher'
 	| 'playback'

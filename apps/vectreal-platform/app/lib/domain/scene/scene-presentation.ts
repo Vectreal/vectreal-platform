@@ -57,6 +57,7 @@ export function normalizePresentationSettings(
 		compressTexturesForGpu,
 		altText,
 		showFullscreenButton,
+		showViewButtons,
 		showInteractionHint,
 		unloadWhenOffscreen,
 		interactionStart,
@@ -81,6 +82,7 @@ export function normalizePresentationSettings(
 		...(typeof showFullscreenButton === 'boolean'
 			? { showFullscreenButton }
 			: {}),
+		...(typeof showViewButtons === 'boolean' ? { showViewButtons } : {}),
 		...(typeof showInteractionHint === 'boolean'
 			? { showInteractionHint }
 			: {}),
@@ -153,6 +155,16 @@ export function shouldShowFullscreenButton(
 	presentation: ScenePresentationSettings | undefined | null
 ): boolean {
 	return presentation?.showFullscreenButton === true
+}
+
+/**
+ * Whether a published scene draws the viewer's zoom, turn and reset buttons.
+ * Absent means not shown; see `ScenePresentationSettings.showViewButtons`.
+ */
+export function shouldShowViewButtons(
+	presentation: ScenePresentationSettings | undefined | null
+): boolean {
+	return presentation?.showViewButtons === true
 }
 
 /**
@@ -266,7 +278,8 @@ export function describeViewerPresentation(
 	return [
 		describeViewerLoading(presentation),
 		shouldShowInfoPopover(presentation ?? undefined) && 'Info button',
-		shouldShowFullscreenButton(presentation) && 'Full screen'
+		shouldShowFullscreenButton(presentation) && 'Full screen',
+		shouldShowViewButtons(presentation) && 'Zoom and turn buttons'
 	]
 		.filter(Boolean)
 		.join(' · ')
