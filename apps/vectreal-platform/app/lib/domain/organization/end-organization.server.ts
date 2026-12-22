@@ -5,6 +5,7 @@ import { organizations } from '../../../db/schema/core/organizations'
 import { assets } from '../../../db/schema/project/assets'
 import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
+import { reportServerError } from '../../observability/report-server-error.server'
 import {
 	findSubscribedOrganizations,
 	SubscriptionNotCanceledError
@@ -19,7 +20,9 @@ import type { DbTransaction } from '../../../db/client'
  *
  * `no key update` leaves ordinary work alone: a save or an upload references
  * the organization and would wait on a full `update`. Ask for `update` only
- * when nothing may be added either, such as a first project.
+ * when nothing may be added either, such as a first project. Not when there are
+ * projects to delete: `deleteOrganizationRows` gets out of a deadlock by giving
+ * its own locks back, and cannot give back yours.
  *
  * Always in id order, so two callers with overlapping lists cannot wait for
  * each other.
@@ -67,7 +70,8 @@ export class OrganizationNotDeletedError extends Error {
  * `deleteStorageObjects` once the transaction has committed, never inside it:
  * a rollback brings the rows back, not the files.
  *
- * @throws {SubscriptionNotCanceledError} Let it roll the transaction back.
+ * @throws {SubscriptionNotCanceledError} already reported. Let it roll the
+ * transaction back.
  */
 export async function deleteOrganizationRows(
 	tx: DbTransaction,
@@ -97,7 +101,13 @@ async function deleteWithContent(
 		.where(inArray(orgSubscriptions.organizationId, organizationIds))
 		.for('update')
 	const subscribed = await findSubscribedOrganizations(organizationIds, tx)
-	if (subscribed.length > 0) throw new SubscriptionNotCanceledError()
+	if (subscribed.length > 0) {
+		const error = new SubscriptionNotCanceledError()
+		reportServerError(error, {
+			properties: { organizationIds: subscribed.join(',') }
+		})
+		throw error
+	}
 
 	/*
 	  The cascade takes the rows that name the files, so they are read first.

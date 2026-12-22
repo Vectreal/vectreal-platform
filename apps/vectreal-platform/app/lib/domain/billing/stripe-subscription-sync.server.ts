@@ -26,6 +26,7 @@ import {
 } from '../../../constants/plan-config'
 import { getDbClient, type DbExecutor } from '../../../db/client'
 import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
+import { organizations } from '../../../db/schema/core/organizations'
 import { reportServerError } from '../../observability/report-server-error.server'
 import { getStripeClient } from '../../stripe.server'
 import { resolvePlanMetadata } from './stripe-price-plan'
@@ -311,12 +312,16 @@ export async function cancelOrganizationSubscriptions(
 	const db = getDbClient()
 	const rows = await db
 		.select({
-			organizationId: orgSubscriptions.organizationId,
+			organizationId: organizations.id,
 			stripeCustomerId: orgSubscriptions.stripeCustomerId,
 			stripeSubscriptionId: orgSubscriptions.stripeSubscriptionId
 		})
-		.from(orgSubscriptions)
-		.where(inArray(orgSubscriptions.organizationId, [...organizationIds]))
+		.from(organizations)
+		.leftJoin(
+			orgSubscriptions,
+			eq(orgSubscriptions.organizationId, organizations.id)
+		)
+		.where(inArray(organizations.id, [...organizationIds]))
 
 	const canceledIds: string[] = []
 	try {
@@ -364,8 +369,9 @@ export async function cancelOrganizationSubscriptions(
  * The stored row names one subscription. Two checkouts at once, or a plan
  * change that failed to cancel the old one, can leave others: on the same
  * customer, or on a second customer that only the label ties to the
- * organization. Search lags by up to a minute, so it adds to the exact
- * lookups and replaces neither.
+ * organization. An organization that stored nothing is searched for too: its
+ * first checkout may be paid and not have reached us. Search lags by up to a
+ * minute, so it adds to the exact lookups and replaces neither.
  */
 async function findRunningSubscriptions(row: {
 	organizationId: string
@@ -373,17 +379,20 @@ async function findRunningSubscriptions(row: {
 	stripeSubscriptionId: string | null
 }): Promise<Stripe.Subscription[]> {
 	const found: Stripe.Subscription[] = []
-	// Never been through a checkout, as every free organization.
-	if (!row.stripeSubscriptionId && !row.stripeCustomerId) return found
 
 	if (row.stripeSubscriptionId) {
-		found.push(
-			await getStripeClient().subscriptions.retrieve(
-				row.stripeSubscriptionId,
-				{},
-				WHILE_WAITING
-			)
+		const stored = await getStripeClient().subscriptions.retrieve(
+			row.stripeSubscriptionId,
+			{},
+			WHILE_WAITING
 		)
+		// Two organizations claim it, and this row may be the only one naming it.
+		if (!hasEnded(stored) && !mayBelongTo(stored, row.organizationId)) {
+			throw new Error(
+				`Subscription ${stored.id} of organization ${row.organizationId} is labeled for another`
+			)
+		}
+		found.push(stored)
 	}
 	if (row.stripeCustomerId) {
 		const onCustomer = getStripeClient().subscriptions.list(
@@ -405,11 +414,20 @@ async function findRunningSubscriptions(row: {
 		found.push(subscription)
 	}
 
-	return found.filter((subscription) => {
-		// Checkout labels each one; never cancel what another one pays for.
-		const owner = subscription.metadata.organization_id
-		return !hasEnded(subscription) && (!owner || owner === row.organizationId)
-	})
+	return found.filter(
+		(subscription) =>
+			!hasEnded(subscription) && mayBelongTo(subscription, row.organizationId)
+	)
+}
+
+/** Checkout labels each one. Never cancel what another organization pays for. */
+function mayBelongTo(
+	{ metadata }: Stripe.Subscription,
+	organizationId: string
+): boolean {
+	return (
+		!metadata.organization_id || metadata.organization_id === organizationId
+	)
 }
 
 async function cancelAndConfirm(subscriptionId: string): Promise<void> {

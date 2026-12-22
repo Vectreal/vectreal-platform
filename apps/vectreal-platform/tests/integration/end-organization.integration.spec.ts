@@ -504,6 +504,7 @@ describe('ending an organization', () => {
 			const { id } = await organization([{}])
 
 			await expect(deleteRows([id])).rejects.toThrow(/nothing was deleted/i)
+			expect(reported).toHaveBeenCalledOnce()
 			expect(await left([id])).toEqual([id])
 		})
 
@@ -613,10 +614,25 @@ describe('ending an organization', () => {
 			const { id } = await organization()
 			// The row every organization starts with.
 			await db.insert(schema.orgSubscriptions).values({ organizationId: id })
-			stripe.configured = false
 
 			await end([id])
 
+			expect(canceled()).toEqual([])
+			expect(await left([id])).toEqual([])
+		})
+
+		it('a first checkout that is paid and has not reached us, once canceled', async () => {
+			const { id } = await organization()
+			atStripe.set('sub_unsynced', {
+				id: 'sub_unsynced',
+				customer: 'cus_unsynced',
+				status: 'active',
+				metadata: { organization_id: id }
+			})
+
+			await end([id])
+
+			expect(canceled()).toEqual(['sub_unsynced'])
 			expect(await left([id])).toEqual([])
 		})
 	})
@@ -690,16 +706,15 @@ describe('ending an organization', () => {
 		})
 	})
 
-	it('never cancels a subscription another organization pays for', async () => {
-		const other = randomUUID()
+	it('neither cancels nor forgets a subscription labeled for another', async () => {
 		const { id } = await organization([
-			{ metadata: { organization_id: other } }
+			{ metadata: { organization_id: randomUUID() } }
 		])
 
-		await end([id])
-
+		await expect(end([id])).rejects.toThrow(/nothing was deleted/i)
 		expect(canceled()).toEqual([])
-		expect(await left([id])).toEqual([])
+		expect(reported).toHaveBeenCalledOnce()
+		expect(await left([id])).toEqual([id])
 	})
 
 	it('gives Stripe 10 seconds a call', async () => {
