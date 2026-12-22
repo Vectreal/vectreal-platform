@@ -22,8 +22,8 @@ export class AgentGrantOrganizationError extends Error {
 
 /**
  * Every client the user has approved, one row each, with the name of the
- * organization it acts in. The name is read even when the user has since left
- * that organization, so the dashboard can say which one a dead grant named.
+ * organization it acts in. Membership is not asked for, so a grant that
+ * outlived it, from before leaving deleted both, still shows what it named.
  */
 export async function listAgentGrants(
 	userId: string
