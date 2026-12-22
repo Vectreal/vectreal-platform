@@ -129,8 +129,9 @@ export async function findAgentGrantForMember(
  * Role is deliberately not checked: what a member may do is decided per
  * request, as the intersection of these scopes and their role.
  *
- * The membership row stays locked until the grant is written, so a removal at
- * the same moment waits and then deletes this grant with the membership.
+ * The organization row is held first, against `lockOrganizations`: a removal
+ * at the same moment waits and then deletes this grant with the membership, or
+ * goes first and leaves no membership to find here.
  */
 export async function upsertAgentGrant(input: {
 	userId: string
@@ -139,6 +140,12 @@ export async function upsertAgentGrant(input: {
 	scopes: readonly AgentScope[]
 }): Promise<AgentGrant> {
 	return db.transaction(async (tx) => {
+		await tx
+			.select({ id: organizations.id })
+			.from(organizations)
+			.where(eq(organizations.id, input.organizationId))
+			.for('key share')
+
 		const [membership] = await tx
 			.select({ role: organizationMemberships.role })
 			.from(organizationMemberships)
@@ -149,7 +156,6 @@ export async function upsertAgentGrant(input: {
 				)
 			)
 			.limit(1)
-			.for('key share')
 
 		if (!membership) {
 			throw new AgentGrantOrganizationError()

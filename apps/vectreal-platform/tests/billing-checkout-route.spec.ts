@@ -205,7 +205,7 @@ describe('an organization whose subscription is live', () => {
 		const response = await action(post())
 
 		expect(response.status).toBe(201)
-		expect(stripe.subscriptions.retrieve).toHaveBeenCalledWith(SUBSCRIPTION_ID)
+		expect(stripe.subscriptions.retrieve.mock.calls[0][0]).toBe(SUBSCRIPTION_ID)
 		expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
 		expect(stripe.subscriptions.update).toHaveBeenCalledOnce()
 	})

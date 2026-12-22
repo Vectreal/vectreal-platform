@@ -36,6 +36,7 @@ import {
 	hasEntitlement
 } from '../../lib/domain/billing/entitlement-service.server'
 import { QuotaExceededError } from '../../lib/domain/billing/quota-exceeded-error'
+import { SubscriptionNotCanceledError } from '../../lib/domain/billing/stripe-subscription-sync.server'
 import {
 	limitNoticeFor,
 	resolveUpgradeAction
@@ -485,7 +486,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 		}
 
 		await deleteOrganization(organizationId, user.id)
-		return data({ success: true, intent, message: 'Organization deleted.' })
+		return redirect(DASHBOARD_ROUTES.ORGANIZATIONS)
 	} catch (error) {
 		if (error instanceof DashboardPermissionError) {
 			return data({ error: error.message, intent }, { status: 403 })
@@ -493,6 +494,10 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 		if (error instanceof OrganizationChangeError) {
 			return data({ error: error.message, intent }, { status: error.status })
+		}
+
+		if (error instanceof SubscriptionNotCanceledError) {
+			return data({ error: error.message, intent }, { status: 502 })
 		}
 
 		/*

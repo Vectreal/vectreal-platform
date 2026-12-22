@@ -1,13 +1,19 @@
 import { and, asc, count, eq, sql } from 'drizzle-orm'
 
-import { getDbClient, type DbTransaction } from '../../../db/client'
+import {
+	getDbClient,
+	type DbExecutor,
+	type DbTransaction
+} from '../../../db/client'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
 import { projects } from '../../../db/schema/project/projects'
 import { deleteAgentGrantsInOrganization } from '../agent/agent-grant-repository.server'
+import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
+import { endOrganizations, lockOrganizations } from './end-organization.server'
 import { mayManageMember } from './organization-member-rules'
 
 import type {
@@ -40,9 +46,10 @@ export class OrganizationChangeError extends Error {
 
 async function getOrganizationDetailRow(
 	organizationId: string,
-	userId: string
+	userId: string,
+	executor: DbExecutor
 ): Promise<OrganizationDetail | null> {
-	const rows = await db
+	const rows = await executor
 		.select({
 			organization: organizations,
 			membership: organizationMemberships
@@ -73,9 +80,14 @@ async function getOrganizationDetailRow(
 
 export async function getOrganizationDetailForUser(
 	organizationId: string,
-	userId: string
+	userId: string,
+	executor: DbExecutor = db
 ): Promise<OrganizationDetail> {
-	const detail = await getOrganizationDetailRow(organizationId, userId)
+	const detail = await getOrganizationDetailRow(
+		organizationId,
+		userId,
+		executor
+	)
 	if (!detail) {
 		throw new OrganizationChangeError(
 			'Organization not found or access denied',
@@ -261,11 +273,7 @@ export async function changeOrganizationMembership(
 	change: MembershipChange
 ): Promise<void> {
 	await db.transaction(async (tx) => {
-		await tx
-			.select({ id: organizations.id })
-			.from(organizations)
-			.where(eq(organizations.id, organizationId))
-			.for('no key update')
+		await lockOrganizations(tx, [organizationId])
 
 		const memberships = await tx
 			.select()
@@ -338,11 +346,6 @@ export async function changeOrganizationMembership(
 			return
 		}
 
-		/*
-		  Membership first. `upsertAgentGrant` holds a lock on that row while it
-		  records an approval, so this waits for one in flight and the delete
-		  below then sees it.
-		*/
 		await tx
 			.delete(organizationMemberships)
 			.where(eq(organizationMemberships.id, target.id))
@@ -361,30 +364,39 @@ async function setRole(
 		.where(eq(organizationMemberships.id, membershipId))
 }
 
+/**
+ * Deletes an organization its owner has emptied. The projects-first rule is
+ * this page's own, so nobody loses scenes to a button about the organization.
+ */
 export async function deleteOrganization(
 	organizationId: string,
 	userId: string
 ): Promise<void> {
-	const detail = await getOrganizationDetailForUser(organizationId, userId)
-	assertDashboardPermission('organization:delete', {
-		role: detail.membership.role
+	const files = await db.transaction(async (tx) => {
+		await lockOrganizations(tx, [organizationId])
+
+		const detail = await getOrganizationDetailForUser(
+			organizationId,
+			userId,
+			tx
+		)
+		assertDashboardPermission('organization:delete', {
+			role: detail.membership.role
+		})
+
+		const projectsTotal = await tx.$count(
+			projects,
+			eq(projects.organizationId, organizationId)
+		)
+		if (projectsTotal > 0) {
+			throw new OrganizationChangeError(
+				'Delete all projects in this organization before deleting it',
+				409
+			)
+		}
+
+		return endOrganizations(tx, [organizationId])
 	})
 
-	const projectsTotal = await getOrganizationProjectsTotal(
-		organizationId,
-		userId
-	)
-	if (projectsTotal > 0) {
-		throw new Error(
-			'Delete all projects in this organization before deleting it'
-		)
-	}
-
-	// No storage cleanup here, and this guard is why. Assets reach an
-	// organization only through `projects -> folders -> assets`, so an
-	// organization with no projects owns no assets, and `deleteProject` has
-	// already removed the objects for each project on the way out. Remove this
-	// check and organization deletion starts stranding storage that nothing can
-	// name afterwards.
-	await db.delete(organizations).where(eq(organizations.id, organizationId))
+	await deleteStorageObjects(files)
 }
