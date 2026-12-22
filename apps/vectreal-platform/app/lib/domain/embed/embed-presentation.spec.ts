@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 import {
 	resolveEmbedCameraControls,
 	resolveEmbedHotspotPresentation,
-	resolveEmbedInteractionHint
+	resolveEmbedInteractionHint,
+	resolveEmbedPictureOffset
 } from './embed-presentation'
 
 const resolve = (query: string) =>
@@ -145,5 +146,25 @@ describe('resolveEmbedInteractionHint', () => {
 		expect(hint('')).toBe(true)
 		expect(hint('hint=1')).toBe(true)
 		expect(hint('hint=0')).toBe(false)
+	})
+})
+
+describe('resolveEmbedPictureOffset', () => {
+	const offset = (query: string) =>
+		resolveEmbedPictureOffset(new URLSearchParams(query))
+
+	it('reads a percentage of the width, to either side', () => {
+		expect(offset('offsetX=12.5')).toBe(0.125)
+		expect(offset('offsetX=-20')).toBe(-0.2)
+	})
+
+	it('is none without the parameter, or with one that is not a number', () => {
+		for (const query of ['', 'offsetX=', 'offsetX=left', 'offsetX=Infinity'])
+			expect(offset(query)).toBe(0)
+	})
+
+	it('stops at half the view', () => {
+		expect(offset('offsetX=400')).toBe(0.5)
+		expect(offset('offsetX=-400')).toBe(-0.5)
 	})
 })

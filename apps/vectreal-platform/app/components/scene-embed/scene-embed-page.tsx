@@ -13,7 +13,8 @@ import { useEmbedPosterBridge } from '../../lib/domain/embed/embed-poster-bridge
 import {
 	resolveEmbedCameraControls,
 	resolveEmbedHotspotPresentation,
-	resolveEmbedInteractionHint
+	resolveEmbedInteractionHint,
+	resolveEmbedPictureOffset
 } from '../../lib/domain/embed/embed-presentation'
 import { parseEmbedViewerTheme } from '../../lib/domain/embed/embed-viewer-theme'
 import { useHostedPreviewBridge } from '../../lib/domain/embed/hosted-preview-bridge'
@@ -136,6 +137,12 @@ function useEmbedInteractionHint() {
 	return resolveEmbedInteractionHint(searchParams)
 }
 
+/** How far beside the middle the embedding page wants the picture. */
+function useEmbedPictureOffset() {
+	const [searchParams] = useSearchParams()
+	return resolveEmbedPictureOffset(searchParams)
+}
+
 interface SceneEmbedSceneProps extends SceneEmbedPageProps {
 	/**
 	 * Set where a poster stands in front of the scene until it is ready: the
@@ -170,6 +177,7 @@ const SceneEmbedScene = ({
 	const hotspotPresentation = useHotspotPresentation()
 	const showCameraControls = useEmbedCameraControls()
 	const allowInteractionHint = useEmbedInteractionHint()
+	const pictureOffset = useEmbedPictureOffset()
 	const embedTheme = useEmbedViewerTheme()
 	const bridge = useHostedPreviewBridge({
 		sceneId,
@@ -322,6 +330,7 @@ const SceneEmbedScene = ({
 				hotspotPresentation={hotspotPresentation}
 				showCameraControls={showCameraControls}
 				allowInteractionHint={allowInteractionHint}
+				pictureOffset={pictureOffset}
 				theme={theme ?? embedTheme}
 				branding={showsVectrealBranding ? <VectrealEmbedBadge /> : undefined}
 				/*
