@@ -4,6 +4,11 @@ import { XIcon } from 'lucide-react'
 import * as React from 'react'
 
 import { OVERLAY_CLOSE_CLASSNAME } from './overlay-close'
+import {
+	OVERLAY_BODY_CLASSNAME,
+	OVERLAY_FIT_CLASSNAME,
+	OVERLAY_FOOTER_CLASSNAME
+} from './overlay-scroll'
 
 function Dialog({
 	...props
@@ -61,21 +66,24 @@ function DialogContent({
 			<DialogPrimitive.Content
 				data-slot="dialog-content"
 				className={cn(
-					'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 z-overlay fixed top-[50%] left-[50%] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border p-6 shadow-lg duration-200 sm:max-w-lg',
+					'bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 z-overlay fixed top-[50%] left-[50%] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border shadow-lg duration-200 sm:max-w-lg',
+					OVERLAY_FIT_CLASSNAME,
 					className
 				)}
 				{...props}
 			>
-				{children}
-				{showCloseButton && (
-					<DialogPrimitive.Close
-						data-slot="dialog-close"
-						className={OVERLAY_CLOSE_CLASSNAME}
-					>
-						<XIcon className="size-4" />
-						<span className="sr-only">Close</span>
-					</DialogPrimitive.Close>
-				)}
+				<div data-slot="dialog-body" className={OVERLAY_BODY_CLASSNAME}>
+					{children}
+					{showCloseButton && (
+						<DialogPrimitive.Close
+							data-slot="dialog-close"
+							className={OVERLAY_CLOSE_CLASSNAME}
+						>
+							<XIcon className="size-4" />
+							<span className="sr-only">Close</span>
+						</DialogPrimitive.Close>
+					)}
+				</div>
 			</DialogPrimitive.Content>
 		</DialogPortal>
 	)
@@ -109,6 +117,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
 			data-slot="dialog-footer"
 			className={cn(
 				'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+				OVERLAY_FOOTER_CLASSNAME,
 				className
 			)}
 			{...props}

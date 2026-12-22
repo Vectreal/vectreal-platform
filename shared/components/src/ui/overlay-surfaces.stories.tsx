@@ -23,6 +23,14 @@ import {
 	CommandList
 } from './command'
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle
+} from './dialog'
+import {
 	Drawer,
 	DrawerContent,
 	DrawerDescription,
@@ -302,5 +310,34 @@ export const AlertDialogThemed: Story = {
 				</ThemedStage>
 			))}
 		</>
+	)
+}
+
+/**
+ * More than fits the screen: the body scrolls, the buttons stay in
+ * view, and an unbroken name wraps instead of widening the dialog.
+ */
+export const DialogLongerThanTheScreen: Story = {
+	parameters: { dualTheme: false },
+	render: () => (
+		<Dialog open>
+			<DialogContent>
+				<DialogHeader>
+					<DialogTitle>Move 60 scenes</DialogTitle>
+					<DialogDescription>
+						From {'Nordlys-Furniture-Lighting-and-Interiors-'.repeat(3)}
+					</DialogDescription>
+				</DialogHeader>
+				<ul className="space-y-2 text-sm">
+					{Array.from({ length: 60 }, (_, index) => (
+						<li key={index}>Scene {index + 1}</li>
+					))}
+				</ul>
+				<DialogFooter>
+					<Button variant="outline">Cancel</Button>
+					<Button>Move</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 	)
 }
