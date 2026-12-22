@@ -304,8 +304,11 @@ export async function cancelOrganizationSubscriptions(
 }
 
 /**
- * The stored row names one subscription, but its customer can hold another
- * that a plan change failed to cancel, so both are looked up.
+ * The stored row names one subscription. Two checkouts at once, or a plan
+ * change that failed to cancel the old one, can leave others: on the same
+ * customer, or on a second customer that only the label ties to the
+ * organization. Search lags by up to a minute, so it adds to the exact
+ * lookups and replaces neither.
  */
 async function findRunningSubscriptions(row: {
 	organizationId: string
@@ -331,6 +334,16 @@ async function findRunningSubscriptions(row: {
 		for await (const subscription of onCustomer) {
 			found.push(subscription)
 		}
+	}
+	const labeled = getStripeClient().subscriptions.search(
+		{
+			query: `metadata['organization_id']:'${row.organizationId}'`,
+			limit: 100
+		},
+		WHILE_LOCKED
+	)
+	for await (const subscription of labeled) {
+		found.push(subscription)
 	}
 
 	return found.filter((subscription) => {

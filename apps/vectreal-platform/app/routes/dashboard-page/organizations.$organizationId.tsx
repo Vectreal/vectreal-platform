@@ -62,6 +62,7 @@ import {
 } from '../../lib/domain/organization/organization-repository.server'
 import { getUserByEmail } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
+import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { Route } from './+types/organizations.$organizationId'
 
 import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
@@ -534,6 +535,22 @@ export async function action({ request, params }: Route.ActionArgs) {
 			return data(
 				{ error: 'Validation failed', fieldErrors, intent },
 				{ status: 400 }
+			)
+		}
+
+		/*
+		  The database failed, perhaps after Stripe had canceled. The error's own
+		  message is SQL, and the organization is still there.
+		*/
+		if (intent === 'delete-organization') {
+			reportServerError(error, { request })
+			return data(
+				{
+					error:
+						'We could not finish deleting this organization, but its subscription may already be canceled. Try again, or contact us if it keeps happening.',
+					intent
+				},
+				{ status: 500 }
 			)
 		}
 

@@ -52,7 +52,9 @@ export async function lockOrganizations(
  * a rollback brings the rows back, not the files.
  *
  * @throws {SubscriptionNotCanceledError} when Stripe does not confirm. Let it
- * roll the transaction back. A retry skips what is already canceled.
+ * roll the transaction back. A retry skips what is already canceled. Any other
+ * error is the database's, and can leave the organization there with its
+ * subscription canceled: report it and say so.
  */
 export async function endOrganizations(
 	tx: DbTransaction,
@@ -72,6 +74,12 @@ async function deleteWithContent(
 	tx: DbTransaction,
 	organizationIds: string[]
 ): Promise<string[]> {
+	/*
+	  Stripe has answered, so from here nothing may be added: a project made
+	  after they are listed would go with the organization, its files unnamed.
+	*/
+	await lockOrganizations(tx, organizationIds, 'update')
+
 	/*
 	  The cascade takes the rows that name the files, so they are read first.
 	  The locks wait for an upload that is just being recorded and stop the

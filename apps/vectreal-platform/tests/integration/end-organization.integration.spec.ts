@@ -12,7 +12,7 @@
 
 import { randomUUID } from 'node:crypto'
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import Stripe from 'stripe'
 import {
 	afterAll,
@@ -40,6 +40,7 @@ const stripe = vi.hoisted(() => ({
 	subscriptions: {
 		retrieve: vi.fn(),
 		list: vi.fn(),
+		search: vi.fn(),
 		cancel: vi.fn()
 	}
 }))
@@ -85,11 +86,15 @@ describe('ending an organization', () => {
 	const people = [ana, ben]
 	const organizationIds: string[] = []
 	const atStripe = new Map<string, FakeSubscription>()
+	const customers = new Set<string>()
 
 	/** An organization of Ana's, with whatever it has at Stripe. */
 	async function organization(
 		subscriptions: Partial<FakeSubscription>[] = [],
-		{ stored = 0, customer = `cus_${randomUUID()}` } = {}
+		{
+			stored = 0,
+			customer = `cus_${randomUUID()}`
+		}: { stored?: number | null; customer?: string } = {}
 	): Promise<{ id: string; subscriptionIds: string[]; customer: string }> {
 		const id = randomUUID()
 		organizationIds.push(id)
@@ -110,12 +115,13 @@ describe('ending an organization', () => {
 			return subscription.id
 		})
 		if (subscriptionIds.length > 0) {
+			customers.add(customer)
 			await db.insert(schema.orgSubscriptions).values({
 				organizationId: id,
 				plan: 'business',
 				billingState: 'active',
 				stripeCustomerId: customer,
-				stripeSubscriptionId: subscriptionIds[stored]
+				stripeSubscriptionId: stored === null ? null : subscriptionIds[stored]
 			})
 		}
 		return { id, subscriptionIds, customer }
@@ -184,6 +190,7 @@ describe('ending an organization', () => {
 
 	beforeEach(() => {
 		atStripe.clear()
+		customers.clear()
 		reported.mockReset()
 		stripe.configured = true
 		stripe.subscriptions.retrieve.mockReset().mockImplementation(async (id) => {
@@ -195,6 +202,7 @@ describe('ending an organization', () => {
 		stripe.subscriptions.list.mockReset().mockImplementation(async function* ({
 			customer
 		}) {
+			if (!customers.has(customer)) throw missing()
 			for (const subscription of [...atStripe.values()]) {
 				if (
 					subscription.customer === customer &&
@@ -204,6 +212,17 @@ describe('ending an organization', () => {
 				}
 			}
 		})
+		// Search returns every status, canceled included.
+		stripe.subscriptions.search
+			.mockReset()
+			.mockImplementation(async function* ({ query }: { query: string }) {
+				const label = /^metadata\['organization_id'\]:'(.+)'$/.exec(query)?.[1]
+				for (const subscription of [...atStripe.values()]) {
+					if (label && subscription.metadata.organization_id === label) {
+						yield { ...subscription }
+					}
+				}
+			})
 		stripe.subscriptions.cancel.mockReset().mockImplementation(async (id) => {
 			const subscription = atStripe.get(id)
 			if (!subscription || subscription.status === 'canceled') throw missing()
@@ -245,6 +264,39 @@ describe('ending an organization', () => {
 
 			expect(canceled().sort()).toEqual([...subscriptionIds].sort())
 			expect(await left([id])).toEqual([])
+		})
+
+		it('cancels one left behind on a second customer', async () => {
+			const { id, subscriptionIds } = await organization([
+				{},
+				{ customer: 'cus_from_a_second_checkout' }
+			])
+
+			await remove(ana, id)
+
+			expect(canceled().sort()).toEqual([...subscriptionIds].sort())
+			expect(await left([id])).toEqual([])
+		})
+
+		it('says the plan may be gone when the delete itself fails, and reports it', async () => {
+			const { id } = await organization([{}])
+			// The delete fails on a row that still names the organization.
+			await db.execute(
+				sql`create table ending_blocker (id uuid references organizations (id))`
+			)
+			try {
+				await db.execute(sql`insert into ending_blocker values (${id})`)
+
+				const answer = await remove(ana, id)
+
+				expect(answer.status).toBe(500)
+				expect(answer.error).toMatch(/may already be canceled/)
+				expect(canceled()).toHaveLength(1)
+				expect(await left([id])).toEqual([id])
+				expect(reported).toHaveBeenCalledOnce()
+			} finally {
+				await db.execute(sql`drop table ending_blocker`)
+			}
 		})
 
 		it('deletes nothing when Stripe fails, says so, and reports it', async () => {
@@ -364,7 +416,51 @@ describe('ending an organization', () => {
 		).toEqual([])
 	})
 
+	it('refuses an approval that waits for the delete, and still deletes', async () => {
+		const { upsertAgentGrant } =
+			await import('../../app/lib/domain/agent/agent-grant-repository.server')
+		const { id } = await organization([{}])
+		const cancel = stripe.subscriptions.cancel.getMockImplementation()!
+		let approval: Promise<string> | undefined
+		stripe.subscriptions.cancel.mockImplementation(async (subscriptionId) => {
+			approval = upsertAgentGrant({
+				userId: ana,
+				organizationId: id,
+				oauthClientId: randomUUID(),
+				scopes: ['projects:read']
+			}).then(
+				() => 'approved',
+				() => 'refused'
+			)
+			// Past Postgres' own deadlock check, so the delete would be the one stopped.
+			await new Promise((resolve) => setTimeout(resolve, 1500))
+			return cancel(subscriptionId)
+		})
+
+		expect((await remove(ana, id)).status).toBe(302)
+		expect(await approval).toBe('refused')
+	})
+
 	describe('what counts as confirmed', () => {
+		it('not a customer Stripe does not know', async () => {
+			const { id } = await organization([{ status: 'canceled' }])
+			customers.clear()
+
+			await expect(end([id])).rejects.toThrow(/nothing was deleted/i)
+			expect(await left([id])).toEqual([id])
+		})
+
+		it('a subscription on the customer that was never stored, once canceled', async () => {
+			const { id, subscriptionIds } = await organization([{ metadata: {} }], {
+				stored: null
+			})
+
+			await end([id])
+
+			expect(canceled()).toEqual(subscriptionIds)
+			expect(await left([id])).toEqual([])
+		})
+
 		it.each(['canceled', 'incomplete_expired'] as const)(
 			'a subscription Stripe already reports as %s',
 			async (status) => {
@@ -483,16 +579,17 @@ describe('ending an organization', () => {
 		expect(await left([id])).toEqual([])
 	})
 
-	it('gives Stripe 10 seconds a call, and asks for every status', async () => {
+	it('gives Stripe 10 seconds a call', async () => {
 		const { id, customer } = await organization([{}])
 
 		await end([id])
 
 		const limits = { timeout: 10_000, maxNetworkRetries: 1 }
-		const { retrieve, list, cancel } = stripe.subscriptions
+		const { retrieve, list, search, cancel } = stripe.subscriptions
 		expect(retrieve.mock.calls.map((call) => call[2])).toEqual([limits])
 		expect(cancel.mock.calls.map((call) => call[2])).toEqual([limits])
 		expect(list.mock.calls).toEqual([[{ customer, limit: 100 }, limits]])
+		expect(search.mock.calls.map((call) => call[1])).toEqual([limits])
 	})
 
 	it("leaves another organization's subscription on a shared customer alone", async () => {
@@ -562,6 +659,34 @@ describe('ending an organization', () => {
 			})
 
 			expect(await ended).toEqual([late.filePath])
+		})
+
+		it('names the files of a project added while it waits for a save', async () => {
+			const { id } = await organization()
+			const { folderId } = await project(id)
+			const recorded = file(folderId)
+
+			let ended: Promise<string[]> | undefined
+			let late: Promise<{ filePath: string } | undefined> | undefined
+			await db.transaction(async (tx) => {
+				await tx.insert(schema.assets).values(recorded)
+				ended = end([id])
+				await pause(300)
+				late = (async () => {
+					const added = file((await project(id)).folderId)
+					await db.insert(schema.assets).values(added)
+					return added
+				})().catch(() => undefined)
+				await pause(300)
+			})
+
+			const added = await late
+			expect((await ended)?.sort()).toEqual(
+				[recorded, ...(added ? [added] : [])]
+					.map(({ filePath }) => filePath)
+					.sort()
+			)
+			expect(await left([id])).toEqual([])
 		})
 
 		it('lets ordinary work finish while Stripe answers', async () => {
