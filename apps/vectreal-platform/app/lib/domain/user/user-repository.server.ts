@@ -1,4 +1,4 @@
-import { and, eq, or } from 'drizzle-orm'
+import { and, asc, desc, eq, or, sql } from 'drizzle-orm'
 
 export interface ProfileUpdateData {
 	role?: string | null
@@ -167,41 +167,73 @@ async function createOrganizationDb(
   on. One lookup for both the get-or-create below and the read-only question,
   so "can this reader buy a plan for that organization" cannot drift from
   "which organization does checkout sell to".
+
+  The stored reference counts only while the user is an owner there, which the
+  join decides. Without one, the choice is an organization they created, then
+  the oldest they own.
 */
 async function findDefaultOrganizationDb(
 	dbClient: DbClient,
 	userId: string
-): Promise<typeof organizations.$inferSelect | undefined> {
+): Promise<
+	| { organization: typeof organizations.$inferSelect; stored: boolean }
+	| undefined
+> {
+	const stored = sql<boolean>`${users.defaultOrganizationId} is not distinct from ${organizations.id}`
+
 	return dbClient
-		.select({ organization: organizations })
-		.from(organizations)
+		.select({ organization: organizations, stored })
+		.from(organizationMemberships)
 		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, organizations.id)
+			organizations,
+			eq(organizations.id, organizationMemberships.organizationId)
 		)
+		.innerJoin(users, eq(users.id, organizationMemberships.userId))
 		.where(
 			and(
 				eq(organizationMemberships.userId, userId),
-				eq(organizationMemberships.role, 'owner'),
-				eq(organizations.name, 'My Organization')
+				eq(organizationMemberships.role, 'owner')
 			)
 		)
+		.orderBy(
+			desc(stored),
+			desc(sql`${organizations.ownerId} is not distinct from ${userId}`),
+			asc(organizations.createdAt),
+			asc(organizations.id)
+		)
 		.limit(1)
-		.then((rows) => rows[0]?.organization)
+		.then((rows) => rows[0])
 }
 
 async function getOrCreateDefaultOrganizationDb(
 	dbClient: DbClient,
 	userId: string
 ): Promise<typeof organizations.$inferSelect> {
+	const settled = await findDefaultOrganizationDb(dbClient, userId)
+	if (settled?.stored) return settled.organization
+
 	return dbClient.transaction(async (tx) => {
-		const existingOrg = await findDefaultOrganizationDb(tx as DbClient, userId)
+		// Two first requests at once must agree, so the second waits here and
+		// then finds what the first one stored. `no key update` leaves inserts
+		// that only reference the user, such as a membership, unblocked.
+		await tx
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.id, userId))
+			.for('no key update')
 
-		if (existingOrg) {
-			return existingOrg
-		}
+		const found = await findDefaultOrganizationDb(tx as DbClient, userId)
+		if (found?.stored) return found.organization
 
-		return await createOrganizationDb(tx, userId, 'My Organization')
+		const organization =
+			found?.organization ??
+			(await createOrganizationDb(tx as DbClient, userId, 'My Organization'))
+		await tx
+			.update(users)
+			.set({ defaultOrganizationId: organization.id })
+			.where(eq(users.id, userId))
+
+		return organization
 	})
 }
 
@@ -224,6 +256,21 @@ async function getUserOrganizationMembershipDb(
 	return membership[0] || null
 }
 
+/** Ordered, so an organization with several projects always answers with one. */
+async function findDefaultProjectDb(
+	dbClient: DbClient,
+	organizationId: string
+): Promise<typeof projects.$inferSelect | null> {
+	const [project] = await dbClient
+		.select()
+		.from(projects)
+		.where(eq(projects.organizationId, organizationId))
+		.orderBy(asc(projects.id))
+		.limit(1)
+
+	return project ?? null
+}
+
 async function getOrCreateDefaultProjectDb(
 	dbClient: DbClient,
 	userId: string,
@@ -244,12 +291,7 @@ async function getOrCreateDefaultProjectDb(
 		throw new Error('User does not have permission to access this organization')
 	}
 
-	let project = await dbClient
-		.select()
-		.from(projects)
-		.where(eq(projects.organizationId, orgId))
-		.limit(1)
-		.then((rows) => rows[0])
+	let project = await findDefaultProjectDb(dbClient, orgId)
 
 	if (!project) {
 		const [newProject] = await dbClient
@@ -268,17 +310,15 @@ async function getOrCreateDefaultProjectDb(
 export async function getOrCreateDefaultOrganization(
 	userId: string
 ): Promise<typeof organizations.$inferSelect> {
-	return await db.transaction(async (tx) => {
-		return await getOrCreateDefaultOrganizationDb(tx as DbClient, userId)
-	})
+	return await getOrCreateDefaultOrganizationDb(db, userId)
 }
 
 /** The user's own organization, without creating one when it is missing. */
 export async function findDefaultOrganizationId(
 	userId: string
 ): Promise<string | null> {
-	const organization = await findDefaultOrganizationDb(db, userId)
-	return organization?.id ?? null
+	const found = await findDefaultOrganizationDb(db, userId)
+	return found?.organization.id ?? null
 }
 
 export async function getUserOrganizations(userId: string): Promise<
@@ -321,12 +361,10 @@ export async function initializeUserDefaults(
 			user.id
 		)
 
-		const existingProject = await (tx as DbClient)
-			.select()
-			.from(projects)
-			.where(eq(projects.organizationId, organization.id))
-			.limit(1)
-			.then((rows) => rows[0] ?? null)
+		const existingProject = await findDefaultProjectDb(
+			tx as DbClient,
+			organization.id
+		)
 
 		// Avoid write-on-read side effects for existing users when navigating.
 		const project =

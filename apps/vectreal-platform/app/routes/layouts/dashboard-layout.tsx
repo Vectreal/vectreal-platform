@@ -34,7 +34,10 @@ import { useDashboardInternalPages } from '../../hooks/use-dashboard-internal-pa
 import { loadAuthenticatedSession } from '../../lib/domain/auth/auth-loader.server'
 import { getOrgSubscription } from '../../lib/domain/billing/entitlement-service.server'
 import { getSidebarProjects } from '../../lib/domain/project/project-repository.server'
-import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
+import {
+	findDefaultOrganizationId,
+	getUserOrganizations
+} from '../../lib/domain/user/user-repository.server'
 import { shouldRevalidateWithinScope } from '../../lib/navigation/dashboard-route-behavior'
 import { usePostHog } from '../../lib/posthog/posthog-react'
 import { buildMeta } from '../../lib/seo'
@@ -55,9 +58,10 @@ export const meta: MetaFunction = () =>
 
 export async function loader({ request }: Route.LoaderArgs) {
 	const { user } = await loadAuthenticatedSession(request)
-	const [sidebarProjects, orgs] = await Promise.all([
+	const [sidebarProjects, orgs, organizationId] = await Promise.all([
 		getSidebarProjects(user.id, 3),
-		getUserOrganizations(user.id)
+		getUserOrganizations(user.id),
+		findDefaultOrganizationId(user.id)
 	])
 
 	// Safety net: if the user has no org yet (e.g. bypassed onboarding), send them
@@ -66,9 +70,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 		return redirect('/onboarding')
 	}
 
-	const primaryOrgId = orgs[0]?.organization.id ?? null
-	const { plan } = primaryOrgId
-		? await getOrgSubscription(primaryOrgId)
+	// Null for a member who owns nothing yet: the route below creates theirs.
+	const { plan } = organizationId
+		? await getOrgSubscription(organizationId)
 		: { plan: 'free' as const }
 
 	/*
@@ -95,7 +99,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		avatarUrl: (user.user_metadata?.avatar_url as string | undefined) ?? null
 	}
 
-	return data({ actor, sidebarProjects, plan })
+	return data({ actor, sidebarProjects, organizationId, plan })
 }
 
 /**
@@ -125,7 +129,8 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
  */
 
 const DashboardLayout = () => {
-	const { actor, sidebarProjects, plan } = useLoaderData<typeof loader>()
+	const { actor, sidebarProjects, organizationId, plan } =
+		useLoaderData<typeof loader>()
 	const internalPages = useDashboardInternalPages()
 	const { consent } = useConsent()
 	const posthog = usePostHog()
@@ -137,11 +142,10 @@ const DashboardLayout = () => {
 	const fetchers = useFetchers()
 	const [sidebarOpen, setSidebarOpen] = useState(true)
 
-	const orgId = sidebarProjects[0]?.organizationId
 	useEffect(() => {
-		if (!orgId) return
-		posthog?.group('organization', orgId, { plan })
-	}, [orgId, plan, posthog])
+		if (!organizationId) return
+		posthog?.group('organization', organizationId, { plan })
+	}, [organizationId, plan, posthog])
 
 	const handleSidebarOpenChange = (open: boolean) => {
 		setSidebarOpen(open)

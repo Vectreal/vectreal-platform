@@ -115,16 +115,14 @@ describe('plan limits refuse at the boundary', () => {
 		])
 
 		/*
-		  Named exactly 'My Organization' because `prepareSceneUpload` resolves the
-		  acting org through `getOrCreateDefaultOrganization`, which matches on that
-		  literal name plus an owner membership. Any other name and the scene tests
-		  would create a second org and measure the wrong one - which fails loudly
-		  rather than quietly, since the new org holds no scenes and the refusal
-		  assertions would stop seeing a refusal.
+		  `prepareSceneUpload` resolves the acting org through
+		  `getOrCreateDefaultOrganization`, which finds this one because the owner
+		  owns no other. Without the owner membership below, the scene tests would
+		  create a second org and measure that one.
 		*/
 		await db.insert(schema.organizations).values({
 			id: organizationId,
-			name: 'My Organization',
+			name: `quota-${organizationId}`,
 			ownerId
 		})
 		await db
