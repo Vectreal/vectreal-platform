@@ -19,8 +19,8 @@ import {
 } from '../../lib/stores/scene-settings-store'
 import { useSceneSaveFlow } from './use-scene-save-flow'
 
-import type { SceneStatsData } from '../../types/api'
 import type { SceneEditSettings } from '../../lib/domain/scene/client/scene-history'
+import type { SceneStatsData } from '../../types/api'
 import type { SceneMetaState } from '../../types/publisher-config'
 import type { SaveSceneResult } from '../../types/publisher-scene'
 import type { SceneOptimizationRuntimeState } from '../../types/scene-optimization'
