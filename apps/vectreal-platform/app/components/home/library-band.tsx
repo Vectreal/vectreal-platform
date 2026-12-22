@@ -25,6 +25,9 @@ interface Shot {
 	height: number
 }
 
+/** Every desktop frame's size, so the window they share fits each one whole. */
+const DESKTOP_FRAME = { width: 2016, height: 1260 }
+
 /*
   The dashboard as `scripts/capture-home-product-shots.ts` cut it: one frame
   per caption, cut to what that caption names, per theme and per width,
@@ -36,8 +39,7 @@ export const LIBRARY_FRAMES: readonly { desktop: Shot; phone: Shot }[] = [
 		desktop: {
 			light: projectsDesktopLightUrl,
 			dark: projectsDesktopDarkUrl,
-			width: 2016,
-			height: 1190
+			...DESKTOP_FRAME
 		},
 		phone: {
 			light: projectsPhoneLightUrl,
@@ -50,22 +52,20 @@ export const LIBRARY_FRAMES: readonly { desktop: Shot; phone: Shot }[] = [
 		desktop: {
 			light: teamDesktopLightUrl,
 			dark: teamDesktopDarkUrl,
-			width: 2032,
-			height: 946
+			...DESKTOP_FRAME
 		},
 		phone: {
 			light: teamPhoneLightUrl,
 			dark: teamPhoneDarkUrl,
 			width: 860,
-			height: 1418
+			height: 1464
 		}
 	},
 	{
 		desktop: {
 			light: sceneDesktopLightUrl,
 			dark: sceneDesktopDarkUrl,
-			width: 2032,
-			height: 1880
+			...DESKTOP_FRAME
 		},
 		phone: {
 			light: scenePhoneLightUrl,
@@ -80,13 +80,11 @@ export const LIBRARY_FRAMES: readonly { desktop: Shot; phone: Shot }[] = [
 const FrameShot = ({
 	shot,
 	alt,
-	className,
-	fit
+	className
 }: {
 	shot: Shot
 	alt: string
 	className: string
-	fit: 'contain' | 'cover'
 }) => (
 	<>
 		<ProgressiveImage
@@ -95,7 +93,6 @@ const FrameShot = ({
 			width={shot.width}
 			height={shot.height}
 			loading="lazy"
-			fit={fit}
 			className={cn(className, 'dark:hidden')}
 		/>
 		<ProgressiveImage
@@ -104,22 +101,29 @@ const FrameShot = ({
 			width={shot.width}
 			height={shot.height}
 			loading="lazy"
-			fit={fit}
 			className={cn(className, 'hidden dark:block')}
 		/>
 	</>
 )
 
 /**
- * The dashboard's frames in their lit frame, the story's stage: the frame of
- * the station the scroll has reached shows, and the others fade out under it.
- * A wide screen shows each frame whole. A phone holds the window to about
- * half the view, so the caption under it stays in sight, and shows the top of
- * each frame, where what its caption names begins.
+ * The dashboard's frames in one window, the story's stage: the frame of the
+ * station the scroll has reached shows, and the others fade out under it. The
+ * window stands up and to the right over a lit card, so the light shows along
+ * its bottom and left. Both stay inside the stage's column, clear of the
+ * caption beside it. A wide screen's frames share the window's shape and fill
+ * it. A phone holds the window to about half the view, so the caption under it
+ * stays in sight, and shows the top of each frame, where what its caption
+ * names begins.
  */
 export const LibraryFrames = ({ station }: { station: number }) => (
-	<div className="ds-lit w-full rounded-3xl p-3 sm:p-4" data-reveal>
-		<div className="grid aspect-3/4 max-h-[55svh] w-full grid-cols-1 grid-rows-1 sm:aspect-16/10 sm:max-h-none">
+	<div className="grid w-full" data-reveal>
+		<div
+			aria-hidden="true"
+			className="ds-lit mt-5 mr-4 rounded-3xl [grid-area:1/1] sm:mt-12 sm:mr-10"
+		/>
+		{/* A width of its own: the height's cap would narrow it through its shape. */}
+		<div className="ds-overlay z-1 mb-5 ml-4 grid aspect-3/4 max-h-[50svh] w-[calc(100%-1rem)] grid-cols-1 grid-rows-1 overflow-hidden rounded-2xl border [grid-area:1/1] sm:mb-12 sm:ml-10 sm:aspect-16/10 sm:max-h-none sm:w-[calc(100%-2.5rem)]">
 			{LIBRARY_FRAMES.map((frame, index) => {
 				const shown = index === station
 				return (
@@ -136,16 +140,14 @@ export const LibraryFrames = ({ station }: { station: number }) => (
 								shot={frame.desktop}
 								alt={COPY.screens[index].alt}
 								className="size-full"
-								fit="contain"
 							/>
 						</div>
-						<div className="size-full overflow-hidden rounded-2xl sm:hidden">
+						<div className="size-full sm:hidden">
 							<FrameShot
 								shot={frame.phone}
 								alt={COPY.screens[index].alt}
 								// Its own height, so the window shows its top.
 								className="w-full"
-								fit="cover"
 							/>
 						</div>
 					</div>
