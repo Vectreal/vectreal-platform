@@ -10,15 +10,18 @@ const {
 	findDefaultOrganizationId,
 	getOrCreateDefaultOrganization,
 	getOrgSubscription,
-	getUserOrganizations
+	getUserOrganizations,
+	setUpUser
 } = vi.hoisted(() => ({
 	findDefaultOrganizationId: vi.fn(),
 	getOrCreateDefaultOrganization: vi.fn(),
 	getOrgSubscription: vi.fn(),
-	getUserOrganizations: vi.fn()
+	getUserOrganizations: vi.fn(),
+	setUpUser: vi.fn()
 }))
 
 vi.mock('../app/lib/domain/auth/auth-loader.server', () => ({
+	setUpUser,
 	loadAuthenticatedSession: vi.fn(async () => ({
 		user: { id: 'user-1', email: 'person@example.test', user_metadata: {} }
 	}))
@@ -80,5 +83,19 @@ describe('dashboard layout loader', () => {
 
 		expect(response).toBeInstanceOf(Response)
 		expect((response as Response).headers.get('Location')).toBe('/onboarding')
+	})
+
+	it('sends someone who cannot have a profile to the sign-in instead', async () => {
+		findDefaultOrganizationId.mockResolvedValue(null)
+		getUserOrganizations.mockResolvedValue([])
+		const toSignIn = Response.redirect('http://localhost/sign-in', 302)
+		setUpUser.mockRejectedValue(toSignIn)
+
+		await expect(load()).rejects.toBe(toSignIn)
+		// With the user it has: the route beside it may have ended the session.
+		expect(setUpUser).toHaveBeenLastCalledWith(
+			expect.any(Request),
+			expect.objectContaining({ id: 'user-1' })
+		)
 	})
 })
