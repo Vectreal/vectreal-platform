@@ -718,14 +718,18 @@ export const HOME_PAGE_COPY = {
 				{
 					eyebrow: 'Fabric',
 					title: 'Two velvets, one scene',
-					body: 'Pick a fabric from the swatches on the scene: each one is cut from its own velvet, so you choose by what you see.'
+					body: 'Pick a fabric and the scene switches with it: each swatch is cut from its own velvet, so you choose by what you see.'
 				},
 				{
 					eyebrow: 'Yours to run',
 					title: 'Built with you, then yours',
 					body: 'Your team changes the scene in the Publisher, and every page that shows it follows.'
 				}
-			]
+			],
+			/** A phone's fabric control, under stills of the scene: its name for assistive tech. */
+			fabricLabel: 'Fabric',
+			/** A phone scrolls through stills; this loads the scene itself, to turn by hand. */
+			explore: 'Explore in 3D'
 		}
 	},
 	sample: {
