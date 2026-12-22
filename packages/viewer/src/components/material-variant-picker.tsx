@@ -32,8 +32,9 @@ const OWN_MATERIALS = ''
 
 const classes = {
 	row: 'vctrl-viewer-material-variants vv:pointer-events-none vv:flex vv:w-full vv:min-w-0 vv:justify-center',
+	// Enters a step after the camera switcher (`.vctrl-viewer-enter` in styles.css).
 	track:
-		'shell-panel vv:text-foreground vv:pointer-events-auto vv:flex vv:w-max vv:items-center vv:gap-0.5 vv:p-1',
+		'vctrl-viewer-enter vv:[--vctrl-enter-delay:120ms] shell-panel vv:text-foreground vv:pointer-events-auto vv:flex vv:w-max vv:items-center vv:gap-0.5 vv:p-1',
 	segment: cn(
 		CHROME_BUTTON,
 		'vv:h-7 vv:whitespace-nowrap vv:rounded-full vv:px-3 vv:text-xs vv:leading-none vv:font-medium',
@@ -52,7 +53,7 @@ const classes = {
 	*/
 	swatch:
 		'vv:bg-foreground/15 vv:ring-background vv:size-4 vv:shrink-0 vv:rounded-full vv:bg-cover vv:bg-center vv:ring-1',
-	stepper: 'vv:pointer-events-auto vv:max-w-full'
+	stepper: 'vv:pointer-events-auto vv:max-w-full vv:[--vctrl-enter-delay:120ms]'
 } as const
 
 const Swatch = ({ src }: { src?: string }) => (

@@ -15,7 +15,8 @@ export interface AnimationControlsProps {
 }
 
 const controlClasses = {
-	root: 'vctrl-viewer-animation-controls shell-panel vv:flex vv:items-center vv:gap-0.5 vv:p-1',
+	// Enters a step after the variant picker (`.vctrl-viewer-enter` in styles.css).
+	root: 'vctrl-viewer-animation-controls vctrl-viewer-enter vv:[--vctrl-enter-delay:240ms] shell-panel vv:flex vv:items-center vv:gap-0.5 vv:p-1',
 	button: cn(
 		CHROME_BUTTON,
 		'vv:flex vv:h-7 vv:w-7 vv:items-center vv:justify-center vv:rounded-full vv:p-0 vv:leading-none'

@@ -67,7 +67,8 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	// 2026 (Moritz) for the material variant picker, its track and the
 	// stepper it shares with the camera switcher (362.8), and from 365 to 367
 	// on 21 Dec 2026 (Moritz) for that picker's variant swatches (366.6), and
-	// from 367 to 369 for the fade a variant switch makes (368.1), under the
+	// from 367 to 369 for the fade a variant switch makes (368.1), which the
+	// staggered entrance of the bottom controls fits in too (368.8), under the
 	// 373 Moritz set on 22 Dec 2026 for it, the staggered controls entrance and
 	// the zoom and turn buttons together; still far below what an inlined
 	// dependency adds.
