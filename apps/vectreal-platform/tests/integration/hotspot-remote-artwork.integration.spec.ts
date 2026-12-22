@@ -27,6 +27,8 @@ import {
 	vi
 } from 'vitest'
 
+import { saveAccess } from './resolved-access'
+
 import type { HotspotDefinition } from '@vctrl/core'
 
 // The rejected path reclaims the request's uploads; there are none, but the
@@ -81,19 +83,14 @@ describe('linked marker artwork on save', () => {
 		payloadUrl
 	})
 
-	const save = (hotspots: HotspotDefinition[]) =>
-		saveSceneSettings(
-			{
-				action: 'commit-scene-save',
-				requestId: randomUUID(),
-				sceneId,
-				projectId,
-				meta: { name: 'Chair' },
-				settings: { hotspots },
-				sceneAssetIds: [modelAssetId]
-			} as never,
-			ownerId
-		)
+	const save = async (hotspots: HotspotDefinition[]) =>
+		saveSceneSettings(await saveAccess({ sceneId, projectId }, ownerId), {
+			action: 'commit-scene-save',
+			requestId: randomUUID(),
+			meta: { name: 'Chair' },
+			settings: { hotspots },
+			sceneAssetIds: [modelAssetId]
+		} as never)
 
 	const storedPayload = async () => {
 		const [row] = await db

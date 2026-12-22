@@ -18,6 +18,8 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { saveAccess, sceneAccess } from './resolved-access'
+
 import type { Optimizations, SceneSettings } from '@vctrl/core'
 
 vi.mock(
@@ -61,15 +63,13 @@ describe('the studio finish and the server', () => {
 		return assetId
 	}
 
-	const save = (
+	const save = async (
 		sceneId: string,
 		sceneAssetIds: string[],
 		settings: Partial<SceneSettings> = {}
 	) =>
 		sceneSettingsService.saveSceneSettingsFromAssetIds({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await saveAccess({ sceneId, projectId }, ownerId),
 			meta: { name: 'Chair', description: '', thumbnailUrl: '' },
 			settings: settings as SceneSettings,
 			sceneAssetIds,
@@ -78,9 +78,7 @@ describe('the studio finish and the server', () => {
 
 	const publish = async (sceneId: string) =>
 		sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			publishedAssetId: await makeAsset('published.glb')
 		})
 
@@ -238,8 +236,9 @@ describe('the studio finish and the server', () => {
 	it('keeps a stored finish out of what a settings-only save relinks as the model', async () => {
 		const { sceneId, finishId } = await draftWithStoredFinish()
 
+		const scene = await sceneAccess(sceneId, ownerId, 'scene:read')
 		const stored = await db.transaction((tx) =>
-			sceneSettingsService.readSceneSettingsWithin(tx, sceneId)
+			sceneSettingsService.readSceneSettingsWithin(tx, scene)
 		)
 
 		expect(stored?.sceneAssetIds).not.toContain(finishId)

@@ -32,6 +32,7 @@ import {
 	buildHotspotArtworkUrl,
 	hotspotArtworkFileName
 } from '../../app/lib/domain/scene/hotspot-artwork'
+import { sceneAccess } from './resolved-access'
 
 /*
   Storage and the session are faked at their boundaries: the session asset
@@ -102,6 +103,15 @@ describe('embed asset authorization', () => {
 	const textureAssetId = randomUUID()
 	const bakeAssetId = randomUUID()
 	const thumbnailAssetId = randomUUID()
+
+	const setPresentation = async (
+		patch: Parameters<typeof updateScenePresentation>[1],
+		id: string = sceneId
+	) =>
+		updateScenePresentation(
+			await sceneAccess(id, ownerId, 'scene:update'),
+			patch
+		)
 
 	beforeAll(async () => {
 		schema = await import('../../app/db/schema')
@@ -751,7 +761,7 @@ describe('embed asset authorization', () => {
 		}
 
 		it('serves every URL the manifest signs, and the key branch agrees', async () => {
-			await updateScenePresentation(sceneId, { showLoadingThumbnail: true })
+			await setPresentation({ showLoadingThumbnail: true })
 			const manifest = await signedManifest()
 
 			const urls = [
@@ -771,11 +781,11 @@ describe('embed asset authorization', () => {
 		})
 
 		it('stops serving the thumbnail once its author switches it off', async () => {
-			await updateScenePresentation(sceneId, { showLoadingThumbnail: true })
+			await setPresentation({ showLoadingThumbnail: true })
 			const issued = (await signedManifest()).assetRefs[thumbnailAssetId]
 			expect(issued).toBeDefined()
 
-			await updateScenePresentation(sceneId, { showLoadingThumbnail: false })
+			await setPresentation({ showLoadingThumbnail: false })
 
 			expect((await fetchSigned(issued.url)).status).toBe(404)
 			expect((await fetchKeyed(thumbnailAssetId)).status).toBe(404)
@@ -864,7 +874,7 @@ describe('embed asset authorization', () => {
 
 		it('keeps serving the published GLB the same URL named', async () => {
 			const manifest = await signedManifest()
-			await updateScenePresentation(sceneId, { showLoadingThumbnail: false })
+			await setPresentation({ showLoadingThumbnail: false })
 
 			const response = await fetchSigned(manifest.publishedModel.url)
 
@@ -887,7 +897,7 @@ describe('embed asset authorization', () => {
 				.set({ presentation: { showInfoPopover: false } })
 				.where(eq(schema.sceneSettings.id, settingsId))
 
-			const updated = await updateScenePresentation(sceneId, {
+			const updated = await setPresentation({
 				showLoadingThumbnail: true
 			})
 
@@ -908,9 +918,9 @@ describe('embed asset authorization', () => {
 				.set({ presentation: null })
 				.where(eq(schema.sceneSettings.id, settingsId))
 
-			expect(
-				await updateScenePresentation(sceneId, { showLoadingThumbnail: false })
-			).toEqual({ showLoadingThumbnail: false })
+			expect(await setPresentation({ showLoadingThumbnail: false })).toEqual({
+				showLoadingThumbnail: false
+			})
 		})
 
 		it("moves the settings timestamp the manifest's ETag is keyed on", async () => {
@@ -920,7 +930,7 @@ describe('embed asset authorization', () => {
 				.set({ updatedAt: stale })
 				.where(eq(schema.sceneSettings.id, settingsId))
 
-			await updateScenePresentation(sceneId, { showLoadingThumbnail: true })
+			await setPresentation({ showLoadingThumbnail: true })
 
 			const [row] = await db
 				.select({ updatedAt: schema.sceneSettings.updatedAt })
@@ -930,10 +940,15 @@ describe('embed asset authorization', () => {
 		})
 
 		it('answers null for a scene with no settings row', async () => {
+			const unsavedId = randomUUID()
+			await db.insert(schema.scenes).values({
+				id: unsavedId,
+				projectId,
+				folderId: null,
+				name: 'Never saved'
+			})
 			expect(
-				await updateScenePresentation(randomUUID(), {
-					showLoadingThumbnail: true
-				})
+				await setPresentation({ showLoadingThumbnail: true }, unsavedId)
 			).toBeNull()
 		})
 	})

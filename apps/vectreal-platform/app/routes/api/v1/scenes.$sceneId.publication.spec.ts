@@ -8,6 +8,7 @@ import {
 import { RouterContextProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { SceneChangedError } from '../../../lib/domain/access/scene-lock.server'
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { EntitlementRequiredError } from '../../../lib/domain/billing/entitlement-required-error'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 	resolveSceneMembership: vi.fn(),
 	requirePublishEntitlement: vi.fn(),
 	assertPublishLimits: vi.fn(),
+	lockScene: vi.fn(),
 	storePublishedGlb: vi.fn(),
 	reclaimUploadBatch: vi.fn(),
 	publishSceneWithin: vi.fn(),
@@ -43,6 +45,15 @@ vi.mock('../../../lib/domain/agent/agent-request.server', () => ({
 
 const contextFor = (actor: unknown) =>
 	new RouterContextProvider(new Map([[agentActorContext, actor]]))
+vi.mock(
+	'../../../lib/domain/access/scene-lock.server',
+	async (importOriginal) => ({
+		...(await importOriginal<
+			typeof import('../../../lib/domain/access/scene-lock.server')
+		>()),
+		lockScene: mocks.lockScene
+	})
+)
 vi.mock('../../../lib/domain/agent/agent-audit.server', () => ({
 	recordAgentAudit: mocks.recordAgentAudit
 }))
@@ -155,6 +166,15 @@ async function runMutation(
 	return response
 }
 
+/** The scene as resolved for this user and operation. */
+const sceneFor = (operation: string) =>
+	expect.objectContaining({
+		operation,
+		sceneId: SCENE,
+		projectId: PROJECT,
+		userId: 'user-1'
+	})
+
 beforeEach(() => {
 	for (const fn of Object.values(mocks)) fn.mockReset()
 	mocks.resolveSceneMembership.mockResolvedValue({
@@ -202,9 +222,7 @@ describe('POST /api/v1/scenes/:sceneId/publication', () => {
 		)
 		expect(mocks.requirePublishEntitlement).toHaveBeenCalledWith('org-1')
 		expect(mocks.storePublishedGlb).toHaveBeenCalledWith({
-			sceneId: SCENE,
-			userId: 'user-1',
-			projectId: PROJECT,
+			scene: sceneFor('scene:publish'),
 			bytes: glbBytes(),
 			requestId: 'claim-1'
 		})
@@ -215,10 +233,12 @@ describe('POST /api/v1/scenes/:sceneId/publication', () => {
 			effectivePlan: 'pro',
 			publishedAssetId: 'asset-glb'
 		})
+		expect(mocks.lockScene).toHaveBeenCalledWith(tx, sceneFor('scene:publish'))
+		expect(mocks.lockScene.mock.invocationCallOrder[0]).toBeLessThan(
+			mocks.assertPublishLimits.mock.invocationCallOrder[0]
+		)
 		expect(mocks.publishSceneWithin).toHaveBeenCalledWith(tx, {
-			sceneId: SCENE,
-			projectId: PROJECT,
-			userId: 'user-1',
+			scene: sceneFor('scene:publish'),
 			publishedAssetId: 'asset-glb'
 		})
 		expect(mocks.recordAgentAudit).toHaveBeenCalledWith(
@@ -374,7 +394,10 @@ describe('DELETE /api/v1/scenes/:sceneId/publication', () => {
 			{ grantId: 'grant-1', request, payload: { sceneId: SCENE } },
 			expect.any(Function)
 		)
-		expect(mocks.revokeScenePublicationWithin).toHaveBeenCalledWith(tx, SCENE)
+		expect(mocks.revokeScenePublicationWithin).toHaveBeenCalledWith(
+			tx,
+			sceneFor('scene:unpublish')
+		)
 		expect(mocks.recordAgentAudit).toHaveBeenCalledWith(
 			tx,
 			actor,
@@ -451,3 +474,18 @@ describe('/api/v1/scenes/:sceneId/publication, either method', () => {
 		expect(mocks.withIdempotency).not.toHaveBeenCalled()
 	})
 })
+
+it.each([
+	['publish', 'publishSceneWithin', () => act(post())],
+	['take offline', 'revokeScenePublicationWithin', () => act(del())]
+] as const)(
+	'answers 409 scene_busy to a %s when the scene moved since it was checked',
+	async (_, write, send) => {
+		mocks[write].mockRejectedValue(new SceneChangedError())
+
+		const { response, body } = await refusal(send())
+
+		expect(response.status).toBe(409)
+		expect(body.code).toBe('scene_busy')
+	}
+)

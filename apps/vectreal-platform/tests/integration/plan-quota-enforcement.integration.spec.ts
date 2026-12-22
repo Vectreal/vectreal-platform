@@ -34,6 +34,7 @@ import {
 } from 'vitest'
 
 import { QuotaExceededError } from '../../app/lib/domain/billing/quota-exceeded-error'
+import { saveAccess, sceneAccess } from './resolved-access'
 
 type Schema = typeof import('../../app/db/schema')
 type ProjectRepo =
@@ -393,10 +394,7 @@ describe('plan limits refuse at the boundary', () => {
 		await setLimit('scenes_total', 1)
 
 		await expect(
-			sceneOps.prepareSceneUpload(
-				{ action: 'prepare-scene-upload', requestId: randomUUID() },
-				ownerId
-			)
+			sceneOps.prepareSceneUpload(await saveAccess({}, ownerId))
 		).rejects.toThrow(/Scene limit reached/)
 
 		expect(await countScenes()).toBe(1)
@@ -409,8 +407,7 @@ describe('plan limits refuse at the boundary', () => {
 		await setLimit('scenes_total', 2)
 
 		const prepared = await sceneOps.prepareSceneUpload(
-			{ action: 'prepare-scene-upload', requestId: randomUUID() },
-			ownerId
+			await saveAccess({}, ownerId)
 		)
 		expect(prepared.sceneId).toBeTruthy()
 	})
@@ -486,15 +483,14 @@ describe('plan limits refuse at the boundary', () => {
 		return sceneId
 	}
 
-	const attemptPublish = (sceneId: string, assetId: string) =>
+	const attemptPublish = async (sceneId: string, assetId: string) =>
 		sceneOps.publishScene(
+			await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			{
 				action: 'commit-scene-publish',
 				requestId: randomUUID(),
-				sceneId,
 				publishedAssetId: assetId
-			},
-			ownerId
+			}
 		)
 
 	const countPublishedInProject = async (scopeProjectId = projectId) => {

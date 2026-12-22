@@ -103,26 +103,14 @@ export interface SceneSettingsRequest extends Partial<BaseSceneParams> {
 /** Parameters for retrieving scene settings. */
 export type GetSceneSettingsParams = BaseSceneParams
 
-/** Parameters for saving scene settings. */
-export interface SaveSceneSettingsParams extends BaseSceneParams {
-	readonly projectId: string
-	readonly targetProjectId?: string
+/** What a save writes, beside the scene it writes to. */
+export interface SaveSceneSettingsParams {
 	readonly targetFolderId?: string | null
 	readonly meta: SceneMetaState
 	readonly settings: SceneSettings
-	readonly gltfJson?: JSONDocument
 	readonly optimizationReport?: OptimizationReport
 	readonly optimizationSettings?: Optimizations
 	readonly initialSceneBytes?: number
-}
-
-/** Parameters for updating existing scene settings. */
-export interface UpdateSceneSettingsParams {
-	readonly sceneSettingsId: string
-	readonly userId: string
-	readonly meta: SceneMetaState
-	readonly settings: SceneSettings
-	readonly gltfJson?: JSONDocument
 }
 
 /** Omitted optional fields are left unchanged; null or '' clears them. */
@@ -132,7 +120,7 @@ export interface SceneMetadataUpdateInput {
 	readonly thumbnailUrl?: string | null
 }
 
-/** Valid scene settings actions. */
+/** Every action `/api/scenes` takes. */
 export type SceneSettingsAction =
 	| 'prepare-scene-upload'
 	| 'commit-scene-save'
@@ -142,6 +130,8 @@ export type SceneSettingsAction =
 	| 'upload-scene-asset'
 	| 'upload-scene-gltf'
 	| 'upload-published-glb'
+	| 'update-scene-metadata'
+	| 'update-scene-presentation'
 
 /*
  * The content-mutation types that lived here moved to

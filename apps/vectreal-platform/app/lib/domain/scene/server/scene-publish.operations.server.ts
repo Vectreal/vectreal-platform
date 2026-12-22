@@ -11,6 +11,7 @@ import { projects } from '../../../../db/schema/project/projects'
 import { scenePublished } from '../../../../db/schema/project/scene-published'
 import { scenes } from '../../../../db/schema/project/scenes'
 import { reportServerError } from '../../../observability/report-server-error.server'
+import { SceneChangedError } from '../../access/scene-lock.server'
 import { reclaimUploadBatch } from '../../asset/asset-reclaim.server'
 import { billingRefusalResponse } from '../../billing/billing-refusal-response'
 import {
@@ -25,28 +26,14 @@ import {
 import { assertWithinQuota } from '../../billing/quota-enforcement.server'
 import { QuotaExceededError } from '../../billing/quota-exceeded-error'
 import { resolveRefusalUpgrade } from '../../billing/upgrade-action.server'
-import { getProject } from '../../project/project-repository.server'
-import { userExists } from '../../user/user-repository.server'
 import { assertParsed } from './scene-operation-context.server'
 import { sceneSettingsService } from './scene-settings-service.server'
 
 import type { SceneSettingsRequest } from '../../../../types/api'
-import type { GetSceneSettingsRequest } from './scene-settings.operations.server'
+import type { SceneAccess } from '../../access/resource-access.server'
 
 type PublishSceneRequest = SceneSettingsRequest & {
-	sceneId: string
 	publishedAssetId: string
-}
-
-/**
- * Gets the project ID for an existing scene
- */
-async function getSceneProjectId(sceneId: string): Promise<string> {
-	const projectId = await sceneSettingsService.getProjectIdFromScene(sceneId)
-	if (!projectId) {
-		throw new Error(`Scene not found with ID: ${sceneId}`)
-	}
-	return projectId
 }
 
 /**
@@ -172,69 +159,49 @@ export async function assertPublishLimits(
 }
 
 export async function publishScene(
-	request: SceneSettingsRequest,
-	userId: string
+	scene: SceneAccess<'scene:publish'>,
+	request: SceneSettingsRequest
 ): Promise<Response> {
+	const { sceneId, projectId, organizationId, userId } = scene
+
 	// The GLB is uploaded in its own request, before any of the checks below run,
 	// so an entitlement refusal, a quota refusal or a thrown error all leave it
 	// in storage linked to nothing. Reclaiming in `finally` covers every exit
 	// from this function with one call site rather than four.
-	let reclaimProjectId: string | null = null
 	let keepAssetIds: string[] = []
 
 	try {
-		const { sceneId, publishedAssetId } = request as PublishSceneRequest
-		assertParsed(
-			sceneId,
-			'Scene settings request must be validated before calling operations'
-		)
+		const { publishedAssetId } = request as PublishSceneRequest
 		assertParsed(
 			publishedAssetId,
 			'commit-scene-publish requires publishedAssetId'
 		)
 
-		// Ensure user exists in local database
-		const hasUser = await userExists(userId)
-		if (!hasUser) {
-			throw new Error(
-				'User not found in local database. Please sign out and sign back in.'
-			)
-		}
-
-		const projectId = await getSceneProjectId(sceneId)
-		reclaimProjectId = projectId
-		const project = await getProject(projectId, userId)
-		if (!project) {
-			throw new Error('Project not found or access denied')
-		}
-
 		// Returned rather than thrown: the route's request guard records an
 		// outcome only for a returned response, and leaves a thrown one pending.
-		const entitlement = await requirePublishEntitlement(
-			project.organizationId
-		).catch(async (error: unknown) => {
-			const refusal = billingRefusalResponse(
-				error,
-				await resolveRefusalUpgrade(error, userId)
-			)
-			if (!refusal) throw error
-			return refusal
-		})
+		const entitlement = await requirePublishEntitlement(organizationId).catch(
+			async (error: unknown) => {
+				const refusal = billingRefusalResponse(
+					error,
+					await resolveRefusalUpgrade(error, userId)
+				)
+				if (!refusal) throw error
+				return refusal
+			}
+		)
 		if (entitlement instanceof Response) return entitlement
 		const { effectivePlan } = entitlement
 
 		await assertPublishLimits(getDbClient(), {
 			sceneId,
 			projectId,
-			organizationId: project.organizationId,
+			organizationId,
 			effectivePlan,
 			publishedAssetId
 		})
 
 		const result = await sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId,
+			scene,
 			publishedAssetId
 		})
 		// Only reached when the publish landed, so this is the one asset the
@@ -265,52 +232,37 @@ export async function publishScene(
 		if (isRoutableDomainError(error)) {
 			throw error
 		}
+		if (error instanceof SceneChangedError) {
+			return ApiResponse.error(error.message, 409)
+		}
 		reportServerError(error, {
-			properties: { sceneId: request.sceneId || null }
+			properties: { sceneId }
 		})
 		return ApiResponse.serverError(
 			error instanceof Error ? error.message : 'Failed to publish scene'
 		)
 	} finally {
-		if (reclaimProjectId) {
-			await reclaimUploadBatch({
-				requestId: request.requestId,
-				projectId: reclaimProjectId,
-				keepAssetIds
-			})
-		}
+		await reclaimUploadBatch({
+			requestId: request.requestId,
+			projectId,
+			keepAssetIds
+		})
 	}
 }
 
 export async function revokeScenePublish(
-	request: SceneSettingsRequest,
-	userId: string
+	scene: SceneAccess<'scene:unpublish'>
 ): Promise<Response> {
 	try {
-		const { sceneId } = request as GetSceneSettingsRequest
-		assertParsed(
-			sceneId,
-			'Scene settings request must be validated before calling operations'
-		)
-
-		const hasUser = await userExists(userId)
-		if (!hasUser) {
-			throw new Error(
-				'User not found in local database. Please sign out and sign back in.'
-			)
-		}
-
-		await getSceneProjectId(sceneId)
-
-		const result = await sceneSettingsService.revokeScenePublication({
-			sceneId,
-			userId
-		})
+		const result = await sceneSettingsService.revokeScenePublication(scene)
 
 		return ApiResponse.success(result)
 	} catch (error) {
+		if (error instanceof SceneChangedError) {
+			return ApiResponse.error(error.message, 409)
+		}
 		reportServerError(error, {
-			properties: { sceneId: request.sceneId || null }
+			properties: { sceneId: scene.sceneId }
 		})
 		return ApiResponse.serverError(
 			error instanceof Error
