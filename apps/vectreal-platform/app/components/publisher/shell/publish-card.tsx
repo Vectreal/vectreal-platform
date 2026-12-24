@@ -13,10 +13,10 @@ import { duration } from '../../../lib/motion/motion-tokens'
 import { sceneMetaAtom } from '../../../lib/stores/publisher-config-store'
 import {
 	leftOutSuffix,
-	usePublishedFileState,
 	type SizePartLeftOut
 } from '../optimization/use-publish-size-projection'
 import { useSidebarMorphTransition } from '../sidebars/dynamic-sidebar'
+import { PublicationStatus } from './publication-status'
 
 import type { FC, ReactNode } from 'react'
 
@@ -173,7 +173,6 @@ export const PublishCard: FC<PublishCardProps> = ({
 	onOpenOptimization,
 	disabled
 }) => {
-	const publishedFile = usePublishedFileState()
 	const morphTransition = useSidebarMorphTransition()
 	const reduceMotion = useReducedMotion()
 
@@ -183,13 +182,6 @@ export const PublishCard: FC<PublishCardProps> = ({
 	const nextPublishBytes = liveBytes === null ? null : sceneBytes
 	const estimate = estimateDeliveryTime(headlineBytes)
 	const headlineLeavesOut = liveBytes === null && sizeLeavesOut.length > 0
-	// Only a change the server or this tab can name is called one; a publish
-	// it cannot match stays "Published".
-	const statusLabel = isPublished
-		? publishedFile === 'changed'
-			? 'Unpublished changes'
-			: 'Published'
-		: 'Draft'
 
 	return (
 		<>
@@ -218,15 +210,10 @@ export const PublishCard: FC<PublishCardProps> = ({
 					onClick={onOpenPublishPanel}
 					disabled={disabled}
 					status={
-						<span className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
-							{isPublished && publishedFile !== 'changed' && (
-								<span
-									aria-hidden
-									className="bg-foreground size-1.5 shrink-0 rounded-full"
-								/>
-							)}
-							{statusLabel}
-						</span>
+						<PublicationStatus
+							isPublished={isPublished}
+							className="text-[11px]"
+						/>
 					}
 				/>
 

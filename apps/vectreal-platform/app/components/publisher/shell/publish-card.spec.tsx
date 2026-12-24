@@ -125,10 +125,19 @@ describe('PublishCard status', () => {
 		expect(screen.getByText('Published')).toBeTruthy()
 	})
 
-	it('says so once a save leaves the published file behind', () => {
+	// Visitors still see the last version, so the dot stays the live one.
+	it('says so once a save leaves the published file behind, still live', () => {
 		renderPublished(withStats(false))
 
-		expect(screen.getByText('Unpublished changes')).toBeTruthy()
+		const status = screen.getByText('Unpublished changes')
+		expect(status.querySelector('.bg-success')).not.toBeNull()
+	})
+
+	it('marks a draft as not live', () => {
+		renderCard()
+
+		const status = screen.getByText('Draft')
+		expect(status.querySelector('.bg-success')).toBeNull()
 	})
 
 	it('says so for an unsaved pass', () => {
