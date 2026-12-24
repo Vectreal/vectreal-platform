@@ -5,6 +5,7 @@ import {
 	DrawerHeader,
 	DrawerTitle
 } from '@shared/components/ui/drawer'
+import { pluralize } from '@shared/utils'
 import { data, redirect, useLocation } from 'react-router'
 import { z, ZodError } from 'zod'
 
@@ -15,7 +16,11 @@ import {
 } from '../../../components/dashboard/utils'
 import { useRouteDrawer } from '../../../hooks/use-route-drawer'
 import { loadAuthenticatedUser } from '../../../lib/domain/auth/auth-loader.server'
+import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
 import { DashboardPermissionError } from '../../../lib/domain/dashboard/dashboard-operations'
+import { INVITABLE_ADDRESS } from '../../../lib/domain/invitation/invitation-state'
+import { sendInvitations } from '../../../lib/domain/invitation/send-invitation.server'
+import { OrganizationChangeError } from '../../../lib/domain/organization/organization-repository.server'
 import {
 	changeProjectPeople,
 	getProjectPeople,
@@ -31,7 +36,9 @@ const people = z.array(z.string().uuid()).max(200)
 const changeSchema = z.object({
 	access: z.enum(PROJECT_VISIBILITIES).optional(),
 	add: people,
-	remove: people
+	remove: people,
+	invite: z.array(z.string().regex(INVITABLE_ADDRESS)).max(200),
+	withdraw: people
 })
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -64,16 +71,31 @@ export async function action({ request, params }: Route.ActionArgs) {
 		const change = changeSchema.parse({
 			access: formData.get('access') ?? undefined,
 			add: formData.getAll('add'),
-			remove: formData.getAll('remove')
+			remove: formData.getAll('remove'),
+			invite: formData.getAll('invite'),
+			withdraw: formData.getAll('withdraw')
 		})
-		await changeProjectPeople(projectId, user.id, change)
+		const toSend = await changeProjectPeople(projectId, user.id, change)
+		const { failed } = await sendInvitations(
+			toSend,
+			process.env.APPLICATION_URL || new URL(request.url).origin
+		)
+		if (failed > 0) {
+			return data({
+				error: `Saved, but ${pluralize(failed, 'invitation email')} could not be sent. Send ${failed === 1 ? 'it' : 'them'} again from the page of the organization.`
+			})
+		}
 		return redirect(resolveReturnTo(formData.get('returnTo'), projectId))
 	} catch (error) {
 		// The loaders run again after this, and refuse in the page's place.
 		if (error instanceof DashboardPermissionError) {
 			return data({ error: error.message })
 		}
-		if (error instanceof ProjectPeopleError) {
+		if (
+			error instanceof ProjectPeopleError ||
+			error instanceof OrganizationChangeError ||
+			error instanceof QuotaExceededError
+		) {
 			return data({ error: error.message })
 		}
 		if (error instanceof ZodError) {

@@ -7,7 +7,7 @@ export type ProjectVisibility = (typeof PROJECT_VISIBILITIES)[number]
  * Whether the page about a project's people has anything to do. While sharing
  * is switched off, only taking access away is left, and opening the project
  * to everyone again. On a project open to everyone only external people are
- * listed: members open it either way.
+ * listed: members open it either way. Whoever may invite sees the invited too.
  */
 export const hasProjectPeoplePage = (
 	project: { access: ProjectVisibility; hasExternalPeople: boolean },

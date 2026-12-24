@@ -20,9 +20,12 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Form, useNavigation } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 
+import { INVITABLE_ADDRESS } from '../../lib/domain/invitation/invitation-state'
 import { RowList, RowListItem } from '../layout-components'
+import { describeInvitation } from '../organization/invitation-row'
 
 import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
+import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
 import type { ProjectVisibility } from '../../lib/domain/project/project-visibility'
 
 interface Person {
@@ -35,15 +38,29 @@ interface Person {
 	isCreator: boolean
 }
 
+type OpenInvitation = Pick<
+	ListedInvitation,
+	'id' | 'email' | 'role' | 'state' | 'emailFailed' | 'expiresAt'
+>
+
 export interface ProjectPeopleFormProps {
 	project: { id: string; name: string; access: ProjectVisibility }
 	organization: { name: string }
 	viewer: { id: string; role: MembershipRole }
 	/** Whether projects can be made private and people added. */
 	canShare: boolean
-	alwaysOpen: Array<{ id: string; name: string; role: MembershipRole }>
+	/** Whether addresses from outside the organization can be invited. */
+	canInvite?: boolean
+	alwaysOpen: Array<{
+		id: string
+		name: string
+		email: string
+		role: MembershipRole
+	}>
 	/** Everybody else who is on the project or could be. */
 	people: Person[]
+	/** Who was invited into the project and has not answered. */
+	invitations?: OpenInvitation[]
 	error?: string
 	returnTo: string
 	onCancel: () => void
@@ -67,6 +84,21 @@ function listNames(names: string[]): string {
 		: `${listed.slice(0, -1).join(', ')} and ${listed[listed.length - 1]}`
 }
 
+function TakeOff({ label, onClick }: { label: string; onClick: () => void }) {
+	return (
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon"
+			className="tap-target relative -mr-2"
+			aria-label={label}
+			onClick={onClick}
+		>
+			<X aria-hidden className="size-4" />
+		</Button>
+	)
+}
+
 /**
  * Who can open a project. Sends what was changed, never the whole list.
  *
@@ -74,10 +106,17 @@ function listNames(names: string[]): string {
  * form starts anew from that, or the next save would undo their change.
  */
 export function ProjectPeopleForm(props: ProjectPeopleFormProps) {
-	const { project, viewer, canShare, people } = props
+	const { project, viewer, canShare, canInvite, people, invitations } = props
 	return (
 		<PeopleForm
-			key={JSON.stringify([project.access, viewer.role, canShare, people])}
+			key={JSON.stringify([
+				project.access,
+				viewer.role,
+				canShare,
+				canInvite,
+				people,
+				invitations
+			])}
 			{...props}
 		/>
 	)
@@ -88,8 +127,10 @@ function PeopleForm({
 	organization,
 	viewer,
 	canShare,
+	canInvite = false,
 	alwaysOpen,
 	people,
+	invitations = [],
 	error,
 	returnTo,
 	onCancel
@@ -124,8 +165,36 @@ function PeopleForm({
 
 	const added = shown.filter((person) => !isOnUnlessEdited(person))
 	const removed = addable.filter(isOnUnlessEdited)
+
+	const [search, setSearch] = useState('')
+	const openPicker = (isOpen: boolean) => {
+		setIsPicking(isOpen)
+		setSearch('')
+	}
+	/** Addresses to invite. */
+	const [invited, setInvited] = useState<readonly string[]>([])
+	/** Invitations taken back, by id. */
+	const [withdrawn, setWithdrawn] = useState<ReadonlySet<string>>(new Set())
+	const countedInvitations = invitations.filter(
+		({ role }) => access === 'private' || role === 'external'
+	)
+	const listed = countedInvitations.filter(({ id }) => !withdrawn.has(id))
+	const takenBack = countedInvitations.filter(({ id }) => withdrawn.has(id))
+	const typed = search.trim().toLowerCase()
+	const isTaken = [
+		...alwaysOpen,
+		...people,
+		...invitations.filter((invitation) => !takenBack.includes(invitation)),
+		...invited.map((email) => ({ email }))
+	].some(({ email }) => email.toLowerCase() === typed)
+	const canInviteTyped = canInvite && !isTaken && INVITABLE_ADDRESS.test(typed)
+
 	const hasChanges =
-		access !== project.access || added.length > 0 || removed.length > 0
+		access !== project.access ||
+		added.length > 0 ||
+		removed.length > 0 ||
+		invited.length > 0 ||
+		takenBack.length > 0
 
 	// The button pressed is gone afterwards, and focus would go with it.
 	const movesFocus = useRef(false)
@@ -134,6 +203,25 @@ function PeopleForm({
 		movesFocus.current = false
 		;(pickerRef.current ?? headingRef.current)?.focus()
 	})
+	const inviteTyped = () => {
+		// Taken back a moment ago: then it just stays.
+		const before = invitations.find(({ email }) => email === typed)
+		if (before) {
+			const next = new Set(withdrawn)
+			next.delete(before.id)
+			setWithdrawn(next)
+		} else {
+			setInvited([...invited, typed])
+		}
+	}
+	const uninvite = (email: string) => {
+		movesFocus.current = true
+		setInvited(invited.filter((other) => other !== email))
+	}
+	const withdraw = (id: string) => {
+		movesFocus.current = true
+		setWithdrawn(new Set([...withdrawn, id]))
+	}
 	const toggle = (person: Person) => {
 		movesFocus.current = true
 		const next = new Map(edits)
@@ -155,6 +243,12 @@ function PeopleForm({
 			))}
 			{removed.map(({ id }) => (
 				<input key={id} type="hidden" name="remove" value={id} />
+			))}
+			{invited.map((email) => (
+				<input key={email} type="hidden" name="invite" value={email} />
+			))}
+			{takenBack.map(({ id }) => (
+				<input key={id} type="hidden" name="withdraw" value={id} />
 			))}
 
 			<div className="flex-1 space-y-8 overflow-y-auto p-6">
@@ -195,12 +289,12 @@ function PeopleForm({
 					</div>
 				) : null}
 
-				{canShare && addable.length > 0 ? (
+				{canShare && (addable.length > 0 || canInvite) ? (
 					<div className="space-y-2">
 						<label htmlFor={pickerId} className="block text-sm font-medium">
 							Add people
 						</label>
-						<Popover open={isPicking} onOpenChange={setIsPicking}>
+						<Popover open={isPicking} onOpenChange={openPicker}>
 							<PopoverTrigger asChild>
 								<Button
 									ref={pickerRef}
@@ -220,10 +314,26 @@ function PeopleForm({
 								className="w-(--radix-popover-trigger-width) p-0"
 							>
 								<Command>
-									<CommandInput placeholder="Name or email address" />
+									<CommandInput
+										placeholder="Name or email address"
+										value={search}
+										onValueChange={(value) =>
+											// A pasted address often brings a space along.
+											setSearch(
+												INVITABLE_ADDRESS.test(value.trim())
+													? value.trim()
+													: value
+											)
+										}
+									/>
 									<CommandList>
 										<CommandEmpty>
-											Nobody in {organization.name} matches.
+											{isTaken
+												? `${typed} is here already.`
+												: `No one in ${organization.name} matches.`}
+											{canInvite && !isTaken
+												? ' Enter a full email address to invite them.'
+												: null}
 										</CommandEmpty>
 										<CommandGroup>
 											{addable.map((person) => (
@@ -232,7 +342,7 @@ function PeopleForm({
 													value={`${person.name} ${person.email} ${person.id}`}
 													onSelect={() => {
 														toggle(person)
-														setIsPicking(false)
+														openPicker(false)
 													}}
 												>
 													<span className="min-w-0 flex-1">
@@ -248,6 +358,19 @@ function PeopleForm({
 													</span>
 												</CommandItem>
 											))}
+											{canInviteTyped ? (
+												<CommandItem
+													value={typed}
+													onSelect={() => {
+														inviteTyped()
+														openPicker(false)
+													}}
+												>
+													<span className="min-w-0 truncate font-medium">
+														Invite {typed}
+													</span>
+												</CommandItem>
+											) : null}
 										</CommandGroup>
 									</CommandList>
 								</Command>
@@ -264,7 +387,7 @@ function PeopleForm({
 					>
 						People
 					</p>
-					{shown.length > 0 ? (
+					{shown.length + listed.length + invited.length > 0 ? (
 						<RowList>
 							{shown.map((person) => (
 								<RowListItem
@@ -284,17 +407,39 @@ function PeopleForm({
 									aside={ROLE_LABELS[person.role]}
 									menu={
 										person.id === viewer.id ? null : (
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon"
-												className="tap-target relative -mr-2"
-												aria-label={`Take ${person.name} off`}
+											<TakeOff
+												label={`Take ${person.name} off`}
 												onClick={() => toggle(person)}
-											>
-												<X aria-hidden className="size-4" />
-											</Button>
+											/>
 										)
+									}
+								/>
+							))}
+							{listed.map((invitation) => (
+								<RowListItem
+									key={invitation.id}
+									title={invitation.email}
+									detail={describeInvitation(invitation)}
+									aside={ROLE_LABELS[invitation.role]}
+									menu={
+										<TakeOff
+											label={`Withdraw the invitation of ${invitation.email}`}
+											onClick={() => withdraw(invitation.id)}
+										/>
+									}
+								/>
+							))}
+							{invited.map((email) => (
+								<RowListItem
+									key={email}
+									title={email}
+									detail="Gets an invitation when you save"
+									aside={ROLE_LABELS.external}
+									menu={
+										<TakeOff
+											label={`Take ${email} off`}
+											onClick={() => uninvite(email)}
+										/>
 									}
 								/>
 							))}
