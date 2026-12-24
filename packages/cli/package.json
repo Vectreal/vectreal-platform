@@ -35,8 +35,8 @@
 	},
 	"dependencies": {
 		"@gltf-transform/core": "catalog:",
-		"@modelcontextprotocol/server": "2.4.0",
-		"@napi-rs/keyring": "^2.1.2",
+		"@modelcontextprotocol/server": "2.5.0",
+		"@napi-rs/keyring": "^2.1.3",
 		"@vctrl/core": "workspace:*",
 		"@vctrl/sdk": "workspace:*",
 		"sharp": "^0.35.6",
@@ -45,6 +45,6 @@
 	},
 	"devDependencies": {
 		"@gltf-transform/extensions": "catalog:",
-		"@modelcontextprotocol/client": "2.4.0"
+		"@modelcontextprotocol/client": "2.5.0"
 	}
 }

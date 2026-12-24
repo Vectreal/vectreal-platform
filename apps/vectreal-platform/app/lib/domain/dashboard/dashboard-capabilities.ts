@@ -40,9 +40,11 @@ export interface DashboardOrganizationCapabilities {
 	canCreateProject: boolean
 	canUpdateProject: boolean
 	canDeleteProject: boolean
-	projectsTotal: number
-	projectsLimit: number | null
+	/** Whether the plan alone stops a project this role could create. */
 	quotaExceeded: boolean
+	/** These four are null for whoever does not manage billing. */
+	projectsTotal: number | null
+	projectsLimit: number | null
 	plan: Plan | null
 	upgradeTo: Plan | null
 }
@@ -69,23 +71,25 @@ export function buildDashboardCapabilities(
 			projectsTotal: 0,
 			projectsLimit: null
 		}
-		const quotaExceeded =
-			quota.projectsLimit !== null && quota.projectsTotal >= quota.projectsLimit
-
 		const actor = { role: membership.role }
+		const mayCreate = canPerformDashboardOperation('project:create', actor)
+		const quotaExceeded =
+			mayCreate &&
+			quota.projectsLimit !== null &&
+			quota.projectsTotal >= quota.projectsLimit
+		const managesBilling = canPerformDashboardOperation('billing:manage', actor)
 
 		capabilities[organization.id] = {
 			organizationId: organization.id,
 			role: membership.role,
-			canCreateProject:
-				canPerformDashboardOperation('project:create', actor) && !quotaExceeded,
+			canCreateProject: mayCreate && !quotaExceeded,
 			canUpdateProject: canPerformDashboardOperation('project:update', actor),
 			canDeleteProject: canPerformDashboardOperation('project:delete', actor),
-			projectsTotal: quota.projectsTotal,
-			projectsLimit: quota.projectsLimit,
 			quotaExceeded,
-			plan: quota.plan ?? null,
-			upgradeTo: quota.upgradeTo ?? null
+			projectsTotal: managesBilling ? quota.projectsTotal : null,
+			projectsLimit: managesBilling ? quota.projectsLimit : null,
+			plan: (managesBilling && quota.plan) || null,
+			upgradeTo: (managesBilling && quota.upgradeTo) || null
 		}
 	}
 

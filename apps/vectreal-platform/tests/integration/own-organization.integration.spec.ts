@@ -238,6 +238,8 @@ describe("a person's own organization", () => {
 		})
 
 		expect((await signIn(id)).project?.id).toBe(lowest)
-		expect((await userRepository.getOrCreateDefaultProject(id)).id).toBe(lowest)
+		expect((await userRepository.getOrCreateDefaultProject(id))?.id).toBe(
+			lowest
+		)
 	})
 })

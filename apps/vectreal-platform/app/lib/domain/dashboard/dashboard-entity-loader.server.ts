@@ -145,7 +145,8 @@ async function loadProjectEntities(
 		.select({
 			id: projects.id,
 			name: projects.name,
-			role: visible.role
+			role: visible.role,
+			isCreator: visible.isCreator
 		})
 		.from(projects)
 		.innerJoin(visible, eq(visible.projectId, projects.id))
@@ -196,7 +197,7 @@ async function loadProjectEntities(
 					publishedCount: publishedById.get(row.id) ?? 0
 				},
 				role: row.role,
-				isResourceOwner: false
+				isResourceOwner: row.isCreator
 			}
 		])
 	)

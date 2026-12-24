@@ -57,6 +57,48 @@ describe('dashboard capabilities', () => {
 			expect(capabilities[OWNED_ORG].canDeleteProject).toBe(true)
 		})
 
+		it('tells a member that there is no room, and none of the numbers', () => {
+			const full = {
+				projectsTotal: 3,
+				projectsLimit: 3,
+				plan: 'pro',
+				upgradeTo: 'business'
+			} as const
+			const capabilities = buildDashboardCapabilities(MEMBERSHIPS, {
+				[OWNED_ORG]: full,
+				[MEMBER_ORG]: full
+			})
+
+			expect(capabilities[OWNED_ORG]).toMatchObject(full)
+			expect(capabilities[MEMBER_ORG]).toMatchObject({
+				canCreateProject: false,
+				quotaExceeded: true,
+				projectsTotal: null,
+				projectsLimit: null,
+				plan: null,
+				upgradeTo: null
+			})
+		})
+
+		it('does not blame the plan where the role creates no project', () => {
+			const [external] = Object.values(
+				buildDashboardCapabilities(
+					[
+						{
+							organization: { id: MEMBER_ORG },
+							membership: { role: 'external' }
+						}
+					],
+					{ [MEMBER_ORG]: { projectsTotal: 1, projectsLimit: 1 } }
+				)
+			)
+
+			expect(external).toMatchObject({
+				canCreateProject: false,
+				quotaExceeded: false
+			})
+		})
+
 		it('treats a null limit as unlimited', () => {
 			const capabilities = buildDashboardCapabilities(MEMBERSHIPS, {
 				[OWNED_ORG]: { projectsTotal: 9999, projectsLimit: null }

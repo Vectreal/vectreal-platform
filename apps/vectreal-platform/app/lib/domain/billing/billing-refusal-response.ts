@@ -1,22 +1,30 @@
 import { ApiResponse } from '@shared/utils'
 
 import { isBillingStateReadOnly } from '../../../constants/plan-config'
+import {
+	describeNoRoom,
+	describeNotPossible
+} from '../../../constants/product-copy'
 import { EntitlementRequiredError } from './entitlement-required-error'
 import { QuotaExceededError } from './quota-exceeded-error'
 
-import type { UpgradeAction } from './upgrade-action'
+import type { RefusalReader } from './upgrade-action'
 
 /**
  * A quota refusal with the fields the upgrade prompt reads. Four routes built
  * this response field by field before it had an owner.
  *
- * `upgrade` is resolved by the caller (`resolveRefusalUpgrade`), because it
- * reads the reader, Stripe and the checkout switch, and this stays pure.
+ * The reader is resolved by the caller (`resolveRefusalReader`), because that
+ * reads the role, Stripe and the checkout switch, and this stays pure.
  */
 export function quotaExceededResponse(
 	error: QuotaExceededError,
-	upgrade: UpgradeAction | null
+	reader: RefusalReader
 ): Response {
+	if (!reader.managesBilling) {
+		return ApiResponse.forbidden(describeNoRoom(reader.ask).body)
+	}
+	const { upgrade } = reader
 	return ApiResponse.quotaExceeded(
 		error.message,
 		{
@@ -39,15 +47,19 @@ export function quotaExceededResponse(
  */
 export function billingRefusalResponse(
 	error: unknown,
-	upgrade: UpgradeAction | null
+	reader: RefusalReader
 ): Response | null {
 	if (error instanceof EntitlementRequiredError) {
+		// The status would tell the billing state too.
+		if (!reader.managesBilling) {
+			return ApiResponse.forbidden(describeNotPossible(reader.ask))
+		}
 		return isBillingStateReadOnly(error.billingState)
-			? ApiResponse.paymentRequired(error.message, undefined, upgrade)
+			? ApiResponse.paymentRequired(error.message, undefined, reader.upgrade)
 			: ApiResponse.forbidden(error.message)
 	}
 	if (error instanceof QuotaExceededError) {
-		return quotaExceededResponse(error, upgrade)
+		return quotaExceededResponse(error, reader)
 	}
 	return null
 }

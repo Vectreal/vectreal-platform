@@ -20,6 +20,7 @@ const {
 	createProject,
 	getProject,
 	getUserOrganizations,
+	resolveProjectMembership,
 	updateProject
 } = vi.hoisted(() => ({
 	toastError: vi.fn(),
@@ -27,6 +28,7 @@ const {
 	createProject: vi.fn(),
 	getProject: vi.fn(),
 	getUserOrganizations: vi.fn(),
+	resolveProjectMembership: vi.fn(),
 	updateProject: vi.fn()
 }))
 
@@ -38,6 +40,9 @@ vi.mock('../../../lib/http/csrf.server', () => ({
 vi.mock('../../../lib/domain/auth/auth-loader.server', () => ({
 	loadAuthenticatedUser: async () => ({ user: { id: 'user-1' } }),
 	loadAuthenticatedSession: async () => ({ user: { id: 'user-1' } })
+}))
+vi.mock('../../../lib/domain/dashboard/dashboard-permissions.server', () => ({
+	resolveProjectMembership
 }))
 vi.mock('../../../lib/domain/user/user-repository.server', () => ({
 	getUserOrganizations
@@ -94,6 +99,7 @@ const DRAWERS = [
 		loaderData: {
 			project: { id: 'project-1', name: 'Shop', organizationId: 'org-1' },
 			organizations,
+			canChooseSites: true,
 			canDelete: true
 		}
 	},
@@ -123,6 +129,32 @@ async function create() {
 	} as never)) as unknown as { data: unknown }
 	return answer.data
 }
+
+it.each([
+	{ canChooseSites: true, shown: true },
+	// A server of the release before sends nothing, and reads a missing list as
+	// no sites at all.
+	{ canChooseSites: undefined, shown: true },
+	{ canChooseSites: false, shown: false }
+])(
+	'the edit drawer has the sites: $shown, for $canChooseSites',
+	async ({ canChooseSites, shown }) => {
+		const [{ path, loaderData }] = DRAWERS
+		const element = (
+			<ProjectsEdit loaderData={{ ...loaderData, canChooseSites }} />
+		)
+		const router = createMemoryRouter([{ path: '*', element }], {
+			initialEntries: [path]
+		})
+		await act(async () => {
+			render(<RouterProvider router={router} />)
+		})
+
+		expect(screen.queryAllByText('Only show on my sites')).toHaveLength(
+			shown ? 1 : 0
+		)
+	}
+)
 
 describe.each(DRAWERS)(
 	'the $name project drawer',
@@ -279,27 +311,31 @@ describe('a refused edit takes the place of the project', () => {
 		})
 		return router
 	}
+	const roleIs = (role: string) => {
+		getUserOrganizations.mockResolvedValue(as(role))
+		resolveProjectMembership.mockResolvedValue({ role, isResourceOwner: false })
+	}
 	const expectOnlyTheRefusal = async () => {
 		await screen.findByText(
-			/Only organization owners and admins can edit this project\./
+			/Only organization owners and admins, and the member who created it, can edit this project\./
 		)
 		expect(screen.queryByText('Add your first scene')).toBeNull()
 		expect(toastError).not.toHaveBeenCalled()
 	}
 
 	it('when a member opens it', async () => {
-		getUserOrganizations.mockResolvedValue(as('member'))
+		roleIs('member')
 		await open()
 
 		await expectOnlyTheRefusal()
 	})
 
 	it('when the role is lost before saving', async () => {
-		getUserOrganizations.mockResolvedValue(as('admin'))
+		roleIs('admin')
 		const router = await open()
 		await screen.findByText('Add your first scene')
 
-		getUserOrganizations.mockResolvedValue(as('member'))
+		roleIs('member')
 		updateProject.mockRejectedValue(
 			new DashboardPermissionError('project:update', 'member')
 		)

@@ -23,10 +23,10 @@ import { useOncePerFetcherResponse } from '../../hooks/use-once-per-fetcher-resp
 import { LimitNotice } from '../upgrade/limit-notice'
 
 import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
-import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
+import type { AssignableRole } from '../../lib/domain/dashboard/dashboard-operations'
 import type { OrganizationPerson } from './people-section'
 
-const ROLE_OPTIONS: Record<MembershipRole, ChoiceListOption<MembershipRole>> = {
+const ROLE_OPTIONS: Record<AssignableRole, ChoiceListOption<AssignableRole>> = {
 	member: {
 		value: 'member',
 		label: 'Member',
@@ -192,9 +192,9 @@ function RoleChoice({
 	value,
 	onValueChange
 }: {
-	roles: readonly MembershipRole[]
-	value: MembershipRole
-	onValueChange: (role: MembershipRole) => void
+	roles: readonly AssignableRole[]
+	value: AssignableRole
+	onValueChange: (role: AssignableRole) => void
 }) {
 	return (
 		<div className="space-y-2">
@@ -240,7 +240,7 @@ function InviteForm({
 }: Omit<InviteDrawerProps, keyof DrawerProps> & { form: MemberFormState }) {
 	const emailId = useId()
 	const [email, setEmail] = useState('')
-	const [role, setRole] = useState<MembershipRole>('member')
+	const [role, setRole] = useState<AssignableRole>('member')
 	const emailError = form.answer?.fieldErrors?.email
 
 	return (
@@ -306,11 +306,14 @@ function RoleForm({
 	canMakeOwner,
 	form
 }: Omit<RoleDrawerProps, keyof DrawerProps> & { form: MemberFormState }) {
-	const [role, setRole] = useState(person.membership.role)
+	// The menu offers this for nobody external, whose one step is another.
+	const [role, setRole] = useState<AssignableRole>(
+		person.membership.role === 'external' ? 'member' : person.membership.role
+	)
 
 	return (
 		<MemberForm
-			title={person.user.name || person.user.email}
+			title={person.user.name || person.user.email || 'This person'}
 			description={person.user.email}
 			form={form}
 			submitLabel="Save"

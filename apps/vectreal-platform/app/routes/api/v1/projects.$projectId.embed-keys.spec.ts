@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
-import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../../lib/domain/billing/upgrade-action.server'
 import { action, loader } from './projects.$projectId.embed-keys'
 
 import type { Route } from './+types/projects.$projectId.embed-keys'
@@ -28,7 +28,10 @@ const mocks = vi.hoisted(() => ({
 // What a refusal offers is resolved against the database; its rules are
 // held by upgrade-action.spec.ts, and this route only has to pass it on.
 vi.mock('../../../lib/domain/billing/upgrade-action.server', () => ({
-	resolveRefusalUpgrade: vi.fn(async () => null)
+	resolveRefusalReader: vi.fn(async () => ({
+		managesBilling: true,
+		upgrade: null
+	}))
 }))
 vi.mock('../../../lib/domain/agent/agent-request.server', () => ({
 	agentGate: vi.fn()
@@ -214,7 +217,7 @@ describe('POST /api/v1/projects/:projectId/embed-keys', () => {
 			code: 'quota_exceeded',
 			error: 'API key limit reached for your plan (2).'
 		})
-		expect(resolveRefusalUpgrade).toHaveBeenCalledOnce()
+		expect(resolveRefusalReader).toHaveBeenCalledOnce()
 		expect(mocks.recordAgentAudit).not.toHaveBeenCalled()
 	})
 

@@ -43,6 +43,7 @@ import {
 	resolveUpgradeAction
 } from '../../lib/domain/billing/upgrade-action.server'
 import {
+	ASSIGNABLE_ROLES,
 	canPerformDashboardOperation,
 	DashboardPermissionError,
 	type DashboardOperation
@@ -54,7 +55,7 @@ import {
 	deleteOrganization,
 	getOrganizationDetailForUser,
 	getOrganizationMembers,
-	getOrganizationProjectsTotal,
+	countVisibleProjects,
 	inviteOrganizationMember,
 	OrganizationChangeError,
 	updateOrganizationName
@@ -75,12 +76,12 @@ const updateOrganizationSchema = z.object({
 
 const inviteMemberSchema = z.object({
 	email: z.string().email('Enter a valid email address'),
-	role: z.enum(['member', 'admin'])
+	role: z.enum(ASSIGNABLE_ROLES).exclude(['owner'])
 })
 
 const updateRoleSchema = z.object({
 	targetUserId: z.string().uuid('Invalid member id'),
-	role: z.enum(['owner', 'admin', 'member'])
+	role: z.enum(ASSIGNABLE_ROLES)
 })
 
 const targetMemberSchema = z.object({
@@ -150,7 +151,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		subscribed
 	] = await Promise.all([
 		getOrganizationMembers(organizationId, user.id),
-		getOrganizationProjectsTotal(organizationId, user.id),
+		countVisibleProjects(organizationId, user.id),
 		getOrgSubscription(organizationId),
 		hasEntitlement(organizationId, 'org_multi_member'),
 		hasEntitlement(organizationId, 'org_roles'),
@@ -187,20 +188,27 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 					plan: seats.effectivePlan
 				}
 
+	// Its plan and how it is paid, and with `billing` missing its size too.
+	const readsAll = canPerformDashboardOperation(
+		'organization-member:read',
+		detail.membership
+	)
+
 	return data({
 		user,
 		organization: detail.organization,
 		membership: detail.membership,
 		members,
 		projectsTotal,
-		billing: subscription,
-		hasPaidSubscription: subscribed.length > 0,
+		billing: readsAll ? subscription : null,
+		hasPaidSubscription: canManageOrg && subscribed.length > 0,
 		entitlements: {
-			orgMultiMember: orgMultiMember.granted,
-			orgRoles: orgRoles.granted
+			orgMultiMember: readsAll && orgMultiMember.granted,
+			orgRoles: readsAll && orgRoles.granted
 		},
 		seatNotice,
-		isReadOnlyBillingState: isBillingStateReadOnly(subscription.billingState)
+		isReadOnlyBillingState:
+			readsAll && isBillingStateReadOnly(subscription.billingState)
 	})
 }
 
@@ -484,15 +492,11 @@ export default function OrganizationDetailPage({
 		membership,
 		members,
 		projectsTotal,
-		/*
-		  `billing` stays in the loader and is not read here: the plan is part of
-		  the header description, built in `use-dashboard-content.ts` from this
-		  route's loader data. A read-only billing state has its own alert above.
-		*/
 		entitlements,
 		seatNotice,
 		hasPaidSubscription,
 		isReadOnlyBillingState,
+		billing,
 		user
 	} = loaderData
 
@@ -605,7 +609,7 @@ export default function OrganizationDetailPage({
 					<LimitNotice {...seatNotice} actionAttempted="member_invite" />
 				)}
 
-				{!entitlements.orgMultiMember && !seatNotice && (
+				{billing && !entitlements.orgMultiMember && !seatNotice && (
 					<Alert>
 						<AlertDescription>
 							Multi-member collaboration is not available on this plan.
@@ -668,7 +672,7 @@ export default function OrganizationDetailPage({
 						<DestructiveAction
 							description={
 								isOnlyOwner
-									? 'You are the only owner. Make someone else an owner before you leave.'
+									? 'You are the only owner. Make a member an owner before you leave.'
 									: 'Leaving gives up your own access. Coming back takes a new invitation from an owner or admin.'
 							}
 						>

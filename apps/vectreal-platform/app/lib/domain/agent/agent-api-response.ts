@@ -1,9 +1,13 @@
 import { DASHBOARD_ROUTES } from '../../../constants/dashboard'
 import { isBillingStateReadOnly } from '../../../constants/plan-config'
+import {
+	describeNoRoom,
+	describeNotPossible
+} from '../../../constants/product-copy'
 import { EntitlementRequiredError } from '../billing/entitlement-required-error'
 import { QuotaExceededError } from '../billing/quota-exceeded-error'
 
-import type { UpgradeAction } from '../billing/upgrade-action'
+import type { RefusalReader } from '../billing/upgrade-action'
 import type { ApiErrorCode, ApiFailure } from '@vctrl/sdk'
 
 /**
@@ -47,12 +51,24 @@ export function agentApiError(
 export function agentBillingRefusal(
 	error: unknown,
 	request: Request,
-	/** From `resolveRefusalUpgrade`, which needs the database and stays out of here. */
-	upgrade: UpgradeAction | null
+	/** From `resolveRefusalReader`, which needs the database and stays out of here. */
+	reader: RefusalReader
 ): Response | null {
+	if (!reader.managesBilling) {
+		const { ask } = reader
+		if (error instanceof QuotaExceededError) {
+			return agentApiError(403, 'quota_exceeded', describeNoRoom(ask).body)
+		}
+		// The code for a payment would tell the billing state too.
+		return error instanceof EntitlementRequiredError
+			? agentApiError(403, 'insufficient_plan', describeNotPossible(ask))
+			: null
+	}
+
+	const { upgrade } = reader
 	/*
 	  The page the action opens, absolute so an agent or the CLI can print it
-	  for a person. Without an action (a member of someone else's organization)
+	  for a person. Without an action (an admin of someone else's organization)
 	  it stays the upgrade page, which is where the owner would go.
 	*/
 	const upgradeUrl = new URL(

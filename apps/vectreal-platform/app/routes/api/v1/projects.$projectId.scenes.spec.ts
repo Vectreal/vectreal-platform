@@ -18,7 +18,7 @@ import {
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { EntitlementRequiredError } from '../../../lib/domain/billing/entitlement-required-error'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
-import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../../lib/domain/billing/upgrade-action.server'
 import { action, loader } from './projects.$projectId.scenes'
 
 import type { StagedMutation } from '../../../lib/domain/agent/agent-idempotency.server'
@@ -38,7 +38,10 @@ const mocks = vi.hoisted(() => ({
 // What a refusal offers is resolved against the database; its rules are
 // held by upgrade-action.spec.ts, and this route only has to pass it on.
 vi.mock('../../../lib/domain/billing/upgrade-action.server', () => ({
-	resolveRefusalUpgrade: vi.fn(async () => null)
+	resolveRefusalReader: vi.fn(async () => ({
+		managesBilling: true,
+		upgrade: null
+	}))
 }))
 vi.mock(
 	'../../../lib/domain/scene/server/scene-folder-repository.server',
@@ -524,7 +527,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			expect(response.status).toBe(status)
 			const body = await response.json()
 			expect(apiFailureSchema.parse(body).code).toBe(code)
-			expect(resolveRefusalUpgrade).toHaveBeenCalledWith(
+			expect(resolveRefusalReader).toHaveBeenCalledWith(
 				error,
 				expect.any(String)
 			)

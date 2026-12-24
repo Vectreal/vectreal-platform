@@ -34,7 +34,10 @@ import {
 
 import { DASHBOARD_CONFIRMATION_TOKEN } from '../../app/lib/domain/dashboard/dashboard-confirmation'
 import { serializeDashboardMutationRequest } from '../../app/lib/domain/dashboard/dashboard-mutations'
-import { DASHBOARD_OPERATION_ROLES } from '../../app/lib/domain/dashboard/dashboard-operations'
+import {
+	DASHBOARD_OPERATION_ROLES,
+	PROJECT_CREATOR_OPERATIONS
+} from '../../app/lib/domain/dashboard/dashboard-operations'
 import { audiences, ROUTE_ACCESS, type Needs } from '../route-access'
 import {
 	createSaveAccessWorld,
@@ -136,6 +139,8 @@ interface Case {
 	name: string
 	/** Every operation the request needs, and no other. */
 	may: Needs[]
+	/** Operations that decide how much an answer says, and refuse nobody. */
+	cuts?: Needs[]
 	/** `named` is what the caller asks for; `own` is what is theirs. */
 	call: (named: Ids, own: Ids) => Call
 	/** Puts another's thing among the caller's own, which nobody may. */
@@ -232,7 +237,7 @@ const CASES: Record<string, Case[]> = {
 		{
 			name: 'rename a project',
 			adds: () => '"name":"New name"',
-			may: ['project:update', 'project-embed-domains:update'],
+			may: ['project:update'],
 			call: ({ projectId }) => ({
 				params: { projectId },
 				form: { name: 'New name' }
@@ -529,6 +534,7 @@ const CASES: Record<string, Case[]> = {
 		{
 			name: 'open an organization',
 			may: ['membership'],
+			cuts: ['organization-member:read'],
 			call: ({ organizationId }) => ({ params: { organizationId } })
 		}
 	],
@@ -818,7 +824,7 @@ describe('what each route refuses', () => {
 	/** One of everything, whose folder, file and key `creatorId` made. */
 	const resources = async (
 		ownerId = world.people.owner,
-		creatorId = strangerId,
+		creatorId: string = strangerId,
 		{ published = false, bare = false } = {}
 	): Promise<Ids> => {
 		const organizationId = await organizationOf(ownerId)
@@ -1106,6 +1112,7 @@ describe('what each route refuses', () => {
 		async ({
 			route,
 			may,
+			cuts = [],
 			call,
 			mixes,
 			reads,
@@ -1214,7 +1221,8 @@ describe('what each route refuses', () => {
 			}
 			/** Which operations the request needs: these, and no other. */
 			const expectNeeds = async () => {
-				denied.is = (operation) => !may.includes(operation as Needs)
+				denied.is = (operation) =>
+					![...may, ...cuts].includes(operation as Needs)
 				expectDone(await askAllowed())
 				for (const operation of operations) {
 					denied.is = (asked) => asked === operation
@@ -1249,6 +1257,204 @@ describe('what each route refuses', () => {
 		},
 		60_000
 	)
+
+	/** Puts somebody in the organization, on the project or not. */
+	const join = async (
+		{ organizationId, projectId }: Ids,
+		userId: string,
+		role: 'member' | 'external',
+		{ onProject = false, created = false } = {}
+	) => {
+		const { db, schema } = world
+		await db
+			.insert(schema.organizationMemberships)
+			.values({ organizationId, userId, role })
+		await db
+			.update(schema.projects)
+			.set({
+				// Members open the shared ones anyway; to an external person even
+				// those are closed.
+				access: role === 'member' ? 'private' : 'organization',
+				...(created && { createdBy: userId })
+			})
+			.where(eq(schema.projects.id, projectId))
+		if (onProject) {
+			await db
+				.insert(schema.projectMembers)
+				.values({ organizationId, projectId, userId })
+		}
+	}
+
+	it.each(
+		all.filter(({ route }) => {
+			const [file, handler] = route.split(' ')
+			return audiences(file, handler as 'loader' | 'action').some(
+				(audience) =>
+					audience.who === 'member' &&
+					['project', 'folder', 'scene'].includes(audience.of)
+			)
+		})
+	)(
+		'$route: $name, as somebody in the organization',
+		async ({ route, may, call, mixes, published }) => {
+			const own = await resources(strangerId, strangerId, { published })
+			const ask = async (named: Ids) => {
+				world.signInAs(strangerId, 'person')
+				const organizations = [named.organizationId, own.organizationId]
+				const before = await everything(organizations)
+				const answer = await send(route, call(named, own))
+				return { answer, before, after: await everything(organizations) }
+			}
+			const fresh = () =>
+				resources(undefined, world.people.owner, { published })
+
+			for (const role of ['member', 'external'] as const) {
+				// Not on the project: it does not exist, whoever made it.
+				for (const created of [false, true]) {
+					const named = await fresh()
+					await join(named, strangerId, role, { created })
+					const { answer, before, after } = await ask(named)
+					expect(isRefused(answer), JSON.stringify([role, answer])).toBe(true)
+					expect(anonymous(answer)).toBe(
+						anonymous(await send(route, call(nothing(), own)))
+					)
+					expect(after).toEqual(before)
+				}
+				if (mixes) continue
+
+				// On it: what the role may, and what the creator may as a member.
+				for (const created of [false, true]) {
+					const named = await fresh()
+					await join(named, strangerId, role, { onProject: true, created })
+					const { answer, before, after } = await ask(named)
+					const allowed = may.every(
+						(need) =>
+							need === 'membership' ||
+							DASHBOARD_OPERATION_ROLES[need].includes(role) ||
+							(created &&
+								role === 'member' &&
+								PROJECT_CREATOR_OPERATIONS.has(need))
+					)
+					expect(
+						allowed ? isRefused(answer) : isRefusedByRole(answer),
+						JSON.stringify([role, { created }, answer])
+					).toBe(!allowed)
+					if (!allowed) expect(after).toEqual(before)
+				}
+			}
+		},
+		60_000
+	)
+
+	it('takes external as a role from nobody, whatever the form says', async () => {
+		const route =
+			'./routes/dashboard-page/organizations.$organizationId.tsx action'
+		const named = await resources()
+		const { organizationId } = named
+		world.signIn('owner')
+		const before = await everything([organizationId])
+		const forms: Record<string, string>[] = [
+			{ intent: 'invite-member', email: INVITED, role: 'external' },
+			{ intent: 'update-role', targetUserId: named.memberId, role: 'external' }
+		]
+		for (const form of forms) {
+			const answer = await send(route, { params: { organizationId }, form })
+			expect(answer.status, JSON.stringify(answer)).toBe(400)
+			expect(answer.body).toHaveProperty('fieldErrors.role')
+		}
+		expect(await everything([organizationId])).toEqual(before)
+	})
+
+	it('sends a member the plan, and that it has team members', async () => {
+		const { organizationId } = await resources()
+		world.signIn('member')
+		const page = await send(
+			'./routes/dashboard-page/organizations.$organizationId.tsx loader',
+			{ params: { organizationId } }
+		)
+		expect(page.body).toMatchObject({
+			billing: { plan: 'business', billingState: 'active' },
+			entitlements: { orgMultiMember: true, orgRoles: true }
+		})
+	})
+
+	it('shows an external person their project, and nothing of the rest', async () => {
+		const { db, schema } = world
+		const marks = { theirs: 'AA-theirs', other: 'AA-other' }
+		const named = await resources(undefined, world.people.owner)
+		await join(named, strangerId, 'external', { onProject: true })
+		const rest = await world.project(named.organizationId)
+		for (const [id, name] of [
+			[named.projectId, marks.theirs],
+			[rest.id, marks.other]
+		]) {
+			await db
+				.update(schema.projects)
+				.set({ name })
+				.where(eq(schema.projects.id, id))
+		}
+		await db
+			.update(schema.orgSubscriptions)
+			.set({
+				plan: 'enterprise',
+				billingState: 'unpaid',
+				stripeSubscriptionId: `sub_${named.organizationId}`
+			})
+			.where(eq(schema.orgSubscriptions.organizationId, named.organizationId))
+		const colleagues = await db
+			.select({ email: schema.users.email })
+			.from(schema.users)
+			.where(
+				inArray(schema.users.id, [
+					world.people.owner,
+					world.people.member,
+					adminId
+				])
+			)
+		expect(colleagues).toHaveLength(3)
+
+		world.signInAs(strangerId, 'person')
+		const page = await send(
+			'./routes/dashboard-page/organizations.$organizationId.tsx loader',
+			{ params: { organizationId: named.organizationId } }
+		)
+		expect(page.body).toMatchObject({
+			members: [{ user: { email: null } }, { user: { id: strangerId } }],
+			projectsTotal: 1,
+			billing: null,
+			hasPaidSubscription: false,
+			entitlements: { orgMultiMember: false, orgRoles: false },
+			seatNotice: null,
+			isReadOnlyBillingState: false
+		})
+
+		const { memberId: _memberId, ...params } = named
+		const seen: string[] = []
+		for (const file of Object.keys(ROUTE_ACCESS)) {
+			if (!isFor(file, 'loader', 'signed-in', 'member')) continue
+			const route = `${file} loader`
+			const ask = async (person: string) => {
+				world.signInAs(person, 'person')
+				const call = CASES[route]?.[0].call(named, named) ?? {
+					params: { ...params }
+				}
+				return JSON.stringify(await settled(await send(route, call)))
+			}
+			const said = await ask(strangerId)
+			if (said.includes(marks.theirs)) seen.push(file)
+			for (const word of [
+				marks.other,
+				rest.id,
+				'"unpaid"',
+				'"plan":"enterprise"',
+				...colleagues.map(({ email }) => email)
+			]) {
+				expect(said, route).not.toContain(word)
+			}
+		}
+		expect(seen).toContain('./routes/dashboard-page/projects/projects.tsx')
+		expect(seen).toContain('./routes/dashboard-page/projects/project.tsx')
+	}, 60_000)
 
 	it.each([
 		[
@@ -1315,7 +1521,7 @@ describe('what each route refuses', () => {
 		}
 		// The pages that list things do show them to whoever has them.
 		expect(seenByOwner).toEqual(LISTS)
-	})
+	}, 60_000)
 
 	it('asks the role table wherever a signed-in handler declares it', async () => {
 		await resources(strangerId, strangerId)

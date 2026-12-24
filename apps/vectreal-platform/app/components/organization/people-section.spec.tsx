@@ -14,7 +14,7 @@ import {
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
-import { PeopleSection } from './people-section'
+import { PeopleSection, type OrganizationPerson } from './people-section'
 
 import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
 
@@ -31,7 +31,7 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 }
 
-const person = (name: string, role: MembershipRole) => ({
+const person = (name: string, role: MembershipRole): OrganizationPerson => ({
 	membership: { id: `membership-${name}`, role },
 	user: { id: `id-${name}`, name, email: `${name.toLowerCase()}@test.example` }
 })
@@ -277,5 +277,32 @@ describe('the drawers', () => {
 		await press('Cancel')
 		await press('Invite')
 		expect(screen.queryByRole('alert')).toBeNull()
+	})
+})
+
+describe('somebody external', () => {
+	const members = [...TEAM, person('Emil', 'external')]
+
+	it.each(['owner', 'admin'] as const)(
+		'is not one step from running it, and an %s can remove them',
+		(as) => {
+			show({ as, members })
+			expect(menuOf('Emil')).toEqual(['Remove'])
+		}
+	)
+
+	it('sees owners without an address or anything to do', () => {
+		const [olga] = TEAM
+		show({
+			as: 'external',
+			members: [
+				{ ...olga, user: { ...olga.user, email: null } },
+				person('Emil', 'external')
+			],
+			canManageRoles: false
+		})
+		expect(screen.getByText('Olga')).toBeTruthy()
+		expect(screen.queryByText(/olga@/)).toBeNull()
+		expect(menuOf('Olga')).toEqual([])
 	})
 })
