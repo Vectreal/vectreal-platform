@@ -19,12 +19,14 @@ const {
 	getProjectPeople,
 	ensureValidCsrfFormData,
 	reportServerError,
+	sendInvitations,
 	ProjectPeopleError
 } = vi.hoisted(() => ({
 	changeProjectPeople: vi.fn(),
 	getProjectPeople: vi.fn(),
 	ensureValidCsrfFormData: vi.fn(),
 	reportServerError: vi.fn(),
+	sendInvitations: vi.fn(),
 	ProjectPeopleError: class extends Error {}
 }))
 
@@ -39,6 +41,9 @@ vi.mock('../../../lib/domain/project/project-people.server', () => ({
 	getProjectPeople,
 	offersProjectPeople: vi.fn(),
 	ProjectPeopleError
+}))
+vi.mock('../../../lib/domain/invitation/send-invitation.server', () => ({
+	sendInvitations
 }))
 vi.mock('../../../lib/observability/report-server-error.server', () => ({
 	reportServerError
@@ -60,7 +65,8 @@ async function submit(fields: Array<[string, string]>) {
 }
 
 beforeEach(() => {
-	changeProjectPeople.mockReset().mockResolvedValue(undefined)
+	changeProjectPeople.mockReset().mockResolvedValue([])
+	sendInvitations.mockReset().mockResolvedValue({ failed: 0 })
 	getProjectPeople.mockReset()
 	ensureValidCsrfFormData.mockReset().mockResolvedValue(null)
 	reportServerError.mockReset()
@@ -71,16 +77,31 @@ describe('the action', () => {
 		const answer = await submit([
 			['access', 'private'],
 			['add', PERSON],
+			['invite', 'nina@studio.example'],
+			['withdraw', PERSON],
 			['returnTo', '/dashboard/projects?view=table']
 		])
 		expect(changeProjectPeople).toHaveBeenCalledWith('project-1', 'user-1', {
 			access: 'private',
 			add: [PERSON],
-			remove: []
+			remove: [],
+			invite: ['nina@studio.example'],
+			withdraw: [PERSON]
 		})
 		expect(answer.headers.get('Location')).toBe(
 			'/dashboard/projects?view=table'
 		)
+	})
+
+	it('sends what was saved, and says so when an email fails', async () => {
+		changeProjectPeople.mockResolvedValue(['one', 'two'])
+		sendInvitations.mockResolvedValue({ failed: 1 })
+		const { data } = await submit([['invite', 'nina@studio.example']])
+		expect(sendInvitations).toHaveBeenCalledWith(
+			['one', 'two'],
+			expect.stringMatching(/^https?:/)
+		)
+		expect(data.error).toMatch(/^Saved, but 1 invitation email could not/)
 	})
 
 	it('changes nothing for a form from another site', async () => {
@@ -90,9 +111,11 @@ describe('the action', () => {
 		expect(changeProjectPeople).not.toHaveBeenCalled()
 	})
 
-	it.each([[['access', 'everybody']], [['add', 'not an id']]] as Array<
-		[[string, string]]
-	>)('refuses %j', async (field) => {
+	it.each([
+		[['access', 'everybody']],
+		[['add', 'not an id']],
+		[['invite', 'info@müller.de']]
+	] as Array<[[string, string]]>)('refuses %j', async (field) => {
 		const { data } = await submit([field])
 		expect(data.error).toBe('That was not a valid choice.')
 		expect(changeProjectPeople).not.toHaveBeenCalled()
