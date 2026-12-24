@@ -75,7 +75,7 @@ describe('the vectreal MCP server', () => {
 		const tool = (name: string) => tools.find((t) => t.name === name)!
 		expect(tool('publish_scene').inputSchema).toMatchObject({
 			type: 'object',
-			required: expect.arrayContaining(['sceneId', 'path'])
+			required: ['sceneId']
 		})
 		expect(tool('whoami').annotations).toMatchObject({
 			readOnlyHint: true,

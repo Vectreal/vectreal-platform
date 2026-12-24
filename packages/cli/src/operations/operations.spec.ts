@@ -191,6 +191,39 @@ describe('publish_scene', () => {
 		expect(result).not.toHaveProperty('warnings')
 	})
 
+	it('publishes the settings and keeps the live model when told to', async () => {
+		const { context, client } = fakeContext()
+
+		const result = await call(
+			'publish_scene',
+			{ sceneId: 's1', model: 'live' },
+			context
+		)
+
+		expect(client.publishScene).toHaveBeenCalledWith('s1', { model: 'live' })
+		expect(context.exportForPublish).not.toHaveBeenCalled()
+		// Nothing was compressed, and a studio finish that is live stays.
+		expect(result).toEqual({ publication: { status: 'published' } })
+	})
+
+	it.each([
+		{},
+		{ file: 'models/chair.glb' },
+		{ model: 'live', draco: false },
+		{ model: 'live', ktx2: true },
+		{ model: 'live', path: 'models/chair.glb' }
+	])(
+		'publishes nothing on %j, which does not say which model',
+		async (option) => {
+			const { context, client } = fakeContext()
+
+			await expect(
+				call('publish_scene', { sceneId: 's1', ...option }, context)
+			).rejects.toThrow(UsageError)
+			expect(client.publishScene).not.toHaveBeenCalled()
+		}
+	)
+
 	it("warns that it cannot bake the occlusion the scene's lighting asks for", async () => {
 		const { context, client } = fakeContext()
 		client.getSceneSettings.mockResolvedValueOnce({

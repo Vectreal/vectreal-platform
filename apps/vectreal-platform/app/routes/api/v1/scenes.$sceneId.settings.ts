@@ -9,7 +9,9 @@
  *                                         `scenes:write` and an
  *                                         `Idempotency-Key`.
  *
- * Both answer 200 `{ settings }`, PATCH with the settings as stored.
+ * Both answer 200 `{ settings, publication }`, PATCH with the settings as
+ * stored. `publication.unpublishedChanges` names what visitors of a live scene
+ * do not see yet.
  *
  * A PATCH is a save like the publisher's: the merged document goes through
  * the same parser, and live embeds show it at once, or once the scene is
@@ -60,12 +62,22 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 	const actor = agentActorFrom(context)
 	const scene = await resolveAgentScene(params.sceneId, actor, 'scene:read')
 
-	const stored = await getDbClient().transaction((tx) =>
-		sceneSettingsService.readSceneSettingsWithin(tx, scene)
-	)
-	if (!stored) throw agentApiError(404, 'not_found', 'No such scene.')
+	// One moment, so the changes named are the ones in the settings.
+	return getDbClient().transaction(
+		async (tx) => {
+			const stored = await sceneSettingsService.readSceneSettingsWithin(
+				tx,
+				scene
+			)
+			if (!stored) throw agentApiError(404, 'not_found', 'No such scene.')
 
-	return settingsResponse(stored.settings)
+			return settingsResponse(
+				stored.settings,
+				await sceneSettingsService.describePublicationWithin(tx, scene)
+			)
+		},
+		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+	)
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -143,7 +155,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 							tx,
 							scene
 						)
-						return settingsResponse(saved?.settings ?? settings)
+						return settingsResponse(
+							saved?.settings ?? settings,
+							await sceneSettingsService.describePublicationWithin(tx, scene)
+						)
 					}
 				)
 			),
@@ -178,12 +193,16 @@ function asServed(settings: SceneSettings): SceneSettings {
 	}
 }
 
-function settingsResponse(settings: SceneSettings): Response {
+function settingsResponse(
+	settings: SceneSettings,
+	publication: SceneSettingsDocument['publication']
+): Response {
 	const served = asServed(settings)
 	// Core's section types are what the contract carries as JSON objects; the
 	// SDK spec parses this exact shape.
 	const document = {
-		settings: { ...served, hotspots: served.hotspots ?? [] }
+		settings: { ...served, hotspots: served.hotspots ?? [] },
+		publication
 	} as unknown as SceneSettingsDocument
 	return ApiResponse.success(document, 200, {
 		headers: { 'Cache-Control': 'no-store' }

@@ -19,6 +19,7 @@ import type { StagedMutation } from '../../../lib/domain/agent/agent-idempotency
 import type { Route } from './+types/scenes.$sceneId.publication'
 
 const mocks = vi.hoisted(() => ({
+	ModelFileRequiredError: class ModelFileRequiredError extends Error {},
 	recordAgentAudit: vi.fn(),
 	withIdempotency: vi.fn(),
 	resolveSceneMembership: vi.fn(),
@@ -85,6 +86,7 @@ vi.mock('../../../lib/domain/asset/asset-reclaim.server', () => ({
 vi.mock(
 	'../../../lib/domain/scene/server/scene-settings-service.server',
 	() => ({
+		ModelFileRequiredError: mocks.ModelFileRequiredError,
 		sceneSettingsService: {
 			publishSceneWithin: mocks.publishSceneWithin,
 			revokeScenePublicationWithin: mocks.revokeScenePublicationWithin,
@@ -129,6 +131,12 @@ const post = (file: Blob | string | null = new Blob([glbBytes()])) => {
 	if (file !== null) form.set('file', file)
 	return new Request(url, { method: 'POST', body: form })
 }
+const postJson = (body: unknown) =>
+	new Request(url, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json; charset=utf-8' },
+		body: JSON.stringify(body)
+	})
 const del = () => new Request(url, { method: 'DELETE' })
 
 const act = (request: Request, sceneId = SCENE) =>
@@ -179,7 +187,9 @@ const sceneFor = (operation: string) =>
 	})
 
 beforeEach(() => {
-	for (const fn of Object.values(mocks)) fn.mockReset()
+	for (const fn of Object.values(mocks)) {
+		if ('mockReset' in fn) fn.mockReset()
+	}
 	mocks.resolveSceneMembership.mockResolvedValue({
 		organizationId: 'org-1',
 		projectId: PROJECT,
@@ -194,8 +204,7 @@ beforeEach(() => {
 	mocks.storePublishedGlb.mockResolvedValue({ assetId: 'asset-glb' })
 	mocks.publishSceneWithin.mockResolvedValue({
 		record: { publishedAt },
-		releasedAssetIds: ['asset-old', 'asset-old-bake'],
-		savesArePrivate: false
+		releasedAssetIds: ['asset-old', 'asset-old-bake']
 	})
 	mocks.revokeScenePublicationWithin.mockResolvedValue([
 		'asset-live',
@@ -272,6 +281,46 @@ describe('POST /api/v1/scenes/:sceneId/publication', () => {
 			mocks.collectUnreferencedAssets.mock.invocationCallOrder[0]
 		).toBeGreaterThan(mocks.publishSceneWithin.mock.invocationCallOrder[0])
 	})
+
+	it('publishes with the live model on a JSON body, storing and measuring nothing', async () => {
+		const response = await act(postJson({ model: 'live' }))
+
+		expect(response.status).toBe(200)
+		expect(mocks.withIdempotency.mock.calls[0][0].payload).toEqual({
+			sceneId: SCENE,
+			model: 'live'
+		})
+		expect(mocks.requirePublishEntitlement).toHaveBeenCalledWith('org-1')
+		expect(mocks.storePublishedGlb).not.toHaveBeenCalled()
+		expect(mocks.assertPublishLimits).not.toHaveBeenCalled()
+		expect(mocks.publishSceneWithin).toHaveBeenCalledWith(tx, {
+			scene: sceneFor('scene:publish'),
+			publishedAssetId: undefined
+		})
+	})
+
+	it('answers 409 model_file_required when the live model does not fit', async () => {
+		mocks.publishSceneWithin.mockRejectedValue(
+			new mocks.ModelFileRequiredError()
+		)
+
+		const { response, body } = await refusal(act(postJson({ model: 'live' })))
+
+		expect(response.status).toBe(409)
+		expect(body.code).toBe('model_file_required')
+		expect(mocks.recordAgentAudit).not.toHaveBeenCalled()
+		expect(mocks.collectUnreferencedAssets).not.toHaveBeenCalled()
+	})
+
+	it.each([[{}], [{ model: 'other' }], [{ model: 'live', file: 'x' }], [null]])(
+		'refuses the JSON body %j, publishing nothing',
+		async (body) => {
+			const { response } = await refusal(act(postJson(body)))
+
+			expect(response.status).toBe(400)
+			expect(mocks.withIdempotency).not.toHaveBeenCalled()
+		}
+	)
 
 	it('collects nothing for a replay, whose change committed long ago', async () => {
 		mocks.withIdempotency.mockResolvedValue(

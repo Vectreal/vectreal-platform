@@ -222,6 +222,32 @@ describe('createVectrealClient', () => {
 		expect((init?.body as FormData).get('file')).toBeInstanceOf(Blob)
 	})
 
+	it('publishes with the live model as JSON, with no file', async () => {
+		const fetch = respond({
+			success: true,
+			data: {
+				publication: {
+					sceneId: 's1',
+					status: 'published',
+					publishedAt: '2026-10-19T08:00:00.000Z'
+				}
+			}
+		})
+		const client = createVectrealClient({
+			baseUrl: 'https://vectreal.com',
+			getAccessToken: () => 'token-1',
+			fetch
+		})
+
+		await client.publishScene('s1', { model: 'live' })
+
+		const [, init] = fetch.mock.calls[0]
+		expect(new Headers(init?.headers).get('Content-Type')).toBe(
+			'application/json'
+		)
+		expect(JSON.parse(init?.body as string)).toEqual({ model: 'live' })
+	})
+
 	it('takes a scene offline with DELETE, no body and a quoted key', async () => {
 		const publication = {
 			publication: { sceneId: 's1', status: 'draft', publishedAt: null }
