@@ -440,6 +440,7 @@ describe('people who were invited', () => {
 		emailFailed: false,
 		expiresAt: new Date('2026-12-29T23:30:00Z'),
 		invitedBy: 'id-Adam',
+		projects: [],
 		...changes
 	})
 	const menu = () => menuOf('the invitation of mika@test.example')
@@ -476,6 +477,37 @@ describe('people who were invited', () => {
 			intent: 'withdraw-invitation',
 			invitationId: 'invitation-1'
 		})
+	})
+
+	it('puts those into projects under External, with nobody there yet', () => {
+		show({
+			as: 'owner',
+			invitations: [
+				invitation(),
+				invitation({
+					id: '2',
+					email: 'kranz@test.example',
+					role: 'external',
+					projects: [
+						{ id: 'a', name: 'Chairs' },
+						{ id: 'b', name: 'Lamps' }
+					]
+				})
+			]
+		})
+		const heading = screen.getByRole('heading', { name: 'External' })
+		const comesAfter = (email: string) =>
+			Boolean(
+				heading.compareDocumentPosition(screen.getByText(email)) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+			)
+		expect(comesAfter('kranz@test.example')).toBe(true)
+		expect(comesAfter('mika@test.example')).toBe(false)
+		expect(screen.getByText('Chairs and Lamps')).toBeTruthy()
+		expect(screen.queryByText('external')).toBeNull()
+		expect(menuOf('the invitation of kranz@test.example')).toEqual([
+			'Withdraw invitation'
+		])
 	})
 
 	it('sends one again', async () => {

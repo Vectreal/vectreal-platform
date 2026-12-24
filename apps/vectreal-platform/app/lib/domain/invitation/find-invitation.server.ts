@@ -8,6 +8,10 @@ import { organizationMemberships } from '../../../db/schema/core/organization-me
 import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
 import { projects } from '../../../db/schema/project/projects'
+import {
+	groupProjects,
+	type NamedProject
+} from '../organization/organization-projects.server'
 import { personalName } from '../user/given-names'
 import { senderMayStillInvite } from './invitation-rows.server'
 
@@ -77,4 +81,25 @@ export async function findInvitation(
 			projects: invitedTo.map(({ name }) => name)
 		}
 	}
+}
+
+/** The projects each invitation of an organization is for, by its id. */
+export async function getProjectsOfInvitations(
+	executor: DbExecutor,
+	organizationId: string
+): Promise<Map<string, NamedProject[]>> {
+	const rows = await executor
+		.select({
+			of: organizationInvitationProjects.invitationId,
+			id: projects.id,
+			name: projects.name
+		})
+		.from(organizationInvitationProjects)
+		.innerJoin(
+			projects,
+			eq(projects.id, organizationInvitationProjects.projectId)
+		)
+		.where(eq(organizationInvitationProjects.organizationId, organizationId))
+		.orderBy(asc(projects.name), asc(projects.id))
+	return groupProjects(rows)
 }

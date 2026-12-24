@@ -18,6 +18,7 @@ import {
 	withdrawInvitationAction,
 	type PendingOrganizationAction
 } from './organization-confirmations'
+import { ProjectNames } from './project-names'
 
 import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
 import type { ReactNode } from 'react'
@@ -52,7 +53,7 @@ export function InvitationRow({
 	canSend: boolean
 	onConfirm: (action: PendingOrganizationAction) => void
 }) {
-	const { id, email, role, state } = invitation
+	const { id, email, role, state, projects } = invitation
 	const csrf = useAuthenticityToken()
 	const fetcher = useFetcher<{ message?: string; error?: string }>()
 	useOncePerFetcherResponse(fetcher, ({ message, error }) => {
@@ -64,7 +65,13 @@ export function InvitationRow({
 		<RowListItem
 			title={email}
 			detail={describeInvitation(invitation)}
-			aside={<span className="capitalize">{role}</span>}
+			aside={
+				role === 'external' ? (
+					<ProjectNames projects={projects} />
+				) : (
+					<span className="capitalize">{role}</span>
+				)
+			}
 			menu={
 				state === 'declined' ? null : (
 					<DropdownMenu>
