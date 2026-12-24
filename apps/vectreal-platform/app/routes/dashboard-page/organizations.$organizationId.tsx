@@ -64,6 +64,8 @@ import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { Route } from './+types/organizations.$organizationId'
 
+import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
+
 const updateOrganizationSchema = z.object({
 	name: z
 		.string()

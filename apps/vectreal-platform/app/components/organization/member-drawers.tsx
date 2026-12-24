@@ -14,7 +14,7 @@ import {
 } from '@shared/components/ui/drawer'
 import { Input } from '@shared/components/ui/input'
 import { AlertCircle } from 'lucide-react'
-import { useId, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useFetcher } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
@@ -57,8 +57,8 @@ interface ActionAnswer {
 interface DrawerProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	/** Gets the focus back when the drawer closes. */
-	openerRef: RefObject<HTMLElement | null>
+	/** Moves the focus back to the page when the drawer closes. */
+	returnFocus: () => void
 }
 
 interface MemberFormState {
@@ -76,7 +76,7 @@ interface MemberFormState {
 function MemberDrawer({
 	open,
 	onOpenChange,
-	openerRef,
+	returnFocus,
 	children
 }: DrawerProps & { children: (form: MemberFormState) => ReactNode }) {
 	const fetcher = useFetcher<ActionAnswer>()
@@ -107,7 +107,7 @@ function MemberDrawer({
 				className="max-w-form-drawer!"
 				onCloseAutoFocus={(event) => {
 					event.preventDefault()
-					openerRef.current?.focus()
+					returnFocus()
 				}}
 			>
 				{children({

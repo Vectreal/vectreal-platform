@@ -79,7 +79,7 @@ export const Invite: Story = {
 			<InviteDrawer
 				open
 				onOpenChange={() => {}}
-				openerRef={{ current: null }}
+				returnFocus={() => {}}
 				organizationName="Nordform"
 				canAssignRoles
 			/>
@@ -93,7 +93,7 @@ export const Role: Story = {
 			<RoleDrawer
 				open
 				onOpenChange={() => {}}
-				openerRef={{ current: null }}
+				returnFocus={() => {}}
 				person={aylin}
 				canMakeOwner
 			/>

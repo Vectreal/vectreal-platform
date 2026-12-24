@@ -113,8 +113,8 @@ describe('useOncePerFetcherResponse', () => {
 	/*
 	  Defect 4: `fetcher.reset()` settles with `getDoneFetcher(null)`, not
 	  `undefined`, so a guard written against `undefined` alone hands the reset
-	  to the handler as though it were a response. No caller resets today; the
-	  guard is what keeps that true for the one that does.
+	  to the handler as though it were a response. The member drawers reset
+	  theirs on closing.
 	*/
 	it('ignores a fetcher reset after it has answered', () => {
 		const handle = vi.fn()

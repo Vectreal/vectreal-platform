@@ -3,8 +3,15 @@
  * What each role may do to each other one, read off the menu, and that the
  * drawers post what the page's action expects and keep a refusal in view.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within
+} from '@testing-library/react'
+import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { PeopleSection } from './people-section'
@@ -40,45 +47,47 @@ function show({
 	members = TEAM,
 	canManageRoles = as !== 'member',
 	canAssignRoles = true,
-	answer = { success: true, message: 'Done.' }
+	answer = { success: true, message: 'Done.' },
+	afterAnswer = members
 }: {
 	as: MembershipRole
 	members?: typeof TEAM
 	canManageRoles?: boolean
 	canAssignRoles?: boolean
 	answer?: object | Promise<object>
+	afterAnswer?: typeof TEAM
 }) {
 	const onConfirm = vi.fn()
 	const posted: Record<string, string>[] = []
 	const viewer = members.find(({ membership }) => membership.role === as)
-	render(
-		<RouterProvider
-			router={createMemoryRouter([
-				{
-					path: '/',
-					action: async ({ request }) => {
-						posted.push(
-							Object.fromEntries(await request.formData()) as Record<
-								string,
-								string
-							>
-						)
-						return answer
-					},
-					element: (
-						<PeopleSection
-							members={members}
-							viewer={{ id: viewer?.user.id ?? '', role: as }}
-							organizationName="Nordform"
-							canInvite={as !== 'member'}
-							canManageRoles={canManageRoles}
-							canAssignRoles={canAssignRoles}
-							onConfirm={onConfirm}
-						/>
-					)
-				}
-			])}
+	const Page = () => (
+		<PeopleSection
+			members={useLoaderData<typeof TEAM>()}
+			viewer={{ id: viewer?.user.id ?? '', role: as }}
+			organizationName="Nordform"
+			canInvite={as !== 'member'}
+			canManageRoles={canManageRoles}
+			canAssignRoles={canAssignRoles}
+			onConfirm={onConfirm}
 		/>
+	)
+	const routes = [
+		{
+			id: 'page',
+			path: '/',
+			loader: () => afterAnswer,
+			action: async ({ request }: { request: Request }) => {
+				posted.push(
+					Object.fromEntries(await request.formData()) as Record<string, string>
+				)
+				return answer
+			},
+			element: <Page />
+		}
+	]
+	const hydrationData = { loaderData: { page: members } }
+	render(
+		<RouterProvider router={createMemoryRouter(routes, { hydrationData })} />
 	)
 	return { onConfirm, posted }
 }
@@ -199,6 +208,22 @@ describe('the drawers', () => {
 				csrf: 'token'
 			}
 		])
+	})
+
+	it('hands the focus to Invite when the menu went with the old role', async () => {
+		show({
+			as: 'admin',
+			afterAnswer: [TEAM[0], TEAM[1], person('Mia', 'admin')]
+		})
+		choose('Mia', 'Change role')
+		await press('Admin')
+		await press('Save')
+		expect(menuOf('Mia')).toEqual([])
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole('button', { name: 'Invite' })
+			)
+		)
 	})
 
 	it('offers owner to an owner', async () => {

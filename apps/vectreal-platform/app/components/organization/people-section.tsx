@@ -63,7 +63,6 @@ export function PeopleSection({
 	const [roleOf, setRoleOf] = useState<OrganizationPerson | null>(null)
 	const [isChangingRole, setIsChangingRole] = useState(false)
 	const menuRefs = useRef(new Map<string, HTMLButtonElement>())
-	const roleOpenerRef = useRef<HTMLButtonElement | null>(null)
 
 	const ownersTotal = members.filter(
 		({ membership }) => membership.role === 'owner'
@@ -147,8 +146,6 @@ export function PeopleSection({
 											{canChangeRole ? (
 												<DropdownMenuItem
 													onClick={() => {
-														roleOpenerRef.current =
-															menuRefs.current.get(member.user.id) ?? null
 														setRoleOf(member)
 														setIsChangingRole(true)
 													}}
@@ -201,7 +198,7 @@ export function PeopleSection({
 			<InviteDrawer
 				open={isInviting}
 				onOpenChange={setIsInviting}
-				openerRef={inviteRef}
+				returnFocus={() => inviteRef.current?.focus()}
 				organizationName={organizationName}
 				canAssignRoles={canAssignRoles}
 			/>
@@ -209,7 +206,10 @@ export function PeopleSection({
 				<RoleDrawer
 					open={isChangingRole}
 					onOpenChange={setIsChangingRole}
-					openerRef={roleOpenerRef}
+					// Their menu may be gone with the role they had.
+					returnFocus={() =>
+						(menuRefs.current.get(roleOf.user.id) ?? inviteRef.current)?.focus()
+					}
 					person={roleOf}
 					canMakeOwner={viewer.role === 'owner'}
 				/>
