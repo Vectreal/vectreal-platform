@@ -30,7 +30,8 @@ const mocks = vi.hoisted(() => {
 		runWithSceneWriteLock: vi.fn(),
 		lockScene: vi.fn(),
 		readSceneSettingsWithin: vi.fn(),
-		saveSceneSettingsWithin: vi.fn()
+		saveSceneSettingsWithin: vi.fn(),
+		describePublicationWithin: vi.fn()
 	}
 })
 
@@ -69,7 +70,8 @@ vi.mock(
 		SceneSaveRefusedError: mocks.SceneSaveRefusedError,
 		sceneSettingsService: {
 			readSceneSettingsWithin: mocks.readSceneSettingsWithin,
-			saveSceneSettingsWithin: mocks.saveSceneSettingsWithin
+			saveSceneSettingsWithin: mocks.saveSceneSettingsWithin,
+			describePublicationWithin: mocks.describePublicationWithin
 		}
 	})
 )
@@ -101,6 +103,12 @@ const stored = {
 	settings: storedSettings,
 	sceneAssetIds: ['asset-gltf', 'asset-bin', 'asset-bake'],
 	sourceAssetId: 'asset-source'
+}
+
+const publication = {
+	status: 'published',
+	publishedAt: '2026-10-19T08:00:00.000Z',
+	unpublishedChanges: ['Lighting']
 }
 
 const patch = (body: unknown) =>
@@ -160,6 +168,7 @@ beforeEach(() => {
 		settings: {},
 		removedAssetIds: []
 	})
+	mocks.describePublicationWithin.mockResolvedValue(publication)
 	mocks.recordAgentAudit.mockResolvedValue(undefined)
 	mocks.runWithSceneWriteLock.mockImplementation(
 		(_sceneId: string, _holder: string, operation: () => Promise<Response>) =>

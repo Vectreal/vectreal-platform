@@ -48,8 +48,18 @@ export const scenePublicationSchema = z.object({
 
 export type ScenePublication = z.infer<typeof scenePublicationSchema>
 
-/** What `publishScene` sends: the GLB visitors will load, compressed already. */
-export type PublishSceneInput = {
-	/** One self-contained glTF 2.0 binary, as the publisher's export makes it. */
-	file: Blob
-}
+/** The JSON body of a publish that keeps the GLB that is live. */
+export const publishLiveModelSchema = z.strictObject({
+	model: z.literal('live')
+})
+
+/**
+ * What `publishScene` sends: the GLB visitors will load, compressed already,
+ * or that the one they load now stays.
+ */
+export type PublishSceneInput =
+	| {
+			/** One self-contained glTF 2.0 binary, as the publisher's export makes it. */
+			file: Blob
+	  }
+	| z.infer<typeof publishLiveModelSchema>

@@ -37,10 +37,18 @@ import {
 	sideAssetBytes
 } from '../embed-asset-policy'
 import { findNewRemoteArtwork } from '../hotspot-artwork'
-import { describePublishSource, publishSourceMatches } from '../publish-source'
+import {
+	changedPublishSourceParts,
+	describePublishSource,
+	publishSourceMatches
+} from '../publish-source'
 import { sameForVisitors, sameSceneText } from '../same-for-visitors'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
+import {
+	describeUnpublishedChanges,
+	type SceneChange
+} from '../unpublished-changes'
 import { keepLiveVersion, savesArePrivate } from './live-scene-copy.server'
 import { sceneMetadataPatch } from './scene-folder-repository.server'
 import { compareAssetIds } from './scene-settings-assets.server'
@@ -963,6 +971,67 @@ class SceneSettingsService {
 			.where(eq(sceneStats.sceneId, sceneId))
 
 		return releasedAssetIds
+	}
+
+	/**
+	 * Whether the scene is live, and what publishing it now would change for
+	 * visitors, by name; empty when they see everything saved. Null when that
+	 * cannot be said: a scene published before what its GLB was made from was
+	 * recorded.
+	 */
+	async describePublicationWithin(
+		tx: SceneSettingsTransaction,
+		{ sceneId }: SceneAccess<'scene:read' | 'scene:update'>
+	): Promise<{
+		status: 'published' | 'draft'
+		publishedAt: string | null
+		unpublishedChanges: SceneChange[] | null
+	}> {
+		const [published] = await tx
+			.select({
+				publishedAt: scenePublished.publishedAt,
+				sourceFingerprint: scenePublished.sourceFingerprint
+			})
+			.from(scenePublished)
+			.where(eq(scenePublished.sceneId, sceneId))
+		if (!published) {
+			return { status: 'draft', publishedAt: null, unpublishedChanges: [] }
+		}
+		const live = {
+			status: 'published' as const,
+			publishedAt: published.publishedAt.toISOString()
+		}
+
+		const current = await readPublishSource(tx, sceneId)
+		const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
+		if (!published.sourceFingerprint || !current || !row) {
+			return { ...live, unpublishedChanges: null }
+		}
+		const [scene] = await tx
+			.select({ name: scenes.name, description: scenes.description })
+			.from(scenes)
+			.where(eq(scenes.id, sceneId))
+		const [stats] = await tx
+			.select({ optimizationSettings: sceneStats.optimizationSettings })
+			.from(sceneStats)
+			.where(eq(sceneStats.sceneId, sceneId))
+		const saved = {
+			...scene,
+			settings: rowToSceneSettings(
+				row.settings,
+				await getHotspotsBySceneSettingsId(tx, row.settings.id)
+			),
+			optimizationSettings: stats?.optimizationSettings
+		}
+		const copy = (await getPublicationCopy(tx, sceneId))?.live
+		return {
+			...live,
+			unpublishedChanges: describeUnpublishedChanges(
+				copy ? { ...copy.meta, ...copy } : saved,
+				saved,
+				changedPublishSourceParts(published.sourceFingerprint, current)
+			)
+		}
 	}
 
 	/**

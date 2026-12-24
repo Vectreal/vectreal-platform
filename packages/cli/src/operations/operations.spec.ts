@@ -191,6 +191,29 @@ describe('publish_scene', () => {
 		expect(result).not.toHaveProperty('warnings')
 	})
 
+	it('without a path publishes the settings and leaves the live model', async () => {
+		const { context, client } = fakeContext()
+
+		const result = await call('publish_scene', { sceneId: 's1' }, context)
+
+		expect(client.publishScene).toHaveBeenCalledWith('s1', { model: 'live' })
+		expect(context.exportForPublish).not.toHaveBeenCalled()
+		// Nothing was compressed, and a studio finish that is live stays.
+		expect(result).toEqual({ publication: { status: 'published' } })
+	})
+
+	it.each([{ draco: false }, { ktx2: true }])(
+		'refuses %j without a GLB to compress',
+		async (option) => {
+			const { context, client } = fakeContext()
+
+			await expect(
+				call('publish_scene', { sceneId: 's1', ...option }, context)
+			).rejects.toThrow(UsageError)
+			expect(client.publishScene).not.toHaveBeenCalled()
+		}
+	)
+
 	it("warns that it cannot bake the occlusion the scene's lighting asks for", async () => {
 		const { context, client } = fakeContext()
 		client.getSceneSettings.mockResolvedValueOnce({

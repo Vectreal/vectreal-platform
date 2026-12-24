@@ -60,7 +60,7 @@ Every method sends one request and parses the answer with its schema. The scope 
 | `createScene(projectId, { name, file }, options?)` | `POST /api/v1/projects/{projectId}/scenes`: a draft scene from one GLB |
 | `getSceneSettings(sceneId)` | `GET /api/v1/scenes/{sceneId}/settings` |
 | `updateSceneSettings(sceneId, input, options?)` | `PATCH /api/v1/scenes/{sceneId}/settings`: each section sent replaces that section whole |
-| `publishScene(sceneId, { file }, options?)` | `POST /api/v1/scenes/{sceneId}/publication`: the GLB visitors load |
+| `publishScene(sceneId, input, options?)` | `POST /api/v1/scenes/{sceneId}/publication`: `{ file }` is the GLB visitors load; `{ model: 'live' }` keeps the current one and publishes changed settings |
 | `unpublishScene(sceneId, options?)` | `DELETE /api/v1/scenes/{sceneId}/publication` |
 | `listEmbedKeys(projectId)` | `GET /api/v1/projects/{projectId}/embed-keys` |
 | `createEmbedKey(projectId, input, options?)` | `POST /api/v1/projects/{projectId}/embed-keys` |

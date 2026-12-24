@@ -362,7 +362,20 @@ const sceneSettingsSections = {
 
 /** `GET` and `PATCH /api/v1/scenes/:sceneId/settings`: the scene's settings. */
 export const sceneSettingsSchema = z.object({
-	settings: z.object(sceneSettingsSections)
+	settings: z.object(sceneSettingsSections),
+	/** Absent from a server older than this field. */
+	publication: z
+		.object({
+			status: z.enum(['published', 'draft']),
+			publishedAt: z.iso.datetime().nullable(),
+			/**
+			 * What publishing would change for visitors, by the name the Publisher
+			 * gives it ("Camera", "Lighting"). Empty when they see everything
+			 * saved. Null when the server cannot tell, which a publish settles.
+			 */
+			unpublishedChanges: z.array(z.string()).nullable()
+		})
+		.optional()
 })
 
 export type SceneSettingsDocument = z.infer<typeof sceneSettingsSchema>

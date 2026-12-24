@@ -234,8 +234,8 @@ export function createVectrealClient({
 		 * back changed; sections left out stay as they are. The model and its
 		 * files are untouched, and so is the stored shadow bake.
 		 *
-		 * Live embeds of the scene show the change at once, as a save in the
-		 * publisher does. A save running at the same moment answers 409
+		 * `publication.unpublishedChanges` in the answer names what visitors of a
+		 * live scene do not see yet; `publishScene` makes it live. A save running at the same moment answers 409
 		 * `scene_busy`: retry with the same `idempotencyKey`.
 		 */
 		updateSceneSettings: (
@@ -257,21 +257,29 @@ export function createVectrealClient({
 		 * Publishes a scene with the GLB visitors will load. Nothing is
 		 * re-encoded on the server, so send the compressed export (Draco, KTX2),
 		 * as the publisher does. Publishing again replaces the GLB.
+		 *
+		 * The saved settings go live with it. When only they changed, send
+		 * `{ model: 'live' }` and the GLB visitors load now stays. A scene whose
+		 * model changed too answers 409 `model_file_required`: send the GLB, with
+		 * a new `idempotencyKey`.
 		 */
 		publishScene: (
 			sceneId: string,
-			{ file }: PublishSceneInput,
+			input: PublishSceneInput,
 			{ idempotencyKey = crypto.randomUUID() }: { idempotencyKey?: string } = {}
 		): Promise<ScenePublication> => {
-			const form = new FormData()
-			form.set('file', file)
+			let body: FormData | typeof input = input
+			if ('file' in input) {
+				body = new FormData()
+				body.set('file', input.file)
+			}
 			return send(
 				'POST',
 				`api/v1/scenes/${encodeURIComponent(sceneId)}/publication`,
 				scenePublicationSchema,
 				{
 					auth: 'bearer',
-					body: form,
+					body,
 					headers: { 'Idempotency-Key': sfString(idempotencyKey) }
 				}
 			)
