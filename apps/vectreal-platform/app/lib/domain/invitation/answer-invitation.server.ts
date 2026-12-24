@@ -10,9 +10,9 @@ import {
 	organizationInvitations
 } from '../../../db/schema/core/organization-invitations'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
-import { projectMembers } from '../../../db/schema/project/project-members'
 import { getQuotaLimit } from '../billing/entitlement-service.server'
 import { lockOrganizations } from '../organization/end-organization.server'
+import { addPeople } from '../project/project-members.server'
 import { findInvitation } from './find-invitation.server'
 import { mayAddPeople } from './invitation-access.server'
 import { countPeople, senderMayStillInvite } from './invitation-rows.server'
@@ -119,19 +119,10 @@ export async function joinOrganization(
 				]
 			})
 
-		if (role === 'external') {
-			await tx
-				.insert(projectMembers)
-				.values(
-					invitedTo.map(({ projectId }) => ({
-						projectId,
-						organizationId,
-						userId: user.id
-					}))
-				)
-				.onConflictDoNothing()
+		// A member too: a project that is not open to everyone needs it.
+		for (const { projectId } of invitedTo) {
+			await addPeople(tx, { projectId, organizationId }, [user.id])
 		}
-
 		await tx
 			.update(organizationInvitations)
 			.set({ acceptedAt: new Date(), acceptedBy: user.id })

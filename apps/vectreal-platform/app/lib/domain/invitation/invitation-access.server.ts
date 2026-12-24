@@ -2,6 +2,7 @@ import { isBillingStateReadOnly } from '../../../constants/plan-config'
 import { isServerSwitchOn } from '../../server-switches.server'
 import { hasEntitlement } from '../billing/entitlement-service.server'
 
+import type { DbExecutor } from '../../../db/client'
 import type { MembershipRole } from '../dashboard/dashboard-operations'
 
 /**
@@ -12,15 +13,20 @@ import type { MembershipRole } from '../dashboard/dashboard-operations'
  */
 export async function mayAddPeople(
 	organizationId: string,
-	role: MembershipRole
+	role: MembershipRole,
+	executor?: DbExecutor
 ): Promise<boolean> {
 	if (!isServerSwitchOn('PROJECT_SHARING_ENABLED')) return false
 
-	const team = await hasEntitlement(organizationId, 'org_multi_member')
+	const team = await hasEntitlement(
+		organizationId,
+		'org_multi_member',
+		executor
+	)
 	if (!team.granted || isBillingStateReadOnly(team.billingState)) return false
 
 	return (
 		role !== 'admin' ||
-		(await hasEntitlement(organizationId, 'org_roles')).granted
+		(await hasEntitlement(organizationId, 'org_roles', executor)).granted
 	)
 }
