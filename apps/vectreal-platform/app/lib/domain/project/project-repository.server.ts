@@ -1,4 +1,4 @@
-import { asc, count, eq, exists, inArray, sql } from 'drizzle-orm'
+import { and, asc, count, eq, exists, inArray, or, sql } from 'drizzle-orm'
 
 import { getDbClient, type DbExecutor } from '../../../db/client'
 import { organizations } from '../../../db/schema/core/organizations'
@@ -13,17 +13,16 @@ import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
 import {
 	canPerformDashboardOperation,
+	rolesFor,
 	type DashboardOperation
 } from '../dashboard/dashboard-operations'
 import {
 	assertDashboardPermission,
 	resolveOrganizationRole
 } from '../dashboard/dashboard-permissions.server'
-import {
-	addPeople,
-	assertProjectSharing,
-	externalPeopleOn
-} from './project-people.server'
+import { externalInvitationsTo } from '../invitation/project-invitations.server'
+import { addPeople } from './project-members.server'
+import { assertProjectSharing, externalPeopleOn } from './project-people.server'
 
 import type { ProjectVisibility } from './project-visibility'
 
@@ -55,6 +54,7 @@ export async function getUserProjects(userId: string): Promise<
 		organizationId: string
 		organizationName: string | null
 		isCreator: boolean
+		/** Or somebody invited, for whoever may invite. Nobody else learns of it. */
 		hasExternalPeople: boolean
 	}>
 > {
@@ -63,7 +63,13 @@ export async function getUserProjects(userId: string): Promise<
 		.select({
 			project: projects,
 			isCreator: visible.isCreator,
-			hasExternalPeople: sql<boolean>`${exists(externalPeopleOn(db, projects.id))}`,
+			hasExternalPeople: sql<boolean>`${or(
+				exists(externalPeopleOn(db, projects.id)),
+				and(
+					inArray(visible.role, [...rolesFor('organization-member:invite')]),
+					exists(externalInvitationsTo(db, projects.id))
+				)
+			)}`,
 			organizationId: projects.organizationId,
 			organizationName: organizationNameAmongSeveral(userId)
 		})

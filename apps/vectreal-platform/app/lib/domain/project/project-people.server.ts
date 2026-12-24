@@ -19,8 +19,16 @@ import {
 	type MembershipRole
 } from '../dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
+import { mayAddPeople } from '../invitation/invitation-access.server'
+import {
+	externalInvitationsTo,
+	inviteToProject,
+	listProjectInvitations,
+	takeProjectOutOfInvitations
+} from '../invitation/project-invitations.server'
 import { lockOrganizations } from '../organization/end-organization.server'
 import { lockProject } from './project-lock.server'
+import { addPeople } from './project-members.server'
 import {
 	hasProjectPeoplePage,
 	type ProjectVisibility
@@ -105,8 +113,17 @@ export async function offersProjectPeople(
 		return false
 	}
 	const external = await externalPeopleOn(db, project.id).limit(1)
+	const invited = canPerformDashboardOperation(
+		'organization-member:invite',
+		membership
+	)
+		? await externalInvitationsTo(db, project.id).limit(1)
+		: []
 	return hasProjectPeoplePage(
-		{ access: project.access, hasExternalPeople: external.length > 0 },
+		{
+			access: project.access,
+			hasExternalPeople: external.length + invited.length > 0
+		},
 		isServerSwitchOn('PROJECT_SHARING_ENABLED')
 	)
 }
@@ -146,14 +163,20 @@ export async function getProjectPeople(projectId: string, userId: string) {
 		isAdded: addedAt !== null,
 		isCreator: person.id === project.createdBy && person.role === 'member'
 	}))
+	const canShare = isServerSwitchOn('PROJECT_SHARING_ENABLED')
 	return {
 		project: { id: project.id, name: project.name, access: project.access },
 		organization,
 		viewer: { id: userId, role },
-		canShare: isServerSwitchOn('PROJECT_SHARING_ENABLED'),
+		canShare,
+		canInvite:
+			canShare &&
+			canAddExternal &&
+			(await mayAddPeople(organization.id, 'external')),
+		invitations: canAddExternal ? await listProjectInvitations(projectId) : [],
 		alwaysOpen: everybody
 			.filter((person) => opensAnyProject(person.role))
-			.map(({ id, name, role }) => ({ id, name, role })),
+			.map(({ id, name, email, role }) => ({ id, name, email, role })),
 		people: everybody.filter(
 			(person) =>
 				!opensAnyProject(person.role) &&
@@ -174,6 +197,9 @@ export interface ProjectPeopleChange {
 	access?: ProjectVisibility
 	add: string[]
 	remove: string[]
+	/** Addresses to invite, and invitations that lose this project. */
+	invite?: string[]
+	withdraw?: string[]
 }
 
 /**
@@ -182,13 +208,15 @@ export interface ProjectPeopleChange {
  * The organization is locked first, as wherever somebody joins, leaves or
  * changes role, and everything read again behind the locks: somebody removed or
  * demoted a moment ago changes nothing.
+ *
+ * Returns the invitations to give to `sendInvitations`.
  */
 export async function changeProjectPeople(
 	projectId: string,
 	userId: string,
 	change: ProjectPeopleChange
-): Promise<void> {
-	await db.transaction(async (tx) => {
+): Promise<string[]> {
+	return db.transaction(async (tx) => {
 		const seen = await findManagedProject(tx, projectId, userId)
 		if (!seen) throw new Error('Project not found or access denied')
 		await lockOrganizations(tx, [seen.organization.id])
@@ -253,18 +281,23 @@ export async function changeProjectPeople(
 				})
 				.where(eq(projects.id, projectId))
 		}
-	})
-}
 
-/** Puts people on the list of a project, where they are not yet. */
-export async function addPeople(
-	tx: DbExecutor,
-	project: { projectId: string; organizationId: string },
-	userIds: Iterable<string>
-): Promise<void> {
-	const rows = [...userIds].map((userId) => ({ ...project, userId }))
-	if (rows.length === 0) return
-	await tx.insert(projectMembers).values(rows).onConflictDoNothing()
+		const target = {
+			organizationId: organization.id,
+			projectId,
+			actorUserId: userId
+		}
+		const { invite = [], withdraw = [] } = change
+		if (withdraw.length > 0) {
+			await takeProjectOutOfInvitations(tx, {
+				...target,
+				invitationIds: withdraw
+			})
+		}
+		return invite.length > 0
+			? inviteToProject(tx, { ...target, emails: invite })
+			: []
+	})
 }
 
 /** Which of these people belong to the organization, with their role. */

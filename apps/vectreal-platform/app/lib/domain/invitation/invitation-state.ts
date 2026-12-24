@@ -46,6 +46,10 @@ export function invitationState(
 	return expiresAt > now ? 'open' : 'expired'
 }
 
+/** An address the form offers to invite, and the server then takes. */
+export const INVITABLE_ADDRESS =
+	/^(?:[\w'+-]+\.)*[\w'+-]+@(?:[a-z\d][a-z\d-]*\.)+[a-z]{2,}$/i
+
 /** One on the organization page, for whoever may invite. */
 export interface ListedInvitation {
 	id: string

@@ -40,6 +40,8 @@ async function load() {
 			await import('../../app/lib/domain/invitation/send-invitation.server'),
 		answering:
 			await import('../../app/lib/domain/invitation/answer-invitation.server'),
+		inProjects:
+			await import('../../app/lib/domain/invitation/project-invitations.server'),
 		rows: await import('../../app/lib/domain/invitation/invitation-rows.server'),
 		organizations:
 			await import('../../app/lib/domain/organization/organization-repository.server')
@@ -135,11 +137,20 @@ async function invitedToProjects(names: string[]) {
 }
 
 const limitSeats = (limitValue: number) =>
-	app.db.insert(app.schema.orgLimitOverrides).values({
-		organizationId,
-		limitKey: 'org_seats',
-		limitValue: BigInt(limitValue)
-	})
+	app.db
+		.insert(app.schema.orgLimitOverrides)
+		.values({
+			organizationId,
+			limitKey: 'org_seats',
+			limitValue: BigInt(limitValue)
+		})
+		.onConflictDoUpdate({
+			target: [
+				app.schema.orgLimitOverrides.organizationId,
+				app.schema.orgLimitOverrides.limitKey
+			],
+			set: { limitValue: BigInt(limitValue) }
+		})
 
 const cleanUp = () =>
 	app.db
@@ -587,18 +598,259 @@ describe('an invitation to projects', () => {
 		expect(await roleOf('guest')).toEqual([])
 	})
 
-	it('forgets its projects once it is for the organization', async () => {
-		const { id } = await invitedToProjects(['Chairs'])
-		await change(id, { lastSentAt: ago(2 * MINUTE) })
-		await invite()
+	describe('sent from a project', () => {
+		let chairs: string
+		let lamps: string
+		beforeEach(async () => {
+			const rows = await app.db
+				.insert(app.schema.projects)
+				.values(
+					['Chairs', 'Lamps'].map((name) => ({
+						organizationId,
+						name,
+						access: 'private' as const
+					}))
+				)
+				.returning()
+			;[chairs, lamps] = rows.map(({ id }) => id)
+		})
 
-		const { organizationInvitationProjects } = app.schema
-		expect(
-			await app.db.$count(
-				organizationInvitationProjects,
-				eq(organizationInvitationProjects.invitationId, id)
+		const inviteInto = (
+			projectId: string,
+			{
+				email = emailOf('guest'),
+				by = 'owner'
+			}: { email?: string | string[]; by?: Person } = {}
+		) =>
+			app.db
+				.transaction((tx) =>
+					app.inProjects.inviteToProject(tx, {
+						organizationId,
+						actorUserId: ids[by],
+						projectId,
+						emails: [email].flat()
+					})
+				)
+				.then((toSend) =>
+					app.sending.sendInvitations(toSend, 'https://vectreal.test')
+				)
+		const projectsOf = async (person: Person) =>
+			(
+				await app.db
+					.select()
+					.from(app.schema.projectMembers)
+					.where(eq(app.schema.projectMembers.userId, ids[person]))
 			)
-		).toBe(0)
+				.map(({ projectId }) => projectId)
+				.sort()
+		const waitAMinute = async () =>
+			change((await invitations())[0].id, { lastSentAt: ago(2 * MINUTE) })
+		const join = async () =>
+			app.answering.joinOrganization((await invitations())[0].id, user('guest'))
+
+		it('brings somebody new into this project only', async () => {
+			expect(await inviteInto(chairs)).toEqual({ failed: 0 })
+			expect(sendInvitationEmail).toHaveBeenCalledWith(
+				expect.objectContaining({
+					offer: expect.objectContaining({
+						role: 'external',
+						projects: ['Chairs']
+					})
+				})
+			)
+			await join()
+			expect(await roleOf('guest')).toEqual(['external'])
+			expect(await projectsOf('guest')).toEqual([chairs])
+		})
+
+		it('adds a member at once, who stays one, without an email', async () => {
+			const email = emailOf('member').toUpperCase()
+			await inviteInto(chairs, { email })
+			await inviteInto(chairs, { email })
+
+			expect(await roleOf('member')).toEqual(['member'])
+			expect(await projectsOf('member')).toEqual([chairs])
+			expect(sendInvitationEmail).not.toHaveBeenCalled()
+		})
+
+		it('takes all addresses or none, and each once', async () => {
+			const [one, two] = ['one@invite.test', 'two@invite.test']
+			await limitSeats(4)
+			await expect(
+				inviteInto(chairs, { email: [emailOf('member'), one, two] })
+			).rejects.toThrow('Seat limit')
+			expect(await invitations()).toEqual([])
+			expect(await projectsOf('member')).toEqual([])
+			expect(sendInvitationEmail).not.toHaveBeenCalled()
+
+			await limitSeats(10)
+			let [now, most] = [0, 0]
+			sendInvitationEmail.mockImplementation(async () => {
+				most = Math.max(most, ++now)
+				await new Promise((done) => setTimeout(done, 20))
+				now--
+			})
+			await inviteInto(chairs, { email: ['a@invite.test', 'b@invite.test'] })
+			// Resend takes ten a second, so never all at once.
+			expect([sendInvitationEmail.mock.calls.length, most]).toEqual([2, 1])
+
+			sendInvitationEmail.mockClear()
+			await inviteInto(chairs, { email: [one, ' ONE@invite.test '] })
+			expect(sendInvitationEmail).toHaveBeenCalledTimes(1)
+			await expect(inviteInto(chairs, { email: one })).rejects.toThrow(one)
+		})
+
+		describe('and taken back', () => {
+			const takeBack = async (projectId: string, by: Person = 'owner') => {
+				const [{ id }] = await invitations()
+				await app.db.transaction((tx) =>
+					app.inProjects.takeProjectOutOfInvitations(tx, {
+						organizationId,
+						projectId,
+						actorUserId: ids[by],
+						invitationIds: [id]
+					})
+				)
+			}
+			const listed = async (projectId: string) =>
+				(await app.inProjects.listProjectInvitations(projectId)).map(
+					({ email }) => email
+				)
+
+			it('lives on for the other project, then ends', async () => {
+				await inviteInto(chairs)
+				await waitAMinute()
+				await inviteInto(lamps)
+				vi.stubEnv('PROJECT_SHARING_ENABLED', '')
+
+				await takeBack(chairs)
+				expect(await listed(chairs)).toEqual([])
+				expect(await listed(lamps)).toEqual([emailOf('guest')])
+				expect(await invitations()).toMatchObject([{ withdrawnAt: null }])
+
+				await takeBack(lamps)
+				expect(await invitations()).toMatchObject([
+					{ withdrawnAt: expect.any(Date) }
+				])
+			})
+
+			it('leaves one for the organization', async () => {
+				await invite()
+				await waitAMinute()
+				await inviteInto(chairs)
+				await takeBack(chairs)
+				expect(await invitations()).toMatchObject([
+					{ role: 'member', withdrawnAt: null }
+				])
+			})
+
+			it('says so when it was accepted meanwhile', async () => {
+				await inviteInto(chairs)
+				await join()
+				await expect(takeBack(chairs)).rejects.toThrow('meanwhile')
+				expect(await projectsOf('guest')).toEqual([chairs])
+			})
+
+			it('touches nothing for a project it never named', async () => {
+				await inviteInto(chairs)
+				await expect(takeBack(lamps)).rejects.toThrow('meanwhile')
+				expect(await listed(chairs)).toEqual([emailOf('guest')])
+			})
+
+			it('refuses a member, whatever they made', async () => {
+				await inviteInto(chairs)
+				await expect(takeBack(chairs, 'member')).rejects.toThrow()
+				expect(await listed(chairs)).toEqual([emailOf('guest')])
+			})
+		})
+
+		it('gathers projects in one invitation', async () => {
+			await inviteInto(chairs)
+			await waitAMinute()
+			await inviteInto(lamps)
+			expect(await invitations()).toHaveLength(1)
+			await join()
+			expect(await projectsOf('guest')).toEqual([chairs, lamps].sort())
+		})
+
+		it.each(['first', 'second'])(
+			'keeps member and project, with the organization %s',
+			async (order) => {
+				if (order === 'first') await invite()
+				else await inviteInto(chairs)
+				await waitAMinute()
+				if (order === 'first') await inviteInto(chairs)
+				else await invite()
+
+				await join()
+				expect(await roleOf('guest')).toEqual(['member'])
+				expect(await projectsOf('guest')).toEqual([chairs])
+			}
+		)
+
+		it('brings back no role or project of an expired one', async () => {
+			await invite(emailOf('guest'), { role: 'admin' })
+			await waitAMinute()
+			await inviteInto(lamps)
+			await waitAMinute()
+			await change((await invitations())[0].id, { expiresAt: ago(1) })
+			await inviteInto(chairs)
+			await join()
+			expect(await roleOf('guest')).toEqual(['external'])
+			expect(await projectsOf('guest')).toEqual([chairs])
+		})
+
+		it('sends an expired one again as it was', async () => {
+			await inviteInto(chairs)
+			await waitAMinute()
+			const [{ id }] = await invitations()
+			await change(id, { expiresAt: ago(1) })
+			await app.sending.resendInvitation({
+				organizationId,
+				actorUserId: ids.owner,
+				invitationId: id,
+				appUrl: 'https://vectreal.test'
+			})
+			await join()
+			expect(await projectsOf('guest')).toEqual([chairs])
+		})
+
+		it.each(['member', 'stranger'] as const)('refuses a %s', async (by) => {
+			for (const person of ['guest', 'admin'] as const) {
+				await expect(
+					inviteInto(chairs, { email: emailOf(person), by })
+				).rejects.toThrow()
+			}
+			expect(await invitations()).toEqual([])
+			expect(await projectsOf('admin')).toEqual([])
+		})
+
+		it('refuses a project of another organization', async () => {
+			const [other] = await app.db
+				.insert(app.schema.organizations)
+				.values({ name: 'Other', ownerId: ids.stranger })
+				.returning()
+			const [theirs] = await app.db
+				.insert(app.schema.projects)
+				.values({ organizationId: other.id, name: 'Theirs' })
+				.returning()
+			for (const person of ['guest', 'member'] as const) {
+				await expect(
+					inviteInto(theirs.id, { email: emailOf(person) })
+				).rejects.toThrow('Project not found')
+			}
+			expect(await invitations()).toEqual([])
+		})
+
+		it('adds nobody while the switch is off', async () => {
+			vi.stubEnv('PROJECT_SHARING_ENABLED', '')
+			for (const person of ['guest', 'member'] as const) {
+				await expect(
+					inviteInto(chairs, { email: emailOf(person) })
+				).rejects.toThrow("can't invite people right now")
+			}
+			expect(await projectsOf('member')).toEqual([])
+		})
 	})
 })
 
@@ -787,6 +1039,50 @@ describe('an organization without a name', () => {
 })
 
 describe('what is kept', () => {
+	it('lists one row for somebody invited again, from anywhere', async () => {
+		const [{ id: projectId }] = await app.db
+			.insert(app.schema.projects)
+			.values({ organizationId, name: 'Chairs' })
+			.returning()
+		const again = {
+			organization: () => invite(),
+			project: () =>
+				app.db.transaction((tx) =>
+					app.inProjects.inviteToProject(tx, {
+						organizationId,
+						projectId,
+						actorUserId: ids.owner,
+						emails: [emailOf('guest')]
+					})
+				)
+		}
+		const ends = [
+			{ declinedAt: ago(1) },
+			{ withdrawnAt: ago(1) },
+			{ expiresAt: ago(1) }
+		]
+		for (const [from, send] of Object.entries(again)) {
+			for (const end of ends) {
+				await app.db
+					.delete(app.schema.organizationInvitations)
+					.where(
+						eq(
+							app.schema.organizationInvitations.organizationId,
+							organizationId
+						)
+					)
+				const { id } = await invited()
+				await change(id, { ...end, lastSentAt: ago(2 * MINUTE) })
+				await send()
+				const listed = await app.sending.listInvitations(organizationId)
+				expect(listed, from + JSON.stringify(end)).toMatchObject([
+					{ email: emailOf('guest'), state: 'open' }
+				])
+				expect(listed).toHaveLength(1)
+			}
+		}
+	})
+
 	it('lists the last word on each address', async () => {
 		const { id } = await invited()
 		await change(id, { declinedAt: ago(1), lastSentAt: ago(2 * MINUTE) })

@@ -59,13 +59,21 @@ const change = (
 	{
 		access,
 		add = [],
-		remove = []
-	}: { access?: 'organization' | 'private'; add?: Person[]; remove?: Person[] }
+		remove = [],
+		...invitations
+	}: {
+		access?: 'organization' | 'private'
+		add?: Person[]
+		remove?: Person[]
+		invite?: string[]
+		withdraw?: string[]
+	}
 ) =>
 	app.changeProjectPeople(projectId, people[as], {
 		access,
 		add: add.map((name) => people[name]),
-		remove: remove.map((name) => people[name])
+		remove: remove.map((name) => people[name]),
+		...invitations
 	})
 
 const opens = async (name: Person) =>
@@ -372,6 +380,40 @@ it('the list of projects offers the page to those who may use it', async () => {
 	expect(await offered('creator')).toEqual([true])
 	expect(await offered('member')).toEqual([false])
 	expect(await offered('external')).toEqual([false])
+})
+
+it('an invitation keeps the page, with sharing off, for who may withdraw it', async () => {
+	await change('owner', { invite: ['nina@people.test'] })
+	sharing(false)
+	const offered = async (as: Person) => {
+		session.userId = people[as]
+		const { data } = (await app.list.loader({
+			request: new Request('https://vectreal.com/dashboard/projects')
+		} as never)) as unknown as {
+			data: { projects: Array<{ canChoosePeople: boolean }> }
+		}
+		return data.projects[0].canChoosePeople
+	}
+	const offers = async (role: 'owner' | 'member', isResourceOwner: boolean) =>
+		app.offersProjectPeople(await project(), { role, isResourceOwner })
+	expect([await offered('admin'), await offers('owner', false)]).toEqual([
+		true,
+		true
+	])
+	// Nor does it tell the member who made the project of any invitation.
+	expect([await offered('creator'), await offers('member', true)]).toEqual([
+		false,
+		false
+	])
+	const [row] = await app.projects.getUserProjects(people.creator)
+	expect(row.hasExternalPeople).toBe(false)
+	const seen = async (as: Person) =>
+		(await app.getProjectPeople(projectId, people[as]))?.invitations
+	expect(await seen('creator')).toEqual([])
+	const [{ id }] = (await seen('owner')) ?? []
+
+	await change('owner', { withdraw: [id] })
+	expect(await offered('admin')).toBe(false)
 })
 
 describe('a private project from the start', () => {

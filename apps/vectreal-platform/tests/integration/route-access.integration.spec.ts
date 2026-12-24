@@ -131,6 +131,8 @@ interface Ids {
 	spareFolderId: string
 	/** One nobody answered yet. */
 	invitationId: string
+	/** One into the project, for somebody external. */
+	projectInvitationId: string
 }
 
 interface Call {
@@ -249,6 +251,24 @@ const CASES: Record<string, Case[]> = {
 			call: ({ projectId, memberId }) => ({
 				params: { projectId },
 				form: { access: 'private', add: memberId }
+			})
+		},
+		{
+			name: 'invite somebody into a project',
+			adds: () => `"email":"${INVITED}"`,
+			may: ['project-member:manage', 'organization-member:invite'],
+			call: ({ projectId }) => ({
+				params: { projectId },
+				form: { invite: INVITED }
+			})
+		},
+		{
+			name: 'take a project out of an invitation',
+			adds: () => '"withdrawnAt":"20',
+			may: ['project-member:manage', 'organization-member:invite'],
+			call: ({ projectId, projectInvitationId }) => ({
+				params: { projectId },
+				form: { withdraw: projectInvitationId }
 			})
 		}
 	],
@@ -863,7 +883,11 @@ describe('what each route refuses', () => {
 
 	/** One of everything, whose folder, file and key `creatorId` made. */
 	/** Sent long enough ago to be sent again. */
-	const invitation = async (organizationId: string, invitedBy: string) => {
+	const invitation = async (
+		organizationId: string,
+		invitedBy: string,
+		projectId?: string
+	) => {
 		const { organizationInvitations } = world.schema
 		const [{ id }] = await world.db
 			.insert(organizationInvitations)
@@ -871,11 +895,16 @@ describe('what each route refuses', () => {
 				organizationId,
 				invitedBy,
 				email: `open-${randomUUID()}@access.test`,
-				role: 'member',
+				role: projectId ? 'external' : 'member',
 				lastSentAt: new Date(Date.now() - 60 * 60 * 1000),
 				expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
 			})
 			.returning({ id: organizationInvitations.id })
+		if (projectId) {
+			await world.db
+				.insert(world.schema.organizationInvitationProjects)
+				.values({ invitationId: id, organizationId, projectId })
+		}
 		return id
 	}
 
@@ -907,7 +936,8 @@ describe('what each route refuses', () => {
 			assetId,
 			keyId: await key(organizationId, project.id, creatorId),
 			memberId: world.people.member,
-			invitationId: await invitation(organizationId, ownerId)
+			invitationId: await invitation(organizationId, ownerId),
+			projectInvitationId: await invitation(organizationId, ownerId, project.id)
 		}
 		if (bare) {
 			await world.db
@@ -930,6 +960,7 @@ describe('what each route refuses', () => {
 		keyId: randomUUID(),
 		memberId: randomUUID(),
 		invitationId: randomUUID(),
+		projectInvitationId: randomUUID(),
 		spareFolderId: randomUUID()
 	})
 

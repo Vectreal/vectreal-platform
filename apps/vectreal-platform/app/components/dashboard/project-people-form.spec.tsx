@@ -47,8 +47,18 @@ function show(props: Partial<ProjectPeopleFormProps> = {}) {
 				viewer={{ id: 'lena', role: 'owner' }}
 				canShare
 				alwaysOpen={[
-					{ id: 'lena', name: 'Lena', role: 'owner' },
-					{ id: 'jonas', name: 'Jonas', role: 'admin' }
+					{
+						id: 'lena',
+						name: 'Lena',
+						email: 'lena@test.example',
+						role: 'owner'
+					},
+					{
+						id: 'jonas',
+						name: 'Jonas',
+						email: 'jonas@test.example',
+						role: 'admin'
+					}
 				]}
 				people={[
 					person('Aylin'),
@@ -71,10 +81,12 @@ function show(props: Partial<ProjectPeopleFormProps> = {}) {
 						const form = await request.formData()
 						posted.push(
 							Object.fromEntries(
-								['access', 'add', 'remove'].map((key) => [
-									key,
-									form.getAll(key) as string[]
-								])
+								['access', 'add', 'remove', 'invite', 'withdraw']
+									.map((key) => [key, form.getAll(key) as string[]] as const)
+									.filter(
+										([key, values]) =>
+											values.length > 0 || !['invite', 'withdraw'].includes(key)
+									)
 							)
 						)
 						return null
@@ -259,4 +271,132 @@ describe('a private project', () => {
 it('offers no private project while sharing is off', () => {
 	show({ canShare: false })
 	expect(screen.queryByText('Only people you choose')).toBeNull()
+})
+
+describe('inviting by address', () => {
+	const NINA = 'nina@studio.example'
+	const type = async (value: string) => {
+		fireEvent.click(screen.getByRole('combobox', { name: 'Add people' }))
+		fireEvent.change(
+			await screen.findByPlaceholderText('Name or email address'),
+			{ target: { value } }
+		)
+	}
+	const invite = async (value = NINA) => {
+		await type(value)
+		fireEvent.click(await screen.findByRole('option', { name: /^Invite / }))
+	}
+	const offered = () => screen.queryByRole('option', { name: /^Invite / })
+	const open: NonNullable<ProjectPeopleFormProps['invitations']>[number] = {
+		id: 'invitation',
+		email: NINA,
+		role: 'external',
+		state: 'open',
+		emailFailed: false,
+		expiresAt: new Date('2026-12-29T12:00:00Z')
+	}
+
+	it('sends the address once saved, and not before', async () => {
+		const posted = show({ canInvite: true })
+		await invite(' Nina@Studio.example ')
+		expect(screen.getByText('Gets an invitation when you save')).toBeTruthy()
+		await save()
+		await waitFor(() => expect(posted).toHaveLength(1))
+		expect(posted[0]).toEqual({
+			access: [],
+			add: [],
+			remove: [],
+			invite: [NINA]
+		})
+	})
+
+	it('can be taken off again before', async () => {
+		show({ canInvite: true })
+		await invite()
+		press(`Take ${NINA} off`)
+		expect(screen.queryByText(NINA)).toBeNull()
+		expect(
+			screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')
+		).toBe(true)
+	})
+
+	it.each([
+		['a part of an address', 'nina@studio', true],
+		['one the server refuses', 'a..b@studio.example', true],
+		['a member', 'aylin@test.example', true],
+		['an owner', 'LENA@test.example', true],
+		['an address invited already', NINA, true],
+		['anybody, for who may not', 'new@studio.example', false]
+	])('is not offered for %s', async (_, value, canInvite) => {
+		show({ canInvite, invitations: [open] })
+		await type(value)
+		expect(offered()).toBeNull()
+	})
+
+	it('knows an invited member it does not list on an open project', async () => {
+		show({ canInvite: true, invitations: [{ ...open, role: 'member' }] })
+		expect(screen.queryByText(NINA)).toBeNull()
+		await type(NINA)
+		expect(offered()).toBeNull()
+		expect(screen.getByText(/is here already/)).toBeTruthy()
+	})
+
+	it('forgets the search once closed', async () => {
+		show({ canInvite: true })
+		await type('kranz')
+		fireEvent.keyDown(screen.getByPlaceholderText('Name or email address'), {
+			key: 'Escape'
+		})
+		fireEvent.click(screen.getByRole('combobox', { name: 'Add people' }))
+		expect(
+			await screen.findByPlaceholderText('Name or email address')
+		).toHaveProperty('value', '')
+	})
+
+	it('forgets the search once somebody was picked', async () => {
+		show({ canInvite: true })
+		await type('kranz')
+		fireEvent.click(await screen.findByRole('option', { name: /Kranz/ }))
+		fireEvent.click(screen.getByRole('combobox', { name: 'Add people' }))
+		expect(
+			await screen.findByPlaceholderText('Name or email address')
+		).toHaveProperty('value', '')
+	})
+
+	it('lists an open invitation, and withdraws it', async () => {
+		const posted = show({ canInvite: true, invitations: [open] })
+		expect(screen.getByText('Invited, expires Dec 29')).toBeTruthy()
+		press(`Withdraw the invitation of ${NINA}`)
+		expect(screen.queryByText(NINA)).toBeNull()
+		await save()
+		await waitFor(() => expect(posted).toHaveLength(1))
+		expect(posted[0]).toEqual({
+			access: [],
+			add: [],
+			remove: [],
+			withdraw: ['invitation']
+		})
+	})
+
+	it('changes nothing when a withdrawn address is typed again', async () => {
+		show({ canInvite: true, invitations: [open] })
+		press(`Withdraw the invitation of ${NINA}`)
+		await invite()
+		expect(screen.getByText('Invited, expires Dec 29')).toBeTruthy()
+		expect(
+			screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')
+		).toBe(true)
+	})
+
+	it('starts anew once the invitations changed', async () => {
+		const posted = show({ canInvite: true })
+		await invite()
+		posted.refresh({
+			canInvite: true,
+			invitations: [open],
+			error: 'Saved, but'
+		})
+		expect(screen.getAllByText(NINA)).toHaveLength(1)
+		expect(screen.queryByText('Gets an invitation when you save')).toBeNull()
+	})
 })
