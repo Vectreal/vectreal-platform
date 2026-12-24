@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useFetcher, useLocation } from 'react-router'
 
-import { applyViewStorageConsent } from '../../hooks/use-collection-view'
+import { syncStoredViews } from '../../hooks/use-collection-view'
 import {
 	CONSENT_POLICY_VERSION,
 	type ConsentChoices,
@@ -79,11 +79,10 @@ export function ConsentProvider({ children }: ConsentProviderProps) {
 				// Restore pre-submit values from before the optimistic update.
 				setConsent(optimisticPreviousRef.current?.consent ?? null)
 				setConsentVersion(optimisticPreviousRef.current?.consentVersion ?? null)
-				applyViewStorageConsent(
-					optimisticPreviousRef.current?.consent?.functional === true
-				)
 			}
 			optimisticPreviousRef.current = null
+			// The answer has set the cookie by now, or left it as it was.
+			syncStoredViews()
 		}
 	}, [fetcher.state, fetcher.data])
 
@@ -116,8 +115,6 @@ export function ConsentProvider({ children }: ConsentProviderProps) {
 					marketing: choices.marketing
 				})
 			}
-
-			applyViewStorageConsent(choices.functional)
 
 			// Optimistic update hides the banner immediately without waiting for
 			// the server round-trip. Rolled back on error response above.
