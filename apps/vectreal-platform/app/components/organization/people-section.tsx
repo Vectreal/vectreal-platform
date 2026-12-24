@@ -14,7 +14,6 @@ import { toast } from 'sonner'
 
 import { useOncePerFetcherResponse } from '../../hooks/use-once-per-fetcher-response'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
-import { nameProjects } from '../../lib/domain/invitation/invitation-copy'
 import {
 	mayBecome,
 	mayManageMember
@@ -27,6 +26,7 @@ import {
 	removeMemberAction,
 	type PendingOrganizationAction
 } from './organization-confirmations'
+import { ProjectNames } from './project-names'
 
 import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
 import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
@@ -57,20 +57,6 @@ interface PeopleSectionProps {
 	onConfirm: (action: PendingOrganizationAction) => void
 	/** Notices under the list. */
 	children?: ReactNode
-}
-
-/** On a phone under the name, otherwise at the end of the row. */
-function ProjectNames({
-	projects = []
-}: {
-	projects?: readonly NamedProject[]
-}) {
-	if (projects.length === 0) return null
-	return (
-		<span className="block wrap-anywhere sm:max-w-72 sm:text-right">
-			{nameProjects(projects.map(({ name }) => name))}
-		</span>
-	)
 }
 
 /**
@@ -249,6 +235,17 @@ export function PeopleSection({
 			/>
 		)
 	}
+	const showInvitation = (invitation: ListedInvitation) => (
+		<InvitationRow
+			key={invitation.id}
+			invitation={invitation}
+			canSend={canInvite && sendsInvitations}
+			onConfirm={onConfirm}
+		/>
+	)
+	const externalInvitations = invitations.filter(
+		({ role }) => role === 'external'
+	)
 	const externalPeople = members.filter(
 		({ membership }) => membership.role === 'external'
 	)
@@ -278,23 +275,21 @@ export function PeopleSection({
 				{members
 					.filter(({ membership }) => membership.role !== 'external')
 					.map(showPerson)}
-				{invitations.map((invitation) => (
-					<InvitationRow
-						key={invitation.id}
-						invitation={invitation}
-						canSend={canInvite && sendsInvitations}
-						onConfirm={onConfirm}
-					/>
-				))}
+				{invitations
+					.filter(({ role }) => role !== 'external')
+					.map(showInvitation)}
 			</RowList>
 
-			{externalPeople.length > 0 ? (
+			{externalPeople.length + externalInvitations.length > 0 ? (
 				<div className="border-border mt-4 border-t pt-4">
 					<h3 className="text-foreground text-sm font-medium">External</h3>
 					<p className="text-muted-foreground mb-2 text-xs">
 						Only in the projects they were added to
 					</p>
-					<RowList>{externalPeople.map(showPerson)}</RowList>
+					<RowList>
+						{externalPeople.map(showPerson)}
+						{externalInvitations.map(showInvitation)}
+					</RowList>
 				</div>
 			) : null}
 

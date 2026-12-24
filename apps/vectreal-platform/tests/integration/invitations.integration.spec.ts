@@ -764,6 +764,35 @@ describe('an invitation to projects', () => {
 			})
 		})
 
+		it('is listed with its projects, and not sent again without any', async () => {
+			await inviteInto(lamps)
+			await waitAMinute()
+			await inviteInto(chairs)
+			await waitAMinute()
+			const [listed] = await app.sending.listInvitations(organizationId)
+			expect(listed).toMatchObject({
+				role: 'external',
+				projects: [
+					{ id: chairs, name: 'Chairs' },
+					{ id: lamps, name: 'Lamps' }
+				]
+			})
+
+			await app.db
+				.delete(app.schema.projects)
+				.where(inArray(app.schema.projects.id, [chairs, lamps]))
+			sendInvitationEmail.mockClear()
+			await expect(
+				app.sending.resendInvitation({
+					organizationId,
+					actorUserId: ids.owner,
+					invitationId: listed.id,
+					appUrl: 'https://vectreal.test'
+				})
+			).rejects.toThrow('are gone')
+			expect(sendInvitationEmail).not.toHaveBeenCalled()
+		})
+
 		it('gathers projects in one invitation', async () => {
 			await inviteInto(chairs)
 			await waitAMinute()

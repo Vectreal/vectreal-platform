@@ -154,6 +154,7 @@ const invitation = (
 	emailFailed: false,
 	expiresAt: new Date('2026-12-29T12:00:00Z'),
 	invitedBy: lena.user.id,
+	projects: [],
 	...changes
 })
 
@@ -178,6 +179,15 @@ export const Invited: Story = {
 					}),
 					invitation('someone.with-a-long-address@showroom.nordform.example', {
 						state: 'declined'
+					}),
+					invitation('kranz@studiokranz.example', {
+						role: 'external',
+						projects: named('Lounge chairs', 'Spring catalog')
+					}),
+					invitation('pia@showroom.example', {
+						role: 'external',
+						state: 'expired',
+						projects: named('Outdoor furniture for the summer season of 2027')
 					})
 				]}
 				onConfirm={() => {}}

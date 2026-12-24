@@ -33,7 +33,10 @@ import {
 	updateOrganizationName
 } from '../organization/organization-repository.server'
 import { isUnnamedOrganization } from '../user/given-names'
-import { findInvitation } from './find-invitation.server'
+import {
+	findInvitation,
+	getProjectsOfInvitations
+} from './find-invitation.server'
 import { mayAddPeople } from './invitation-access.server'
 import { countSeats, isUnanswered } from './invitation-rows.server'
 import {
@@ -153,6 +156,15 @@ export async function resendInvitation({
 		assertNamed(await lockForInviting(tx, organizationId, actorUserId))
 		// Again: it may have been answered since.
 		const { email } = await getUnanswered(tx, organizationId, invitationId)
+		if (role === 'external') {
+			const projectsOf = await getProjectsOfInvitations(tx, organizationId)
+			if (!projectsOf.has(invitationId)) {
+				throw new OrganizationChangeError(
+					'The projects of this invitation are gone. Withdraw it, and invite them into another one.',
+					409
+				)
+			}
+		}
 		await renew(tx, {
 			organizationId,
 			actorUserId,
@@ -210,6 +222,7 @@ export async function listInvitations(
 		)
 		.orderBy(desc(organizationInvitations.createdAt))
 
+	const projectsOf = await getProjectsOfInvitations(db, organizationId)
 	const invited = new Set<string>()
 	return rows.flatMap((row) => {
 		const state = invitationState(row)
@@ -219,7 +232,10 @@ export async function listInvitations(
 		if (isOlder || state === 'accepted' || state === 'withdrawn') return []
 
 		const { id, email, role, emailFailed, expiresAt, invitedBy } = row
-		return [{ id, email, role, state, emailFailed, expiresAt, invitedBy }]
+		const projects = projectsOf.get(id) ?? []
+		return [
+			{ id, email, role, state, emailFailed, expiresAt, invitedBy, projects }
+		]
 	})
 }
 

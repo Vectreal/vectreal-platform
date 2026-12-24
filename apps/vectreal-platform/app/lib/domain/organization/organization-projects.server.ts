@@ -15,12 +15,15 @@ export interface NamedProject {
 	name: string
 }
 
-function byPerson(rows: Array<NamedProject & { userId: string }>) {
+/** Sorts projects by whose they are: a person's, or an invitation's. */
+export function groupProjects(
+	rows: Array<NamedProject & { of: string }>
+): Map<string, NamedProject[]> {
 	const found = new Map<string, NamedProject[]>()
-	for (const { userId, ...project } of rows) {
-		const theirs = found.get(userId)
+	for (const { of, ...project } of rows) {
+		const theirs = found.get(of)
 		if (theirs) theirs.push(project)
-		else found.set(userId, [project])
+		else found.set(of, [project])
 	}
 	return found
 }
@@ -34,10 +37,10 @@ export async function getProjectsOfExternalPeople(
 	readerId: string
 ): Promise<Map<string, NamedProject[]>> {
 	const visible = visibleProjects(db, readerId)
-	return byPerson(
+	return groupProjects(
 		await db
 			.select({
-				userId: projectMembers.userId,
+				of: projectMembers.userId,
 				id: projects.id,
 				name: projects.name
 			})
@@ -74,10 +77,10 @@ export async function getProjectsOpenedByRole(
 	readerId: string
 ): Promise<Map<string, NamedProject[]>> {
 	const visible = visibleProjects(db, readerId)
-	return byPerson(
+	return groupProjects(
 		await db
 			.select({
-				userId: organizationMemberships.userId,
+				of: organizationMemberships.userId,
 				id: projects.id,
 				name: projects.name
 			})

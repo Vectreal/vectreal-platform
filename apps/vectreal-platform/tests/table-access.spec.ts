@@ -198,7 +198,8 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		deleteWithContent: 'deletes an organization its caller may delete'
 	},
 	'lib/domain/invitation/find-invitation.server.ts': {
-		findInvitation: 'names only the projects somebody is invited to'
+		findInvitation: 'names only the projects somebody is invited to',
+		getProjectsOfInvitations: 'for whoever may invite, who opens every project'
 	},
 	'lib/domain/invitation/project-invitations.server.ts': {
 		assertProjectOf: 'follows the role check: whoever may invite opens them all'
