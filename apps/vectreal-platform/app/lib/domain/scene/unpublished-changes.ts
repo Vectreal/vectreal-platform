@@ -221,30 +221,35 @@ const programClips = (program: AnimationSettings | undefined) => {
 }
 
 /**
- * The program visitors see play, or null while it is off.
+ * The program visitors see play, or null while there is nothing to play or
+ * control.
  *
- * Clips play one after the other by `order`, so neither their place in the
- * list nor the number itself says anything, and one left out plays nothing.
- * Where a clip sat in the source is the Publisher's own note, rewritten when
- * a changed model moves it.
+ * Only a sequence has an order, its clips' `order`, and a loop of its own:
+ * played together, both wait for the mode to change. Neither a clip's place in
+ * the list nor the number itself says anything, and one left out plays
+ * nothing. Where a clip sat in the source is the Publisher's own note,
+ * rewritten when a changed model moves it.
  */
-const visibleProgram = (program: AnimationSettings | undefined) =>
-	program?.enabled
-		? {
-				...program,
-				clips: programClips(program)
-					.filter(({ enabled }) => enabled)
-					.sort((a, b) => a.order - b.order)
-					.map(
-						({
-							order: _order,
-							sourceName: _name,
-							sourceIndex: _index,
-							...clip
-						}) => clip
-					)
-			}
-		: null
+function visibleProgram(program: AnimationSettings | undefined) {
+	const included = programClips(program).filter(({ enabled }) => enabled)
+	if (!program?.enabled || (!included.length && !program.showControls)) {
+		return null
+	}
+	const { loopSequence, ...rest } = program
+	const isSequence = program.mode === 'sequence'
+	return {
+		...rest,
+		loopSequence: isSequence && loopSequence,
+		clips: included
+			.sort((a, b) =>
+				isSequence ? a.order - b.order : a.clipId < b.clipId ? -1 : 1
+			)
+			.map(
+				({ order: _order, sourceName: _name, sourceIndex: _index, ...clip }) =>
+					clip
+			)
+	}
+}
 
 /**
  * How fast each clip a marker starts plays, by clip. A marker takes the speed
@@ -260,8 +265,9 @@ const markerClipSpeeds = (
 				? [
 						[
 							clipId,
+							// As the viewer reads it: a speed it cannot play is 1.
 							programClips(program).find((clip) => clip.clipId === clipId)
-								?.timeScale ?? 1
+								?.timeScale || 1
 						] as const
 					]
 				: []

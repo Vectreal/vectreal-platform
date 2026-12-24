@@ -50,7 +50,7 @@ const animation: AnimationSettings = {
 	mode: 'simultaneous',
 	autoplay: true,
 	loopSequence: false,
-	showControls: false,
+	showControls: true,
 	clips: []
 }
 const settings: SceneSettings = {
@@ -212,6 +212,8 @@ describe('describeUnpublishedChanges', () => {
 			}
 		})
 		expect(describeUnpublishedChanges(at(1), at(3))).toEqual(['Animation'])
+		// The viewer plays a speed of 0 at 1.
+		expect(describeUnpublishedChanges(at(0), at(1))).toEqual([])
 		expect(
 			describeUnpublishedChanges(
 				{ settings: { ...at(1).settings, animation: undefined } },
@@ -459,6 +461,50 @@ describe('describeUnpublishedChanges', () => {
 					}
 				)
 			).toEqual([])
+		})
+
+		it('what only a sequence does, while clips play together', () => {
+			const playing = (
+				mode: string,
+				loopSequence: boolean,
+				first: string
+			): SceneVersion => ({
+				settings: {
+					animation: {
+						...animation,
+						mode,
+						loopSequence,
+						clips: ['a', 'b'].map((clipId) => ({
+							clipId,
+							enabled: true,
+							order: clipId === first ? 0 : 1
+						}))
+					} as never
+				}
+			})
+			const compare = (mode: string) =>
+				describeUnpublishedChanges(
+					playing(mode, false, 'a'),
+					playing(mode, true, 'b')
+				)
+			expect(compare('simultaneous')).toEqual([])
+			expect(compare('sequence')).toEqual(['Animation'])
+		})
+
+		it('a program switched on with nothing to play or control', () => {
+			const program = (enabled: boolean): SceneVersion => ({
+				settings: {
+					animation: {
+						...animation,
+						enabled,
+						showControls: false,
+						clips: [{ clipId: 'a', enabled: false, order: 0 }] as never
+					}
+				}
+			})
+			expect(describeUnpublishedChanges(program(false), program(true))).toEqual(
+				[]
+			)
 		})
 
 		it('how a clip the program leaves out would play', () => {
