@@ -442,7 +442,7 @@ describe('the dashboard scene page', () => {
 
 	it('reads the publication and settings alongside its other queries', () => {
 		expect(route).toMatch(
-			/settingsData\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*sceneSettingsService\s*\.getLiveSceneSettings\(sceneId, \{ draft: 'saved' \}\)\s*\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\)\s*\]\)/
+			/settingsData,\s*publication\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*sceneSettingsService\s*\.getLiveSceneSettings\(sceneId, \{ draft: 'saved' \}\)\s*\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\),\s*SceneAccess\.resolve\(sceneId, \{\s*userId: user\.id,\s*operation: 'scene:read'\s*\}\)/
 		)
 	})
 

@@ -20,6 +20,7 @@ import { formatShortDate } from '../../../constants/limit-format'
 import { NO_DOWNLOAD_EXTRAS } from '../../../lib/domain/scene/scene-environment-bytes'
 import { ScenePublishPanel } from './scene-publish-panel'
 
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 
@@ -40,6 +41,13 @@ vi.mock('./scene-share-drawer', () => ({
 	)
 }))
 
+const UP_TO_DATE: ScenePublicationSummary = {
+	state: 'live',
+	changes: [],
+	visitorsVersionDate: null,
+	savesArePrivate: false
+}
+
 const DRAFT: ScenePublishStateResponse = {
 	sceneId: 'scene-1',
 	status: 'draft',
@@ -58,13 +66,15 @@ const PUBLISHED: ScenePublishStateResponse = {
 
 function renderPanel(
 	publishState: ScenePublishStateResponse,
-	downloadExtras: DownloadExtras = NO_DOWNLOAD_EXTRAS
+	downloadExtras: DownloadExtras = NO_DOWNLOAD_EXTRAS,
+	publication = UP_TO_DATE
 ) {
 	return render(
 		<ScenePublishPanel
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={publishState}
+			publication={publication}
 			downloadExtras={downloadExtras}
 			presentation={null}
 			publisherPath="/publisher/scene-1"
@@ -78,7 +88,7 @@ describe('a draft', () => {
 	it('says it is not live, and makes publishing the one thing to do', () => {
 		renderPanel(DRAFT)
 
-		expect(screen.getByText('Not live')).not.toBeNull()
+		expect(screen.getByText('Draft')).not.toBeNull()
 
 		const action = screen.getByRole('link', { name: /open in publisher/i })
 		expect(action.getAttribute('href')).toBe('/publisher/scene-1')
@@ -167,7 +177,7 @@ describe('a published scene', () => {
 				.getByRole('button', { name: /publish & embed/i })
 				.getAttribute('data-publisher-path')
 		).toBe('/publisher/scene-1')
-		expect(screen.queryByText('Not live')).toBeNull()
+		expect(screen.queryByText('Draft')).toBeNull()
 	})
 
 	it('keeps the Publisher reachable, on the heading row', () => {
@@ -203,6 +213,23 @@ describe('a published scene', () => {
 
 		expect(screen.getByRole('heading', { name: 'Publishing' }).tagName).toBe(
 			'H2'
+		)
+	})
+})
+
+describe('a live scene with changes that wait', () => {
+	it('names them above the door, and stays green', () => {
+		const { container } = renderPanel(PUBLISHED, NO_DOWNLOAD_EXTRAS, {
+			...UP_TO_DATE,
+			state: 'changed',
+			changes: ['Camera', 'Name'],
+			savesArePrivate: true
+		})
+
+		expect(screen.getByText('Unpublished changes')).not.toBeNull()
+		expect(screen.getByText('Camera, Name')).not.toBeNull()
+		expect(container.querySelector('span[aria-hidden]')?.className).toContain(
+			'bg-success'
 		)
 	})
 })

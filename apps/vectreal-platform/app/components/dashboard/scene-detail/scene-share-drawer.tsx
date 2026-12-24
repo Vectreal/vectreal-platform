@@ -4,6 +4,7 @@ import { PublishingSection } from '../../publishing/scene-publish-sections/publi
 import { SceneSurfaceDrawer } from './scene-surface-drawer'
 import { SceneViewerSummary } from './scene-viewer-summary'
 
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 import type { ScenePresentationSettings } from '@vctrl/core'
@@ -12,6 +13,8 @@ interface SceneShareDrawerProps {
 	sceneId: string
 	projectId: string
 	publishState: ScenePublishStateResponse
+	/** What waits for a publish, as the server names it. */
+	publication: ScenePublicationSummary
 	/** What a visitor downloads besides the model: environment map, side files. */
 	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
@@ -41,6 +44,7 @@ export function SceneShareDrawer({
 	sceneId,
 	projectId,
 	publishState,
+	publication,
 	downloadExtras,
 	presentation,
 	thumbnailUrl,
@@ -59,6 +63,7 @@ export function SceneShareDrawer({
 			<DetailPanelSection title="Publishing">
 				<PublishingSection
 					publishState={publishState}
+					publication={publication}
 					downloadExtras={downloadExtras}
 					publisherPath={publisherPath}
 				/>

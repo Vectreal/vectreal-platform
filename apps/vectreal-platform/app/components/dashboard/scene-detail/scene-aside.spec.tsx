@@ -161,6 +161,12 @@ function renderAside(
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={PUBLISH_STATE}
+			publication={{
+				state: 'live',
+				changes: [],
+				visitorsVersionDate: null,
+				savesArePrivate: false
+			}}
 			presentation={null}
 			publisherPath="/publisher/scene-1"
 			thumbnailUrl={null}

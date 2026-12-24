@@ -195,6 +195,85 @@ describe('a save of a live scene', () => {
 		}
 	)
 
+	/** What the scene page says, which reads it on the server. */
+	const summary = async (scene: Scene) => {
+		const { SceneAccess } =
+			await import('../../app/lib/domain/access/resource-access.server')
+		const access = await SceneAccess.resolve(scene.id, {
+			userId: world.people.owner,
+			operation: 'scene:read'
+		})
+		return service.summarizePublication(access!)
+	}
+
+	it('is named on the scene page until it is published', async () => {
+		const draft = await world.scene(world.full)
+		expect(await summary(draft)).toMatchObject({ state: 'draft', changes: [] })
+
+		const scene = await liveScene()
+		await save(scene, 'red')
+		// Live at once, so nothing waits.
+		expect(await summary(scene)).toMatchObject({
+			state: 'live',
+			savesArePrivate: false
+		})
+
+		setting('true')
+		const wentLive = (await service.getLiveSceneSettings(scene.id))
+			?.settingsUpdatedAt
+		await save(scene, 'blue', {
+			meta: { name: 'Renamed', description: '', thumbnailUrl: '' }
+		})
+		expect(await summary(scene)).toEqual({
+			state: 'changed',
+			changes: ['Background', 'Name'],
+			// The save that went live after the publish.
+			visitorsVersionDate: wentLive?.toISOString(),
+			savesArePrivate: true
+		})
+
+		await publish(scene, { model: 'live' })
+		expect(await summary(scene)).toMatchObject({ state: 'live', changes: [] })
+	})
+
+	it('is named where the live file was made before that was recorded', async () => {
+		const scene = await liveScene()
+		await world.db
+			.update(world.schema.scenePublished)
+			.set({ sourceFingerprint: null })
+			.where(eq(world.schema.scenePublished.sceneId, scene.id))
+		await save(scene, 'red')
+		expect(await summary(scene)).toMatchObject({ state: 'unsure', changes: [] })
+
+		setting('true')
+		await save(scene, 'blue')
+		expect(await summary(scene)).toMatchObject({
+			state: 'changed',
+			changes: ['Background', 'Name']
+		})
+	})
+
+	// Servers restart one after another when the setting changes.
+	it('keeps a rename private when the page said so, whatever the server', async () => {
+		const scene = await liveScene()
+		const { SceneAccess } =
+			await import('../../app/lib/domain/access/resource-access.server')
+		const access = await SceneAccess.resolve(scene.id, {
+			userId: world.people.owner,
+			operation: 'scene:update'
+		})
+
+		await repository.updateSceneMetadata(access!, { name: 'Seen' })
+		expect((await visitors(scene)).name).toBe('Seen')
+
+		await repository.updateSceneMetadata(access!, {
+			name: 'Waiting',
+			promisedPrivate: true
+		})
+		expect((await visitors(scene)).name).toBe('Seen')
+		expect((await summary(scene)).changes).toEqual(['Name'])
+	})
+
 	it('puts nothing live when the setting is turned off again', async () => {
 		const scene = await liveScene()
 		await save(scene, 'red')

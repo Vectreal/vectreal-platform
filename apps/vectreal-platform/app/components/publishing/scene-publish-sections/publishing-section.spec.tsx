@@ -9,9 +9,13 @@ import {
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
-import { formatShortDate } from '../../../constants/limit-format'
+import {
+	formatShortDate,
+	formatShortDateTime
+} from '../../../constants/limit-format'
 import { PublishingSection } from './publishing-section'
 
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { ScenePublishStateResponse } from '../../../types/api'
 
 vi.mock('remix-utils/csrf/react', () => ({
@@ -40,7 +44,17 @@ const PUBLISHED: ScenePublishStateResponse = {
 	publishedAssetSizeBytes: 4_200_000
 }
 
-const renderSection = (publishState: ScenePublishStateResponse) =>
+const UP_TO_DATE: ScenePublicationSummary = {
+	state: 'live',
+	changes: [],
+	visitorsVersionDate: null,
+	savesArePrivate: false
+}
+
+const renderSection = (
+	publishState: ScenePublishStateResponse,
+	publication: Partial<ScenePublicationSummary> = {}
+) =>
 	render(
 		<RouterProvider
 			router={createMemoryRouter([
@@ -49,6 +63,7 @@ const renderSection = (publishState: ScenePublishStateResponse) =>
 					element: (
 						<PublishingSection
 							publishState={publishState}
+							publication={{ ...UP_TO_DATE, ...publication }}
 							publisherPath="/publisher/scene-1"
 						/>
 					)
@@ -81,20 +96,61 @@ describe('the status line', () => {
 		expect(container.textContent).toContain('4.2 MB')
 	})
 
-	it('says a draft is not live, with no date or size', () => {
+	it('says a draft is one, with no date or size', () => {
 		const { container } = renderSection(DRAFT)
 
-		expect(screen.getByText('Not live')).not.toBeNull()
+		expect(screen.getByText('Draft')).not.toBeNull()
 		expect(container.textContent).not.toMatch(/MB|KB|2026/)
+	})
+})
+
+describe('while changes wait', () => {
+	const CHANGED = {
+		state: 'changed',
+		changes: ['Camera', 'Hotspots'],
+		visitorsVersionDate: '2026-12-20T09:12:00.000Z',
+		savesArePrivate: true
+	} as const
+
+	it('names them, and says what visitors see and where to publish', () => {
+		const { container } = renderSection(PUBLISHED, CHANGED)
+
+		expect(screen.getByText('Unpublished changes')).not.toBeNull()
+		expect(screen.getByText('Camera, Hotspots')).not.toBeNull()
+		expect(container.textContent).toContain(
+			`Visitors still see the version from ${formatShortDateTime(CHANGED.visitorsVersionDate)}. Publish your changes in the Publisher.`
+		)
+		// Its date is that of the publish, which is not the version named here.
+		expect(container.textContent).not.toContain('4.2 MB')
+	})
+
+	it('speaks of the model alone while saves go live', () => {
+		const { container } = renderSection(PUBLISHED, {
+			...CHANGED,
+			changes: ['Model'],
+			savesArePrivate: false
+		})
+		expect(container.textContent).toContain('Visitors still see the model from')
+	})
+
+	it('says when nothing can tell', () => {
+		const { container } = renderSection(PUBLISHED, { state: 'unsure' })
+
+		expect(screen.getByText('Live')).not.toBeNull()
+		expect(container.textContent).toContain(
+			"We can't tell if the model changed."
+		)
 	})
 })
 
 describe('the action', () => {
 	it.each([
-		[PUBLISHED, 'Open in Publisher to publish changes'],
-		[DRAFT, 'Open in Publisher to publish']
-	])('links to the Publisher', (state, name) => {
-		renderSection(state)
+		[PUBLISHED, 'live', 'Open in Publisher'],
+		[PUBLISHED, 'changed', 'Open in Publisher to publish changes'],
+		[PUBLISHED, 'unsure', 'Open in Publisher to publish changes'],
+		[DRAFT, 'draft', 'Open in Publisher to publish']
+	] as const)('links to the Publisher (%#)', (scene, state, name) => {
+		renderSection(scene, { state })
 
 		expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(
 			'/publisher/scene-1'
@@ -102,7 +158,7 @@ describe('the action', () => {
 	})
 
 	it('takes the scene offline, and keeps focus on the link', async () => {
-		renderSection(PUBLISHED)
+		renderSection(PUBLISHED, { state: 'changed', changes: ['Camera'] })
 
 		fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
 		fireEvent.click(
@@ -111,7 +167,9 @@ describe('the action', () => {
 			})
 		)
 
-		expect(await screen.findByText('Not live')).not.toBeNull()
+		expect(await screen.findByText('Draft')).not.toBeNull()
+		// What waited did so for a live scene.
+		expect(screen.queryByText('Camera')).toBeNull()
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole('link'))
 		)

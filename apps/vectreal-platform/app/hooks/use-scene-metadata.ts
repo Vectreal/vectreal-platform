@@ -27,7 +27,18 @@ interface SceneLike {
  * publish toggle or any dashboard mutation elsewhere on the page triggers one
  * - so resetting on identity discarded whatever was being typed.
  */
-export function useSceneMetadata<TScene extends SceneLike>(scene: TScene) {
+export function useSceneMetadata<TScene extends SceneLike>(
+	scene: TScene,
+	{
+		savesArePrivate = false,
+		onSaved
+	}: {
+		/** The page says a save stays private; the server then keeps to it. */
+		savesArePrivate?: boolean
+		/** After a save, which may have left something to publish. */
+		onSaved?: () => void
+	} = {}
+) {
 	const csrfToken = useAuthenticityToken()
 
 	const [sceneState, setSceneState] = useState(scene)
@@ -99,6 +110,7 @@ export function useSceneMetadata<TScene extends SceneLike>(scene: TScene) {
 			formData.append('action', 'update-scene-metadata')
 			formData.append('name', nameTrimmed)
 			formData.append('description', descriptionDraft)
+			if (savesArePrivate) formData.append('promisedPrivate', 'true')
 			// This request bypasses React Router, so nothing attaches the token for
 			// it. Without this the endpoint fell back to an origin-only check that
 			// passes when a client sends neither `Origin` nor `Referer`.
@@ -120,6 +132,7 @@ export function useSceneMetadata<TScene extends SceneLike>(scene: TScene) {
 			setNameDraft(updatedScene.name)
 			setDescriptionDraft(updatedScene.description || '')
 			setStatus('saved')
+			onSaved?.()
 		} catch (error) {
 			console.error('Failed to update scene metadata:', error)
 			setStatus('error')

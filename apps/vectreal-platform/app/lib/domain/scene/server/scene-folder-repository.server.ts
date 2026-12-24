@@ -608,7 +608,9 @@ export async function updateSceneMetadata(
 		const { updatedAt: _, ...sent } = { ...stored, ...patch }
 		// A copy with nothing waiting would keep the scene saving privately.
 		if (!isDeepStrictEqual(sent, stored)) {
-			await keepLiveVersion(tx, scene.sceneId)
+			await keepLiveVersion(tx, scene.sceneId, {
+				promised: params.promisedPrivate
+			})
 		}
 
 		const [updatedScene] = await tx

@@ -1,7 +1,7 @@
 import { Button } from '@shared/components/ui/button'
 import { useLoadModel, useLoadProgress } from '@vctrl/hooks/use-load-model'
 import { useCallback, useMemo } from 'react'
-import { data, useNavigate } from 'react-router'
+import { data, useNavigate, useRevalidator } from 'react-router'
 
 import {
 	InlineEditableMetadataField,
@@ -14,6 +14,7 @@ import { DetailPanelSection } from '../../../components/layout-components'
 import SceneEmbedViewer from '../../../components/scene-embed/scene-embed-viewer'
 import { useAppColorScheme } from '../../../hooks/use-app-color-scheme'
 import { useSceneMetadata } from '../../../hooks/use-scene-metadata'
+import { SceneAccess } from '../../../lib/domain/access/resource-access.server'
 import { loadAuthenticatedSession } from '../../../lib/domain/auth/auth-loader.server'
 import { toSceneRef } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import { resolveSceneMembership } from '../../../lib/domain/dashboard/dashboard-permissions.server'
@@ -48,9 +49,11 @@ import {
 import { getPublishedScenePreview } from '../../../lib/domain/scene/server/scene-preview-repository.server'
 import { sceneSettingsService } from '../../../lib/domain/scene/server/scene-settings-service.server'
 import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboard-route-behavior'
+import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { toViewerLoadingThumbnail } from '../../../lib/viewer/viewer-loading-thumbnail'
 import { Route } from './+types/scene'
 
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { SceneEmbedManifestResponse } from '../../../types/api'
 import type { SceneDetailsSummary } from '../../../types/dashboard'
 import type { ModelSource } from '@vctrl/hooks/use-load-model'
@@ -107,7 +110,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		storedAssets,
 		membership,
 		publishedMeta,
-		settingsData
+		settingsData,
+		publication
 	] = await Promise.all([
 		scene.folderId
 			? getSceneFolderAncestry(scene.folderId, user.id)
@@ -124,7 +128,18 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		getPublishedScenePreview(projectId, sceneId),
 		sceneSettingsService
 			.getLiveSceneSettings(sceneId, { draft: 'saved' })
-			.catch((error: unknown) => new EmbedSettingsReadFailure(error))
+			.catch((error: unknown) => new EmbedSettingsReadFailure(error)),
+		SceneAccess.resolve(sceneId, {
+			userId: user.id,
+			operation: 'scene:read'
+		})
+			.then(
+				(access) => access && sceneSettingsService.summarizePublication(access)
+			)
+			.catch((error: unknown) => {
+				reportServerError(error, { request, properties: { sceneId } })
+				return null
+			})
 	])
 
 	/*
@@ -212,6 +227,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			publishedAssetId: publishedMeta?.publishedAssetId ?? null,
 			publishedAssetSizeBytes: publishedMeta?.publishedAssetSizeBytes ?? null
 		},
+		// Unread, the page says only whether the scene is live.
+		publication:
+			publication ??
+			({
+				state: publishedMeta ? 'live' : 'draft',
+				changes: [],
+				visitorsVersionDate: null,
+				savesArePrivate: false
+			} satisfies ScenePublicationSummary),
 		downloadExtras: {
 			// Null when the settings could not be read: the map is left out.
 			environmentBytes:
@@ -250,12 +274,19 @@ export async function clientAction({
 }
 
 export const shouldRevalidate: ShouldRevalidateFunction = ({
+	currentUrl,
 	currentParams,
+	nextUrl,
 	nextParams,
 	formMethod,
 	actionResult,
 	defaultShouldRevalidate
 }) => {
+	// The page asked for it itself, after a rename: nothing was submitted and the
+	// address is the same.
+	if (!formMethod && currentUrl.href === nextUrl.href) {
+		return defaultShouldRevalidate
+	}
 	return shouldRevalidateForRouteParams({
 		currentParams,
 		nextParams,
@@ -275,6 +306,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 		sceneDetails,
 		textureUrls,
 		publishState,
+		publication,
 		downloadExtras,
 		presentation,
 		shadowNotStored,
@@ -308,7 +340,12 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 	)
 	useSceneModel(model, sceneSource)
 
-	const metadata = useSceneMetadata(scene)
+	// A rename may be the first change that waits for a publish.
+	const { revalidate } = useRevalidator()
+	const metadata = useSceneMetadata(scene, {
+		savesArePrivate: publication.savesArePrivate,
+		onSaved: revalidate
+	})
 	const sceneState = metadata.scene
 	const colorScheme = useAppColorScheme()
 
@@ -518,6 +555,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 					sceneId={sceneState.id}
 					projectId={project.id}
 					publishState={publishState}
+					publication={publication}
 					downloadExtras={downloadExtras}
 					presentation={presentation}
 					thumbnailUrl={poster}
