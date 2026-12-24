@@ -8,6 +8,8 @@ import { pluralize } from '@shared/utils'
 import { Ellipsis, FolderOpen } from 'lucide-react'
 import { Link, type LinkProps } from 'react-router'
 
+import { UpdatingLabel } from './updating-label'
+
 import type { ReactNode } from 'react'
 
 interface FolderTileProps {
@@ -15,6 +17,8 @@ interface FolderTileProps {
 	name: string
 	itemCount: number
 	menuItems: ReactNode
+	/** A rename, move or delete of it is running. */
+	isUpdating?: boolean
 }
 
 /**
@@ -25,7 +29,8 @@ export function FolderTile({
 	to,
 	name,
 	itemCount,
-	menuItems
+	menuItems,
+	isUpdating
 }: FolderTileProps) {
 	return (
 		<div className="relative">
@@ -41,7 +46,13 @@ export function FolderTile({
 				<div className="min-w-0">
 					<p className="truncate text-sm font-medium">{name}</p>
 					<p className="text-muted-foreground text-xs">
-						{itemCount > 0 ? pluralize(itemCount, 'item') : 'Empty'}
+						{isUpdating ? (
+							<UpdatingLabel />
+						) : itemCount > 0 ? (
+							pluralize(itemCount, 'item')
+						) : (
+							'Empty'
+						)}
 					</p>
 				</div>
 			</Link>

@@ -5,7 +5,6 @@ import {
 	DropdownMenuContent,
 	DropdownMenuTrigger
 } from '@shared/components/ui/dropdown-menu'
-import { LoadingSpinner } from '@shared/components/ui/loading-spinner'
 import { Box, Ellipsis, FolderOpen } from 'lucide-react'
 import { memo } from 'react'
 import { Link } from 'react-router'
@@ -20,6 +19,7 @@ import {
 	SortableHeader
 } from '../data-table'
 import { SceneStatusTag } from '../scene-status'
+import { UpdatingLabel } from '../updating-label'
 
 import type { SceneStatus } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import type { LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy'
@@ -126,12 +126,7 @@ export function createContentColumns(
 							<Box className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 transition-colors" />
 						)}
 						<span className="truncate">{row.getValue('name')}</span>
-						{isUpdating && (
-							<span className="text-muted-foreground ml-2 inline-flex items-center gap-1 text-xs">
-								<LoadingSpinner className="size-3" />
-								Updating
-							</span>
-						)}
+						{isUpdating && <UpdatingLabel />}
 					</Link>
 				)
 			}

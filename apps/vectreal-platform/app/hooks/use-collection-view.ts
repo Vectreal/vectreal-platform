@@ -17,7 +17,11 @@ const MAX_PLACES = 200
 let listPlaces: readonly string[] | null = null
 const listeners = new Set<() => void>()
 
-const mayStore = () => readConsentCookie()?.choices.functional === true
+/** An answer given on this page, ahead of the cookie the server sets for it. */
+let consentGiven: boolean | null = null
+
+const mayStore = () =>
+	consentGiven ?? readConsentCookie()?.choices.functional === true
 
 function readStored(): readonly string[] {
 	try {
@@ -39,28 +43,35 @@ function readStored(): readonly string[] {
 
 const getListPlaces = () => (listPlaces ??= readStored())
 
+function store() {
+	try {
+		if (mayStore()) {
+			localStorage.setItem(STORAGE_KEY, JSON.stringify(getListPlaces()))
+		} else {
+			localStorage.removeItem(STORAGE_KEY)
+		}
+	} catch {
+		// Storage full or switched off: the choice holds for this visit.
+	}
+}
+
 function setPlaceView(place: string, view: CollectionView) {
 	const others = getListPlaces().filter((other) => other !== place)
 	listPlaces = (view === 'table' ? [...others, place] : others).slice(
 		-MAX_PLACES
 	)
-	try {
-		if (mayStore()) {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(listPlaces))
-		}
-	} catch {
-		// Storage full or switched off: the choice holds for this visit.
-	}
+	store()
 	notify()
 }
 
-/** For someone who withdraws functional consent. The visit keeps its views. */
-export function forgetStoredViews() {
-	try {
-		localStorage.removeItem(STORAGE_KEY)
-	} catch {
-		// Storage switched off, so there is nothing to forget.
-	}
+/**
+ * Follows an answer about functional storage: keeps the views chosen so far,
+ * or removes what is stored. The visit keeps its views either way.
+ */
+export function applyViewStorageConsent(granted: boolean) {
+	getListPlaces()
+	consentGiven = granted
+	store()
 }
 
 const notify = () => listeners.forEach((listener) => listener())

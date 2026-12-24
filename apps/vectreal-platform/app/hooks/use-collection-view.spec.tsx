@@ -133,14 +133,42 @@ describe('without consent', () => {
 	})
 })
 
-it('forgets the stored views when consent is withdrawn', async () => {
-	consent(true)
-	const hook = await load()
-	choose(hook, 'folder-1', 'table')
-	const { forgetStoredViews } = await import('./use-collection-view')
-	forgetStoredViews()
-	expect(localStorage.length).toBe(0)
-	expect(viewOf(hook, 'folder-1')).toBe('table')
+describe('an answer given during the visit', () => {
+	const answer = async (granted: boolean) =>
+		(await import('./use-collection-view')).applyViewStorageConsent(granted)
+
+	it('withdrawn: removes what is stored, now and later, and keeps the visit', async () => {
+		consent(true)
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		await answer(false)
+		expect(localStorage.length).toBe(0)
+		expect(viewOf(hook, 'folder-1')).toBe('table')
+		// The cookie still says yes until the server has answered.
+		choose(hook, 'folder-2', 'table')
+		expect(localStorage.length).toBe(0)
+	})
+
+	it('granted: stores what was chosen before', async () => {
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		await answer(true)
+		expect(localStorage.getItem(STORAGE_KEY)).toBe('["folder-1"]')
+	})
+
+	it('withdrawn in another tab: this one keeps its views on screen', async () => {
+		consent(true)
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		const { result } = renderHook(() => hook('folder-1'))
+		localStorage.clear()
+		act(() => {
+			window.dispatchEvent(
+				new StorageEvent('storage', { key: STORAGE_KEY, newValue: null })
+			)
+		})
+		expect(result.current[0]).toBe('table')
+	})
 })
 
 it('does not guess on the server', async () => {

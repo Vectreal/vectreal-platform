@@ -237,6 +237,7 @@ export function ContentListing({
 									name={row.name}
 									itemCount={row.childCount ?? 0}
 									menuItems={menuItems(row)}
+									isUpdating={pendingIds.has(row.id)}
 								/>
 							) : null
 						)}
@@ -249,6 +250,7 @@ export function ContentListing({
 									key={row.id}
 									scene={scene}
 									menuItems={menuItems(row)}
+									isUpdating={pendingIds.has(row.id)}
 								/>
 							) : null
 						})}

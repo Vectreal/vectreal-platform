@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useFetcher, useLocation } from 'react-router'
 
-import { forgetStoredViews } from '../../hooks/use-collection-view'
+import { applyViewStorageConsent } from '../../hooks/use-collection-view'
 import {
 	CONSENT_POLICY_VERSION,
 	type ConsentChoices,
@@ -79,6 +79,9 @@ export function ConsentProvider({ children }: ConsentProviderProps) {
 				// Restore pre-submit values from before the optimistic update.
 				setConsent(optimisticPreviousRef.current?.consent ?? null)
 				setConsentVersion(optimisticPreviousRef.current?.consentVersion ?? null)
+				applyViewStorageConsent(
+					optimisticPreviousRef.current?.consent?.functional === true
+				)
 			}
 			optimisticPreviousRef.current = null
 		}
@@ -114,9 +117,7 @@ export function ConsentProvider({ children }: ConsentProviderProps) {
 				})
 			}
 
-			if (!choices.functional) {
-				forgetStoredViews()
-			}
+			applyViewStorageConsent(choices.functional)
 
 			// Optimistic update hides the banner immediately without waiting for
 			// the server round-trip. Rolled back on error response above.

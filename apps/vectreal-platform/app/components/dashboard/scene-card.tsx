@@ -4,6 +4,7 @@ import { FolderInput, Trash2 } from 'lucide-react'
 import { EntityCard } from './entity-card'
 import { RelativeTime } from './relative-time'
 import { SceneStatusTag } from './scene-status'
+import { UpdatingLabel } from './updating-label'
 
 import type { SceneStatus } from '../../lib/domain/dashboard/dashboard-confirmation'
 import type { ReactNode } from 'react'
@@ -32,6 +33,8 @@ interface SceneCardProps {
 	className?: string
 	/** Replaces the default menu of moving and deleting. */
 	menuItems?: ReactNode
+	/** A rename, move or delete of it is running. */
+	isUpdating?: boolean
 	onMove?: (scene: SceneSummary) => void
 	onDelete?: (scene: SceneSummary) => void
 }
@@ -52,6 +55,7 @@ export function SceneCard({
 	scene,
 	className,
 	menuItems,
+	isUpdating,
 	onMove,
 	onDelete
 }: SceneCardProps) {
@@ -65,9 +69,13 @@ export function SceneCard({
 			thumbnailPlaceholder={scene.thumbnailPlaceholder}
 			status={<SceneStatusTag status={scene.status} />}
 			footer={
-				<>
-					Edited <RelativeTime at={scene.updatedAt} />
-				</>
+				isUpdating ? (
+					<UpdatingLabel />
+				) : (
+					<>
+						Edited <RelativeTime at={scene.updatedAt} />
+					</>
+				)
 			}
 			menuItems={
 				menuItems ??

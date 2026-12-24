@@ -64,19 +64,19 @@ export function CollectionToolbar({
 						onViewChange(value as CollectionView)
 					}
 				}}
-				className="h-10 w-fit"
+				className="h-10 w-fit pointer-coarse:gap-3"
 			>
 				<ToggleGroupItem
 					value="grid"
 					aria-label="Grid view"
-					className="size-8 flex-none px-0"
+					className="tap-target size-8 flex-none px-0"
 				>
 					<LayoutGrid className="size-4" />
 				</ToggleGroupItem>
 				<ToggleGroupItem
 					value="table"
 					aria-label="Table view"
-					className="size-8 flex-none px-0"
+					className="tap-target size-8 flex-none px-0"
 				>
 					<Rows3 className="size-4" />
 				</ToggleGroupItem>

@@ -5,7 +5,8 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { renderToString } from 'react-dom/server'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -24,6 +25,7 @@ vi.mock('../../hooks/use-dashboard-mutations', () => ({
 }))
 beforeEach(() => {
 	status.isBusy = false
+	status.pendingIds.clear()
 })
 
 vi.mock('remix-utils/csrf/react', () => ({
@@ -58,6 +60,14 @@ const scenes = ['Oslo', 'Bergen'].map((name) => ({
 	updatedAt: at
 }))
 
+const listing = {
+	folders,
+	scenes,
+	projectId: 'project-1',
+	projectName: 'Lounge chairs',
+	namespace: 'content'
+}
+
 function open(place: string, store = createStore()) {
 	return render(
 		<Provider store={store}>
@@ -65,16 +75,7 @@ function open(place: string, store = createStore()) {
 				router={createMemoryRouter([
 					{
 						path: '*',
-						element: (
-							<ContentListing
-								folders={folders}
-								scenes={scenes}
-								projectId="project-1"
-								projectName="Lounge chairs"
-								namespace="content"
-								place={place}
-							/>
-						)
+						element: <ContentListing {...listing} place={place} />
 					}
 				])}
 			/>
@@ -171,5 +172,29 @@ describe('content listing', () => {
 		expect(
 			items.every((item) => item.getAttribute('aria-disabled') === 'true')
 		).toBe(true)
+	})
+
+	it('marks the entries a running change belongs to', () => {
+		status.pendingIds.add('folder-1').add('scene-Oslo')
+		open('pending')
+		expect(screen.getByRole('link', { name: /Fabrics/ }).textContent).toContain(
+			'Updating'
+		)
+		expect(screen.getByRole('link', { name: /Oslo/ }).textContent).toContain(
+			'Updating'
+		)
+		expect(
+			screen.getByRole('link', { name: /Bergen/ }).textContent
+		).not.toContain('Updating')
+	})
+
+	it('draws neither layout on the server, which cannot know the choice', () => {
+		const html = renderToString(
+			<MemoryRouter>
+				<ContentListing {...listing} place="server" />
+			</MemoryRouter>
+		)
+		expect(html).toContain('Search content...')
+		expect(html).not.toContain('Oslo')
 	})
 })
