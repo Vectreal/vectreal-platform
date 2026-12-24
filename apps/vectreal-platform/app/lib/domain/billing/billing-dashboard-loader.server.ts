@@ -111,8 +111,7 @@ export async function getCheckoutOptions(): Promise<BillingCheckoutOptions> {
  * Every figure is counted for `organizationId` and nothing else. It used to
  * take the caller's projects and scenes as arguments, to save two queries the
  * dashboard index had already run - but those come from `getUserProjects`,
- * which joins `organization_memberships` on the user alone and so spans every
- * organization they belong to. The limits beside them, and all four guards that
+ * which finds what the person can open, in every organization they belong to. The limits beside them, and all four guards that
  * enforce them, are per-organization.
  *
  * The result was a usage panel where scenes, published scenes and projects were

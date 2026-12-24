@@ -26,7 +26,10 @@ import {
 	planDeleteConfirmation,
 	toProjectRef
 } from '../../../lib/domain/dashboard/dashboard-confirmation'
-import { getUserProjects } from '../../../lib/domain/project/project-repository.server'
+import {
+	countOrganizationProjects,
+	getUserProjects
+} from '../../../lib/domain/project/project-repository.server'
 import { getProjectsScenes } from '../../../lib/domain/scene/server/scene-folder-repository.server'
 import { withThumbnailPlaceholders } from '../../../lib/domain/scene/server/scene-thumbnail-placeholders.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
@@ -55,12 +58,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 		Array.from(scenesByProject.values()).flat()
 	)
 
-	const projectsTotalByOrganization = userProjects.reduce<
-		Record<string, number>
-	>((acc, { organizationId }) => {
-		acc[organizationId] = (acc[organizationId] || 0) + 1
-		return acc
-	}, {})
+	const projectsTotalByOrganization = await countOrganizationProjects(
+		organizations.map(({ organization }) => organization.id)
+	)
 
 	const quotaEntries = await Promise.all(
 		organizations.map(async ({ organization }) => {
@@ -83,7 +83,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		quotaEntries.map(([organizationId, quota]) => [
 			organizationId,
 			{
-				projectsTotal: projectsTotalByOrganization[organizationId] || 0,
+				projectsTotal: projectsTotalByOrganization.get(organizationId) ?? 0,
 				projectsLimit: quota.projectsLimit,
 				plan: quota.plan,
 				upgradeTo: quota.upgradeTo

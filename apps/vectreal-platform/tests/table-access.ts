@@ -30,6 +30,8 @@ export interface TableAccess {
 	queries: boolean
 	/** It hands schema values on, where an import of it would not show here. */
 	reExports: boolean
+	/** The tables it imports or picks from the schema, by their name there. */
+	tables: ReadonlySet<string>
 }
 
 export function tableAccess(file: string, source: string): TableAccess {
@@ -40,8 +42,10 @@ export function tableAccess(file: string, source: string): TableAccess {
 		true,
 		file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
 	)
-	const found: TableAccess = { queries: false, reExports: false }
+	const tables = new Set<string>()
+	const found: TableAccess = { queries: false, reExports: false, tables }
 	const imported = new Set<string>()
+	const namespaces = new Set<string>()
 	const usesDatabase = tree.statements.some(
 		(statement) =>
 			ts.isImportDeclaration(statement) &&
@@ -60,11 +64,13 @@ export function tableAccess(file: string, source: string): TableAccess {
 			if (bindings && ts.isNamespaceImport(bindings)) {
 				found.queries = true
 				imported.add(bindings.name.text)
+				namespaces.add(bindings.name.text)
 			}
 			if (bindings && ts.isNamedImports(bindings)) {
 				for (const { isTypeOnly, propertyName, name } of bindings.elements) {
 					if (isTypeOnly) continue
 					imported.add(name.text)
+					tables.add((propertyName ?? name).text)
 					if (GUARDED_TABLES.has((propertyName ?? name).text)) {
 						found.queries = true
 					}
@@ -95,6 +101,7 @@ export function tableAccess(file: string, source: string): TableAccess {
 
 		if (ts.isPropertyAccessExpression(node)) {
 			const { name, parent } = node
+			if (namespaces.has(node.expression.getText())) tables.add(name.text)
 			// `db.query.x`, which reaches any table through `with`, and the
 			// driver under it.
 			if (usesDatabase && ['query', '$client'].includes(name.text)) {
@@ -146,4 +153,143 @@ export function tableAccess(file: string, source: string): TableAccess {
 	}
 	visit(tree)
 	return found
+}
+
+/** What answers which projects a person can open. */
+const ASKS = /^(visibleProjects|resolve(Project|Scene|SceneFolder)Membership)$/
+/** What nobody can hold without having been asked. */
+const RESOLVED = /^(ProjectAccess|Scene\w*Access)$/
+/** The tables that say what a project holds, as the schema and SQL name them. */
+const PROJECT_CONTENT = new Set(['projects', 'scenes', 'sceneFolders'])
+const PROJECT_CONTENT_TEXT =
+	/\b(from|join|into|update)\s+"?(projects|scenes|scene_folders)\b/i
+
+/**
+ * The functions in a module that query projects, scenes or folders and never
+ * ask which of them the person can open: not themselves, not through another
+ * function of the module, and not by taking something already resolved.
+ *
+ * It sees that a function asks, not that each query in it uses the answer:
+ * `visible-projects.integration.spec.ts` runs the lookups for that. Files,
+ * settings and publications are only limited by module, in `tableAccess`.
+ */
+export function unaskedQueries(file: string, source: string): string[] {
+	const tree = ts.createSourceFile(
+		file,
+		source,
+		ts.ScriptTarget.Latest,
+		true,
+		file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+	)
+	const functions = new Map<
+		string,
+		{ queries: boolean; asks: boolean; calls: Set<string> }
+	>()
+
+	/** The tables by the names this module gave them. */
+	const local = new Set<string>()
+	const namespaces = new Set<string>()
+	for (const statement of tree.statements) {
+		if (
+			ts.isImportDeclaration(statement) &&
+			ts.isStringLiteral(statement.moduleSpecifier) &&
+			isSchema(statement.moduleSpecifier.text)
+		) {
+			const bindings = statement.importClause?.namedBindings
+			if (!bindings) continue
+			if (ts.isNamespaceImport(bindings)) {
+				namespaces.add(bindings.name.text)
+				continue
+			}
+			for (const { propertyName, name } of bindings.elements) {
+				if (PROJECT_CONTENT.has((propertyName ?? name).text)) {
+					local.add(name.text)
+				}
+			}
+		}
+	}
+
+	const read = (name: string, root: ts.Node) => {
+		const found = { queries: false, asks: false, calls: new Set<string>() }
+		const visit = (node: ts.Node): void => {
+			// The table itself, handed to something: `from(scenes)`, `${scenes}`.
+			// `scenes.id` only names a column, and `typeof scenes` a type.
+			if (
+				(ts.isCallExpression(node.parent) || ts.isTemplateSpan(node.parent)) &&
+				((ts.isIdentifier(node) && local.has(node.text)) ||
+					(ts.isPropertyAccessExpression(node) &&
+						namespaces.has(node.expression.getText()) &&
+						PROJECT_CONTENT.has(node.name.text)))
+			) {
+				found.queries = true
+			}
+			// `db.query.x.findMany`, which reaches any table through `with`.
+			if (
+				ts.isPropertyAccessExpression(node) &&
+				/^find(Many|First)$/.test(node.name.text) &&
+				ts.isPropertyAccessExpression(node.expression) &&
+				ts.isPropertyAccessExpression(node.expression.expression) &&
+				node.expression.expression.name.text === 'query'
+			) {
+				found.queries = true
+			}
+			if (
+				ts.isTaggedTemplateExpression(node) &&
+				PROJECT_CONTENT_TEXT.test(node.template.getText())
+			) {
+				found.queries = true
+			}
+			if (ts.isCallExpression(node)) {
+				const { expression: callee } = node
+				const called = ts.isIdentifier(callee)
+					? callee.text
+					: ts.isPropertyAccessExpression(callee) &&
+						  callee.expression.kind === ts.SyntaxKind.ThisKeyword
+						? callee.name.text
+						: null
+				if (called) {
+					found.calls.add(called)
+					if (ASKS.test(called)) found.asks = true
+				}
+			}
+			if (
+				ts.isTypeReferenceNode(node) &&
+				RESOLVED.test(node.typeName.getText())
+			) {
+				found.asks = true
+			}
+			ts.forEachChild(node, visit)
+		}
+		visit(root)
+		functions.set(name, found)
+	}
+
+	for (const statement of tree.statements) {
+		if (ts.isClassDeclaration(statement)) {
+			for (const member of statement.members) {
+				read(member.name?.getText() ?? 'constructor', member)
+			}
+		} else if (ts.isVariableStatement(statement)) {
+			for (const declaration of statement.declarationList.declarations) {
+				read(declaration.name.getText(), declaration)
+			}
+		} else if (ts.isFunctionDeclaration(statement) && statement.name) {
+			read(statement.name.text, statement)
+		} else if (!ts.isImportDeclaration(statement)) {
+			read(
+				`line ${tree.getLineAndCharacterOfPosition(statement.pos).line}`,
+				statement
+			)
+		}
+	}
+
+	const asks = (name: string, seen = new Set<string>()): boolean => {
+		const found = functions.get(name)
+		if (!found || seen.has(name)) return false
+		seen.add(name)
+		return found.asks || [...found.calls].some((call) => asks(call, seen))
+	}
+	return [...functions]
+		.filter(([name, { queries }]) => queries && !asks(name))
+		.map(([name]) => name)
 }

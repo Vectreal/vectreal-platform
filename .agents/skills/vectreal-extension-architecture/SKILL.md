@@ -25,13 +25,18 @@ authorization mechanism that runs is the role table in
 Server side, resolve the actor and assert:
 
 ```ts
-const membership = await resolveSceneMembership(user.id, sceneId)  // .server.ts
+const membership = await resolveSceneMembership(sceneId, user.id)  // .server.ts
 assertDashboardPermission('scene:delete', membership)
 ```
 
 `resolveProjectMembership`, `resolveSceneMembership` and
 `resolveSceneFolderMembership` live in `dashboard-permissions.server.ts`
 alongside `assertDashboardPermission`.
+
+Which projects a person can open is decided in one place, `visibleProjects`
+(`app/lib/domain/access/visible-projects.server.ts`). A query that lists
+projects, or what is in them, for a person joins it on the project id. Never
+join `organization_memberships` for that; `tests/table-access.spec.ts` fails.
 
 Client side, `dashboard-operations.ts` is pure and client-safe, so components
 call `canPerformDashboardOperation` directly to gate affordances. Loaders ship a
@@ -248,6 +253,7 @@ absent   apps/vectreal-platform/app/db/client.ts                                
 present  apps/vectreal-platform/app/db/client.ts                                            Missing DATABASE_URL
 present  apps/vectreal-platform/app/db/schema/rls.ts                                        isOrganizationMember
 present  apps/vectreal-platform/app/db/schema/rls.ts                                        canAccessProject
+present  apps/vectreal-platform/app/lib/domain/access/visible-projects.server.ts            export function visibleProjects
 present  apps/vectreal-platform/app/lib/domain/dashboard/dashboard-permissions.server.ts    assertDashboardPermission
 present  apps/vectreal-platform/app/lib/domain/dashboard/dashboard-permissions.server.ts    resolveProjectMembership
 present  apps/vectreal-platform/app/lib/domain/dashboard/dashboard-permissions.server.ts    resolveSceneMembership
