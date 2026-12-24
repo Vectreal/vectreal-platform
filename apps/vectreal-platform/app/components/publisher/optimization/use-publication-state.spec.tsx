@@ -85,7 +85,7 @@ it.each([
 	'../sidebars/compose-sidebar/hotspot-settings/hotspots-settings-panel.tsx'
 ])('is what %s says', (path) => {
 	const source = readFileSync(join(import.meta.dirname, path), 'utf8')
-	expect(source).toMatch(/embeds and preview links \$?\{goesLive\}\./)
+	expect(source).toMatch(/embeds \$?\{goesLive\}\./)
 	expect(source).not.toContain('as soon as you save')
 })
 
@@ -166,6 +166,24 @@ describe('what a publish would change, by name', () => {
 			derivedFrom: balancedPreset
 		}))
 		expect(read(useUnpublishedChanges)).toEqual(['Optimization'])
+	})
+
+	// The server names it so for the scene page, from the file's own parts.
+	it('is Publish settings when only the GPU texture switch differs', () => {
+		open({
+			savesArePrivate: true,
+			publishedIsCurrent: false,
+			live: {
+				name: 'Chair',
+				description: '',
+				settings: store.get(sceneViewerSettingsAtom)
+			}
+		})
+		store.set(presentationAtom, (prev) => ({
+			...prev,
+			compressTexturesForGpu: false
+		}))
+		expect(read(useUnpublishedChanges)).toEqual(['Publish settings'])
 	})
 
 	it('names a setting once when it is what the file differs in', () => {

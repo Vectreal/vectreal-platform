@@ -10,6 +10,7 @@ import {
 } from '../../../lib/domain/scene/publication-status'
 import {
 	describeUnpublishedChanges,
+	SCENE_CHANGES,
 	type SceneChange
 } from '../../../lib/domain/scene/unpublished-changes'
 import {
@@ -23,7 +24,10 @@ import {
 	documentOptimizationsAtom,
 	optimizationRuntimeAtom
 } from '../../../lib/stores/scene-optimization-store'
-import { sceneViewerSettingsAtom } from '../../../lib/stores/scene-settings-store'
+import {
+	presentationAtom,
+	sceneViewerSettingsAtom
+} from '../../../lib/stores/scene-settings-store'
 import {
 	usePublishedFileState,
 	type PublishedFileState
@@ -45,7 +49,7 @@ export function useSavesArePrivate(): boolean {
 	)
 }
 
-/** When a setting reaches embeds and preview links, to end a sentence with. */
+/** When a setting reaches embeds, to end a sentence with. */
 export function useGoesLive(): string {
 	return useSavesArePrivate() ? 'once you publish' : 'as soon as you save'
 }
@@ -97,26 +101,43 @@ export function useUnpublishedChanges(): SceneChange[] {
 	const savesArePrivate = useSavesArePrivate()
 	const { latestSceneStats } = useAtomValue(optimizationRuntimeAtom)
 	const optimizations = useAtomValue(documentOptimizationsAtom)
+	const savedSettings = useAtomValue(lastSavedSettingsAtom)
+	const presentation = useAtomValue(presentationAtom)
 
 	return useMemo(() => {
 		if (file !== 'changed') return settings
-		// A live copy says so itself when it is the original upload.
-		const before =
-			(latestSceneStats?.live ?? latestSceneStats)?.optimizationSettings ??
-			originalPreset
-		// Lighting and Publish settings can be what the file differs in, baked
-		// or encoded into it, and are named already.
-		const isExplained = settings.some((change) =>
-			['Materials', 'Lighting', 'Publish settings'].includes(change)
-		)
-		const fileChange: SceneChange[] =
-			savesArePrivate && !optimizationsMatch(before, optimizations)
-				? ['Optimization']
-				: isExplained
-					? []
-					: ['Model']
-		return [...settings, ...fileChange]
-	}, [file, settings, savesArePrivate, latestSceneStats, optimizations])
+		const changes = new Set<SceneChange>(settings)
+		if (savesArePrivate) {
+			// A live copy says so itself when it is the original upload.
+			const before =
+				(latestSceneStats?.live ?? latestSceneStats)?.optimizationSettings ??
+				originalPreset
+			const { compressTexturesForGpu } =
+				(latestSceneStats?.live?.settings ?? savedSettings)?.presentation ?? {}
+			// Of the settings, only this one changes the file and nothing else, so
+			// the comparison of settings does not name it.
+			if (compressTexturesForGpu !== presentation?.compressTexturesForGpu) {
+				changes.add('Publish settings')
+			}
+			if (!optimizationsMatch(before, optimizations)) {
+				changes.add('Optimization')
+			}
+		}
+		// These can be what the file differs in, baked or encoded into it.
+		const isExplained = (
+			['Materials', 'Lighting', 'Publish settings', 'Optimization'] as const
+		).some((change) => changes.has(change))
+		if (!isExplained) changes.add('Model')
+		return SCENE_CHANGES.filter((change) => changes.has(change))
+	}, [
+		file,
+		settings,
+		savesArePrivate,
+		latestSceneStats,
+		optimizations,
+		savedSettings,
+		presentation
+	])
 }
 
 /**

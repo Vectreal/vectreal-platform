@@ -49,6 +49,7 @@ import {
 import { getPublishedScenePreview } from '../../../lib/domain/scene/server/scene-preview-repository.server'
 import { sceneSettingsService } from '../../../lib/domain/scene/server/scene-settings-service.server'
 import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboard-route-behavior'
+import { createOwnReload } from '../../../lib/navigation/own-reload'
 import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { toViewerLoadingThumbnail } from '../../../lib/viewer/viewer-loading-thumbnail'
 import { Route } from './+types/scene'
@@ -273,20 +274,17 @@ export async function clientAction({
 	return forwardSceneAction(params.sceneId, await request.json())
 }
 
+/** After a rename, which may be the first change that waits for a publish. */
+const ownReload = createOwnReload()
+
 export const shouldRevalidate: ShouldRevalidateFunction = ({
-	currentUrl,
 	currentParams,
-	nextUrl,
 	nextParams,
 	formMethod,
 	actionResult,
 	defaultShouldRevalidate
 }) => {
-	// The page asked for it itself, after a rename: nothing was submitted and the
-	// address is the same.
-	if (!formMethod && currentUrl.href === nextUrl.href) {
-		return defaultShouldRevalidate
-	}
+	if (ownReload.take()) return true
 	return shouldRevalidateForRouteParams({
 		currentParams,
 		nextParams,
@@ -340,11 +338,10 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 	)
 	useSceneModel(model, sceneSource)
 
-	// A rename may be the first change that waits for a publish.
 	const { revalidate } = useRevalidator()
 	const metadata = useSceneMetadata(scene, {
 		savesArePrivate: publication.savesArePrivate,
-		onSaved: revalidate
+		onSaved: () => void ownReload.request(revalidate)
 	})
 	const sceneState = metadata.scene
 	const colorScheme = useAppColorScheme()

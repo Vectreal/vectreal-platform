@@ -449,12 +449,10 @@ describe('the dashboard scene page', () => {
 
 	it('reads itself again after a rename, which may be the first change to wait', () => {
 		expect(route).toMatch(
-			/useSceneMetadata\(scene, \{\s*savesArePrivate: publication\.savesArePrivate,\s*onSaved: revalidate\s*\}\)/
+			/useSceneMetadata\(scene, \{\s*savesArePrivate: publication\.savesArePrivate,\s*onSaved: \(\) => void ownReload\.request\(revalidate\)\s*\}\)/
 		)
-		// Its rule reloads for new params or an action only, and this is neither.
-		expect(route).toMatch(
-			/if \(!formMethod && currentUrl\.href === nextUrl\.href\) \{\s*return defaultShouldRevalidate/
-		)
+		// What the two do is `own-reload.spec.ts`.
+		expect(route).toMatch(/\}\) => \{\s*if \(ownReload\.take\(\)\) return true/)
 		expect(route).toContain('publication={publication}')
 	})
 

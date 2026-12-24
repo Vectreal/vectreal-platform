@@ -987,13 +987,14 @@ class SceneSettingsService {
 	 */
 	async describePublicationWithin(
 		tx: SceneSettingsTransaction,
-		{ sceneId }: SceneAccess<'scene:read' | 'scene:update'>
+		scene: SceneAccess<'scene:read' | 'scene:update'>
 	): Promise<{
 		status: 'published' | 'draft'
 		publishedAt: string | null
 		modelFileRequired: boolean
 		unpublishedChanges: SceneChange[] | null
 	}> {
+		const { sceneId } = scene
 		const [published] = await tx
 			.select({
 				publishedAt: scenePublished.publishedAt,
@@ -1023,7 +1024,7 @@ class SceneSettingsService {
 			...live,
 			unpublishedChanges: await this.unpublishedChangesWithin(
 				tx,
-				sceneId,
+				scene,
 				changedPublishSourceParts(published.sourceFingerprint, current)
 			)
 		}
@@ -1032,7 +1033,7 @@ class SceneSettingsService {
 	/** What the saved scene would change for visitors of the live one. */
 	private async unpublishedChangesWithin(
 		tx: SceneSettingsTransaction,
-		sceneId: string,
+		{ sceneId }: SceneAccess<'scene:read' | 'scene:update'>,
 		changedParts: ReturnType<typeof changedPublishSourceParts>
 	): Promise<SceneChange[]> {
 		const copy = (await getPublicationCopy(tx, sceneId))?.live
@@ -1077,7 +1078,7 @@ class SceneSettingsService {
 				// Where the file cannot be told, the settings that wait still can.
 				const changes =
 					unpublishedChanges ??
-					(await this.unpublishedChangesWithin(tx, sceneId, []))
+					(await this.unpublishedChangesWithin(tx, scene, []))
 				const isPrivate = await savesArePrivate(tx, sceneId)
 				const copy = (await getPublicationCopy(tx, sceneId))?.live
 				const lastSavedAt = (await getSceneSettingsWithAssetsRow(tx, sceneId))
