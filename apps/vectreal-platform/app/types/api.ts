@@ -264,6 +264,8 @@ export function isSceneCurrentLocation(
 export interface SceneLocationOption {
 	readonly id: string
 	readonly name: string
+	/** Null unless the person is in several organizations. */
+	readonly organizationName: string | null
 }
 
 export interface SceneLocationFolderOption {

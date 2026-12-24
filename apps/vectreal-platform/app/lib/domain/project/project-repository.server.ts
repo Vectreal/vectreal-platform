@@ -1,7 +1,8 @@
-import { and, asc, count, eq } from 'drizzle-orm'
+import { and, asc, count, eq, sql } from 'drizzle-orm'
 
 import { getDbClient, type DbExecutor } from '../../../db/client'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
+import { organizations } from '../../../db/schema/core/organizations'
 import { assets } from '../../../db/schema/project/assets'
 import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
@@ -64,18 +65,31 @@ async function getProjectWithMembership(
 	return result[0]
 }
 
+/**
+ * The organization's name, for someone in more than one, and null for anybody
+ * else: with a single organization it tells no two projects apart.
+ */
+const organizationNameAmongSeveral = (userId: string) =>
+	sql<string | null>`case when (
+		select count(*) from ${organizationMemberships} as own
+		where own.user_id = ${userId}
+	) > 1 then ${organizations.name} end`
+
 export async function getUserProjects(userId: string): Promise<
 	Array<{
 		project: typeof projects.$inferSelect
 		organizationId: string
+		organizationName: string | null
 	}>
 > {
 	return await db
 		.select({
 			project: projects,
-			organizationId: projects.organizationId
+			organizationId: projects.organizationId,
+			organizationName: organizationNameAmongSeveral(userId)
 		})
 		.from(projects)
+		.innerJoin(organizations, eq(organizations.id, projects.organizationId))
 		.innerJoin(
 			organizationMemberships,
 			eq(organizationMemberships.organizationId, projects.organizationId)
@@ -86,14 +100,17 @@ export async function getUserProjects(userId: string): Promise<
 export async function getSidebarProjects(
 	userId: string,
 	limit = 3
-): Promise<Array<{ id: string; name: string; organizationId: string }>> {
+): Promise<
+	Array<{ id: string; name: string; organizationName: string | null }>
+> {
 	return await db
 		.select({
 			id: projects.id,
 			name: projects.name,
-			organizationId: projects.organizationId
+			organizationName: organizationNameAmongSeveral(userId)
 		})
 		.from(projects)
+		.innerJoin(organizations, eq(organizations.id, projects.organizationId))
 		.innerJoin(
 			organizationMemberships,
 			eq(organizationMemberships.organizationId, projects.organizationId)

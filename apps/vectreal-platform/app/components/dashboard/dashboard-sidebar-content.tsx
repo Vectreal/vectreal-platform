@@ -119,7 +119,12 @@ const quickLinks: SidebarLinkItem[] = [
 
 interface DashboardSidebarContentProps {
 	actor: DashboardActor
-	sidebarProjects: Array<{ id: string; name: string; organizationId: string }>
+	sidebarProjects: Array<{
+		id: string
+		name: string
+		/** Null unless the person is in several organizations. */
+		organizationName: string | null
+	}>
 	plan: Plan
 	internalPages: DashboardInternalPages
 }
@@ -192,15 +197,26 @@ const DashboardSidebarContent = ({
 							{sidebarProjects.length > 0 ? (
 								sidebarProjects.map((project) => (
 									<SidebarMenuItem key={project.id}>
-										<SidebarMenuButton asChild>
+										<SidebarMenuButton asChild className="h-auto min-h-8">
 											<Link
 												viewTransition
 												to={`/dashboard/projects/${project.id}`}
 												onClick={handleSidebarClose}
-												aria-label={`Go to project ${project.name}`}
+												aria-label={
+													project.organizationName
+														? `Go to project ${project.name} in ${project.organizationName}`
+														: `Go to project ${project.name}`
+												}
 											>
 												<Folder />
-												<span className="truncate">{project.name}</span>
+												<span className="grid min-w-0 leading-tight">
+													<span className="truncate">{project.name}</span>
+													{project.organizationName ? (
+														<span className="text-muted-foreground truncate text-xs">
+															{project.organizationName}
+														</span>
+													) : null}
+												</span>
 											</Link>
 										</SidebarMenuButton>
 									</SidebarMenuItem>
