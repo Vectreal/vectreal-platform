@@ -67,6 +67,8 @@ pnpm nx run terraform:verify-fly-secrets
 
 `PROJECT_SHARING_ENABLED` is optional: private projects, and adding or inviting people to one. They are on only while it is exactly `true`; to turn them off again, set it to `false`, because the sync skips an empty value. Run from your machine, the sync reads only `PROJECT_SHARING_ENABLED_STAGING` and `PROJECT_SHARING_ENABLED_PROD`, never the bare name the local server uses. Turn it on once every server runs a release that has it.
 
+`PRIVATE_SAVES_ENABLED` is optional and set the same way: while it is `true`, visitors of a published scene see a saved change once the scene is published again. Turned off, saves go live at once again, but a scene with changes waiting keeps them waiting until its next publish.
+
 ---
 
 ## CI/CD workflows
