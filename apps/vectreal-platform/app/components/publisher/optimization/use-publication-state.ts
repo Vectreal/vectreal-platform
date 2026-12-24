@@ -32,6 +32,11 @@ export function useSavesArePrivate(): boolean {
 	)
 }
 
+/** When a setting reaches embeds and preview links, to end a sentence with. */
+export function useGoesLive(): string {
+	return useSavesArePrivate() ? 'once you publish' : 'as soon as you save'
+}
+
 /**
  * What the settings, name and description on screen would change for visitors
  * if they were published now. The model file is not among them

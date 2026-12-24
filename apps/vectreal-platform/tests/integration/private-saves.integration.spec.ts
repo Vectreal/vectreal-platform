@@ -343,6 +343,19 @@ describe('a save of a live scene', () => {
 		for (const id of Object.values(first)) expect(before).toContain(id)
 
 		await saveWith(await filesOf())
+		// Postgres returns rows as it likes, and only an order both reads name
+		// keeps one version's manifest the same bytes.
+		const read =
+			await import('../../app/lib/domain/scene/server/scene-settings-repository.server')
+		const [saved, live] = await world.db.transaction(async (tx) => [
+			(await read.getSceneSettingsWithAssetsRow(tx, scene.id))?.assets,
+			(await read.getPublicationCopy(tx, scene.id))?.live?.assets
+		])
+		for (const files of [saved, live]) {
+			const ids = files?.map(({ id }) => id) ?? []
+			expect(ids.length).toBeGreaterThan(4)
+			expect(ids).toEqual([...ids].sort())
+		}
 
 		expect(await manifest(scene)).toBe(before)
 		for (const id of Object.values(first)) expect(await exists(id)).toBe(true)

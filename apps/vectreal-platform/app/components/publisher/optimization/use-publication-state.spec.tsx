@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { cleanup, renderHook } from '@testing-library/react'
 import { createStore, Provider } from 'jotai'
 import { createElement, type ReactNode } from 'react'
@@ -16,6 +19,7 @@ import {
 	sceneViewerSettingsAtom
 } from '../../../lib/stores/scene-settings-store'
 import {
+	useGoesLive,
 	usePublicationState,
 	useSavesArePrivate,
 	useUnpublishedSettings
@@ -56,6 +60,24 @@ const editInfoButton = () => {
 
 beforeEach(() => {
 	store = createStore()
+})
+
+it.each([
+	[true, 'once you publish'],
+	[false, 'as soon as you save']
+])('says when a setting goes live (private saves: %s)', (priv, when) => {
+	open({ savesArePrivate: priv })
+	expect(read(useGoesLive)).toBe(when)
+})
+
+// The two panels that say it. Each would read as true with the sentence fixed.
+it.each([
+	'../sidebars/publish-sidebar/sections/publish-options.tsx',
+	'../sidebars/compose-sidebar/hotspot-settings/hotspots-settings-panel.tsx'
+])('is what %s says', (path) => {
+	const source = readFileSync(join(import.meta.dirname, path), 'utf8')
+	expect(source).toMatch(/embeds and preview links \$?\{goesLive\}\./)
+	expect(source).not.toContain('as soon as you save')
 })
 
 describe('a live scene whose saves are private', () => {
