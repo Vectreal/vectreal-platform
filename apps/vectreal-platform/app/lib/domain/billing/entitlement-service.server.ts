@@ -123,11 +123,11 @@ export async function getOrgSubscription(
  */
 export async function hasEntitlement(
 	organizationId: string,
-	entitlementKey: EntitlementKey
+	entitlementKey: EntitlementKey,
+	/** As for `getQuotaLimit`. */
+	db: DbExecutor = getDbClient()
 ): Promise<EntitlementDecision> {
-	const db = getDbClient()
-
-	const { plan, billingState } = await getOrgSubscription(organizationId)
+	const { plan, billingState } = await getOrgSubscription(organizationId, db)
 	const effectivePlan = resolveEffectivePlan(plan, billingState)
 
 	if (

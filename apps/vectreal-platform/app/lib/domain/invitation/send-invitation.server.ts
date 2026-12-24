@@ -69,7 +69,7 @@ interface Sender {
  * Holds the organization, then reads the person's role in it, so somebody
  * being removed at this moment cannot slip an invitation in.
  */
-async function lockForInviting(
+export async function lockForInviting(
 	tx: DbTransaction,
 	organizationId: string,
 	actorUserId: string
@@ -85,7 +85,7 @@ async function lockForInviting(
 }
 
 /** Nobody is invited to "My Organization". */
-function assertNamed({ name }: { name: string }): void {
+export function assertNamed({ name }: { name: string }): void {
 	if (!isUnnamedOrganization(name)) return
 	throw new OrganizationChangeError(
 		'Give your organization a name before you invite people.',
@@ -93,11 +93,12 @@ function assertNamed({ name }: { name: string }): void {
 	)
 }
 
-async function assertAddsPeople(
+export async function assertAddsPeople(
 	organizationId: string,
-	role: MembershipRole
+	role: MembershipRole,
+	executor?: DbExecutor
 ): Promise<void> {
-	if (await mayAddPeople(organizationId, role)) return
+	if (await mayAddPeople(organizationId, role, executor)) return
 	throw new OrganizationChangeError(
 		"Your organization can't invite people right now.",
 		403
@@ -152,7 +153,13 @@ export async function resendInvitation({
 		assertNamed(await lockForInviting(tx, organizationId, actorUserId))
 		// Again: it may have been answered since.
 		const { email } = await getUnanswered(tx, organizationId, invitationId)
-		await renew(tx, { organizationId, actorUserId, address: email, role })
+		await renew(tx, {
+			organizationId,
+			actorUserId,
+			address: email,
+			role,
+			isResent: true
+		})
 	})
 
 	return sendEmail(invitationId, sender)
@@ -241,21 +248,11 @@ async function getUnanswered(
 	return invitation
 }
 
-/** Writes the one unanswered invitation of an address, new or renewed. */
-async function renew(
+export async function findMember(
 	tx: DbTransaction,
-	{
-		organizationId,
-		actorUserId,
-		address,
-		role
-	}: {
-		organizationId: string
-		actorUserId: string
-		address: string
-		role: MembershipRole
-	}
-): Promise<string> {
+	organizationId: string,
+	address: string
+): Promise<{ id: string } | undefined> {
 	const [person] = await tx
 		.select({ id: users.id })
 		.from(users)
@@ -270,7 +267,36 @@ async function renew(
 			)
 		)
 		.limit(1)
-	if (person) {
+	return person
+}
+
+/**
+ * Writes the one unanswered invitation of an address, new or renewed.
+ *
+ * An open one is added to: into a project, somebody invited as a member stays
+ * one, and into the organization, they keep the projects. An expired one starts
+ * over, or a role from back then would return with it.
+ */
+export async function renew(
+	tx: DbTransaction,
+	{
+		organizationId,
+		actorUserId,
+		address,
+		role,
+		projectId,
+		isResent = false
+	}: {
+		organizationId: string
+		actorUserId: string
+		address: string
+		role: MembershipRole
+		projectId?: string
+		/** Exactly as it was, also once expired. */
+		isResent?: boolean
+	}
+): Promise<string> {
+	if (await findMember(tx, organizationId, address)) {
 		// They see everybody in the list anyway, so this gives nothing away.
 		throw new OrganizationChangeError(
 			'This person is already in the organization.',
@@ -306,12 +332,24 @@ async function renew(
 	})
 
 	const now = new Date()
+	const startsOver = current && !isResent && invitationState(current) !== 'open'
 	const values = {
-		role,
+		role:
+			projectId && current && !startsOver && current.role !== 'external'
+				? current.role
+				: role,
 		invitedBy: actorUserId,
 		lastSentAt: now,
 		expiresAt: new Date(now.getTime() + INVITATION_LIFETIME),
 		emailFailed: false
+	}
+
+	const addProject = async (invitationId: string) => {
+		if (!projectId) return
+		await tx
+			.insert(organizationInvitationProjects)
+			.values({ invitationId, organizationId, projectId })
+			.onConflictDoNothing()
 	}
 
 	if (!current) {
@@ -319,6 +357,7 @@ async function renew(
 			.insert(organizationInvitations)
 			.values({ ...values, organizationId, email: address })
 			.returning({ id: organizationInvitations.id })
+		await addProject(created.id)
 		return created.id
 	}
 
@@ -329,11 +368,12 @@ async function renew(
 		.update(organizationInvitations)
 		.set({ ...values, sentCount: isRecent ? current.sentCount + 1 : 1 })
 		.where(eq(organizationInvitations.id, current.id))
-	if (role !== 'external') {
+	if (startsOver) {
 		await tx
 			.delete(organizationInvitationProjects)
 			.where(eq(organizationInvitationProjects.invitationId, current.id))
 	}
+	await addProject(current.id)
 	return current.id
 }
 
@@ -366,12 +406,12 @@ async function assertMaySend(
 	)
 	if (toAddress.last && Date.now() - toAddress.last.getTime() < pause) {
 		refuse(
-			'You sent this person an invitation just now. Wait a minute before you send another.'
+			`${address} got an invitation just now. Wait a minute before you send another.`
 		)
 	}
 	if (toAddress.total >= perAddress) {
 		refuse(
-			`This person got ${perAddress} invitation emails already. Wait a week before you send another.`
+			`${address} got ${perAddress} invitation emails already. Wait a week before you send another.`
 		)
 	}
 
@@ -403,10 +443,24 @@ async function countEmails(
 	return { total: row.total ?? 0, last: row.last }
 }
 
+/** Several at once, and how many of them did not go out. */
+export async function sendInvitations(
+	invitationIds: readonly string[],
+	appUrl: string
+): Promise<{ failed: number }> {
+	let failed = 0
+	// One after another: all at once would pass what Resend takes in a second.
+	for (const id of invitationIds) {
+		const { emailSent } = await sendEmail(id, { appUrl })
+		if (!emailSent) failed++
+	}
+	return { failed }
+}
+
 /** After the transaction: an email cannot be rolled back. */
 async function sendEmail(
 	invitationId: string,
-	{ appUrl }: Sender
+	{ appUrl }: Pick<Sender, 'appUrl'>
 ): Promise<SentInvitation> {
 	try {
 		const found = await findInvitation(db, invitationId)

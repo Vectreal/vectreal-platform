@@ -31,6 +31,8 @@ const MAY_QUERY: Record<string, string> = {
 	// Ask before they query
 	'lib/domain/project/project-repository.server.ts':
 		'joins what the person can open',
+	'lib/domain/project/project-members.server.ts':
+		'puts people on a project its caller resolved',
 	'lib/domain/project/project-people.server.ts':
 		'finds the project among the ones the person can open, and asks who may choose its people',
 	'lib/domain/scene/server/scene-folder-repository.server.ts':
@@ -52,6 +54,8 @@ const MAY_QUERY: Record<string, string> = {
 	'lib/domain/invitation/find-invitation.server.ts':
 		'names the projects one invitation is for',
 	'lib/domain/invitation/send-invitation.server.ts':
+		'resolves the role of the person who invites first',
+	'lib/domain/invitation/project-invitations.server.ts':
 		'resolves the role of the person who invites first',
 	'lib/domain/invitation/answer-invitation.server.ts':
 		'adds a person to the projects their own invitation names',
@@ -198,6 +202,9 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 	},
 	'lib/domain/invitation/find-invitation.server.ts': {
 		findInvitation: 'names only the projects somebody is invited to'
+	},
+	'lib/domain/invitation/project-invitations.server.ts': {
+		assertProjectOf: 'follows the role check: whoever may invite opens them all'
 	},
 	'lib/domain/user/user-repository.server.ts': {
 		findDefaultProjectDb: "looks in the person's own organization",

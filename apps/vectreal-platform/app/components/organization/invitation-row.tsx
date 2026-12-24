@@ -22,11 +22,12 @@ import {
 import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
 import type { ReactNode } from 'react'
 
-function describe({
+/** What became of an invitation, for the line under its address. */
+export function describeInvitation({
 	state,
 	emailFailed,
 	expiresAt
-}: ListedInvitation): ReactNode {
+}: Pick<ListedInvitation, 'state' | 'emailFailed' | 'expiresAt'>): ReactNode {
 	switch (state) {
 		case 'declined':
 			return 'Declined'
@@ -62,7 +63,7 @@ export function InvitationRow({
 	return (
 		<RowListItem
 			title={email}
-			detail={describe(invitation)}
+			detail={describeInvitation(invitation)}
 			aside={<span className="capitalize">{role}</span>}
 			menu={
 				state === 'declined' ? null : (
