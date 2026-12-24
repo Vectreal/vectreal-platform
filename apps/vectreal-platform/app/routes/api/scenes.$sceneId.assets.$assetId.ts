@@ -169,7 +169,10 @@ async function servePreviewAsset(
 		})
 	}
 
-	const previewScene = await getPublishedScenePreview(projectId, target.sceneId)
+	const previewScene = await getPublishedScenePreview(
+		validation.projectId,
+		target.sceneId
+	)
 	if (!previewScene) {
 		return new Response('Asset not found', {
 			status: 404,

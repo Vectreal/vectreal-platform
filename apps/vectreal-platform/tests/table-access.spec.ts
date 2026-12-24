@@ -31,6 +31,8 @@ const MAY_QUERY: Record<string, string> = {
 	// Ask before they query
 	'lib/domain/project/project-repository.server.ts':
 		'joins what the person can open',
+	'lib/domain/project/project-people.server.ts':
+		'finds the project among the ones the person can open, and asks who may choose its people',
 	'lib/domain/scene/server/scene-folder-repository.server.ts':
 		'joins what the person can open, or takes a SceneAccess',
 	'lib/domain/dashboard/dashboard-entity-loader.server.ts':
@@ -107,6 +109,8 @@ const MAY_READ_MEMBERSHIPS: Record<string, string> = {
 		'keeps the memberships',
 	'lib/domain/user/user-repository.server.ts':
 		"finds and creates a person's own organization, and lists theirs",
+	'lib/domain/project/project-people.server.ts':
+		'names who is on a project and who could be',
 	'lib/domain/user/account-deletion.server.ts':
 		'decides what a deleted person leaves behind',
 	'lib/domain/auth/api-key-repository.server.ts':
@@ -196,7 +200,7 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 
 	// For visitors, who are nobody's member
 	'lib/domain/auth/preview-api-key-auth.server.ts': {
-		findLiveKeyForProject: 'matches a key to its project',
+		findLiveKeyForScene: 'matches a key to the project the scene is in',
 		findPublishedEmbedProject: 'finds what is published'
 	},
 	'lib/domain/scene/server/scene-preview-repository.server.ts': {

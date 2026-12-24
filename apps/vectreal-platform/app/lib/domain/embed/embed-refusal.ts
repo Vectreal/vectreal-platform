@@ -46,9 +46,9 @@ export function embedRefusal(
  * than a blank frame.
  *
  * Echoing the host tells the requesting page only its own address. It is
- * reached only after a live key matched the project, and before the scene is
- * looked up, so it says nothing about whether the scene exists, and it never
- * names the allowed list. `null` when the request carried no `Referer` or
+ * reached for a published scene, or with a live key for the project the
+ * address names, whatever the scene. So it says nothing about a draft, and it
+ * never names the allowed list. `null` when the request carried no `Referer` or
  * `Origin`, so there is no host to name.
  */
 export function embedDomainRefusal(host: string | null) {

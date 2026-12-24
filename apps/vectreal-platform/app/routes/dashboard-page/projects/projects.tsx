@@ -31,10 +31,12 @@ import {
 	countOrganizationProjects,
 	getUserProjects
 } from '../../../lib/domain/project/project-repository.server'
+import { hasProjectPeoplePage } from '../../../lib/domain/project/project-visibility'
 import { getProjectsScenes } from '../../../lib/domain/scene/server/scene-folder-repository.server'
 import { withThumbnailPlaceholders } from '../../../lib/domain/scene/server/scene-thumbnail-placeholders.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { shouldRevalidateWithinScope } from '../../../lib/navigation/dashboard-route-behavior'
+import { isServerSwitchOn } from '../../../lib/server-switches.server'
 import { renameDialogAtom } from '../../../lib/stores/dashboard-management-store'
 import { Route } from './+types/projects'
 
@@ -92,6 +94,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		])
 	)
 
+	const canShare = isServerSwitchOn('PROJECT_SHARING_ENABLED')
 	// Compute server-side
 	const projectCreationCapabilities = buildDashboardCapabilities(
 		organizations,
@@ -99,7 +102,22 @@ export async function loader({ request }: Route.LoaderArgs) {
 	)
 	return data({
 		organizations,
-		projects: userProjects,
+		projects: userProjects.map(({ hasExternalPeople, ...row }) => {
+			const role = projectCreationCapabilities[row.organizationId]?.role
+			return {
+				...row,
+				canChoosePeople:
+					role !== undefined &&
+					canPerformDashboardOperation('project-member:manage', {
+						role,
+						isResourceOwner: row.isCreator
+					}) &&
+					hasProjectPeoplePage(
+						{ access: row.project.access, hasExternalPeople },
+						canShare
+					)
+			}
+		}),
 		scenes,
 		projectCreationCapabilities
 	})
@@ -249,67 +267,71 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 	*/
 	const projectItems: ProjectBrowseItem[] = useMemo(
 		() =>
-			projects.map(({ project, organizationId, isCreator }) => {
-				const projectScenes = scenes.filter(
-					(scene) => scene.projectId === project.id
-				)
+			projects.map(
+				({ project, organizationId, isCreator, canChoosePeople }) => {
+					const projectScenes = scenes.filter(
+						(scene) => scene.projectId === project.id
+					)
 
-				const counts = { published: 0, draft: 0, archived: 0 }
-				let latestSceneUpdate: Date | null = null
-				let thumbnailUrl: null | string = null
-				let thumbnailPlaceholder: null | string = null
-				let thumbnailUpdatedAt: Date | null = null
+					const counts = { published: 0, draft: 0, archived: 0 }
+					let latestSceneUpdate: Date | null = null
+					let thumbnailUrl: null | string = null
+					let thumbnailPlaceholder: null | string = null
+					let thumbnailUpdatedAt: Date | null = null
 
-				for (const scene of projectScenes) {
-					if (scene.status in counts) {
-						counts[scene.status as keyof typeof counts] += 1
+					for (const scene of projectScenes) {
+						if (scene.status in counts) {
+							counts[scene.status as keyof typeof counts] += 1
+						}
+
+						const sceneUpdatedAt = new Date(scene.updatedAt)
+
+						if (!latestSceneUpdate || sceneUpdatedAt > latestSceneUpdate) {
+							latestSceneUpdate = sceneUpdatedAt
+						}
+
+						// The card borrows the most recently updated scene that actually has
+						// a thumbnail, rather than the most recent scene - which is usually
+						// the one just created, and so the one without a capture yet.
+						if (
+							scene.thumbnailUrl &&
+							(!thumbnailUpdatedAt || sceneUpdatedAt > thumbnailUpdatedAt)
+						) {
+							thumbnailUrl = scene.thumbnailUrl
+							thumbnailPlaceholder = scene.thumbnailPlaceholder
+							thumbnailUpdatedAt = sceneUpdatedAt
+						}
 					}
 
-					const sceneUpdatedAt = new Date(scene.updatedAt)
+					const capability = projectCreationCapabilities[organizationId]
 
-					if (!latestSceneUpdate || sceneUpdatedAt > latestSceneUpdate) {
-						latestSceneUpdate = sceneUpdatedAt
-					}
-
-					// The card borrows the most recently updated scene that actually has
-					// a thumbnail, rather than the most recent scene - which is usually
-					// the one just created, and so the one without a capture yet.
-					if (
-						scene.thumbnailUrl &&
-						(!thumbnailUpdatedAt || sceneUpdatedAt > thumbnailUpdatedAt)
-					) {
-						thumbnailUrl = scene.thumbnailUrl
-						thumbnailPlaceholder = scene.thumbnailPlaceholder
-						thumbnailUpdatedAt = sceneUpdatedAt
+					return {
+						id: project.id,
+						name: project.name,
+						organizationId,
+						organizationName:
+							organizations.find(
+								({ organization }) => organization.id === organizationId
+							)?.organization.name || 'Unknown',
+						canDelete: capability?.canDeleteProject ?? false,
+						canUpdate: capability
+							? canPerformDashboardOperation('project:update', {
+									role: capability.role,
+									isResourceOwner: isCreator
+								})
+							: false,
+						canChoosePeople,
+						isPrivate: project.access === 'private',
+						sceneCount: projectScenes.length,
+						counts,
+						thumbnailUrl,
+						thumbnailPlaceholder,
+						// Null, not today. `projects` has no timestamp of its own, so a
+						// project with no scenes genuinely has no date to report.
+						updatedAt: latestSceneUpdate
 					}
 				}
-
-				const capability = projectCreationCapabilities[organizationId]
-
-				return {
-					id: project.id,
-					name: project.name,
-					organizationId,
-					organizationName:
-						organizations.find(
-							({ organization }) => organization.id === organizationId
-						)?.organization.name || 'Unknown',
-					canDelete: capability?.canDeleteProject ?? false,
-					canUpdate: capability
-						? canPerformDashboardOperation('project:update', {
-								role: capability.role,
-								isResourceOwner: isCreator
-							})
-						: false,
-					sceneCount: projectScenes.length,
-					counts,
-					thumbnailUrl,
-					thumbnailPlaceholder,
-					// Null, not today. `projects` has no timestamp of its own, so a
-					// project with no scenes genuinely has no date to report.
-					updatedAt: latestSceneUpdate
-				}
-			}),
+			),
 		[organizations, projectCreationCapabilities, projects, scenes]
 	)
 

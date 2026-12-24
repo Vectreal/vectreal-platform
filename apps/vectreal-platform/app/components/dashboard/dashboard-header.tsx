@@ -16,7 +16,7 @@ import { DashboardActions } from './dashboard-actions'
  * Memoized to prevent unnecessary re-renders
  */
 export const DashboardHeader = memo(() => {
-	const { title, description, actionVariant, canEditProject } =
+	const { title, description, actionVariant, canEditProject, canChoosePeople } =
 		useDashboardHeaderData()
 
 	return (
@@ -45,6 +45,7 @@ export const DashboardHeader = memo(() => {
 						<DashboardActions
 							variant={actionVariant}
 							canEditProject={canEditProject}
+							canChoosePeople={canChoosePeople}
 						/>
 					)}
 				</div>

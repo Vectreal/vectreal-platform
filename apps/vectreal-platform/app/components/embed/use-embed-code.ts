@@ -105,7 +105,7 @@ export function useEmbedCode({
 
 	/*
 	  `noopener` without `noreferrer`, deliberately. `noreferrer` strips the
-	  `Referer` header, and `validatePreviewApiKeyForProject` then sees no
+	  `Referer` header, and `validatePreviewApiKey` then sees no
 	  requester host at all: off a localhost-like instance that falls straight
 	  through to `domain_not_allowed`, so the button meant to prove the embed
 	  works would 403 on every production scene that is in fact fine.

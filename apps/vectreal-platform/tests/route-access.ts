@@ -288,6 +288,13 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
 		loader: SIGNED_IN,
 		action: memberOf('organization', 'project:create')
 	},
+	'./routes/dashboard-page/projects/projects-people.tsx': {
+		loader: memberOf('project', 'project-member:manage'),
+		action: memberOf('project', [
+			'project-member:manage',
+			'organization-member:invite'
+		])
+	},
 	'./routes/dashboard-page/projects/projects-edit.tsx': {
 		loader: memberOf('project', ['project:update', 'project:read']),
 		action: memberOf('project', [

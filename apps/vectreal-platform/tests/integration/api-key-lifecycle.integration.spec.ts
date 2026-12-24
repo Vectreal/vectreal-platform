@@ -5,7 +5,7 @@
  * with itself. What matters is the thing a customer experiences: after a
  * rotation the old snippet stops working and the new one starts, with the same
  * key row, name and project scope. So every assertion here goes through
- * `validatePreviewApiKeyForProject` - the same function `/embed` calls.
+ * `validatePreviewApiKey` - the same function `/embed` calls.
  *
  * Opt-in, because it writes to whatever `DATABASE_URL` points at:
  *
@@ -50,7 +50,7 @@ describe('api key rotation', () => {
 	let createApiKey: Repository['createApiKey']
 	let rotateApiKey: Repository['rotateApiKey']
 	let revokeApiKey: Repository['revokeApiKey']
-	let validatePreviewApiKeyForProject: PreviewAuth['validatePreviewApiKeyForProject']
+	let validatePreviewApiKey: PreviewAuth['validatePreviewApiKey']
 	let decryptEmbedToken: Cipher['decryptEmbedToken']
 	let db: Db
 
@@ -67,7 +67,7 @@ describe('api key rotation', () => {
 		schema = await import('../../app/db/schema')
 		;({ createApiKey, rotateApiKey, revokeApiKey } =
 			await import('../../app/lib/domain/auth/api-key-repository.server'))
-		;({ validatePreviewApiKeyForProject } =
+		;({ validatePreviewApiKey } =
 			await import('../../app/lib/domain/auth/preview-api-key-auth.server'))
 		;({ decryptEmbedToken } =
 			await import('../../app/lib/security/embed-token-cipher.server'))
@@ -119,9 +119,10 @@ describe('api key rotation', () => {
 	})
 
 	it('authorizes an embed with the key it just minted', async () => {
-		const decision = await validatePreviewApiKeyForProject({
+		const decision = await validatePreviewApiKey({
 			request: embedRequest(projectId, sceneId, originalPlaintext),
-			projectId
+			projectId,
+			sceneId
 		})
 
 		expect(decision.ok).toBe(true)
@@ -151,7 +152,7 @@ describe('api key rotation', () => {
 		/*
 		  Exact equality against the minted plaintext is the whole assertion. An
 		  earlier version also pushed `stored` through
-		  `validatePreviewApiKeyForProject` and asserted it authorized, which
+		  `validatePreviewApiKey` and asserted it authorized, which
 		  reads as the load-bearing half and cannot fail independently: `stored`
 		  is already proven identical to `originalPlaintext`, and the test above
 		  already proved that value authorizes. Two ways of saying one thing.
@@ -196,18 +197,20 @@ describe('api key rotation', () => {
 	})
 
 	it('refuses the key that was in the old snippet', async () => {
-		const decision = await validatePreviewApiKeyForProject({
+		const decision = await validatePreviewApiKey({
 			request: embedRequest(projectId, sceneId, originalPlaintext),
-			projectId
+			projectId,
+			sceneId
 		})
 
 		expect(decision).toEqual({ ok: false, error: 'invalid_token' })
 	})
 
 	it('authorizes the key from the new snippet', async () => {
-		const decision = await validatePreviewApiKeyForProject({
+		const decision = await validatePreviewApiKey({
 			request: embedRequest(projectId, sceneId, rotatedPlaintext),
-			projectId
+			projectId,
+			sceneId
 		})
 
 		expect(decision.ok).toBe(true)
@@ -315,9 +318,10 @@ describe('api key rotation', () => {
 		)
 
 		rotatedPlaintext = winners[0].value.plaintext
-		const decision = await validatePreviewApiKeyForProject({
+		const decision = await validatePreviewApiKey({
 			request: embedRequest(projectId, sceneId, rotatedPlaintext),
-			projectId
+			projectId,
+			sceneId
 		})
 		expect(decision.ok).toBe(true)
 	})
@@ -345,9 +349,10 @@ describe('api key rotation', () => {
 			/revoked/
 		)
 
-		const decision = await validatePreviewApiKeyForProject({
+		const decision = await validatePreviewApiKey({
 			request: embedRequest(projectId, sceneId, rotatedPlaintext),
-			projectId
+			projectId,
+			sceneId
 		})
 
 		expect(decision).toEqual({ ok: false, error: 'invalid_token' })

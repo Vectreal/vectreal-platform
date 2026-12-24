@@ -15,7 +15,7 @@ import {
 /**
  * The contract between the two halves that decide whether an API key works.
  *
- * `findLiveKeyForProject` decides it in Postgres; `isApiKeyLive` decides it in
+ * `findLiveKeyForScene` decides it in Postgres; `isApiKeyLive` decides it in
  * TypeScript for every surface that cannot run SQL. Testing either one alone
  * proves nothing, because the bug this file exists to prevent is the two of them
  * disagreeing - which they did, in two places, until 2026-08-22.
@@ -34,7 +34,7 @@ const AUTH_MODULE = join(
 const authSource = readFileSync(AUTH_MODULE, 'utf8')
 
 /**
- * The lifecycle half of `findLiveKeyForProject`'s `WHERE` clause.
+ * The lifecycle half of `findLiveKeyForScene`'s `WHERE` clause.
  *
  * `sql` is the literal Drizzle expression, so editing the query without editing
  * this file fails below rather than silently drifting. `holds` is its meaning.
@@ -61,7 +61,7 @@ const LIFECYCLE_SQL_CLAUSES: Array<{
 /** The identity half. Not lifecycle, but it has to be accounted for below. */
 const IDENTITY_SQL_CLAUSES = [
 	'eq(apiKeys.hashedKey, hashedToken)',
-	'eq(apiKeyProjects.projectId, projectId)'
+	'sql`${apiKeyProjects.projectId} = coalesce((${currentProject}), ${addressed.projectId}::uuid)`'
 ]
 
 function extractWhereClause(source: string): string {
@@ -71,18 +71,18 @@ function extractWhereClause(source: string): string {
 	  any query above this one would otherwise make the assertion below fail
 	  while pointing at the wrong statement.
 	*/
-	const fn = source.indexOf('async function findLiveKeyForProject')
-	expect(fn, 'findLiveKeyForProject has been renamed or moved').toBeGreaterThan(
+	const fn = source.indexOf('async function findLiveKeyForScene')
+	expect(fn, 'findLiveKeyForScene has been renamed or moved').toBeGreaterThan(
 		-1
 	)
 
-	const start = source.indexOf('.where(', fn)
+	// Past the lookup of the scene's project, which has a `.where(` of its own.
+	const start = source.indexOf('.where(', source.indexOf('.from(apiKeys)', fn))
 	const end = source.indexOf('.limit(', start)
-	expect(
-		start,
-		'findLiveKeyForProject no longer has a .where('
-	).toBeGreaterThan(-1)
-	expect(end, 'findLiveKeyForProject no longer has a .limit(').toBeGreaterThan(
+	expect(start, 'findLiveKeyForScene no longer has a .where(').toBeGreaterThan(
+		-1
+	)
+	expect(end, 'findLiveKeyForScene no longer has a .limit(').toBeGreaterThan(
 		start
 	)
 
@@ -121,11 +121,11 @@ function describeRow(row: ApiKeyLifecycleRow): string {
 describe('api key lifecycle', () => {
 	describe('the transcription of the query still matches the query', () => {
 		it.each(LIFECYCLE_SQL_CLAUSES.map((clause) => clause.sql))(
-			'%s is still in findLiveKeyForProject',
+			'%s is still in findLiveKeyForScene',
 			(sql) => {
 				expect(
 					authSource.replace(/\s+/g, '').includes(sql.replace(/\s+/g, '')),
-					`findLiveKeyForProject no longer contains ${sql}. If the query changed, change LIFECYCLE_SQL_CLAUSES and api-key-lifecycle.ts with it.`
+					`findLiveKeyForScene no longer contains ${sql}. If the query changed, change LIFECYCLE_SQL_CLAUSES and api-key-lifecycle.ts with it.`
 				).toBe(true)
 			}
 		)
@@ -143,7 +143,7 @@ describe('api key lifecycle', () => {
 
 			expect(
 				extractWhereClause(authSource),
-				'The WHERE clause of findLiveKeyForProject is not the set of conditions this spec transcribes. A condition was added, removed or reordered; api-key-lifecycle.ts has to answer for it.'
+				'The WHERE clause of findLiveKeyForScene is not the set of conditions this spec transcribes. A condition was added, removed or reordered; api-key-lifecycle.ts has to answer for it.'
 			).toBe(expected)
 		})
 	})
@@ -151,7 +151,7 @@ describe('api key lifecycle', () => {
 	/*
 	  A static pin, not a behavioural test, and deliberately labelled as one.
 
-	  `validatePreviewApiKeyForProject` records `lastUsedAt` with a timestamp
+	  `validatePreviewApiKey` records `lastUsedAt` with a timestamp
 	  captured before its lookup. Keyed on the row id alone, a slow request that
 	  authenticated with a since-rotated secret can land that stale timestamp
 	  after a rotation cleared the column and a newer request refilled it -

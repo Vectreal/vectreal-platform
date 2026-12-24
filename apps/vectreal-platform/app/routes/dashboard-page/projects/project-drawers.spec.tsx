@@ -4,7 +4,7 @@
  * `fieldErrors`, so a refusal without a field looked like a button that does
  * nothing.
  */
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import {
 	createMemoryRouter,
 	Outlet,
@@ -120,10 +120,11 @@ beforeEach(() => {
 	reportServerError.mockReset()
 })
 
-async function create() {
+async function create(access?: string) {
 	const body = new FormData()
 	body.set('name', 'Storefront')
 	body.set('organizationId', 'org-1')
+	if (access) body.set('access', access)
 	const answer = (await createAction({
 		request: new Request('https://vectreal.com/', { method: 'POST', body })
 	} as never)) as unknown as { data: unknown }
@@ -258,6 +259,48 @@ describe('a project limit reached since the page loaded', () => {
 			'Projects limit reached'
 		)
 		expect(toastError).not.toHaveBeenCalled()
+	})
+})
+
+describe('who can open a new project', () => {
+	it.each(['organization', 'private'])(
+		'is created as chosen: %s',
+		async (access) => {
+			createProject.mockReset().mockRejectedValue(new Error('far enough'))
+			await create(access)
+			expect(createProject.mock.calls[0]).toContain(access)
+		}
+	)
+
+	it.each([
+		[true, 'private'],
+		[false, null]
+	])('is asked with sharing on: %s', async (canShare, posted) => {
+		const element = (
+			<NewPage
+				loaderData={{
+					organizations,
+					projectCreationCapabilities: { 'org-1': { canCreateProject: true } },
+					projectLimitNotices: {},
+					canShare
+				}}
+			/>
+		)
+		const router = createMemoryRouter([{ path: '*', element }], {
+			initialEntries: ['/dashboard/projects/new']
+		})
+		await act(async () => {
+			render(<RouterProvider router={router} />)
+		})
+		const choice = screen.queryByRole('button', {
+			name: /Only people you choose/
+		})
+		expect(choice !== null).toBe(canShare)
+		if (choice) fireEvent.click(choice)
+		const form = screen
+			.getByRole('button', { name: /Create Project/ })
+			.closest('form') as HTMLFormElement
+		expect(new FormData(form).get('access')).toBe(posted)
 	})
 })
 

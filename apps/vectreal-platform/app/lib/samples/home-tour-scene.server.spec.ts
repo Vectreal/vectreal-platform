@@ -14,7 +14,7 @@ import {
 } from './home-tour-scene.server'
 
 vi.mock('../domain/scene/server/scene-preview-repository.server', () => ({
-	getPublishedScenePreview: vi.fn()
+	getPublishedSceneById: vi.fn()
 }))
 vi.mock('../domain/scene/server/scene-manifest.server', () => ({
 	readEmbedSceneSettings: vi.fn()
@@ -31,7 +31,7 @@ function fakes(raw: string | undefined): HomeTourDeps {
 	return {
 		...homeTourDeps,
 		raw: () => raw,
-		getPublishedScenePreview: vi.fn(async () => ({}) as never),
+		getPublishedSceneById: vi.fn(async () => ({ projectId: P }) as never),
 		readEmbedSceneSettings: vi.fn(async () => ({}) as never),
 		buildInlineEmbedManifest: vi.fn(async () => ({
 			meta: { name: 'Camera', description: '', thumbnailUrl: '' },
@@ -85,9 +85,24 @@ describe('resolveHomeTour', () => {
 		expect(scene?.title).toBe('Camera')
 	})
 
+	it('tours a scene that has left the project of its key without the key', async () => {
+		const deps = fakes(`https://vectreal.com/embed/${P}/${S}?token=vctrl_x`)
+		deps.getPublishedSceneById = vi.fn(async () => ({
+			projectId: S
+		})) as never
+		const scene = await resolveHomeTour(request, deps)
+
+		expect(scene?.embedPath).toContain(`/embed/${P}/${S}?`)
+		expect(scene?.embedPath).not.toContain('token')
+		expect(deps.buildInlineEmbedManifest).toHaveBeenCalledWith(
+			request,
+			expect.objectContaining({ token: null })
+		)
+	})
+
 	it('is no tour while the scene is not published', async () => {
 		const deps = fakes(`https://vectreal.com/embed/${P}/${S}?token=vctrl_x`)
-		deps.getPublishedScenePreview = vi.fn(async () => null) as never
+		deps.getPublishedSceneById = vi.fn(async () => null) as never
 		expect(await resolveHomeTour(request, deps)).toBeNull()
 	})
 })

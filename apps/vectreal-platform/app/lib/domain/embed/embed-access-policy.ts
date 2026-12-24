@@ -65,8 +65,8 @@ export function shouldRecordKeyUse(
 
 /**
  * The row the keyless lookup returns: the project of a scene that is
- * published, or null when the scene is unknown, unpublished or in another
- * project. Null for all three, so a refusal cannot tell them apart.
+ * published, or null when the scene is unknown or unpublished. Null for both,
+ * so a refusal cannot tell them apart.
  */
 export type PublishedEmbedProject = {
 	projectId: string
@@ -80,6 +80,7 @@ export type EmbedAccessDecision =
 			ok: true
 			/** The key that authorized the request; null for a keyless embed. */
 			apiKeyId: string | null
+			/** The project the scene is in, which its address may not name. */
 			projectId: string
 			/** Who made the key; null for a keyless embed or a deleted account. */
 			userId: string | null
@@ -242,8 +243,8 @@ export function decideEmbedAccess(params: {
  * The lookup has already required the scene to be published, so a domain
  * refusal here is reached only for a scene anyone holding its URL could see
  * on an unrestricted site, and it names nothing but the requesting page's own
- * host. Unknown, unpublished and mismatched scenes all arrive as `null` and
- * share one answer.
+ * host. Unknown and unpublished scenes both arrive as `null` and share one
+ * answer.
  */
 export function decidePublicEmbedAccess(params: {
 	request: Request

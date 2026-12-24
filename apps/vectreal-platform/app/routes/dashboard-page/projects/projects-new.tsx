@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button } from '@shared/components/ui/button'
+import { ChoiceList } from '@shared/components/ui/choice-list'
 import {
 	Drawer,
 	DrawerContent,
@@ -27,7 +28,7 @@ import {
 	SelectValue
 } from '@shared/components/ui/select'
 import { AlertCircle, Plus } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { data, redirect, Form as RemixForm, useLocation } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
@@ -53,13 +54,19 @@ import {
 } from '../../../lib/domain/billing/upgrade-action.server'
 import { buildDashboardCapabilities } from '../../../lib/domain/dashboard/dashboard-capabilities'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
+import { ProjectPeopleError } from '../../../lib/domain/project/project-people.server'
 import {
 	countOrganizationProjects,
 	createProject
 } from '../../../lib/domain/project/project-repository.server'
+import {
+	PROJECT_VISIBILITIES,
+	type ProjectVisibility
+} from '../../../lib/domain/project/project-visibility'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../../lib/http/csrf.server'
 import { reportServerError } from '../../../lib/observability/report-server-error.server'
+import { isServerSwitchOn } from '../../../lib/server-switches.server'
 import { Route } from './+types/projects-new'
 
 import type { LimitNoticeData } from '../../../lib/domain/billing/upgrade-action'
@@ -70,7 +77,8 @@ const projectFormSchema = z.object({
 		.min(1, 'Project name is required')
 		.min(3, 'Project name must be at least 3 characters')
 		.max(100, 'Project name must be less than 100 characters'),
-	organizationId: z.string().min(1, 'Organization is required')
+	organizationId: z.string().min(1, 'Organization is required'),
+	access: z.enum(PROJECT_VISIBILITIES).optional()
 })
 
 type ProjectFormValues = z.infer<typeof projectFormSchema>
@@ -174,7 +182,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 		user,
 		organizations,
 		projectCreationCapabilities,
-		projectLimitNotices
+		projectLimitNotices,
+		canShare: isServerSwitchOn('PROJECT_SHARING_ENABLED')
 	}
 
 	return data(loaderData)
@@ -195,14 +204,18 @@ export async function action({ request }: Route.ActionArgs) {
 		// Validate input
 		const validatedData = projectFormSchema.parse({
 			name,
-			organizationId
+			organizationId,
+			// Absent from a page of the release before, which knew only open ones.
+			access: formData.get('access') ?? undefined
 		})
 
 		// Create project
 		const project = await createProject(
 			validatedData.organizationId,
 			validatedData.name,
-			user.id
+			user.id,
+			undefined,
+			validatedData.access
 		)
 
 		// Redirect to the new project
@@ -232,6 +245,10 @@ export async function action({ request }: Route.ActionArgs) {
 			return data({ error: describeNoRoom('').title, limitReached: true })
 		}
 
+		if (error instanceof ProjectPeopleError) {
+			return data({ error: error.message })
+		}
+
 		// Anything else was written for a log, not for the person saving.
 		reportServerError(error, { request })
 		return data({ error: 'Failed to create project' })
@@ -241,8 +258,12 @@ export async function action({ request }: Route.ActionArgs) {
 export { DashboardErrorBoundary as ErrorBoundary } from '../../../components/errors'
 
 const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
-	const { organizations, projectCreationCapabilities, projectLimitNotices } =
-		loaderData
+	const {
+		organizations,
+		projectCreationCapabilities,
+		projectLimitNotices,
+		canShare
+	} = loaderData
 	const csrfToken = useAuthenticityToken()
 
 	const location = useLocation()
@@ -288,6 +309,7 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 		form.setValue('name', value, { shouldValidate: true })
 	}
 
+	const [access, setAccess] = useState<ProjectVisibility>('organization')
 	const limitReached = Boolean(actionData && 'limitReached' in actionData)
 
 	// Get selected organization ID and check if user can create projects in it
@@ -479,6 +501,29 @@ const ProjectsNewPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 									</FormItem>
 								)}
 							/>
+
+							{canShare && canCreateInSelectedOrg ? (
+								<div className="space-y-2">
+									<p className="text-sm font-medium">Who can open it</p>
+									<input type="hidden" name="access" value={access} />
+									<ChoiceList
+										aria-label="Who can open it"
+										options={[
+											{
+												value: 'organization',
+												label: `Everyone in ${organizationsById[selectedOrgId].name}`
+											},
+											{
+												value: 'private',
+												label: 'Only people you choose',
+												detail: `You, and whoever you add later. The owners and admins of ${organizationsById[selectedOrgId].name} can open it too.`
+											}
+										]}
+										value={access}
+										onValueChange={setAccess}
+									/>
+								</div>
+							) : null}
 
 							{/* Action button */}
 							<DrawerFooter className="px-0 pt-4 pb-0">

@@ -363,7 +363,7 @@ describe('the test button', () => {
 		/*
 		  `noopener` without `noreferrer`, and the difference is the whole point of
 		  the button. `noreferrer` strips the `Referer` header, and
-		  `validatePreviewApiKeyForProject` then sees no requester host at all - off
+		  `validatePreviewApiKey` then sees no requester host at all - off
 		  a localhost-like instance that falls straight through to
 		  `domain_not_allowed`, so the control meant to prove an embed works would
 		  report every healthy production scene as broken.

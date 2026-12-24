@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { authenticatedRole } from 'drizzle-orm/supabase'
 
+import { PROJECT_VISIBILITIES } from '../../../lib/domain/project/project-visibility'
 import { organizations } from '../core/organizations'
 import { users } from '../core/users'
 import { canAccessProject, canManageProject, isOrganizationAdmin } from '../rls'
@@ -19,10 +20,7 @@ import { canAccessProject, canManageProject, isOrganizationAdmin } from '../rls'
  * Who opens a project besides owners, admins and the people added to it:
  * every member of the organization, or nobody.
  */
-export const projectAccessEnum = pgEnum('project_access', [
-	'organization',
-	'private'
-])
+export const projectAccessEnum = pgEnum('project_access', PROJECT_VISIBILITIES)
 
 export const projects = pgTable(
 	'projects',

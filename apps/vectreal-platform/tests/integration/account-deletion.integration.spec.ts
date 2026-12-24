@@ -269,11 +269,12 @@ describe('deleting an account', () => {
 		expect(await person(leaver)).toBeUndefined()
 		await expectWorkIntact(work)
 		expect(
-			await previewAuth.validatePreviewApiKeyForProject({
+			await previewAuth.validatePreviewApiKey({
 				request: new Request(
 					`https://vectreal.test/embed?token=${key.plaintext}`
 				),
-				projectId: work.projectId
+				projectId: work.projectId,
+				sceneId: randomUUID()
 			})
 		).toMatchObject({ ok: true, apiKeyId: key.apiKey.id })
 		const audit = await db

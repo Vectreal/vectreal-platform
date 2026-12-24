@@ -237,6 +237,8 @@ Two settings narrow that, and both are optional:
 - **Only show on my sites**, per project, keeps every embed in the project to the sites you list. See [Allowed embed domains](#allowed-embed-domains).
 - **Use an API key**, in **Embed Code**, puts a key in the snippet, so the embed codes carrying that key can be switched off by revoking it. See [API keys](#api-keys).
 
+An embed code keeps working when you move its scene to another project. From then on the new project decides where it shows: on its listed sites if **Only show on my sites** is on there. A code that carries a key needs a key scoped to the new project, so add that project to the key or copy a new code. Publish the scene once more before you delete the project it came from: until then its live model is still stored there.
+
 A key never widens where an embed shows: with **Only show on my sites** on, an embed with a key is held to the same list as one without.
 
 To take a scene off every site at once, open **Publish settings** > **Publication** and click **Unpublish**. Revoking a key only stops the embed codes that carry it; the same URL without `?token=` keeps working while the scene is published.
@@ -245,6 +247,7 @@ To take a scene off every site at once, open **Publish settings** > **Publicatio
 present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts if (!isEmbedRestricted(params)) return true
 present apps/vectreal-platform/app/lib/domain/embed/embed-domain-policy.ts if (project.embedRestricted !== null) return project.embedRestricted
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts useKeyLabel: 'Use an API key'
+present apps/vectreal-platform/app/lib/domain/auth/preview-api-key-auth.server.ts async function findLiveKeyForScene(
 */}
 
 ---

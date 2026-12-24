@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { and, eq, gt, isNull, or } from 'drizzle-orm'
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 
 import { UUID_REGEX } from '../../../constants/utility-constants'
 import { getDbClient } from '../../../db/client'
@@ -55,16 +55,31 @@ export function hashApiToken(token: string): string {
 export type PreviewApiKeyValidationResult = EmbedAccessDecision
 
 /**
- * The one live key for this project matching the hash, or null.
+ * A published scene with this id. The project in an embed's address is where
+ * the scene was when the code was copied; where it is now, and so whose keys
+ * and sites count, is only on its row.
+ */
+const isPublishedScene = (sceneId: string) =>
+	and(eq(scenes.id, sceneId), eq(scenes.status, 'published'))
+
+/**
+ * The one live key matching the hash for the project the scene is in, or null.
+ * A scene that is not published is judged by the project its address names, so
+ * the answer does not tell a draft that moved from one that does not exist.
  *
  * Revoked, deactivated and expired keys are excluded in SQL rather than after
  * the fact, so a caller cannot forget the check.
  */
-async function findLiveKeyForProject(
+async function findLiveKeyForScene(
 	hashedToken: string,
-	projectId: string,
+	addressed: { projectId: string; sceneId: string },
 	now: Date
 ): Promise<EmbedKeyMatch | null> {
+	const currentProject = db
+		.select({ projectId: scenes.projectId })
+		.from(scenes)
+		.innerJoin(scenePublished, eq(scenePublished.sceneId, scenes.id))
+		.where(isPublishedScene(addressed.sceneId))
 	const matches = await db
 		.select({
 			apiKeyId: apiKeys.id,
@@ -82,7 +97,7 @@ async function findLiveKeyForProject(
 		.where(
 			and(
 				eq(apiKeys.hashedKey, hashedToken),
-				eq(apiKeyProjects.projectId, projectId),
+				sql`${apiKeyProjects.projectId} = coalesce((${currentProject}), ${addressed.projectId}::uuid)`,
 				eq(apiKeys.active, true),
 				isNull(apiKeys.revokedAt),
 				or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now))
@@ -93,11 +108,12 @@ async function findLiveKeyForProject(
 	return matches[0] ?? null
 }
 
-export async function validatePreviewApiKeyForProject(params: {
+export async function validatePreviewApiKey(params: {
 	request: Request
 	projectId: string
+	sceneId: string
 }): Promise<PreviewApiKeyValidationResult> {
-	const { request, projectId } = params
+	const { request, projectId, sceneId } = params
 
 	if (checkRateLimit(request, EMBED_RATE_LIMIT).limited) {
 		return { ok: false, error: 'rate_limited' }
@@ -109,11 +125,11 @@ export async function validatePreviewApiKeyForProject(params: {
 
 	// No token means no lookup: an absent token can match no key, and querying
 	// for one would let an unauthenticated caller drive database load. A
-	// malformed project id can match no key either, and Postgres rejects it
+	// malformed id can match no key either, and Postgres rejects it
 	// outright rather than returning no rows, which surfaced as a 500.
 	const match =
-		hashedToken && UUID_REGEX.test(projectId)
-			? await findLiveKeyForProject(hashedToken, projectId, now)
+		hashedToken && UUID_REGEX.test(projectId) && UUID_REGEX.test(sceneId)
+			? await findLiveKeyForScene(hashedToken, { projectId, sceneId }, now)
 			: null
 
 	const decision = decideEmbedAccess({ request, token, match })
@@ -151,14 +167,12 @@ export async function validatePreviewApiKeyForProject(params: {
 }
 
 /**
- * The project of a published scene, or null.
+ * The project a published scene is in, or null.
  *
- * One row or none for an unknown scene, an unpublished one and one in another
- * project alike, so the keyless path cannot be walked to learn which ids
- * exist.
+ * None for an unknown scene and an unpublished one alike, so the keyless path
+ * cannot be walked to learn which ids exist.
  */
 async function findPublishedEmbedProject(
-	projectId: string,
 	sceneId: string
 ): Promise<PublishedEmbedProject | null> {
 	const rows = await db
@@ -171,13 +185,7 @@ async function findPublishedEmbedProject(
 		.from(scenes)
 		.innerJoin(scenePublished, eq(scenePublished.sceneId, scenes.id))
 		.innerJoin(projects, eq(projects.id, scenes.projectId))
-		.where(
-			and(
-				eq(scenes.id, sceneId),
-				eq(scenes.projectId, projectId),
-				eq(scenes.status, 'published')
-			)
-		)
+		.where(isPublishedScene(sceneId))
 		.limit(1)
 
 	return rows[0] ?? null
@@ -202,7 +210,7 @@ export async function validatePublicEmbedAccess(params: {
 	// than matching nothing, so it never reaches the query.
 	const project =
 		UUID_REGEX.test(projectId) && UUID_REGEX.test(sceneId)
-			? await findPublishedEmbedProject(projectId, sceneId)
+			? await findPublishedEmbedProject(sceneId)
 			: null
 
 	const decision = decidePublicEmbedAccess({ request, project })
@@ -219,6 +227,9 @@ export async function validatePublicEmbedAccess(params: {
  * A request that presents a key is held to it. A revoked, expired or unknown
  * key is refused rather than falling through to the keyless path, so revoking
  * a key still takes down every embed code that carries it.
+ *
+ * `projectId` is the one the address names. The decision carries the one the
+ * scene is in, and everything read for the request goes by that.
  */
 export function authorizeEmbedAccess(params: {
 	request: Request
@@ -226,6 +237,6 @@ export function authorizeEmbedAccess(params: {
 	sceneId: string
 }): Promise<EmbedAccessDecision> {
 	return hasPreviewTokenCredential(params.request)
-		? validatePreviewApiKeyForProject(params)
+		? validatePreviewApiKey(params)
 		: validatePublicEmbedAccess(params)
 }

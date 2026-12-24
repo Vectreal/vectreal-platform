@@ -311,7 +311,8 @@ describe('a signed asset request', () => {
 describe('a key-authenticated asset request', () => {
 	beforeEach(() => {
 		vi.mocked(authorizeEmbedAccess).mockResolvedValue({
-			ok: true
+			ok: true,
+			projectId: 'project-it-is-in-now'
 		} as never)
 		vi.mocked(getPublishedScenePreview).mockResolvedValue(
 			PUBLISHED_ROW as never
@@ -329,6 +330,11 @@ describe('a key-authenticated asset request', () => {
 			projectId: 'p',
 			sceneId: SCENE_ID
 		})
+		// Read from the project the check answers, not the one in the address.
+		expect(getPublishedScenePreview).toHaveBeenCalledWith(
+			'project-it-is-in-now',
+			SCENE_ID
+		)
 		expect(getAuthUser).not.toHaveBeenCalled()
 	})
 

@@ -147,8 +147,8 @@ describe('scene access refusals', () => {
 
 	describe('the session preview POST', () => {
 		it("answers 404 for another organization's scene through the caller's own project", async () => {
-			// The project check passes, because the caller belongs to A; only the
-			// scene is a stranger's. This is the path that reached `getScene`.
+			// The caller belongs to the project the address names; only the scene
+			// is a stranger's.
 			sessionUser.id = memberId
 			const body = new FormData()
 			body.append('action', 'get-scene-settings')

@@ -17,7 +17,8 @@ import {
 	Folder,
 	FolderOpen,
 	MoreVertical,
-	Plus
+	Plus,
+	Users
 } from 'lucide-react'
 import { memo } from 'react'
 import { Link, useParams } from 'react-router'
@@ -34,6 +35,8 @@ interface DashboardActionsProps {
 	className?: string
 	/** Whether this person's role may edit the project the page shows. */
 	canEditProject?: boolean
+	/** Whether they may choose who can open it. */
+	canChoosePeople?: boolean
 }
 
 /** Context supplied to dynamic route resolver functions. */
@@ -155,6 +158,12 @@ const EDIT_PROJECT: ActionConfig = {
 	to: '/dashboard/projects/:projectId/edit'
 }
 
+const PROJECT_PEOPLE: ActionConfig = {
+	label: 'People',
+	icon: Users,
+	to: '/dashboard/projects/:projectId/people'
+}
+
 // Components
 const ActionButton = memo<ActionButtonProps>(({ action, routeContext }) => {
 	const { label, icon: Icon, to, onClick, variant = 'default' } = action
@@ -255,7 +264,7 @@ ActionsMenu.displayName = 'SecondaryActionsMenu'
  * Memoized to prevent unnecessary re-renders
  */
 export const DashboardActions = memo<DashboardActionsProps>(
-	({ variant, className, canEditProject = false }) => {
+	({ variant, className, canEditProject = false, canChoosePeople = false }) => {
 		const { sceneId, projectId, folderId } = useParams()
 		const setCreateFolderDialog = useSetAtom(createFolderDialogAtom)
 
@@ -285,8 +294,16 @@ export const DashboardActions = memo<DashboardActionsProps>(
 			}
 		}
 
-		if (config && variant === ACTION_VARIANT.PROJECT_DETAIL && canEditProject) {
-			config = { ...config, menu: [EDIT_PROJECT] }
+		const projectMenu = [
+			...(canEditProject ? [EDIT_PROJECT] : []),
+			...(canChoosePeople ? [PROJECT_PEOPLE] : [])
+		]
+		if (
+			config &&
+			variant === ACTION_VARIANT.PROJECT_DETAIL &&
+			projectMenu.length > 0
+		) {
+			config = { ...config, menu: projectMenu }
 		}
 
 		if (!config) {

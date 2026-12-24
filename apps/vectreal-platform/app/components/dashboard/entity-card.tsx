@@ -30,6 +30,8 @@ interface EntityCardProps {
 	title: string
 	/** Where it lives: the organization for a project, the project for a scene. */
 	subtitle?: ReactNode
+	/** A word beside the title that sets it apart from the others. */
+	mark?: ReactNode
 	thumbnailUrl?: null | string
 	thumbnailPlaceholder?: null | string
 	/** One line of state, under the title. */
@@ -48,6 +50,7 @@ export function EntityCard({
 	to,
 	title,
 	subtitle,
+	mark,
 	thumbnailUrl,
 	thumbnailPlaceholder,
 	status,
@@ -70,7 +73,10 @@ export function EntityCard({
 
 				<div className="space-y-3 p-5">
 					<div className="min-w-0">
-						<p className="truncate font-medium">{title}</p>
+						<div className="flex items-center justify-between gap-3">
+							<p className="min-w-0 truncate font-medium">{title}</p>
+							{mark}
+						</div>
 						{subtitle ? (
 							<p className="text-muted-foreground truncate text-xs">
 								{subtitle}

@@ -94,6 +94,7 @@ export interface ProjectLoaderData {
 	scenes: Array<typeof scenes.$inferSelect>
 	organization: OrganizationWithMembership | null
 	canUpdate: boolean
+	canChoosePeople: boolean
 }
 
 /**

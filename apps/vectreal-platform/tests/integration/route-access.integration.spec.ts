@@ -215,7 +215,7 @@ const CASES: Record<string, Case[]> = {
 		},
 		{
 			name: 'read a draft as its preview',
-			may: ['scene:read', 'project:read'],
+			may: ['scene:read'],
 			call: ({ projectId, sceneId }) => ({
 				params: { sceneId },
 				search: { preview: '1', projectId }
@@ -236,6 +236,26 @@ const CASES: Record<string, Case[]> = {
 			may: ['project:create'],
 			call: ({ organizationId }) => ({
 				form: { name: 'New project', organizationId }
+			})
+		}
+	],
+	'./routes/dashboard-page/projects/projects-people.tsx loader': [
+		{
+			name: 'open the people of a project',
+			shows: '"alwaysOpen":',
+			may: ['project-member:manage'],
+			cuts: ['organization-member:invite'],
+			call: ({ projectId }) => ({ params: { projectId } })
+		}
+	],
+	'./routes/dashboard-page/projects/projects-people.tsx action': [
+		{
+			name: 'make a project private and add somebody',
+			adds: () => '"access":"private"',
+			may: ['project-member:manage'],
+			call: ({ projectId, memberId }) => ({
+				params: { projectId },
+				form: { access: 'private', add: memberId }
 			})
 		}
 	],
