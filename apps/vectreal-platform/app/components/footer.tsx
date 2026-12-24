@@ -49,8 +49,8 @@ const FooterLink = ({ link }: { link: SiteLink }) =>
  * Every column comes from the site map, so the footer and the nav cannot name
  * a page two ways or forget one. It is grouped by type and space alone: the
  * lines it used to draw between rows separated nothing that alignment did not
- * already separate. Each column's label carries a small brand square, so the
- * footer is recognizably the same site as the page above.
+ * already separate. A column's heading stands out from its links by weight
+ * and ink.
  */
 export const Footer = () => {
 	const { setPreferencesOpen } = useConsent()
@@ -71,8 +71,7 @@ export const Footer = () => {
 				>
 					{FOOTER.sections.map((section) => (
 						<div key={section.label}>
-							<h2 className="text-eyebrow text-muted-foreground flex items-center gap-2">
-								<span className="bg-orange size-1" aria-hidden="true" />
+							<h2 className="text-body-sm text-foreground font-medium">
 								{section.label}
 							</h2>
 							<ul className="mt-4 flex flex-col gap-3 pointer-coarse:gap-6">

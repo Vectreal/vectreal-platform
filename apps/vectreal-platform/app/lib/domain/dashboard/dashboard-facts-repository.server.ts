@@ -1,22 +1,11 @@
-import {
-	and,
-	count,
-	countDistinct,
-	desc,
-	eq,
-	gt,
-	inArray,
-	lt,
-	sql
-} from 'drizzle-orm'
+import { and, count, countDistinct, desc, eq, gt, lt, sql } from 'drizzle-orm'
 
 import { getDbClient } from '../../../db/client'
-import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { assets } from '../../../db/schema/project/assets'
-import { projects } from '../../../db/schema/project/projects'
 import { scenePublished } from '../../../db/schema/project/scene-published'
 import { sceneStats } from '../../../db/schema/project/scene-stats'
 import { scenes } from '../../../db/schema/project/scenes'
+import { visibleProjects } from '../access/visible-projects.server'
 
 import type { DashboardFacts } from './dashboard-tidbits'
 
@@ -54,23 +43,14 @@ const asNumber = (value: unknown) => Number(value ?? 0)
 /**
  * The figures behind the dashboard's opening fact.
  *
- * Scoped to the organizations the user belongs to, which is the whole
- * authorization: RLS is inert for app traffic. A subquery rather than a join,
- * because nothing makes a membership row unique per organization, and a joined
- * duplicate would double every sum. Two queries rather than
- * one, because the largest cut is a single row and the rest are sums, and
+ * Scoped to the projects the user can open, which is the whole authorization:
+ * RLS is inert for app traffic. Two queries rather than one, because the largest cut is a single row and the rest are sums, and
  * folding an ordered row into an aggregate costs more reading than it saves.
  */
 export async function getDashboardFactsForUser(
 	userId: string
 ): Promise<DashboardFacts> {
-	const inUsersOrganizations = inArray(
-		projects.organizationId,
-		db
-			.select({ id: organizationMemberships.organizationId })
-			.from(organizationMemberships)
-			.where(eq(organizationMemberships.userId, userId))
-	)
+	const visible = visibleProjects(db, userId)
 
 	const [[totals], [cut]] = await Promise.all([
 		db
@@ -85,11 +65,10 @@ export async function getDashboardFactsForUser(
 				verticesAfter: sql<string>`sum(${verticesAfter}) filter (where ${hasBothVertexCounts})`
 			})
 			.from(scenes)
-			.innerJoin(projects, eq(projects.id, scenes.projectId))
+			.innerJoin(visible, eq(visible.projectId, scenes.projectId))
 			.leftJoin(sceneStats, eq(sceneStats.sceneId, scenes.id))
 			.leftJoin(scenePublished, eq(scenePublished.sceneId, scenes.id))
-			.leftJoin(assets, eq(assets.id, scenePublished.assetId))
-			.where(inUsersOrganizations),
+			.leftJoin(assets, eq(assets.id, scenePublished.assetId)),
 		db
 			.select({
 				sceneName: scenes.name,
@@ -97,13 +76,12 @@ export async function getDashboardFactsForUser(
 				currentBytes: publishedBytes
 			})
 			.from(scenes)
-			.innerJoin(projects, eq(projects.id, scenes.projectId))
+			.innerJoin(visible, eq(visible.projectId, scenes.projectId))
 			.innerJoin(sceneStats, eq(sceneStats.sceneId, scenes.id))
 			.innerJoin(scenePublished, eq(scenePublished.sceneId, scenes.id))
 			.innerJoin(assets, eq(assets.id, scenePublished.assetId))
 			.where(
 				and(
-					inUsersOrganizations,
 					gt(publishedBytes, 0),
 					lt(publishedBytes, sceneStats.initialSceneBytes)
 				)

@@ -12,7 +12,12 @@ import { Link, useLocation } from 'react-router'
 import { formatShortDate } from '../../../constants/limit-format'
 import { useIsClientMounted } from '../../../hooks/use-is-client-mounted'
 import { describeDashboardOperationRequirement } from '../../../lib/domain/dashboard/dashboard-operations'
-import { createCheckboxColumn, SortableHeader } from '../data-table'
+import {
+	createCheckboxColumn,
+	HIDDEN_ON_PHONES,
+	NAME_COLUMN,
+	SortableHeader
+} from '../data-table'
 import { StatusBreakdown, type SceneStatusCounts } from '../status-breakdown'
 import { DESTRUCTIVE_MENU_ITEM } from './destructive-menu-item'
 
@@ -79,9 +84,8 @@ const ProjectActionsCell = memo(function ProjectActionsCell({
 							<DropdownMenuItem asChild>
 								<Link
 									/*
-								  The search carries the list's view, filters and page. A bare
-								  pathname here dropped all of it, so opening the drawer from
-								  the table flipped the list behind it back to cards.
+								  The search carries the list's filters, sort and page. A bare
+								  pathname would drop them behind the drawer.
 								*/
 									to={{
 										pathname: `/dashboard/projects/edit/${row.id}`,
@@ -129,6 +133,7 @@ export function createProjectColumns({
 		createCheckboxColumn<ProjectRow>(),
 		{
 			accessorKey: 'name',
+			meta: NAME_COLUMN,
 			header: ({ column }) => (
 				<SortableHeader column={column}>Name</SortableHeader>
 			),
@@ -142,13 +147,14 @@ export function createProjectColumns({
 					viewTransition
 					className="group flex items-center gap-2 font-medium hover:underline"
 				>
-					<FolderOpen className="text-muted-foreground group-hover:text-foreground h-4 w-4 transition-colors" />
-					{row.getValue('name')}
+					<FolderOpen className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 transition-colors" />
+					<span className="truncate">{row.getValue('name')}</span>
 				</Link>
 			)
 		},
 		{
 			accessorKey: 'organizationName',
+			meta: HIDDEN_ON_PHONES,
 			header: ({ column }) => (
 				<SortableHeader column={column}>Organization</SortableHeader>
 			),
@@ -171,6 +177,7 @@ export function createProjectColumns({
 		},
 		{
 			accessorKey: 'updatedAt',
+			meta: HIDDEN_ON_PHONES,
 			header: ({ column }) => (
 				<SortableHeader column={column}>Last Updated</SortableHeader>
 			),
