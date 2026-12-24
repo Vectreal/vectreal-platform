@@ -49,6 +49,8 @@ export async function resolvePublishedEmbedScene(
 			deps.readEmbedSceneSettings(ref.sceneId)
 		])
 		if (!previewScene) return null
+		// A key for the project the scene has left does not open it any more.
+		if (ref.token && previewScene.projectId !== ref.projectId) return null
 		const manifest = await deps.buildInlineEmbedManifest(request, {
 			projectId: ref.projectId,
 			sceneId: ref.sceneId,

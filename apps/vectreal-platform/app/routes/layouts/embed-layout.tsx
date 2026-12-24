@@ -93,12 +93,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		}
 		if (authResult.error === 'domain_not_allowed') {
 			/*
-			  Safe to explain, unlike every other refusal here. This one is only
-			  reached after a live key matched this project, so the caller has
-			  already proved they hold it - and it fires before the scene is looked
-			  up, so it discloses nothing about whether that scene exists. The
-			  others stay a flat 404 for exactly that reason. The host it names is
-			  the one the access check refused, the requesting page's own.
+			  Safe to explain, unlike every other refusal here. It is reached for a
+			  published scene, which anyone may see on an allowed site, or with a
+			  live key for the project the address names, whatever the scene. So it
+			  says nothing about a draft, and the others stay a flat 404 for
+			  exactly that reason. The host it names is the one the access check
+			  refused, the requesting page's own.
 			*/
 			throw embedDomainRefusal(resolveRequestHostContext(request).host)
 		}

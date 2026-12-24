@@ -44,7 +44,8 @@ const load = async () => ({
 		.loader,
 	...(await import('../../app/lib/domain/embed/oembed-scene.server')),
 	...(await import('../../app/lib/domain/embed/published-embed-scene.server')),
-	...(await import('../../app/lib/domain/auth/api-key-repository.server'))
+	...(await import('../../app/lib/domain/auth/api-key-repository.server')),
+	...(await import('../../app/lib/domain/auth/preview-api-key-auth.server'))
 })
 
 describe('the embeds of a scene that moved', () => {
@@ -71,11 +72,13 @@ describe('the embeds of a scene that moved', () => {
 		address = from,
 		site = ANY_SITE,
 		token,
+		sceneId = scene.id,
 		assetId = scene.publishedAssetId ?? randomUUID()
 	}: {
 		address?: Project
 		site?: string
 		token?: string
+		sceneId?: string
 		assetId?: string
 	} = {}) => {
 		const get = (path: string, query: Record<string, string>) =>
@@ -83,24 +86,24 @@ describe('the embeds of a scene that moved', () => {
 				`${ORIGIN}${path}?${new URLSearchParams({ ...query, ...(token ? { token } : {}) })}`,
 				{ headers: { referer: `${site}/product` } }
 			)
-		const ids = { sceneId: scene.id, projectId: address.id }
+		const ids = { sceneId, projectId: address.id }
 		const preview = { preview: '1', projectId: address.id }
 		return {
 			page: await settle(
 				app.page({
-					request: get(`/embed/${address.id}/${scene.id}`, {}),
+					request: get(`/embed/${address.id}/${sceneId}`, {}),
 					params: ids
 				} as never)
 			),
 			manifest: await settle(
 				app.manifest({
-					request: get(`/api/scenes/${scene.id}`, preview),
+					request: get(`/api/scenes/${sceneId}`, preview),
 					params: ids
 				} as never)
 			),
 			file: await settle(
 				app.file({
-					request: get(`/api/scenes/${scene.id}/assets/${assetId}`, preview),
+					request: get(`/api/scenes/${sceneId}/assets/${assetId}`, preview),
 					params: { ...ids, assetId }
 				} as never)
 			)
@@ -220,6 +223,28 @@ describe('the embeds of a scene that moved', () => {
 		expect(await embed({ address: to, token })).toEqual(all(404))
 	})
 
+	it('are held to the new sites with a key, too', async () => {
+		await listSites(to)
+		const token = await keyFor(from, to)
+		await moveAndSignOut()
+
+		expect(await embed({ token, site: ANY_SITE })).toEqual(all(403))
+		expect(await embed({ token, site: LISTED_SITE })).toEqual(all(200))
+	})
+
+	it('go by the plan of the organization it is in now', async () => {
+		to = await world.project(world.elsewhere.organizationId)
+		await moveAndSignOut()
+
+		expect(
+			await app.authorizeEmbedAccess({
+				request: new Request(ORIGIN),
+				projectId: from.id,
+				sceneId: scene.id
+			})
+		).toMatchObject({ ok: true, organizationId: to.organizationId })
+	})
+
 	it('keep the version that is live when saves are private', async () => {
 		vi.stubEnv('PRIVATE_SAVES_ENABLED', 'true')
 		const liveFile = await world.asset(from, SCENE_THUMBNAIL_FILENAME)
@@ -263,6 +288,31 @@ describe('the embeds of a scene that moved', () => {
 
 		expect(await embed()).toEqual(all(404))
 		expect(await app.findOEmbedScene(scene.id)).toMatchObject({ found: false })
+	})
+
+	it('do not tell a key holder a draft moved', async () => {
+		await listSites(from)
+		const token = await keyFor(from)
+		await moveAndSignOut()
+		await world.db
+			.update(world.schema.scenes)
+			.set({ status: 'draft' })
+			.where(eq(world.schema.scenes.id, scene.id))
+
+		for (const site of [ANY_SITE, LISTED_SITE]) {
+			expect(await embed({ token, site })).toEqual(
+				await embed({ token, site, sceneId: randomUUID() })
+			)
+		}
+	})
+
+	it('show a member a draft at its new address only', async () => {
+		scene = await world.scene(from)
+		await moveAndSignOut()
+		world.signIn('member')
+
+		expect((await embed({ address: to })).manifest).toBe(200)
+		expect((await embed({ address: from })).manifest).toBe(404)
 	})
 
 	it('keep showing it on a page of ours that names it by its embed URL', async () => {

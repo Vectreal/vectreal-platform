@@ -31,7 +31,7 @@ function fakes(raw: string | undefined): HomeTourDeps {
 	return {
 		...homeTourDeps,
 		raw: () => raw,
-		getPublishedSceneById: vi.fn(async () => ({}) as never),
+		getPublishedSceneById: vi.fn(async () => ({ projectId: P }) as never),
 		readEmbedSceneSettings: vi.fn(async () => ({}) as never),
 		buildInlineEmbedManifest: vi.fn(async () => ({
 			meta: { name: 'Camera', description: '', thumbnailUrl: '' },
@@ -83,6 +83,19 @@ describe('resolveHomeTour', () => {
 			autoRotate: '0'
 		})
 		expect(scene?.title).toBe('Camera')
+	})
+
+	it('is no tour once the scene has left the project of its key', async () => {
+		const moved = (url: string) => ({
+			...fakes(url),
+			getPublishedSceneById: vi.fn(async () => ({ projectId: S }) as never)
+		})
+		const url = `https://vectreal.com/embed/${P}/${S}`
+
+		expect(
+			await resolveHomeTour(request, moved(`${url}?token=vctrl_x`))
+		).toBeNull()
+		expect(await resolveHomeTour(request, moved(url))).not.toBeNull()
 	})
 
 	it('is no tour while the scene is not published', async () => {
