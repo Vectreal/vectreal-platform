@@ -20,6 +20,7 @@ import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
 
 import { useOncePerFetcherResponse } from '../../hooks/use-once-per-fetcher-response'
+import { isUnnamedOrganization } from '../../lib/domain/user/given-names'
 import { LimitNotice } from '../upgrade/limit-notice'
 
 import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
@@ -30,7 +31,8 @@ const ROLE_OPTIONS: Record<AssignableRole, ChoiceListOption<AssignableRole>> = {
 	member: {
 		value: 'member',
 		label: 'Member',
-		detail: 'Works in every project, and can create projects.'
+		detail:
+			"Works in every project that's open to everyone, and can create projects."
 	},
 	admin: {
 		value: 'admin',
@@ -187,6 +189,49 @@ function MemberForm({
 	)
 }
 
+function TextField({
+	label,
+	hint,
+	error,
+	onValueChange,
+	...input
+}: {
+	label: string
+	hint?: string
+	error?: string
+	type?: 'email'
+	placeholder?: string
+	value: string
+	onValueChange: (value: string) => void
+}) {
+	const id = useId()
+	return (
+		<div className="space-y-2">
+			<label htmlFor={id} className="text-sm font-medium">
+				{label}
+			</label>
+			<Input
+				id={id}
+				autoComplete="off"
+				{...input}
+				onChange={(event) => onValueChange(event.target.value)}
+				aria-invalid={Boolean(error)}
+				aria-describedby={error || hint ? `${id}-note` : undefined}
+			/>
+			{error || hint ? (
+				<p
+					id={`${id}-note`}
+					className={
+						error ? 'text-destructive text-sm' : 'text-muted-foreground text-xs'
+					}
+				>
+					{error ?? hint}
+				</p>
+			) : null}
+		</div>
+	)
+}
+
 function RoleChoice({
 	roles,
 	value,
@@ -212,11 +257,14 @@ function RoleChoice({
 interface InviteDrawerProps extends DrawerProps {
 	organizationName: string
 	canAssignRoles: boolean
+	/** Whether an email goes out, rather than the person joining at once. */
+	sendsInvitation?: boolean
 }
 
 export function InviteDrawer({
 	organizationName,
 	canAssignRoles,
+	sendsInvitation = false,
 	...drawer
 }: InviteDrawerProps) {
 	return (
@@ -226,6 +274,7 @@ export function InviteDrawer({
 					form={form}
 					organizationName={organizationName}
 					canAssignRoles={canAssignRoles}
+					sendsInvitation={sendsInvitation}
 				/>
 			)}
 		</MemberDrawer>
@@ -236,40 +285,50 @@ export function InviteDrawer({
 function InviteForm({
 	organizationName,
 	canAssignRoles,
+	sendsInvitation,
 	form
 }: Omit<InviteDrawerProps, keyof DrawerProps> & { form: MemberFormState }) {
-	const emailId = useId()
 	const [email, setEmail] = useState('')
 	const [role, setRole] = useState<AssignableRole>('member')
-	const emailError = form.answer?.fieldErrors?.email
+	const [name, setName] = useState('')
+	const asksForName = sendsInvitation && isUnnamedOrganization(organizationName)
 
 	return (
 		<MemberForm
-			title={`Invite to ${organizationName}`}
-			description="They need a Vectreal account, and join right away."
+			title={`Invite to ${asksForName ? 'your organization' : organizationName}`}
+			description={
+				sendsInvitation
+					? 'We email a link that works for 7 days.'
+					: 'They need a Vectreal account, and join right away.'
+			}
 			form={form}
-			submitLabel="Invite"
-			onSubmit={() => form.submit({ intent: 'invite-member', email, role })}
+			submitLabel={sendsInvitation ? 'Send invitation' : 'Invite'}
+			onSubmit={() =>
+				form.submit({
+					intent: 'invite-member',
+					email,
+					role,
+					...(asksForName ? { organizationName: name } : {})
+				})
+			}
 		>
-			<div className="space-y-2">
-				<label htmlFor={emailId} className="text-sm font-medium">
-					Email
-				</label>
-				<Input
-					id={emailId}
-					type="email"
-					autoComplete="off"
-					value={email}
-					onChange={(event) => setEmail(event.target.value)}
-					aria-invalid={Boolean(emailError)}
-					aria-describedby={emailError ? `${emailId}-error` : undefined}
+			{asksForName ? (
+				<TextField
+					label="Organization name"
+					value={name}
+					onValueChange={setName}
+					placeholder="Your company or team"
+					hint="The people you invite see this name."
+					error={form.answer?.fieldErrors?.organizationName}
 				/>
-				{emailError ? (
-					<p id={`${emailId}-error`} className="text-destructive text-sm">
-						{emailError}
-					</p>
-				) : null}
-			</div>
+			) : null}
+			<TextField
+				label="Email"
+				type="email"
+				value={email}
+				onValueChange={setEmail}
+				error={form.answer?.fieldErrors?.email}
+			/>
 			{canAssignRoles ? (
 				<RoleChoice
 					roles={['member', 'admin']}

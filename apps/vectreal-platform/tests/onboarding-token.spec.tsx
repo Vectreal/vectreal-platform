@@ -33,9 +33,9 @@ vi.mock('../app/routes/onboarding-page/onboarding-visuals', () => ({
 	WelcomeVisual: () => null
 }))
 
-const answer = (origin: string, body = new FormData()) =>
+const answer = (origin: string, body = new FormData(), query = '') =>
 	action({
-		request: new Request('http://localhost/onboarding', {
+		request: new Request(`http://localhost/onboarding${query}`, {
 			method: 'POST',
 			headers: { origin },
 			body
@@ -61,13 +61,31 @@ it('saves the name with the other answers', async () => {
 	body.set('name', ' Lena Hoff ')
 	body.set('companyName', 'Nordform')
 	await answer('http://localhost', body)
-	expect(mocks.saveOnboarding).toHaveBeenCalledWith('user-1', {
-		name: 'Lena Hoff',
-		role: null,
-		useCase: null,
-		companyName: 'Nordform',
-		referralSource: null
-	})
+	expect(mocks.saveOnboarding).toHaveBeenCalledWith(
+		'user-1',
+		{
+			name: 'Lena Hoff',
+			role: null,
+			useCase: null,
+			companyName: 'Nordform',
+			referralSource: null
+		},
+		{ isInvited: false }
+	)
+})
+
+it('knows somebody on their way to an invitation, and leads them on', async () => {
+	const response = await answer(
+		'http://localhost',
+		new FormData(),
+		'?next=%2Finvite%2Fabc'
+	)
+	expect(response.headers.get('Location')).toBe('/invite/abc')
+	expect(mocks.saveOnboarding).toHaveBeenCalledWith(
+		'user-1',
+		expect.anything(),
+		{ isInvited: true }
+	)
 })
 
 it.each([

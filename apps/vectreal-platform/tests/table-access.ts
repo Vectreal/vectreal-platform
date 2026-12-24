@@ -22,7 +22,8 @@ export const GUARDED_TABLES: ReadonlySet<string> = new Set([
 	'scenePublishedAssets',
 	'apiKeys',
 	'apiKeyProjects',
-	'imgTo3dJobs'
+	'imgTo3dJobs',
+	'organizationInvitationProjects'
 ])
 
 const isSchema = (path: string) => /(^|\/)db\/schema(\/|$)/.test(path)

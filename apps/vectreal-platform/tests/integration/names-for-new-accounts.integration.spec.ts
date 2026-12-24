@@ -37,15 +37,23 @@ describe('names for new accounts', () => {
 		return { id, organizationId: organization.id, projectId: project?.id ?? '' }
 	}
 
-	const onboard = (id: string, answers: Partial<OnboardingAnswers> = {}) =>
-		users.saveOnboarding(id, {
-			name: null,
-			role: null,
-			useCase: null,
-			companyName: null,
-			referralSource: null,
-			...answers
-		})
+	const onboard = (
+		id: string,
+		answers: Partial<OnboardingAnswers> = {},
+		options?: Parameters<UserRepository['saveOnboarding']>[2]
+	) =>
+		users.saveOnboarding(
+			id,
+			{
+				name: null,
+				role: null,
+				useCase: null,
+				companyName: null,
+				referralSource: null,
+				...answers
+			},
+			options
+		)
 
 	async function namesOf(account: Awaited<ReturnType<typeof signUp>>) {
 		const [organization] = await db
@@ -118,6 +126,24 @@ describe('names for new accounts', () => {
 		const account = await signUp('Lena Hoff')
 		await onboard(account.id, { companyName: 'Nordform' })
 		expect(await namesOf(account)).toEqual(['Nordform', "Lena's project"])
+	})
+
+	it('makes no second Nordform of the company that invited somebody', async () => {
+		const account = await signUp()
+		await onboard(
+			account.id,
+			{ name: 'Mika Berg', companyName: 'Nordform' },
+			{ isInvited: true }
+		)
+		expect(await namesOf(account)).toEqual([
+			"Mika's organization",
+			"Mika's project"
+		])
+		const [stored] = await db
+			.select()
+			.from(schema.users)
+			.where(eq(schema.users.id, account.id))
+		expect(stored.companyName).toBe('Nordform')
 	})
 
 	it('leaves typed names alone, also when onboarding runs again', async () => {

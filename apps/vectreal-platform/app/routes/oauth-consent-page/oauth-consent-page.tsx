@@ -1,4 +1,3 @@
-import { VectrealLogoAnimated } from '@shared/components/assets/icons/vectreal-logo-animated'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { Label } from '@shared/components/ui/label'
@@ -14,6 +13,7 @@ import { Form, redirect, useNavigation, type MetaFunction } from 'react-router'
 import { AuthenticityTokenInput } from 'remix-utils/csrf/react'
 
 import { AuthErrorBoundary } from '../../components/errors'
+import { LogoPage } from '../../components/layout-components/logo-page'
 import {
 	listAgentGrants,
 	upsertAgentGrant
@@ -26,7 +26,6 @@ import {
 } from '../../lib/domain/agent/agent-scopes'
 import {
 	chooseConsentOrganization,
-	consentDocumentHeaders,
 	consentsWithoutValidGrant,
 	describeRedirectTarget,
 	parseConsentForm
@@ -34,11 +33,10 @@ import {
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
+import { unframedDocumentHeaders } from '../../lib/http/unframed-document-headers'
 import { buildMeta } from '../../lib/seo'
 import { createSupabaseClient } from '../../lib/supabase.server'
 import { Route } from './+types/oauth-consent-page'
-
-import type { ReactNode } from 'react'
 
 export { AuthErrorBoundary as ErrorBoundary }
 
@@ -53,7 +51,7 @@ export const meta: MetaFunction = () =>
 	)
 
 export function headers({ loaderHeaders, actionHeaders }: Route.HeadersArgs) {
-	return consentDocumentHeaders({ loaderHeaders, actionHeaders })
+	return unframedDocumentHeaders({ loaderHeaders, actionHeaders })
 }
 
 /*
@@ -266,17 +264,8 @@ export async function action({ request }: Route.ActionArgs) {
 	throw redirect(data.redirect_url)
 }
 
-const ConsentShell = ({ children }: { children: ReactNode }) => (
-	<main className="flex min-h-dvh items-center justify-center px-4 py-16">
-		<div className="flex w-full max-w-md flex-col gap-8">
-			<VectrealLogoAnimated className="h-8 w-auto self-start" />
-			{children}
-		</div>
-	</main>
-)
-
 const InvalidAuthorization = () => (
-	<ConsentShell>
+	<LogoPage>
 		<section className="ds-raised flex flex-col gap-4 rounded-2xl p-6">
 			<h1 className="text-h3 font-medium">This sign-in link has expired</h1>
 			<p className="text-body-sm text-muted-foreground">
@@ -284,7 +273,7 @@ const InvalidAuthorization = () => (
 				from the tool that sent you here.
 			</p>
 		</section>
-	</ConsentShell>
+	</LogoPage>
 )
 
 /*
@@ -363,7 +352,7 @@ const OAuthConsentPage = ({ loaderData, actionData }: Route.ComponentProps) => {
 	)?.name
 
 	return (
-		<ConsentShell>
+		<LogoPage>
 			<Form
 				method="post"
 				className="ds-raised flex flex-col gap-8 rounded-2xl p-6"
@@ -458,7 +447,7 @@ const OAuthConsentPage = ({ loaderData, actionData }: Route.ComponentProps) => {
 					</Button>
 				</div>
 			</Form>
-		</ConsentShell>
+		</LogoPage>
 	)
 }
 

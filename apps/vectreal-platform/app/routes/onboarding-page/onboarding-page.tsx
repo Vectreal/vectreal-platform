@@ -65,16 +65,20 @@ export async function action({ request }: Route.ActionArgs) {
 		return v.trim()
 	}
 
-	await saveOnboarding(userWithDefaults.user.id, {
+	// Respect a deep-link destination threaded through from the OAuth callback.
+	const next = getSafeNextPath(new URL(request.url).searchParams.get('next'))
+
+	const answers = {
 		name: toNullable(formData.get('name')),
 		role: toNullable(formData.get('role')),
 		useCase: toNullable(formData.get('useCase')),
 		companyName: toNullable(formData.get('companyName')),
 		referralSource: toNullable(formData.get('referralSource'))
+	}
+	await saveOnboarding(userWithDefaults.user.id, answers, {
+		isInvited: next.startsWith('/invite/')
 	})
 
-	// Respect a deep-link destination threaded through from the OAuth callback.
-	const next = getSafeNextPath(new URL(request.url).searchParams.get('next'))
 	return redirect(next)
 }
 

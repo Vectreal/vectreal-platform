@@ -19,6 +19,12 @@ import { assertWithinQuota } from '../billing/quota-enforcement.server'
 import { cancelOrganizationSubscriptions } from '../billing/stripe-subscription-sync.server'
 import { canPerformDashboardOperation } from '../dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
+import {
+	countSeats,
+	handOverInvitations,
+	settleInvitationOf,
+	withdrawInvitationsFrom
+} from '../invitation/invitation-rows.server'
 import { personalName } from '../user/given-names'
 import {
 	deleteOrganizationRows,
@@ -256,14 +262,19 @@ export async function getOrganizationSizesForUser(
 export async function updateOrganizationName(
 	organizationId: string,
 	userId: string,
-	name: string
+	name: string,
+	executor: DbExecutor = db
 ): Promise<typeof organizations.$inferSelect> {
-	const detail = await getOrganizationDetailForUser(organizationId, userId)
+	const detail = await getOrganizationDetailForUser(
+		organizationId,
+		userId,
+		executor
+	)
 	assertDashboardPermission('organization:update', {
 		role: detail.membership.role
 	})
 
-	const [updatedOrganization] = await db
+	const [updatedOrganization] = await executor
 		.update(organizations)
 		.set({
 			name,
@@ -279,79 +290,69 @@ export async function updateOrganizationName(
 	return updatedOrganization
 }
 
-/**
- * The seats counting against `org_seats`: every membership, owner included.
- *
- * Shared by the guard that refuses the next invitation and the page that shows
- * an organization what it is using, so both count the same rows.
- */
-export async function countOrganizationMembers(
-	organizationId: string
-): Promise<number> {
-	const [row] = await db
-		.select({ total: count() })
-		.from(organizationMemberships)
-		.where(eq(organizationMemberships.organizationId, organizationId))
-	return row?.total ?? 0
-}
-
+/** Adds somebody at once, without asking them: how it works with invitations off. */
 export async function inviteOrganizationMember(
 	organizationId: string,
 	actorUserId: string,
 	targetUserId: string,
 	role: Exclude<AssignableRole, 'owner'>
 ): Promise<typeof organizationMemberships.$inferSelect> {
-	const detail = await getOrganizationDetailForUser(organizationId, actorUserId)
-	assertDashboardPermission('organization-member:invite', {
-		role: detail.membership.role
-	})
+	return db.transaction(async (tx) => {
+		await lockOrganizations(tx, [organizationId])
+		const detail = await getOrganizationDetailForUser(
+			organizationId,
+			actorUserId,
+			tx
+		)
+		assertDashboardPermission('organization-member:invite', detail.membership)
 
-	const existing = await db
-		.select()
-		.from(organizationMemberships)
-		.where(
+		// Before the seats are counted: theirs must not be taken twice.
+		await settleInvitationOf(tx, organizationId, targetUserId)
+		const refuseMember = () => {
+			throw new OrganizationChangeError(
+				'User is already a member of this organization',
+				409
+			)
+		}
+		const memberships = await tx.$count(
+			organizationMemberships,
 			and(
 				eq(organizationMemberships.organizationId, organizationId),
 				eq(organizationMemberships.userId, targetUserId)
 			)
 		)
-		.limit(1)
+		if (memberships > 0) refuseMember()
 
-	if (existing.length > 0) {
-		throw new Error('User is already a member of this organization')
-	}
-
-	await assertWithinQuota({
-		organizationId,
-		limitKey: 'org_seats',
-		measure: () => countOrganizationMembers(organizationId),
-		message: ({ limit }) =>
-			`Seat limit reached for your plan (${limit}). Remove a member or upgrade to invite more.`
-	})
-
-	const [membership] = await db
-		.insert(organizationMemberships)
-		.values({
+		await assertWithinQuota({
 			organizationId,
-			userId: targetUserId,
-			role,
-			invitedAt: new Date(),
-			invitedBy: actorUserId
+			limitKey: 'org_seats',
+			executor: tx,
+			measure: () => countSeats(organizationId, { executor: tx }),
+			message: ({ limit }) =>
+				`Seat limit reached for your plan (${limit}). Remove a member or upgrade to invite more.`
 		})
-		// A simultaneous invite of the same user passes the check above too.
-		.onConflictDoNothing({
-			target: [
-				organizationMemberships.userId,
-				organizationMemberships.organizationId
-			]
-		})
-		.returning()
 
-	if (!membership) {
-		throw new Error('User is already a member of this organization')
-	}
+		const [membership] = await tx
+			.insert(organizationMemberships)
+			.values({
+				organizationId,
+				userId: targetUserId,
+				role,
+				invitedAt: new Date(),
+				invitedBy: actorUserId
+			})
+			// A server of the release before takes no lock.
+			.onConflictDoNothing({
+				target: [
+					organizationMemberships.userId,
+					organizationMemberships.organizationId
+				]
+			})
+			.returning()
+		if (!membership) refuseMember()
 
-	return membership
+		return membership
+	})
 }
 
 export type MembershipChange =
@@ -428,6 +429,7 @@ export async function changeOrganizationMembership(
 			if (!mayBecome(target.role, 'owner')) throw new ExternalRoleError()
 			await setRole(tx, target.id, 'owner')
 			await setRole(tx, actor.id, 'member')
+			await handOverInvitations(tx, organizationId, actor.userId, target.userId)
 			return
 		}
 
@@ -465,6 +467,9 @@ export async function changeOrganizationMembership(
 
 		if (change.type === 'set-role') {
 			await setRole(tx, target.id, change.role)
+			if (!canPerformDashboardOperation('organization-member:invite', change)) {
+				await withdrawInvitationsFrom(tx, [organizationId], target.userId)
+			}
 			return
 		}
 
@@ -477,6 +482,7 @@ export async function changeOrganizationMembership(
 			.delete(organizationMemberships)
 			.where(eq(organizationMemberships.id, target.id))
 		await deleteAgentGrantsInOrganization(tx, target.userId, organizationId)
+		await withdrawInvitationsFrom(tx, [organizationId], target.userId)
 	})
 }
 

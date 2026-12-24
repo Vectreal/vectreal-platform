@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { AGENT_SCOPES, parseGrantedScopes } from './agent-scopes'
 import {
 	chooseConsentOrganization,
-	consentDocumentHeaders,
 	consentsWithoutValidGrant,
 	describeRedirectTarget,
 	parseConsentForm
@@ -123,31 +122,6 @@ describe('chooseConsentOrganization', () => {
 
 	it('falls back to the first membership when the current one is not a membership either', () => {
 		expect(chooseConsentOrganization(members, null, 'org-gone')).toBe('org-a')
-	})
-})
-
-describe('consentDocumentHeaders', () => {
-	it('carries every cookie the action set, beside the loader cookies', () => {
-		const loaderHeaders = new Headers()
-		loaderHeaders.append('Set-Cookie', 'loader=1')
-		const actionHeaders = new Headers()
-		actionHeaders.append('Set-Cookie', 'sb-access=a')
-		actionHeaders.append('Set-Cookie', 'sb-refresh=b')
-
-		expect(
-			consentDocumentHeaders({ loaderHeaders, actionHeaders }).getSetCookie()
-		).toEqual(['loader=1', 'sb-access=a', 'sb-refresh=b'])
-	})
-
-	it('forbids framing', () => {
-		const headers = consentDocumentHeaders({
-			loaderHeaders: new Headers(),
-			actionHeaders: new Headers()
-		})
-		expect(headers.get('Content-Security-Policy')).toBe(
-			"frame-ancestors 'none'"
-		)
-		expect(headers.get('X-Frame-Options')).toBe('DENY')
 	})
 })
 

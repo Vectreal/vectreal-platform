@@ -47,6 +47,12 @@ export { redactUrlSecrets } from './lib/posthog/redact-url-secrets'
 */
 export { startIndexNowSubmissions } from './lib/news/news-indexnow.server'
 
+/*
+  And started there too: deletes the invitations nobody needs anymore. See
+  `invitation-cleanup.server.ts`.
+*/
+export { startInvitationCleanup } from './lib/domain/invitation/invitation-cleanup.server'
+
 function applyDefaultCacheHeaders(
 	request: Request,
 	responseHeaders: Headers,
