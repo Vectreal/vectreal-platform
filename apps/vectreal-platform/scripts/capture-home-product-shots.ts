@@ -106,6 +106,7 @@ const SCENES = [
 ]
 /** The scene the third frame opens. */
 const FEATURED_SCENE = SCENES[0].name
+const FEATURED_DESCRIPTION = 'Velvet seat on wooden legs, in two fabrics.'
 
 function assertLocal(label: string, url: string | undefined): string {
 	if (!url) throw new Error(`${label} is not set.`)
@@ -409,6 +410,21 @@ async function saveScenes(
 		)
 }
 
+/** Before the scene is published, so its page has no change waiting. */
+async function describeFeaturedScene(id: string) {
+	const sql = postgres(assertLocal('DATABASE_URL', process.env.DATABASE_URL), {
+		prepare: false,
+		max: 1
+	})
+	try {
+		await sql`
+			update scenes set description = ${FEATURED_DESCRIPTION} where id = ${id}
+		`
+	} finally {
+		await sql.end()
+	}
+}
+
 async function isLive(id: string): Promise<boolean> {
 	const sql = postgres(assertLocal('DATABASE_URL', process.env.DATABASE_URL), {
 		prepare: false,
@@ -441,9 +457,7 @@ async function publishScenes(
 				.waitFor({ state: 'hidden', timeout: 120_000 })
 			// The card at the canvas's corner opens the panel with the button.
 			await page.getByRole('button', { name: /^Publish\s*Draft/ }).click()
-			await page
-				.getByRole('button', { name: /^Publish( and get embed code)?$/ })
-				.click()
+			await page.getByRole('button', { name: 'Publish', exact: true }).click()
 			await page
 				.getByRole('alertdialog')
 				.getByRole('button', { name: 'Publish', exact: true })
@@ -622,8 +636,9 @@ async function main() {
 	try {
 		const session = await signIn(browser, seeded.password)
 		await saveScenes(browser, session, seeded.projectId)
-		await publishScenes(browser, session, seeded.projectId)
 		const featuredSceneId = await sceneId(seeded.projectId, FEATURED_SCENE)
+		await describeFeaturedScene(featuredSceneId)
+		await publishScenes(browser, session, seeded.projectId)
 		for (const theme of THEMES) {
 			for (const width of Object.keys(WIDTHS) as Width[]) {
 				console.log(`${theme}, ${width}:`)
