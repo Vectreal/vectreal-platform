@@ -236,6 +236,60 @@ describe('a save of a live scene', () => {
 		expect(await summary(scene)).toMatchObject({ state: 'live', changes: [] })
 	})
 
+	it('is what the full preview shows, to members alone', async () => {
+		const { loader: preview } =
+			await import('../../app/routes/layouts/preview-layout')
+		const { loader: manifestRoute } =
+			await import('../../app/routes/api/scenes.$sceneId')
+		const { buildPreviewSceneEndpoint } =
+			await import('../../app/lib/domain/scene/client/preview-scene-endpoint')
+		const projectId = world.full.id
+		const params = (scene: Scene) => ({ projectId, sceneId: scene.id })
+		const page = async (scene: Scene) => {
+			const { data } = (await preview({
+				request: new Request(
+					`http://localhost/preview/${projectId}/${scene.id}`
+				),
+				params: params(scene)
+			} as never)) as {
+				data: { savedVersion: boolean; manifest: object | null }
+			}
+			return { saved: data.savedVersion, inline: data.manifest !== null }
+		}
+		const fetched = async (scene: Scene, savedVersion: boolean) => {
+			const response = (await manifestRoute({
+				request: new Request(
+					new URL(
+						buildPreviewSceneEndpoint({ ...params(scene), savedVersion }),
+						'http://localhost'
+					)
+				),
+				params: params(scene)
+			} as never)) as Response
+			const { data } = await response.json()
+			return { name: data?.meta?.name, etag: response.headers.get('etag') }
+		}
+
+		const scene = await liveScene()
+		setting('true')
+		await save(scene, 'red')
+		await publish(scene, { model: 'live' })
+		expect(await page(scene)).toEqual({ saved: false, inline: true })
+
+		await save(scene, 'blue')
+		expect(await page(scene)).toEqual({ saved: true, inline: false })
+		// Untagged: a rename would leave a tag of the settings unchanged.
+		expect(await fetched(scene, true)).toEqual({ name: 'blue', etag: null })
+		expect((await fetched(scene, false)).name).toBe('red')
+
+		world.signInAs('', 'nobody')
+		try {
+			expect((await fetched(scene, true)).name).toBe('red')
+		} finally {
+			world.signIn('owner')
+		}
+	})
+
 	it('is named where the live file was made before that was recorded', async () => {
 		const scene = await liveScene()
 		await world.db

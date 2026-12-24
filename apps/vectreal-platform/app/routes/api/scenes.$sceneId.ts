@@ -16,7 +16,10 @@ import {
 	type DashboardOperation
 } from '../../lib/domain/dashboard/dashboard-operations'
 import { createEmbedAssetUrls } from '../../lib/domain/embed/embed-asset-signature.server'
-import { buildPreviewAssetUrl } from '../../lib/domain/scene/client/preview-scene-endpoint'
+import {
+	asksForSavedVersion,
+	buildPreviewAssetUrl
+} from '../../lib/domain/scene/client/preview-scene-endpoint'
 import { readThumbnailUploadExtras } from '../../lib/domain/scene/scene-thumbnail-sizes'
 import {
 	getScene,
@@ -105,7 +108,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 		const previewScene = await getPublishedScenePreview(projectId, sceneId)
 		const manifestKind = chooseSceneManifestKind({
 			hasPublication: previewScene !== null,
-			caller: authContext.mode
+			caller: authContext.mode,
+			asksForSaved: asksForSavedVersion(url)
 		})
 		if (manifestKind === 'not-found') {
 			return withNoStore(ApiResponse.notFound('Scene not found'))
@@ -152,11 +156,16 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 						buildAssetUrl
 					)
 				: await buildSceneManifest(sceneId, buildAssetUrl)
-			const etag = buildSceneManifestEtag(
-				sceneId,
-				manifest.settingsUpdatedAt,
-				publication
-			)
+			// A rename waits for a publish like any other change, and moves nothing
+			// a tag of the saved version could be built from.
+			const etag =
+				previewScene && !publication
+					? null
+					: buildSceneManifestEtag(
+							sceneId,
+							manifest.settingsUpdatedAt,
+							publication
+						)
 
 			return manifestResponse(request, manifest, etag)
 		} catch (error) {
@@ -275,8 +284,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		}
 
 		/*
-		  The same rule as the GET: a published scene is shown as published, and
-		  this POST only ever returns the working scene. It is the client's
+		  The same rule as the GET: a published scene is shown as published
+		  unless its saved version is asked for, and this POST only ever returns
+		  the working scene. It is the client's
 		  fallback when a manifest fails its shape check, so answering it here
 		  would quietly put the draft of a published scene on /preview or the
 		  dashboard. The GET manifest is a published scene's only form.
@@ -287,7 +297,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		)
 		const manifestKind = chooseSceneManifestKind({
 			hasPublication: previewScene !== null,
-			caller: authContext.mode
+			caller: authContext.mode,
+			asksForSaved: asksForSavedVersion(url)
 		})
 		if (manifestKind !== 'working') {
 			return withNoStore(ApiResponse.notFound('Scene not found'))

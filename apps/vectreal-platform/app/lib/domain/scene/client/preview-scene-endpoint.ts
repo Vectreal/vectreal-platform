@@ -2,6 +2,8 @@ interface BuildPreviewSceneEndpointParams {
 	sceneId: string
 	projectId: string
 	token?: string
+	/** The saved scene of a live one, which only a member is given. */
+	savedVersion?: boolean
 }
 
 /**
@@ -13,7 +15,8 @@ interface BuildPreviewSceneEndpointParams {
 export function buildPreviewSceneEndpoint({
 	sceneId,
 	projectId,
-	token
+	token,
+	savedVersion
 }: BuildPreviewSceneEndpointParams): string {
 	const endpointParams = new URLSearchParams({
 		projectId,
@@ -24,8 +27,16 @@ export function buildPreviewSceneEndpoint({
 		endpointParams.set('token', token)
 	}
 
+	if (savedVersion) {
+		endpointParams.set('version', 'saved')
+	}
+
 	return `/api/scenes/${sceneId}?${endpointParams.toString()}`
 }
+
+/** Whether a preview request asks for the saved scene of a live one. */
+export const asksForSavedVersion = (url: URL): boolean =>
+	url.searchParams.get('version') === 'saved'
 
 /**
  * A scene asset as a signed-in preview surface fetches it: scoped by project

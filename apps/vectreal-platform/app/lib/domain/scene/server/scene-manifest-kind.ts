@@ -14,18 +14,22 @@ export type SceneManifestKind = 'embed' | 'working' | 'not-found'
 /**
  * The one rule deciding what a scene manifest describes.
  *
- * A published scene is shown as published to everyone, so `/preview` and the
- * dashboard render what a visitor gets rather than the draft. The credential
- * decides only whether a draft is reachable at all: a key exists to serve
- * published scenes and nothing else, and so does the keyless path.
+ * A published scene is shown as published, so the dashboard renders what a
+ * visitor gets. Only `/preview` asks for its saved version, while changes wait
+ * for a publish, and only a member is given it. A key exists to serve
+ * published scenes and nothing else, and so does the keyless path: neither
+ * reaches a draft or a saved version, whatever it asks for.
  */
 export function chooseSceneManifestKind({
 	hasPublication,
-	caller
+	caller,
+	asksForSaved = false
 }: {
 	hasPublication: boolean
 	caller: SceneManifestCaller
+	asksForSaved?: boolean
 }): SceneManifestKind {
-	if (hasPublication) return 'embed'
-	return caller === 'session' ? 'working' : 'not-found'
+	const isMember = caller === 'session'
+	if (hasPublication) return isMember && asksForSaved ? 'working' : 'embed'
+	return isMember ? 'working' : 'not-found'
 }

@@ -8,6 +8,7 @@ import {
 } from 'react-router'
 
 import { RouteErrorState } from '../../components/not-found'
+import { SceneAccess } from '../../lib/domain/access/resource-access.server'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { hasPreviewTokenCredential } from '../../lib/domain/embed/embed-access-policy'
@@ -19,11 +20,13 @@ import {
 import { parseSceneRouteParams } from '../../lib/domain/scene/scene-route-params'
 import { readEmbedSceneSettings } from '../../lib/domain/scene/server/scene-manifest.server'
 import { getPublishedScenePreview } from '../../lib/domain/scene/server/scene-preview-repository.server'
+import { sceneSettingsService } from '../../lib/domain/scene/server/scene-settings-service.server'
 import { getAuthUser } from '../../lib/http/auth.server'
 import {
 	previewDocumentHeaders,
 	withNoStore
 } from '../../lib/http/response-headers.server'
+import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { useErrorReport } from '../../lib/observability/use-error-report'
 import { buildMeta } from '../../lib/seo'
 import { Route } from './+types/preview-layout'
@@ -88,27 +91,42 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	/*
 	  A published scene previews as what a visitor gets: the published GLB and
 	  the embed's settings, inline so the model starts loading on hydration.
-	  A draft loads the working scene: its studio finish stays on the
-	  author's device.
+	  While changes wait for a publish it previews as saved instead, since this
+	  is where an author checks them first. That and a draft load the working
+	  scene, whose studio finish stays on the author's device.
 	*/
-	const [previewScene, settingsData] = await Promise.all([
+	const [previewScene, settingsData, publication] = await Promise.all([
 		getPublishedScenePreview(projectId, sceneId),
 		readEmbedSceneSettings(sceneId).catch(
 			(error: unknown) => new EmbedSettingsReadFailure(error)
-		)
-	])
-	const manifest = previewScene
-		? await buildInlineEmbedManifest(request, {
-				projectId,
-				sceneId,
-				previewScene,
-				settingsData,
-				token: null,
-				allowUnsignedWithoutToken: true
+		),
+		SceneAccess.resolve(sceneId, {
+			userId: sessionAuth.user.id,
+			operation: 'scene:read'
+		})
+			.then(
+				(access) => access && sceneSettingsService.summarizePublication(access)
+			)
+			// Unread, it previews as live, which is what it showed before.
+			.catch((error: unknown) => {
+				reportServerError(error, { request, properties: { sceneId } })
+				return null
 			})
-		: null
+	])
+	const savedVersion = publication?.state === 'changed'
+	const manifest =
+		previewScene && !savedVersion
+			? await buildInlineEmbedManifest(request, {
+					projectId,
+					sceneId,
+					previewScene,
+					settingsData,
+					token: null,
+					allowUnsignedWithoutToken: true
+				})
+			: null
 
-	return data({ projectId, sceneId, manifest })
+	return data({ projectId, sceneId, manifest, savedVersion })
 }
 
 /**
@@ -141,10 +159,12 @@ export function ErrorBoundary() {
 /** What the preview route needs from this layout. */
 export interface PreviewLayoutContext {
 	/**
-	 * The published scene's manifest; null for a draft, or when not
-	 * inlined.
+	 * The published scene's manifest; null for a draft or a saved version, or
+	 * when not inlined.
 	 */
 	manifest: SceneEmbedManifestResponse | null
+	/** Whether to load the saved version, which visitors do not see yet. */
+	savedVersion: boolean
 }
 
 const PreviewLayout = ({ loaderData }: Route.ComponentProps) => {
@@ -153,7 +173,8 @@ const PreviewLayout = ({ loaderData }: Route.ComponentProps) => {
 		manifest:
 			'manifest' in loaderData
 				? (loaderData.manifest as SceneEmbedManifestResponse | null)
-				: null
+				: null,
+		savedVersion: 'savedVersion' in loaderData && loaderData.savedVersion
 	}
 
 	return <Outlet context={context} />

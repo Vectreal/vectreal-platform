@@ -19,11 +19,12 @@ import type { PreviewLayoutContext } from '../layouts/preview-layout'
  * against a dark OS would otherwise get light chrome over a dark viewer.
  *
  * A published scene renders the published artefact, the manifest an embed
- * gets, so the author checks what ships; a draft renders the working scene.
+ * gets. While saved changes wait for a publish it renders those instead, so the
+ * author can check them first; a draft renders the working scene.
  */
 const PreviewScenePage = ({ params }: Route.ComponentProps) => {
 	const theme = useAppColorScheme()
-	const { manifest } = useOutletContext<PreviewLayoutContext>()
+	const { manifest, savedVersion } = useOutletContext<PreviewLayoutContext>()
 
 	return (
 		<>
@@ -32,6 +33,7 @@ const PreviewScenePage = ({ params }: Route.ComponentProps) => {
 				projectId={params.projectId}
 				sceneId={params.sceneId}
 				initialManifest={manifest}
+				savedVersion={savedVersion}
 				theme={theme}
 				chrome={
 					<PreviewChrome

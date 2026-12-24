@@ -44,13 +44,13 @@ describe('the session preview POST', () => {
 	const publishedAssetId = randomUUID()
 
 	/** `bodySceneId` defaults to the route's, as the client's fallback sends it. */
-	function previewPost(sceneId: string, bodySceneId = sceneId) {
+	function previewPost(sceneId: string, bodySceneId = sceneId, query = '') {
 		const body = new FormData()
 		body.append('action', 'get-scene-settings')
 		body.append('sceneId', bodySceneId)
 
 		const request = new Request(
-			`http://localhost/api/scenes/${sceneId}?preview=1&projectId=${projectId}`,
+			`http://localhost/api/scenes/${sceneId}?preview=1&projectId=${projectId}${query}`,
 			{ method: 'POST', headers: { origin: 'http://localhost' }, body }
 		)
 
@@ -142,6 +142,17 @@ describe('the session preview POST', () => {
 		expect(response.headers.get('cache-control')).toContain('no-store')
 		expect(body.success).toBe(false)
 		expect(body).not.toHaveProperty('data')
+	})
+
+	it('answers a member who asks for the saved version of one', async () => {
+		const response = await previewPost(
+			publishedSceneId,
+			publishedSceneId,
+			'&version=saved'
+		)
+
+		expect(response.status).toBe(200)
+		expect((await response.json()).data).toHaveProperty('settings')
 	})
 
 	it('refuses a body naming another scene than the route', async () => {

@@ -21,13 +21,16 @@ interface UseSceneEmbedSceneParams {
 	 * signed asset URLs (one to two days) have expired.
 	 */
 	fromServer?: boolean
+	/** See `buildPreviewSceneEndpoint`. */
+	savedVersion?: boolean
 }
 
 export function useSceneEmbedScene({
 	sceneId,
 	projectId,
 	initialManifest,
-	fromServer = false
+	fromServer = false,
+	savedVersion = false
 }: UseSceneEmbedSceneParams) {
 	const [searchParams] = useSearchParams()
 	const model = useLoadModel()
@@ -46,12 +49,17 @@ export function useSceneEmbedScene({
 			kind: 'server',
 			sceneId,
 			serverOptions: {
-				endpoint: buildPreviewSceneEndpoint({ sceneId, projectId, token }),
+				endpoint: buildPreviewSceneEndpoint({
+					sceneId,
+					projectId,
+					token,
+					savedVersion
+				}),
 				apiKey: token
 			},
 			parseMode: 'direct'
 		}
-	}, [projectId, sceneId, token])
+	}, [projectId, savedVersion, sceneId, token])
 
 	const sceneSource = useMemo(
 		() =>
