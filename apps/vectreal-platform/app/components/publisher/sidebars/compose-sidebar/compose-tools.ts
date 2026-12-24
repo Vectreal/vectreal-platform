@@ -7,6 +7,7 @@ import {
 	Palette
 } from 'lucide-react'
 
+import { COMPOSE_TOOL_LABELS } from '../../../../constants/compose-tool-labels'
 import { AnimationToolSettings } from './animation-settings'
 import { BackgroundSettings } from './background-settings'
 import { CameraControlsSettings } from './camera-controls-settings'
@@ -41,8 +42,8 @@ interface ComposeToolDefinition {
 const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	{
 		value: 'lighting',
-		label: 'Lighting',
-		shortLabel: 'Lighting',
+		label: COMPOSE_TOOL_LABELS.lighting,
+		shortLabel: COMPOSE_TOOL_LABELS.lighting,
 		description:
 			'Light the model with an environment, lights and the shadows they cast.',
 		tooltip:
@@ -52,8 +53,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	},
 	{
 		value: 'background',
-		label: 'Background',
-		shortLabel: 'Background',
+		label: COMPOSE_TOOL_LABELS.background,
+		shortLabel: COMPOSE_TOOL_LABELS.background,
 		description: 'Choose what sits behind the model.',
 		tooltip: 'Nothing, a color, a gradient or the environment itself.',
 		icon: Image,
@@ -61,8 +62,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	},
 	{
 		value: 'materials',
-		label: 'Materials',
-		shortLabel: 'Materials',
+		label: COMPOSE_TOOL_LABELS.materials,
+		shortLabel: COMPOSE_TOOL_LABELS.materials,
 		description:
 			"Correct the colors and finishes of the model's own materials.",
 		tooltip:
@@ -72,8 +73,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	},
 	{
 		value: 'camera-controls',
-		label: 'Camera',
-		shortLabel: 'Camera',
+		label: COMPOSE_TOOL_LABELS['camera-controls'],
+		shortLabel: COMPOSE_TOOL_LABELS['camera-controls'],
 		description:
 			'Save and order the views your scene opens on and switches between.',
 		icon: Camera,
@@ -81,8 +82,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	},
 	{
 		value: 'hotspots',
-		label: 'Hotspots',
-		shortLabel: 'Hotspots',
+		label: COMPOSE_TOOL_LABELS.hotspots,
+		shortLabel: COMPOSE_TOOL_LABELS.hotspots,
 		description:
 			'Add point-of-interest markers linked to saved camera positions.',
 		icon: Locate,
@@ -91,8 +92,8 @@ const COMPOSE_TOOL_DEFINITIONS: ComposeToolDefinition[] = [
 	{
 		value: 'animation',
 		needs: 'animation-clips',
-		label: 'Animation',
-		shortLabel: 'Animation',
+		label: COMPOSE_TOOL_LABELS.animation,
+		shortLabel: COMPOSE_TOOL_LABELS.animation,
 		description: 'Play the animation clips that come with the model.',
 		tooltip: 'Clips play together or one after another.',
 		icon: Clapperboard,
