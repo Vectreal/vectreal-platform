@@ -32,6 +32,8 @@ it('leaves the save location its folder alone on a phone, still named', () => {
 	const button = screen.getByRole('button', {
 		name: 'Toggle save location picker'
 	})
-	expect(button.querySelector('svg')).not.toHaveClass('max-sm:hidden')
+	const [folder, chevron] = button.querySelectorAll('svg')
+	expect(folder).not.toHaveClass('max-sm:hidden')
+	expect(chevron).toHaveClass('max-sm:hidden')
 	expect(button.parentElement).toHaveClass('max-sm:shrink-0')
 })
