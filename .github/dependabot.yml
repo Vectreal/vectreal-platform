@@ -106,15 +106,12 @@ updates:
         update-types: ['version-update:semver-minor']
       - dependency-name: '@types/three'
         update-types: ['version-update:semver-minor']
-      # vite pins rolldown exactly, and every vite after 8.3.4 brings a
-      # rolldown whose chunking puts three.js on every route's first load via
-      # vendor-postprocessing (about 906 KB gz against a 395 KB budget). Held
-      # until the manualChunks rules in apps/vectreal-platform/vite.config.ts
-      # hold under it.
-      # This rule only stops vite's own pull requests. The app builds production
-      # with the vite that @react-router/dev takes as a peer, and while nobody
-      # declared it, a rebased lockfile moved it to 8.4.5 (#1679). The app now
-      # pins the copy it builds with in its devDependencies: raise both together.
+      # vite pins rolldown exactly, and a newer rolldown can chunk differently:
+      # one put three.js on every route's first load via vendor-postprocessing
+      # (about 906 KB gz against a 395 KB budget). So a bump is made by hand, in
+      # the `catalog:` of pnpm-workspace.yaml, and checked against the route
+      # budgets. This rule only stops vite's own pull requests; the exact
+      # version in the catalog is what keeps other updates from moving it.
       - dependency-name: 'vite'
       # nx 24 removes the `@nx/eslint:lint` executor 19 of our targets use, so
       # it needs `nx migrate`, not a bump. Members also clear the 14-day
