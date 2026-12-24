@@ -21,12 +21,17 @@ export const API_ERROR_CODES = [
 	'insufficient_role',
 	/**
 	 * A plan limit; `quota` and `upgradeUrl` say which and where to raise it, and
-	 * `upgrade` (`kind`, `plan`, `href`), when present, what that page does.
+	 * `upgrade` (`kind`, `plan`, `href`), when present, what that page does. All
+	 * three only for an owner or admin; anyone else gets the message alone.
 	 */
 	'quota_exceeded',
-	/** The plan does not include this; `upgradeUrl` says where to change plans, and `upgrade` what that page does. */
+	/**
+	 * The plan does not include this; `upgradeUrl` says where to change plans, and
+	 * `upgrade` what that page does. Anyone but an owner or admin gets the message
+	 * alone, and this code for a payment problem too.
+	 */
 	'insufficient_plan',
-	/** The organization's billing needs attention before this works again. */
+	/** The organization's billing needs attention before this works again. Only for an owner or admin. */
 	'payment_required',
 	/** The scene is a draft; publish it before asking for its embed. */
 	'scene_not_published',

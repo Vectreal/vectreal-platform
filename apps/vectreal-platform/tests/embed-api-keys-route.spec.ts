@@ -19,7 +19,10 @@ const ORG_ID = 'org-1'
 // What a refusal offers is resolved against the database; its rules are
 // held by upgrade-action.spec.ts, and this route only has to pass it on.
 vi.mock('../app/lib/domain/billing/upgrade-action.server', () => ({
-	resolveRefusalUpgrade: vi.fn(async () => null)
+	resolveRefusalReader: vi.fn(async () => ({
+		managesBilling: true,
+		upgrade: null
+	}))
 }))
 vi.mock('../app/db/client', () => ({ getDbClient: () => ({}) }))
 
@@ -88,7 +91,9 @@ function authenticateAs(role: 'owner' | 'admin' | 'member' | null) {
 		// `*.` pattern today (filed separately), and encoding that here would
 		// make the eventual fix look like a regression in this spec.
 		allowedEmbedDomains: 'shop.example.com\nstore.example.com',
-		embedRestricted: null
+		embedRestricted: null,
+		access: 'organization',
+		createdBy: null
 	})
 }
 

@@ -25,7 +25,7 @@ import {
 } from '../../billing/entitlement-service.server'
 import { assertWithinQuota } from '../../billing/quota-enforcement.server'
 import { QuotaExceededError } from '../../billing/quota-exceeded-error'
-import { resolveRefusalUpgrade } from '../../billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../billing/upgrade-action.server'
 import { MODEL_FILE_REQUIRED } from '../live-scene-copy'
 import {
 	ModelFileRequiredError,
@@ -179,7 +179,7 @@ export async function publishScene(
 			async (error: unknown) => {
 				const refusal = billingRefusalResponse(
 					error,
-					await resolveRefusalUpgrade(error, userId)
+					await resolveRefusalReader(error, userId)
 				)
 				if (!refusal) throw error
 				return refusal

@@ -128,7 +128,8 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		getSceneFolderById: 'is called with a folder already found',
 		getSceneFolderDescendantIds: 'walks down from a folder already found',
 		getSceneFolderChildCounts: 'counts inside folders already found',
-		assertFolderQuota: 'counts against the plan, and names none'
+		assertFolderQuota: 'counts against the plan, and names none',
+		assertOwnFolders: 'checks folders already found below one the person opened'
 	},
 	'lib/domain/scene/server/scene-settings-service.server.ts': {
 		getProjectIdFromScene:
@@ -165,10 +166,6 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		loadHeaviestScenes: 'runs for the billing pages of one organization'
 	},
 	'lib/domain/organization/organization-repository.server.ts': {
-		getOrganizationProjectsTotal:
-			'counts all of them for any member, whichever they can open',
-		getOrganizationSizesForUser:
-			'counts all of them for any member, whichever they can open',
 		assertMayDeleteOrganization: 'counts what deleting it would take along'
 	},
 	'lib/domain/organization/end-organization.server.ts': {

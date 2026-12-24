@@ -71,9 +71,13 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 }
 
-// The slider captures the pointer it is dragged with; jsdom has no capture.
-Element.prototype.setPointerCapture ??= () => {}
-Element.prototype.releasePointerCapture ??= () => {}
+/*
+  A press by the mouse. The slider captures the pointer it is dragged with, and
+  jsdom, like a browser, refuses that for a pointer that is not active: the
+  mouse, pointer 1, is the only one it has.
+*/
+const pressMouse = (target: Element, init: PointerEventInit = {}) =>
+	fireEvent.pointerDown(target, { pointerId: 1, ...init })
 
 const renderPanel = (store: ReturnType<typeof createStore>) =>
 	render(
@@ -383,20 +387,20 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		const { store } = await renderMoved(true)
 		const slider = screen.getByRole('slider', { name: 'Field of view' })
 		expect(store.get(activeCameraPropertyAtom)).toBeNull()
-		fireEvent.pointerDown(slider)
+		pressMouse(slider)
 		expect(store.get(activeCameraPropertyAtom)).toBe('fov')
 		// Let go anywhere, off the slider too.
 		fireEvent.pointerUp(window)
 		expect(store.get(activeCameraPropertyAtom)).toBeNull()
 		// The window losing focus mid-press lets go too.
-		fireEvent.pointerDown(slider)
+		pressMouse(slider)
 		fireEvent.blur(window)
 		expect(store.get(activeCameraPropertyAtom)).toBeNull()
 		// Only the primary button: a right-click's menu takes the release.
-		fireEvent.pointerDown(slider, { button: 2 })
+		pressMouse(slider, { button: 2 })
 		expect(store.get(activeCameraPropertyAtom)).toBeNull()
 		// A ctrl-click is the primary button, but its menu takes the release.
-		fireEvent.pointerDown(slider, { button: 0, ctrlKey: true })
+		pressMouse(slider, { button: 0, ctrlKey: true })
 		fireEvent.contextMenu(window)
 		expect(store.get(activeCameraPropertyAtom)).toBeNull()
 	})
@@ -404,13 +408,13 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 	it('draws nothing for a press on Field of view while it is locked', async () => {
 		const { store } = await renderMoved(true)
 		act(() => store.set(enterPreviewModeAtom))
-		fireEvent.pointerDown(screen.getByRole('slider', { name: 'Field of view' }))
+		pressMouse(screen.getByRole('slider', { name: 'Field of view' }))
 		expect(store.get(activeCameraPropertyAtom)).toBeNull()
 	})
 
 	it('lets go of Field of view when the panel goes mid-drag', async () => {
 		const { store } = await renderMoved(true)
-		fireEvent.pointerDown(screen.getByRole('slider', { name: 'Field of view' }))
+		pressMouse(screen.getByRole('slider', { name: 'Field of view' }))
 		expect(store.get(activeCameraPropertyAtom)).toBe('fov')
 		cleanup()
 		expect(store.get(activeCameraPropertyAtom)).toBeNull()
@@ -1239,7 +1243,7 @@ describe('CameraControlsSettingsPanel limits', () => {
 		const area = lowest.closest('[data-limits-control]') as Element
 
 		fireEvent.pointerEnter(area)
-		fireEvent.pointerDown(lowest)
+		pressMouse(lowest)
 		expect(store.get(cameraLimitsFocusAtom)).toEqual({
 			control: 'angle',
 			limit: 'lowest'
@@ -1273,7 +1277,7 @@ describe('CameraControlsSettingsPanel limits', () => {
 		renderPanel(store)
 		await openLimits(/^Front/)
 
-		fireEvent.pointerDown(screen.getByRole('slider', { name: /Lowest angle/ }))
+		pressMouse(screen.getByRole('slider', { name: /Lowest angle/ }))
 		fireEvent.pointerCancel(window)
 		expect(store.get(cameraLimitsFocusAtom)?.limit).toBeUndefined()
 	})
@@ -1286,7 +1290,7 @@ describe('CameraControlsSettingsPanel limits', () => {
 		const highest = screen.getByRole('slider', { name: /Highest angle/ })
 
 		fireEvent.keyDown(lowest, { key: 'ArrowUp' })
-		fireEvent.pointerDown(highest)
+		pressMouse(highest)
 		fireEvent.blur(lowest)
 		expect(store.get(cameraLimitsFocusAtom)?.limit).toBe('highest')
 	})
@@ -1298,7 +1302,7 @@ describe('CameraControlsSettingsPanel limits', () => {
 		// Preview locks the camera settings.
 		act(() => store.set(enterPreviewModeAtom))
 
-		fireEvent.pointerDown(screen.getByRole('slider', { name: /Lowest angle/ }))
+		pressMouse(screen.getByRole('slider', { name: /Lowest angle/ }))
 		expect(store.get(cameraLimitsFocusAtom)?.limit).toBeUndefined()
 	})
 

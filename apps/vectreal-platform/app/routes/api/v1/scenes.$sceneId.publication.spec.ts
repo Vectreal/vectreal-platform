@@ -12,7 +12,7 @@ import { SceneChangedError } from '../../../lib/domain/access/scene-lock.server'
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { EntitlementRequiredError } from '../../../lib/domain/billing/entitlement-required-error'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
-import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../../lib/domain/billing/upgrade-action.server'
 import { action } from './scenes.$sceneId.publication'
 
 import type { StagedMutation } from '../../../lib/domain/agent/agent-idempotency.server'
@@ -37,7 +37,10 @@ const mocks = vi.hoisted(() => ({
 // What a refusal offers is resolved against the database; its rules are
 // held by upgrade-action.spec.ts, and this route only has to pass it on.
 vi.mock('../../../lib/domain/billing/upgrade-action.server', () => ({
-	resolveRefusalUpgrade: vi.fn(async () => null)
+	resolveRefusalReader: vi.fn(async () => ({
+		managesBilling: true,
+		upgrade: null
+	}))
 }))
 vi.mock('../../../lib/domain/agent/agent-request.server', () => ({
 	agentGate: vi.fn()
@@ -364,7 +367,7 @@ describe('POST /api/v1/scenes/:sceneId/publication', () => {
 			code: 'quota_exceeded',
 			quota: { limitKey: 'scenes_published_concurrent' }
 		})
-		expect(resolveRefusalUpgrade).toHaveBeenCalledOnce()
+		expect(resolveRefusalReader).toHaveBeenCalledOnce()
 		expect(mocks.publishSceneWithin).not.toHaveBeenCalled()
 		expect(mocks.recordAgentAudit).not.toHaveBeenCalled()
 		expect(undone).toHaveLength(1)

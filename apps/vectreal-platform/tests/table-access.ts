@@ -9,6 +9,7 @@ import ts from 'typescript'
 
 export const GUARDED_TABLES: ReadonlySet<string> = new Set([
 	'projects',
+	'projectMembers',
 	'scenes',
 	'sceneFolders',
 	'folders',

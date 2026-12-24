@@ -8,11 +8,6 @@ import { Slider } from './slider'
 afterEach(cleanup)
 
 // jsdom has no layout; Radix measures the thumb.
-// jsdom has no pointer capture; Radix takes the pointer on a press.
-Element.prototype.setPointerCapture ??= () => undefined
-Element.prototype.releasePointerCapture ??= () => undefined
-Element.prototype.hasPointerCapture ??= () => false
-
 globalThis.ResizeObserver ??= class {
 	observe() {}
 	unobserve() {}
@@ -87,12 +82,13 @@ describe('Slider double-click', () => {
 		const root = screen
 			.getByRole('slider', { name: 'Roughness' })
 			.closest('[data-slot="slider"]') as Element
-		fireEvent.pointerDown(root)
+		// The mouse, pointer 1: Radix captures it, and jsdom has no other.
+		fireEvent.pointerDown(root, { pointerId: 1 })
 		// The first press commits, which makes the caller allow entry.
 		fireEvent.keyDown(screen.getByRole('slider', { name: 'Roughness' }), {
 			key: 'ArrowRight'
 		})
-		fireEvent.pointerDown(root)
+		fireEvent.pointerDown(root, { pointerId: 1 })
 		fireEvent.doubleClick(root)
 		expect(
 			screen.queryByRole('textbox', { name: 'Roughness value' })

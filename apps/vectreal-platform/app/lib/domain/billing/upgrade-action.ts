@@ -39,6 +39,23 @@ export interface UpgradeAction {
 }
 
 /**
+ * Who a billing refusal is told to, and what they can do about it. Somebody
+ * who does not manage the organization's billing learns whom to ask, and
+ * neither the count, the limit, the plan nor the billing state.
+ */
+export type RefusalReader =
+	| {
+			managesBilling: true
+			/** Null when they have nothing to press. */
+			upgrade: UpgradeAction | null
+	  }
+	| {
+			managesBilling: false
+			/** A sentence, from `describeWhomToAsk`. */
+			ask: string
+	  }
+
+/**
  * Everything the limit notice draws for a refusal the server already has:
  * the words and the action. Built by `limitNoticeFor`, read by `LimitNotice`.
  */

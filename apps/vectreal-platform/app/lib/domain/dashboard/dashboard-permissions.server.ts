@@ -33,7 +33,7 @@ export interface ResolvedMembership {
 	organizationId: string
 	projectId: string
 	role: MembershipRole
-	/** True when the acting user created the resource. Folders only. */
+	/** True when the acting user created the project or folder. */
 	isResourceOwner: boolean
 }
 
@@ -76,7 +76,7 @@ export async function resolveProjectMembership(
 		organizationId: row.organizationId,
 		projectId,
 		role: row.role,
-		isResourceOwner: false
+		isResourceOwner: row.isCreator
 	}
 }
 

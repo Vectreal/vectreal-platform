@@ -123,9 +123,12 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 					return {
 						title: organizationDetail.organization.name,
 						description: describeOrganizationSize({
-							members: organizationDetail.members.length,
+							// Without the plan, `members` is not everybody either.
+							members: organizationDetail.billing
+								? organizationDetail.members.length
+								: null,
 							projects: organizationDetail.projectsTotal,
-							plan: organizationDetail.billing.plan
+							plan: organizationDetail.billing?.plan ?? null
 						}),
 						actionVariant: undefined,
 						breadcrumbs

@@ -10,7 +10,10 @@ import { Ellipsis, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
-import { mayManageMember } from '../../lib/domain/organization/organization-member-rules'
+import {
+	mayBecome,
+	mayManageMember
+} from '../../lib/domain/organization/organization-member-rules'
 import { DetailPanelSection, RowList, RowListItem } from '../layout-components'
 import { InviteDrawer, RoleDrawer } from './member-drawers'
 import {
@@ -23,7 +26,7 @@ import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operat
 
 export interface OrganizationPerson {
 	membership: { id: string; role: MembershipRole }
-	user: { id: string; name: string | null; email: string }
+	user: { id: string; name: string | null; email: string | null }
 }
 
 interface PeopleSectionProps {
@@ -101,11 +104,17 @@ export function PeopleSection({
 				{members.map((member) => {
 					const { role } = member.membership
 					const isViewer = member.user.id === viewer.id
-					const displayName = member.user.name || member.user.email
+					const displayName =
+						member.user.name || member.user.email || 'This person'
 					const mayManage = mayManageMember(viewer.role, role)
 					const isOnlyOwner = role === 'owner' && ownersTotal === 1
-					const canChangeRole = canManageRoles && mayManage && !isOnlyOwner
-					const canMakeOwner = canHandOver && role !== 'owner'
+					const canChangeRole =
+						canManageRoles &&
+						mayManage &&
+						!isOnlyOwner &&
+						mayBecome(role, 'admin')
+					const canMakeOwner =
+						canHandOver && role !== 'owner' && mayBecome(role, 'owner')
 					const canRemove = canRemoveMembers && !isViewer && mayManage
 
 					return (

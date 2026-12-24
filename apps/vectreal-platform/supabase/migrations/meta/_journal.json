@@ -351,6 +351,20 @@
       "when": 1798112481085,
       "tag": "0049_young_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798113611507,
+      "tag": "0050_perpetual_gauntlet",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798113612209,
+      "tag": "0051_watery_zeigeist",
+      "breakpoints": true
     }
   ]
 }

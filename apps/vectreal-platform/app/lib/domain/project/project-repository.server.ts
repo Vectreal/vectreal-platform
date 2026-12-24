@@ -29,7 +29,11 @@ async function findVisibleProject(
 ) {
 	const visible = visibleProjects(dbClient, userId)
 	const [found] = await dbClient
-		.select({ project: projects, role: visible.role })
+		.select({
+			project: projects,
+			role: visible.role,
+			isResourceOwner: visible.isCreator
+		})
 		.from(projects)
 		.innerJoin(visible, eq(visible.projectId, projects.id))
 		.where(eq(projects.id, projectId))
@@ -43,12 +47,14 @@ export async function getUserProjects(userId: string): Promise<
 		project: typeof projects.$inferSelect
 		organizationId: string
 		organizationName: string | null
+		isCreator: boolean
 	}>
 > {
 	const visible = visibleProjects(db, userId)
 	return await db
 		.select({
 			project: projects,
+			isCreator: visible.isCreator,
 			organizationId: projects.organizationId,
 			organizationName: organizationNameAmongSeveral(userId)
 		})
@@ -148,7 +154,7 @@ export async function createProject(
 
 	const [newProject] = await executor
 		.insert(projects)
-		.values({ organizationId, name })
+		.values({ organizationId, name, createdBy: userId })
 		.returning()
 
 	return newProject

@@ -32,7 +32,7 @@ No scope can delete anything, or touch billing, members or organization settings
 
 | Method | Path | Scope | Does |
 |---|---|---|---|
-| `GET` | `/api/v1/me` | any | The user, the organization and role, the plan, and the granted scopes |
+| `GET` | `/api/v1/me` | any | The user, the organization and role, the plan if the role may see it, and the granted scopes |
 | `GET` | `/api/v1/projects` | `projects:read` | The organization's projects |
 | `POST` | `/api/v1/projects` | `projects:write` | Creates a project: `{ "name": "..." }` |
 | `GET` | `/api/v1/projects/{projectId}/scenes` | `projects:read` | A project's scenes, the most recently edited first |
@@ -98,9 +98,9 @@ Each approval has a request budget. Past it, the API answers `429` with `rate_li
 | `not_found` | The resource does not exist, or the agent cannot see it. |
 | `method_not_allowed` | The route does not answer this method. |
 | `insufficient_role` | The user's role in the organization does not allow this, whatever the scope. |
-| `quota_exceeded` | A plan limit. `quota` and `upgradeUrl` say which and where to raise it. |
-| `insufficient_plan` | The plan does not include this. `upgradeUrl` says where to change plans. |
-| `payment_required` | The organization's billing needs attention before this works again. |
+| `quota_exceeded` | A plan limit. `quota` and `upgradeUrl` say which and where to raise it, for an owner or admin. Anyone else gets a message that names whom to ask. |
+| `insufficient_plan` | The plan does not include this. `upgradeUrl` says where to change plans, for an owner or admin. Anyone else gets this code for a payment problem too. |
+| `payment_required` | The organization's billing needs attention before this works again. Only an owner or admin gets this code. |
 | `scene_not_published` | The scene is a draft. Publish it before asking for its embed. |
 | `scene_busy` | Someone is saving or moving the scene right now, in the publisher or another agent. Retry shortly with the same `Idempotency-Key`. |
 | `embed_key_required` | A keyed embed was asked for and the project has no embed key that works. Ask for `keyless=1`, or create a key first. |

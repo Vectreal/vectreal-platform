@@ -28,7 +28,7 @@ import {
 	resolveAgentScene
 } from '../../../lib/domain/agent/agent-resource.server'
 import { reclaimUploadBatch } from '../../../lib/domain/asset/asset-reclaim.server'
-import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../../lib/domain/billing/upgrade-action.server'
 import {
 	assertPublishLimits,
 	requirePublishEntitlement
@@ -100,7 +100,7 @@ async function publish(
 					const refusal = agentBillingRefusal(
 						error,
 						request,
-						await resolveRefusalUpgrade(error, actor.userId)
+						await resolveRefusalReader(error, actor.userId)
 					)
 					if (!refusal) throw error
 					return refusal
@@ -122,7 +122,7 @@ async function publish(
 					const refusal = agentBillingRefusal(
 						error,
 						request,
-						await resolveRefusalUpgrade(error, actor.userId)
+						await resolveRefusalReader(error, actor.userId)
 					)
 					if (!refusal) throw error
 					return refusal
