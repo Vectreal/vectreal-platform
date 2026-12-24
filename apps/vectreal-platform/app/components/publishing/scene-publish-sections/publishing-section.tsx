@@ -95,7 +95,9 @@ export function PublishStatusLine({
 				)}
 			</p>
 			{state === 'changed' && (
-				<p className="text-sm">{publication.changes.join(', ')}</p>
+				<p className="text-foreground text-sm">
+					{publication.changes.join(', ')}
+				</p>
 			)}
 			{(state === 'changed' || state === 'unsure') && (
 				<p className="text-muted-foreground text-xs">
