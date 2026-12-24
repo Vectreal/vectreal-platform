@@ -45,6 +45,7 @@ import {
 	getHotspotsBySceneSettingsId,
 	getSceneAssetLinks,
 	getSceneSettingsBySceneId,
+	getPublicationCopy,
 	getSceneSettingsWithAssetsRow,
 	replaceHotspots,
 	replaceSceneAssets,
@@ -643,6 +644,46 @@ class SceneSettingsService {
 	}
 
 	/**
+	 * What visitors get of a scene: its live copy, or the saved scene when it is
+	 * published without one. The one read behind the embed manifest, the files
+	 * an embed may fetch and the scene page, so they cannot disagree. A failed
+	 * read throws.
+	 *
+	 * Null for a scene that is not published, unless `draft: 'saved'` asks for
+	 * the saved scene then, which only a member may be shown.
+	 *
+	 * One snapshot: a private save, or an unpublish that takes the copy with it,
+	 * may land between two reads, and the saved scene read after it would show a
+	 * visitor what nobody published.
+	 */
+	async getLiveSceneSettings(
+		sceneId: string,
+		{ draft = 'none' }: { draft?: 'none' | 'saved' } = {}
+	) {
+		return this.db.transaction(
+			async (tx) => {
+				const publication = await getPublicationCopy(tx, sceneId)
+				if (publication?.live) return publication.live
+				if (!publication && draft === 'none') return null
+
+				const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
+				return (
+					row && {
+						meta: await this.getSceneMetadata(sceneId, tx),
+						settings: rowToSceneSettings(
+							row.settings,
+							await getHotspotsBySceneSettingsId(tx, row.settings.id)
+						),
+						settingsUpdatedAt: row.settings.updatedAt,
+						assets: row.assets
+					}
+				)
+			},
+			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+		)
+	}
+
+	/**
 	 * Every file a scene links, without downloading any bytes: the model's
 	 * files, and its kept original and studio finish apart from them.
 	 */
@@ -662,8 +703,8 @@ class SceneSettingsService {
 		}
 	}
 
-	async getSceneMetadata(sceneId: string) {
-		const [scene] = await this.db
+	async getSceneMetadata(sceneId: string, executor: DbExecutor = this.db) {
+		const [scene] = await executor
 			.select({
 				name: scenes.name,
 				description: scenes.description,
@@ -879,26 +920,35 @@ class SceneSettingsService {
 				: null
 
 			/*
-			  What an embed fetches beside the GLB, from the saved settings an
-			  embed reads live, so every surface adds the same files to the
-			  download size. The GLB itself is not counted here, so its id does
-			  not matter to the sum.
+			  What an embed fetches beside the GLB, from what visitors get, so
+			  every surface adds the same files to the download size. The GLB
+			  itself is not counted here, so its id does not matter to the sum.
 			*/
-			const saved = await getSceneSettingsWithAssetsRow(tx, sceneId)
-			const servedBesideModelBytes = saved
+			const saved = async () => {
+				const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
+				return (
+					row && {
+						assets: row.assets,
+						settings: rowToSceneSettings(
+							row.settings,
+							await getHotspotsBySceneSettingsId(tx, row.settings.id)
+						)
+					}
+				)
+			}
+			const live =
+				(await getPublicationCopy(tx, sceneId))?.live ?? (await saved())
+			const servedBesideModelBytes = live
 				? sideAssetBytes(
 						selectEmbedServableAssets({
 							sceneId,
 							publishedAssetId: '',
-							sceneAssets: saved.assets,
-							bakedShadowAssetId: saved.settings.shadows?.baked?.assetId,
-							presentation: saved.settings.presentation,
-							hotspots: await getHotspotsBySceneSettingsId(
-								tx,
-								saved.settings.id
-							)
+							sceneAssets: live.assets,
+							bakedShadowAssetId: live.settings.shadows?.baked?.assetId,
+							presentation: live.settings.presentation,
+							hotspots: live.settings.hotspots
 						}),
-						saved.assets
+						live.assets
 					)
 				: 0
 

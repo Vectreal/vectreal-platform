@@ -51,7 +51,7 @@ vi.mock('../app/lib/domain/dashboard/dashboard-permissions.server', () => ({
 }))
 
 vi.mock('../app/lib/domain/scene/server/scene-settings-service.server', () => ({
-	sceneSettingsService: { getSceneSettingsWithAssetRefs: vi.fn() }
+	sceneSettingsService: { getLiveSceneSettings: vi.fn() }
 }))
 
 vi.mock('../app/lib/http/auth.server', () => ({ getAuthUser: vi.fn() }))
@@ -142,19 +142,17 @@ describe('a signed asset request', () => {
 
 	/** The scene's live settings, as the servable check reads them. */
 	const liveSettings = (showLoadingThumbnail: boolean) =>
-		vi
-			.mocked(sceneSettingsService.getSceneSettingsWithAssetRefs)
-			.mockResolvedValue({
-				assets: [
-					{
-						id: THUMBNAIL_ID,
-						name: SCENE_THUMBNAIL_FILENAME,
-						mimeType: 'image/webp',
-						fileSize: 1
-					}
-				],
-				settings: { presentation: { showLoadingThumbnail } }
-			} as never)
+		vi.mocked(sceneSettingsService.getLiveSceneSettings).mockResolvedValue({
+			assets: [
+				{
+					id: THUMBNAIL_ID,
+					name: SCENE_THUMBNAIL_FILENAME,
+					mimeType: 'image/webp',
+					fileSize: 1
+				}
+			],
+			settings: { presentation: { showLoadingThumbnail } }
+		} as never)
 
 	const downloadedNothing = () => {
 		expect(downloadAsset).not.toHaveBeenCalled()
@@ -182,9 +180,7 @@ describe('a signed asset request', () => {
 		}
 		expect(getPublishedSceneById).toHaveBeenCalledWith(SCENE_ID)
 		expect(downloadAsset).toHaveBeenCalledWith(GLB_ID)
-		expect(
-			sceneSettingsService.getSceneSettingsWithAssetRefs
-		).not.toHaveBeenCalled()
+		expect(sceneSettingsService.getLiveSceneSettings).not.toHaveBeenCalled()
 	})
 
 	it('serves a shown loading thumbnail, held at the edge for minutes only', async () => {
@@ -359,9 +355,7 @@ describe('a key-authenticated asset request', () => {
 			expect.objectContaining({ id: GLB_ID, filePath: 'project/scene.glb' })
 		)
 		expect(downloadAsset).not.toHaveBeenCalled()
-		expect(
-			sceneSettingsService.getSceneSettingsWithAssetRefs
-		).not.toHaveBeenCalled()
+		expect(sceneSettingsService.getLiveSceneSettings).not.toHaveBeenCalled()
 	})
 
 	describe('for an asset other than the published GLB', () => {
@@ -376,9 +370,7 @@ describe('a key-authenticated asset request', () => {
 			} as unknown as LoaderFunctionArgs)
 
 		beforeEach(() => {
-			vi.mocked(
-				sceneSettingsService.getSceneSettingsWithAssetRefs
-			).mockResolvedValue({
+			vi.mocked(sceneSettingsService.getLiveSceneSettings).mockResolvedValue({
 				assets: [
 					{
 						id: BAKE_ID,
@@ -401,16 +393,23 @@ describe('a key-authenticated asset request', () => {
 			const response = await keyedGet(BAKE_ID)
 
 			expect(response.status).toBe(200)
-			expect(
-				sceneSettingsService.getSceneSettingsWithAssetRefs
-			).toHaveBeenCalledWith(SCENE_ID, { includeGltfJson: false })
+			expect(sceneSettingsService.getLiveSceneSettings).toHaveBeenCalledWith(
+				SCENE_ID
+			)
 			expect(downloadAsset).toHaveBeenCalledWith(BAKE_ID)
 		})
 
+		it('refuses a side file, reported, when the settings cannot be read', async () => {
+			vi.mocked(sceneSettingsService.getLiveSceneSettings).mockRejectedValue(
+				new Error('connection reset')
+			)
+
+			expect((await keyedGet(BAKE_ID)).status).toBe(404)
+			expect(reportServerError).toHaveBeenCalledOnce()
+		})
+
 		it('refuses a bake-named asset the published settings do not declare', async () => {
-			vi.mocked(
-				sceneSettingsService.getSceneSettingsWithAssetRefs
-			).mockResolvedValue({
+			vi.mocked(sceneSettingsService.getLiveSceneSettings).mockResolvedValue({
 				assets: [
 					{
 						id: BAKE_ID,

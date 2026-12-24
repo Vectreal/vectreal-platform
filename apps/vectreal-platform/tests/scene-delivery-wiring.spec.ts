@@ -439,12 +439,17 @@ describe('the dashboard scene page', () => {
 
 	it('reads the publication and settings alongside its other queries', () => {
 		expect(route).toMatch(
-			/settingsData\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*readEmbedSceneSettings\(sceneId\)\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\)\s*\]\)/
+			/settingsData\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*sceneSettingsService\s*\.getLiveSceneSettings\(sceneId, \{ draft: 'saved' \}\)\s*\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\)\s*\]\)/
 		)
 	})
 
-	it('hands the drawer the scene thumbnail, the poster its Viewer summary shows', () => {
-		expect(route).toContain('thumbnailUrl={sceneState.thumbnailUrl ?? null}')
+	it('shows one poster everywhere: the live picture, not a draft of it', () => {
+		expect(route).toContain(
+			'const poster = scenePagePoster(manifest, sceneState.thumbnailUrl)'
+		)
+		expect(route).toContain('thumbnailUrl={poster}')
+		expect(route).toContain('<link rel="preload" as="image" href={poster} />')
+		expect(route.match(/sceneState\.thumbnailUrl/g)).toHaveLength(1)
 	})
 
 	it('hands the drawer the stored presentation, null only when unread', () => {
