@@ -1,0 +1,58 @@
+# Working with Others
+
+Invite colleagues into your organization and decide what each of them may do.
+
+---
+
+## Organizations and projects
+
+Every project belongs to an organization, and so do its folders and scenes. Everybody in the organization can open all of its projects. Your account comes with an organization of its own, and you can be in others besides. The plan, its limits and the bill belong to the organization.
+
+Inviting others needs a plan with a team: Team or Enterprise.
+
+## Roles
+
+| | Owner | Admin | Member |
+| --- | --- | --- | --- |
+| Work on scenes and publish them | Yes | Yes | Yes |
+| Create projects | Yes | Yes | Yes |
+| Delete scenes and folders | Yes | Yes | Only folders they created |
+| Invite people | Yes | Yes | No |
+| Change roles and remove people | Everybody | Everybody but owners and admins | No |
+| Manage API keys and billing | Yes | Yes | No |
+| Delete projects and the organization | Yes | No | No |
+
+An organization can be deleted once it has no projects left.
+
+{/* claims
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'project:open-shared': ['owner', 'admin', 'member'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'project:create': ['owner', 'admin', 'member'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'scene:publish': ['owner', 'admin', 'member', 'external'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'scene:delete': ['owner', 'admin'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'scene-folder:delete': ['owner', 'admin'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'project:delete': ['owner'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'organization:delete': ['owner'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'organization-member:read': ['owner', 'admin', 'member'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'organization-member:invite': ['owner', 'admin'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'api-key:create': ['owner', 'admin'],
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'billing:manage': ['owner', 'admin']
+*/}
+
+## Invite a colleague
+
+1. Open **Organizations** and choose yours.
+2. Under **People**, click **Invite**.
+3. Enter their email address, pick a role and click **Invite**.
+
+They need a Vectreal account with that address, so ask them to sign up first. They join right away.
+
+{/* claims
+present apps/vectreal-platform/app/components/organization/member-drawers.tsx 'They need a Vectreal account, and join right away.'
+present apps/vectreal-platform/app/routes/dashboard-page/organizations.$organizationId.tsx This email does not belong to a registered user yet. Ask them to sign up first.
+*/}
+
+## When somebody leaves
+
+Choose **Remove** from the menu beside their name on the page of the organization. They lose access at once. Their projects and scenes stay with the organization.
+
+An organization always has an owner. If you are the only one, make somebody else an owner before you leave.

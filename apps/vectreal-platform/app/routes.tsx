@@ -241,6 +241,10 @@ export default [
 					route('optimize', './routes/docs/guides/optimize.mdx'),
 					route('lighting', './routes/docs/guides/lighting.mdx'),
 					route('publish-embed', './routes/docs/guides/publish-embed.mdx'),
+					route(
+						'working-with-others',
+						'./routes/docs/guides/working-with-others.mdx'
+					),
 					route('embed-sdk', './routes/docs/guides/embed-sdk.mdx')
 				]),
 				// Package Reference
