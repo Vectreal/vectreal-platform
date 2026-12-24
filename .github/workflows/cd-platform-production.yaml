@@ -13,9 +13,13 @@ on:
         type: boolean
         default: false
 
+# A production deploy that has started finishes, as on staging. With `true`,
+# starting a second one cancelled the first wherever it was, in the middle of
+# the database migration too. The second one waits instead. To stop a deploy on
+# purpose, cancel its run.
 concurrency:
   group: cd-platform-production-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # A production deploy ships a commit that is already on main, and every push
