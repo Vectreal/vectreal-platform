@@ -14,6 +14,7 @@ vi.mock('../app/db/client', () => ({ getDbClient: () => ({}) }))
 vi.mock('../app/lib/domain/auth/preview-api-key-auth.server', () => ({
 	authorizeEmbedAccess: vi.fn(async () => ({
 		ok: true,
+		projectId: '11111111-1111-4111-8111-111111111111',
 		organizationId: 'org-1',
 		apiKeyId: 'key-1'
 	}))

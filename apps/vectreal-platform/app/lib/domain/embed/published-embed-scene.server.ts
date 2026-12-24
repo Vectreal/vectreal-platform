@@ -2,7 +2,7 @@ import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 
 import { reportServerError } from '../../observability/report-server-error.server'
 import { readEmbedSceneSettings } from '../scene/server/scene-manifest.server'
-import { getPublishedScenePreview } from '../scene/server/scene-preview-repository.server'
+import { getPublishedSceneById } from '../scene/server/scene-preview-repository.server'
 import { buildEmbedUrl } from './embed-snippet'
 import { buildInlineEmbedManifest } from './inline-embed-manifest.server'
 
@@ -12,7 +12,7 @@ import type { EmbedSceneRef } from './embed-scene-ref'
 export interface PublishedEmbedScene {
 	/**
 	 * The scene's own embed, on this deployment, with its key when the ref
-	 * carries one.
+	 * carries one and the scene is still in the project it names.
 	 */
 	embedPath: string
 	/** The scene's stored thumbnail, painted while the embed loads. */
@@ -22,7 +22,7 @@ export interface PublishedEmbedScene {
 }
 
 export const publishedEmbedSceneDeps = {
-	getPublishedScenePreview,
+	getPublishedSceneById,
 	readEmbedSceneSettings,
 	buildInlineEmbedManifest,
 	reportServerError
@@ -45,16 +45,19 @@ export async function resolvePublishedEmbedScene(
 ): Promise<PublishedEmbedScene | null> {
 	try {
 		const [previewScene, settingsData] = await Promise.all([
-			deps.getPublishedScenePreview(ref.projectId, ref.sceneId),
+			deps.getPublishedSceneById(ref.sceneId),
 			deps.readEmbedSceneSettings(ref.sceneId)
 		])
 		if (!previewScene) return null
+		// A published scene needs no key, and one for the project it has left
+		// may be refused.
+		const token = previewScene.projectId === ref.projectId ? ref.token : null
 		const manifest = await deps.buildInlineEmbedManifest(request, {
 			projectId: ref.projectId,
 			sceneId: ref.sceneId,
 			previewScene,
 			settingsData,
-			token: ref.token,
+			token,
 			// As on the embed itself: a published scene's unsigned asset URLs
 			// authenticate without a key, so a keyless ref still gets a poster.
 			allowUnsignedWithoutToken: true
@@ -67,7 +70,7 @@ export async function resolvePublishedEmbedScene(
 				origin: 'http://localhost',
 				projectId: ref.projectId,
 				sceneId: ref.sceneId,
-				token: ref.token ?? undefined
+				token: token ?? undefined
 			})
 		)
 		for (const [key, value] of options) embed.searchParams.set(key, value)

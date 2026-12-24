@@ -58,7 +58,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		return refusal(parsed.status)
 	}
 
-	const scene = await findOEmbedScene(parsed.projectId, parsed.sceneId)
+	const scene = await findOEmbedScene(parsed.sceneId)
 	if (!scene.found) {
 		if (scene.reason === 'unknown') {
 			recordRateLimitAttempt(request, OEMBED_RATE_LIMIT)

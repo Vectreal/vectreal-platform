@@ -208,7 +208,7 @@ const CASES: Record<string, Case[]> = {
 		},
 		{
 			name: 'read a draft as its preview',
-			may: ['scene:read', 'project:read'],
+			may: ['scene:read'],
 			call: ({ projectId, sceneId }) => ({
 				params: { sceneId },
 				search: { preview: '1', projectId }

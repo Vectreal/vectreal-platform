@@ -64,7 +64,7 @@ export function resolveApiKeyState(
 /**
  * Whether this key authorizes a request.
  *
- * Equivalent by construction to the `WHERE` clause in `findLiveKeyForProject`
+ * Equivalent by construction to the `WHERE` clause in `findLiveKeyForScene`
  * (`preview-api-key-auth.server.ts`), which cannot call this function because it
  * runs in Postgres. The spec pins the two together instead.
  */
@@ -86,7 +86,7 @@ export const EXPIRY_WARNING_MS = 14 * 24 * 60 * 60 * 1000
  * Whether this key still works but is close enough to expiry to say so.
  *
  * Deliberately *not* a member of `ApiKeyState`. That union is pinned against
- * the `WHERE` clause of `findLiveKeyForProject` - `isApiKeyLive` has to agree
+ * the `WHERE` clause of `findLiveKeyForScene` - `isApiKeyLive` has to agree
  * with what Postgres does, row for row, and `api-key-lifecycle.spec.ts` asserts
  * exactly that. Splitting `active` would break the equivalence by construction,
  * and it would also make `rotateApiKey` refuse the key its owner most needs to
