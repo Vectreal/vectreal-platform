@@ -37,9 +37,9 @@
 		"framer-motion": "^14.9.0",
 		"lucide-react": "^1.88.0",
 		"react": "catalog:",
-		"react-day-picker": "^10.0.2",
-		"react-hook-form": "^7.92.0",
-		"react-resizable-panels": "^4.27.1",
+		"react-day-picker": "^10.0.3",
+		"react-hook-form": "^7.93.0",
+		"react-resizable-panels": "^4.27.5",
 		"sonner": "^2.0.8",
 		"vaul": "^1.1.2"
 	}
