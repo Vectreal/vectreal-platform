@@ -176,7 +176,7 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 	const { user, name } = loaderData
 	// Fixed for the visit: the answer must not take its own question away.
 	const [steps] = useState(() => onboardingSteps(name !== null))
-	const userName = profile.name ?? name
+	const userName = personalName(profile.name) ?? name
 
 	const step = steps[currentStep]
 	const isFirst = currentStep === 0

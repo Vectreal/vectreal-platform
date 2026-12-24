@@ -65,9 +65,15 @@ it('asks for a missing name first, then uses it', async () => {
 	await waitFor(() => expect(sent?.get('name')).toBe('Lena'))
 })
 
-it('makes no name of the address', async () => {
-	open(null)
-	fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
-	await screen.findByRole('heading', { name: 'Tell us about yourself.' })
-	expect(document.body.textContent).not.toMatch(/lena/i)
-})
+it.each(['', 'lena@nordform.example'])(
+	'greets nobody by "%s"',
+	async (typed) => {
+		open(null)
+		fireEvent.change(await screen.findByRole('textbox'), {
+			target: { value: typed }
+		})
+		fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+		await screen.findByRole('heading', { name: 'Tell us about yourself.' })
+		expect(document.body.textContent).not.toMatch(/lena/i)
+	}
+)
