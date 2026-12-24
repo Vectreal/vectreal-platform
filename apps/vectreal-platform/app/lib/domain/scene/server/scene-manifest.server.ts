@@ -162,10 +162,7 @@ export async function buildEmbedSceneManifest(
  * shadow, where a failure lets the caller fall back or report it.
  */
 export function readEmbedSceneSettings(sceneId: string) {
-	return sceneSettingsService.getSceneSettingsWithAssetRefs(sceneId, {
-		includeGltfJson: false,
-		readErrors: 'throw'
-	})
+	return sceneSettingsService.getLiveSceneSettings(sceneId)
 }
 
 export type EmbedSceneSettings = Awaited<
@@ -188,8 +185,7 @@ function thumbnailPlaceholderField(thumbnail: SceneAssetRecord | undefined): {
 }
 
 /**
- * Assembles an embed manifest from settings already read. Whatever the caller
- * read them for, only the published scene's own are ever passed here.
+ * Assembles an embed manifest from what `readEmbedSceneSettings` read.
  */
 export async function composeEmbedSceneManifest(
 	sceneId: string,
@@ -202,7 +198,9 @@ export async function composeEmbedSceneManifest(
 	if (!settingsData) {
 		return {
 			sceneId,
-			meta: await sceneSettingsService.getSceneMetadata(sceneId),
+			// Taken offline since the caller read the publication, or never saved
+			// with settings. The saved name may be one nobody published.
+			meta: null,
 			publishedModel,
 			settings: null,
 			assetRefs: {},

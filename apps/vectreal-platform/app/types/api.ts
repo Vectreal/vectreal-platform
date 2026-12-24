@@ -130,7 +130,6 @@ export type SceneSettingsAction =
 	| 'upload-scene-gltf'
 	| 'upload-published-glb'
 	| 'update-scene-metadata'
-	| 'update-scene-presentation'
 
 /*
  * The content-mutation types that lived here moved to
@@ -264,6 +263,8 @@ export function isSceneCurrentLocation(
 export interface SceneLocationOption {
 	readonly id: string
 	readonly name: string
+	/** Null unless the person is in several organizations. */
+	readonly organizationName: string | null
 }
 
 export interface SceneLocationFolderOption {

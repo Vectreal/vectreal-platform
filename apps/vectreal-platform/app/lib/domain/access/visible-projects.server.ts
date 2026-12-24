@@ -1,6 +1,7 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
+import { organizations } from '../../../db/schema/core/organizations'
 import { projects } from '../../../db/schema/project/projects'
 
 import type { DbExecutor } from '../../../db/client'
@@ -29,3 +30,13 @@ export function visibleProjects(executor: DbExecutor, userId: string) {
 		)
 		.as('visible_projects')
 }
+
+/**
+ * The organization's name, for someone in more than one, and null for anybody
+ * else: with a single organization it tells no two projects apart.
+ */
+export const organizationNameAmongSeveral = (userId: string) =>
+	sql<string | null>`case when (
+		select count(*) from ${organizationMemberships} as own
+		where own.user_id = ${userId}
+	) > 1 then ${organizations.name} end`

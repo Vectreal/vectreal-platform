@@ -138,7 +138,7 @@ describe('projects the app creates without a slug', () => {
 			defaultOrgId
 		)
 
-		expect(project.name).toBe('My Project')
+		expect(project.name).toBe("Owner's project")
 		expect(project.slug).toMatch(UUID)
 		const [row] = await db
 			.select()

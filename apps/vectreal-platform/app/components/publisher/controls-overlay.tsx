@@ -499,6 +499,7 @@ const OverlayControls = ({
 							isOverSizeLimit={isOverSizeLimit}
 							maxSceneBytes={maxSceneBytes}
 							isMobile={isMobile}
+							isAuthenticated={Boolean(user)}
 						/>
 					</>
 				)}

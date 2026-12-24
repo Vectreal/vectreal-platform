@@ -14,6 +14,7 @@ import { CopyExampleSettingsButton } from '../copy-example-settings-button'
 import SaveButton from '../save-button'
 import { SceneHistoryControls } from '../scene-history-controls'
 import { SceneNameAndLocation } from '../scene-name-and-location'
+import { PublicationStatus } from './publication-status'
 import { PUBLISHER_LAYER } from './shell-layout'
 
 import type { SaveAvailabilityState } from '../../../lib/domain/scene/client/scene-save-state'
@@ -153,21 +154,17 @@ export const PublisherHeader: FC<PublisherHeaderProps> = ({
 				)}
 			</div>
 
-			<div className="flex shrink-0 items-center gap-2">
+			<div className="flex shrink-0 items-center gap-1 sm:gap-2">
+				{/* From `md`: narrower, the label takes the room of the scene's name, and the publish card says it. */}
 				{showSceneControls && isPublished && (
 					<>
-						<span className="hidden items-center gap-3 px-3 sm:flex">
-							<span
-								className="bg-orange h-1.5 w-1.5 rounded-full"
-								aria-hidden="true"
-							/>
-							<p className="text-muted-foreground text-xs font-medium tracking-wide">
-								Published
-							</p>
-						</span>
+						<PublicationStatus
+							isPublished
+							className="hidden px-3 text-xs font-medium tracking-wide md:flex"
+						/>
 						<Separator
 							orientation="vertical"
-							className="bg-shell-border-strong hidden h-4 sm:block"
+							className="bg-shell-border-strong hidden h-4 md:block"
 						/>
 					</>
 				)}

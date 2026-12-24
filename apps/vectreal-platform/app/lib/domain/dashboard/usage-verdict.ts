@@ -108,7 +108,7 @@ export function describeUsageVerdict(
 	/*
 		"Nothing yet" has to ignore the project every account is born with.
 
-		`initializeUserDefaults` creates "My Project" at signup, so `projects_total`
+		`initializeUserDefaults` creates a first project at signup, so `projects_total`
 		is never 0 and a plain `every(current === 0)` was false for every
 		organization that has ever existed - making this branch unreachable and
 		hiding the one message written for a first visit. The spec passed because

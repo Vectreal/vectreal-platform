@@ -648,7 +648,7 @@ export const HOME_PAGE_COPY = {
 			},
 			{
 				name: 'Scene',
-				line: 'Open a scene to see it live, with its size and files beside it.',
+				line: 'Open a scene to see it live beside its size and files.',
 				alt: 'A Vectreal scene of a lounge chair, live, beside its publishing, metrics and files'
 			}
 		]

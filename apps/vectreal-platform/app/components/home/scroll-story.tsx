@@ -171,7 +171,11 @@ export function ScrollStory({
 				ref={endRef}
 				tabIndex={-1}
 				// At the runway's end; in the flow it would follow the pinned view, at the start.
-				className="scroll-mt-below-nav absolute inset-x-0 bottom-0 outline-none"
+				className={cn(
+					'scroll-mt-below-nav absolute inset-x-0 bottom-0 outline-none',
+					// A bleed story fills the window up to its end, so its end goes behind the scrolled nav, 52px tall, or a strip of the media stays under it.
+					bleed && 'lg:scroll-mt-12'
+				)}
 			/>
 		</div>
 	)

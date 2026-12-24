@@ -437,6 +437,46 @@ describe('folder SQL against a real database', () => {
 			expect(remaining).toHaveLength(0)
 		})
 
+		it('hands back what only the live copy still uses', async () => {
+			const sceneId = randomUUID()
+			const [glb, liveArtwork] = [randomUUID(), randomUUID()]
+			await db.insert(schema.assets).values(
+				[glb, liveArtwork].map((id) => ({
+					id,
+					folderId: assetFolderId,
+					name: `${id}.bin`,
+					type: 'other' as const,
+					filePath: `smoke/${id}.bin`,
+					ownerId
+				}))
+			)
+			await db.insert(schema.scenes).values({
+				id: sceneId,
+				projectId,
+				folderId: null,
+				name: 'live',
+				status: 'published'
+			})
+			await db
+				.insert(schema.scenePublished)
+				.values({ sceneId, assetId: glb, publishedBy: ownerId })
+			await db
+				.insert(schema.scenePublishedAssets)
+				.values({ sceneId, assetId: liveArtwork })
+
+			const { orphanedAssetIds } = await repository.deleteScene(
+				sceneId,
+				ownerId,
+				{ deferAssetCleanup: true }
+			)
+
+			expect([...orphanedAssetIds].sort()).toEqual([glb, liveArtwork].sort())
+
+			await db
+				.delete(schema.assets)
+				.where(inArray(schema.assets.id, [glb, liveArtwork]))
+		})
+
 		it('keeps an asset a second scene still uses, and collects it once that goes', async () => {
 			/*
 			  The case a blind cascade gets wrong. Uploads are content-addressed and

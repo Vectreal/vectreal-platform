@@ -59,7 +59,6 @@ const KNOWN_UNSTORIED = [
 	'shared/components/src/ui/select.tsx',
 	'shared/components/src/ui/separator.tsx',
 	'shared/components/src/ui/sheet.tsx',
-	'shared/components/src/ui/sidebar.tsx',
 	'shared/components/src/ui/sonner.tsx',
 	'shared/components/src/ui/table.tsx',
 	'shared/components/src/ui/tabs.tsx',

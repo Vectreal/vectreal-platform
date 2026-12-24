@@ -42,6 +42,7 @@ interface StoredFile {
  */
 export function groupSceneFiles({
 	published,
+	liveAssets,
 	modelAssets,
 	servedIds,
 	source,
@@ -49,6 +50,9 @@ export function groupSceneFiles({
 	compressesGeometryOnPublish
 }: {
 	published: StoredFile | null
+	/** The files linked by what visitors get: a live copy's, or the saved scene's. */
+	liveAssets: readonly StoredFile[]
+	/** The files the saved scene links. */
 	modelAssets: readonly StoredFile[]
 	servedIds: ReadonlySet<string>
 	source: StoredFile | null
@@ -56,25 +60,9 @@ export function groupSceneFiles({
 	/** Whether publishing compresses geometry, so a draft buffer gets the note. */
 	compressesGeometryOnPublish: boolean
 }): { groups: SceneFileGroup[]; storedBytes: number; foldedLiveBytes: number } {
-	const thumbnail = modelAssets.find(
-		(asset) => asset.name === SCENE_THUMBNAIL_FILENAME
-	)
-	const sizes = thumbnail
-		? modelAssets.filter((asset) => isThumbnailSizeFileName(asset.name))
-		: []
-	const sizeBytes = sizes.reduce(
-		(total, size) => total + (size.fileSize ?? 0),
-		0
-	)
-	const listed = new Set<string>(sizes.map((size) => size.id))
-	const summarize = (file: StoredFile): SceneAssetSummary =>
-		file === thumbnail && sizes.length > 0
-			? {
-					...summarizeFile(file),
-					fileSize: (file.fileSize ?? 0) + sizeBytes,
-					note: THUMBNAIL_SIZES_NOTE
-				}
-			: summarizeFile(file)
+	const liveSizes = thumbnailSizes(liveAssets)
+	const draftSizes = thumbnailSizes(modelAssets)
+	const listed = new Set([...liveSizes, ...draftSizes].map(({ id }) => id))
 
 	const take = (files: readonly (StoredFile | null)[]) =>
 		files.filter((file): file is StoredFile => {
@@ -86,20 +74,29 @@ export function groupSceneFiles({
 	const live = published
 		? take([
 				published,
-				...modelAssets.filter((asset) => servedIds.has(asset.id))
+				...liveAssets.filter((asset) => servedIds.has(asset.id))
 			])
 		: []
 	const draft = take(modelAssets).map((asset): SceneAssetSummary =>
 		compressesGeometryOnPublish && isBuffer(asset)
-			? { ...summarize(asset), note: UNCOMPRESSED_BUFFER_NOTE }
-			: summarize(asset)
+			? { ...summarizeFile(asset, draftSizes), note: UNCOMPRESSED_BUFFER_NOTE }
+			: summarizeFile(asset, draftSizes)
 	)
 
 	const groups: SceneFileGroup[] = [
-		{ key: 'live' as const, files: live.map(summarize) },
+		{
+			key: 'live' as const,
+			files: live.map((file) => summarizeFile(file, liveSizes))
+		},
 		{ key: 'draft' as const, files: draft },
-		{ key: 'original' as const, files: take([source]).map(summarize) },
-		{ key: 'finish' as const, files: take([finish]).map(summarize) }
+		{
+			key: 'original' as const,
+			files: take([source]).map((file) => summarizeFile(file))
+		},
+		{
+			key: 'finish' as const,
+			files: take([finish]).map((file) => summarizeFile(file))
+		}
 	]
 		.filter((group) => group.files.length > 0)
 		.map((group) => ({ ...group, bytes: sumBytes(group.files) }))
@@ -107,18 +104,34 @@ export function groupSceneFiles({
 	return {
 		groups,
 		storedBytes: groups.reduce((total, group) => total + group.bytes, 0),
-		foldedLiveBytes: thumbnail && live.includes(thumbnail) ? sizeBytes : 0
+		foldedLiveBytes: live.some(isThumbnail) ? sumBytes(liveSizes) : 0
 	}
 }
 
-function summarizeFile(file: StoredFile): SceneAssetSummary {
-	return {
-		id: file.id,
-		name: file.name,
-		type: file.type,
-		fileSize: file.fileSize,
-		mimeType: file.mimeType
-	}
+const isThumbnail = (file: StoredFile) => file.name === SCENE_THUMBNAIL_FILENAME
+
+/** The prepared sizes linked beside a thumbnail; none without it. */
+const thumbnailSizes = (files: readonly StoredFile[]) =>
+	files.some(isThumbnail)
+		? files.filter(({ name }) => isThumbnailSizeFileName(name))
+		: []
+
+/** A file's row; the thumbnail's counts the prepared sizes beside it. */
+function summarizeFile(
+	file: StoredFile,
+	sizes: readonly StoredFile[] = []
+): SceneAssetSummary {
+	const { id, name, type, fileSize, mimeType } = file
+	return isThumbnail(file) && sizes.length > 0
+		? {
+				id,
+				name,
+				type,
+				fileSize: (fileSize ?? 0) + sumBytes(sizes),
+				mimeType,
+				note: THUMBNAIL_SIZES_NOTE
+			}
+		: { id, name, type, fileSize, mimeType }
 }
 
 function isBuffer(file: StoredFile): boolean {
@@ -127,14 +140,14 @@ function isBuffer(file: StoredFile): boolean {
 	)
 }
 
-function sumBytes(files: readonly SceneAssetSummary[]): number {
+function sumBytes(files: readonly { fileSize: number | null }[]): number {
 	return files.reduce((total, file) => total + (file.fileSize ?? 0), 0)
 }
 
 /**
  * The scene page's files, from what its loader read: the publication, the
- * saved settings an embed reads live (null when that read failed) and the
- * linked assets. Returns the groups, what they store, and the bytes Live
+ * settings and files visitors get (settings null when that read failed) and
+ * the files the saved scene links. Returns the groups, what they store, and the bytes Live
  * serves beside the GLB, which the page adds to its download size, so the
  * publishing card and the Live group are one figure from one read.
  */
@@ -142,6 +155,7 @@ export function buildSceneFiles({
 	sceneId,
 	published,
 	settings,
+	liveAssets,
 	modelAssets,
 	source,
 	finish,
@@ -154,6 +168,7 @@ export function buildSceneFiles({
 		presentation?: null | ScenePresentationSettings
 		hotspots?: null | readonly HotspotDefinition[]
 	} | null
+	liveAssets: readonly StoredFile[]
 	modelAssets: readonly StoredFile[]
 	source: StoredFile | null
 	finish: StoredFile | null
@@ -165,7 +180,7 @@ export function buildSceneFiles({
 					selectEmbedServableAssets({
 						sceneId,
 						publishedAssetId: published.id,
-						sceneAssets: modelAssets,
+						sceneAssets: liveAssets,
 						bakedShadowAssetId: settings.shadows?.baked?.assetId,
 						presentation: settings.presentation,
 						hotspots: settings.hotspots
@@ -174,6 +189,7 @@ export function buildSceneFiles({
 			: new Set<string>()
 	const { groups, storedBytes, foldedLiveBytes } = groupSceneFiles({
 		published,
+		liveAssets,
 		modelAssets,
 		servedIds,
 		source,

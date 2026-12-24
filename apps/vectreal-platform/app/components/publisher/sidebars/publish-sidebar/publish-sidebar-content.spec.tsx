@@ -68,9 +68,6 @@ vi.mock('../../../upgrade/limit-notice', () => ({
 		</div>
 	)
 }))
-vi.mock('./keep-original-toggle', () => ({
-	KeepOriginalToggle: probe('keep-original')
-}))
 vi.mock('./sections/publish-action', () => ({
 	PublishAction: ({
 		statusAction,

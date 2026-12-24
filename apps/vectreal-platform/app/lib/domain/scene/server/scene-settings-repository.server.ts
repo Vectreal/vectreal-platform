@@ -6,21 +6,24 @@ import {
 	assets,
 	sceneAssets,
 	sceneHotspots,
+	scenePublished,
+	scenePublishedAssets,
 	sceneSettings
 } from '../../../../db/schema'
 import {
 	SceneSettingsUpsertInput,
 	SceneSettingsWithAssets
 } from '../../../../types/api'
-import { lockScene } from '../../access/scene-lock.server'
 import { SCENE_ASSET_ROLE, sceneAssetRole } from '../scene-asset-roles'
 import { withSceneCameraKinds } from '../scene-camera'
 import { columnBackedSceneSettings } from '../scene-settings-comparison'
 import { withVectorTuples } from '../scene-vector'
 
-import type { SceneAccess } from '../../access/resource-access.server'
-import type { EverySceneSettingsSection } from '../scene-settings-sections'
-import type { HotspotDefinition, ScenePresentationSettings } from '@vctrl/core'
+import type {
+	EverySceneSettingsSection,
+	SceneSettingsKey
+} from '../scene-settings-sections'
+import type { HotspotDefinition } from '@vctrl/core'
 import type { ExtractTablesWithRelations } from 'drizzle-orm'
 import type { PgTransaction } from 'drizzle-orm/pg-core'
 import type { PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js'
@@ -33,8 +36,13 @@ export type SceneSettingsTransaction = PgTransaction<
 
 type SceneSettingsRow = typeof sceneSettings.$inferSelect
 
+/** Every section but the markers, as a settings row or a live copy stores them. */
+type StoredSceneSections = Partial<
+	Pick<SceneSettingsRow, Exclude<SceneSettingsKey, 'hotspots'>>
+>
+
 /**
- * Maps a DB row to a SceneSettings object.
+ * Maps a DB row, or a live copy's sections, to a SceneSettings object.
  *
  * The single source of truth for the read direction. It names every section,
  * so a section added to `SceneSettings` fails to compile here until it is read
@@ -44,7 +52,7 @@ type SceneSettingsRow = typeof sceneSettings.$inferSelect
  * DB nullable JSON columns are coerced from null → undefined.
  */
 export function rowToSceneSettings(
-	row: SceneSettingsRow,
+	row: StoredSceneSections,
 	hotspots: HotspotDefinition[] = []
 ): EverySceneSettingsSection {
 	return {
@@ -79,34 +87,6 @@ export async function getSceneSettingsBySceneId(
 	return settings[0] || null
 }
 
-/**
- * Merges `patch` into a scene's stored presentation, leaving every field it
- * does not name as it was. Null when the scene has no settings row.
- *
- * The merge is one statement, so no other field is written back from an older
- * read. `updated_at` moves with it, because the manifest's ETag is
- * keyed on it: a toggle that left it alone would be revalidated away as a 304.
- */
-export async function updateScenePresentation(
-	scene: SceneAccess<'scene:update'>,
-	patch: ScenePresentationSettings
-): Promise<ScenePresentationSettings | null> {
-	return getDbClient().transaction(async (tx) => {
-		await lockScene(tx, scene)
-
-		const [row] = await tx
-			.update(sceneSettings)
-			.set({
-				presentation: sql`(coalesce(${sceneSettings.presentation}::jsonb, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)::json`,
-				updatedAt: sql`now()`
-			})
-			.where(eq(sceneSettings.sceneId, scene.sceneId))
-			.returning({ presentation: sceneSettings.presentation })
-
-		return row ? (row.presentation ?? {}) : null
-	})
-}
-
 export async function getSceneSettingsWithAssetsRow(
 	tx: SceneSettingsTransaction,
 	sceneId: string
@@ -135,6 +115,47 @@ export async function getSceneSettingsWithAssetsRow(
 		finishAsset:
 			sceneAssetsData.find((sa) => roleOf(sa) === SCENE_ASSET_ROLE.finish)
 				?.asset ?? null
+	}
+}
+
+/**
+ * A scene's publication, as far as what visitors see around the GLB goes: its
+ * live copy with the files that uses, or `live: null` when it has none and the
+ * saved scene is what they see. Null for a scene that is not published.
+ */
+export async function getPublicationCopy(
+	tx: SceneSettingsTransaction,
+	sceneId: string
+) {
+	const [row] = await tx
+		.select({
+			copy: scenePublished.liveCopy,
+			updatedAt: scenePublished.liveCopyUpdatedAt
+		})
+		.from(scenePublished)
+		.where(eq(scenePublished.sceneId, sceneId))
+		.limit(1)
+	if (!row) return null
+	if (!row.copy) return { live: null }
+
+	const { copy, updatedAt } = row
+	const files = await tx
+		.select({ asset: assets })
+		.from(scenePublishedAssets)
+		.innerJoin(assets, eq(scenePublishedAssets.assetId, assets.id))
+		.where(eq(scenePublishedAssets.sceneId, sceneId))
+
+	return {
+		live: {
+			meta: {
+				name: copy.name,
+				description: copy.description ?? '',
+				thumbnailUrl: copy.thumbnailUrl ?? ''
+			},
+			settings: rowToSceneSettings(copy.settings, copy.settings.hotspots),
+			settingsUpdatedAt: updatedAt,
+			assets: files.map(({ asset }) => asset)
+		}
 	}
 }
 
@@ -179,7 +200,8 @@ export async function getSceneAssetLinks(
 }
 
 /**
- * Whether `assetId` is linked to `sceneId` via the `scene_assets` join table.
+ * Whether `sceneId` uses `assetId`: its saved scene links it in `scene_assets`,
+ * or its live copy does in `scene_published_assets`.
  *
  * Assets are de-duplicated per project by content hash (see
  * `uploadSceneAssets`), so the same asset row can legitimately be shared by
@@ -191,16 +213,35 @@ export async function isAssetLinkedToScene(
 	assetId: string,
 	sceneId: string
 ): Promise<boolean> {
-	const [row] = await getDbClient()
-		.select({ assetId: sceneAssets.assetId })
-		.from(sceneAssets)
-		.innerJoin(sceneSettings, eq(sceneAssets.sceneSettingsId, sceneSettings.id))
-		.where(
-			and(eq(sceneAssets.assetId, assetId), eq(sceneSettings.sceneId, sceneId))
-		)
-		.limit(1)
+	const db = getDbClient()
+	const [saved, live] = await Promise.all([
+		db
+			.select({ assetId: sceneAssets.assetId })
+			.from(sceneAssets)
+			.innerJoin(
+				sceneSettings,
+				eq(sceneAssets.sceneSettingsId, sceneSettings.id)
+			)
+			.where(
+				and(
+					eq(sceneAssets.assetId, assetId),
+					eq(sceneSettings.sceneId, sceneId)
+				)
+			)
+			.limit(1),
+		db
+			.select({ assetId: scenePublishedAssets.assetId })
+			.from(scenePublishedAssets)
+			.where(
+				and(
+					eq(scenePublishedAssets.assetId, assetId),
+					eq(scenePublishedAssets.sceneId, sceneId)
+				)
+			)
+			.limit(1)
+	])
 
-	return Boolean(row)
+	return saved.length > 0 || live.length > 0
 }
 
 export async function upsertSceneSettings(

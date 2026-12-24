@@ -24,8 +24,8 @@ export class EmbedSettingsReadFailure {
  * the model the moment it hydrates instead of asking for the manifest first.
  *
  * Null when it cannot be served inline, and the client then fetches it the
- * way it always has: when building it fails, or when its asset URLs could not
- * authenticate. Unsigned URLs carry a key only when one arrived in the query,
+ * way it always has: when building it fails, when the publication came or went
+ * while this page read it, or when its asset URLs could not authenticate. Unsigned URLs carry a key only when one arrived in the query,
  * so a third-party page with neither a signature nor a token in its URLs has
  * no credential at all. A signed-in page does: its unsigned URLs authenticate
  * by cookie, which is what `allowUnsignedWithoutToken` says.
@@ -58,6 +58,9 @@ export async function buildInlineEmbedManifest(
 		if (settingsData instanceof EmbedSettingsReadFailure) {
 			throw settingsData.cause
 		}
+		// Read beside the publication, not after it, so the two can disagree.
+		// The client's own request reads them in order.
+		if (!settingsData) return null
 		return await composeEmbedSceneManifest(
 			sceneId,
 			toPublishedModelRow(previewScene),

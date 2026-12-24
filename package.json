@@ -132,8 +132,8 @@
 		"@typescript-eslint/eslint-plugin": "8.74.0",
 		"@typescript-eslint/parser": "8.74.0",
 		"@vitejs/plugin-react": "catalog:",
-		"@vitest/coverage-v8": "5.0.5",
-		"@vitest/ui": "5.0.5",
+		"@vitest/coverage-v8": "5.1.2",
+		"@vitest/ui": "5.1.2",
 		"babel-plugin-react-compiler": "1.0.0",
 		"chromatic": "^18.17.0",
 		"drizzle-kit": "^0.31.11",
@@ -178,7 +178,7 @@
 		"vite": "catalog:",
 		"vite-plugin-devtools-json": "^1.1.2",
 		"vite-plugin-dts": "catalog:",
-		"vitest": "5.0.5",
+		"vitest": "5.1.2",
 		"vitest-fail-on-console": "0.10.1"
 	},
 	"nx": {

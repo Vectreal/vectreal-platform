@@ -172,7 +172,8 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 	},
 	'lib/domain/user/user-repository.server.ts': {
 		findDefaultProjectDb: "looks in the person's own organization",
-		getOrCreateDefaultProjectDb: "adds to the person's own organization"
+		getOrCreateDefaultProjectDb: "adds to the person's own organization",
+		saveOnboarding: 'renames only in the organization the person owns'
 	},
 
 	// For visitors, who are nobody's member

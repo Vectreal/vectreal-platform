@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
 import { getDbClient } from '../../../db/client'
 import { projects } from '../../../db/schema/project/projects'
@@ -33,7 +33,8 @@ export async function findOEmbedScene(
 ): Promise<OEmbedScene> {
 	const [row] = await db
 		.select({
-			name: scenes.name,
+			// The name visitors get: a live scene's until its next publish.
+			name: sql<string>`coalesce(${scenePublished.liveCopy} ->> 'name', ${scenes.name})`,
 			allowedEmbedDomains: projects.allowedEmbedDomains,
 			embedRestricted: projects.embedRestricted
 		})

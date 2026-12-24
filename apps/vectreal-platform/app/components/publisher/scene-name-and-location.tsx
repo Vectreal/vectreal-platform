@@ -247,6 +247,12 @@ const LocationPicker = ({ open }: LocationPickerProps) => {
 									projects.map((p) => (
 										<SelectItem key={p.id} value={p.id}>
 											{p.name}
+											{p.organizationName ? ' ' : null}
+											{p.organizationName ? (
+												<span className="text-muted-foreground">
+													{p.organizationName}
+												</span>
+											) : null}
 										</SelectItem>
 									))
 								)}
@@ -314,7 +320,8 @@ const LocationRow = ({ open, authenticated, onToggle }: LocationRowProps) => {
 			aria-label="Toggle save location picker"
 		>
 			<FolderOpen className="h-3 w-3 shrink-0" />
-			<span className="min-w-0 grow truncate text-left">
+			{/* The folder alone on a phone, where the name needs the room; the picker names the place. */}
+			<span className="min-w-0 grow truncate text-left max-sm:hidden">
 				{locationLabel ?? (
 					<span className="text-inherit italic">Choose save location…</span>
 				)}
@@ -327,7 +334,7 @@ const LocationRow = ({ open, authenticated, onToggle }: LocationRowProps) => {
 			)}
 			<ChevronDown
 				className={cn(
-					'h-3 w-3 shrink-0 transition-transform duration-200',
+					'h-3 w-3 shrink-0 transition-transform duration-200 max-sm:hidden',
 					open && 'rotate-180'
 				)}
 			/>
@@ -384,7 +391,7 @@ export function SceneNameAndLocation({
 				{authenticated ? (
 					<>
 						<Separator orientation="vertical" className="h-4 shrink-0" />
-						<div className="max-w-[48%] min-w-0 shrink">
+						<div className="max-w-[48%] min-w-0 shrink max-sm:max-w-none max-sm:shrink-0">
 							<LocationRow
 								open={locationOpen}
 								authenticated={authenticated}

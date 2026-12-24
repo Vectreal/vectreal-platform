@@ -25,7 +25,8 @@ const MANIFEST_FORMAT = 'v4'
 
 /**
  * Returns a weak ETag for the scene manifest based on the scene ID and the
- * timestamp of the last settings save. Returns null when no timestamp is
+ * time its settings last changed for whoever reads them: the last save, or a
+ * live copy's `live_copy_updated_at`, which every change to a copy must move. Returns null when no timestamp is
  * available so callers can skip caching headers entirely.
  *
  * An embed manifest also names a publication, which is folded into its tag.

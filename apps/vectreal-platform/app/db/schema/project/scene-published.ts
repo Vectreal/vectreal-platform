@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import {
 	index,
+	json,
 	pgPolicy,
 	pgTable,
 	text,
@@ -14,6 +15,8 @@ import { canAccessScene, canManageScene, isUserSelf } from '../rls'
 import { assets } from './assets'
 import { sceneSettings } from './scene-settings'
 import { scenes } from './scenes'
+
+import type { LiveSceneCopy } from '../../../lib/domain/scene/live-scene-copy'
 
 export const scenePublished = pgTable(
 	'scene_published',
@@ -37,6 +40,13 @@ export const scenePublished = pgTable(
 		 * recorded, which therefore cannot say.
 		 */
 		sourceFingerprint: text('source_fingerprint'),
+		/**
+		 * What visitors see around the GLB. Null when none was taken: the saved
+		 * scene is then what they see.
+		 */
+		liveCopy: json('live_copy').$type<LiveSceneCopy>(),
+		/** When what the copy holds last changed for visitors. */
+		liveCopyUpdatedAt: timestamp('live_copy_updated_at'),
 		publishedAt: timestamp('published_at').defaultNow().notNull(),
 		// The work outlives its author's account.
 		publishedBy: uuid('published_by').references(() => users.id, {

@@ -52,6 +52,7 @@ describe('groupSceneFiles', () => {
 	it('lists what a visitor loads as Live, and the rest under what it is for', () => {
 		const { groups } = groupSceneFiles({
 			published: PUBLISHED,
+			liveAssets: MODEL,
 			modelAssets: MODEL,
 			servedIds: new Set(['bake']),
 			source: SOURCE,
@@ -71,6 +72,7 @@ describe('groupSceneFiles', () => {
 	it('sums every file once, so the groups add up to what is stored', () => {
 		const { groups, storedBytes } = groupSceneFiles({
 			published: PUBLISHED,
+			liveAssets: MODEL,
 			modelAssets: MODEL,
 			servedIds: new Set(['bake', 'thumb']),
 			source: SOURCE,
@@ -85,6 +87,7 @@ describe('groupSceneFiles', () => {
 	it('lists a draft with no publish without a Live group', () => {
 		const { groups } = groupSceneFiles({
 			published: null,
+			liveAssets: MODEL,
 			modelAssets: MODEL,
 			servedIds: new Set(),
 			source: null,
@@ -99,6 +102,7 @@ describe('groupSceneFiles', () => {
 		const noted = (compressesGeometryOnPublish: boolean) =>
 			groupSceneFiles({
 				published: null,
+				liveAssets: MODEL,
 				modelAssets: MODEL,
 				servedIds: new Set(),
 				source: null,
@@ -111,6 +115,32 @@ describe('groupSceneFiles', () => {
 	})
 })
 
+describe('a live copy beside a later save', () => {
+	const RETAKEN = file('thumb-2', 'scene-thumbnail.webp', 40_000)
+	const ARTWORK = file('art', 'marker.png', 5_000)
+
+	it('lists what only visitors still get as Live, and the new picture as draft', () => {
+		const { groups, storedBytes } = groupSceneFiles({
+			published: PUBLISHED,
+			liveAssets: [BAKE, THUMBNAIL, ARTWORK],
+			modelAssets: [BUFFER, BAKE, RETAKEN],
+			servedIds: new Set(['bake', 'thumb', 'art']),
+			source: null,
+			finish: null,
+			compressesGeometryOnPublish: false
+		})
+
+		expect(groups.map((g) => [g.key, g.files.map((f) => f.id)])).toEqual([
+			['live', ['glb', 'bake', 'thumb', 'art']],
+			['draft', ['bin', 'thumb-2']]
+		])
+		// The shadow both use is stored once, and counted once.
+		expect(storedBytes).toBe(
+			1_698_092 + 31_494 + 29_716 + 5_000 + 2_902_308 + 40_000
+		)
+	})
+})
+
 describe('buildSceneFiles', () => {
 	const build = (
 		settings: Parameters<typeof buildSceneFiles>[0]['settings'],
@@ -120,6 +150,7 @@ describe('buildSceneFiles', () => {
 			sceneId: 'scene-1',
 			published,
 			settings,
+			liveAssets: MODEL,
 			modelAssets: MODEL,
 			source: SOURCE,
 			finish: FINISH,
@@ -173,6 +204,7 @@ describe("a thumbnail's prepared sizes", () => {
 	it('are counted in the thumbnail row rather than listed', () => {
 		const { groups, storedBytes } = groupSceneFiles({
 			published: null,
+			liveAssets: SIZED,
 			modelAssets: SIZED,
 			servedIds: new Set(),
 			source: null,
@@ -199,6 +231,7 @@ describe("a thumbnail's prepared sizes", () => {
 			sceneId: 'scene-1',
 			published: PUBLISHED,
 			settings: { presentation: { showLoadingThumbnail: true } },
+			liveAssets: SIZED,
 			modelAssets: SIZED,
 			source: null,
 			finish: null,
