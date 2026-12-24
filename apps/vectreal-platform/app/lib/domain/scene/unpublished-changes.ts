@@ -179,6 +179,7 @@ function visibleSettings(settings: SceneSettings) {
 	})
 	const cameras = camera?.cameras ?? []
 	const { background, ...light } = resolveLighting(settings)
+	const program = normalizedOr(settings.animation, normalizeSceneAnimation)
 
 	return {
 		...embedded,
@@ -195,7 +196,8 @@ function visibleSettings(settings: SceneSettings) {
 			.filter(isPairedHotspotCamera)
 			.map(({ initial: _initial, ...entry }) => entry),
 		hotspots: embedded.hotspots?.map(visibleMarker),
-		animation: visibleAnimation(settings.animation, embedded.hotspots),
+		animation: visibleProgram(program),
+		clipSpeeds: markerClipSpeeds(program, embedded.hotspots),
 		presentation: visiblePresentation(filled.presentation),
 		// `redactSettingsForEmbed` leaves the edits out: they are in the model.
 		materials: filled.materials
@@ -211,45 +213,64 @@ function visibleMarker(marker: HotspotDefinition): Partial<HotspotDefinition> {
 	return visible ? marker : { id, visible, linkedCameraId }
 }
 
-/**
- * The program visitors see play. While it is off, only the speed of the clips
- * a marker starts is left to compare, which those take from it either way.
- *
- * Clips play by `order`, so their place in the list says nothing, and where
- * one sat in the source is the Publisher's own note, rewritten when a changed
- * model moves it.
- */
-function visibleAnimation(
-	animation: AnimationSettings | undefined,
-	markers: readonly HotspotDefinition[] = []
-) {
-	const program = normalizedOr(animation, normalizeSceneAnimation)
+const programClips = (program: AnimationSettings | undefined) => {
 	const stored = program?.clips as unknown
-	const clips = (Array.isArray(stored) ? stored : []).filter(
+	return (Array.isArray(stored) ? stored : []).filter(
 		(clip): clip is AnimationClipConfig => Boolean(clip)
 	)
-	if (!program?.enabled) {
-		return markers.flatMap(({ linkedAnimationClipId: clipId }) =>
-			clipId
-				? {
-						clipId,
-						timeScale:
-							clips.find((clip) => clip.clipId === clipId)?.timeScale ?? 1
-					}
-				: []
-		)
-	}
-	return {
-		...program,
-		clips: clips
-			.map(({ sourceName: _name, sourceIndex: _index, ...clip }) => clip)
-			.sort((a, b) => a.order - b.order)
-	}
 }
 
 /**
- * The lighting as it is drawn: what belongs to occlusion that is not live, and
- * to a light switched off, waits for it to be switched on.
+ * The program visitors see play, or null while it is off.
+ *
+ * Clips play one after the other by `order`, so neither their place in the
+ * list nor the number itself says anything, and one left out plays nothing.
+ * Where a clip sat in the source is the Publisher's own note, rewritten when
+ * a changed model moves it.
+ */
+const visibleProgram = (program: AnimationSettings | undefined) =>
+	program?.enabled
+		? {
+				...program,
+				clips: programClips(program)
+					.filter(({ enabled }) => enabled)
+					.sort((a, b) => a.order - b.order)
+					.map(
+						({
+							order: _order,
+							sourceName: _name,
+							sourceIndex: _index,
+							...clip
+						}) => clip
+					)
+			}
+		: null
+
+/**
+ * How fast each clip a marker starts plays, by clip. A marker takes the speed
+ * from the program whether that is on or off, and includes the clip or not.
+ */
+const markerClipSpeeds = (
+	program: AnimationSettings | undefined,
+	markers: readonly HotspotDefinition[] = []
+) =>
+	new Map(
+		markers.flatMap(({ visible, linkedAnimationClipId: clipId }) =>
+			visible && clipId
+				? [
+						[
+							clipId,
+							programClips(program).find((clip) => clip.clipId === clipId)
+								?.timeScale ?? 1
+						] as const
+					]
+				: []
+		)
+	)
+
+/**
+ * The lighting as it is drawn: what belongs to occlusion that is not live, to
+ * a light switched off or to a beam not shown waits for it to be switched on.
  */
 function visibleLight({
 	occlusion,
@@ -264,7 +285,9 @@ function visibleLight({
 		localLights: localLights
 			.filter(({ enabled }) => enabled)
 			// Names a light in the Lighting tool only.
-			.map(({ name: _name, ...rest }) => rest)
+			.map(({ name: _name, haze, ...rest }) =>
+				rest.beamVisible ? { ...rest, haze } : rest
+			)
 	}
 }
 
@@ -377,7 +400,14 @@ const SECTION_COMPARISONS: Record<SceneSettingsKey, SectionComparison> = {
 	interactions: when('Hotspots', ({ interactions }) =>
 		(interactions ?? []).filter(({ enabled }) => enabled !== false)
 	),
-	animation: when('Animation', ({ animation }) => animation),
+	// A clip only one version's markers start is the marker's change, not the
+	// program's.
+	animation: (live, current) =>
+		[...live.clipSpeeds].some(
+			([clipId, speed]) => (current.clipSpeeds.get(clipId) ?? speed) !== speed
+		)
+			? ['Animation']
+			: when('Animation', ({ animation }) => animation)(live, current),
 	presentation: (live, current) =>
 		(Object.keys(live.presentation) as PresentationKey[]).flatMap((field) => {
 			const before = live.presentation[field]

@@ -220,6 +220,27 @@ describe('describeUnpublishedChanges', () => {
 		).toEqual([])
 	})
 
+	it('names only the marker when it starts another clip, or in another order', () => {
+		const starting = (...clipIds: string[]): SceneVersion => ({
+			settings: {
+				hotspots: clipIds.map((linkedAnimationClipId, index) => ({
+					...marker,
+					id: `marker-${index}`,
+					linkedAnimationClipId
+				}))
+			}
+		})
+		expect(
+			describeUnpublishedChanges(starting('open'), starting('close'))
+		).toEqual(['Hotspots'])
+		expect(
+			describeUnpublishedChanges(
+				starting('open', 'close'),
+				starting('close', 'open')
+			)
+		).toEqual(['Hotspots'])
+	})
+
 	it('names the scene name and description', () => {
 		expect(
 			describeUnpublishedChanges(scene, { ...scene, name: 'Stool' })
@@ -438,6 +459,51 @@ describe('describeUnpublishedChanges', () => {
 					}
 				)
 			).toEqual([])
+		})
+
+		it('how a clip the program leaves out would play', () => {
+			const withClip = (loop: string, order: number): SceneVersion => ({
+				settings: {
+					animation: {
+						...animation,
+						clips: [
+							{ clipId: 'a', enabled: true, order: 1 },
+							{ clipId: 'b', enabled: false, order, loop }
+						] as never
+					}
+				}
+			})
+			expect(
+				describeUnpublishedChanges(withClip('repeat', 0), withClip('once', 2))
+			).toEqual([])
+		})
+
+		it('the haze of a beam not shown', () => {
+			const [light] = defaultLighting.lights ?? []
+			const hazy = (haze: number, beamVisible: boolean): SceneVersion => ({
+				settings: {
+					lighting: {
+						...defaultLighting,
+						lights: light ? [light] : [],
+						localLights: [
+							{
+								id: 'l',
+								type: 'spot',
+								enabled: true,
+								position: [0, 1, 0],
+								beamVisible,
+								haze
+							}
+						]
+					}
+				}
+			})
+			expect(
+				describeUnpublishedChanges(hazy(0.4, false), hazy(0.9, false))
+			).toEqual([])
+			expect(
+				describeUnpublishedChanges(hazy(0.4, true), hazy(0.9, true))
+			).toEqual(['Lighting'])
 		})
 
 		it('clips stored in another place with the same order', () => {
