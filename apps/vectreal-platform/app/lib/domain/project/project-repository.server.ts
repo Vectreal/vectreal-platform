@@ -1,10 +1,14 @@
 import { asc, count, eq, inArray } from 'drizzle-orm'
 
 import { getDbClient, type DbExecutor } from '../../../db/client'
+import { organizations } from '../../../db/schema/core/organizations'
 import { assets } from '../../../db/schema/project/assets'
 import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
-import { visibleProjects } from '../access/visible-projects.server'
+import {
+	organizationNameAmongSeveral,
+	visibleProjects
+} from '../access/visible-projects.server'
 import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
 import {
@@ -38,31 +42,37 @@ export async function getUserProjects(userId: string): Promise<
 	Array<{
 		project: typeof projects.$inferSelect
 		organizationId: string
+		organizationName: string | null
 	}>
 > {
 	const visible = visibleProjects(db, userId)
 	return await db
 		.select({
 			project: projects,
-			organizationId: projects.organizationId
+			organizationId: projects.organizationId,
+			organizationName: organizationNameAmongSeveral(userId)
 		})
 		.from(projects)
 		.innerJoin(visible, eq(visible.projectId, projects.id))
+		.innerJoin(organizations, eq(organizations.id, projects.organizationId))
 }
 
 export async function getSidebarProjects(
 	userId: string,
 	limit = 3
-): Promise<Array<{ id: string; name: string; organizationId: string }>> {
+): Promise<
+	Array<{ id: string; name: string; organizationName: string | null }>
+> {
 	const visible = visibleProjects(db, userId)
 	return await db
 		.select({
 			id: projects.id,
 			name: projects.name,
-			organizationId: projects.organizationId
+			organizationName: organizationNameAmongSeveral(userId)
 		})
 		.from(projects)
 		.innerJoin(visible, eq(visible.projectId, projects.id))
+		.innerJoin(organizations, eq(organizations.id, projects.organizationId))
 		.orderBy(asc(projects.name))
 		.limit(limit)
 }

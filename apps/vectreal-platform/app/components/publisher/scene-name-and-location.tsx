@@ -247,6 +247,12 @@ const LocationPicker = ({ open }: LocationPickerProps) => {
 									projects.map((p) => (
 										<SelectItem key={p.id} value={p.id}>
 											{p.name}
+											{p.organizationName ? ' ' : null}
+											{p.organizationName ? (
+												<span className="text-muted-foreground">
+													{p.organizationName}
+												</span>
+											) : null}
 										</SelectItem>
 									))
 								)}

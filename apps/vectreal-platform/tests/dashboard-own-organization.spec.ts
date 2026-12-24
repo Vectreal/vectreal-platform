@@ -31,7 +31,7 @@ vi.mock('../app/lib/domain/billing/entitlement-service.server', () => ({
 }))
 vi.mock('../app/lib/domain/project/project-repository.server', () => ({
 	getSidebarProjects: vi.fn(async () => [
-		{ id: 'project-1', name: 'Atrium', organizationId: 'joined-first' }
+		{ id: 'project-1', name: 'Atrium', organizationName: 'Joined first' }
 	])
 }))
 vi.mock('../app/lib/domain/user/user-repository.server', () => ({
