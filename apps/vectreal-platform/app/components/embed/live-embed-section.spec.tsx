@@ -140,24 +140,51 @@ describe('who can see a live scene', () => {
 })
 
 describe('the live embed', () => {
-	it('offers the keyless snippet', async () => {
+	const copied = async () => {
+		await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+		return writeText.mock.calls[0]?.[0] ?? ''
+	}
+	const pickFormat = async (name: string) => {
+		fireEvent.keyDown(
+			await screen.findByRole('button', { name: EMBED_COPY.copyOptions }),
+			{ key: 'Enter' }
+		)
+		fireEvent.click(await screen.findByRole('menuitem', { name }))
+	}
+
+	it('copies the keyless HTML snippet', async () => {
 		renderSection(keysApi({ allowedDomains: [], embedRestricted: false }))
 
-		// The URL view, shown first.
-		const code = await screen.findByRole('group', { name: EMBED_COPY.tabUrl })
-		expect(code.textContent).toContain(`/embed/${PROJECT_ID}/${SCENE_ID}`)
-		expect(code.textContent).not.toContain('token=')
+		fireEvent.click(
+			await screen.findByRole('button', { name: 'Copy embed code' })
+		)
+
+		const html = await copied()
+		expect(html).toContain('<iframe')
+		// The SDK code holds an iframe too.
+		expect(html).not.toContain('VectrealEmbed')
+		expect(html).toContain(`/embed/${PROJECT_ID}/${SCENE_ID}`)
+		expect(html).not.toContain('token=')
+	})
+
+	it.each([
+		['Copy HTML', /^(?![^]*VectrealEmbed)[^]*<iframe/],
+		['Copy SDK', /VectrealEmbed/],
+		['Copy URL', new RegExp(`^http\\S+/embed/${PROJECT_ID}/${SCENE_ID}$`)]
+	])('has %s in its menu', async (name, expected) => {
+		renderSection(keysApi({ allowedDomains: [], embedRestricted: false }))
+
+		await pickFormat(name)
+
+		expect(await copied()).toMatch(expected)
 	})
 
 	it('copies the snippet handed to a coding agent', async () => {
 		renderSection(keysApi({ allowedDomains: [], embedRestricted: false }))
 
-		fireEvent.click(
-			await screen.findByRole('button', { name: 'Copy for your agent' })
-		)
+		await pickFormat('Copy for your agent')
 
-		await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
-		const prompt = writeText.mock.calls[0]?.[0] ?? ''
+		const prompt = await copied()
 		expect(prompt).toMatch(/^Add this Vectreal 3D scene to the site/)
 		expect(prompt).toContain(`Scene id: ${SCENE_ID}`)
 		// jsdom's origin is localhost, so the prompt says the URL is for trying
@@ -165,5 +192,21 @@ describe('the live embed', () => {
 		expect(prompt).toContain('local development instance')
 		expect(prompt).not.toContain('No API key is needed')
 		expect(prompt).toContain('It loads on any site.')
+	})
+
+	it('opens the embed as a visitor loads it', async () => {
+		const open = vi.spyOn(window, 'open').mockReturnValue(null)
+		renderSection(keysApi({ allowedDomains: [], embedRestricted: false }))
+
+		fireEvent.click(
+			await screen.findByRole('button', { name: 'Open the live scene' })
+		)
+
+		expect(open).toHaveBeenCalledWith(
+			expect.stringContaining(`/embed/${PROJECT_ID}/${SCENE_ID}`),
+			'_blank',
+			'noopener'
+		)
+		open.mockRestore()
 	})
 })

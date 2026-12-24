@@ -36,8 +36,8 @@ const answered = (
 
 /**
  * A live scene's embed, first on the Publisher's publish panel: who can see
- * it, the keyless snippet, and the copy for a coding agent. One story per
- * thing the visibility line can say, and the line's place while the
+ * it, and the button that copies its keyless snippet. One story per thing
+ * the visibility line can say, and the line's place while the
  * project's settings load.
  */
 const meta = {
