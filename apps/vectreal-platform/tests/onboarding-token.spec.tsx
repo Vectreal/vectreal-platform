@@ -12,11 +12,11 @@ import OnboardingPage, {
 import type { ComponentProps } from 'react'
 
 const mocks = vi.hoisted(() => ({
-	updateUserProfile: vi.fn(async () => undefined)
+	saveOnboarding: vi.fn(async () => undefined)
 }))
 
 vi.mock('../app/lib/domain/user/user-repository.server', () => ({
-	updateUserProfile: mocks.updateUserProfile
+	saveOnboarding: mocks.saveOnboarding
 }))
 vi.mock('../app/lib/domain/auth/auth-loader.server', () => ({
 	loadAuthenticatedUser: async () => ({
@@ -42,12 +42,12 @@ beforeEach(() => {
 
 it('saves nothing for another site', async () => {
 	expect((await answer('https://elsewhere.test')).status).toBe(403)
-	expect(mocks.updateUserProfile).not.toHaveBeenCalled()
+	expect(mocks.saveOnboarding).not.toHaveBeenCalled()
 })
 
 it('saves and moves on for the page itself', async () => {
 	expect((await answer('http://localhost')).status).toBe(302)
-	expect(mocks.updateUserProfile).toHaveBeenCalledOnce()
+	expect(mocks.saveOnboarding).toHaveBeenCalledOnce()
 })
 
 it('gets the token from the page', async () => {
@@ -60,7 +60,7 @@ it('gets the token from the page', async () => {
 			Component: () => (
 				<AuthenticityTokenProvider token="csrf-token">
 					<OnboardingPage
-						{...({ loaderData: {} } as unknown as ComponentProps<
+						{...({ loaderData: { name: null } } as unknown as ComponentProps<
 							typeof OnboardingPage
 						>)}
 					/>

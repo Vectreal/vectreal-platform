@@ -10,12 +10,14 @@ const {
 	findDefaultOrganizationId,
 	getOrCreateDefaultOrganization,
 	getOrgSubscription,
+	getPersonalName,
 	getUserOrganizations,
 	setUpUser
 } = vi.hoisted(() => ({
 	findDefaultOrganizationId: vi.fn(),
 	getOrCreateDefaultOrganization: vi.fn(),
 	getOrgSubscription: vi.fn(),
+	getPersonalName: vi.fn(),
 	getUserOrganizations: vi.fn(),
 	setUpUser: vi.fn()
 }))
@@ -37,6 +39,7 @@ vi.mock('../app/lib/domain/project/project-repository.server', () => ({
 vi.mock('../app/lib/domain/user/user-repository.server', () => ({
 	findDefaultOrganizationId,
 	getOrCreateDefaultOrganization,
+	getPersonalName,
 	getUserOrganizations
 }))
 
@@ -63,6 +66,20 @@ describe('dashboard layout loader', () => {
 
 		expect(await load()).toMatchObject({
 			data: { organizationId: 'own', plan: 'pro' }
+		})
+	})
+
+	it('names the person as stored, and by their address without a name', async () => {
+		findDefaultOrganizationId.mockResolvedValue('own')
+
+		getPersonalName.mockResolvedValueOnce('Lena Hoff')
+		expect(await load()).toMatchObject({
+			data: { actor: { name: 'Lena Hoff' } }
+		})
+
+		getPersonalName.mockResolvedValueOnce(null)
+		expect(await load()).toMatchObject({
+			data: { actor: { name: 'person@example.test' } }
 		})
 	})
 

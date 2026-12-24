@@ -5,7 +5,13 @@ import { cn } from '@shared/utils'
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import { ArrowLeft, ArrowRight, LayoutDashboard } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, redirect, useFetcher, type MetaFunction } from 'react-router'
+import {
+	data,
+	Link,
+	redirect,
+	useFetcher,
+	type MetaFunction
+} from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 
 import { PostHogIdentify } from '../../components/consent/posthog-identify'
@@ -13,7 +19,8 @@ import { AuthErrorBoundary } from '../../components/errors'
 import { clearReferralAttribution } from '../../lib/domain/analytics/referral-attribution'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import { getSafeNextPath } from '../../lib/domain/auth/auth-redirect.server'
-import { updateUserProfile } from '../../lib/domain/user/user-repository.server'
+import { personalName } from '../../lib/domain/user/given-names'
+import { saveOnboarding } from '../../lib/domain/user/user-repository.server'
 import { ensureSameOriginMutation } from '../../lib/http/csrf.server'
 import { usePostHog } from '../../lib/posthog/posthog-react'
 import { buildMeta } from '../../lib/seo'
@@ -22,7 +29,7 @@ import {
 	type OnboardingProfile,
 	type OnboardingProfileKey,
 	CONTENT_VARIANTS,
-	STEPS
+	onboardingSteps
 } from './onboarding-steps'
 import { WelcomeVisual } from './onboarding-visuals'
 
@@ -41,8 +48,8 @@ export const meta: MetaFunction = () =>
 // ─── Loader ───────────────────────────────────────────────────────────────────
 
 export async function loader({ request }: Route.LoaderArgs) {
-	const { user } = await loadAuthenticatedUser(request)
-	return Response.json({ user })
+	const { user, userWithDefaults } = await loadAuthenticatedUser(request)
+	return data({ user, name: personalName(userWithDefaults.user.name) })
 }
 
 // ─── Action ───────────────────────────────────────────────────────────────────
@@ -58,7 +65,8 @@ export async function action({ request }: Route.ActionArgs) {
 		return v.trim()
 	}
 
-	await updateUserProfile(userWithDefaults.user.id, {
+	await saveOnboarding(userWithDefaults.user.id, {
+		name: toNullable(formData.get('name')),
 		role: toNullable(formData.get('role')),
 		useCase: toNullable(formData.get('useCase')),
 		companyName: toNullable(formData.get('companyName')),
@@ -142,14 +150,6 @@ const StepDot = ({
 	</button>
 )
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-interface LoaderUser {
-	id?: string
-	email?: string
-	user_metadata?: { name?: string; full_name?: string }
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
@@ -161,6 +161,7 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 	const [direction, setDirection] = useState(1)
 	const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set())
 	const [profile, setProfile] = useState<OnboardingProfile>({
+		name: null,
 		role: null,
 		useCase: null,
 		companyName: null,
@@ -172,19 +173,14 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 	const textInputRef = useRef<HTMLInputElement>(null)
 	const isSubmitting = fetcher.state !== 'idle'
 
-	const user = (loaderData as { user?: LoaderUser })?.user
+	const { user, name } = loaderData
+	// Fixed for the visit: the answer must not take its own question away.
+	const [steps] = useState(() => onboardingSteps(name !== null))
+	const userName = profile.name ?? name
 
-	const rawName =
-		user?.user_metadata?.name ?? user?.email?.split('@')[0] ?? null
-
-	const userName = rawName
-		?.split(' ')
-		.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-		.join(' ')
-
-	const step = STEPS[currentStep]
+	const step = steps[currentStep]
 	const isFirst = currentStep === 0
-	const isLast = currentStep === STEPS.length - 1
+	const isLast = currentStep === steps.length - 1
 
 	// Clear referral attribution on mount — user has now signed up and passed through the attribution pipeline
 	useEffect(() => {
@@ -283,7 +279,7 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 					<div className="relative flex flex-1 overflow-hidden">
 						<AnimatePresence mode="wait" custom={direction} initial={false}>
 							<motion.div
-								key={step.id}
+								key={step.fieldKey}
 								custom={direction}
 								variants={CONTENT_VARIANTS}
 								initial="enter"
@@ -294,12 +290,12 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 								{/* Step counter */}
 								<p className="text-muted-foreground mb-4 text-[10px] font-semibold tracking-[0.2em] uppercase">
 									{String(currentStep + 1).padStart(2, '0')} /{' '}
-									{String(STEPS.length).padStart(2, '0')}
+									{String(steps.length).padStart(2, '0')}
 								</p>
 
 								{/* Title */}
 								<h1 className="mb-3 text-5xl leading-snug font-medium">
-									{step.id === 0 && userName
+									{step.fieldKey === 'role' && userName
 										? `Hey ${userName}, welcome.`
 										: step.title}
 								</h1>
@@ -322,8 +318,9 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 										placeholder={step.placeholder}
 										value={profile[step.fieldKey] ?? ''}
 										onChange={(e) => setField(step.fieldKey, e.target.value)}
+										aria-label={step.title}
 										className="max-w-xs"
-										autoComplete="organization"
+										autoComplete={step.autoComplete}
 									/>
 								)}
 							</motion.div>
@@ -334,9 +331,9 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 					<div className="shrink-0 px-10 pt-4 pb-8">
 						{/* Step dots */}
 						<div className="mb-5 flex items-center justify-center">
-							{STEPS.map((s, i) => (
+							{steps.map((s, i) => (
 								<StepDot
-									key={s.id}
+									key={s.fieldKey}
 									index={i}
 									active={i === currentStep}
 									completed={completedSteps.has(i)}
