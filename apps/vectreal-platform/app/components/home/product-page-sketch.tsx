@@ -37,7 +37,8 @@ export const SceneStill = ({
 	/** For the pictures, such as where a wide crop of them sits. */
 	className?: string
 }) => (
-	<div className="absolute inset-0 grid">
+	// The one row is the frame's height; an auto row would be the picture's, and a wide frame would cut its foot instead of cropping it.
+	<div className="absolute inset-0 grid grid-cols-1 grid-rows-1">
 		{FABRICS.map((one) => (
 			<img
 				key={one}
@@ -78,9 +79,9 @@ const LAYOUT: Record<
 	},
 	campaign: {
 		page: 'grid-cols-1',
-		scene: 'aspect-21/8',
-		// A close-up of the velvet: the whole chair does not fit so wide a crop.
-		still: 'object-[50%_30%] scale-125',
+		// As wide as the still can be cropped with the whole chair in it, legs and backrest.
+		scene: 'aspect-9/4',
+		still: 'object-[50%_64%]',
 		bars: 'flex-row *:last:hidden'
 	},
 	storefront: {
