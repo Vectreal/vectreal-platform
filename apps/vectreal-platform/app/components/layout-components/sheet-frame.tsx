@@ -18,9 +18,11 @@ export const SheetFrame = ({
 	/** More room around each band, for a page whose sections are tall: the home page. */
 	spacious?: boolean
 }) => (
-	<div className={styles.sheet} data-spacious={spacious ? '' : undefined}>
-		<div aria-hidden="true" className={styles.rules} />
-		{children}
+	<div className={styles.clip}>
+		<div className={styles.sheet} data-spacious={spacious ? '' : undefined}>
+			<div aria-hidden="true" className={styles.rules} />
+			{children}
+		</div>
 	</div>
 )
 

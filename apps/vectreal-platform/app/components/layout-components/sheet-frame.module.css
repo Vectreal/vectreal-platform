@@ -6,6 +6,16 @@
   band inside the rules. The one place on the site that groups with lines:
   the rules are the page's drafting frame, never a box drawn around content.
 */
+
+/*
+  Trims what reaches past the window, such as a glow or a full-width layer,
+  without a scroll box, which would end `position: sticky` inside. On a box of
+  its own: on the sheet, which is a stacking context, iOS Safari draws every
+  sticky child a few pixels off while the page scrolls.
+*/
+.clip {
+	overflow-x: clip;
+}
 .sheet {
 	--rule: color-mix(in oklch, var(--foreground) 11%, transparent);
 	/* Where the rules stand: the measure's content edge, never closer to the window than its gutter. */
@@ -16,7 +26,6 @@
 
 	position: relative;
 	isolation: isolate;
-	overflow-x: clip;
 	border-bottom: 1px solid var(--rule);
 }
 @media (min-width: 48rem) {
