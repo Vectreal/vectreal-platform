@@ -107,6 +107,14 @@ describe('with consent', () => {
 		})
 	}
 
+	it('gives up a view another tab took back', async () => {
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		otherTabStores('[]')
+		expect(viewOf(hook, 'folder-1')).toBe('grid')
+		expect(localStorage.getItem(STORAGE_KEY)).toBe('[]')
+	})
+
 	it('takes over what another tab stored', async () => {
 		const hook = await load()
 		const { result } = renderHook(() => hook('folder-1'))
