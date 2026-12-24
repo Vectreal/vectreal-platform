@@ -198,8 +198,8 @@ export async function composeEmbedSceneManifest(
 	if (!settingsData) {
 		return {
 			sceneId,
-			// Taken offline since the caller read the publication. The saved name
-			// may be one nobody published.
+			// Taken offline since the caller read the publication, or never saved
+			// with settings. The saved name may be one nobody published.
 			meta: null,
 			publishedModel,
 			settings: null,

@@ -88,6 +88,13 @@ afterEach(() => {
 	vi.unstubAllEnvs()
 })
 
+it('leaves the manifest to the client when the scene went live as the page loaded', async () => {
+	vi.mocked(sceneSettingsService.getLiveSceneSettings).mockResolvedValue(null)
+
+	expect(await loadEmbed('?token=vctrl_key')).toBeNull()
+	expect(reportServerError).not.toHaveBeenCalled()
+})
+
 describe('the oEmbed discovery', () => {
 	const loadResponse = async (query: string) =>
 		(await loader({
