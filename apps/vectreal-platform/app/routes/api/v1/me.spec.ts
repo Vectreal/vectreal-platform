@@ -62,4 +62,16 @@ describe('GET /api/v1/me', () => {
 		})
 		expect(getOrgSubscription).toHaveBeenCalledWith('org-1')
 	})
+
+	it('leaves the plan out for an external person', async () => {
+		const response = await loader({
+			request,
+			context: contextFor({ ...actor, role: 'external' })
+		} as unknown as Route.LoaderArgs)
+
+		const body = await response.json()
+		expect(apiSuccessSchema(meSchema).parse(body)).toEqual(body)
+		expect(body.data).not.toHaveProperty('plan')
+		expect(getOrgSubscription).not.toHaveBeenCalled()
+	})
 })

@@ -15,11 +15,13 @@ const {
 	ensureValidCsrfFormData,
 	getProject,
 	getUserOrganizations,
-	reportServerError
+	reportServerError,
+	resolveProjectMembership
 } = vi.hoisted(() => ({
 	getProject: vi.fn(),
 	getUserOrganizations: vi.fn(),
 	reportServerError: vi.fn(),
+	resolveProjectMembership: vi.fn(),
 	updateProject: vi.fn(),
 	ensureValidCsrfFormData: vi.fn()
 }))
@@ -32,6 +34,9 @@ vi.mock('../../../lib/domain/auth/auth-loader.server', () => ({
 vi.mock('../../../lib/domain/project/project-repository.server', () => ({
 	getProject,
 	updateProject
+}))
+vi.mock('../../../lib/domain/dashboard/dashboard-permissions.server', () => ({
+	resolveProjectMembership
 }))
 vi.mock('../../../lib/domain/user/user-repository.server', () => ({
 	getUserOrganizations
@@ -59,6 +64,16 @@ beforeEach(() => {
 })
 
 describe('project edit action', () => {
+	it('leaves the sites as they are for a form that was not shown them', async () => {
+		await submit({ name: 'Storefront' })
+
+		expect(updateProject).toHaveBeenCalledWith(
+			'project-1',
+			{ name: 'Storefront' },
+			'user-1'
+		)
+	})
+
 	it('saves the name and domains, and ignores a slug an older form still sends', async () => {
 		await submit({
 			name: 'Storefront',
@@ -192,7 +207,8 @@ describe('a save the server refuses', () => {
 })
 
 describe('project edit page', () => {
-	const open = (role: string) => {
+	const open = (role: string, isResourceOwner = false) => {
+		resolveProjectMembership.mockResolvedValue({ role, isResourceOwner })
 		getProject.mockResolvedValue({ id: 'project-1', organizationId: 'org-1' })
 		getUserOrganizations.mockResolvedValue([
 			{ organization: { id: 'org-1' }, membership: { role } }
@@ -208,6 +224,18 @@ describe('project edit page', () => {
 	})
 
 	it.each(['owner', 'admin'])('opens for an %s', async (role) => {
-		await expect(open(role)).resolves.toBeDefined()
+		await expect(open(role)).resolves.toMatchObject({
+			data: { canChooseSites: true, canDelete: role === 'owner' }
+		})
+	})
+
+	it('opens for the member who created it, without the sites', async () => {
+		await expect(open('member', true)).resolves.toMatchObject({
+			data: { canChooseSites: false, canDelete: false }
+		})
+	})
+
+	it('refuses a creator who is external now', async () => {
+		await expect(open('external', true)).rejects.toMatchObject({ status: 403 })
 	})
 })

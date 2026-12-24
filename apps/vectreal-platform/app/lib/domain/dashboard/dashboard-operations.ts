@@ -16,16 +16,42 @@
  * table says is what actually happens.
  */
 
-export type MembershipRole = 'owner' | 'admin' | 'member'
+/**
+ * What a membership can say, highest first. The database reads it from here,
+ * and so does everything that sorts people.
+ *
+ * `external` is somebody from outside, brought into single projects. Nobody
+ * picks it: only joining through a project's invitation writes it.
+ */
+export const MEMBERSHIP_ROLES = [
+	'owner',
+	'admin',
+	'member',
+	'external'
+] as const
+
+export type MembershipRole = (typeof MEMBERSHIP_ROLES)[number]
+
+/** The roles a person can be given, which is all a form or a function accepts. */
+export const ASSIGNABLE_ROLES = [
+	'owner',
+	'admin',
+	'member'
+] as const satisfies readonly MembershipRole[]
+
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number]
 
 export type DashboardEntityType = 'project' | 'folder' | 'scene'
 
 export type DashboardOperation =
+	| 'project:open-any'
+	| 'project:open-shared'
 	| 'project:read'
 	| 'project:create'
 	| 'project:update'
 	| 'project-embed-domains:update'
 	| 'project:delete'
+	| 'project-member:manage'
 	| 'scene-folder:create'
 	| 'scene-folder:update'
 	| 'scene-folder:move'
@@ -40,6 +66,7 @@ export type DashboardOperation =
 	| 'organization:update'
 	| 'organization:delete'
 	| 'organization:hand-over'
+	| 'organization-member:read'
 	| 'organization-member:invite'
 	| 'organization-member:update'
 	| 'organization-member:remove'
@@ -73,6 +100,19 @@ const RESOURCE_OWNER_OPERATIONS: ReadonlySet<DashboardOperation> = new Set(
 )
 
 /**
+ * Operations a project's creator may perform on it, for as long as they are a
+ * member. Unlike a folder's creator, whose right does not depend on the role:
+ * somebody who left and came back as an external person manages no project.
+ */
+const PROJECT_CREATOR_OPERATION_LIST = [
+	'project:update',
+	'project-member:manage'
+] as const satisfies readonly DashboardOperation[]
+
+export const PROJECT_CREATOR_OPERATIONS: ReadonlySet<DashboardOperation> =
+	new Set(PROJECT_CREATOR_OPERATION_LIST)
+
+/**
  * Role -> operation table.
  *
  * Declared as a total `Record` so that adding a `DashboardOperation` without
@@ -82,8 +122,15 @@ export const DASHBOARD_OPERATION_ROLES: Record<
 	DashboardOperation,
 	readonly MembershipRole[]
 > = {
-	/** Every member sees the organization's projects and what is in them. */
-	'project:read': ['owner', 'admin', 'member'],
+	/**
+	 * Which projects somebody opens without being added to them: every one of
+	 * the organization, or the ones it shares with its members. Asked in one
+	 * place, `visibleProjects`; everything else here is about a project the
+	 * person can open already.
+	 */
+	'project:open-any': ['owner', 'admin'],
+	'project:open-shared': ['owner', 'admin', 'member'],
+	'project:read': ['owner', 'admin', 'member', 'external'],
 	'project:create': ['owner', 'admin', 'member'],
 	'project:update': ['owner', 'admin'],
 	/**
@@ -99,20 +146,22 @@ export const DASHBOARD_OPERATION_ROLES: Record<
 	 * published embed beneath it, so the stricter of the two rules wins.
 	 */
 	'project:delete': ['owner'],
+	/** Who opens a project, among the people of its organization. */
+	'project-member:manage': ['owner', 'admin'],
 
-	'scene-folder:create': ['owner', 'admin', 'member'],
+	'scene-folder:create': ['owner', 'admin', 'member', 'external'],
 	'scene-folder:update': ['owner', 'admin'],
-	'scene-folder:move': ['owner', 'admin', 'member'],
+	'scene-folder:move': ['owner', 'admin', 'member', 'external'],
 	'scene-folder:delete': ['owner', 'admin'],
 
-	'scene:read': ['owner', 'admin', 'member'],
-	'scene:create': ['owner', 'admin', 'member'],
-	/** Any member may publish in the publisher today; this keeps that rule. */
-	'scene:publish': ['owner', 'admin', 'member'],
-	'scene:unpublish': ['owner', 'admin', 'member'],
-	'scene:update': ['owner', 'admin', 'member'],
+	'scene:read': ['owner', 'admin', 'member', 'external'],
+	'scene:create': ['owner', 'admin', 'member', 'external'],
+	/** Whoever works in a project may publish from it. */
+	'scene:publish': ['owner', 'admin', 'member', 'external'],
+	'scene:unpublish': ['owner', 'admin', 'member', 'external'],
+	'scene:update': ['owner', 'admin', 'member', 'external'],
 	/** Moving is reorganization, not destruction - members organize their own work. */
-	'scene:move': ['owner', 'admin', 'member'],
+	'scene:move': ['owner', 'admin', 'member', 'external'],
 	'scene:delete': ['owner', 'admin'],
 
 	'organization:update': ['owner', 'admin'],
@@ -120,6 +169,11 @@ export const DASHBOARD_OPERATION_ROLES: Record<
 	/** Making someone else the owner and stepping down, in one step. */
 	'organization:hand-over': ['owner'],
 
+	/**
+	 * Its people with their addresses, and what else is the organization's own:
+	 * how large it is and which plan it has.
+	 */
+	'organization-member:read': ['owner', 'admin', 'member'],
 	'organization-member:invite': ['owner', 'admin'],
 	'organization-member:update': ['owner', 'admin'],
 	'organization-member:remove': ['owner', 'admin'],
@@ -143,13 +197,15 @@ export const DASHBOARD_OPERATION_ROLES: Record<
  * The roles that may perform `operation`, for a filter that cannot call
  * `canPerformDashboardOperation` row by row: a SQL `where`, say.
  *
- * Refuses the resource-owner operations at compile time. For those, a role
- * list under-grants: a member who created a folder may still change it.
+ * Refuses the operations a creator may perform too, at compile time. For
+ * those, a role list under-grants: a member who created a folder may still
+ * change it.
  */
 export function rolesFor(
 	operation: Exclude<
 		DashboardOperation,
-		(typeof RESOURCE_OWNER_OPERATION_LIST)[number]
+		| (typeof RESOURCE_OWNER_OPERATION_LIST)[number]
+		| (typeof PROJECT_CREATOR_OPERATION_LIST)[number]
 	>
 ): readonly MembershipRole[] {
 	return DASHBOARD_OPERATION_ROLES[operation]
@@ -159,7 +215,7 @@ export interface DashboardActorContext {
 	role: MembershipRole
 	/**
 	 * True when the actor created the resource being acted on. Only consulted
-	 * for the operations in `RESOURCE_OWNER_OPERATIONS`.
+	 * for the operations a folder's or a project's creator has beside the roles.
 	 */
 	isResourceOwner?: boolean
 }
@@ -173,7 +229,9 @@ export function canPerformDashboardOperation(
 	}
 
 	return (
-		Boolean(actor.isResourceOwner) && RESOURCE_OWNER_OPERATIONS.has(operation)
+		Boolean(actor.isResourceOwner) &&
+		(RESOURCE_OWNER_OPERATIONS.has(operation) ||
+			(PROJECT_CREATOR_OPERATIONS.has(operation) && actor.role === 'member'))
 	)
 }
 
@@ -191,11 +249,14 @@ export class DashboardPermissionError extends Error {
 }
 
 const OPERATION_SUBJECTS: Record<DashboardOperation, string> = {
+	'project:open-any': 'open every project',
+	'project:open-shared': 'open the projects an organization shares',
 	'project:read': 'view this project',
 	'project:create': 'create projects',
 	'project:update': 'edit this project',
 	'project-embed-domains:update': "change this project's allowed domains",
 	'project:delete': 'delete this project',
+	'project-member:manage': 'choose who can open this project',
 	'scene-folder:create': 'create folders',
 	'scene-folder:update': 'rename this folder',
 	'scene-folder:move': 'move this folder',
@@ -210,6 +271,7 @@ const OPERATION_SUBJECTS: Record<DashboardOperation, string> = {
 	'organization:update': 'edit this organization',
 	'organization:delete': 'delete this organization',
 	'organization:hand-over': 'hand over this organization',
+	'organization-member:read': "see an organization's members",
 	'organization-member:invite': 'invite members',
 	'organization-member:update': 'change member roles',
 	'organization-member:remove': 'remove members',
@@ -239,12 +301,17 @@ export function describeDashboardOperationRequirement(
 	operation: DashboardOperation
 ): string {
 	const allowed = DASHBOARD_OPERATION_ROLES[operation]
-	const who =
-		allowed.length === 1 && allowed[0] === 'owner'
-			? 'Only organization owners'
-			: 'Only organization owners and admins'
+	const who = allowed.includes('member')
+		? 'Only members of the organization'
+		: allowed.includes('admin')
+			? 'Only organization owners and admins'
+			: 'Only organization owners'
 
-	return `${who} can ${OPERATION_SUBJECTS[operation]}.`
+	const creator = PROJECT_CREATOR_OPERATIONS.has(operation)
+		? ', and the member who created it,'
+		: ''
+
+	return `${who}${creator} can ${OPERATION_SUBJECTS[operation]}.`
 }
 
 /**

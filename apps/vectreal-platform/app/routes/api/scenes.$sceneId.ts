@@ -10,7 +10,7 @@ import {
 import { SceneChangedError } from '../../lib/domain/access/scene-lock.server'
 import { authorizePreviewRequest } from '../../lib/domain/auth/preview-request-auth.server'
 import { billingRefusalResponse } from '../../lib/domain/billing/billing-refusal-response'
-import { resolveRefusalUpgrade } from '../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../lib/domain/billing/upgrade-action.server'
 import {
 	canPerformDashboardOperation,
 	DashboardPermissionError,
@@ -44,6 +44,7 @@ import {
 	runGuardedSceneMutation,
 	runWithSceneSettingsCoalescing
 } from '../../lib/domain/scene/server/scene-request-guards.server'
+import { SceneSaveRefusedError } from '../../lib/domain/scene/server/scene-settings-service.server'
 import * as sceneSettingsOps from '../../lib/domain/scene/server/scene-settings.operations.server'
 import { SceneSettingsParser } from '../../lib/domain/scene/server/scene-settings.parser.server'
 import * as sceneUploadOps from '../../lib/domain/scene/server/scene-upload.operations.server'
@@ -375,10 +376,13 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		if (error instanceof SceneChangedError) {
 			return ApiResponse.error(error.message, 409)
 		}
+		if (error instanceof SceneSaveRefusedError) {
+			return ApiResponse.badRequest(error.message)
+		}
 
 		const refusal = billingRefusalResponse(
 			error,
-			await resolveRefusalUpgrade(error, authResult.user.id)
+			await resolveRefusalReader(error, authResult.user.id)
 		)
 		if (refusal) return refusal
 

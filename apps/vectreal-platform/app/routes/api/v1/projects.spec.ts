@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
-import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../../lib/domain/billing/upgrade-action.server'
 import { action, loader } from './projects'
 
 import type { Route } from './+types/projects'
@@ -31,7 +31,10 @@ const {
 // What a refusal offers is resolved against the database; its rules are
 // held by upgrade-action.spec.ts, and this route only has to pass it on.
 vi.mock('../../../lib/domain/billing/upgrade-action.server', () => ({
-	resolveRefusalUpgrade: vi.fn(async () => null)
+	resolveRefusalReader: vi.fn(async () => ({
+		managesBilling: true,
+		upgrade: null
+	}))
 }))
 vi.mock('../../../lib/domain/agent/agent-request.server', () => ({
 	agentGate: vi.fn()
@@ -234,16 +237,15 @@ describe('POST /api/v1/projects', () => {
 			message: 'Project limit reached for your plan (1).'
 		})
 		createProject.mockRejectedValue(refusal)
-		vi.mocked(resolveRefusalUpgrade).mockResolvedValueOnce({
-			kind: 'contact',
-			plan: 'enterprise',
-			href: '/contact'
+		vi.mocked(resolveRefusalReader).mockResolvedValueOnce({
+			managesBilling: true,
+			upgrade: { kind: 'contact', plan: 'enterprise', href: '/contact' }
 		})
 
 		const response = await act(post({ name: 'Chairs' }))
 		const body = await response.json()
 
-		expect(resolveRefusalUpgrade).toHaveBeenCalledWith(refusal, 'user-1')
+		expect(resolveRefusalReader).toHaveBeenCalledWith(refusal, 'user-1')
 		expect(body.upgrade).toEqual({
 			kind: 'contact',
 			plan: 'enterprise',

@@ -14,7 +14,7 @@ import { ApiResponse } from '@shared/utils'
 
 import { quotaExceededResponse } from '../../lib/domain/billing/billing-refusal-response'
 import { QuotaExceededError } from '../../lib/domain/billing/quota-exceeded-error'
-import { resolveRefusalUpgrade } from '../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../lib/domain/billing/upgrade-action.server'
 import { parseDashboardMutationRequest } from '../../lib/domain/dashboard/dashboard-mutations'
 import {
 	ConfirmationRequiredError,
@@ -78,7 +78,7 @@ export async function action({ request }: ActionFunctionArgs) {
 		if (error instanceof QuotaExceededError) {
 			return quotaExceededResponse(
 				error,
-				await resolveRefusalUpgrade(error, authResult.user.id)
+				await resolveRefusalReader(error, authResult.user.id)
 			)
 		}
 

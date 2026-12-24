@@ -6,7 +6,8 @@
  * CLI's `whoami` and every agent's first call.
  *
  * Plan and billing state, never limits: most configured limits are not
- * enforced, and an agent would read them as promises.
+ * enforced, and an agent would read them as promises. An external person's
+ * agent gets no plan, as they see none in the dashboard.
  */
 
 import { ApiResponse } from '@shared/utils'
@@ -14,6 +15,7 @@ import { ApiResponse } from '@shared/utils'
 import { agentActorFrom } from '../../../lib/domain/agent/agent-actor-context'
 import { agentGate } from '../../../lib/domain/agent/agent-request.server'
 import { getOrgSubscription } from '../../../lib/domain/billing/entitlement-service.server'
+import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 
 import type { Route } from './+types/me'
 import type { Me } from '@vctrl/sdk'
@@ -27,7 +29,14 @@ export const middleware = [
 export async function loader({ context }: Route.LoaderArgs) {
 	const actor = agentActorFrom(context)
 
-	const subscription = await getOrgSubscription(actor.organizationId)
+	const subscription = canPerformDashboardOperation(
+		'organization-member:read',
+		{
+			role: actor.role
+		}
+	)
+		? await getOrgSubscription(actor.organizationId)
+		: null
 
 	return ApiResponse.success(
 		{
@@ -39,10 +48,12 @@ export async function loader({ context }: Route.LoaderArgs) {
 			},
 			client: { id: actor.clientId },
 			scopes: actor.scopes,
-			plan: {
-				plan: subscription.plan,
-				billingState: subscription.billingState
-			}
+			...(subscription && {
+				plan: {
+					plan: subscription.plan,
+					billingState: subscription.billingState
+				}
+			})
 		} satisfies Me,
 		200,
 		{ headers: { 'Cache-Control': 'no-store' } }

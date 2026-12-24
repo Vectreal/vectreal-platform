@@ -20,7 +20,11 @@ import {
 	getRecommendedUpgrade
 } from '../../billing/entitlement-service.server'
 import { QuotaExceededError } from '../../billing/quota-exceeded-error'
-import { canPerformDashboardOperation } from '../../dashboard/dashboard-operations'
+import {
+	canPerformDashboardOperation,
+	DashboardPermissionError,
+	type MembershipRole
+} from '../../dashboard/dashboard-operations'
 import {
 	assertDashboardPermission,
 	resolveProjectMembership,
@@ -844,6 +848,46 @@ export async function deleteScene(
 }
 
 /**
+ * Refuses an external person to delete folders that somebody else made. A
+ * member who made a folder deletes it with everything beneath.
+ */
+async function assertOwnFolders(
+	folderIds: string[],
+	userId: string,
+	role: MembershipRole
+): Promise<void> {
+	if (role !== 'external' || folderIds.length === 0) return
+
+	const ownTotal = await db.$count(
+		sceneFolders,
+		and(inArray(sceneFolders.id, folderIds), eq(sceneFolders.ownerId, userId))
+	)
+	if (ownTotal < folderIds.length) throw new SubfolderNotOwnedError(role)
+}
+
+/** The same question before anybody is asked to confirm. */
+export async function assertSubfoldersDeletable(
+	folderId: string,
+	userId: string,
+	role: MembershipRole
+): Promise<void> {
+	if (role !== 'external') return
+	await assertOwnFolders(
+		await getSceneFolderDescendantIds(folderId),
+		userId,
+		role
+	)
+}
+
+class SubfolderNotOwnedError extends DashboardPermissionError {
+	constructor(role: MembershipRole) {
+		super('scene-folder:delete', role)
+		this.message =
+			'Somebody else made a folder in this one, so you cannot delete it.'
+	}
+}
+
+/**
  * Deletes a folder and every folder beneath it.
  *
  * Scenes are preserved - they move to the project root - but subfolders are
@@ -860,11 +904,13 @@ export async function deleteSceneFolder(
 	if (!membership) {
 		throw new Error('Folder not found or access denied')
 	}
-	// Checked once, on the root of the subtree. Every descendant is reachable
-	// only through it and lives in the same project, so the same role applies.
 	assertDashboardPermission('scene-folder:delete', membership)
 
+	// One list, checked and then deleted: a folder that appears in between is in
+	// neither, and moves to the project root when its parent goes.
 	const descendantIds = await getSceneFolderDescendantIds(folderId)
+	await assertOwnFolders(descendantIds, userId, membership.role)
+
 	const doomedFolderIds = [folderId, ...descendantIds]
 
 	await db.transaction(async (tx) => {

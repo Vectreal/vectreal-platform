@@ -46,7 +46,7 @@ function listNames(organizations: NamedOrganization[]): string {
 export function describeOrganizationsWithoutOwner(
 	needsOwner: NamedOrganization[]
 ): string {
-	return `You are the only owner of ${listNames(needsOwner)}. Make someone else the owner or remove the other members, then delete your account.`
+	return `You are the only owner of ${listNames(needsOwner)}. Make a member the owner or remove everyone else, then delete your account.`
 }
 
 /**

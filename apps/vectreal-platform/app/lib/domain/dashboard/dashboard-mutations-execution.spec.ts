@@ -31,6 +31,7 @@ vi.mock('./dashboard-entity-loader.server', () => ({
 }))
 
 vi.mock('../scene/server/scene-folder-repository.server', () => ({
+	assertSubfoldersDeletable: vi.fn(),
 	createSceneFolder: vi.fn(),
 	deleteScene: vi.fn(async () => ({ orphanedAssetIds: [] })),
 	deleteSceneFolder: vi.fn(),

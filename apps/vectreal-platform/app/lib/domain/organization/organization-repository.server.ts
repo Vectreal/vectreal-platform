@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from 'drizzle-orm'
+import { and, asc, count, eq, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import {
@@ -12,21 +12,24 @@ import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
 import { projects } from '../../../db/schema/project/projects'
 import { reportServerError } from '../../observability/report-server-error.server'
+import { visibleProjects } from '../access/visible-projects.server'
 import { deleteAgentGrantsInOrganization } from '../agent/agent-grant-repository.server'
 import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
 import { cancelOrganizationSubscriptions } from '../billing/stripe-subscription-sync.server'
+import { canPerformDashboardOperation } from '../dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
+import { personalName } from '../user/given-names'
 import {
 	deleteOrganizationRows,
 	lockOrganizations,
 	OrganizationNotDeletedError
 } from './end-organization.server'
-import { mayManageMember } from './organization-member-rules'
+import { mayBecome, mayManageMember } from './organization-member-rules'
 
 import type {
-	DashboardOperation,
-	MembershipRole
+	AssignableRole,
+	DashboardOperation
 } from '../dashboard/dashboard-operations'
 import type { OrganizationSize } from './organization-summary'
 
@@ -36,7 +39,10 @@ const memberRows = alias(organizationMemberships, 'member_rows')
 
 export interface OrganizationMember {
 	membership: typeof organizationMemberships.$inferSelect
-	user: Pick<typeof users.$inferSelect, 'id' | 'email' | 'name'>
+	user: Pick<typeof users.$inferSelect, 'id' | 'name'> & {
+		/** Null for somebody whose address the reader may not see. */
+		email: string | null
+	}
 }
 
 export interface OrganizationDetail {
@@ -52,6 +58,15 @@ export class OrganizationChangeError extends Error {
 		super(message)
 		this.name = 'OrganizationChangeError'
 		this.status = status
+	}
+}
+
+class ExternalRoleError extends OrganizationChangeError {
+	constructor() {
+		super(
+			'This person is external. Make them a member first, then change their role.',
+			409
+		)
 	}
 }
 
@@ -109,13 +124,24 @@ export async function getOrganizationDetailForUser(
 	return detail
 }
 
+/**
+ * The people of an organization, highest role first. Somebody who may not read
+ * them gets their own row and the names of the owners, to know whom to ask.
+ */
 export async function getOrganizationMembers(
 	organizationId: string,
 	userId: string
 ): Promise<OrganizationMember[]> {
-	await getOrganizationDetailForUser(organizationId, userId)
+	const { membership } = await getOrganizationDetailForUser(
+		organizationId,
+		userId
+	)
+	const readsAll = canPerformDashboardOperation(
+		'organization-member:read',
+		membership
+	)
 
-	return await db
+	const members = await db
 		.select({
 			membership: organizationMemberships,
 			user: {
@@ -126,41 +152,74 @@ export async function getOrganizationMembers(
 		})
 		.from(organizationMemberships)
 		.innerJoin(users, eq(users.id, organizationMemberships.userId))
-		.where(eq(organizationMemberships.organizationId, organizationId))
+		.where(
+			and(
+				eq(organizationMemberships.organizationId, organizationId),
+				readsAll
+					? undefined
+					: or(
+							eq(organizationMemberships.role, 'owner'),
+							eq(organizationMemberships.userId, userId)
+						)
+			)
+		)
+		// Postgres sorts an enum by its order, which is `MEMBERSHIP_ROLES`.
 		.orderBy(
-			sql`case ${organizationMemberships.role} when 'owner' then 1 when 'admin' then 2 else 3 end`,
+			asc(organizationMemberships.role),
 			asc(organizationMemberships.joinedAt)
 		)
+	if (readsAll) return members
+
+	return members.map(({ membership, user }) => ({
+		membership,
+		user:
+			user.id === userId
+				? user
+				: { ...user, name: personalName(user.name) ?? 'The owner', email: null }
+	}))
 }
 
-export async function getOrganizationProjectsTotal(
+/** What the owners are called, longest here first, without the ones known only by address. */
+export async function getOwnerNames(organizationId: string): Promise<string[]> {
+	const owners = await db
+		.select({ name: users.name })
+		.from(organizationMemberships)
+		.innerJoin(users, eq(users.id, organizationMemberships.userId))
+		.where(
+			and(
+				eq(organizationMemberships.organizationId, organizationId),
+				eq(organizationMemberships.role, 'owner')
+			)
+		)
+		.orderBy(asc(organizationMemberships.joinedAt))
+	return owners.flatMap(({ name }) => personalName(name) ?? [])
+}
+
+/** The projects of an organization this person can open. */
+export async function countVisibleProjects(
 	organizationId: string,
 	userId: string
 ): Promise<number> {
-	await getOrganizationDetailForUser(organizationId, userId)
-
-	const rows = await db
-		.select({ count: sql<number>`count(*)::int` })
-		.from(projects)
-		.where(eq(projects.organizationId, organizationId))
-
-	return rows[0]?.count ?? 0
+	const visible = visibleProjects(db, userId)
+	return db.$count(visible, eq(visible.organizationId, organizationId))
 }
 
 /**
- * The people, projects and plan of each of the user's organizations, by
- * organization. The memberships of `userId` are the whole scope.
+ * What each of the user's organizations holds, by organization: the projects
+ * they can open and, for whoever may read them, its people and its plan.
  */
 export async function getOrganizationSizesForUser(
 	userId: string
 ): Promise<Map<string, OrganizationSize>> {
+	const visible = visibleProjects(db, userId)
 	const rows = await db
 		.select({
 			organizationId: organizationMemberships.organizationId,
+			role: organizationMemberships.role,
 			members: count(memberRows.userId),
 			projects: db.$count(
-				projects,
-				eq(projects.organizationId, organizationMemberships.organizationId)
+				visible,
+				eq(visible.organizationId, organizationMemberships.organizationId)
 			),
 			plan: orgSubscriptions.plan
 		})
@@ -177,13 +236,19 @@ export async function getOrganizationSizesForUser(
 			)
 		)
 		.where(eq(organizationMemberships.userId, userId))
-		.groupBy(organizationMemberships.organizationId, orgSubscriptions.plan)
+		.groupBy(
+			organizationMemberships.organizationId,
+			organizationMemberships.role,
+			orgSubscriptions.plan
+		)
 
 	return new Map(
-		rows.map(({ organizationId, plan, ...counts }) => [
+		rows.map(({ organizationId, role, projects, members, plan }) => [
 			organizationId,
-			// No subscription row is the free plan, as in `getOrgSubscription`.
-			{ ...counts, plan: plan ?? 'free' }
+			canPerformDashboardOperation('organization-member:read', { role })
+				? // No subscription row is the free plan, as in `getOrgSubscription`.
+					{ projects, members, plan: plan ?? 'free' }
+				: { projects, members: null, plan: null }
 		])
 	)
 }
@@ -234,7 +299,7 @@ export async function inviteOrganizationMember(
 	organizationId: string,
 	actorUserId: string,
 	targetUserId: string,
-	role: Exclude<MembershipRole, 'owner'>
+	role: Exclude<AssignableRole, 'owner'>
 ): Promise<typeof organizationMemberships.$inferSelect> {
 	const detail = await getOrganizationDetailForUser(organizationId, actorUserId)
 	assertDashboardPermission('organization-member:invite', {
@@ -290,7 +355,7 @@ export async function inviteOrganizationMember(
 }
 
 export type MembershipChange =
-	| { type: 'set-role'; userId: string; role: MembershipRole }
+	| { type: 'set-role'; userId: string; role: AssignableRole }
 	/** `userId` becomes an owner and the caller a member, in one step. */
 	| { type: 'hand-over'; userId: string }
 	| { type: 'remove'; userId: string }
@@ -360,6 +425,7 @@ export async function changeOrganizationMembership(
 					409
 				)
 			}
+			if (!mayBecome(target.role, 'owner')) throw new ExternalRoleError()
 			await setRole(tx, target.id, 'owner')
 			await setRole(tx, actor.id, 'member')
 			return
@@ -382,13 +448,17 @@ export async function changeOrganizationMembership(
 			)
 		}
 
+		if (change.type === 'set-role' && !mayBecome(target.role, change.role)) {
+			throw new ExternalRoleError()
+		}
+
 		const staysOwner = change.type === 'set-role' && change.role === 'owner'
 		const otherOwners = memberships.some(
 			({ id, role }) => role === 'owner' && id !== target.id
 		)
 		if (target.role === 'owner' && !staysOwner && !otherOwners) {
 			throw new OrganizationChangeError(
-				'An organization needs an owner. Make someone else the owner first, or delete the organization.',
+				'An organization needs an owner. Make a member the owner first, or delete the organization.',
 				409
 			)
 		}
@@ -413,7 +483,7 @@ export async function changeOrganizationMembership(
 async function setRole(
 	tx: DbTransaction,
 	membershipId: string,
-	role: MembershipRole
+	role: AssignableRole
 ): Promise<void> {
 	await tx
 		.update(organizationMemberships)

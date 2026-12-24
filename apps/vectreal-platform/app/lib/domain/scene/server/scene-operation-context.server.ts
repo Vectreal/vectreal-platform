@@ -4,7 +4,10 @@ import {
 	getOrCreateDefaultProject,
 	userExists
 } from '../../user/user-repository.server'
-import { sceneSettingsService } from './scene-settings-service.server'
+import {
+	SceneSaveRefusedError,
+	sceneSettingsService
+} from './scene-settings-service.server'
 
 import type { SceneSettingsRequest } from '../../../../types/api'
 import type { SceneSaveAccess } from '../../access/resource-access.server'
@@ -48,9 +51,12 @@ export async function resolveSaveAccess(
 		ProjectAccess.resolve(projectId, { userId, operation: 'scene:create' })
 
 	if (!sceneId) {
-		const project = await destination(
-			request.targetProjectId ?? (await getOrCreateDefaultProject(userId)).id
-		)
+		const projectId =
+			request.targetProjectId ?? (await getOrCreateDefaultProject(userId))?.id
+		if (!projectId) {
+			throw new SceneSaveRefusedError('Choose a project for this scene.')
+		}
+		const project = await destination(projectId)
 		return project && SceneAccess.startIn(project)
 	}
 

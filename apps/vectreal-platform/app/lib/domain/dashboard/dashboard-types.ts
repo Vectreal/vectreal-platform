@@ -71,10 +71,11 @@ export interface OrganizationDetailLoaderData {
 	membership: typeof organizationMemberships.$inferSelect
 	members: OrganizationMemberWithUser[]
 	projectsTotal: number
+	/** Null for somebody who may not read the organization's people and plan. */
 	billing: {
 		plan: Plan
 		billingState: BillingState
-	}
+	} | null
 	entitlements: {
 		orgMultiMember: boolean
 		orgRoles: boolean

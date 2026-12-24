@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 
 // What a refusal offers is held by upgrade-action.server.spec.ts.
 vi.mock('../../billing/upgrade-action.server', () => ({
-	resolveRefusalUpgrade: vi.fn(async () => null)
+	resolveRefusalReader: vi.fn(async () => ({
+		managesBilling: true,
+		upgrade: null
+	}))
 }))
 vi.mock('../../dashboard/dashboard-permissions.server', () => ({
 	resolveSceneMembership: mocks.resolveSceneMembership

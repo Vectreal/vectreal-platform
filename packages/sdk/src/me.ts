@@ -16,7 +16,8 @@ export const meSchema = z.object({
 	}),
 	client: z.object({ id: z.string() }),
 	scopes: z.array(z.string()),
-	plan: z.object({ plan: z.string(), billingState: z.string() })
+	/** Left out for an external person, who does not see the plan. */
+	plan: z.object({ plan: z.string(), billingState: z.string() }).optional()
 })
 
 export type Me = z.infer<typeof meSchema>

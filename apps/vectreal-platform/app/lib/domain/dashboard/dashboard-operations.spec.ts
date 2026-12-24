@@ -12,7 +12,7 @@ import {
 	type MembershipRole
 } from './dashboard-operations'
 
-const ROLES: MembershipRole[] = ['owner', 'admin', 'member']
+const ROLES: MembershipRole[] = ['owner', 'admin', 'member', 'external']
 
 /**
  * The expected matrix, written out longhand rather than derived from the table
@@ -20,25 +20,29 @@ const ROLES: MembershipRole[] = ['owner', 'admin', 'member']
  * one fails if a rule is loosened by accident.
  */
 const EXPECTED: Record<DashboardOperation, MembershipRole[]> = {
-	'project:read': ['owner', 'admin', 'member'],
+	'project:open-any': ['owner', 'admin'],
+	'project:open-shared': ['owner', 'admin', 'member'],
+	'project:read': ['owner', 'admin', 'member', 'external'],
 	'project:create': ['owner', 'admin', 'member'],
 	'project:update': ['owner', 'admin'],
 	'project-embed-domains:update': ['owner', 'admin'],
 	'project:delete': ['owner'],
-	'scene-folder:create': ['owner', 'admin', 'member'],
+	'project-member:manage': ['owner', 'admin'],
+	'scene-folder:create': ['owner', 'admin', 'member', 'external'],
 	'scene-folder:update': ['owner', 'admin'],
-	'scene-folder:move': ['owner', 'admin', 'member'],
+	'scene-folder:move': ['owner', 'admin', 'member', 'external'],
 	'scene-folder:delete': ['owner', 'admin'],
-	'scene:read': ['owner', 'admin', 'member'],
-	'scene:create': ['owner', 'admin', 'member'],
-	'scene:publish': ['owner', 'admin', 'member'],
-	'scene:unpublish': ['owner', 'admin', 'member'],
-	'scene:update': ['owner', 'admin', 'member'],
-	'scene:move': ['owner', 'admin', 'member'],
+	'scene:read': ['owner', 'admin', 'member', 'external'],
+	'scene:create': ['owner', 'admin', 'member', 'external'],
+	'scene:publish': ['owner', 'admin', 'member', 'external'],
+	'scene:unpublish': ['owner', 'admin', 'member', 'external'],
+	'scene:update': ['owner', 'admin', 'member', 'external'],
+	'scene:move': ['owner', 'admin', 'member', 'external'],
 	'scene:delete': ['owner', 'admin'],
 	'organization:update': ['owner', 'admin'],
 	'organization:delete': ['owner'],
 	'organization:hand-over': ['owner'],
+	'organization-member:read': ['owner', 'admin', 'member'],
 	'organization-member:invite': ['owner', 'admin'],
 	'organization-member:update': ['owner', 'admin'],
 	'organization-member:remove': ['owner', 'admin'],
@@ -66,6 +70,46 @@ describe('dashboard operation permissions', () => {
 				).toBe(EXPECTED[operation].includes(role))
 			}
 		}
+	})
+
+	it.each(['project:update', 'project-member:manage'] as const)(
+		'lets the creator of a project %s only while they are a member',
+		(operation) => {
+			const creator = (role: MembershipRole) =>
+				canPerformDashboardOperation(operation, { role, isResourceOwner: true })
+
+			expect(creator('member')).toBe(true)
+			expect(creator('external')).toBe(false)
+		}
+	)
+
+	it('gives the creator of a project nothing else', () => {
+		for (const operation of [
+			'project:delete',
+			'project-embed-domains:update',
+			'project:open-any',
+			'scene:delete'
+		] as const) {
+			expect(
+				canPerformDashboardOperation(operation, {
+					role: 'member',
+					isResourceOwner: true
+				}),
+				operation
+			).toBe(false)
+		}
+	})
+
+	it('names the creator where they may too', () => {
+		expect(describeDashboardOperationDenial('project:update', 'member')).toBe(
+			'Only organization owners and admins, and the member who created it, can edit this project. Your role is member.'
+		)
+	})
+
+	it('names who may do what members may', () => {
+		expect(describeDashboardOperationDenial('project:create', 'external')).toBe(
+			'Only members of the organization can create projects. Your role is external.'
+		)
 	})
 
 	describe('the tightening this change introduces', () => {

@@ -138,12 +138,12 @@ describe('projects the app creates without a slug', () => {
 			defaultOrgId
 		)
 
-		expect(project.name).toBe("Owner's project")
-		expect(project.slug).toMatch(UUID)
+		expect(project?.name).toBe("Owner's project")
+		expect(project?.slug).toMatch(UUID)
 		const [row] = await db
 			.select()
 			.from(schema.projects)
 			.where(eq(schema.projects.organizationId, defaultOrgId))
-		expect(row?.id).toBe(project.id)
+		expect(row?.id).toBe(project?.id)
 	})
 })

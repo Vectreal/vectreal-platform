@@ -873,6 +873,22 @@ export function describeLimitReached(input: {
 	}
 }
 
+/** The same, for somebody who does not manage the organization's billing. */
+export const describeNoRoom = (ask: string) => ({
+	title: 'No room left',
+	body: `This organization has no room for more. ${ask}`
+})
+
+/** What they are told when it is the plan or a payment that refuses. */
+export const describeNotPossible = (ask: string) =>
+	`This organization cannot do that right now. ${ask}`
+
+/** Whom they can turn to: the owners who gave a name, two at most. */
+export const describeWhomToAsk = (ownerNames: readonly string[]) =>
+	ownerNames.length > 0
+		? `Ask ${ownerNames.slice(0, 2).join(' or ')}.`
+		: 'Ask one of its owners or admins.'
+
 /**
  * The words on the notice's one button, by what it does. `plan` is the plan
  * the action moves to; `billing` has none.
