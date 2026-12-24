@@ -11,7 +11,11 @@ import {
 	originalPreset
 } from '../../../constants/optimizations'
 import { hotspotArtworkFileName } from './hotspot-artwork'
-import { describePublishSource, publishSourceMatches } from './publish-source'
+import {
+	changedPublishSourceParts,
+	describePublishSource,
+	publishSourceMatches
+} from './publish-source'
 
 const model = [
 	{ id: 'gltf', name: 'scene.gltf', mimeType: 'model/gltf+json' },
@@ -208,5 +212,47 @@ describe('publishSourceMatches', () => {
 				describePublishSource(base)
 			)
 		).toBe(false)
+	})
+})
+
+describe('changedPublishSourceParts', () => {
+	const changedBy = (
+		next: Partial<Parameters<typeof describePublishSource>[0]>
+	) =>
+		changedPublishSourceParts(
+			describePublishSource(base),
+			describePublishSource({ ...base, ...next })
+		)
+
+	it('names each part by itself', () => {
+		expect(changedBy({})).toEqual([])
+		expect(changedBy({ assets: model.slice(0, 2) })).toEqual(['model'])
+		expect(
+			changedBy({
+				optimizationSettings: {
+					...balancedPreset,
+					draco: { ...balancedPreset.draco, enabled: false }
+				}
+			})
+		).toEqual(['draco'])
+		expect(
+			changedBy({ presentation: { compressTexturesForGpu: false } })
+		).toEqual(['gpuTextures'])
+		expect(changedBy({ lighting: { occlusion: { mode: 'baked' } } })).toEqual([
+			'bakes'
+		])
+	})
+
+	it('says nothing about bakes for a description from before they joined it', () => {
+		const { bakes: _bakes, ...before } = JSON.parse(describePublishSource(base))
+		expect(
+			changedPublishSourceParts(
+				JSON.stringify(before),
+				describePublishSource({
+					...base,
+					lighting: { occlusion: { mode: 'baked' } }
+				})
+			)
+		).toEqual([])
 	})
 })
