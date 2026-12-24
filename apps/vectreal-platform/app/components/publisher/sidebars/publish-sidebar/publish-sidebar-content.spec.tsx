@@ -62,11 +62,13 @@ vi.mock('../../../upgrade/limit-notice', () => ({
 	LimitNotice: ({
 		title,
 		actionAttempted,
-		announce
+		announce,
+		onAction
 	}: {
 		title: string
 		actionAttempted: string
 		announce?: boolean
+		onAction?: () => void
 	}) => (
 		<div
 			role="note"
@@ -74,6 +76,7 @@ vi.mock('../../../upgrade/limit-notice', () => ({
 			data-announce={String(Boolean(announce))}
 		>
 			{title}
+			{onAction && <button onClick={onAction}>Update payment</button>}
 		</div>
 	)
 }))
@@ -391,6 +394,25 @@ describe('the status and its action', () => {
 				'scene_publish'
 			)
 			expect(notice?.getAttribute('data-announce')).toBe('true')
+		})
+
+		it('turns publishing off while a payment is due, until billing opens', () => {
+			fail({
+				publish: { steps: [] },
+				limit: { ...LIMIT, title: 'Payment required', limitKey: null }
+			})
+			renderSignedIn('scene-1')
+			expect(shown.status?.disabledReason).toBe(LIMIT.body)
+
+			fireEvent.click(screen.getByText('Update payment'))
+			expect(shown.status?.disabledReason).toBeUndefined()
+		})
+
+		// Freeing room lifts it, and the page is not told.
+		it('leaves publishing on at a reached limit', () => {
+			fail({ publish: { steps: [] }, limit: LIMIT })
+			renderSignedIn('scene-1')
+			expect(shown.status?.disabledReason).toBeUndefined()
 		})
 
 		it('leaves a failed publish to the status, and shows a failed save', () => {

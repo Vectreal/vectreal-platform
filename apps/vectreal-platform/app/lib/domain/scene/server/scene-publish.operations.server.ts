@@ -208,7 +208,14 @@ export async function publishScene(
 		// Only reached when the publish landed, so this is the one asset the
 		// reclaim must leave alone.
 		keepAssetIds = publishedAssetId ? [publishedAssetId] : []
-		const stats = await sceneSettingsService.getSceneStats(sceneId)
+		// The scene is live by now, so failing to read this fails no publish; the
+		// page reads it again when it revalidates.
+		const stats = await sceneSettingsService
+			.getSceneStats(sceneId)
+			.catch((error: unknown) => {
+				reportServerError(error, { properties: { sceneId } })
+				return null
+			})
 
 		return ApiResponse.success({ ...result, sceneId, stats })
 	} catch (error) {

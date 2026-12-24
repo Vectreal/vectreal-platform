@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { UnansweredError } from './post-form-with-progress'
+import { ServerFailureError } from './post-form-with-progress'
 import { publishSceneFromGlb, publishWithLiveModel } from './scene-publish'
 
 const mocks = vi.hoisted(() => ({ postFormWithProgress: vi.fn() }))
@@ -119,21 +119,32 @@ describe('publishWithLiveModel', () => {
 	}
 
 	// A gateway in between answers with a page, after the publish may have landed.
-	it('takes an answer that is not ours for no answer', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(
-				async () => new Response('<html>Bad gateway</html>', { status: 502 })
+	it.each([
+		['a page', '<html>Bad gateway</html>', 502],
+		['our own words', '{"error":"Timed out"}', 500]
+	])(
+		'does not take a failed server for a refusal (%s)',
+		async (_, body, status) => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async () => new Response(body, { status }))
 			)
-		)
 
-		await expect(
-			publishWithLiveModel({
-				sceneId: 's1',
-				csrfToken: 'csrf-token',
-				madeFrom: MADE_FROM
-			})
-		).rejects.toBeInstanceOf(UnansweredError)
+			await expect(
+				publishWithLiveModel({
+					sceneId: 's1',
+					csrfToken: 'csrf-token',
+					madeFrom: MADE_FROM
+				})
+			).rejects.toBeInstanceOf(ServerFailureError)
+		}
+	)
+
+	it('passes a refusal on as one', async () => {
+		const { result } = await publish({ error: 'Saved by somebody else.' }, 409)
+		const error = await result.catch((reason: unknown) => reason)
+		expect(error).toEqual(new Error('Saved by somebody else.'))
+		expect(error).not.toBeInstanceOf(ServerFailureError)
 	})
 
 	it('sends no model, and the save it is made from', async () => {

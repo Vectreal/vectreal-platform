@@ -10,7 +10,10 @@ import {
 	isBillingLimitError,
 	limitNoticeOf
 } from '../../../../../lib/domain/billing/client/billing-limit-error'
-import { UnansweredError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
+import {
+	ServerFailureError,
+	UnansweredError
+} from '../../../../../lib/domain/scene/client/post-form-with-progress'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import {
 	publishSceneFromGlb,
@@ -87,6 +90,9 @@ export function describePublishFailure(
 			: visitors === 'unknown'
 				? 'No connection. The model was not published. Your changes are still here.'
 				: 'No connection. Nothing was published. Your changes are still here.'
+	}
+	if (isCommitting && error instanceof ServerFailureError) {
+		return 'The server failed before it confirmed the publish. Try again to be sure it is live.'
 	}
 	const reason = error instanceof Error ? error.message : ''
 	return [
@@ -170,7 +176,24 @@ export function usePublishScene({
 	const store = useStore()
 	const showPublishedFinish = useShowPublishedFinish()
 	const exporterRef = useRef<ModelExporter>(new ModelExporter())
-	const isPublishing = useAtomValue(runningOperationAtom) === 'publish'
+	const runningOperation = useAtomValue(runningOperationAtom)
+	const isPublishing = runningOperation === 'publish'
+
+	// A failure speaks of the scene as it was then. Opening another scene drops
+	// it, since coming back loads this one afresh, and so does a later save.
+	const openSceneRef = useRef(sceneId)
+	const visitRef = useRef(0)
+	useEffect(() => {
+		const left = openSceneRef.current
+		openSceneRef.current = sceneId
+		// A first save gives the open scene its id, which leaves nothing.
+		if (!left || left === sceneId) return
+		visitRef.current += 1
+		setFailure(null)
+	}, [sceneId])
+	useEffect(() => {
+		if (runningOperation === 'save') setFailure(null)
+	}, [runningOperation])
 	// Only what an embed reads beside the model has changed, so the live file
 	// stays. Publish again builds it on purpose.
 	const publishedFileIsCurrent = usePublishedFileIsCurrent()
@@ -250,6 +273,7 @@ export function usePublishScene({
 				)
 			// The scene this publish writes to; a failure is kept with it.
 			let targetSceneId = sceneId
+			const visit = visitRef.current
 			// A save that is not private puts the settings live before the model.
 			let visitors: VisitorsAfterFailure = isPublished ? 'unchanged' : 'none'
 			const saveGoesLive = isPublished && !savesArePrivate
@@ -262,7 +286,15 @@ export function usePublishScene({
 				if (requiresSaveBeforePublish) {
 					if (saveGoesLive) visitors = 'unknown'
 					const saveResult = await saveSceneSettings()
-					if (saveGoesLive) visitors = 'settings'
+					if (saveGoesLive) {
+						// The save says whether it stayed private after all.
+						visitors =
+							saveResult &&
+							'stats' in saveResult &&
+							saveResult.stats?.savesArePrivate
+								? 'unchanged'
+								: 'settings'
+					}
 					targetSceneId =
 						typeof saveResult === 'object' &&
 						saveResult &&
@@ -463,7 +495,9 @@ export function usePublishScene({
 					if (store.get(isPreviewModeAtom)) toast.error(message)
 					return
 				}
-				setFailure({ sceneId: targetSceneId, message, options })
+				if (visit === visitRef.current) {
+					setFailure({ sceneId: targetSceneId, message, options })
+				}
 				toast.error(message)
 				return
 			}

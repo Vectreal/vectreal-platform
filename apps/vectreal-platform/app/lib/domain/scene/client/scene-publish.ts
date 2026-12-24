@@ -2,7 +2,7 @@ import { createBillingLimitErrorFromResponse } from '../../billing/client/billin
 import { MODEL_FILE_REQUIRED } from '../live-scene-copy'
 import {
 	postFormWithProgress,
-	UnansweredError
+	ServerFailureError
 } from './post-form-with-progress'
 import { sceneActionForm } from './scene-action-form'
 import { createSceneRequestId } from './scene-request-id'
@@ -36,7 +36,9 @@ interface PublishSceneFromGlbResult {
 /** Something between us and the server answers with a page, not with JSON. */
 const readAnswer = (response: Response) =>
 	response.json().catch(() => {
-		throw new UnansweredError(`No answer from the server (${response.status}).`)
+		throw new ServerFailureError(
+			`The server could not answer (${response.status}).`
+		)
 	})
 
 function normalizeError(payload: unknown, status: number, fallback: string) {
@@ -179,13 +181,15 @@ async function commitPublish(
 	}
 
 	if (!publishResponse.ok) {
-		throw new Error(
-			normalizeError(
-				publishPayload,
-				publishResponse.status,
-				'Failed to publish scene'
-			)
+		const message = normalizeError(
+			publishPayload,
+			publishResponse.status,
+			'Failed to publish scene'
 		)
+		// A refusal left the scene as it was; a failure may have come after.
+		throw publishResponse.status >= 500
+			? new ServerFailureError(message)
+			: new Error(message)
 	}
 
 	const publishData =

@@ -1,8 +1,16 @@
-/** A request got no answer of ours, so whether it did its work is unknown. */
+/** A request got no answer, so whether it did its work is unknown. */
 export class UnansweredError extends Error {
 	constructor(message: string) {
 		super(message)
 		this.name = 'UnansweredError'
+	}
+}
+
+/** The server, or something in front of it, failed at a request. */
+export class ServerFailureError extends Error {
+	constructor(message: string) {
+		super(message)
+		this.name = 'ServerFailureError'
 	}
 }
 

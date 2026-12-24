@@ -5,7 +5,10 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBillingLimitErrorFromResponse } from '../../../../../lib/domain/billing/client/billing-limit-error'
-import { UnansweredError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
+import {
+	ServerFailureError,
+	UnansweredError
+} from '../../../../../lib/domain/scene/client/post-form-with-progress'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import {
 	publishSceneFromGlb,
@@ -18,7 +21,10 @@ import {
 	lastSavedSceneMetaAtom,
 	processAtom
 } from '../../../../../lib/stores/publisher-config-store'
-import { savePanelAtom } from '../../../../../lib/stores/save-progress-store'
+import {
+	dispatchSaveProgressAtom,
+	savePanelAtom
+} from '../../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
 import { describePublishFailure, usePublishScene } from './use-publish-scene'
 
@@ -77,13 +83,18 @@ function renderPublish(
 	sceneId?: string
 ) {
 	const store = createStore()
-	const wrapper = ({ children }: { children: ReactNode }) => (
-		<Provider store={store}>{children}</Provider>
-	)
 	const view = renderHook(
-		() => usePublishScene({ sceneId, isPublished: true, saveSceneSettings }),
+		(open: { sceneId?: string }) =>
+			usePublishScene({
+				sceneId: open.sceneId,
+				isPublished: true,
+				saveSceneSettings
+			}),
 		{
-			wrapper
+			initialProps: { sceneId },
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
 		}
 	)
 	return { store, view }
@@ -303,6 +314,29 @@ describe('a publish that fails after its own save', () => {
 			`Publishing failed. GPU reset. ${says}`
 		)
 	})
+
+	// Servers restart one by one when the setting changes.
+	it('believes the save over the page about who sees it', async () => {
+		waiting.savesArePrivate = false
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(
+			vi.fn(async () => ({
+				sceneId: 'scene-1',
+				stats: { savesArePrivate: true }
+			})) as never,
+			'scene-1'
+		)
+		act(() =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		await act(() => view.result.current.publish())
+		expect(view.result.current.error).toBe(
+			'Publishing failed. GPU reset. Nothing changed for visitors.'
+		)
+	})
 })
 
 describe('after a failure', () => {
@@ -328,6 +362,54 @@ describe('after a failure', () => {
 		await act(() => view.result.current.retry())
 		expect(runPublishExportInWorker).toHaveBeenCalledOnce()
 		expect(publishWithLiveModel).not.toHaveBeenCalled()
+	})
+
+	// Coming back loads the scene afresh, without the edits it spoke of.
+	it('forgets it once another scene opens', async () => {
+		const view = await failRebuild()
+		view.rerender({ sceneId: 'scene-2' })
+		view.rerender({ sceneId: 'scene-1' })
+		expect(view.result.current.error).toBeNull()
+	})
+
+	it('keeps none for a scene that was left while it published', async () => {
+		waiting.fileIsCurrent = false
+		let fail = (_: Error) => {}
+		vi.mocked(runPublishExportInWorker).mockReturnValue(
+			new Promise((_, reject) => {
+				fail = reject
+			}) as never
+		)
+		const { view } = renderPublish(vi.fn(), 'scene-1')
+		let run: Promise<unknown> = Promise.resolve()
+		await act(async () => {
+			run = view.result.current.publish()
+		})
+		view.rerender({ sceneId: 'scene-2' })
+		await act(async () => {
+			fail(new Error('GPU reset'))
+			await run
+		})
+		view.rerender({ sceneId: 'scene-1' })
+
+		expect(toast.error).toHaveBeenCalled()
+		expect(view.result.current.error).toBeNull()
+	})
+
+	// A save may put settings live, after which "nothing changed" is untrue.
+	it('forgets it once the scene is saved', async () => {
+		waiting.fileIsCurrent = false
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		await act(() => view.result.current.publish())
+		expect(view.result.current.error).not.toBeNull()
+
+		act(() =>
+			store.set(dispatchSaveProgressAtom, { type: 'preparing' } as never)
+		)
+		expect(view.result.current.error).toBeNull()
 	})
 
 	it('can be told to forget it', async () => {
@@ -372,6 +454,19 @@ describe('describePublishFailure', () => {
 			).toMatch(says)
 		}
 	)
+
+	it('is sure of nothing when the server failed at the commit itself', () => {
+		const failed = new ServerFailureError('Timed out')
+		expect(
+			describePublishFailure(failed, { ...before, isCommitting: true })
+		).toBe(
+			'The server failed before it confirmed the publish. Try again to be sure it is live.'
+		)
+		// Before that, nothing was sent that could be live.
+		expect(describePublishFailure(failed, before)).toBe(
+			'Publishing failed. Timed out. Nothing changed for visitors.'
+		)
+	})
 
 	it('claims nothing about visitors once a save of unknown end failed', () => {
 		expect(

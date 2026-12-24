@@ -24,6 +24,7 @@ import {
 	publishViewOpenAtom
 } from '../../../../lib/stores/publisher-config-store'
 import {
+	dismissSavePanelAtom,
 	runningOperationAtom,
 	savePanelAtom
 } from '../../../../lib/stores/save-progress-store'
@@ -153,7 +154,6 @@ const PublishSidebarContent: FC = () => {
 		onPublished,
 		onUnpublished
 	} = usePublication(viewModel.publishState)
-	const disabledReason = usePublishDisabledReason()
 	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
 	const hasChanges = usePublicationState() === 'changed' || hasUnsavedChanges
 	const unpublish = useUnpublish({
@@ -193,6 +193,12 @@ const PublishSidebarContent: FC = () => {
 	// A failed publish says why in the status; a failed save has only its line.
 	const showsRun =
 		run && !isPreviewMode && !(run.publish && run.status === 'failed')
+	const dismissRun = useSetAtom(dismissSavePanelAtom)
+	// A payment refusal names no plan limit. Pressing again would be refused
+	// again, while a limit may have been cleared in the meantime.
+	const paymentDue = limit && !limit.limitKey ? limit : null
+	const cannotPublishNow = usePublishDisabledReason()
+	const disabledReason = paymentDue?.body ?? cannotPublishNow
 	const progress =
 		showsRun || limit ? (
 			<>
@@ -202,6 +208,8 @@ const PublishSidebarContent: FC = () => {
 					<LimitNotice
 						{...limit}
 						announce
+						// Billing may open in another tab, and the scene stays here.
+						onAction={paymentDue ? dismissRun : undefined}
 						actionAttempted={run?.publish ? 'scene_publish' : 'scene_save'}
 					/>
 				)}
