@@ -101,3 +101,36 @@ describe('useDashboardHeaderData during a pending navigation', () => {
 		})
 	})
 })
+
+it.each([
+	['external', 2, null, 'You work in 2 projects here'],
+	['external', 0, null, 'Lena is the owner'],
+	['member', 2, { plan: 'business' }, '2 people • 2 projects • Team plan']
+])(
+	'heads an organization for somebody %s to it, with %i projects',
+	async (role, projectsTotal, billing, line) => {
+		const Line = () => <p>{useDashboardHeaderData().description}</p>
+		const router = createMemoryRouter(
+			[
+				{
+					path: '/dashboard/organizations/:organizationId',
+					HydrateFallback: () => null,
+					loader: () => ({
+						organization: { id: 'org-1', name: 'Nordform' },
+						membership: { role },
+						members: [
+							{ membership: { role }, user: { name: 'Kranz' } },
+							{ membership: { role: 'owner' }, user: { name: 'Lena' } }
+						],
+						projectsTotal,
+						billing
+					}),
+					Component: Line
+				}
+			],
+			{ initialEntries: ['/dashboard/organizations/org-1'] }
+		)
+		render(<RouterProvider router={router} />)
+		expect(await screen.findByText(line)).toBeTruthy()
+	}
+)

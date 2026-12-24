@@ -32,6 +32,11 @@ import {
 	OrganizationNotDeletedError
 } from './end-organization.server'
 import { mayBecome, mayManageMember } from './organization-member-rules'
+import {
+	getProjectsOfExternalPeople,
+	getProjectsOpenedByRole,
+	type NamedProject
+} from './organization-projects.server'
 
 import type {
 	AssignableRole,
@@ -45,10 +50,17 @@ const memberRows = alias(organizationMemberships, 'member_rows')
 
 export interface OrganizationMember {
 	membership: typeof organizationMemberships.$inferSelect
-	user: Pick<typeof users.$inferSelect, 'id' | 'name'> & {
+	user: {
+		id: string
+		/** Null for somebody known only by an address the reader may not see. */
+		name: string | null
 		/** Null for somebody whose address the reader may not see. */
 		email: string | null
 	}
+	/** For an external person: the projects they are in that the reader can open. */
+	projects: NamedProject[]
+	/** What they would no longer open as a member, for whoever changes roles. */
+	openedByRole: NamedProject[]
 }
 
 export interface OrganizationDetail {
@@ -147,7 +159,7 @@ export async function getOrganizationMembers(
 		membership
 	)
 
-	const members = await db
+	const rows = await db
 		.select({
 			membership: organizationMemberships,
 			user: {
@@ -174,15 +186,29 @@ export async function getOrganizationMembers(
 			asc(organizationMemberships.role),
 			asc(organizationMemberships.joinedAt)
 		)
+	const [ofExternalPeople, openedByRole] = await Promise.all([
+		getProjectsOfExternalPeople(organizationId, userId),
+		getProjectsOpenedByRole(organizationId, userId)
+	])
+	const members = rows.map((row) => ({
+		...row,
+		projects: ofExternalPeople.get(row.user.id) ?? [],
+		openedByRole: openedByRole.get(row.user.id) ?? []
+	}))
 	if (readsAll) return members
 
-	return members.map(({ membership, user }) => ({
-		membership,
-		user:
-			user.id === userId
-				? user
-				: { ...user, name: personalName(user.name) ?? 'The owner', email: null }
-	}))
+	return members.map((member) =>
+		member.user.id === userId
+			? member
+			: {
+					...member,
+					user: {
+						id: member.user.id,
+						name: personalName(member.user.name),
+						email: null
+					}
+				}
+	)
 }
 
 /** What the owners are called, longest here first, without the ones known only by address. */

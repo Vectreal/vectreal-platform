@@ -25,6 +25,8 @@ async function load() {
 			await import('../../app/lib/domain/project/project-repository.server'),
 		organizations:
 			await import('../../app/lib/domain/organization/organization-repository.server'),
+		organizationProjects:
+			await import('../../app/lib/domain/organization/organization-projects.server'),
 		folders:
 			await import('../../app/lib/domain/scene/server/scene-folder-repository.server'),
 		users: await import('../../app/lib/domain/user/user-repository.server'),
@@ -53,6 +55,29 @@ const addTo = (
 	app.db
 		.insert(app.schema.projectMembers)
 		.values({ projectId, organizationId: organization, userId })
+
+/** A second organization of the same owner and external person. */
+const openElsewhere = async () => {
+	const { db, schema } = app
+	const [elsewhereId, projectId] = [randomUUID(), randomUUID()]
+	await db
+		.insert(schema.organizations)
+		.values({ id: elsewhereId, name: 'Elsewhere', ownerId: people.owner })
+	await db.insert(schema.organizationMemberships).values(
+		(['owner', 'external'] as const).map((role) => ({
+			organizationId: elsewhereId,
+			userId: people[role],
+			role
+		}))
+	)
+	await db.insert(schema.projects).values({
+		id: projectId,
+		organizationId: elsewhereId,
+		name: 'Elsewhere',
+		access: 'private'
+	})
+	await addTo(projectId, people.external, elsewhereId)
+}
 
 const roleOf = async (person: Person) =>
 	(
@@ -177,6 +202,34 @@ describe('a project somebody created', () => {
 	})
 })
 
+it('names what an owner or admin opens only by that role, to who changes roles', async () => {
+	await addTo(privateId, people.admin)
+	await openElsewhere()
+	const openedByRole = async (as: Person) =>
+		(
+			await app.organizations.getOrganizationMembers(organizationId, people[as])
+		).flatMap(({ membership, openedByRole }) =>
+			openedByRole.map(({ name }) => [membership.role, name])
+		)
+	expect(await openedByRole('owner')).toEqual([['owner', 'Private']])
+	expect(await openedByRole('admin')).toEqual([['owner', 'Private']])
+	// On the private project, and still not told who else opens it how.
+	await addTo(privateId, people.member)
+	expect(await openedByRole('member')).toEqual([])
+	expect(await openedByRole('external')).toEqual([])
+
+	await app.organizations.changeOrganizationMembership(
+		organizationId,
+		people.owner,
+		{ type: 'hand-over', userId: people.member }
+	)
+	expect(
+		(await app.projects.getUserProjects(people.owner))
+			.map(({ project }) => project.name)
+			.sort()
+	).toEqual(['Elsewhere', 'Open'])
+})
+
 describe('an external person', () => {
 	const change = (
 		change: Parameters<typeof app.organizations.changeOrganizationMembership>[2]
@@ -217,7 +270,7 @@ describe('an external person', () => {
 			people.external
 		)
 		expect(seen.map(({ user }) => [user.name, user.email])).toEqual([
-			['The owner', null],
+			[null, null],
 			['Name of external', `external-${people.external}@secret.test`]
 		])
 
@@ -236,6 +289,69 @@ describe('an external person', () => {
 			plan: 'business'
 		})
 		expect(await sizeFor('owner')).toMatchObject({ projects: 2 })
+	})
+
+	it('is listed with their projects, as far as the reader opens them', async () => {
+		await addTo(openId, people.external)
+		const other = randomUUID()
+		await app.db
+			.insert(app.schema.users)
+			.values({ id: other, name: 'Other', email: `${other}@secret.test` })
+		await app.db
+			.insert(app.schema.organizationMemberships)
+			.values({ organizationId, userId: other, role: 'external' })
+		await addTo(openId, other)
+		await openElsewhere()
+		// A member's are not said: they open what is open anyway.
+		await addTo(openId, people.member)
+
+		const listed = async (as: Person) =>
+			(
+				await app.organizations.getOrganizationMembers(
+					organizationId,
+					people[as]
+				)
+			).flatMap(({ user, projects }) =>
+				projects.length > 0 ? [[user.id, projects.map(({ name }) => name)]] : []
+			)
+		try {
+			for (const as of ['owner', 'admin'] as const) {
+				expect(await listed(as)).toEqual([
+					[people.external, ['Open', 'Private']],
+					[other, ['Open']]
+				])
+			}
+			expect(await listed('member')).toEqual([
+				[people.external, ['Open']],
+				[other, ['Open']]
+			])
+			expect(await listed('external')).toEqual([
+				[people.external, ['Open', 'Private']]
+			])
+			// Not by the query either, before the people are cut.
+			const { getProjectsOfExternalPeople } = app.organizationProjects
+			expect([
+				...(await getProjectsOfExternalPeople(organizationId, other)).keys()
+			]).toEqual([other])
+		} finally {
+			await app.db
+				.delete(app.schema.users)
+				.where(eq(app.schema.users.id, other))
+		}
+	})
+
+	it('opens the rest as a member, and keeps what they had', async () => {
+		const names = async () =>
+			(await app.projects.getUserProjects(people.external))
+				.map(({ project }) => project.name)
+				.sort()
+		expect(await names()).toEqual(['Private'])
+		await change({
+			type: 'set-role',
+			userId: people.external,
+			role: 'member'
+		})
+		expect(await names()).toEqual(['Open', 'Private'])
 	})
 
 	it('is told whom to ask by name, and never by address', async () => {

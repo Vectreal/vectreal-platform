@@ -4,6 +4,7 @@ import { AuthenticityTokenProvider } from 'remix-utils/csrf/react'
 
 import { InviteDrawer, RoleDrawer } from './member-drawers'
 import { PeopleSection } from './people-section'
+import { SharedWithYou } from './shared-with-you'
 
 import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
 import type { OrganizationPerson } from './people-section'
@@ -26,6 +27,8 @@ const person = (
 	membership: { id: email, role },
 	user: { id: email, name, email }
 })
+
+const named = (...names: string[]) => names.map((name) => ({ id: name, name }))
 
 const lena = person('Lena Hoff', 'lena@nordform.example', 'owner')
 const aylin = person(
@@ -73,6 +76,58 @@ const People = ({ viewer }: { viewer: OrganizationPerson }) => (
 export const AsOwner: Story = { render: () => <People viewer={lena} /> }
 
 export const AsMember: Story = { render: () => <People viewer={aylin} /> }
+
+/** Names of projects can be as long as an address. */
+export const WithExternalPeople: Story = {
+	render: () => (
+		<InRouter>
+			<PeopleSection
+				members={[
+					...members,
+					{
+						...person('Kranz', 'kranz@studiokranz.example', 'external'),
+						projects: named('Lounge chairs', 'Spring catalog')
+					},
+					{
+						...person('Tom Freelance', 'tom@freelance.example', 'external'),
+						projects: named(
+							'Outdoor furniture for the summer season of 2027',
+							'Lounge chairs',
+							'Spring catalog',
+							'Tables'
+						)
+					},
+					person('Nina', 'nina@showroom.example', 'external')
+				]}
+				viewer={{ id: lena.user.id, role: 'owner' }}
+				organizationName="Nordform"
+				canInvite
+				canManageRoles
+				canAssignRoles
+				onConfirm={() => {}}
+			/>
+		</InRouter>
+	)
+}
+
+/** The page of somebody external, with projects and without. */
+export const SharedProjects: Story = {
+	render: () => (
+		<InRouter>
+			<div className="space-y-8">
+				{[named('Lounge chairs', 'Spring catalog'), []].map((projects) => (
+					<SharedWithYou
+						key={projects.length}
+						organizationName="Nordform"
+						projects={projects}
+						ownerNames={['Lena Hoff']}
+						onLeave={() => {}}
+					/>
+				))}
+			</div>
+		</InRouter>
+	)
+}
 
 export const Invite: Story = {
 	render: () => (

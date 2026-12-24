@@ -8,8 +8,13 @@ import {
 } from '@shared/components/ui/dropdown-menu'
 import { Ellipsis, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
+import { useFetcher } from 'react-router'
+import { useAuthenticityToken } from 'remix-utils/csrf/react'
+import { toast } from 'sonner'
 
+import { useOncePerFetcherResponse } from '../../hooks/use-once-per-fetcher-response'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
+import { nameProjects } from '../../lib/domain/invitation/invitation-copy'
 import {
 	mayBecome,
 	mayManageMember
@@ -25,10 +30,15 @@ import {
 
 import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
 import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
+import type { NamedProject } from '../../lib/domain/organization/organization-projects.server'
 
 export interface OrganizationPerson {
 	membership: { id: string; role: MembershipRole }
 	user: { id: string; name: string | null; email: string | null }
+	/** For an external person: their projects, as far as the viewer opens them. */
+	projects?: readonly NamedProject[]
+	/** What they would no longer open as a member. */
+	openedByRole?: readonly NamedProject[]
 }
 
 interface PeopleSectionProps {
@@ -47,6 +57,20 @@ interface PeopleSectionProps {
 	onConfirm: (action: PendingOrganizationAction) => void
 	/** Notices under the list. */
 	children?: ReactNode
+}
+
+/** On a phone under the name, otherwise at the end of the row. */
+function ProjectNames({
+	projects = []
+}: {
+	projects?: readonly NamedProject[]
+}) {
+	if (projects.length === 0) return null
+	return (
+		<span className="block wrap-anywhere sm:max-w-72 sm:text-right">
+			{nameProjects(projects.map(({ name }) => name))}
+		</span>
+	)
 }
 
 /**
@@ -91,6 +115,144 @@ export function PeopleSection({
 		{ role: viewer.role }
 	)
 
+	const csrf = useAuthenticityToken()
+	const joining = useFetcher<{ message?: string; error?: string }>()
+	const joiningId = useRef<string | null>(null)
+	useOncePerFetcherResponse(joining, ({ message, error }) => {
+		if (error) toast.error(error)
+		else toast.success(message)
+		// Their row has moved to the others by now, with a menu of its own.
+		if (joiningId.current) menuRefs.current.get(joiningId.current)?.focus()
+	})
+	const makeMember = (targetUserId: string) => {
+		joiningId.current = targetUserId
+		void joining.submit(
+			{ intent: 'update-role', targetUserId, role: 'member', csrf },
+			{ method: 'post' }
+		)
+	}
+
+	const showPerson = (member: OrganizationPerson) => {
+		const { role } = member.membership
+		const isViewer = member.user.id === viewer.id
+		const displayName = member.user.name || member.user.email || 'This person'
+		const mayManage = mayManageMember(viewer.role, role)
+		const isOnlyOwner = role === 'owner' && ownersTotal === 1
+		const canChangeRole =
+			canManageRoles && mayManage && !isOnlyOwner && mayBecome(role, 'admin')
+		const canMakeOwner =
+			canHandOver && role !== 'owner' && mayBecome(role, 'owner')
+		const canMakeMember = canManageRoles && mayManage && role === 'external'
+		const canRemove = canRemoveMembers && !isViewer && mayManage
+
+		return (
+			<RowListItem
+				key={member.membership.id}
+				title={
+					<>
+						{displayName}
+						{isViewer ? (
+							<span className="text-muted-foreground font-normal"> (you)</span>
+						) : null}
+					</>
+				}
+				detail={member.user.email}
+				aside={
+					role === 'external' ? (
+						<ProjectNames projects={member.projects} />
+					) : (
+						<span className="capitalize">{role}</span>
+					)
+				}
+				menu={
+					canChangeRole || canMakeOwner || canMakeMember || canRemove ? (
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									ref={(button) => {
+										if (button) menuRefs.current.set(member.user.id, button)
+										else menuRefs.current.delete(member.user.id)
+									}}
+									variant="ghost"
+									size="icon"
+									aria-label={`Actions for ${displayName}`}
+									className="tap-target relative -mr-2"
+								>
+									<Ellipsis className="size-4" />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end">
+								{canChangeRole ? (
+									<DropdownMenuItem
+										onClick={() => {
+											setRoleOf(member)
+											setIsChangingRole(true)
+										}}
+									>
+										<Pencil className="mr-2 size-4" />
+										Change role
+									</DropdownMenuItem>
+								) : null}
+								{canMakeOwner ? (
+									<DropdownMenuItem
+										onClick={() =>
+											onConfirm(
+												makeOwnerAction(
+													member.user.id,
+													displayName,
+													openInvitationsOf(viewer.id),
+													members.find(({ user }) => user.id === viewer.id)
+														?.openedByRole ?? []
+												)
+											)
+										}
+									>
+										<UserRound className="mr-2 size-4" />
+										Make owner
+									</DropdownMenuItem>
+								) : null}
+								{canMakeMember ? (
+									<DropdownMenuItem
+										disabled={joining.state !== 'idle'}
+										onClick={() => makeMember(member.user.id)}
+									>
+										<UserRound className="mr-2 size-4" />
+										Make member
+									</DropdownMenuItem>
+								) : null}
+								{canRemove ? (
+									<>
+										{canChangeRole || canMakeOwner || canMakeMember ? (
+											<DropdownMenuSeparator />
+										) : null}
+										<DropdownMenuItem
+											onClick={() =>
+												onConfirm(
+													removeMemberAction(
+														member.user.id,
+														displayName,
+														openInvitationsOf(member.user.id)
+													)
+												)
+											}
+											className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+										>
+											<Trash2 className="mr-2 size-4" />
+											Remove
+										</DropdownMenuItem>
+									</>
+								) : null}
+							</DropdownMenuContent>
+						</DropdownMenu>
+					) : null
+				}
+			/>
+		)
+	}
+	const externalPeople = members.filter(
+		({ membership }) => membership.role === 'external'
+	)
+
 	return (
 		<DetailPanelSection
 			surface="raised"
@@ -113,113 +275,9 @@ export function PeopleSection({
 			}
 		>
 			<RowList>
-				{members.map((member) => {
-					const { role } = member.membership
-					const isViewer = member.user.id === viewer.id
-					const displayName =
-						member.user.name || member.user.email || 'This person'
-					const mayManage = mayManageMember(viewer.role, role)
-					const isOnlyOwner = role === 'owner' && ownersTotal === 1
-					const canChangeRole =
-						canManageRoles &&
-						mayManage &&
-						!isOnlyOwner &&
-						mayBecome(role, 'admin')
-					const canMakeOwner =
-						canHandOver && role !== 'owner' && mayBecome(role, 'owner')
-					const canRemove = canRemoveMembers && !isViewer && mayManage
-
-					return (
-						<RowListItem
-							key={member.membership.id}
-							title={
-								<>
-									{displayName}
-									{isViewer ? (
-										<span className="text-muted-foreground font-normal">
-											{' '}
-											(you)
-										</span>
-									) : null}
-								</>
-							}
-							detail={member.user.email}
-							aside={<span className="capitalize">{role}</span>}
-							menu={
-								canChangeRole || canMakeOwner || canRemove ? (
-									<DropdownMenu>
-										<DropdownMenuTrigger asChild>
-											<Button
-												ref={(button) => {
-													if (button)
-														menuRefs.current.set(member.user.id, button)
-													else menuRefs.current.delete(member.user.id)
-												}}
-												variant="ghost"
-												size="icon"
-												aria-label={`Actions for ${displayName}`}
-												className="tap-target relative -mr-2"
-											>
-												<Ellipsis className="size-4" />
-											</Button>
-										</DropdownMenuTrigger>
-										<DropdownMenuContent align="end">
-											{canChangeRole ? (
-												<DropdownMenuItem
-													onClick={() => {
-														setRoleOf(member)
-														setIsChangingRole(true)
-													}}
-												>
-													<Pencil className="mr-2 size-4" />
-													Change role
-												</DropdownMenuItem>
-											) : null}
-											{canMakeOwner ? (
-												<DropdownMenuItem
-													onClick={() =>
-														onConfirm(
-															makeOwnerAction(
-																member.user.id,
-																displayName,
-																openInvitationsOf(viewer.id)
-															)
-														)
-													}
-												>
-													<UserRound className="mr-2 size-4" />
-													Make owner
-												</DropdownMenuItem>
-											) : null}
-											{canRemove ? (
-												<>
-													{canChangeRole || canMakeOwner ? (
-														<DropdownMenuSeparator />
-													) : null}
-													<DropdownMenuItem
-														onClick={() =>
-															onConfirm(
-																removeMemberAction(
-																	member.user.id,
-																	displayName,
-																	openInvitationsOf(member.user.id)
-																)
-															)
-														}
-														className="text-destructive focus:bg-destructive/10 focus:text-destructive"
-													>
-														<Trash2 className="mr-2 size-4" />
-														Remove
-													</DropdownMenuItem>
-												</>
-											) : null}
-										</DropdownMenuContent>
-									</DropdownMenu>
-								) : null
-							}
-						/>
-					)
-				})}
+				{members
+					.filter(({ membership }) => membership.role !== 'external')
+					.map(showPerson)}
 				{invitations.map((invitation) => (
 					<InvitationRow
 						key={invitation.id}
@@ -229,6 +287,16 @@ export function PeopleSection({
 					/>
 				))}
 			</RowList>
+
+			{externalPeople.length > 0 ? (
+				<div className="border-border mt-4 border-t pt-4">
+					<h3 className="text-foreground text-sm font-medium">External</h3>
+					<p className="text-muted-foreground mb-2 text-xs">
+						Only in the projects they were added to
+					</p>
+					<RowList>{externalPeople.map(showPerson)}</RowList>
+				</div>
+			) : null}
 
 			{children}
 
