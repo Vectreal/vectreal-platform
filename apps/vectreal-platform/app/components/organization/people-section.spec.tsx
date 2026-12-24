@@ -5,6 +5,7 @@
  */
 import {
 	act,
+	cleanup,
 	fireEvent,
 	render,
 	screen,
@@ -12,7 +13,7 @@ import {
 	within
 } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PeopleSection, type OrganizationPerson } from './people-section'
 
@@ -23,6 +24,10 @@ import type { ComponentProps } from 'react'
 vi.mock('../upgrade/limit-notice', () => ({
 	LimitNotice: ({ title }: { title: string }) => <p>{title}</p>
 }))
+const { toast } = vi.hoisted(() => ({
+	toast: { success: vi.fn(), error: vi.fn() }
+}))
+vi.mock('sonner', () => ({ toast }))
 vi.mock('remix-utils/csrf/react', () => ({
 	useAuthenticityToken: () => 'token'
 }))
@@ -37,6 +42,12 @@ const person = (name: string, role: MembershipRole): OrganizationPerson => ({
 	membership: { id: `membership-${name}`, role },
 	user: { id: `id-${name}`, name, email: `${name.toLowerCase()}@test.example` }
 })
+
+const named = (count: number) =>
+	Array.from({ length: count }, (_, index) => ({
+		id: `project-${index}`,
+		name: `P${index + 1}`
+	}))
 
 const TEAM = [
 	person('Olga', 'owner'),
@@ -290,29 +301,131 @@ describe('the drawers', () => {
 })
 
 describe('somebody external', () => {
-	const members = [...TEAM, person('Emil', 'external')]
+	const emil = person('Emil', 'external')
+	const members = [...TEAM, emil]
+	beforeEach(() => vi.clearAllMocks())
 
 	it.each(['owner', 'admin'] as const)(
 		'is not one step from running it, and an %s can remove them',
 		(as) => {
 			show({ as, members })
-			expect(menuOf('Emil')).toEqual(['Remove'])
+			expect(menuOf('Emil')).toEqual(['Make member', 'Remove'])
 		}
 	)
 
-	it('sees owners without an address or anything to do', () => {
-		const [olga] = TEAM
-		show({
-			as: 'external',
-			members: [
-				{ ...olga, user: { ...olga.user, email: null } },
-				person('Emil', 'external')
-			],
-			canManageRoles: false
+	it('has no menu for a member, and only goes where roles cannot be managed', () => {
+		show({ as: 'member', members })
+		expect(menuOf('Emil')).toEqual([])
+		cleanup()
+		show({ as: 'owner', members, canManageRoles: false })
+		expect(menuOf('Emil')).toEqual(['Remove'])
+	})
+
+	it('is listed apart, with their projects', () => {
+		const projects = ['Chairs', 'Tables'].map((name) => ({ id: name, name }))
+		show({ as: 'owner', members: [...TEAM, { ...emil, projects }] })
+		const [team, external] = screen.getAllByRole('list')
+		expect(external.textContent).toContain('Chairs and Tables')
+		expect(external.textContent).toContain('Emil')
+		expect(team.textContent).not.toContain('Emil')
+		expect(external.textContent).not.toContain('Mia')
+	})
+
+	it('has no list of its own while there is nobody', () => {
+		show({ as: 'owner' })
+		expect(screen.queryByText('External')).toBeNull()
+	})
+
+	it('becomes a member with one press, and keeps the focus', async () => {
+		const { posted } = show({
+			as: 'owner',
+			members,
+			afterAnswer: [...TEAM, person('Emil', 'member')]
 		})
-		expect(screen.getByText('Olga')).toBeTruthy()
-		expect(screen.queryByText(/olga@/)).toBeNull()
-		expect(menuOf('Olga')).toEqual([])
+		choose('Emil', 'Make member')
+		await waitFor(() => expect(posted).toHaveLength(1))
+		expect(posted).toEqual([
+			{
+				intent: 'update-role',
+				targetUserId: 'id-Emil',
+				role: 'member',
+				csrf: 'token'
+			}
+		])
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole('button', { name: 'Actions for Emil' })
+			)
+		)
+		expect(screen.queryByText('External')).toBeNull()
+	})
+
+	it('stays external when that is refused, and the owner reads why', async () => {
+		show({ as: 'owner', members, answer: { error: 'Billing is read-only.' } })
+		choose('Emil', 'Make member')
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith('Billing is read-only.')
+		)
+		expect(toast.success).not.toHaveBeenCalled()
+		expect(screen.getByText('External')).toBeTruthy()
+		expect(document.activeElement).toBe(
+			screen.getByRole('button', { name: 'Actions for Emil' })
+		)
+	})
+
+	it('has a row that stays short with many projects', () => {
+		show({
+			as: 'owner',
+			members: [...TEAM, { ...emil, projects: named(6) }]
+		})
+		expect(screen.getByText('P1, P2, and 4 more')).toBeTruthy()
+	})
+})
+
+describe('private projects opened only by role', () => {
+	const chairs = [{ id: 'chairs', name: 'Chairs' }]
+	const [olga, adam, mia] = TEAM
+
+	it('are named before an admin becomes a member', async () => {
+		show({
+			as: 'owner',
+			members: [olga, { ...adam, openedByRole: chairs }, mia]
+		})
+		choose('Adam', 'Change role')
+		await press('Member')
+		expect(
+			screen.getByText(/Loses access to the private project Chairs\./)
+		).toBeTruthy()
+	})
+
+	it('are counted from the fourth on', async () => {
+		const many = { openedByRole: named(6) }
+		const { onConfirm } = show({
+			as: 'owner',
+			members: [{ ...olga, ...many }, { ...adam, ...many }, mia]
+		})
+		choose('Mia', 'Make owner')
+		expect(onConfirm.mock.calls[0][0].plan.consequences).toContain(
+			'You lose access to the private projects P1, P2, and 4 more, until they add you'
+		)
+		choose('Adam', 'Change role')
+		await press('Member')
+		expect(
+			screen.getByText(
+				/Loses access to the private projects P1, P2, and 4 more\./
+			)
+		).toBeTruthy()
+	})
+
+	it('are named before the owner hands over', () => {
+		const { onConfirm } = show({
+			as: 'owner',
+			members: [{ ...olga, openedByRole: chairs }, adam, mia]
+		})
+		choose('Mia', 'Make owner')
+		expect(onConfirm.mock.calls[0][0].plan.consequences).toContain(
+			'You lose access to the private project Chairs, until they add you'
+		)
 	})
 })
 
@@ -327,6 +440,7 @@ describe('people who were invited', () => {
 		emailFailed: false,
 		expiresAt: new Date('2026-12-29T23:30:00Z'),
 		invitedBy: 'id-Adam',
+		projects: [],
 		...changes
 	})
 	const menu = () => menuOf('the invitation of mika@test.example')
@@ -363,6 +477,37 @@ describe('people who were invited', () => {
 			intent: 'withdraw-invitation',
 			invitationId: 'invitation-1'
 		})
+	})
+
+	it('puts those into projects under External, with nobody there yet', () => {
+		show({
+			as: 'owner',
+			invitations: [
+				invitation(),
+				invitation({
+					id: '2',
+					email: 'kranz@test.example',
+					role: 'external',
+					projects: [
+						{ id: 'a', name: 'Chairs' },
+						{ id: 'b', name: 'Lamps' }
+					]
+				})
+			]
+		})
+		const heading = screen.getByRole('heading', { name: 'External' })
+		const comesAfter = (email: string) =>
+			Boolean(
+				heading.compareDocumentPosition(screen.getByText(email)) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+			)
+		expect(comesAfter('kranz@test.example')).toBe(true)
+		expect(comesAfter('mika@test.example')).toBe(false)
+		expect(screen.getByText('Chairs and Lamps')).toBeTruthy()
+		expect(screen.queryByText('external')).toBeNull()
+		expect(menuOf('the invitation of kranz@test.example')).toEqual([
+			'Withdraw invitation'
+		])
 	})
 
 	it('sends one again', async () => {

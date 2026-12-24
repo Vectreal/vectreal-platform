@@ -1,4 +1,5 @@
 import type { MembershipRole } from '../dashboard/dashboard-operations'
+import type { NamedProject } from '../organization/organization-projects.server'
 
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE
@@ -60,4 +61,6 @@ export interface ListedInvitation {
 	expiresAt: Date
 	/** Who sent it, for what goes when they do. */
 	invitedBy: string | null
+	/** What it opens for somebody external. None are left if they were deleted. */
+	projects: NamedProject[]
 }

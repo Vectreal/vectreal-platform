@@ -22,6 +22,11 @@ import {
 	runWithSceneWriteLock
 } from './scene-request-guards.server'
 
+const TOKEN = {
+	place: 'heavy_scene_actions:1',
+	takenAt: '2026-01-01 00:00:00.123456'
+}
+
 const ok = (body: unknown = { success: true }) =>
 	new Response(JSON.stringify(body), {
 		status: 200,
@@ -30,7 +35,7 @@ const ok = (body: unknown = { success: true }) =>
 
 beforeEach(() => {
 	vi.clearAllMocks()
-	guard.acquireHeavySceneActionToken.mockResolvedValue(true)
+	guard.acquireHeavySceneActionToken.mockResolvedValue(TOKEN)
 	guard.acquireSceneWriteLock.mockResolvedValue(true)
 })
 
@@ -70,7 +75,7 @@ describe('runWithSceneSettingsCoalescing', () => {
 
 describe('runWithHeavySceneActionLimit', () => {
 	it('refuses with 503 and runs nothing when the server is saturated', async () => {
-		guard.acquireHeavySceneActionToken.mockResolvedValue(false)
+		guard.acquireHeavySceneActionToken.mockResolvedValue(null)
 		const operation = vi.fn(async () => ok())
 
 		const response = await runWithHeavySceneActionLimit(operation)
@@ -84,7 +89,9 @@ describe('runWithHeavySceneActionLimit', () => {
 		await runWithHeavySceneActionLimit(async () => ok())
 
 		expect(guard.acquireHeavySceneActionToken).toHaveBeenCalledWith(2)
-		expect(guard.releaseHeavySceneActionToken).toHaveBeenCalledTimes(1)
+		expect(guard.releaseHeavySceneActionToken).toHaveBeenCalledExactlyOnceWith(
+			TOKEN
+		)
 	})
 
 	it('gives the token back even when the work throws', async () => {
@@ -417,7 +424,7 @@ describe('runGuardedSceneMutation', () => {
 	})
 
 	it('checks the load limit before it takes the scene lock', async () => {
-		guard.acquireHeavySceneActionToken.mockResolvedValue(false)
+		guard.acquireHeavySceneActionToken.mockResolvedValue(null)
 		const operation = vi.fn(async () => ok())
 
 		const response = await runGuardedSceneMutation({

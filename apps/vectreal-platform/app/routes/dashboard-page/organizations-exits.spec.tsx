@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 /** Below the people: who can rename, leave and delete the organization. */
-import { act, render, screen } from '@testing-library/react'
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within
+} from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { expect, it, vi } from 'vitest'
 
@@ -19,9 +26,18 @@ const Page = OrganizationDetailPage as unknown as ComponentType<{
 	loaderData: unknown
 }>
 
+interface ShownMember {
+	membership: { id: string; role: MembershipRole }
+	user: { id: string; name: string | null; email: string | null }
+	projects?: Array<{ id: string; name: string }>
+	openedByRole?: Array<{ id: string; name: string }>
+}
+
 const renamed = { id: 'org-1', name: 'Nordform' }
 /** Loads the page's data again, with the organization renamed. */
 let reload: () => Promise<void>
+/** What the page sent last. */
+let posted: Record<string, unknown> | undefined
 
 /** The page for the first of `roles`, in an organization of all of them. */
 function show(
@@ -30,18 +46,23 @@ function show(
 		projectsTotal = 0,
 		isReadOnlyBillingState = false,
 		hasMembers = true,
-		billing = { plan: 'pro' }
+		billing = { plan: 'pro' },
+		changeMembers = (members) => members
 	}: {
 		projectsTotal?: number
 		isReadOnlyBillingState?: boolean
 		hasMembers?: boolean
 		billing?: { plan: string } | null
+		changeMembers?: (members: ShownMember[]) => ShownMember[]
 	} = {}
 ) {
-	const members = roles.map((role, index) => ({
+	const everybody = roles.map((role, index): ShownMember => ({
 		membership: { id: `membership-${index}`, role },
-		user: { id: `user-${index}`, name: `Person ${index}`, email: 'a@b.test' }
+		user: { id: `user-${index}`, name: `Person ${index}`, email: 'a@b.test' },
+		projects: [],
+		openedByRole: []
 	}))
+	const members = changeMembers(everybody)
 	const loaderData = {
 		user: { id: 'user-0' },
 		organization: { id: 'org-1', name: 'Acme' },
@@ -63,6 +84,10 @@ function show(
 				id: 'page',
 				path: '*',
 				loader: () => ({ ...loaderData, organization: renamed }),
+				action: async ({ request }) => {
+					posted = Object.fromEntries(await request.formData())
+					return { success: true }
+				},
 				element: <Routed />
 			}
 		],
@@ -137,16 +162,58 @@ it('while billing is read-only, only leaving is left', () => {
 	})
 })
 
-it.each([
-	['a member', 'member', { plan: 'free' }, 1],
-	// The loader sends them no entitlements either, whatever the plan has.
-	['an external person', 'external', null, 0]
-] as const)(
-	'tells %s about the plan only if they may read it',
-	(_, role, billing, shown) => {
-		show([role, 'owner'], { hasMembers: false, billing })
-		expect(screen.queryAllByText(/not available on this plan/)).toHaveLength(
-			shown
-		)
-	}
-)
+it('tells a member that the plan has no team members', () => {
+	show(['member', 'owner'], { hasMembers: false, billing: { plan: 'free' } })
+	expect(screen.queryAllByText(/not available on this plan/)).toHaveLength(1)
+})
+
+it('shows an external person their projects, and no people', () => {
+	expect(show(['external', 'owner'], { billing: null })).toEqual({
+		invite: 'absent',
+		name: 'absent',
+		leave: 'on',
+		delete: 'absent'
+	})
+	expect(screen.getByText('No projects shared with you yet')).toBeTruthy()
+	expect(screen.queryByText('People')).toBeNull()
+})
+
+it('links their projects, and never names them as the owner to ask', () => {
+	show(['external', 'owner'], {
+		billing: null,
+		changeMembers: ([viewer, owner]) => [
+			{ ...viewer, projects: [{ id: 'chairs', name: 'Lounge chairs' }] },
+			{ ...owner, user: { ...owner.user, name: null, email: null } }
+		]
+	})
+	expect(
+		screen.getByRole('link', { name: /Lounge chairs/ }).getAttribute('href')
+	).toBe('/dashboard/projects/chairs')
+	expect(
+		screen.getByText(/Questions about access go to the owner\./)
+	).toBeTruthy()
+	expect(screen.queryByText(/Person 0/)).toBeNull()
+})
+
+it('still lets them leave on an answer of the release before', () => {
+	const { leave } = show(['external', 'owner'], {
+		billing: null,
+		changeMembers: (members) =>
+			members.map(({ membership, user }) => ({ membership, user }))
+	})
+	expect(leave).toBe('on')
+})
+
+it('takes an external person out once they confirm', async () => {
+	posted = undefined
+	show(['external', 'owner'], { billing: null })
+	fireEvent.click(screen.getByRole('button', { name: 'Leave organization' }))
+	const dialog = await screen.findByRole('dialog')
+	expect(posted).toBeUndefined()
+	fireEvent.click(
+		within(dialog).getByRole('button', { name: 'Leave organization' })
+	)
+	await waitFor(() =>
+		expect(posted).toMatchObject({ intent: 'leave-organization' })
+	)
+})

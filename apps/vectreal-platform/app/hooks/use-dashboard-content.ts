@@ -15,7 +15,10 @@ import {
 } from '../components/dashboard'
 import { DASHBOARD_CONTENT, DASHBOARD_ROUTES } from '../constants/dashboard'
 import { describeBillingSituation } from '../lib/domain/billing/billing-situation'
-import { describeOrganizationSize } from '../lib/domain/organization/organization-summary'
+import {
+	describeExternalStay,
+	describeOrganizationSize
+} from '../lib/domain/organization/organization-summary'
 import {
 	ACTION_VARIANT,
 	type BreadcrumbItem,
@@ -114,6 +117,8 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 						{ label: organizationDetail.organization.name, isLast: true }
 					]
 
+					const isExternal = organizationDetail.membership.role === 'external'
+
 					/*
 					  The plan belongs on this line rather than in a tile or a lone
 					  paragraph below the title. It is a fact about the organization
@@ -122,14 +127,21 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 					*/
 					return {
 						title: organizationDetail.organization.name,
-						description: describeOrganizationSize({
-							// Without the plan, `members` is not everybody either.
-							members: organizationDetail.billing
-								? organizationDetail.members.length
-								: null,
-							projects: organizationDetail.projectsTotal,
-							plan: organizationDetail.billing?.plan ?? null
-						}),
+						description: isExternal
+							? describeExternalStay(
+									organizationDetail.projectsTotal,
+									organizationDetail.members
+										.filter(({ membership }) => membership.role === 'owner')
+										.map(({ user }) => user.name)
+								)
+							: describeOrganizationSize({
+									// Without the plan, `members` is not everybody either.
+									members: organizationDetail.billing
+										? organizationDetail.members.length
+										: null,
+									projects: organizationDetail.projectsTotal,
+									plan: organizationDetail.billing?.plan ?? null
+								}),
 						actionVariant: undefined,
 						breadcrumbs
 					}

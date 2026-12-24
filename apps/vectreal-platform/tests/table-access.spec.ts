@@ -33,6 +33,8 @@ const MAY_QUERY: Record<string, string> = {
 		'joins what the person can open',
 	'lib/domain/project/project-members.server.ts':
 		'puts people on a project its caller resolved',
+	'lib/domain/organization/organization-projects.server.ts':
+		'joins what the reader can open',
 	'lib/domain/project/project-people.server.ts':
 		'finds the project among the ones the person can open, and asks who may choose its people',
 	'lib/domain/scene/server/scene-folder-repository.server.ts':
@@ -43,6 +45,8 @@ const MAY_QUERY: Record<string, string> = {
 		'joins what the person can open',
 	'lib/domain/auth/api-key-repository.server.ts':
 		'checks that the projects of a key are in its organization',
+	'lib/domain/project/release-project-files.server.ts':
+		'keeps files of projects its caller may delete for the scenes using them',
 	'lib/domain/organization/end-organization.server.ts':
 		'deletes organizations its caller locked and may delete',
 	'lib/domain/organization/organization-repository.server.ts':
@@ -113,6 +117,8 @@ const MAY_READ_MEMBERSHIPS: Record<string, string> = {
 		'keeps the memberships',
 	'lib/domain/user/user-repository.server.ts':
 		"finds and creates a person's own organization, and lists theirs",
+	'lib/domain/organization/organization-projects.server.ts':
+		'names the projects of people already in the organization',
 	'lib/domain/project/project-people.server.ts':
 		'names who is on a project and who could be',
 	'lib/domain/user/account-deletion.server.ts':
@@ -145,6 +151,11 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 	},
 	'lib/domain/project/project-lock.server.ts': {
 		lockProject: 'locks a project its caller resolved, and returns nothing'
+	},
+	'lib/domain/project/release-project-files.server.ts': {
+		releaseProjectFiles: 'runs for projects its caller may delete',
+		findFilesInUseElsewhere:
+			'finds the scenes that use files of those projects, and names them to nobody'
 	},
 	'lib/domain/scene/server/scene-folder-repository.server.ts': {
 		getSceneFolderById: 'is called with a folder already found',
@@ -194,7 +205,8 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		deleteWithContent: 'deletes an organization its caller may delete'
 	},
 	'lib/domain/invitation/find-invitation.server.ts': {
-		findInvitation: 'names only the projects somebody is invited to'
+		findInvitation: 'names only the projects somebody is invited to',
+		getProjectsOfInvitations: 'for whoever may invite, who opens every project'
 	},
 	'lib/domain/invitation/project-invitations.server.ts': {
 		assertProjectOf: 'follows the role check: whoever may invite opens them all'

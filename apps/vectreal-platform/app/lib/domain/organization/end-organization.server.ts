@@ -1,15 +1,15 @@
-import { asc, eq, inArray } from 'drizzle-orm'
+import { asc, inArray } from 'drizzle-orm'
 
+import { retryOnDeadlock } from '../../../db/retry-on-deadlock'
 import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
 import { organizations } from '../../../db/schema/core/organizations'
-import { assets } from '../../../db/schema/project/assets'
-import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
 import { reportServerError } from '../../observability/report-server-error.server'
 import {
 	findSubscribedOrganizations,
 	SubscriptionNotCanceledError
 } from '../billing/stripe-subscription-sync.server'
+import { releaseProjectFiles } from '../project/release-project-files.server'
 
 import type { DbTransaction } from '../../../db/client'
 
@@ -79,6 +79,8 @@ export async function deleteOrganizationRows(
 ): Promise<string[]> {
 	if (organizationIds.length === 0) return []
 
+	// By now the subscriptions are canceled, so giving up on a deadlock would
+	// leave an organization that lost its plan.
 	return retryOnDeadlock(tx, (attempt) =>
 		deleteWithContent(attempt, [...organizationIds])
 	)
@@ -109,61 +111,18 @@ async function deleteWithContent(
 		throw error
 	}
 
-	/*
-	  The cascade takes the rows that name the files, so they are read first.
-	  The locks wait for an upload that is just being recorded and stop the
-	  next one: projects before folders, because a new folder needs its project
-	  and a new file its folder.
-	*/
 	const ending = await tx
 		.select({ id: projects.id })
 		.from(projects)
 		.where(inArray(projects.organizationId, organizationIds))
-		.for('update')
-	const projectIds = ending.map(({ id }) => id)
-	await tx
-		.select({ id: folders.id })
-		.from(folders)
-		.where(inArray(folders.projectId, projectIds))
-		.for('update')
-
-	const files = await tx
-		.select({ filePath: assets.filePath })
-		.from(assets)
-		.innerJoin(folders, eq(folders.id, assets.folderId))
-		.where(inArray(folders.projectId, projectIds))
+	const filePaths = await releaseProjectFiles(
+		tx,
+		ending.map(({ id }) => id)
+	)
 
 	await tx
 		.delete(organizations)
 		.where(inArray(organizations.id, organizationIds))
 
-	return files.map(({ filePath }) => filePath)
-}
-
-const DEADLOCK_ATTEMPTS = 3
-
-/**
- * A save still running in one of the projects can hold a row the delete needs
- * while it waits for one the delete holds. Postgres then stops one of the two.
- * When it is this one, the savepoint gives its locks back, the save finishes,
- * and the delete runs again: by now the subscriptions are canceled, so giving
- * up would leave an organization that lost its plan.
- */
-async function retryOnDeadlock<T>(
-	tx: DbTransaction,
-	run: (attempt: DbTransaction) => Promise<T>
-): Promise<T> {
-	for (let attempt = 1; ; attempt += 1) {
-		try {
-			return await tx.transaction(run)
-		} catch (error) {
-			if (attempt === DEADLOCK_ATTEMPTS || !isDeadlock(error)) throw error
-		}
-	}
-}
-
-/** Drizzle wraps what the driver threw, and the code is on the inner error. */
-function isDeadlock(error: unknown): boolean {
-	const cause = error instanceof Error ? (error.cause ?? error) : error
-	return (cause as { code?: unknown } | undefined)?.code === '40P01'
+	return filePaths
 }
