@@ -1,30 +1,34 @@
 # Working with Others
 
-Invite colleagues into your organization and decide what each of them may do.
+Invite colleagues into your organization, keep a project to a few people, and let somebody from outside work in one project.
 
 ---
 
 ## Organizations and projects
 
-Every project belongs to an organization, and so do its folders and scenes. Everybody in the organization can open all of its projects. Your account comes with an organization of its own, and you can be in others besides. The plan, its limits and the bill belong to the organization.
+Every project belongs to an organization, and so do its folders and scenes. Your account comes with an organization of its own, and you can be in others besides. The plan, its limits and the bill belong to the organization.
 
 Inviting others needs a plan with a team: Team or Enterprise.
 
 ## Roles
 
-| | Owner | Admin | Member |
-| --- | --- | --- | --- |
-| Work on scenes and publish them | Yes | Yes | Yes |
-| Create projects | Yes | Yes | Yes |
-| Delete scenes and folders | Yes | Yes | Only folders they created |
-| Invite people | Yes | Yes | No |
-| Change roles and remove people | Everybody | Everybody but owners and admins | No |
-| Manage API keys and billing | Yes | Yes | No |
-| Delete projects and the organization | Yes | No | No |
+| | Owner | Admin | Member | External |
+| --- | --- | --- | --- | --- |
+| Projects they open | All | All | The ones open to everyone, and private ones they were added to | Only the ones they were added to |
+| Work on scenes and publish them | Yes | Yes | Yes | Yes |
+| Create projects | Yes | Yes | Yes | No |
+| Delete scenes and folders | Yes | Yes | Only folders they created | Only folders they created |
+| Invite people | Yes | Yes | No | No |
+| Change roles and remove people | Everybody | Everybody but owners and admins | No | No |
+| Manage API keys and billing | Yes | Yes | No | No |
+| Delete projects and the organization | Yes | No | No | No |
 
 An organization can be deleted once it has no projects left.
 
+An external person sees who owns the organization, and nothing else about it: not its people, not its plan, not its other projects.
+
 {/* claims
+present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'project:open-any': ['owner', 'admin'],
 present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'project:open-shared': ['owner', 'admin', 'member'],
 present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'project:create': ['owner', 'admin', 'member'],
 present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 'scene:publish': ['owner', 'admin', 'member', 'external'],
@@ -42,17 +46,48 @@ present apps/vectreal-platform/app/lib/domain/dashboard/dashboard-operations.ts 
 
 1. Open **Organizations** and choose yours.
 2. Under **People**, click **Invite**.
-3. Enter their email address, pick a role and click **Invite**.
+3. Enter their email address, pick a role and click **Send invitation**.
 
-They need a Vectreal account with that address, so ask them to sign up first. They join right away.
+They get an email with a link that works for 7 days, whether they have an account or not. They join when they accept, signed in with the address you invited. Until then they are listed with the day the invitation expires. From the menu beside it you can send it again or withdraw it.
+
+An invitation counts as a person toward your plan's limit on people until it is answered or expires. It ends when whoever sent it leaves the organization or may no longer invite.
 
 {/* claims
-present apps/vectreal-platform/app/components/organization/member-drawers.tsx 'They need a Vectreal account, and join right away.'
-present apps/vectreal-platform/app/routes/dashboard-page/organizations.$organizationId.tsx This email does not belong to a registered user yet. Ask them to sign up first.
+present apps/vectreal-platform/app/lib/domain/invitation/invitation-state.ts INVITATION_LIFETIME = 7 * DAY
+present apps/vectreal-platform/app/components/organization/member-drawers.tsx 'Send invitation'
+*/}
+
+## Keep a project to a few people
+
+A new project is open to everyone in its organization. To change that, open the project's menu and click **People**, then choose **Only people you choose** and add them. The form for a new project has the same choice.
+
+Owners and admins can always open it. Everybody else needs to be on the list. The member who created a project can choose its people too.
+
+**Published scenes stay public.** Making a project private changes who works in it, not who sees your embeds. To take a scene offline, [revoke its publication](/docs/guides/publish-embed#publishing-a-scene).
+
+{/* claims
+present apps/vectreal-platform/app/components/dashboard/project-people-form.tsx label: 'Only people you choose',
+present apps/vectreal-platform/app/routes/dashboard-page/projects/projects-new.tsx label: 'Only people you choose',
+*/}
+
+## Work with somebody from outside
+
+For a client, a freelancer or an agency, invite them into the project rather than the organization:
+
+1. Open the project's menu and click **People**.
+2. Under **Add people**, enter their full email address and choose **Invite**.
+3. Click **Save**. The invitation goes out then.
+
+They join as external and open this project only. Only owners and admins can invite somebody from outside. To give them another project, add them there as well. To let them into the rest, choose **Make member** from their menu on the page of the organization.
+
+{/* claims
+present apps/vectreal-platform/app/components/dashboard/project-people-form.tsx Add people
+present apps/vectreal-platform/app/components/dashboard/project-people-form.tsx Invite {typed}
+present apps/vectreal-platform/app/components/organization/people-section.tsx Make member
 */}
 
 ## When somebody leaves
 
-Choose **Remove** from the menu beside their name on the page of the organization. They lose access at once. Their projects and scenes stay with the organization.
+Choose **Remove** from the menu beside their name on the page of the organization. They lose access at once. Their projects and scenes stay with the organization, and the invitations they sent and nobody accepted are withdrawn.
 
 An organization always has an owner. If you are the only one, make somebody else an owner before you leave.
