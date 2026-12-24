@@ -137,11 +137,14 @@ export async function findAssetFolderId(
 }
 
 /** The project's folder for scene assets, created when it has none yet. */
-async function ensureAssetFolder(projectId: string): Promise<string> {
-	const existingFolderId = await findAssetFolderId(projectId)
+export async function ensureAssetFolder(
+	projectId: string,
+	executor: DbExecutor = db
+): Promise<string> {
+	const existingFolderId = await findAssetFolderId(projectId, executor)
 	if (existingFolderId) return existingFolderId
 
-	return db.transaction(async (tx) => {
+	return executor.transaction(async (tx) => {
 		await lockProject(tx, projectId)
 		const createdMeanwhile = await findAssetFolderId(projectId, tx)
 		if (createdMeanwhile) return createdMeanwhile

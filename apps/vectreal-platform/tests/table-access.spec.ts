@@ -45,6 +45,8 @@ const MAY_QUERY: Record<string, string> = {
 		'joins what the person can open',
 	'lib/domain/auth/api-key-repository.server.ts':
 		'checks that the projects of a key are in its organization',
+	'lib/domain/project/release-project-files.server.ts':
+		'keeps files of projects its caller may delete for the scenes using them',
 	'lib/domain/organization/end-organization.server.ts':
 		'deletes organizations its caller locked and may delete',
 	'lib/domain/organization/organization-repository.server.ts':
@@ -149,6 +151,11 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 	},
 	'lib/domain/project/project-lock.server.ts': {
 		lockProject: 'locks a project its caller resolved, and returns nothing'
+	},
+	'lib/domain/project/release-project-files.server.ts': {
+		releaseProjectFiles: 'runs for projects its caller may delete',
+		findFilesInUseElsewhere:
+			'finds the scenes that use files of those projects, and names them to nobody'
 	},
 	'lib/domain/scene/server/scene-folder-repository.server.ts': {
 		getSceneFolderById: 'is called with a folder already found',
