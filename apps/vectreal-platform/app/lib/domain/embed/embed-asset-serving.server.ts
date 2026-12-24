@@ -33,8 +33,8 @@ type AssetIds = { sceneId: string; assetId: string }
  * How long the edge may hold a side asset (the loading thumbnail, the shadow
  * bake) fetched through a signed URL.
  *
- * Side assets are servable only while the scene's live settings say so, and an
- * author can withdraw one without republishing: the thumbnail goes once
+ * Side assets are servable only while what visitors get says so, and an author
+ * can withdraw one while the GLB stays the same: the thumbnail goes once
  * visitors no longer see it (`servesSceneThumbnail`), with the loading
  * thumbnail off and the scene no longer loading on click. Every edge miss re-checks that
  * at the origin, so this is how long a withdrawn asset can still be served.
@@ -156,8 +156,8 @@ export async function servePublishedEmbedAsset(
  *
  * The signature proves the URL came from a manifest, which checked the key,
  * the domain and the publication when it was built. It does not prove the
- * asset is still part of what an embed gets: a side asset leaves that set the
- * moment the author's settings say so, without a publish. So the publication
+ * asset is still part of what an embed gets: a side asset leaves that set
+ * while the GLB, and so the URL, stays the same. So the publication
  * and the servable set are read here as well, on every request that reaches
  * the origin, and a side asset is cached at the edge for
  * {@link SIDE_ASSET_MAX_AGE_SECONDS} at most, while the published GLB keeps

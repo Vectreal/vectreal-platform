@@ -198,7 +198,9 @@ export async function composeEmbedSceneManifest(
 	if (!settingsData) {
 		return {
 			sceneId,
-			meta: await sceneSettingsService.getSceneMetadata(sceneId),
+			// Taken offline since the caller read the publication. The saved name
+			// may be one nobody published.
+			meta: null,
 			publishedModel,
 			settings: null,
 			assetRefs: {},

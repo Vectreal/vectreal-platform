@@ -12,6 +12,8 @@ import { PERSISTED_BAKE_FILENAME, SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { hotspotArtworkFileName } from '../../app/lib/domain/scene/hotspot-artwork'
+
 import type { LiveSceneCopy } from '../../app/lib/domain/scene/live-scene-copy'
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -52,8 +54,13 @@ describe('what visitors get of a live scene', () => {
 	const sceneId = randomUUID()
 	const settingsId = randomUUID()
 	const glb = randomUUID()
-	const live = { bake: randomUUID(), thumbnail: randomUUID() }
-	const saved = { bake: randomUUID(), thumbnail: randomUUID() }
+	const files = () => ({
+		bake: randomUUID(),
+		thumbnail: randomUUID(),
+		artwork: randomUUID()
+	})
+	const live = files()
+	const saved = files()
 
 	const thumbnailUrl = (id: string) => `/api/scenes/${sceneId}/thumbnail/${id}`
 	const settingsWith = (bake: string, position: number) => ({
@@ -70,11 +77,23 @@ describe('what visitors get of a live scene', () => {
 		presentation: { showLoadingThumbnail: true },
 		shadows: { baked: { assetId: bake, signature: 's' } }
 	})
+	const marker = (name: string, artwork: string | null) => ({
+		id: randomUUID(),
+		name,
+		worldPosition: [0, 0, 0] as [number, number, number],
+		visible: true,
+		internalOnly: artwork === null,
+		stylePreset: 'default' as const,
+		payloadUrl: artwork ? `/api/scenes/${sceneId}/assets/${artwork}` : undefined
+	})
 	const copy: LiveSceneCopy = {
 		name: 'Live name',
 		description: null,
 		thumbnailUrl: thumbnailUrl(live.thumbnail),
-		settings: settingsWith(live.bake, 1),
+		settings: {
+			...settingsWith(live.bake, 1),
+			hotspots: [marker('Live', live.artwork), marker('Internal', null)]
+		},
 		optimizationSettings: null
 	}
 	const liveSince = new Date('2026-06-01T10:00:00.000Z')
@@ -155,6 +174,16 @@ describe('what visitors get of a live scene', () => {
 				file(glb, 'scene.glb', 1000),
 				file(live.bake, PERSISTED_BAKE_FILENAME, 10),
 				file(live.thumbnail, SCENE_THUMBNAIL_FILENAME, 5),
+				file(
+					live.artwork,
+					hotspotArtworkFileName(randomUUID(), 'image/png'),
+					1
+				),
+				file(
+					saved.artwork,
+					hotspotArtworkFileName(randomUUID(), 'image/png'),
+					1
+				),
 				file(saved.bake, PERSISTED_BAKE_FILENAME, 200),
 				file(saved.thumbnail, SCENE_THUMBNAIL_FILENAME, 100)
 			])
@@ -178,6 +207,16 @@ describe('what visitors get of a live scene', () => {
 				assetId
 			}))
 		)
+		const { payloadUrl, name, id, stylePreset } = marker('Saved', saved.artwork)
+		await db
+			.insert(schema.sceneHotspots)
+			.values({
+				id,
+				name,
+				payloadUrl,
+				stylePreset,
+				sceneSettingsId: settingsId
+			})
 		await db.insert(schema.sceneStats).values({ sceneId, createdBy: ownerId })
 		await db
 			.insert(schema.scenePublished)
@@ -203,12 +242,20 @@ describe('what visitors get of a live scene', () => {
 			})
 			expect(body.settingsUpdatedAt).toBe(liveSince.toISOString())
 			expect(Object.keys(body.assetRefs ?? {}).sort()).toEqual(
-				Object.values(live).sort()
+				[live.bake, live.thumbnail].sort()
 			)
 			// The repairs a saved scene gets on read apply to the copy too.
 			expect(body.settings?.camera?.cameras?.[0]).toMatchObject({
 				position: [1, 0, 0],
 				kind: 'scene'
+			})
+
+			// Redacted as it is served, and the marker visitors see keeps its own
+			// picture.
+			expect(body.settings?.hotspots).toHaveLength(1)
+			expect(body.settings?.hotspots?.[0]).toMatchObject({
+				name: 'Live',
+				payloadUrl: `/files/${live.artwork}`
 			})
 
 			for (const id of Object.values(live)) expect(await fetched(id)).toBe(200)
@@ -220,7 +267,7 @@ describe('what visitors get of a live scene', () => {
 			})
 			expect(
 				(await app.sceneSettingsService.getSceneStats(sceneId))?.sideAssetBytes
-			).toBe(15)
+			).toBe(16)
 		} finally {
 			await dropCopy()
 		}
@@ -247,8 +294,9 @@ describe('what visitors get of a live scene', () => {
 		expect(body.meta?.name).toBe('Saved name')
 		expect(body.settingsUpdatedAt).toBe(savedAt.toISOString())
 		expect(Object.keys(body.assetRefs ?? {}).sort()).toEqual(
-			Object.values(saved).sort()
+			[saved.bake, saved.thumbnail].sort()
 		)
+		expect(body.settings?.hotspots?.map(({ name }) => name)).toEqual(['Saved'])
 		expect(await fetched(saved.bake)).toBe(200)
 		expect(await fetched(live.bake)).toBe(404)
 		expect(await app.findOEmbedScene(projectId, sceneId)).toMatchObject({
@@ -256,6 +304,59 @@ describe('what visitors get of a live scene', () => {
 		})
 		expect(
 			(await app.sceneSettingsService.getSceneStats(sceneId))?.sideAssetBytes
-		).toBe(300)
+		).toBe(301)
+	})
+
+	// A visitor's request may read the publication, then this, with an
+	// unpublish in between. The copy is gone by then, the private save is not.
+	it('is nothing once unpublished, except for a member', async () => {
+		const published = await app.getPublishedScenePreview(projectId, sceneId)
+		const [row] = await db
+			.delete(schema.scenePublished)
+			.where(eq(schema.scenePublished.sceneId, sceneId))
+			.returning()
+		try {
+			const body = await app.buildEmbedSceneManifest(
+				sceneId,
+				app.toPublishedModelRow(published!),
+				(id) => `/files/${id}`
+			)
+			expect(body).toMatchObject({ meta: null, settings: null, assetRefs: {} })
+
+			const draft = await app.sceneSettingsService.getLiveSceneSettings(
+				sceneId,
+				{ draft: 'saved' }
+			)
+			expect(draft?.meta?.name).toBe('Saved name')
+		} finally {
+			await db.insert(schema.scenePublished).values(row)
+		}
+	})
+
+	it('is one moment: a private save landing during the read stays out', async () => {
+		const service = app.sceneSettingsService
+		const readMetadata = service.getSceneMetadata.bind(service)
+		// The copy was looked for and is missing; the first private save lands now.
+		const spy = vi
+			.spyOn(service, 'getSceneMetadata')
+			.mockImplementationOnce(async (id, executor) => {
+				await takeCopy()
+				await db
+					.update(schema.scenes)
+					.set({ name: 'Private name' })
+					.where(eq(schema.scenes.id, sceneId))
+				return readMetadata(id, executor)
+			})
+		try {
+			const read = await service.getLiveSceneSettings(sceneId)
+			expect(read?.meta?.name).toBe('Saved name')
+		} finally {
+			spy.mockRestore()
+			await dropCopy()
+			await db
+				.update(schema.scenes)
+				.set({ name: 'Saved name' })
+				.where(eq(schema.scenes.id, sceneId))
+		}
 	})
 })

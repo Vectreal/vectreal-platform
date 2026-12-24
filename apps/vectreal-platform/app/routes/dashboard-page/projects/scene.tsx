@@ -45,7 +45,6 @@ import {
 	getScene,
 	getSceneFolderAncestry
 } from '../../../lib/domain/scene/server/scene-folder-repository.server'
-import { readEmbedSceneSettings } from '../../../lib/domain/scene/server/scene-manifest.server'
 import { getPublishedScenePreview } from '../../../lib/domain/scene/server/scene-preview-repository.server'
 import { sceneSettingsService } from '../../../lib/domain/scene/server/scene-settings-service.server'
 import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboard-route-behavior'
@@ -123,9 +122,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		*/
 		resolveSceneMembership(sceneId, user.id),
 		getPublishedScenePreview(projectId, sceneId),
-		readEmbedSceneSettings(sceneId).catch(
-			(error: unknown) => new EmbedSettingsReadFailure(error)
-		)
+		sceneSettingsService
+			.getLiveSceneSettings(sceneId, { draft: 'saved' })
+			.catch((error: unknown) => new EmbedSettingsReadFailure(error))
 	])
 
 	/*

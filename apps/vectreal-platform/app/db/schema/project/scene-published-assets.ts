@@ -6,7 +6,9 @@ import { scenePublished } from './scene-published'
 /**
  * The files a scene's live copy uses beside its published GLB: the shadow
  * image, the loading thumbnail and its sizes, marker artwork. They outlive the
- * saved scene's own links, which a later save may drop.
+ * saved scene's own links, which a later save may drop. Only files an embed
+ * may fetch belong here (`selectEmbedServableAssets`): the scene page lists no
+ * other file of a copy.
  *
  * RLS enabled with no policy, like every internal table.
  */

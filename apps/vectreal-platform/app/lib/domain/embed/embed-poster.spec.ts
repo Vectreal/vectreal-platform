@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { scenePagePoster } from './embed-poster'
 
 const SAVED = '/api/scenes/s/thumbnail/new'
-const manifest = (thumbnailUrl: string, served = true) => ({
+const manifest = (
+	thumbnailUrl: string,
+	served = true
+): Parameters<typeof scenePagePoster>[0] => ({
 	meta: { name: 'Chair', description: '', thumbnailUrl },
 	assetRefs: served
 		? {

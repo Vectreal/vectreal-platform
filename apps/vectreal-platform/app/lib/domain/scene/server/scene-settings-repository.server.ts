@@ -119,10 +119,11 @@ export async function getSceneSettingsWithAssetsRow(
 }
 
 /**
- * What visitors see of a scene that has a live copy, with the files the copy
- * uses. Null without one: the saved scene is then what they see.
+ * A scene's publication, as far as what visitors see around the GLB goes: its
+ * live copy with the files that uses, or `live: null` when it has none and the
+ * saved scene is what they see. Null for a scene that is not published.
  */
-export async function getLiveSceneCopy(
+export async function getPublicationCopy(
 	tx: SceneSettingsTransaction,
 	sceneId: string
 ) {
@@ -134,7 +135,8 @@ export async function getLiveSceneCopy(
 		.from(scenePublished)
 		.where(eq(scenePublished.sceneId, sceneId))
 		.limit(1)
-	if (!row?.copy) return null
+	if (!row) return null
+	if (!row.copy) return { live: null }
 
 	const { copy, updatedAt } = row
 	const files = await tx
@@ -144,14 +146,16 @@ export async function getLiveSceneCopy(
 		.where(eq(scenePublishedAssets.sceneId, sceneId))
 
 	return {
-		meta: {
-			name: copy.name,
-			description: copy.description ?? '',
-			thumbnailUrl: copy.thumbnailUrl ?? ''
-		},
-		settings: rowToSceneSettings(copy.settings, copy.settings.hotspots),
-		settingsUpdatedAt: updatedAt,
-		assets: files.map(({ asset }) => asset)
+		live: {
+			meta: {
+				name: copy.name,
+				description: copy.description ?? '',
+				thumbnailUrl: copy.thumbnailUrl ?? ''
+			},
+			settings: rowToSceneSettings(copy.settings, copy.settings.hotspots),
+			settingsUpdatedAt: updatedAt,
+			assets: files.map(({ asset }) => asset)
+		}
 	}
 }
 

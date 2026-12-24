@@ -45,7 +45,7 @@ import {
 	getHotspotsBySceneSettingsId,
 	getSceneAssetLinks,
 	getSceneSettingsBySceneId,
-	getLiveSceneCopy,
+	getPublicationCopy,
 	getSceneSettingsWithAssetsRow,
 	replaceHotspots,
 	replaceSceneAssets,
@@ -644,17 +644,42 @@ class SceneSettingsService {
 	}
 
 	/**
-	 * What visitors get of a scene: its live copy, or the saved scene when it has
-	 * none. The one read behind the embed manifest, the files an embed may fetch
-	 * and the scene page, so they cannot disagree. A failed read throws.
+	 * What visitors get of a scene: its live copy, or the saved scene when it is
+	 * published without one. The one read behind the embed manifest, the files
+	 * an embed may fetch and the scene page, so they cannot disagree. A failed
+	 * read throws.
+	 *
+	 * Null for a scene that is not published, unless `draft: 'saved'` asks for
+	 * the saved scene then, which only a member may be shown.
+	 *
+	 * One snapshot: a private save, or an unpublish that takes the copy with it,
+	 * may land between two reads, and the saved scene read after it would show a
+	 * visitor what nobody published.
 	 */
-	async getLiveSceneSettings(sceneId: string) {
-		return (
-			(await this.db.transaction((tx) => getLiveSceneCopy(tx, sceneId))) ??
-			this.getSceneSettingsWithAssetRefs(sceneId, {
-				includeGltfJson: false,
-				readErrors: 'throw'
-			})
+	async getLiveSceneSettings(
+		sceneId: string,
+		{ draft = 'none' }: { draft?: 'none' | 'saved' } = {}
+	) {
+		return this.db.transaction(
+			async (tx) => {
+				const publication = await getPublicationCopy(tx, sceneId)
+				if (publication?.live) return publication.live
+				if (!publication && draft === 'none') return null
+
+				const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
+				return (
+					row && {
+						meta: await this.getSceneMetadata(sceneId, tx),
+						settings: rowToSceneSettings(
+							row.settings,
+							await getHotspotsBySceneSettingsId(tx, row.settings.id)
+						),
+						settingsUpdatedAt: row.settings.updatedAt,
+						assets: row.assets
+					}
+				)
+			},
+			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
 		)
 	}
 
@@ -678,8 +703,8 @@ class SceneSettingsService {
 		}
 	}
 
-	async getSceneMetadata(sceneId: string) {
-		const [scene] = await this.db
+	async getSceneMetadata(sceneId: string, executor: DbExecutor = this.db) {
+		const [scene] = await executor
 			.select({
 				name: scenes.name,
 				description: scenes.description,
@@ -911,7 +936,8 @@ class SceneSettingsService {
 					}
 				)
 			}
-			const live = (await getLiveSceneCopy(tx, sceneId)) ?? (await saved())
+			const live =
+				(await getPublicationCopy(tx, sceneId))?.live ?? (await saved())
 			const servedBesideModelBytes = live
 				? sideAssetBytes(
 						selectEmbedServableAssets({
