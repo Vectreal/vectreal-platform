@@ -1,9 +1,8 @@
 import { asc, count, eq, exists, inArray, sql } from 'drizzle-orm'
 
 import { getDbClient, type DbExecutor } from '../../../db/client'
+import { retryOnDeadlock } from '../../../db/retry-on-deadlock'
 import { organizations } from '../../../db/schema/core/organizations'
-import { assets } from '../../../db/schema/project/assets'
-import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
 import {
 	organizationNameAmongSeveral,
@@ -24,6 +23,7 @@ import {
 	assertProjectSharing,
 	externalPeopleOn
 } from './project-people.server'
+import { releaseProjectFiles } from './release-project-files.server'
 
 import type { ProjectVisibility } from './project-visibility'
 
@@ -237,21 +237,19 @@ export async function deleteProject(
 
 	assertDashboardPermission('project:delete', found)
 
-	// Read before the delete, because there is nothing to read after it.
-	// `projects -> folders -> assets` cascades, so the asset rows - and the
-	// `file_path` on each of them - are gone the moment the project row is, and
-	// the objects they name become unreachable: no query can find them again and
-	// no later cleanup can name them.
-	const assetPaths = await db
-		.select({ filePath: assets.filePath })
-		.from(assets)
-		.innerJoin(folders, eq(folders.id, assets.folderId))
-		.where(eq(folders.projectId, projectId))
+	// The paths are read before the delete, because there is nothing to read
+	// after it: `projects -> folders -> assets` cascades, and no query or later
+	// cleanup can name the objects again.
+	const filePaths = await db.transaction((tx) =>
+		retryOnDeadlock(tx, async (attempt) => {
+			const released = await releaseProjectFiles(attempt, [projectId])
+			await attempt.delete(projects).where(eq(projects.id, projectId))
+			return released
+		})
+	)
 
-	await db.delete(projects).where(eq(projects.id, projectId))
-
-	// After the delete and outside any transaction: a storage failure must not
+	// After the delete and outside the transaction: a storage failure must not
 	// resurrect a project the user has already been told is gone. A stranded
 	// object is recoverable, a half-deleted project is not.
-	await deleteStorageObjects(assetPaths.map((row) => row.filePath))
+	await deleteStorageObjects(filePaths)
 }
