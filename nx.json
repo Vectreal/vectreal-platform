@@ -22,6 +22,7 @@
 			"{workspaceRoot}/.github/**/*",
 			"{workspaceRoot}/.claude/settings.json",
 			"{workspaceRoot}/terraform/scripts/**/*",
+			"{workspaceRoot}/.env.development.example",
 			"{workspaceRoot}/eslint.config.mts",
 			"{workspaceRoot}/vitest.config.mts",
 			"{workspaceRoot}/shared/components/src/**/*.stories.tsx"
