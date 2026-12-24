@@ -1,0 +1,49 @@
+import { cn } from '@shared/utils'
+
+import { SCENE_STATUS_DOT } from '../../dashboard/scene-status'
+import { usePublishedFileState } from '../optimization/use-publish-size-projection'
+
+import type { FC } from 'react'
+
+interface PublicationStatusProps {
+	isPublished: boolean
+	className?: string
+}
+
+/**
+ * The open scene's publication, in one word pair for every place in the shell
+ * that says it. The dot answers whether visitors can see the scene, so it
+ * stays the live one while changes wait: they still see the last version.
+ *
+ * Only a change the server or this tab can name is called one; a publish it
+ * cannot match stays "Published".
+ */
+export const PublicationStatus: FC<PublicationStatusProps> = ({
+	isPublished,
+	className
+}) => {
+	const publishedFile = usePublishedFileState()
+	const label = !isPublished
+		? 'Draft'
+		: publishedFile === 'changed'
+			? 'Unpublished changes'
+			: 'Published'
+
+	return (
+		<span
+			className={cn(
+				'text-muted-foreground flex items-center gap-1.5',
+				className
+			)}
+		>
+			<span
+				aria-hidden
+				className={cn(
+					'size-1.5 shrink-0 rounded-full',
+					SCENE_STATUS_DOT[isPublished ? 'published' : 'draft']
+				)}
+			/>
+			{label}
+		</span>
+	)
+}

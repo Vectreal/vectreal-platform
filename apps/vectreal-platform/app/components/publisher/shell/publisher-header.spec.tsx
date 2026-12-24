@@ -16,11 +16,15 @@ import {
 	recordSceneChangeAtom,
 	resetSceneHistoryAtom
 } from '../../../lib/stores/scene-history-store'
+import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
 import { normalizationAtom } from '../../../lib/stores/scene-settings-store'
 import { PublisherHeader } from './publisher-header'
 
 import type { User } from '@supabase/supabase-js'
 
+vi.mock('@vctrl/hooks/use-load-model', () => ({
+	useModelContext: () => ({ optimizer: { report: null } })
+}))
 vi.mock('../scene-name-and-location', () => ({
 	SceneNameAndLocation: () => <div data-testid="scene-name" />
 }))
@@ -35,7 +39,8 @@ function renderHeader(
 	showSceneControls: boolean,
 	user: null | User = null,
 	path = '/publisher',
-	isPreviewMode = false
+	isPreviewMode = false,
+	publishedAt: null | string = null
 ) {
 	render(
 		<MemoryRouter initialEntries={[path]}>
@@ -50,6 +55,7 @@ function renderHeader(
 				saveSceneSettings={vi.fn()}
 				onRequireAuth={vi.fn()}
 				onLogout={vi.fn()}
+				publishedAt={publishedAt}
 				isPreviewMode={isPreviewMode}
 				actionsDisabled={false}
 				showSceneControls={showSceneControls}
@@ -149,6 +155,38 @@ describe('PublisherHeader', () => {
 		expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
 		expect(screen.getByRole('button', { name: /^Undo/ })).toBeTruthy()
 		expect(screen.getByRole('button', { name: /^Redo/ })).toBeTruthy()
+	})
+
+	describe('publication status', () => {
+		const user = { id: 'user-1' } as User
+		const setPublishedIsCurrent = (publishedIsCurrent: boolean) =>
+			getDefaultStore().set(optimizationRuntimeAtom, (prev) => ({
+				...prev,
+				latestSceneStats: { publishedIsCurrent } as never
+			}))
+
+		it('says when published changes wait', () => {
+			setPublishedIsCurrent(false)
+			renderHeader(true, user, '/publisher', false, '2026-12-20T09:12:00Z')
+
+			expect(screen.getByText('Unpublished changes')).toBeTruthy()
+			expect(screen.queryByText('Published')).toBeNull()
+		})
+
+		it('says Published while the live file is current', () => {
+			setPublishedIsCurrent(true)
+			renderHeader(true, user, '/publisher', false, '2026-12-20T09:12:00Z')
+
+			expect(screen.getByText('Published')).toBeTruthy()
+		})
+
+		it('says nothing for a scene that was never published', () => {
+			setPublishedIsCurrent(false)
+			renderHeader(true, user)
+
+			expect(screen.queryByText('Unpublished changes')).toBeNull()
+			expect(screen.queryByText('Published')).toBeNull()
+		})
 	})
 
 	it('leaves undo off an empty stage, and off in Preview', () => {

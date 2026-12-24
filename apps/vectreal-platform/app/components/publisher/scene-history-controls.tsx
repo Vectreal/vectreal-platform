@@ -5,6 +5,7 @@ import {
 	TooltipContent,
 	TooltipTrigger
 } from '@shared/components/ui/tooltip'
+import { cn } from '@shared/utils'
 import { useAtomValue, useSetAtom } from 'jotai/react'
 import { Redo2, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -174,24 +175,36 @@ export function SceneHistoryControls({ disabled }: SceneHistoryControlsProps) {
 
 	return (
 		<div className="flex items-center">
-			<HistoryButton
-				action="Undo"
-				label={undoLabel}
-				shortcut={isApple ? '⌘Z' : 'Ctrl+Z'}
-				keyShortcuts="Meta+Z Control+Z"
-				icon={<Undo2 />}
-				disabled={isDisabled}
-				onClick={runUndo}
-			/>
-			<HistoryButton
-				action="Redo"
-				label={redoLabel}
-				shortcut={isApple ? '⇧⌘Z' : 'Ctrl+Y'}
-				keyShortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
-				icon={<Redo2 />}
-				disabled={isDisabled}
-				onClick={runRedo}
-			/>
+			{/*
+			  On a phone the scene's name needs the room, so the pair waits for the
+			  first edit. Together, so the last undo never removes the button that
+			  was pressed.
+			*/}
+			<div
+				className={cn(
+					'flex items-center',
+					!undoStep && !redoStep && 'max-sm:hidden'
+				)}
+			>
+				<HistoryButton
+					action="Undo"
+					label={undoLabel}
+					shortcut={isApple ? '⌘Z' : 'Ctrl+Z'}
+					keyShortcuts="Meta+Z Control+Z"
+					icon={<Undo2 />}
+					disabled={isDisabled}
+					onClick={runUndo}
+				/>
+				<HistoryButton
+					action="Redo"
+					label={redoLabel}
+					shortcut={isApple ? '⇧⌘Z' : 'Ctrl+Y'}
+					keyShortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"
+					icon={<Redo2 />}
+					disabled={isDisabled}
+					onClick={runRedo}
+				/>
+			</div>
 			{regions}
 		</div>
 	)
