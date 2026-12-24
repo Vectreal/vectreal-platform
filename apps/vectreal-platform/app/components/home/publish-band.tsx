@@ -8,6 +8,7 @@ import { HOME_PAGE_COPY } from '../../constants/product-copy'
 import {
 	FABRIC_STILLS,
 	FABRICS,
+	PAGE_KINDS,
 	PageOutline,
 	SceneStill,
 	type Fabric
@@ -19,7 +20,8 @@ const COPY = HOME_PAGE_COPY.publish
  * Change it once, every page follows: the scene, large, with the one control
  * that changes it, and beside it three pages of a sample store that embed it.
  * A change to the scene shows on every page at once, which is the point; the
- * control says so in its label, so no caption has to.
+ * control says so in its label, so no caption has to. The heading's text
+ * stands over the pages' column on a wide screen.
  *
  * Stills of the sample chair, not a live scene: what moves here is the
  * pages following, and the chair story below already shows the scene live.
@@ -30,7 +32,10 @@ export const PublishBand = () => {
 
 	return (
 		<div className="flex flex-col gap-12">
-			<div className="flex flex-col gap-6" data-reveal>
+			<div
+				className="flex flex-col gap-6 lg:grid lg:grid-cols-[3fr_2fr] lg:items-start lg:gap-8"
+				data-reveal
+			>
 				<h2 id="publish-heading" className="text-headline">
 					{COPY.heading}
 				</h2>
@@ -44,9 +49,6 @@ export const PublishBand = () => {
 				data-reveal
 			>
 				<div className="flex flex-col gap-4">
-					<span className="text-eyebrow text-muted-foreground">
-						{COPY.scene}
-					</span>
 					<div className="ds-raised relative aspect-4/3 overflow-hidden rounded-3xl">
 						<SceneStill fabric={fabric} />
 					</div>
@@ -78,21 +80,19 @@ export const PublishBand = () => {
 					</div>
 				</div>
 
-				<div className="flex min-w-0 flex-col gap-4">
-					<span className="text-eyebrow text-muted-foreground">
-						{COPY.embeddedIn}
-					</span>
-					<ul className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
-						{COPY.pages.map((address) => (
-							<li
-								key={address}
-								className="w-[78%] shrink-0 snap-start sm:w-[45%] lg:w-auto"
-							>
-								<PageOutline address={address} fabric={fabric} />
-							</li>
-						))}
-					</ul>
-				</div>
+				<ul
+					aria-label={COPY.pagesLabel}
+					className="-mx-6 flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0"
+				>
+					{PAGE_KINDS.map((kind) => (
+						<li
+							key={kind}
+							className="w-[78%] shrink-0 snap-start sm:w-[45%] lg:w-auto"
+						>
+							<PageOutline kind={kind} fabric={fabric} />
+						</li>
+					))}
+				</ul>
 			</div>
 
 			{/* Says what the change did, for a reader who cannot see the pages follow. */}

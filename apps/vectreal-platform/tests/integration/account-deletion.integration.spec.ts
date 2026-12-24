@@ -806,39 +806,68 @@ describe('deleting an account', () => {
 		expect(await accounts.deleteRecreatedProfile(leaver)).toEqual([])
 	})
 
-	it('goes again when Postgres ends a standoff with another change', async () => {
-		const leaver = await addPerson()
-		const own = await addOrganization(leaver, { [leaver]: 'owner' })
-
+	/*
+	  Each side holds what the other waits for. Postgres ends the first side
+	  that notices, which is the deletion, unless the other change was slow to
+	  arrive. Then the deletion had nothing to repeat, and this answers false.
+	*/
+	const deletionLosesStandoff = async (leaver: string, own: string) => {
 		let deletion: Promise<string[]> | undefined
-		await db.transaction(async (tx) => {
+		const otherChange = db.transaction(async (tx) => {
 			await tx
 				.select({ id: schema.users.id })
 				.from(schema.users)
 				.where(eq(schema.users.id, leaver))
 				.for('key share')
 			deletion = accounts.deleteAccount(leaver, [own])
+			// Handled below, also when the other change ends first.
+			deletion.catch(() => undefined)
 			/*
-			  Until it holds the organization and waits for the person. Postgres
-			  ends the side that has waited a second first, so it gets a head start.
+			  Until it holds the organization and waits for the person. Asked
+			  outside this transaction, which sees no connection opened after its
+			  first look.
 			*/
-			await vi.waitFor(async () => {
-				const waiting = await tx.execute(
-					sql`select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))`
-				)
-				expect(waiting).toHaveLength(1)
-			})
-			await pause(300)
+			const [{ pid }] = await tx.execute<{ pid: number }>(
+				sql`select pg_backend_pid() as pid`
+			)
+			await vi.waitFor(
+				async () => {
+					const waiting = await db.execute(
+						sql`select 1 from pg_stat_activity where ${pid}::int = any(pg_blocking_pids(pid))`
+					)
+					expect(waiting).toHaveLength(1)
+				},
+				{ timeout: 5000 }
+			)
 			await tx
 				.update(schema.organizations)
 				.set({ name: 'Renamed' })
 				.where(eq(schema.organizations.id, own))
 		})
+		const lost = await otherChange.then(
+			() => true,
+			(error: { cause?: { code?: string } }) => {
+				if (error.cause?.code !== '40P01') throw error
+				return false
+			}
+		)
 		await deletion
+		return lost
+	}
 
-		expect(await person(leaver)).toBeUndefined()
-		expect(await organization(own)).toBeUndefined()
-	})
+	it('goes again when Postgres ends a standoff with another change', async () => {
+		let lost = false
+		for (let round = 0; round < 5 && !lost; round++) {
+			const leaver = await addPerson()
+			const own = await addOrganization(leaver, { [leaver]: 'owner' })
+
+			lost = await deletionLosesStandoff(leaver, own)
+
+			expect(await person(leaver)).toBeUndefined()
+			expect(await organization(own)).toBeUndefined()
+		}
+		expect(lost).toBe(true)
+	}, 20_000)
 
 	it('still lets the others use a folder whose creator is gone', async () => {
 		const [leaver, host] = [await addPerson(), await addPerson()]

@@ -1,7 +1,6 @@
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import { getDbClient } from '../../../../db/client'
-import { organizationMemberships } from '../../../../db/schema/core/organization-memberships'
 import { projects } from '../../../../db/schema/project/projects'
 import { sceneAssets } from '../../../../db/schema/project/scene-assets'
 import { sceneFolders } from '../../../../db/schema/project/scene-folders'
@@ -10,6 +9,7 @@ import { sceneSettings } from '../../../../db/schema/project/scene-settings'
 import { scenes } from '../../../../db/schema/project/scenes'
 import { reportServerError } from '../../../observability/report-server-error.server'
 import { lockScene } from '../../access/scene-lock.server'
+import { visibleProjects } from '../../access/visible-projects.server'
 import {
 	deleteAssets,
 	selectUnreferencedAssetIds
@@ -43,8 +43,6 @@ import type { SceneAccess } from '../../access/resource-access.server'
 
 const db = getDbClient()
 
-type DbClient = typeof db
-
 async function getSceneFolderById(
 	folderId: string
 ): Promise<typeof sceneFolders.$inferSelect | null> {
@@ -58,28 +56,10 @@ async function getSceneFolderById(
 }
 
 async function verifyProjectAccess(
-	dbClient: DbClient,
 	projectId: string,
 	userId: string
 ): Promise<void> {
-	const result = await dbClient
-		.select({
-			project: projects
-		})
-		.from(projects)
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(
-			and(
-				eq(projects.id, projectId),
-				eq(organizationMemberships.userId, userId)
-			)
-		)
-		.limit(1)
-
-	if (result.length === 0) {
+	if (!(await resolveProjectMembership(projectId, userId))) {
 		throw new Error('User does not have access to this project')
 	}
 }
@@ -94,15 +74,16 @@ export type RecentScene = SceneSummary & {
  * The scenes this user touched last, across every organization they belong to.
  *
  * Read by the dashboard's recent work and by the publisher's empty stage, so
- * the two lists are the same list. The membership join is the whole
- * authorization: RLS is inert for app traffic, so without it this would list
- * any scene in the database. Sorted and cut in SQL, because the publisher asks
+ * the two lists are the same list. The join on what they can open is
+ * the whole authorization: RLS is inert for app traffic, so without it this
+ * would list any scene in the database. Sorted and cut in SQL, because the publisher asks
  * on every signed-in open and wants four, not every scene the user can reach.
  */
 export async function getRecentScenesForUser(
 	userId: string,
 	limit: number
 ): Promise<RecentScene[]> {
+	const visible = visibleProjects(db, userId)
 	const rows = await db
 		.select({
 			id: scenes.id,
@@ -116,11 +97,7 @@ export async function getRecentScenesForUser(
 		})
 		.from(scenes)
 		.innerJoin(projects, eq(projects.id, scenes.projectId))
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(eq(organizationMemberships.userId, userId))
+		.innerJoin(visible, eq(visible.projectId, projects.id))
 		.orderBy(desc(scenes.updatedAt))
 		.limit(limit)
 
@@ -135,22 +112,14 @@ export async function getProjectsScenes(
 		return new Map()
 	}
 
+	const visible = visibleProjects(db, userId)
 	const allScenes = await db
 		.select({
 			scene: scenes
 		})
 		.from(scenes)
-		.innerJoin(projects, eq(projects.id, scenes.projectId))
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(
-			and(
-				inArray(scenes.projectId, projectIds),
-				eq(organizationMemberships.userId, userId)
-			)
-		)
+		.innerJoin(visible, eq(visible.projectId, scenes.projectId))
+		.where(inArray(scenes.projectId, projectIds))
 		.orderBy(desc(scenes.updatedAt))
 
 	const scenesByProject = new Map<string, Array<typeof scenes.$inferSelect>>()
@@ -170,28 +139,23 @@ export async function getProjectsScenes(
 }
 
 /**
- * The scene, or null when it does not exist or the user is not a member of
- * the organization that owns it.
+ * The scene, or null when it does not exist or is in a project the user
+ * cannot open.
  *
- * One answer for both, so a caller's `if (!scene) 404` covers the non-member
- * too and the route is no id oracle. The membership join is the whole
- * authorization: RLS is inert for app traffic.
+ * One answer for both, so a caller's `if (!scene) 404` covers both and the
+ * route is no id oracle. The join is the whole authorization: RLS is inert for
+ * app traffic.
  */
 export async function getScene(
 	sceneId: string,
 	userId: string
 ): Promise<typeof scenes.$inferSelect | null> {
+	const visible = visibleProjects(db, userId)
 	const [row] = await db
-		.select({ scene: scenes, role: organizationMemberships.role })
+		.select({ scene: scenes, role: visible.role })
 		.from(scenes)
-		.innerJoin(projects, eq(projects.id, scenes.projectId))
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(
-			and(eq(scenes.id, sceneId), eq(organizationMemberships.userId, userId))
-		)
+		.innerJoin(visible, eq(visible.projectId, scenes.projectId))
+		.where(eq(scenes.id, sceneId))
 		.limit(1)
 
 	return row && canPerformDashboardOperation('scene:read', row)
@@ -219,7 +183,7 @@ export async function getRootScenes(
 	projectId: string,
 	userId: string
 ): Promise<Array<typeof scenes.$inferSelect>> {
-	await verifyProjectAccess(db, projectId, userId)
+	await verifyProjectAccess(projectId, userId)
 
 	return await db
 		.select()
@@ -255,7 +219,7 @@ export async function getSceneFolderTree(
 	projectId: string,
 	userId: string
 ): Promise<SceneLocationFolderOption[]> {
-	await verifyProjectAccess(db, projectId, userId)
+	await verifyProjectAccess(projectId, userId)
 
 	const rows = await db
 		.select({
@@ -289,7 +253,7 @@ export async function getRootSceneFolders(
 	projectId: string,
 	userId: string
 ): Promise<Array<typeof sceneFolders.$inferSelect>> {
-	await verifyProjectAccess(db, projectId, userId)
+	await verifyProjectAccess(projectId, userId)
 
 	return await db
 		.select()

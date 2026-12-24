@@ -12,11 +12,11 @@
 import { and, count, eq, inArray, isNotNull } from 'drizzle-orm'
 
 import { getDbClient } from '../../../db/client'
-import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { projects } from '../../../db/schema/project/projects'
 import { sceneFolders } from '../../../db/schema/project/scene-folders'
 import { scenePublished } from '../../../db/schema/project/scene-published'
 import { scenes } from '../../../db/schema/project/scenes'
+import { visibleProjects } from '../access/visible-projects.server'
 import { getSceneFolderChildCounts } from '../scene/server/scene-folder-repository.server'
 import { type DashboardEntityRef } from './dashboard-confirmation'
 import { type DashboardMutationTarget } from './dashboard-mutations'
@@ -42,6 +42,7 @@ async function loadSceneEntities(
 		return new Map()
 	}
 
+	const visible = visibleProjects(db, userId)
 	const rows = await db
 		.select({
 			id: scenes.id,
@@ -49,19 +50,13 @@ async function loadSceneEntities(
 			status: scenes.status,
 			projectId: scenes.projectId,
 			folderId: scenes.folderId,
-			role: organizationMemberships.role,
+			role: visible.role,
 			publishedSceneId: scenePublished.sceneId
 		})
 		.from(scenes)
-		.innerJoin(projects, eq(projects.id, scenes.projectId))
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
+		.innerJoin(visible, eq(visible.projectId, scenes.projectId))
 		.leftJoin(scenePublished, eq(scenePublished.sceneId, scenes.id))
-		.where(
-			and(inArray(scenes.id, ids), eq(organizationMemberships.userId, userId))
-		)
+		.where(inArray(scenes.id, ids))
 
 	return new Map(
 		rows.map((row) => [
@@ -96,6 +91,7 @@ async function loadFolderEntities(
 		return new Map()
 	}
 
+	const visible = visibleProjects(db, userId)
 	const rows = await db
 		.select({
 			id: sceneFolders.id,
@@ -103,20 +99,11 @@ async function loadFolderEntities(
 			projectId: sceneFolders.projectId,
 			parentFolderId: sceneFolders.parentFolderId,
 			ownerId: sceneFolders.ownerId,
-			role: organizationMemberships.role
+			role: visible.role
 		})
 		.from(sceneFolders)
-		.innerJoin(projects, eq(projects.id, sceneFolders.projectId))
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(
-			and(
-				inArray(sceneFolders.id, ids),
-				eq(organizationMemberships.userId, userId)
-			)
-		)
+		.innerJoin(visible, eq(visible.projectId, sceneFolders.projectId))
+		.where(inArray(sceneFolders.id, ids))
 
 	if (rows.length === 0) {
 		return new Map()
@@ -153,20 +140,16 @@ async function loadProjectEntities(
 		return new Map()
 	}
 
+	const visible = visibleProjects(db, userId)
 	const rows = await db
 		.select({
 			id: projects.id,
 			name: projects.name,
-			role: organizationMemberships.role
+			role: visible.role
 		})
 		.from(projects)
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(
-			and(inArray(projects.id, ids), eq(organizationMemberships.userId, userId))
-		)
+		.innerJoin(visible, eq(visible.projectId, projects.id))
+		.where(inArray(projects.id, ids))
 
 	if (rows.length === 0) {
 		return new Map()

@@ -1,6 +1,7 @@
 /**
- * GET  /api/v1/projects  the projects in the grant's organization, by name.
- *                        Needs `projects:read`, which every grant carries.
+ * GET  /api/v1/projects  the projects the person can open in the grant's
+ *                        organization, by name. Needs `projects:read`, which
+ *                        every grant carries.
  * POST /api/v1/projects  creates one there from `{ "name": "…" }`. Needs
  *                        `projects:write` and an `Idempotency-Key`; answers
  *                        201 `{ project: { id, name } }`.
@@ -41,7 +42,10 @@ export const middleware = [
 export async function loader({ context }: Route.LoaderArgs) {
 	const actor = agentActorFrom(context)
 
-	const projects = await listOrganizationProjects(actor.organizationId)
+	const projects = await listOrganizationProjects(
+		actor.organizationId,
+		actor.userId
+	)
 
 	return ApiResponse.success({ projects } satisfies ProjectList, 200, {
 		headers: { 'Cache-Control': 'no-store' }

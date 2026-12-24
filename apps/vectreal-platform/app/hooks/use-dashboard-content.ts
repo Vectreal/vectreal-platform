@@ -14,8 +14,8 @@ import {
 	parseRouteParams
 } from '../components/dashboard'
 import { DASHBOARD_CONTENT, DASHBOARD_ROUTES } from '../constants/dashboard'
-import { PLAN_DISPLAY_NAMES } from '../constants/product-copy'
 import { describeBillingSituation } from '../lib/domain/billing/billing-situation'
+import { describeOrganizationSize } from '../lib/domain/organization/organization-summary'
 import {
 	ACTION_VARIANT,
 	type BreadcrumbItem,
@@ -28,16 +28,14 @@ import {
  * One sentence per page, because it answers one question. A project read
  * `3 items • 1 folders • 2 scenes`, stating the sum of its own two parts and
  * agreeing with neither; a folder read `1 items in Acme`, naming a project the
- * breadcrumb directly above already names; an organization read
- * `1 members • 1 projects`. Every organization in production holds one project
- * and most hold one member, so the singular is the normal reading rather than
- * an edge case.
+ * breadcrumb directly above already names. An organization's line also names
+ * its plan, and is `describeOrganizationSize`.
  *
- * A variadic list rather than fixed arguments because there are now three
- * callers and they count different things. Zero parts are dropped rather than
+ * A variadic list rather than fixed arguments because the two callers
+ * count different things. Zero parts are dropped rather than
  * printed: an empty container's own empty state says so, and says it with
  * somewhere to go next, and nothing at all is better under a title than
- * `0 members`.
+ * `0 scenes`.
  */
 function describeCounts(
 	...parts: readonly (readonly [number, string])[]
@@ -122,15 +120,13 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 					  the way the two counts are, and every fact about the
 					  organization now reads in one place.
 					*/
-					const orgCounts = describeCounts(
-						[organizationDetail.members.length, 'member'],
-						[organizationDetail.projectsTotal, 'project']
-					)
-					const planLabel = `${PLAN_DISPLAY_NAMES[organizationDetail.billing.plan]} plan`
-
 					return {
 						title: organizationDetail.organization.name,
-						description: orgCounts ? `${orgCounts} • ${planLabel}` : planLabel,
+						description: describeOrganizationSize({
+							members: organizationDetail.members.length,
+							projects: organizationDetail.projectsTotal,
+							plan: organizationDetail.billing.plan
+						}),
 						actionVariant: undefined,
 						breadcrumbs
 					}
