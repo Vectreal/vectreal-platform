@@ -30,7 +30,7 @@ export interface TableAccess {
 	queries: boolean
 	/** It hands schema values on, where an import of it would not show here. */
 	reExports: boolean
-	/** The tables it imports, by their name in the schema. */
+	/** The tables it imports or picks from the schema, by their name there. */
 	tables: ReadonlySet<string>
 }
 
@@ -45,6 +45,7 @@ export function tableAccess(file: string, source: string): TableAccess {
 	const tables = new Set<string>()
 	const found: TableAccess = { queries: false, reExports: false, tables }
 	const imported = new Set<string>()
+	const namespaces = new Set<string>()
 	const usesDatabase = tree.statements.some(
 		(statement) =>
 			ts.isImportDeclaration(statement) &&
@@ -63,6 +64,7 @@ export function tableAccess(file: string, source: string): TableAccess {
 			if (bindings && ts.isNamespaceImport(bindings)) {
 				found.queries = true
 				imported.add(bindings.name.text)
+				namespaces.add(bindings.name.text)
 			}
 			if (bindings && ts.isNamedImports(bindings)) {
 				for (const { isTypeOnly, propertyName, name } of bindings.elements) {
@@ -99,6 +101,7 @@ export function tableAccess(file: string, source: string): TableAccess {
 
 		if (ts.isPropertyAccessExpression(node)) {
 			const { name, parent } = node
+			if (namespaces.has(node.expression.getText())) tables.add(name.text)
 			// `db.query.x`, which reaches any table through `with`, and the
 			// driver under it.
 			if (usesDatabase && ['query', '$client'].includes(name.text)) {
@@ -165,6 +168,10 @@ const PROJECT_CONTENT_TEXT =
  * The functions in a module that query projects, scenes or folders and never
  * ask which of them the person can open: not themselves, not through another
  * function of the module, and not by taking something already resolved.
+ *
+ * It sees that a function asks, not that each query in it uses the answer:
+ * `visible-projects.integration.spec.ts` runs the lookups for that. Files,
+ * settings and publications are only limited by module, in `tableAccess`.
  */
 export function unaskedQueries(file: string, source: string): string[] {
 	const tree = ts.createSourceFile(
@@ -181,6 +188,7 @@ export function unaskedQueries(file: string, source: string): string[] {
 
 	/** The tables by the names this module gave them. */
 	const local = new Set<string>()
+	const namespaces = new Set<string>()
 	for (const statement of tree.statements) {
 		if (
 			ts.isImportDeclaration(statement) &&
@@ -188,7 +196,11 @@ export function unaskedQueries(file: string, source: string): string[] {
 			isSchema(statement.moduleSpecifier.text)
 		) {
 			const bindings = statement.importClause?.namedBindings
-			if (!bindings || !ts.isNamedImports(bindings)) continue
+			if (!bindings) continue
+			if (ts.isNamespaceImport(bindings)) {
+				namespaces.add(bindings.name.text)
+				continue
+			}
 			for (const { propertyName, name } of bindings.elements) {
 				if (PROJECT_CONTENT.has((propertyName ?? name).text)) {
 					local.add(name.text)
@@ -206,17 +218,18 @@ export function unaskedQueries(file: string, source: string): string[] {
 				(ts.isCallExpression(node.parent) || ts.isTemplateSpan(node.parent)) &&
 				((ts.isIdentifier(node) && local.has(node.text)) ||
 					(ts.isPropertyAccessExpression(node) &&
-						node.expression.getText() === 'schema' &&
+						namespaces.has(node.expression.getText()) &&
 						PROJECT_CONTENT.has(node.name.text)))
 			) {
 				found.queries = true
 			}
-			// `db.query.scenes`
+			// `db.query.x.findMany`, which reaches any table through `with`.
 			if (
 				ts.isPropertyAccessExpression(node) &&
-				PROJECT_CONTENT.has(node.name.text) &&
+				/^find(Many|First)$/.test(node.name.text) &&
 				ts.isPropertyAccessExpression(node.expression) &&
-				node.expression.name.text === 'query'
+				ts.isPropertyAccessExpression(node.expression.expression) &&
+				node.expression.expression.name.text === 'query'
 			) {
 				found.queries = true
 			}

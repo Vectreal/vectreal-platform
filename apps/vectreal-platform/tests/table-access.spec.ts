@@ -85,9 +85,10 @@ const MAY_QUERY: Record<string, string> = {
 }
 
 /**
- * Which modules may read who belongs to an organization. None of them looks up
- * projects, scenes or folders for a person: belonging to an organization is
- * not a right to open everything in it.
+ * Which modules may read who belongs to an organization. Belonging to one is
+ * not a right to open everything in it, so what a person can open is never
+ * worked out from this. The functions here that reach projects all the same
+ * are named in `NEED_NOT_ASK`.
  */
 const MAY_READ_MEMBERSHIPS: Record<string, string> = {
 	'lib/domain/access/visible-projects.server.ts':
@@ -128,7 +129,8 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		assertFolderQuota: 'counts against the plan, and names none'
 	},
 	'lib/domain/scene/server/scene-settings-service.server.ts': {
-		getProjectIdFromScene: 'is how a caller finds the project to ask about',
+		getProjectIdFromScene:
+			'tells a save whether the scene exists; the save then asks',
 		getSceneMetadata: 'is called with a scene already found',
 		publishSceneWithin: 'is called with a scene resolved for publishing',
 		assertFolderInProject: 'checks a folder against a resolved project',
@@ -144,7 +146,7 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		selectUnreferencedAssetIds: 'tells whether anything still uses a file'
 	},
 
-	// For the owners and admins of an organization, who open all it has
+	// For one organization, after asking for the person's role in it
 	'lib/domain/auth/api-key-repository.server.ts': {
 		verifyProjectsInOrganization: 'runs after the role check of its callers',
 		getAllUserApiKeys: 'asks for the roles that may read keys',
@@ -159,7 +161,8 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		loadHeaviestScenes: 'runs for the billing pages of one organization'
 	},
 	'lib/domain/organization/organization-repository.server.ts': {
-		getOrganizationProjectsTotal: 'counts for a member, and names none',
+		getOrganizationProjectsTotal:
+			'counts all of them for any member, whichever they can open',
 		assertMayDeleteOrganization: 'counts what deleting it would take along'
 	},
 	'lib/domain/organization/end-organization.server.ts': {
@@ -267,6 +270,10 @@ describe('what counts as asking', () => {
 			'reads through the query API',
 			'function list() { db.query.scenes.findMany() }'
 		],
+		[
+			'reaches them from another table',
+			'function list() { db.query.organizations.findMany({ with: { projects: true } }) }'
+		],
 		['counts', 'function list() { db.$count(projects) }'],
 		[
 			'puts the table in text',
@@ -330,6 +337,16 @@ describe('what counts as a query', () => {
 		expect(
 			tableAccess('a.ts', `export type { SceneRow } ${from}`).reExports
 		).toBe(false)
+	})
+
+	it('sees through a namespace, whatever it is called', () => {
+		const source =
+			"import * as tables from '../../db/schema'\nfunction list() { db.select().from(tables.scenes).innerJoin(tables.organizationMemberships, x) }"
+
+		expect(unaskedQueries('a.ts', source)).toEqual(['list'])
+		expect(
+			tableAccess('a.ts', source).tables.has('organizationMemberships')
+		).toBe(true)
 	})
 
 	it('not under another name either', () => {

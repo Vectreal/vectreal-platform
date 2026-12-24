@@ -10,13 +10,29 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import type { MembershipRole } from '../../app/lib/domain/dashboard/dashboard-operations'
 
-const session = vi.hoisted(() => ({ userId: '' }))
+const session = vi.hoisted(() => ({ userId: '', opensNothing: false }))
 vi.mock('../../app/lib/http/auth.server', () => ({
 	getAuthUser: async () => ({
 		user: { id: session.userId },
 		headers: new Headers()
 	})
 }))
+
+// Stands in for somebody who can open only part of an organization.
+vi.mock(
+	'../../app/lib/domain/project/project-repository.server',
+	async (importOriginal) => {
+		const original =
+			await importOriginal<
+				typeof import('../../app/lib/domain/project/project-repository.server')
+			>()
+		return {
+			...original,
+			getUserProjects: async (userId: string) =>
+				session.opensNothing ? [] : original.getUserProjects(userId)
+		}
+	}
+)
 
 const PEOPLE = ['owner', 'admin', 'member', 'both', 'former'] as const
 type Person = (typeof PEOPLE)[number]
@@ -225,6 +241,24 @@ describe.each(PEOPLE)('%s', (person) => {
 					? expect(answer).resolves.toHaveLength(1)
 					: expect(answer).rejects.toThrow('does not have access'))
 			}
+
+			expect(await lookups.getSceneFolderAncestry(folderId, id)).toHaveLength(
+				open ? 1 : 0
+			)
+			for (const list of [lookups.getFolderScenes, lookups.getChildFolders]) {
+				const answer = list(folderId, id)
+				await (open
+					? expect(answer).resolves.toEqual([])
+					: expect(answer).rejects.toThrow('not found or access denied'))
+			}
+			if (!open) {
+				await expect(
+					lookups.updateProject(projectId, { name: 'Taken' }, id)
+				).rejects.toThrow('not found or access denied')
+				await expect(lookups.deleteProject(projectId, id)).rejects.toThrow(
+					'not found or access denied'
+				)
+			}
 		}
 	})
 
@@ -280,13 +314,18 @@ it('counts every project of an organization against its plan', async () => {
 })
 
 it.each(['projects', 'projects-new'] as const)(
-	'shows that count on the %s page',
+	'shows that count on the %s page, whatever the person can open',
 	async (page) => {
 		session.userId = world.people.both
+		session.opensNothing = true
 
-		const answer = await pages[page].loader({
-			request: new Request('http://localhost/dashboard/projects')
-		} as never)
+		const answer = await pages[page]
+			.loader({
+				request: new Request('http://localhost/dashboard/projects')
+			} as never)
+			.finally(() => {
+				session.opensNothing = false
+			})
 
 		expect(answer.data.projectCreationCapabilities).toMatchObject({
 			[world.organizations.studio]: { projectsTotal: 2 },
