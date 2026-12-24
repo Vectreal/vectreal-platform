@@ -19,10 +19,21 @@ function consent(functional: boolean) {
 	document.cookie = `consent_prefs=${value}; path=/`
 }
 
+let endPage = () => {}
+
 /** A page load: module state starts over, the browser's storage does not. */
 async function load() {
+	endPage()
 	vi.resetModules()
-	return (await import('./use-collection-view')).useCollectionView
+	const listening = vi.spyOn(window, 'addEventListener')
+	const { useCollectionView } = await import('./use-collection-view')
+	const added = listening.mock.calls.filter(([type]) => type === 'storage')
+	listening.mockRestore()
+	endPage = () =>
+		added.forEach(([type, listener]) =>
+			window.removeEventListener(type, listener)
+		)
+	return useCollectionView
 }
 
 type Hook = Awaited<ReturnType<typeof load>>
@@ -87,7 +98,11 @@ describe('with consent', () => {
 		localStorage.setItem(STORAGE_KEY, value)
 		act(() => {
 			window.dispatchEvent(
-				new StorageEvent('storage', { key: STORAGE_KEY, newValue: value })
+				new StorageEvent('storage', {
+					key: STORAGE_KEY,
+					oldValue: '[]',
+					newValue: value
+				})
 			)
 		})
 	}
@@ -134,6 +149,28 @@ describe('without consent', () => {
 })
 
 describe('consent answered during the visit', () => {
+	it('granted in another tab: the views of both are kept and stored', async () => {
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		const { result } = renderHook(() => hook('folder-1'))
+
+		consent(true)
+		const newValue = '["folder-2"]'
+		localStorage.setItem(STORAGE_KEY, newValue)
+		act(() => {
+			window.dispatchEvent(
+				new StorageEvent('storage', {
+					key: STORAGE_KEY,
+					oldValue: null,
+					newValue
+				})
+			)
+		})
+
+		expect(result.current[0]).toBe('table')
+		expect(localStorage.getItem(STORAGE_KEY)).toBe('["folder-2","folder-1"]')
+	})
+
 	it('withdrawn in another tab: this one keeps its views on screen', async () => {
 		consent(true)
 		const hook = await load()

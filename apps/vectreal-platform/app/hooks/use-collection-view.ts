@@ -72,11 +72,16 @@ const notify = () => listeners.forEach((listener) => listener())
   Another tab's change replaces what is held here. Listened to for as long as
   the page lives, not only while a collection is on screen: a change missed in
   between would be overwritten by the next one made here.
+
+  The first write of all follows consent given in that tab. This one may hold
+  views from before it, so they are added instead of lost.
 */
 if (typeof window !== 'undefined') {
-	window.addEventListener('storage', ({ key, newValue }) => {
+	window.addEventListener('storage', ({ key, oldValue, newValue }) => {
 		if (key !== STORAGE_KEY || newValue === null) return
-		listPlaces = null
+		const held = oldValue === null ? getListPlaces() : []
+		listPlaces = [...new Set([...readStored(), ...held])].slice(-MAX_PLACES)
+		if (held.length > 0) syncStoredViews()
 		notify()
 	})
 }
