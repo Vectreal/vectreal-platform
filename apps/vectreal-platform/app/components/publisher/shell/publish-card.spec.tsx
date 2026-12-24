@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { processAtom } from '../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
+import { SCENE_STATUS_DOT } from '../../dashboard/scene-status'
 import { PublishCard } from './publish-card'
 
 import type { SizePartLeftOut } from '../optimization/use-publish-size-projection'
@@ -122,7 +123,8 @@ describe('PublishCard status', () => {
 	it('says Published while the published file is current', () => {
 		renderPublished(withStats(true))
 
-		expect(screen.getByText('Published')).toBeTruthy()
+		const status = screen.getByText('Published')
+		expect(status.querySelector('.bg-success')).not.toBeNull()
 	})
 
 	// Visitors still see the last version, so the dot stays the live one.
@@ -137,7 +139,9 @@ describe('PublishCard status', () => {
 		renderCard()
 
 		const status = screen.getByText('Draft')
-		expect(status.querySelector('.bg-success')).toBeNull()
+		expect(
+			status.querySelector(`.${CSS.escape(SCENE_STATUS_DOT.draft)}`)
+		).not.toBeNull()
 	})
 
 	it('says so for an unsaved pass', () => {
