@@ -228,12 +228,18 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 
 					return {
 						title: project.project.name,
-						description: describeCounts(
-							[project.folders?.length || 0, 'folder'],
-							[project.scenes?.length || 0, 'scene']
-						),
+						description: [
+							describeCounts(
+								[project.folders?.length || 0, 'folder'],
+								[project.scenes?.length || 0, 'scene']
+							),
+							project.project.access === 'private' && 'Private'
+						]
+							.filter(Boolean)
+							.join(' • '),
 						actionVariant: ACTION_VARIANT.PROJECT_DETAIL,
 						canEditProject: project.canUpdate,
+						canChoosePeople: project.canChoosePeople,
 						breadcrumbs
 					}
 				}

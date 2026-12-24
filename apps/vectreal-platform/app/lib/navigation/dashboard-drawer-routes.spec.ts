@@ -1,8 +1,8 @@
 import {
 	getRouteContext,
 	identifyDrawerRoute,
-	isListScopedProjectEditPath,
-	isProjectEditPath,
+	isListScopedProjectDrawerPath,
+	isProjectDrawerPath,
 	parseRouteParams
 } from '../../components/dashboard/utils'
 import { isDashboardOverlayPath } from './dashboard-route-behavior'
@@ -21,7 +21,7 @@ const SCENE_DETAIL = `/dashboard/projects/${PROJECT_ID}/${SCENE_ID}`
  * segments by index. Every consumer that resolves a dashboard route has to know
  * the difference; this is the net for all of them.
  */
-describe('list-scoped project edit route', () => {
+describe('the drawers of a project', () => {
 	describe('getRouteContext', () => {
 		it('resolves the list-scoped edit path as the projects list, not a scene', () => {
 			expect(getRouteContext(LIST_EDIT, parseRouteParams(LIST_EDIT))).toBe(
@@ -84,33 +84,65 @@ describe('list-scoped project edit route', () => {
 		})
 	})
 
-	describe('isListScopedProjectEditPath', () => {
+	describe('isListScopedProjectDrawerPath', () => {
 		it('matches only the list-scoped shape', () => {
-			expect(isListScopedProjectEditPath(LIST_EDIT)).toBe(true)
-			expect(isListScopedProjectEditPath(NESTED_EDIT)).toBe(false)
-			expect(isListScopedProjectEditPath(SCENE_DETAIL)).toBe(false)
+			expect(isListScopedProjectDrawerPath(LIST_EDIT)).toBe(true)
+			expect(isListScopedProjectDrawerPath(NESTED_EDIT)).toBe(false)
+			expect(isListScopedProjectDrawerPath(SCENE_DETAIL)).toBe(false)
 		})
 
 		it('does not match a deeper path', () => {
 			expect(
-				isListScopedProjectEditPath(`/dashboard/projects/edit/${PROJECT_ID}/x`)
+				isListScopedProjectDrawerPath(
+					`/dashboard/projects/edit/${PROJECT_ID}/x`
+				)
 			).toBe(false)
 		})
 	})
 
-	describe('isProjectEditPath', () => {
+	describe('isProjectDrawerPath', () => {
 		it('matches either shape for the given project', () => {
-			expect(isProjectEditPath(LIST_EDIT, PROJECT_ID)).toBe(true)
-			expect(isProjectEditPath(NESTED_EDIT, PROJECT_ID)).toBe(true)
+			expect(isProjectDrawerPath(LIST_EDIT, PROJECT_ID, 'edit')).toBe(true)
+			expect(isProjectDrawerPath(NESTED_EDIT, PROJECT_ID, 'edit')).toBe(true)
 		})
 
 		it('does not match a different project, so one drawer cannot open for another', () => {
-			expect(isProjectEditPath(LIST_EDIT, OTHER_PROJECT_ID)).toBe(false)
-			expect(isProjectEditPath(NESTED_EDIT, OTHER_PROJECT_ID)).toBe(false)
+			expect(isProjectDrawerPath(LIST_EDIT, OTHER_PROJECT_ID, 'edit')).toBe(
+				false
+			)
+			expect(isProjectDrawerPath(NESTED_EDIT, OTHER_PROJECT_ID, 'edit')).toBe(
+				false
+			)
 		})
 
 		it('does not match a scene path', () => {
-			expect(isProjectEditPath(SCENE_DETAIL, PROJECT_ID)).toBe(false)
+			expect(isProjectDrawerPath(SCENE_DETAIL, PROJECT_ID, 'edit')).toBe(false)
+		})
+	})
+
+	describe('the people drawer', () => {
+		const LIST_PEOPLE = `/dashboard/projects/people/${PROJECT_ID}`
+		const NESTED_PEOPLE = `/dashboard/projects/${PROJECT_ID}/people`
+
+		it('is read the way the edit drawer is', () => {
+			expect(getRouteContext(LIST_PEOPLE, parseRouteParams(LIST_PEOPLE))).toBe(
+				'project-list'
+			)
+			expect(
+				getRouteContext(NESTED_PEOPLE, parseRouteParams(NESTED_PEOPLE))
+			).toBe('project-detail')
+			for (const path of [LIST_PEOPLE, NESTED_PEOPLE]) {
+				expect(identifyDrawerRoute(path)).toBe(true)
+				expect(isDashboardOverlayPath(path)).toBe(true)
+				expect(isProjectDrawerPath(path, PROJECT_ID)).toBe(true)
+				expect(isProjectDrawerPath(path, OTHER_PROJECT_ID)).toBe(false)
+			}
+		})
+
+		it('is not mistaken for the edit drawer', () => {
+			expect(isProjectDrawerPath(LIST_PEOPLE, PROJECT_ID, 'people')).toBe(true)
+			expect(isProjectDrawerPath(LIST_PEOPLE, PROJECT_ID, 'edit')).toBe(false)
+			expect(isProjectDrawerPath(NESTED_PEOPLE, PROJECT_ID, 'edit')).toBe(false)
 		})
 	})
 })

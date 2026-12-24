@@ -1,4 +1,4 @@
-import { asc, count, eq, inArray } from 'drizzle-orm'
+import { asc, count, eq, exists, inArray, sql } from 'drizzle-orm'
 
 import { getDbClient, type DbExecutor } from '../../../db/client'
 import { organizations } from '../../../db/schema/core/organizations'
@@ -19,6 +19,13 @@ import {
 	assertDashboardPermission,
 	resolveOrganizationRole
 } from '../dashboard/dashboard-permissions.server'
+import {
+	addPeople,
+	assertProjectSharing,
+	externalPeopleOn
+} from './project-people.server'
+
+import type { ProjectVisibility } from './project-visibility'
 
 const db = getDbClient()
 
@@ -48,6 +55,7 @@ export async function getUserProjects(userId: string): Promise<
 		organizationId: string
 		organizationName: string | null
 		isCreator: boolean
+		hasExternalPeople: boolean
 	}>
 > {
 	const visible = visibleProjects(db, userId)
@@ -55,6 +63,7 @@ export async function getUserProjects(userId: string): Promise<
 		.select({
 			project: projects,
 			isCreator: visible.isCreator,
+			hasExternalPeople: sql<boolean>`${exists(externalPeopleOn(db, projects.id))}`,
 			organizationId: projects.organizationId,
 			organizationName: organizationNameAmongSeveral(userId)
 		})
@@ -130,8 +139,10 @@ export async function createProject(
 	organizationId: string,
 	name: string,
 	userId: string,
-	executor: DbExecutor = db
+	executor: DbExecutor = db,
+	access: ProjectVisibility = 'organization'
 ): Promise<typeof projects.$inferSelect> {
+	if (access === 'private') assertProjectSharing()
 	const role = await resolveOrganizationRole(organizationId, userId, executor)
 	if (!role) {
 		throw new Error('User does not have access to this organization')
@@ -152,12 +163,18 @@ export async function createProject(
 		executor
 	})
 
-	const [newProject] = await executor
-		.insert(projects)
-		.values({ organizationId, name, createdBy: userId })
-		.returning()
-
-	return newProject
+	return executor.transaction(async (tx) => {
+		const [newProject] = await tx
+			.insert(projects)
+			.values({ organizationId, name, access, createdBy: userId })
+			.returning()
+		if (access === 'private') {
+			await addPeople(tx, { projectId: newProject.id, organizationId }, [
+				userId
+			])
+		}
+		return newProject
+	})
 }
 
 /** Which operation lets an actor change each editable project field. */

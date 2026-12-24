@@ -77,7 +77,7 @@ describe('critical flow attribution', () => {
 	  "allow the storefront domain" would be filed under "copy a snippet" - a
 	  wrong attribution, which is worse than none because it is believed.
 	*/
-	it('does not confuse the scene page with the edit drawer', () => {
+	it('does not confuse the scene page with the drawers of a project', () => {
 		// The scene detail panel both offers the snippet and draws the scene, so
 		// an error there is attributable to either step.
 		expect(criticalFlowsForPathname('/dashboard/projects/p1/s1')).toEqual([
@@ -90,6 +90,12 @@ describe('critical flow attribution', () => {
 		expect(
 			criticalFlowsForPathname('/dashboard/projects/p1/edit')
 		).not.toContain('copy-snippet')
+		expect(criticalFlowsForPathname('/dashboard/projects/people/p1')).toEqual(
+			[]
+		)
+		expect(criticalFlowsForPathname('/dashboard/projects/p1/people')).toEqual(
+			[]
+		)
 	})
 })
 

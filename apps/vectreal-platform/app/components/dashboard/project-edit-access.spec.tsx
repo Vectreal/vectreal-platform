@@ -42,6 +42,9 @@ vi.mock('../../lib/domain/scene/server/scene-folder-repository.server', () => ({
 	getRootScenes: async () => [],
 	getSceneFolderChildCounts: async () => new Map()
 }))
+vi.mock('../../lib/domain/project/project-people.server', () => ({
+	offersProjectPeople: async () => role.current !== 'member'
+}))
 vi.mock('../../lib/domain/dashboard/dashboard-permissions.server', () => ({
 	resolveProjectMembership: async () => ({ role: role.current })
 }))
@@ -72,7 +75,11 @@ describe.each([
 		const loaderData = {
 			organizations,
 			projects: [
-				{ project: { id: PROJECT_ID, name: 'Shop' }, organizationId: 'org-1' }
+				{
+					project: { id: PROJECT_ID, name: 'Shop', access: 'private' },
+					organizationId: 'org-1',
+					canChoosePeople: as === 'owner'
+				}
 			],
 			scenes: [],
 			projectCreationCapabilities: buildDashboardCapabilities(
@@ -93,6 +100,21 @@ describe.each([
 	it.each(['owner', 'admin'] as const)('offers to edit to an %s', (as) => {
 		show(as)
 		expect(openMenu()).not.toBeNull()
+	})
+
+	it('leads to the people of the project, where the server offers them', () => {
+		show('owner')
+		openMenu()
+		expect(
+			screen.getByRole('menuitem', { name: 'People' }).getAttribute('href')
+		).toBe(`/dashboard/projects/people/${PROJECT_ID}`)
+	})
+
+	it('does not without that, and says that the project is private', () => {
+		show('admin')
+		expect(screen.getByText('Private')).not.toBeNull()
+		openMenu()
+		expect(screen.queryByRole('menuitem', { name: 'People' })).toBeNull()
 	})
 
 	it('does not to a member', () => {
@@ -133,5 +155,13 @@ describe('the menu on the project page', () => {
 	it('does not to a member', async () => {
 		await show('member')
 		expect(openMenu()).toBeNull()
+	})
+
+	it('leads to the people of the project', async () => {
+		await show('admin')
+		openMenu()
+		expect(
+			screen.getByRole('menuitem', { name: 'People' }).getAttribute('href')
+		).toBe(`/dashboard/projects/${PROJECT_ID}/people`)
 	})
 })

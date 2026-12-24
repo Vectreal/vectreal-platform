@@ -90,14 +90,21 @@ export const extractRouteData = (
  * @param params - Parsed route parameters
  * @returns Route context discriminated union
  */
-/** `/dashboard/projects/edit/:projectId` - the drawer opened from the list. */
-export const isListScopedProjectEditPath = (pathname: string) =>
-	/^\/dashboard\/projects\/edit\/[^/]+$/.test(pathname)
+/** `/dashboard/projects/edit/:projectId`, or `people`: a drawer opened from the list. */
+export const isListScopedProjectDrawerPath = (pathname: string) =>
+	/^\/dashboard\/projects\/(?:edit|people)\/[^/]+$/.test(pathname)
 
-/** True for either edit-drawer shape, list-scoped or nested under the project. */
-export const isProjectEditPath = (pathname: string, projectId: string) =>
-	pathname === `/dashboard/projects/edit/${projectId}` ||
-	pathname === `/dashboard/projects/${projectId}/edit`
+/** True for either shape of a project's drawer, list-scoped or nested under it. */
+export const isProjectDrawerPath = (
+	pathname: string,
+	projectId: string,
+	drawer?: 'edit' | 'people'
+): boolean =>
+	(drawer ? [drawer] : ['edit', 'people']).some(
+		(name) =>
+			pathname === `/dashboard/projects/${name}/${projectId}` ||
+			pathname === `/dashboard/projects/${projectId}/${name}`
+	)
 
 export const getRouteContext = (
 	pathname: string,
@@ -106,12 +113,12 @@ export const getRouteContext = (
 	const { view, projectId, routeType, routeId } = params
 
 	/*
-	  The list-scoped edit drawer, checked before anything positional.
+	  The list-scoped drawers, checked before anything positional.
 	  `parseRouteParams` reads segments by index, so this path otherwise parses
 	  as projectId='edit' with a UUID routeType and resolves as 'scene-detail',
 	  taking the breadcrumb and header with it.
 	*/
-	if (isListScopedProjectEditPath(pathname)) {
+	if (isListScopedProjectDrawerPath(pathname)) {
 		return 'project-list'
 	}
 
@@ -215,6 +222,6 @@ export const getRouteContext = (
 export const identifyDrawerRoute = (pathname: string) =>
 	pathname === '/dashboard/projects/new' ||
 	pathname === '/dashboard/api-keys/new' ||
-	/^\/dashboard\/projects\/[^/]+\/edit$/.test(pathname) ||
-	isListScopedProjectEditPath(pathname) ||
+	/^\/dashboard\/projects\/[^/]+\/(?:edit|people)$/.test(pathname) ||
+	isListScopedProjectDrawerPath(pathname) ||
 	/^\/dashboard\/api-keys\/[^/]+\/edit$/.test(pathname)

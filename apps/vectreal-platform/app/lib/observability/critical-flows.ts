@@ -140,13 +140,14 @@ export const CRITICAL_FLOWS: CriticalFlow[] = [
 			/*
 			  `/dashboard/projects/:projectId/:sceneId` and
 			  `/dashboard/projects/edit/:projectId` are the same shape, so the scene
-			  page's pattern has to exclude the drawer explicitly. Without the
-			  lookaheads an error in the edit drawer would be filed under "copy a
+			  page's pattern has to exclude the drawers explicitly. Without the
+			  lookaheads an error in a drawer would be filed under "copy a
 			  snippet", which is worse than filing it under nothing.
 			*/
 			{
 				file: './routes/dashboard-page/projects/scene.tsx',
-				pattern: /^\/dashboard\/projects\/(?!edit\/)[^/]+\/(?!edit$)[^/]+$/
+				pattern:
+					/^\/dashboard\/projects\/(?!(?:edit|people)\/)[^/]+\/(?!(?:edit|people)$)[^/]+$/
 			},
 			/*
 			  Named by the layout, not the leaf page, because the layout is what
@@ -220,7 +221,8 @@ export const CRITICAL_FLOWS: CriticalFlow[] = [
 			*/
 			{
 				file: './routes/dashboard-page/projects/scene.tsx',
-				pattern: /^\/dashboard\/projects\/(?!edit\/)[^/]+\/(?!edit$)[^/]+$/
+				pattern:
+					/^\/dashboard\/projects\/(?!(?:edit|people)\/)[^/]+\/(?!(?:edit|people)$)[^/]+$/
 			}
 		]
 	}

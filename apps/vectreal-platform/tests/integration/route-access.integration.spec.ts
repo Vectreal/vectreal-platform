@@ -232,6 +232,26 @@ const CASES: Record<string, Case[]> = {
 			})
 		}
 	],
+	'./routes/dashboard-page/projects/projects-people.tsx loader': [
+		{
+			name: 'open the people of a project',
+			shows: '"alwaysOpen":',
+			may: ['project-member:manage'],
+			cuts: ['organization-member:invite'],
+			call: ({ projectId }) => ({ params: { projectId } })
+		}
+	],
+	'./routes/dashboard-page/projects/projects-people.tsx action': [
+		{
+			name: 'make a project private and add somebody',
+			adds: () => '"access":"private"',
+			may: ['project-member:manage'],
+			call: ({ projectId, memberId }) => ({
+				params: { projectId },
+				form: { access: 'private', add: memberId }
+			})
+		}
+	],
 	'./routes/dashboard-page/projects/projects-edit.tsx loader': [
 		{
 			name: 'open the settings of a project',
