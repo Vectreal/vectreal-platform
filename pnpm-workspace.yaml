@@ -32,7 +32,12 @@ catalog:
   react-dom: 19.2.9
   three: ^0.185.1
   three-mesh-bvh: ^0.10.1
-  vite: ^8.3.3
+  # Exact, not a range: the app and the packages build with this one copy, and
+  # @react-router/dev takes it as its peer. A range let a rebased lockfile move
+  # the app's copy alone (#1679), and two copies crash tsc on a spec that passes
+  # one copy's plugin to the other's build(). Not below 8.3.7:
+  # GHSA-p4f5-76q4-ffq7.
+  vite: 8.3.8
   vite-plugin-dts: 5.1.2
   zod: ^4.6.6
 
