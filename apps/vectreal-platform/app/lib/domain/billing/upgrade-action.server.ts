@@ -1,10 +1,19 @@
 import {
 	isBillingStateReadOnly,
 	isPaidPlan,
+	type LimitKey,
 	type Plan
 } from '../../../constants/plan-config'
-import { describeLimitReached } from '../../../constants/product-copy'
+import {
+	describeLimitReached,
+	describeNoRoom,
+	describeWhomToAsk
+} from '../../../constants/product-copy'
+import { reportServerError } from '../../observability/report-server-error.server'
 import { getPosthogClient } from '../../posthog/posthog-client.server'
+import { canPerformDashboardOperation } from '../dashboard/dashboard-operations'
+import { resolveOrganizationRole } from '../dashboard/dashboard-permissions.server'
+import { getOwnerNames } from '../organization/organization-repository.server'
 import { findDefaultOrganizationId } from '../user/user-repository.server'
 import { getCheckoutOptions } from './billing-dashboard-loader.server'
 import { resolveCheckoutGate } from './checkout-kill-switch'
@@ -16,6 +25,7 @@ import {
 	decideUpgradeAction,
 	JUMP_OFF_BILLING_PERIOD,
 	type LimitNoticeData,
+	type RefusalReader,
 	type UpgradeAction,
 	type UpgradeActionInput
 } from './upgrade-action'
@@ -54,12 +64,11 @@ function cachedCheckoutOptions(): Promise<BillingCheckoutOptions | null> {
 }
 
 /**
- * The action a billing refusal offers this reader, or `null` when the error is
- * not a billing refusal or the reader has nothing to press.
+ * Who a billing refusal is told to, with the action it offers them.
  *
- * Runs only on a refusal, so its cost lands on the rare request: one lookup of
- * the reader's own organization and, only when that is the refused one, its
- * subscription, the checkout switch and the price list.
+ * Runs only on a refusal, so its cost lands on the rare request: the reader's
+ * role, one lookup of their own organization and, only when that is the
+ * refused one, its subscription, the checkout switch and the price list.
  *
  * Every input is read the way `/api/billing/checkout` reads it, so the action
  * offered is the one checkout will carry out: the same organization (the
@@ -72,21 +81,56 @@ function cachedCheckoutOptions(): Promise<BillingCheckoutOptions | null> {
  * nothing, and inside an idempotent run it would also roll back and release
  * the key.
  */
-export async function resolveRefusalUpgrade(
+export async function resolveRefusalReader(
 	error: unknown,
 	actorUserId: string
-): Promise<UpgradeAction | null> {
+): Promise<RefusalReader> {
 	if (
 		!(error instanceof QuotaExceededError) &&
 		!(error instanceof EntitlementRequiredError)
 	) {
-		return null
+		return { managesBilling: false, ask: describeWhomToAsk([]) }
 	}
-	return resolveUpgradeAction({
-		organizationId: error.organizationId,
-		actorUserId,
-		upgradeTo: error.upgradeTo
+	const { organizationId, upgradeTo } = error
+	const role = await resolveOrganizationRole(organizationId, actorUserId).catch(
+		(cause: unknown) => {
+			reportServerError(cause, { properties: { organizationId } })
+			return null
+		}
+	)
+	if (!role || !canPerformDashboardOperation('billing:manage', { role })) {
+		return { managesBilling: false, ask: await whomToAsk(organizationId) }
+	}
+	return {
+		managesBilling: true,
+		upgrade: await resolveUpgradeAction({
+			organizationId,
+			actorUserId,
+			upgradeTo
+		})
+	}
+}
+
+/** Never fails the refusal it is part of: without names it says so in general. */
+async function whomToAsk(organizationId: string): Promise<string> {
+	const names = await getOwnerNames(organizationId).catch((cause: unknown) => {
+		reportServerError(cause, { properties: { organizationId } })
+		return []
 	})
+	return describeWhomToAsk(names)
+}
+
+/** The notice for somebody who does not manage the organization's billing. */
+export async function noRoomNotice(
+	limitKey: LimitKey,
+	organizationId: string
+): Promise<LimitNoticeData> {
+	return {
+		...describeNoRoom(await whomToAsk(organizationId)),
+		upgrade: null,
+		limitKey,
+		plan: null
+	}
 }
 
 /** A quota refusal as the notice a page action returns for it. */
@@ -94,12 +138,16 @@ export async function limitNoticeFor(
 	error: QuotaExceededError,
 	actorUserId: string
 ): Promise<LimitNoticeData> {
-	return {
-		...describeLimitReached(error),
-		upgrade: await resolveRefusalUpgrade(error, actorUserId),
-		limitKey: error.limitKey,
-		plan: error.plan
-	}
+	const reader = await resolveRefusalReader(error, actorUserId)
+	const { limitKey } = error
+	return reader.managesBilling
+		? {
+				...describeLimitReached(error),
+				upgrade: reader.upgrade,
+				limitKey,
+				plan: error.plan
+			}
+		: { ...describeNoRoom(reader.ask), upgrade: null, limitKey, plan: null }
 }
 
 /**

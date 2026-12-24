@@ -10,12 +10,12 @@ import {
 } from '../../components/layout-components'
 import { DASHBOARD_ROUTES } from '../../constants/dashboard'
 import { loadAuthenticatedSession } from '../../lib/domain/auth/auth-loader.server'
+import { MEMBERSHIP_ROLES } from '../../lib/domain/dashboard/dashboard-operations'
 import { getOrganizationSizesForUser } from '../../lib/domain/organization/organization-repository.server'
 import { describeOrganizationSize } from '../../lib/domain/organization/organization-summary'
 import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
 import { Route } from './+types/organizations'
 
-import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
 import type { ShouldRevalidateFunction } from 'react-router'
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -47,20 +47,18 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({ nextUrl }) =>
 
 export { DashboardErrorBoundary as ErrorBoundary } from '../../components/errors'
 
-/** The ones you run come first. */
-const ROLE_ORDER: readonly MembershipRole[] = ['owner', 'admin', 'member']
-
 const OrganizationsPage = () => {
 	const location = useLocation()
 	const { organizations } = useLoaderData<typeof loader>()
 	const isOrganizationsRootRoute = isOrganizationsRoot(location.pathname)
 
+	// The ones you run come first.
 	const sortedOrganizations = useMemo(
 		() =>
 			[...organizations].sort(
 				(a, b) =>
-					ROLE_ORDER.indexOf(a.membership.role) -
-					ROLE_ORDER.indexOf(b.membership.role)
+					MEMBERSHIP_ROLES.indexOf(a.membership.role) -
+					MEMBERSHIP_ROLES.indexOf(b.membership.role)
 			),
 		[organizations]
 	)

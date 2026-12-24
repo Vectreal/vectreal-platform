@@ -5,9 +5,10 @@ import { PLAN_DISPLAY_NAMES } from '../../../constants/product-copy'
 import type { Plan } from '../../../constants/plan-config'
 
 export interface OrganizationSize {
-	members: number
+	/** Null, like the plan, for somebody who may not read them. */
+	members: number | null
 	projects: number
-	plan: Plan
+	plan: Plan | null
 }
 
 /**
@@ -20,9 +21,11 @@ export function describeOrganizationSize({
 	plan
 }: OrganizationSize): string {
 	return [
-		members > 0 && (members === 1 ? '1 person' : `${members} people`),
+		members !== null &&
+			members > 0 &&
+			(members === 1 ? '1 person' : `${members} people`),
 		projects > 0 && pluralize(projects, 'project'),
-		`${PLAN_DISPLAY_NAMES[plan]} plan`
+		plan && `${PLAN_DISPLAY_NAMES[plan]} plan`
 	]
 		.filter(Boolean)
 		.join(' • ')

@@ -26,6 +26,7 @@ import {
 	planDeleteConfirmation,
 	toProjectRef
 } from '../../../lib/domain/dashboard/dashboard-confirmation'
+import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 import {
 	countOrganizationProjects,
 	getUserProjects
@@ -248,7 +249,7 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 	*/
 	const projectItems: ProjectBrowseItem[] = useMemo(
 		() =>
-			projects.map(({ project, organizationId }) => {
+			projects.map(({ project, organizationId, isCreator }) => {
 				const projectScenes = scenes.filter(
 					(scene) => scene.projectId === project.id
 				)
@@ -283,6 +284,8 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 					}
 				}
 
+				const capability = projectCreationCapabilities[organizationId]
+
 				return {
 					id: project.id,
 					name: project.name,
@@ -291,12 +294,13 @@ const ProjectsPage = ({ loaderData }: Route.ComponentProps) => {
 						organizations.find(
 							({ organization }) => organization.id === organizationId
 						)?.organization.name || 'Unknown',
-					canDelete:
-						projectCreationCapabilities[organizationId]?.canDeleteProject ??
-						false,
-					canUpdate:
-						projectCreationCapabilities[organizationId]?.canUpdateProject ??
-						false,
+					canDelete: capability?.canDeleteProject ?? false,
+					canUpdate: capability
+						? canPerformDashboardOperation('project:update', {
+								role: capability.role,
+								isResourceOwner: isCreator
+							})
+						: false,
 					sceneCount: projectScenes.length,
 					counts,
 					thumbnailUrl,

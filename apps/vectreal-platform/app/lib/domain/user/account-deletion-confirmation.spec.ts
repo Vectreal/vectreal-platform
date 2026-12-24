@@ -102,7 +102,7 @@ describe('planAccountDeletionConfirmation', () => {
 describe('describeOrganizationsWithoutOwner', () => {
 	it('names each organization and what to do', () => {
 		expect(describeOrganizationsWithoutOwner([acme, studio])).toBe(
-			'You are the only owner of "Acme" and "Studio". Make someone else the owner or remove the other members, then delete your account.'
+			'You are the only owner of "Acme" and "Studio". Make a member the owner or remove everyone else, then delete your account.'
 		)
 	})
 })

@@ -54,15 +54,16 @@ import { ConfirmDestructiveDialog } from '../../../components/shared/confirm-des
 import { useDashboardMutations } from '../../../hooks/use-dashboard-mutations'
 import { useRouteDrawer } from '../../../hooks/use-route-drawer'
 import { loadAuthenticatedUser } from '../../../lib/domain/auth/auth-loader.server'
-import { buildDashboardCapabilities } from '../../../lib/domain/dashboard/dashboard-capabilities'
 import {
 	planDeleteConfirmation,
 	toProjectRef
 } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import {
+	canPerformDashboardOperation,
 	DashboardPermissionError,
 	describeDashboardOperationRequirement
 } from '../../../lib/domain/dashboard/dashboard-operations'
+import { resolveProjectMembership } from '../../../lib/domain/dashboard/dashboard-permissions.server'
 import {
 	isEmbedRestricted,
 	validateAllowedDomainInput
@@ -101,19 +102,17 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 	const { user } = await loadAuthenticatedUser(request)
 
-	const [project, organizations] = await Promise.all([
+	const [project, membership, organizations] = await Promise.all([
 		getProject(projectId, user.id),
+		resolveProjectMembership(projectId, user.id),
 		getUserOrganizations(user.id)
 	])
 
-	if (!project) {
+	if (!project || !membership) {
 		throw new Response('Project not found', { status: 404 })
 	}
 
-	const capabilities =
-		buildDashboardCapabilities(organizations)[project.organizationId]
-
-	if (!capabilities?.canUpdateProject) {
+	if (!canPerformDashboardOperation('project:update', membership)) {
 		throw new Response(
 			describeDashboardOperationRequirement('project:update'),
 			{
@@ -125,7 +124,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	return data({
 		project,
 		organizations,
-		canDelete: capabilities.canDeleteProject
+		canChooseSites: canPerformDashboardOperation(
+			'project-embed-domains:update',
+			membership
+		),
+		canDelete: canPerformDashboardOperation('project:delete', membership)
 	})
 }
 
@@ -179,8 +182,12 @@ export async function action({ request, params }: Route.ActionArgs) {
 	}
 
 	const name = formData.get('name') as string
-	const allowedEmbedDomainsRaw =
-		(formData.get('allowedEmbedDomains') as string | null) ?? ''
+	/*
+	  Only somebody who may choose the sites is shown them, so a form without
+	  the list leaves the sites as they are.
+	*/
+	const allowedEmbedDomainsRaw = formData.get('allowedEmbedDomains') as
+		string | null
 	/*
 	  Absent from a form an older page posts during a deploy. That page means
 	  what the list always meant, listing sites is the lock, so absent saves
@@ -193,6 +200,10 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 	try {
 		const validatedData = projectEditSchema.pick({ name: true }).parse({ name })
+		if (allowedEmbedDomainsRaw === null) {
+			await updateProject(projectId, { name: validatedData.name }, user.id)
+			return redirect(resolveReturnTo(formData.get('returnTo'), projectId))
+		}
 		const domainValidation = validateAllowedDomainInput(allowedEmbedDomainsRaw)
 
 		/*
@@ -275,7 +286,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 */
 
 const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
-	const { project, organizations, canDelete } = loaderData
+	const { project, organizations, canChooseSites, canDelete } = loaderData
 	const csrfToken = useAuthenticityToken()
 	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
 
@@ -421,64 +432,72 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 								)}
 							/>
 
-							<FormField
-								control={form.control}
-								name="embedRestricted"
-								render={({ field }) => (
-									<FormItem>
-										<input
-											type="hidden"
-											name="embedRestricted"
-											value={field.value ? 'on' : 'off'}
-										/>
-										<Toggle
-											checked={field.value}
-											onCheckedChange={(on) => {
-												form.clearErrors('allowedEmbedDomains')
-												field.onChange(on)
-											}}
-											label="Only show on my sites"
-											description="Off, the embed shows on any site. On, it only shows on the sites you list. Some places, like Notion and some site builders, don't say which site they're on, so the embed won't show there while this is on."
-										/>
-									</FormItem>
-								)}
-							/>
-
 							{/*
+							  Only a clear no hides them. A server of the release before
+							  sends nothing here, and saves a form without them as no sites.
+							*/}
+							{canChooseSites !== false ? (
+								<>
+									<FormField
+										control={form.control}
+										name="embedRestricted"
+										render={({ field }) => (
+											<FormItem>
+												<input
+													type="hidden"
+													name="embedRestricted"
+													value={field.value ? 'on' : 'off'}
+												/>
+												<Toggle
+													checked={field.value}
+													onCheckedChange={(on) => {
+														form.clearErrors('allowedEmbedDomains')
+														field.onChange(on)
+													}}
+													label="Only show on my sites"
+													description="Off, the embed shows on any site. On, it only shows on the sites you list. Some places, like Notion and some site builders, don't say which site they're on, so the embed won't show there while this is on."
+												/>
+											</FormItem>
+										)}
+									/>
+
+									{/*
 							  Hidden rather than unmounted while the switch is off, so the
 							  list is still submitted and turning the switch back on finds
 							  it as it was. A class, not the `hidden` attribute, which the
 							  item's own `grid` would override.
 							*/}
-							<FormField
-								control={form.control}
-								name="allowedEmbedDomains"
-								render={({ field, fieldState }) => (
-									<FormItem className={restricted ? undefined : 'hidden'}>
-										<FormLabel>Allowed embed domains</FormLabel>
-										<FormControl>
-											<Textarea
-												{...field}
-												name="allowedEmbedDomains"
-												onChange={(e) => {
-													form.clearErrors('allowedEmbedDomains')
-													field.onChange(e)
-												}}
-												placeholder={'example.com\n*.example.com'}
-												className="min-h-28 font-mono"
-											/>
-										</FormControl>
-										{fieldState.error ? (
-											<FormMessage />
-										) : (
-											<FormDescription>
-												One site per line: an exact host (example.com) or every
-												subdomain of one (*.example.com).
-											</FormDescription>
+									<FormField
+										control={form.control}
+										name="allowedEmbedDomains"
+										render={({ field, fieldState }) => (
+											<FormItem className={restricted ? undefined : 'hidden'}>
+												<FormLabel>Allowed embed domains</FormLabel>
+												<FormControl>
+													<Textarea
+														{...field}
+														name="allowedEmbedDomains"
+														onChange={(e) => {
+															form.clearErrors('allowedEmbedDomains')
+															field.onChange(e)
+														}}
+														placeholder={'example.com\n*.example.com'}
+														className="min-h-28 font-mono"
+													/>
+												</FormControl>
+												{fieldState.error ? (
+													<FormMessage />
+												) : (
+													<FormDescription>
+														One site per line: an exact host (example.com) or
+														every subdomain of one (*.example.com).
+													</FormDescription>
+												)}
+											</FormItem>
 										)}
-									</FormItem>
-								)}
-							/>
+									/>
+								</>
+							) : null}
 
 							{/* Action buttons */}
 							<DrawerFooter className="px-0 pt-4 pb-0">

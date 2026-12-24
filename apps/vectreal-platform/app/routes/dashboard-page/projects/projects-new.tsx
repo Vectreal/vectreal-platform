@@ -35,7 +35,10 @@ import { toast } from 'sonner'
 import { z, ZodError } from 'zod'
 
 import { LimitNotice } from '../../../components/upgrade/limit-notice'
-import { describeLimitReached } from '../../../constants/product-copy'
+import {
+	describeLimitReached,
+	describeNoRoom
+} from '../../../constants/product-copy'
 import { useRouteDrawer } from '../../../hooks/use-route-drawer'
 import { loadAuthenticatedSession } from '../../../lib/domain/auth/auth-loader.server'
 import {
@@ -44,7 +47,10 @@ import {
 	getRecommendedUpgrade
 } from '../../../lib/domain/billing/entitlement-service.server'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
-import { resolveUpgradeAction } from '../../../lib/domain/billing/upgrade-action.server'
+import {
+	noRoomNotice,
+	resolveUpgradeAction
+} from '../../../lib/domain/billing/upgrade-action.server'
 import { buildDashboardCapabilities } from '../../../lib/domain/dashboard/dashboard-capabilities'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 import {
@@ -121,12 +127,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 	  Read from the effective plan `getQuotaLimit` resolved, so a canceled Team
 	  organization is told what Free includes, which is what refused it.
 	*/
-	const canCreateByRole = new Set(
+	const managesBilling = new Set(
 		organizations
 			.filter(({ membership }) =>
-				canPerformDashboardOperation('project:create', {
-					role: membership.role
-				})
+				canPerformDashboardOperation('billing:manage', membership)
 			)
 			.map(({ organization }) => organization.id)
 	)
@@ -136,11 +140,15 @@ export async function loader({ request }: Route.LoaderArgs) {
 				quotaEntries
 					.filter(
 						([organizationId]) =>
-							projectCreationCapabilities[organizationId]?.quotaExceeded &&
-							// Only where a project could be made but for the limit.
-							canCreateByRole.has(organizationId)
+							projectCreationCapabilities[organizationId]?.quotaExceeded
 					)
 					.map(async ([organizationId, quota]) => {
+						if (!managesBilling.has(organizationId)) {
+							return [
+								organizationId,
+								await noRoomNotice('projects_total', organizationId)
+							] as const
+						}
 						const upgradeTo = getRecommendedUpgrade(quota.effectivePlan)
 						const notice: LimitNoticeData = {
 							...describeLimitReached({
@@ -221,7 +229,7 @@ export async function action({ request }: Route.ActionArgs) {
 		  limit for the chosen organization, with the way past it.
 		*/
 		if (error instanceof QuotaExceededError) {
-			return data({ error: error.message, limitReached: true })
+			return data({ error: describeNoRoom('').title, limitReached: true })
 		}
 
 		// Anything else was written for a log, not for the person saving.

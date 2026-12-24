@@ -37,7 +37,7 @@ import { agentGate } from '../../../lib/domain/agent/agent-request.server'
 import { resolveAgentProject } from '../../../lib/domain/agent/agent-resource.server'
 import { reclaimUploadBatch } from '../../../lib/domain/asset/asset-reclaim.server'
 import { uploadSceneAssets } from '../../../lib/domain/asset/asset-storage.server'
-import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
+import { resolveRefusalReader } from '../../../lib/domain/billing/upgrade-action.server'
 import {
 	SPLIT_BIN_FILE_NAME,
 	SPLIT_GLTF_FILE_NAME
@@ -147,7 +147,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 					const refusal = agentBillingRefusal(
 						error,
 						request,
-						await resolveRefusalUpgrade(error, actor.userId)
+						await resolveRefusalReader(error, actor.userId)
 					)
 					if (!refusal) throw error
 					return refusal

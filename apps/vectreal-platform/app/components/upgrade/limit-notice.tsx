@@ -39,7 +39,7 @@ interface LimitNoticeProps {
  * This replaced a dialog that opened over the refused surface and offered a
  * button to the upgrade page, which offered a button to Stripe. Someone who
  * already decided to upgrade pressed three times. The server decides the
- * action (`resolveRefusalUpgrade`), so the press here is the action itself:
+ * action (`resolveRefusalReader`), so the press here is the action itself:
  * checkout starts on Stripe, a plan change opens its prorated confirm,
  * Enterprise and an unsellable plan open the contact page, a payment problem
  * opens billing.

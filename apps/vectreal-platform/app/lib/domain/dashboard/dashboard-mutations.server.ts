@@ -17,6 +17,7 @@ import {
 	updateProject
 } from '../project/project-repository.server'
 import {
+	assertSubfoldersDeletable,
 	createSceneFolder,
 	deleteScene,
 	deleteSceneFolder,
@@ -101,6 +102,9 @@ async function runDelete(
 
 		try {
 			assertDashboardPermission(deleteOperationFor(target.type), entity)
+			if (target.type === 'folder') {
+				await assertSubfoldersDeletable(target.id, userId, entity.role)
+			}
 			deletable.push(entity.ref)
 		} catch (error) {
 			refusals.set(target.id, toFailure(target, error))

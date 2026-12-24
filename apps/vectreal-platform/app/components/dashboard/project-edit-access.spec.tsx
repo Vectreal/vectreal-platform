@@ -42,10 +42,8 @@ vi.mock('../../lib/domain/scene/server/scene-folder-repository.server', () => ({
 	getRootScenes: async () => [],
 	getSceneFolderChildCounts: async () => new Map()
 }))
-vi.mock('../../lib/domain/user/user-repository.server', () => ({
-	getUserOrganizations: async () => [
-		{ organization: { id: 'org-1' }, membership: { role: role.current } }
-	]
+vi.mock('../../lib/domain/dashboard/dashboard-permissions.server', () => ({
+	resolveProjectMembership: async () => ({ role: role.current })
 }))
 
 // Radix measures with a ResizeObserver, which jsdom does not have.

@@ -10,14 +10,11 @@ import {
 } from 'drizzle-orm/pg-core'
 import { authUid, authenticatedRole } from 'drizzle-orm/supabase'
 
+import { MEMBERSHIP_ROLES } from '../../../lib/domain/dashboard/dashboard-operations'
 import { organizations } from './organizations'
 import { users } from './users'
 
-export const membershipRoleEnum = pgEnum('membership_role', [
-	'owner',
-	'admin',
-	'member'
-])
+export const membershipRoleEnum = pgEnum('membership_role', MEMBERSHIP_ROLES)
 
 export const organizationMemberships = pgTable(
 	'organization_memberships',

@@ -20,11 +20,14 @@ import type { AgentScope } from './agent-scopes'
  * in the organization, through the dashboard operation table.
  */
 export const AGENT_OPERATION_SCOPES = {
+	'project:open-any': null,
+	'project:open-shared': null,
 	'project:read': 'projects:read',
 	'project:create': 'projects:write',
 	'project:update': null,
 	'project-embed-domains:update': 'embed:manage',
 	'project:delete': null,
+	'project-member:manage': null,
 	'scene-folder:create': null,
 	'scene-folder:update': null,
 	'scene-folder:move': null,
@@ -39,6 +42,7 @@ export const AGENT_OPERATION_SCOPES = {
 	'organization:update': null,
 	'organization:delete': null,
 	'organization:hand-over': null,
+	'organization-member:read': null,
 	'organization-member:invite': null,
 	'organization-member:update': null,
 	'organization-member:remove': null,

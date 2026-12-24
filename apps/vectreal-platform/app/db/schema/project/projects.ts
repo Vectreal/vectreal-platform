@@ -2,15 +2,27 @@ import { sql } from 'drizzle-orm'
 import {
 	boolean,
 	index,
+	pgEnum,
 	pgPolicy,
 	pgTable,
 	text,
+	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core'
 import { authenticatedRole } from 'drizzle-orm/supabase'
 
 import { organizations } from '../core/organizations'
+import { users } from '../core/users'
 import { canAccessProject, canManageProject, isOrganizationAdmin } from '../rls'
+
+/**
+ * Who opens a project besides owners, admins and the people added to it:
+ * every member of the organization, or nobody.
+ */
+export const projectAccessEnum = pgEnum('project_access', [
+	'organization',
+	'private'
+])
 
 export const projects = pgTable(
 	'projects',
@@ -20,6 +32,15 @@ export const projects = pgTable(
 			.notNull()
 			.references(() => organizations.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
+		access: projectAccessEnum('access').notNull().default('organization'),
+		/*
+		  Who may rename it and choose its people beside owners and admins, for
+		  as long as they are a member. Empty for projects from before this
+		  column, and for good once that person was taken off the project.
+		*/
+		createdBy: uuid('created_by').references(() => users.id, {
+			onDelete: 'set null'
+		}),
 		/*
 		  Unread: nothing looks a project up by slug, and the app no longer
 		  writes one. The database fills a unique value instead, so the release
@@ -41,7 +62,13 @@ export const projects = pgTable(
 		embedRestricted: boolean('embed_restricted')
 	},
 	(table) => [
+		index('projects_created_by_idx').on(table.createdBy),
 		index('projects_organization_id_idx').on(table.organizationId),
+		// What `project_members` points at, so a row cannot cross organizations.
+		uniqueIndex('projects_id_organization_id_uidx').on(
+			table.id,
+			table.organizationId
+		),
 		pgPolicy('projects_select_org_member', {
 			for: 'select',
 			to: authenticatedRole,

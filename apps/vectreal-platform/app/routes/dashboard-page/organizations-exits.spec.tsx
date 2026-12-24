@@ -22,7 +22,17 @@ const Page = OrganizationDetailPage as unknown as ComponentType<{
 /** The page for the first of `roles`, in an organization of all of them. */
 function show(
 	roles: MembershipRole[],
-	{ projectsTotal = 0, isReadOnlyBillingState = false } = {}
+	{
+		projectsTotal = 0,
+		isReadOnlyBillingState = false,
+		hasMembers = true,
+		billing = { plan: 'pro' }
+	}: {
+		projectsTotal?: number
+		isReadOnlyBillingState?: boolean
+		hasMembers?: boolean
+		billing?: { plan: string } | null
+	} = {}
 ) {
 	const members = roles.map((role, index) => ({
 		membership: { id: `membership-${index}`, role },
@@ -34,7 +44,8 @@ function show(
 		membership: { role: roles[0] },
 		members,
 		projectsTotal,
-		entitlements: { orgMultiMember: true, orgRoles: true },
+		billing,
+		entitlements: { orgMultiMember: hasMembers, orgRoles: hasMembers },
 		seatNotice: null,
 		hasPaidSubscription: false,
 		isReadOnlyBillingState
@@ -102,3 +113,17 @@ it('while billing is read-only, only leaving is left', () => {
 		delete: 'off'
 	})
 })
+
+it.each([
+	['a member', 'member', { plan: 'free' }, 1],
+	// The loader sends them no entitlements either, whatever the plan has.
+	['an external person', 'external', null, 0]
+] as const)(
+	'tells %s about the plan only if they may read it',
+	(_, role, billing, shown) => {
+		show([role, 'owner'], { hasMembers: false, billing })
+		expect(screen.queryAllByText(/not available on this plan/)).toHaveLength(
+			shown
+		)
+	}
+)

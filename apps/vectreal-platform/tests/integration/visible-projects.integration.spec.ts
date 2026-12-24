@@ -34,7 +34,16 @@ vi.mock(
 	}
 )
 
-const PEOPLE = ['owner', 'admin', 'member', 'both', 'former'] as const
+const PEOPLE = [
+	'owner',
+	'admin',
+	'member',
+	'added',
+	'external',
+	'idle',
+	'both',
+	'former'
+] as const
 type Person = (typeof PEOPLE)[number]
 
 const PROJECTS = ['chairs', 'lamps', 'elsewhere'] as const
@@ -47,12 +56,19 @@ const PUBLISHED_BYTES: Record<ProjectName, number> = {
 	elsewhere: 100
 }
 
-/** Who can open what, and as whom. Anybody else can open nothing. */
+/**
+ * Who can open what, and as whom. Chairs is open to its organization and Lamps
+ * is private, with `added` and `external` on it. `idle` is external and on
+ * nothing. Anybody else can open nothing.
+ */
 const CAN_OPEN: Record<Person, Partial<Record<ProjectName, MembershipRole>>> = {
 	owner: { chairs: 'owner', lamps: 'owner' },
 	admin: { chairs: 'admin', lamps: 'admin' },
-	member: { chairs: 'member', lamps: 'member' },
-	both: { chairs: 'member', lamps: 'member', elsewhere: 'owner' },
+	member: { chairs: 'member' },
+	added: { chairs: 'member', lamps: 'member' },
+	external: { lamps: 'external' },
+	idle: {},
+	both: { chairs: 'member', elsewhere: 'owner' },
 	former: {}
 }
 
@@ -81,6 +97,9 @@ async function createWorld() {
 		{ organizationId: studio, userId: people.owner, role: 'owner' },
 		{ organizationId: studio, userId: people.admin, role: 'admin' },
 		{ organizationId: studio, userId: people.member, role: 'member' },
+		{ organizationId: studio, userId: people.added, role: 'member' },
+		{ organizationId: studio, userId: people.external, role: 'external' },
+		{ organizationId: studio, userId: people.idle, role: 'external' },
 		{ organizationId: studio, userId: people.both, role: 'member' },
 		{ organizationId: studio, userId: people.former, role: 'member' },
 		{ organizationId: other, userId: people.both, role: 'owner' }
@@ -129,14 +148,27 @@ async function createWorld() {
 		return { id, organizationId, folderId, sceneId }
 	}
 
+	const projects = {
+		chairs: await project('chairs', studio),
+		lamps: await project('lamps', studio),
+		elsewhere: await project('elsewhere', other)
+	} satisfies Record<ProjectName, unknown>
+	await db
+		.update(schema.projects)
+		.set({ access: 'private' })
+		.where(eq(schema.projects.id, projects.lamps.id))
+	await db.insert(schema.projectMembers).values(
+		[people.added, people.external].map((userId) => ({
+			projectId: projects.lamps.id,
+			organizationId: studio,
+			userId
+		}))
+	)
+
 	return {
 		people,
 		organizations,
-		projects: {
-			chairs: await project('chairs', studio),
-			lamps: await project('lamps', studio),
-			elsewhere: await project('elsewhere', other)
-		} satisfies Record<ProjectName, unknown>,
+		projects,
 		dispose: async () => {
 			await db
 				.delete(schema.organizations)
@@ -316,21 +348,28 @@ it('counts every project of an organization against its plan', async () => {
 it.each(['projects', 'projects-new'] as const)(
 	'shows that count on the %s page, whatever the person can open',
 	async (page) => {
-		session.userId = world.people.both
+		const { studio, other } = world.organizations
 		session.opensNothing = true
 
-		const answer = await pages[page]
-			.loader({
+		const counts = async (person: Person) => {
+			session.userId = world.people[person]
+			const answer = await pages[page].loader({
 				request: new Request('http://localhost/dashboard/projects')
 			} as never)
-			.finally(() => {
-				session.opensNothing = false
-			})
+			return Object.fromEntries(
+				Object.entries(answer.data.projectCreationCapabilities).map(
+					([id, { projectsTotal }]) => [id, projectsTotal]
+				)
+			)
+		}
 
-		expect(answer.data.projectCreationCapabilities).toMatchObject({
-			[world.organizations.studio]: { projectsTotal: 2 },
-			[world.organizations.other]: { projectsTotal: 1 }
-		})
+		try {
+			expect(await counts('owner')).toEqual({ [studio]: 2 })
+			// Only whoever manages billing is told the number.
+			expect(await counts('both')).toEqual({ [studio]: null, [other]: 1 })
+		} finally {
+			session.opensNothing = false
+		}
 	}
 )
 
@@ -342,6 +381,13 @@ it('adds a project only for somebody in the organization', async () => {
 			world.people.former
 		)
 	).rejects.toThrow('does not have access to this organization')
+	await expect(
+		lookups.createProject(
+			world.organizations.studio,
+			'Tables',
+			world.people.external
+		)
+	).rejects.toThrow('Your role is external.')
 })
 
 it('gives an agent the projects its person can open in one organization', async () => {
@@ -354,9 +400,11 @@ it('gives an agent the projects its person can open in one organization', async 
 			)
 		)
 
-	expect(await list(studio, 'both')).toEqual(['chairs', 'lamps'])
+	expect(await list(studio, 'admin')).toEqual(['chairs', 'lamps'])
+	expect(await list(studio, 'both')).toEqual(['chairs'])
+	expect(await list(studio, 'external')).toEqual(['lamps'])
 	expect(await list(other, 'both')).toEqual(['elsewhere'])
-	expect(await list(studio, 'member')).toEqual(['chairs', 'lamps'])
+	expect(await list(studio, 'member')).toEqual(['chairs'])
 	expect(await list(other, 'member')).toEqual([])
 	expect(await list(studio, 'former')).toEqual([])
 })

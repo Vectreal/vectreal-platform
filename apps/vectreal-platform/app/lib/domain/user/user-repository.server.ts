@@ -305,7 +305,11 @@ async function getUserOrganizationMembershipDb(
 	return membership[0] || null
 }
 
-/** Ordered, so an organization with several projects always answers with one. */
+/**
+ * Where work without a place of its own goes. Never a private project, which
+ * somebody else may have made. Ordered, so an organization with several always
+ * answers with one.
+ */
 async function findDefaultProjectDb(
 	dbClient: DbClient,
 	organizationId: string
@@ -313,18 +317,24 @@ async function findDefaultProjectDb(
 	const [project] = await dbClient
 		.select()
 		.from(projects)
-		.where(eq(projects.organizationId, organizationId))
+		.where(
+			and(
+				eq(projects.organizationId, organizationId),
+				eq(projects.access, 'organization')
+			)
+		)
 		.orderBy(asc(projects.id))
 		.limit(1)
 
 	return project ?? null
 }
 
+/** Null when every project of the organization is private. */
 async function getOrCreateDefaultProjectDb(
 	dbClient: DbClient,
 	userId: string,
 	organizationId?: string
-): Promise<typeof projects.$inferSelect> {
+): Promise<typeof projects.$inferSelect | null> {
 	let orgId = organizationId
 	if (!orgId) {
 		const org = await getOrCreateDefaultOrganizationDb(dbClient, userId)
@@ -340,20 +350,24 @@ async function getOrCreateDefaultProjectDb(
 		throw new Error('User does not have permission to access this organization')
 	}
 
-	let project = await findDefaultProjectDb(dbClient, orgId)
+	const project = await findDefaultProjectDb(dbClient, orgId)
+	if (project) return project
 
-	if (!project) {
-		const [newProject] = await dbClient
-			.insert(projects)
-			.values({
-				organizationId: orgId,
-				name: givenProjectName(await getUserNameDb(dbClient, userId))
-			})
-			.returning()
-		project = newProject
-	}
+	const hasProjects = await dbClient.$count(
+		projects,
+		eq(projects.organizationId, orgId)
+	)
+	if (hasProjects) return null
 
-	return project
+	const [created] = await dbClient
+		.insert(projects)
+		.values({
+			organizationId: orgId,
+			name: givenProjectName(await getUserNameDb(dbClient, userId)),
+			createdBy: userId
+		})
+		.returning()
+	return created
 }
 
 export async function getOrCreateDefaultOrganization(
@@ -393,7 +407,7 @@ export async function getUserOrganizations(userId: string): Promise<
 export async function getOrCreateDefaultProject(
 	userId: string,
 	organizationId?: string
-): Promise<typeof projects.$inferSelect> {
+): Promise<typeof projects.$inferSelect | null> {
 	return await getOrCreateDefaultProjectDb(db, userId, organizationId)
 }
 
