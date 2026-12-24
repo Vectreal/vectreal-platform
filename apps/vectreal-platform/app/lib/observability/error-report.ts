@@ -64,7 +64,8 @@ export type ErrorReportContext = {
 }
 
 /**
- * The same error with any embed API key removed from its message and stack.
+ * The same error with everything `redactUrlSecrets` removes taken out of its
+ * message and stack.
  *
  * An embed authenticates by a `token` query parameter, so a live credential
  * turns up in the URL of every `/embed` request - and therefore in the message
@@ -92,8 +93,34 @@ export type ErrorReportContext = {
 function redactError(error: Error): Error {
 	const redacted = new Error(redactUrlSecrets(error.message))
 	redacted.name = error.name
-	redacted.stack = error.stack ? redactUrlSecrets(error.stack) : undefined
+	redacted.stack = error.stack
+		? redactStack(error.stack, error.message, redacted.message)
+		: undefined
 	return redacted
+}
+
+/**
+ * A stack opens with the message, and redacting a failed query cuts everything
+ * after its values, which here would be the frames. So a message that stands
+ * in the stack in full is swapped for its redacted form, and the frames stay.
+ *
+ * In full means that frames follow it directly. Anything else, such as a
+ * message the caller shortened, may leave values behind it, so there the whole
+ * stack is redacted as one text and a failed query costs it its frames.
+ */
+function redactStack(
+	stack: string,
+	message: string,
+	redactedMessage: string
+): string {
+	const at = stack.indexOf(message)
+	const frames = stack.slice(at + message.length)
+	if (at < 0 || !/^\n\s+at /.test(frames)) return redactUrlSecrets(stack)
+	return (
+		redactUrlSecrets(stack.slice(0, at)) +
+		redactedMessage +
+		redactUrlSecrets(frames)
+	)
 }
 
 /**
@@ -114,7 +141,16 @@ function toError(value: unknown): Error {
 
 	let described: string
 	try {
-		described = JSON.stringify(value) ?? String(value)
+		/*
+		  An error inside is described by its message, not by its own fields: a
+		  failed query keeps its values in one. Text is redacted here, entry by
+		  entry, because JSON escapes the line break that marks those values.
+		*/
+		described =
+			JSON.stringify(value, (_key, entry: unknown) => {
+				const text = entry instanceof Error ? entry.message : entry
+				return typeof text === 'string' ? redactUrlSecrets(text) : text
+			}) ?? String(value)
 	} catch {
 		described = String(value)
 	}

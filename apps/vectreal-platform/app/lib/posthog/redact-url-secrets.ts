@@ -1,6 +1,7 @@
 /**
  * Strips what must never reach an analytics or log sink out of anything on its
- * way there: the embed API key a page URL carries, and every email address.
+ * way there: the embed API key a page URL carries, every email address, and
+ * the values a failed database query ran with.
  *
  * An embed authenticates by a `token` query parameter, because an iframe cannot
  * set request headers. That makes the token part of `window.location.href` on
@@ -17,6 +18,9 @@
  * analytics entirely, whether or not the visitor consented. They are matched
  * by shape anywhere in a string, not by parameter name, because they arrive in
  * URLs (`?email=a%40b.com`), in error messages and in caller properties alike.
+ *
+ * Query values go because they are what people typed: names, titles, notes.
+ * Drizzle writes them into the error message, after the query itself.
  *
  * The same function also cleans the server's request log (`server-app.mjs`)
  * and the error reports (`error-report.ts`), so one rule covers every sink.
@@ -155,8 +159,25 @@ function redactEmails(value: string): string {
 	return result
 }
 
+/** How `DrizzleQueryError` writes its message: the query, then its values. */
+const FAILED_QUERY = 'Failed query: '
+const QUERY_VALUES = '\nparams: '
+
 /**
- * The same value with any embed token or email address in it replaced.
+ * `value` up to the values of a failed query. Everything after them goes too:
+ * a value can hold any text, so nothing marks where the last one ends.
+ */
+function redactQueryValues(value: string): string {
+	const query = value.indexOf(FAILED_QUERY)
+	if (query < 0) return value
+	const values = value.indexOf(QUERY_VALUES, query)
+	if (values < 0) return value
+	return value.slice(0, values + QUERY_VALUES.length) + REDACTED
+}
+
+/**
+ * The same value with any embed token, email address or query value in it
+ * replaced.
  *
  * Rewrites the parameter in place rather than parsing and re-serializing a URL,
  * for two reasons found in review:
@@ -177,7 +198,7 @@ function redactEmails(value: string): string {
  */
 export function redactUrlSecrets(value: string): string {
 	// Cheap rejects first: this runs on every string property of every event.
-	let redacted = value
+	let redacted = redactQueryValues(value)
 	if (HAS_TOKEN_PARAM.test(redacted)) {
 		redacted = redacted.replace(TOKEN_PARAM, `$1${REDACTED}`)
 	}
