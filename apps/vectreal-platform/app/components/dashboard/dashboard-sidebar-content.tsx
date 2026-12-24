@@ -197,7 +197,12 @@ const DashboardSidebarContent = ({
 							{sidebarProjects.length > 0 ? (
 								sidebarProjects.map((project) => (
 									<SidebarMenuItem key={project.id}>
-										<SidebarMenuButton asChild className="h-auto min-h-8">
+										<SidebarMenuButton
+											asChild
+											className={
+												project.organizationName ? 'h-auto' : undefined
+											}
+										>
 											<Link
 												viewTransition
 												to={`/dashboard/projects/${project.id}`}
