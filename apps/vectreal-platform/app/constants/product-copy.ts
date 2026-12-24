@@ -632,8 +632,8 @@ export const HOME_PAGE_COPY = {
 		storyLabel: 'The dashboard, screen by screen',
 		/**
 		 * One step per captured frame, in the capture's order, each with its name
-		 * in the story's step control and the frame's description. Each line says only what its frame shows; the
-		 * roles are `membershipRoleEnum`'s.
+		 * in the story's step control and the frame's description. Each line says
+		 * only what its frame shows; the roles are `membershipRoleEnum`'s.
 		 */
 		screens: [
 			{
@@ -655,7 +655,7 @@ export const HOME_PAGE_COPY = {
 	},
 	publish: {
 		heading: 'Change it once and every page follows.',
-		body: 'Publish a scene once and embed it wherever you need it, from a product page to a campaign. When you change the scene in Vectreal, every page that shows it updates. You decide which domains may show it.',
+		body: 'Embed a scene wherever you need it, from a product page to a campaign. When you publish a change, every page that shows the scene updates. You decide which domains may show it.',
 		/**
 		 * The demo's one control, which says what it does: a change made once,
 		 * to the scene, that every page shows.
@@ -715,7 +715,7 @@ export const HOME_PAGE_COPY = {
 				{
 					name: 'Handover',
 					title: 'Your team takes over',
-					body: 'After the handover, your team changes the scene in the Publisher, and every page that shows it updates.'
+					body: 'After the handover, your team changes the scene in the Publisher. Once they publish, every page that shows it updates.'
 				}
 			],
 			/** A phone's fabric control, under stills of the scene: its name for assistive tech. */
