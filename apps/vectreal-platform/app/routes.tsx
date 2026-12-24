@@ -340,12 +340,22 @@ export default [
 						'edit/:projectId',
 						'./routes/dashboard-page/projects/projects-edit.tsx',
 						{ id: 'projects-list-edit' }
+					),
+					route(
+						'people/:projectId',
+						'./routes/dashboard-page/projects/projects-people.tsx',
+						{ id: 'projects-list-people' }
 					)
 				]),
 				route(':projectId', './routes/dashboard-page/projects/project.tsx', [
 					route('edit', './routes/dashboard-page/projects/projects-edit.tsx', {
 						id: 'project-detail-edit'
 					}),
+					route(
+						'people',
+						'./routes/dashboard-page/projects/projects-people.tsx',
+						{ id: 'project-detail-people' }
+					),
 					route(
 						'folder/:folderId',
 						'./routes/dashboard-page/projects/folder.tsx'

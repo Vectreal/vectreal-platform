@@ -1,9 +1,11 @@
 import { data, Outlet, useLocation } from 'react-router'
 
 import { ContentListing } from '../../../components/dashboard'
+import { isProjectDrawerPath } from '../../../components/dashboard/utils'
 import { loadAuthenticatedSession } from '../../../lib/domain/auth/auth-loader.server'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 import { resolveProjectMembership } from '../../../lib/domain/dashboard/dashboard-permissions.server'
+import { offersProjectPeople } from '../../../lib/domain/project/project-people.server'
 import { getProject } from '../../../lib/domain/project/project-repository.server'
 import {
 	getRootSceneFolders,
@@ -53,7 +55,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		// Read by the header, for its menu.
 		canUpdate:
 			membership !== null &&
-			canPerformDashboardOperation('project:update', membership)
+			canPerformDashboardOperation('project:update', membership),
+		canChoosePeople: await offersProjectPeople(project, membership)
 	})
 }
 
@@ -83,12 +86,12 @@ const ProjectPage = ({ loaderData }: Route.ComponentProps) => {
 	/*
 	  The folder and scene routes are children of this one, so this component
 	  stays mounted while they render and must yield the page to the outlet. The
-	  edit route is the exception: it opens as a drawer over the listing.
+	  drawers are the exception: they open over the listing.
 	*/
 	const projectBasePath = `/dashboard/projects/${project.id}`
 	const shouldRenderListing =
 		location.pathname === projectBasePath ||
-		location.pathname === `${projectBasePath}/edit`
+		isProjectDrawerPath(location.pathname, project.id)
 
 	if (!shouldRenderListing) {
 		return <Outlet />

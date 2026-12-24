@@ -43,8 +43,8 @@ import { toast } from 'sonner'
 import { z, ZodError } from 'zod'
 
 import {
-	isListScopedProjectEditPath,
-	isProjectEditPath
+	isListScopedProjectDrawerPath,
+	isProjectDrawerPath
 } from '../../../components/dashboard/utils'
 import {
 	DestructiveAction,
@@ -74,6 +74,7 @@ import {
 } from '../../../lib/domain/project/project-repository.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../../lib/http/csrf.server'
+import { resolveReturnTo } from '../../../lib/navigation/project-drawer-return'
 import { reportServerError } from '../../../lib/observability/report-server-error.server'
 import { Route } from './+types/projects-edit'
 
@@ -130,41 +131,6 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		),
 		canDelete: canPerformDashboardOperation('project:delete', membership)
 	})
-}
-
-/**
- * Where to send the user after a successful save.
- *
- * The value is client-supplied, so it is matched against the two shapes this
- * drawer actually issues rather than prefix-tested - `/dashboard/projects` is a
- * prefix of `/dashboard/projects.evil.example`, and a prefix test would also let
- * a protocol-relative `//host` through.
- *
- * The query string is preserved but never inspected: the list keeps its view,
- * search, sort and page there, and dropping it returned the user to a default
- * grid instead of the table they were reading.
- */
-function resolveReturnTo(raw: FormDataEntryValue | null, projectId: string) {
-	const fallback = `/dashboard/projects/${projectId}`
-	if (typeof raw !== 'string') {
-		return fallback
-	}
-
-	// A CR or LF in a Location header is header injection, so refuse outright
-	// rather than trying to sanitize it.
-	if (/[\u0000-\u001f\u007f]/.test(raw)) {
-		return fallback
-	}
-
-	const queryIndex = raw.indexOf('?')
-	const pathname = queryIndex === -1 ? raw : raw.slice(0, queryIndex)
-	const search = queryIndex === -1 ? '' : raw.slice(queryIndex)
-
-	if (pathname !== '/dashboard/projects' && pathname !== fallback) {
-		return fallback
-	}
-
-	return `${pathname}${search}`
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -307,7 +273,7 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 	const location = useLocation()
 	const navigate = useNavigate()
 
-	const isOpen = isProjectEditPath(location.pathname, project.id)
+	const isOpen = isProjectDrawerPath(location.pathname, project.id, 'edit')
 
 	/*
 	  Closing returns you to wherever you opened the drawer from. Opened from a
@@ -319,7 +285,7 @@ const ProjectsEditPage = ({ actionData, loaderData }: Route.ComponentProps) => {
 	  page in URL params, so dropping the query returned you to a default grid
 	  rather than the table you were reading.
 	*/
-	const closeTo = isListScopedProjectEditPath(location.pathname)
+	const closeTo = isListScopedProjectDrawerPath(location.pathname)
 		? `/dashboard/projects${location.search}`
 		: `/dashboard/projects/${project.id}`
 

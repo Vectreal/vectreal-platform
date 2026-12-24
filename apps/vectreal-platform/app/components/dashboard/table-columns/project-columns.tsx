@@ -5,7 +5,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger
 } from '@shared/components/ui/dropdown-menu'
-import { Ellipsis, FolderOpen, Pencil, Trash2 } from 'lucide-react'
+import { Ellipsis, FolderOpen, Pencil, Trash2, Users } from 'lucide-react'
 import { memo } from 'react'
 import { Link, useLocation } from 'react-router'
 
@@ -18,6 +18,7 @@ import {
 	NAME_COLUMN,
 	SortableHeader
 } from '../data-table'
+import { PrivateMark } from '../private-mark'
 import { StatusBreakdown, type SceneStatusCounts } from '../status-breakdown'
 import { DESTRUCTIVE_MENU_ITEM } from './destructive-menu-item'
 
@@ -29,6 +30,8 @@ export interface ProjectRow {
 	organizationName: string
 	canDelete: boolean
 	canUpdate: boolean
+	canChoosePeople: boolean
+	isPrivate: boolean
 	sceneCount: number
 	counts: SceneStatusCounts
 	/**
@@ -98,6 +101,20 @@ const ProjectActionsCell = memo(function ProjectActionsCell({
 								</Link>
 							</DropdownMenuItem>
 						) : null}
+						{row.canChoosePeople ? (
+							<DropdownMenuItem asChild>
+								<Link
+									to={{
+										pathname: `/dashboard/projects/people/${row.id}`,
+										search: location.search
+									}}
+									className="flex w-full items-center gap-2"
+								>
+									<Users className="mr-2 h-4 w-4" />
+									People
+								</Link>
+							</DropdownMenuItem>
+						) : null}
 						<DropdownMenuItem
 							disabled={!canDelete || isActionsDisabled}
 							onClick={() => onDeleteItem?.(row)}
@@ -149,6 +166,7 @@ export function createProjectColumns({
 				>
 					<FolderOpen className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 transition-colors" />
 					<span className="truncate">{row.getValue('name')}</span>
+					{row.original.isPrivate ? <PrivateMark /> : null}
 				</Link>
 			)
 		},

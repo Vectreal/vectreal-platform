@@ -28,6 +28,8 @@ const items = [
 	organizationId: item.organizationName,
 	canDelete: true,
 	canUpdate: true,
+	canChoosePeople: true,
+	isPrivate: false,
 	sceneCount: published + index,
 	counts: { published, draft: index, archived: 0 },
 	thumbnailUrl: null,

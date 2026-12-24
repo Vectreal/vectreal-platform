@@ -95,6 +95,8 @@ export interface DynamicHeaderContent {
 	actionVariant?: ACTION_VARIANT
 	/** On a project's page: whether this person's role may edit it. */
 	canEditProject?: boolean
+	/** Whether they may choose who can open it. */
+	canChoosePeople?: boolean
 	breadcrumbs?: BreadcrumbItem[]
 }
 

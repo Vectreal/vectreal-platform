@@ -1,9 +1,10 @@
 import { DropdownMenuItem } from '@shared/components/ui/dropdown-menu'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, Users } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 
 import { describeDashboardOperationRequirement } from '../../lib/domain/dashboard/dashboard-operations'
 import { EntityCard } from './entity-card'
+import { PrivateMark } from './private-mark'
 import { RelativeTime } from './relative-time'
 import { StatusBreakdown, type SceneStatusCounts } from './status-breakdown'
 
@@ -11,6 +12,7 @@ export interface ProjectCardData {
 	id: string
 	name: string
 	organizationName: string
+	isPrivate?: boolean
 	counts: SceneStatusCounts
 	/** From the project's most recently updated scene that has one. */
 	thumbnailUrl?: null | string
@@ -31,6 +33,8 @@ interface ProjectCardProps {
 	canDelete?: boolean
 	/** Without it the menu does not offer to edit. */
 	canUpdate?: boolean
+	/** Without it the menu does not offer to choose who can open it. */
+	canChoosePeople?: boolean
 }
 
 /**
@@ -46,7 +50,8 @@ export function ProjectCard({
 	className,
 	onDelete,
 	canDelete = false,
-	canUpdate = false
+	canUpdate = false,
+	canChoosePeople = false
 }: ProjectCardProps) {
 	const location = useLocation()
 
@@ -56,6 +61,7 @@ export function ProjectCard({
 			to={`/dashboard/projects/${project.id}`}
 			title={project.name}
 			subtitle={project.organizationName}
+			mark={project.isPrivate ? <PrivateMark /> : null}
 			thumbnailUrl={project.thumbnailUrl}
 			thumbnailPlaceholder={project.thumbnailPlaceholder}
 			status={<StatusBreakdown counts={project.counts} />}
@@ -86,6 +92,20 @@ export function ProjectCard({
 							>
 								<Pencil className="mr-2 size-4" />
 								Edit project
+							</Link>
+						</DropdownMenuItem>
+					) : null}
+					{canChoosePeople ? (
+						<DropdownMenuItem asChild>
+							<Link
+								to={{
+									pathname: `/dashboard/projects/people/${project.id}`,
+									search: location.search
+								}}
+								className="flex w-full items-center gap-2"
+							>
+								<Users className="mr-2 size-4" />
+								People
 							</Link>
 						</DropdownMenuItem>
 					) : null}
