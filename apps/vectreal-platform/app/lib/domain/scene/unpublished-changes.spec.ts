@@ -199,6 +199,30 @@ describe('describeUnpublishedChanges', () => {
 		}
 	})
 
+	// Together or one after the other, clips start by it, and those that move the
+	// same part blend by it.
+	it.each(['simultaneous', 'sequence'])(
+		'names another order of clips, %s',
+		(mode) => {
+			const ordered = (...ids: string[]): SceneVersion => ({
+				settings: {
+					animation: {
+						...animation,
+						mode,
+						clips: ['a', 'b'].map((clipId) => ({
+							clipId,
+							enabled: true,
+							order: ids.indexOf(clipId)
+						}))
+					} as never
+				}
+			})
+			expect(
+				describeUnpublishedChanges(ordered('a', 'b'), ordered('b', 'a'))
+			).toEqual(['Animation'])
+		}
+	)
+
 	// A marker's clip takes its speed from the program, on or off.
 	it('names another speed for the clip a marker starts', () => {
 		const at = (timeScale: number): SceneVersion => ({
