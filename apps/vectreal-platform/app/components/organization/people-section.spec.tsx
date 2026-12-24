@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+/**
+ * What each role may do to each other one, read off the menu, and that the
+ * drawers post what the page's action expects and keep a refusal in view.
+ */
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+
+import { PeopleSection } from './people-section'
+
+import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
+
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'token'
+}))
+
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
+
+const person = (name: string, role: MembershipRole) => ({
+	membership: { id: `membership-${name}`, role },
+	user: { id: `id-${name}`, name, email: `${name.toLowerCase()}@test.example` }
+})
+
+const TEAM = [
+	person('Olga', 'owner'),
+	person('Adam', 'admin'),
+	person('Mia', 'member')
+]
+
+function show({
+	as,
+	members = TEAM,
+	canManageRoles = as !== 'member',
+	answer = { success: true, message: 'Done.' }
+}: {
+	as: MembershipRole
+	members?: typeof TEAM
+	canManageRoles?: boolean
+	answer?: object
+}) {
+	const onConfirm = vi.fn()
+	const posted: Record<string, string>[] = []
+	const viewer = members.find(({ membership }) => membership.role === as)
+	render(
+		<RouterProvider
+			router={createMemoryRouter([
+				{
+					path: '/',
+					action: async ({ request }) => {
+						posted.push(
+							Object.fromEntries(await request.formData()) as Record<
+								string,
+								string
+							>
+						)
+						return answer
+					},
+					element: (
+						<PeopleSection
+							members={members}
+							viewer={{ id: viewer?.user.id ?? '', role: as }}
+							organizationName="Nordform"
+							canInvite={as !== 'member'}
+							canManageRoles={canManageRoles}
+							canAssignRoles
+							onConfirm={onConfirm}
+						/>
+					)
+				}
+			])}
+		/>
+	)
+	return { onConfirm, posted }
+}
+
+function menuOf(name: string): string[] {
+	const trigger = screen.queryByRole('button', { name: `Actions for ${name}` })
+	if (!trigger) return []
+	fireEvent.keyDown(trigger, { key: 'Enter' })
+	const items = screen
+		.getAllByRole('menuitem')
+		.map((item) => item.textContent ?? '')
+	fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+	return items
+}
+
+const choose = (name: string, item: string) => {
+	fireEvent.keyDown(
+		screen.getByRole('button', { name: `Actions for ${name}` }),
+		{ key: 'Enter' }
+	)
+	fireEvent.click(screen.getByRole('menuitem', { name: item }))
+}
+
+const press = (
+	name: string,
+	scope: Pick<typeof screen, 'getByRole'> = screen
+) =>
+	act(async () => {
+		fireEvent.click(scope.getByRole('button', { name }))
+	})
+
+describe('the menu on a person', () => {
+	const ALL = ['Change role', 'Make owner', 'Remove']
+
+	it.each<[MembershipRole, string, string[]]>([
+		// The only owner cannot step down, so there is nothing to offer.
+		['owner', 'Olga', []],
+		['owner', 'Adam', ALL],
+		['owner', 'Mia', ALL],
+		['admin', 'Olga', []],
+		['admin', 'Adam', []],
+		['admin', 'Mia', ['Change role', 'Remove']],
+		['member', 'Olga', []],
+		['member', 'Adam', []],
+		['member', 'Mia', []]
+	])('as %s, on %s: %j', (as, name, items) => {
+		show({ as })
+		expect(menuOf(name)).toEqual(items)
+	})
+
+	it('lets one of two owners change their own role', () => {
+		show({ as: 'owner', members: [...TEAM, person('Oskar', 'owner')] })
+		expect(menuOf('Olga')).toEqual(['Change role'])
+		expect(menuOf('Oskar')).toEqual(['Change role', 'Remove'])
+	})
+
+	it('still hands over and removes where roles cannot be managed', () => {
+		show({ as: 'owner', canManageRoles: false })
+		expect(menuOf('Mia')).toEqual(['Make owner', 'Remove'])
+	})
+
+	it('asks before removing or handing over', () => {
+		const { onConfirm } = show({ as: 'owner' })
+		choose('Mia', 'Remove')
+		choose('Adam', 'Make owner')
+		expect(onConfirm.mock.calls.map(([action]) => action.fields)).toEqual([
+			{ intent: 'remove-member', targetUserId: 'id-Mia' },
+			{ intent: 'make-owner', targetUserId: 'id-Adam' }
+		])
+	})
+})
+
+describe('the drawers', () => {
+	it('invites with the chosen role, then closes', async () => {
+		const { posted } = show({ as: 'owner' })
+		await press('Invite')
+		fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), {
+			target: { value: 'nina@test.example' }
+		})
+		await press('Admin')
+		await press('Invite', within(screen.getByRole('dialog')))
+		expect(posted).toEqual([
+			{
+				intent: 'invite-member',
+				email: 'nina@test.example',
+				role: 'admin',
+				csrf: 'token'
+			}
+		])
+		expect(screen.queryByRole('textbox', { name: 'Email' })).toBeNull()
+	})
+
+	it('keeps a refusal and what was typed', async () => {
+		show({ as: 'owner', answer: { error: 'No account for this address.' } })
+		await press('Invite')
+		fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), {
+			target: { value: 'nina@test.example' }
+		})
+		await press('Invite', within(screen.getByRole('dialog')))
+		expect(screen.getByRole('alert').textContent).toContain('No account')
+		expect(screen.getByRole('textbox', { name: 'Email' })).toHaveProperty(
+			'value',
+			'nina@test.example'
+		)
+	})
+
+	it('changes a role, and offers owner to owners only', async () => {
+		const { posted } = show({ as: 'admin' })
+		choose('Mia', 'Change role')
+		expect(screen.queryByRole('button', { name: /^Owner/ })).toBeNull()
+		await press('Admin')
+		await press('Save')
+		expect(posted).toEqual([
+			{
+				intent: 'update-role',
+				targetUserId: 'id-Mia',
+				role: 'admin',
+				csrf: 'token'
+			}
+		])
+	})
+})

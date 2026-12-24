@@ -1,14 +1,6 @@
 import { Alert, AlertDescription } from '@shared/components/ui/alert'
-import { Badge } from '@shared/components/ui/badge'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue
-} from '@shared/components/ui/select'
 import { AlertCircle } from 'lucide-react'
 import { useState } from 'react'
 import { data, Form as RemixForm, redirect, useSubmit } from 'react-router'
@@ -23,6 +15,12 @@ import {
 	DestructiveActionButton,
 	DetailPanelSection
 } from '../../components/layout-components'
+import {
+	deleteOrganizationAction,
+	LEAVE_ORGANIZATION_ACTION,
+	type PendingOrganizationAction
+} from '../../components/organization/organization-confirmations'
+import { PeopleSection } from '../../components/organization/people-section'
 import { ConfirmDestructiveDialog } from '../../components/shared/confirm-destructive-dialog'
 import { LimitNotice } from '../../components/upgrade/limit-notice'
 import { DASHBOARD_ROUTES } from '../../constants/dashboard'
@@ -44,16 +42,13 @@ import {
 	limitNoticeFor,
 	resolveUpgradeAction
 } from '../../lib/domain/billing/upgrade-action.server'
-import { DASHBOARD_CONFIRMATION_TOKEN } from '../../lib/domain/dashboard/dashboard-confirmation'
 import {
 	canPerformDashboardOperation,
 	DashboardPermissionError,
-	type DashboardOperation,
-	type MembershipRole
+	type DashboardOperation
 } from '../../lib/domain/dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { OrganizationNotDeletedError } from '../../lib/domain/organization/end-organization.server'
-import { mayManageMember } from '../../lib/domain/organization/organization-member-rules'
 import {
 	changeOrganizationMembership,
 	deleteOrganization,
@@ -70,7 +65,6 @@ import { reportServerError } from '../../lib/observability/report-server-error.s
 import { Route } from './+types/organizations.$organizationId'
 
 import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
-import type { DashboardConfirmationPlan } from '../../lib/domain/dashboard/dashboard-confirmation'
 
 const updateOrganizationSchema = z.object({
 	name: z
@@ -129,106 +123,6 @@ type OrganizationIntent = keyof typeof ORGANIZATION_ACTIONS
 
 function isOrganizationIntent(intent: string): intent is OrganizationIntent {
 	return Object.hasOwn(ORGANIZATION_ACTIONS, intent)
-}
-
-/**
- * A destructive organization action waiting on confirmation: the copy to show,
- * and the form fields to post once the user agrees.
- */
-interface PendingOrganizationAction {
-	plan: DashboardConfirmationPlan
-	fields: Record<string, string>
-}
-
-const LEAVE_ORGANIZATION_ACTION: PendingOrganizationAction = {
-	plan: {
-		tier: 'acknowledge',
-		title: 'Leave this organization?',
-		description: 'You lose access to everything inside it.',
-		consequences: [
-			'Its projects, scenes and API keys stop appearing in your dashboard',
-			'Rejoining requires an invitation from an owner or admin'
-		],
-		confirmLabel: 'Leave organization',
-		token: null
-	},
-	fields: { intent: 'leave-organization' }
-}
-
-function removeMemberAction(
-	targetUserId: string,
-	displayName: string
-): PendingOrganizationAction {
-	return {
-		plan: {
-			tier: 'acknowledge',
-			title: `Remove ${displayName}?`,
-			description: 'They lose access to this organization immediately.',
-			consequences: [
-				'Their projects and scenes stay with the organization',
-				'Coming back takes a new invitation'
-			],
-			confirmLabel: 'Remove member',
-			token: null
-		},
-		fields: { intent: 'remove-member', targetUserId }
-	}
-}
-
-function makeOwnerAction(
-	targetUserId: string,
-	displayName: string
-): PendingOrganizationAction {
-	return {
-		plan: {
-			tier: 'acknowledge',
-			title: `Make ${displayName} the owner?`,
-			description: 'You hand over this organization and become a member.',
-			consequences: [
-				'You lose what only owners and admins can do, such as managing members, billing and API keys, and deleting scenes',
-				'Only an owner can make you an owner again'
-			],
-			confirmLabel: 'Make owner',
-			token: null
-		},
-		fields: { intent: 'make-owner', targetUserId }
-	}
-}
-
-function deleteOrganizationAction(
-	organizationName: string,
-	hasPaidSubscription: boolean
-): PendingOrganizationAction {
-	return {
-		plan: {
-			tier: 'typed',
-			title: `Delete organization "${organizationName}"?`,
-			description: 'This removes the organization and every membership in it.',
-			consequences: [
-				'Every member loses access immediately',
-				'API keys scoped to this organization stop working',
-				...(hasPaidSubscription
-					? ['Its paid subscription is canceled immediately']
-					: []),
-				'This cannot be undone'
-			],
-			confirmLabel: 'Delete organization',
-			token: DASHBOARD_CONFIRMATION_TOKEN
-		},
-		fields: { intent: 'delete-organization' }
-	}
-}
-
-function membershipVariant(
-	role: MembershipRole
-): 'default' | 'secondary' | 'outline' {
-	if (role === 'owner') {
-		return 'default'
-	}
-	if (role === 'admin') {
-		return 'secondary'
-	}
-	return 'outline'
 }
 
 export async function loader({ request, params }: Route.LoaderArgs) {
@@ -589,12 +483,7 @@ export default function OrganizationDetailPage({
 		organization,
 		membership,
 		members,
-		/*
-		  `projectsTotal` stays in the loader and is not read here: the header
-		  description is built from it in `use-dashboard-content.ts`, which reads
-		  this route's loader data directly. Destructuring it again is what put
-		  the same number on the page twice.
-		*/
+		projectsTotal,
 		/*
 		  `billing` stays in the loader and is not read here: the plan is part of
 		  the header description, built in `use-dashboard-content.ts` from this
@@ -617,18 +506,10 @@ export default function OrganizationDetailPage({
 		canManageOrg && entitlements.orgMultiMember && !isReadOnlyBillingState
 	const canManageRoles =
 		canManageOrg && entitlements.orgRoles && !isReadOnlyBillingState
-	// Neither depends on the plan or the billing state, and the server agrees.
-	const canHandOver = canPerformDashboardOperation('organization:hand-over', {
-		role: membership.role
-	})
-	const canRemoveMembers = canPerformDashboardOperation(
-		'organization-member:remove',
-		{ role: membership.role }
-	)
-
-	const ownersTotal = members.filter(
-		(member) => member.membership.role === 'owner'
-	).length
+	const isAlone = members.length === 1
+	const isOnlyOwner =
+		membership.role === 'owner' &&
+		members.filter((member) => member.membership.role === 'owner').length === 1
 
 	const [nameDraft, setNameDraft] = useState(organization.name)
 	const isNameDirty = nameDraft.trim() !== organization.name
@@ -729,96 +610,15 @@ export default function OrganizationDetailPage({
 			  title was the same mistake one size smaller.
 			*/}
 
-			{/*
-			  No icon beside the title, and no subtitle. `Manage core metadata for
-			  this organization` said what `Organization details` above it and
-			  `Organization name` below it already said, and a building glyph next to
-			  the word "Organization" is decoration - `anti-ai-look.md` names every
-			  section built from the same icon-title-description header as the tell.
-
-			  The field and its control share a row from `sm` up. Stacked, one text
-			  input took 570px of a phone screen.
-			*/}
-			<DetailPanelSection
-				surface="raised"
-				headingLevel="h2"
-				title="Organization details"
-				contentClassName="space-y-4"
+			<PeopleSection
+				members={members}
+				viewer={{ id: user.id, role: membership.role }}
+				organizationName={organization.name}
+				canInvite={canInviteMembers}
+				canManageRoles={canManageRoles}
+				canAssignRoles={entitlements.orgRoles}
+				onConfirm={setPendingAction}
 			>
-				{/*
-					  Remounts on a successful rename, which resets the draft below to
-					  the name that came back from the server.
-					*/}
-				<RemixForm
-					key={organization.name}
-					method="post"
-					className="flex flex-col gap-4 sm:flex-row sm:items-end"
-				>
-					<AuthenticityTokenInput />
-					<input type="hidden" name="intent" value="update-name" />
-					<div className="min-w-0 flex-1 space-y-2">
-						<label htmlFor="organization-name" className="text-sm font-medium">
-							Organization name
-						</label>
-						<Input
-							id="organization-name"
-							name="name"
-							value={nameDraft}
-							onChange={(event) => setNameDraft(event.target.value)}
-							disabled={!canManageOrg || isReadOnlyBillingState}
-						/>
-					</div>
-					{/*
-						  Only once the name differs. This was a filled button sitting
-						  there permanently - the single loudest element on a page whose
-						  least-used action it is, and enabled for a no-op every time
-						  nobody had typed anything.
-						*/}
-					{isNameDirty && canManageOrg && !isReadOnlyBillingState ? (
-						<Button type="submit">Save</Button>
-					) : null}
-				</RemixForm>
-				{actionIntent === 'update-name' && fieldErrors?.name && (
-					<p className="text-destructive text-sm">{fieldErrors.name}</p>
-				)}
-
-				<p className="text-muted-foreground text-xs">
-					Created {new Date(organization.createdAt).toLocaleDateString()}
-				</p>
-			</DetailPanelSection>
-
-			<DetailPanelSection
-				surface="raised"
-				headingLevel="h2"
-				title="Members"
-				description="Invite collaborators and manage access by role."
-				contentClassName="space-y-4"
-			>
-				{canInviteMembers && (
-					<RemixForm method="post" className="grid gap-4 md:grid-cols-4">
-						<AuthenticityTokenInput />
-						<input type="hidden" name="intent" value="invite-member" />
-						<Input
-							className="md:col-span-2"
-							name="email"
-							type="email"
-							placeholder="member@example.com"
-						/>
-						<Select name="role" defaultValue="member">
-							<SelectTrigger>
-								<SelectValue placeholder="Role" />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="member">Member</SelectItem>
-								{entitlements.orgRoles && (
-									<SelectItem value="admin">Admin</SelectItem>
-								)}
-							</SelectContent>
-						</Select>
-						<Button type="submit">Invite member</Button>
-					</RemixForm>
-				)}
-
 				{seatNotice && (
 					<LimitNotice {...seatNotice} actionAttempted="member_invite" />
 				)}
@@ -830,186 +630,105 @@ export default function OrganizationDetailPage({
 						</AlertDescription>
 					</Alert>
 				)}
-
-				{/*
-					  Rows, not a `Table`. Four columns of member data could not fit
-					  375px, so the table scrolled sideways inside the card - a second
-					  scroller on a page that already has one, with the email column
-					  cut off mid-address. A table earns its chrome when there are
-					  columns to compare down; this list is a handful of people, and
-					  production organizations hold exactly one.
-
-					  The crown is gone with it. It marked the owner beside a badge
-					  that says "owner" on the same row, and it did so in
-					  `text-amber-500` - a raw palette step with no token behind it,
-					  the only colour on the page outside the system.
-					*/}
-				<ul className="divide-border divide-y overflow-hidden rounded-xl border">
-					{members.map((member) => {
-						const isCurrentUser = member.user.id === user.id
-						const displayName =
-							member.user.name || member.user.email || 'this member'
-						const canMakeOwner =
-							canHandOver && member.membership.role !== 'owner'
-						const mayManage = mayManageMember(
-							membership.role,
-							member.membership.role
-						)
-						const isOnlyOwner =
-							member.membership.role === 'owner' && ownersTotal === 1
-						const canChangeRole = canManageRoles && mayManage && !isOnlyOwner
-						const canRemove = canRemoveMembers && !isCurrentUser && mayManage
-
-						return (
-							<li
-								key={member.membership.id}
-								className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
-							>
-								{/* A floor on the name, so the controls wrap before it vanishes. */}
-								<div className="min-w-40 flex-1">
-									<p className="truncate font-medium">
-										{member.user.name}
-										{isCurrentUser ? (
-											<span className="text-muted-foreground font-normal">
-												{' '}
-												(you)
-											</span>
-										) : null}
-									</p>
-									<p className="text-muted-foreground truncate text-xs">
-										{member.user.email}
-									</p>
-								</div>
-
-								<Badge variant={membershipVariant(member.membership.role)}>
-									{member.membership.role}
-								</Badge>
-
-								{canChangeRole || canMakeOwner || canRemove ? (
-									<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-										{canChangeRole && (
-											<RemixForm method="post" className="flex gap-2">
-												<AuthenticityTokenInput />
-												<input
-													type="hidden"
-													name="intent"
-													value="update-role"
-												/>
-												<input
-													type="hidden"
-													name="targetUserId"
-													value={member.user.id}
-												/>
-												<Select
-													name="role"
-													defaultValue={member.membership.role}
-												>
-													<SelectTrigger className="h-8 w-28">
-														<SelectValue />
-													</SelectTrigger>
-													<SelectContent>
-														<SelectItem value="member">Member</SelectItem>
-														<SelectItem value="admin">Admin</SelectItem>
-														{membership.role === 'owner' && (
-															<SelectItem value="owner">Owner</SelectItem>
-														)}
-													</SelectContent>
-												</Select>
-												<Button size="sm" type="submit" variant="outline">
-													Save
-												</Button>
-											</RemixForm>
-										)}
-
-										{canMakeOwner && (
-											<Button
-												size="sm"
-												variant="ghost"
-												type="button"
-												onClick={() =>
-													setPendingAction(
-														makeOwnerAction(member.user.id, displayName)
-													)
-												}
-											>
-												Make owner
-											</Button>
-										)}
-
-										{canRemove && (
-											<Button
-												size="sm"
-												variant="destructive"
-												type="button"
-												onClick={() =>
-													setPendingAction(
-														removeMemberAction(member.user.id, displayName)
-													)
-												}
-											>
-												Remove
-											</Button>
-										)}
-									</div>
-								) : null}
-							</li>
-						)
-					})}
-				</ul>
-			</DetailPanelSection>
+			</PeopleSection>
 
 			{/*
-			  Leaving is not destroying. It sat beside deletion in one destructive
-			  card, both full-width, so the reversible action - re-invite and you are
-			  back - wore the same warning as the one that ends the organization. The
-			  confirmation tiers already told them apart: acknowledge against typed.
+			  The organization itself, then the ways out of it. Someone who can only
+			  leave gets no title over a single sentence.
 			*/}
-			<DetailPanelSection surface="raised" contentClassName="space-y-8">
-				{/*
-					  Both exits read the same way - a sentence, then its control -
-					  which is the shape `DestructiveAction` exists to hold and the one
-					  `settings.tsx` uses. Leaving was a bare button above all of this,
-					  so the card opened with a control that explained nothing and then
-					  offered an explanation before its own control.
-
-					  They stay told apart by the control, not by the frame: leaving is
-					  an outline button because you can be invited back, deleting is the
-					  quiet ghost every destroying surface in the app shares.
-					*/}
-				<DestructiveAction description="Leaving gives up your own access. Coming back takes a new invitation from an owner or admin.">
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => setPendingAction(LEAVE_ORGANIZATION_ACTION)}
-					>
-						Leave organization
-					</Button>
-				</DestructiveAction>
-
-				{/*
-					  "and everything scoped to it" contradicted the note directly
-					  below it: deletion needs the organization to be empty of
-					  projects, so there is no scene or folder left to remove. What it
-					  does end is the organization and every membership in it, which
-					  is what the confirmation dialog has always said.
-					*/}
-				<DestructiveAction
-					description="Deleting the organization ends it for every member."
-					note="Only possible once no projects remain."
+			{canManageOrg || canDeleteOrg || !isAlone ? (
+				<DetailPanelSection
+					surface="raised"
+					headingLevel="h2"
+					title={canManageOrg ? 'Organization' : undefined}
+					contentClassName="space-y-8"
 				>
-					<DestructiveActionButton
-						disabled={!canDeleteOrg || isReadOnlyBillingState}
-						onClick={() =>
-							setPendingAction(
-								deleteOrganizationAction(organization.name, hasPaidSubscription)
-							)
-						}
-					>
-						Delete organization
-					</DestructiveActionButton>
-				</DestructiveAction>
-			</DetailPanelSection>
+					{canManageOrg ? (
+						<div className="space-y-2">
+							{/*
+							  Remounts on a successful rename, which resets the draft to the
+							  name that came back from the server.
+							*/}
+							<RemixForm
+								key={organization.name}
+								method="post"
+								className="flex max-w-md flex-col gap-4 sm:flex-row sm:items-end"
+							>
+								<AuthenticityTokenInput />
+								<input type="hidden" name="intent" value="update-name" />
+								<div className="min-w-0 flex-1 space-y-2">
+									<label
+										htmlFor="organization-name"
+										className="text-sm font-medium"
+									>
+										Name
+									</label>
+									<Input
+										id="organization-name"
+										name="name"
+										value={nameDraft}
+										onChange={(event) => setNameDraft(event.target.value)}
+										disabled={isReadOnlyBillingState}
+									/>
+								</div>
+								{/* Only once the name differs, so it is no button for a no-op. */}
+								{isNameDirty && !isReadOnlyBillingState ? (
+									<Button type="submit">Save</Button>
+								) : null}
+							</RemixForm>
+							{actionIntent === 'update-name' && fieldErrors?.name && (
+								<p className="text-destructive text-sm">{fieldErrors.name}</p>
+							)}
+						</div>
+					) : null}
+
+					{/*
+					  Leaving is an outline button because you can be invited back,
+					  deleting the quiet ghost every destroying surface shares. Alone,
+					  there is nobody to leave the organization to.
+					*/}
+					{isAlone ? null : (
+						<DestructiveAction
+							description={
+								isOnlyOwner
+									? 'You are the only owner. Make someone else an owner before you leave.'
+									: 'Leaving gives up your own access. Coming back takes a new invitation from an owner or admin.'
+							}
+						>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={isOnlyOwner}
+								onClick={() => setPendingAction(LEAVE_ORGANIZATION_ACTION)}
+							>
+								Leave organization
+							</Button>
+						</DestructiveAction>
+					)}
+
+					{canDeleteOrg ? (
+						<DestructiveAction
+							description="Deleting the organization ends it for everyone in it."
+							note="Only possible once no projects remain."
+						>
+							<DestructiveActionButton
+								disabled={projectsTotal > 0 || isReadOnlyBillingState}
+								onClick={() =>
+									setPendingAction(
+										deleteOrganizationAction(
+											organization.name,
+											hasPaidSubscription
+										)
+									)
+								}
+							>
+								Delete organization
+							</DestructiveActionButton>
+						</DestructiveAction>
+					) : null}
+				</DetailPanelSection>
+			) : null}
 
 			{pendingAction ? (
 				<ConfirmDestructiveDialog

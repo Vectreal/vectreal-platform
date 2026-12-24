@@ -89,10 +89,6 @@ const OrganizationsPage = () => {
 							<RowListItem
 								key={organization.id}
 								to={DASHBOARD_ROUTES.ORGANIZATION_DETAIL(organization.id)}
-								state={{
-									name: organization.name,
-									description: 'Organization details'
-								}}
 								title={organization.name}
 								detail={describeOrganizationSize(size)}
 								aside={<span className="capitalize">{membership.role}</span>}
