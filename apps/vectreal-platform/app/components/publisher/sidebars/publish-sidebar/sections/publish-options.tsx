@@ -131,9 +131,7 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 					}}
 					contentClassName="space-y-3"
 				>
-					<PanelCaption>
-						These apply to embeds and preview links {goesLive}.
-					</PanelCaption>
+					<PanelCaption>These apply to embeds {goesLive}.</PanelCaption>
 
 					<LoadSceneSetting />
 					{/*

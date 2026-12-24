@@ -130,7 +130,7 @@ describe('the session manifest branch', () => {
 
 	it('looks up the publication for every caller and lets one rule choose', () => {
 		expect(preview).toMatch(
-			/const \{ projectId \} = authContext\s*const previewScene = await getPublishedScenePreview\(projectId, sceneId\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode\s*\}\)/
+			/const \{ projectId \} = authContext\s*const previewScene = await getPublishedScenePreview\(projectId, sceneId\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode,\s*asksForSaved: asksForSavedVersion\(url\)\s*\}\)/
 		)
 		expect(preview).toMatch(
 			/const publishedModelRow =\s*manifestKind === 'embed' && previewScene/
@@ -168,7 +168,7 @@ describe('the preview POST', () => {
 
 	it('lets the manifest rule refuse a published scene before reading the draft', () => {
 		expect(preview).toMatch(
-			/const previewScene = await getPublishedScenePreview\(\s*previewProjectId,\s*routeSceneId\s*\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode\s*\}\)\s*if \(manifestKind !== 'working'\) \{\s*return withNoStore\(/
+			/const previewScene = await getPublishedScenePreview\(\s*previewProjectId,\s*routeSceneId\s*\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode,\s*asksForSaved: asksForSavedVersion\(url\)\s*\}\)\s*if \(manifestKind !== 'working'\) \{\s*return withNoStore\(/
 		)
 
 		const refusal = preview.indexOf("if (manifestKind !== 'working') {")
@@ -385,13 +385,14 @@ describe('the /preview document', () => {
 
 	it('inlines the published manifest, whose URLs authenticate by cookie', () => {
 		expect(layout).toMatch(
-			/const manifest = previewScene\s*\?\s*await buildInlineEmbedManifest\(request, \{[^}]*token: null,\s*allowUnsignedWithoutToken: true\s*\}\)/
+			/const savedVersion = publication\?\.state === 'changed'\s*const manifest =\s*previewScene && !savedVersion\s*\?\s*await buildInlineEmbedManifest\(request, \{[^}]*token: null,\s*allowUnsignedWithoutToken: true\s*\}\)/
 		)
-		expect(layout).toContain('{ projectId, sceneId, manifest }')
+		expect(layout).toContain('{ projectId, sceneId, manifest, savedVersion }')
 	})
 
 	it('hands the manifest and its preloads to the page', () => {
 		expect(route).toContain('initialManifest={manifest}')
+		expect(route).toContain('savedVersion={savedVersion}')
 		expect(route).toContain(
 			'{manifest && <EmbedResourceHints manifest={manifest} />}'
 		)
@@ -442,8 +443,19 @@ describe('the dashboard scene page', () => {
 
 	it('reads the publication and settings alongside its other queries', () => {
 		expect(route).toMatch(
-			/settingsData\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*sceneSettingsService\s*\.getLiveSceneSettings\(sceneId, \{ draft: 'saved' \}\)\s*\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\)\s*\]\)/
+			/settingsData,\s*publication\s*\] = await Promise\.all\(\[[\s\S]*?getPublishedScenePreview\(projectId, sceneId\),\s*sceneSettingsService\s*\.getLiveSceneSettings\(sceneId, \{ draft: 'saved' \}\)\s*\.catch\(\s*\(error: unknown\) => new EmbedSettingsReadFailure\(error\)\s*\),\s*SceneAccess\.resolve\(sceneId, \{\s*userId: user\.id,\s*operation: 'scene:read'\s*\}\)/
 		)
+	})
+
+	it('reads itself again after a rename, which may be the first change to wait', () => {
+		expect(route).toMatch(
+			/useSceneMetadata\(scene, \{\s*savesArePrivate: publication\.savesArePrivate,\s*onSaved: \(\) => void ownReload\.run\(revalidate\)\s*\}\)/
+		)
+		// What the two do is `own-reload.spec.ts`.
+		expect(route).toMatch(
+			/\}\) => \{\s*if \(ownReload\.isRunning\(\)\) return true/
+		)
+		expect(route).toContain('publication={publication}')
 	})
 
 	it('shows one poster everywhere: the live picture, not a draft of it', () => {

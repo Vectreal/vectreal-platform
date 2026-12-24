@@ -38,6 +38,11 @@ import {
 } from '../embed-asset-policy'
 import { findNewRemoteArtwork } from '../hotspot-artwork'
 import {
+	publicationState,
+	visitorsVersionDate,
+	type ScenePublicationSummary
+} from '../publication-status'
+import {
 	changedPublishSourceParts,
 	describePublishSource,
 	publishSourceMatches
@@ -982,13 +987,14 @@ class SceneSettingsService {
 	 */
 	async describePublicationWithin(
 		tx: SceneSettingsTransaction,
-		{ sceneId }: SceneAccess<'scene:read' | 'scene:update'>
+		scene: SceneAccess<'scene:read' | 'scene:update'>
 	): Promise<{
 		status: 'published' | 'draft'
 		publishedAt: string | null
 		modelFileRequired: boolean
 		unpublishedChanges: SceneChange[] | null
 	}> {
+		const { sceneId } = scene
 		const [published] = await tx
 			.select({
 				publishedAt: scenePublished.publishedAt,
@@ -1011,23 +1017,30 @@ class SceneSettingsService {
 			modelFileRequired: !liveModelFits(published.sourceFingerprint, current)
 		}
 
-		const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
-		if (!published.sourceFingerprint || !current || !row) {
+		if (!published.sourceFingerprint || !current) {
 			return { ...live, unpublishedChanges: null }
 		}
-		const changedParts = changedPublishSourceParts(
-			published.sourceFingerprint,
-			current
-		)
+		return {
+			...live,
+			unpublishedChanges: await this.unpublishedChangesWithin(
+				tx,
+				scene,
+				changedPublishSourceParts(published.sourceFingerprint, current)
+			)
+		}
+	}
+
+	/** What the saved scene would change for visitors of the live one. */
+	private async unpublishedChangesWithin(
+		tx: SceneSettingsTransaction,
+		{ sceneId }: SceneAccess<'scene:read' | 'scene:update'>,
+		changedParts: ReturnType<typeof changedPublishSourceParts>
+	): Promise<SceneChange[]> {
 		const copy = (await getPublicationCopy(tx, sceneId))?.live
 		// Everything but the GLB is live, and what about the GLB changed has no
 		// earlier version to be told from.
-		if (!copy) {
-			return {
-				...live,
-				unpublishedChanges: changedParts.length > 0 ? ['Model'] : []
-			}
-		}
+		if (!copy) return changedParts.length > 0 ? ['Model'] : []
+
 		const [scene] = await tx
 			.select({ name: scenes.name, description: scenes.description })
 			.from(scenes)
@@ -1036,22 +1049,59 @@ class SceneSettingsService {
 			.select({ optimizationSettings: sceneStats.optimizationSettings })
 			.from(sceneStats)
 			.where(eq(sceneStats.sceneId, sceneId))
-		const saved = {
-			...scene,
-			settings: rowToSceneSettings(
-				row.settings,
-				await getHotspotsBySceneSettingsId(tx, row.settings.id)
-			),
-			optimizationSettings: stats?.optimizationSettings
-		}
-		return {
-			...live,
-			unpublishedChanges: describeUnpublishedChanges(
-				{ ...copy.meta, ...copy },
-				saved,
-				changedParts
-			)
-		}
+		const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
+		return describeUnpublishedChanges(
+			{ ...copy.meta, ...copy },
+			{
+				...scene,
+				settings: row
+					? rowToSceneSettings(
+							row.settings,
+							await getHotspotsBySceneSettingsId(tx, row.settings.id)
+						)
+					: {},
+				optimizationSettings: stats?.optimizationSettings
+			},
+			changedParts
+		)
+	}
+
+	/** The saved scene's publication, in the publish panel's terms. */
+	async summarizePublication(
+		scene: SceneAccess<'scene:read'>
+	): Promise<ScenePublicationSummary> {
+		const { sceneId } = scene
+		return this.db.transaction(
+			async (tx) => {
+				const { status, publishedAt, unpublishedChanges } =
+					await this.describePublicationWithin(tx, scene)
+				// Where the file cannot be told, the settings that wait still can.
+				const changes =
+					unpublishedChanges ??
+					(await this.unpublishedChangesWithin(tx, scene, []))
+				const isPrivate = await savesArePrivate(tx, sceneId)
+				const copy = (await getPublicationCopy(tx, sceneId))?.live
+				const lastSavedAt = (await getSceneSettingsWithAssetsRow(tx, sceneId))
+					?.settings.updatedAt
+				return {
+					state: publicationState({
+						isPublished: status === 'published',
+						hasChanges: changes.length > 0,
+						isModelKnown: unpublishedChanges !== null,
+						publishedAt,
+						lastSavedAt
+					}),
+					changes,
+					visitorsVersionDate: visitorsVersionDate({
+						publishedAt,
+						liveSavedAt: copy ? copy.settingsUpdatedAt : lastSavedAt,
+						savesArePrivate: isPrivate
+					}),
+					savesArePrivate: isPrivate
+				}
+			},
+			{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+		)
 	}
 
 	/**

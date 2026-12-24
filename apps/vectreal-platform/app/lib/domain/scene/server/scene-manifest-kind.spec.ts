@@ -26,4 +26,25 @@ describe('chooseSceneManifestKind', () => {
 			chooseSceneManifestKind({ hasPublication: false, caller: 'apiKey' })
 		).toBe('not-found')
 	})
+
+	it('serves a member the saved version of a published scene on request', () => {
+		expect(
+			chooseSceneManifestKind({
+				hasPublication: true,
+				caller: 'session',
+				asksForSaved: true
+			})
+		).toBe('working')
+	})
+
+	// What nobody published is the members' alone.
+	it.each(['apiKey', 'public'] as const)(
+		'never serves it to %s, asked for or not',
+		(caller) => {
+			const kind = (hasPublication: boolean) =>
+				chooseSceneManifestKind({ hasPublication, caller, asksForSaved: true })
+			expect(kind(true)).toBe('embed')
+			expect(kind(false)).toBe('not-found')
+		}
+	)
 })

@@ -18,8 +18,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatShortDateTime } from '../../../../../constants/limit-format'
 import { PublishStatus } from './publish-status'
 
+import type { PublicationState } from '../../../../../lib/domain/scene/publication-status'
 import type { ScenePublishStateResponse } from '../../../../../types/api'
-import type { PublishPanelState } from '../../../optimization/use-publication-state'
 import type { PublishSceneController } from './use-publish-scene'
 import type { ComponentProps } from 'react'
 
@@ -73,7 +73,7 @@ function renderStatus({
 	publish = {},
 	...props
 }: {
-	state: PublishPanelState
+	state: PublicationState
 	publish?: Partial<PublishSceneController>
 } & Partial<Omit<Props, 'publish'>>) {
 	scene.state = state

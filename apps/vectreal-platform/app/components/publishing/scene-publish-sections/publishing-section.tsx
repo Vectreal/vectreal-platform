@@ -10,6 +10,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { formatShortDate } from '../../../constants/limit-format'
+import { PUBLICATION_LABELS } from '../../../lib/domain/scene/publication-status'
 import {
 	NO_DOWNLOAD_EXTRAS,
 	sceneDownloadBytes,
@@ -18,23 +19,34 @@ import {
 import { SCENE_STATUS_DOT } from '../../dashboard/scene-status'
 import { useShownPublishState } from '../use-shown-publish-state'
 import { useUnpublish, type Unpublish } from '../use-unpublish'
+import { VisitorVersionLine } from '../visitor-version-line'
 
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { ScenePublishStateResponse } from '../../../types/api'
 
 interface PublishStatusLineProps {
 	publishState: ScenePublishStateResponse
+	/** What waits for a publish, as the server names it. */
+	publication: ScenePublicationSummary
 	/** What a visitor downloads besides the model: environment map, side files. */
 	downloadExtras?: DownloadExtras
 	className?: string
 }
 
-/** Live or Not live, then when it went out and what a visitor downloads. */
+/**
+ * The scene's status in the publish panel's words. Up to date, it says when the
+ * scene went out and what a visitor downloads; while changes wait, which ones
+ * and what visitors see meanwhile.
+ */
 export function PublishStatusLine({
 	publishState,
+	publication,
 	downloadExtras = NO_DOWNLOAD_EXTRAS,
 	className
 }: PublishStatusLineProps) {
 	const isPublished = publishState.status === 'published'
+	// Just unpublished, the scene is a draft before the page has read it again.
+	const state = isPublished ? publication.state : 'draft'
 	const publishedAt = publishState.publishedAt
 		? new Date(publishState.publishedAt)
 		: null
@@ -47,40 +59,53 @@ export function PublishStatusLine({
 		: null
 
 	return (
-		<p className={cn('flex min-w-0 items-center gap-2 text-sm', className)}>
-			<span
-				aria-hidden
-				className={cn(
-					'size-2 shrink-0 rounded-full',
-					SCENE_STATUS_DOT[isPublished ? 'published' : 'draft']
-				)}
-			/>
-			<span className="text-foreground shrink-0">
-				{isPublished ? 'Live' : 'Not live'}
-			</span>
-			{(publishedOn || downloadBytes !== null) && (
-				<span className="text-muted-foreground truncate">
-					{publishedOn && (
-						<>
-							{'· '}
-							{/*
+		<div className={cn('space-y-1', className)}>
+			<p className="flex min-w-0 items-center gap-2 text-sm">
+				<span
+					aria-hidden
+					className={cn(
+						'size-2 shrink-0 rounded-full',
+						SCENE_STATUS_DOT[isPublished ? 'published' : 'draft']
+					)}
+				/>
+				<span className="text-foreground shrink-0 text-base font-medium">
+					{PUBLICATION_LABELS[state]}
+				</span>
+				{state !== 'changed' && (publishedOn || downloadBytes !== null) && (
+					<span className="text-muted-foreground truncate">
+						{publishedOn && (
+							<>
+								{'· '}
+								{/*
 							  The server renders the date in its own time zone, the
 							  browser in the visitor's, so the two may differ by a day
 							  near midnight.
 							*/}
-							<time
-								dateTime={publishedOn.toISOString()}
-								suppressHydrationWarning
-							>
-								{formatShortDate(publishedOn)}
-							</time>
-						</>
-					)}
-					{downloadBytes !== null &&
-						`${publishedOn ? ' ' : ''}· ${formatFileSize(downloadBytes)}`}
-				</span>
+								<time
+									dateTime={publishedOn.toISOString()}
+									suppressHydrationWarning
+								>
+									{formatShortDate(publishedOn)}
+								</time>
+							</>
+						)}
+						{downloadBytes !== null &&
+							`${publishedOn ? ' ' : ''}· ${formatFileSize(downloadBytes)}`}
+					</span>
+				)}
+			</p>
+			{state === 'changed' && (
+				<p className="text-foreground text-sm">
+					{publication.changes.join(', ')}
+				</p>
 			)}
-		</p>
+			{(state === 'changed' || state === 'unsure') && (
+				<p className="text-muted-foreground text-xs">
+					<VisitorVersionLine {...publication} state={state} />
+					{state === 'changed' && ' Publish your changes in the Publisher.'}
+				</p>
+			)}
+		</div>
 	)
 }
 
@@ -125,6 +150,7 @@ interface PublishingSectionProps extends PublishStatusLineProps {
  */
 export function PublishingSection({
 	publishState,
+	publication,
 	downloadExtras,
 	publisherPath,
 	className
@@ -142,14 +168,17 @@ export function PublishingSection({
 		<div className={cn('space-y-3', className)}>
 			<PublishStatusLine
 				publishState={shownState}
+				publication={publication}
 				downloadExtras={downloadExtras}
 			/>
 			<div className="flex items-center gap-2">
 				<Button asChild className="flex-1">
 					<Link viewTransition to={publisherPath} ref={linkRef}>
-						{isPublished
-							? 'Open in Publisher to publish changes'
-							: 'Open in Publisher to publish'}
+						{!isPublished
+							? 'Open in Publisher to publish'
+							: publication.state === 'live'
+								? 'Open in Publisher'
+								: 'Open in Publisher to publish changes'}
 					</Link>
 				</Button>
 				{isPublished && <UnpublishIconButton unpublish={unpublish} />}

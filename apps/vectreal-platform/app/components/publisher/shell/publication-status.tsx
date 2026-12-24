@@ -1,5 +1,6 @@
 import { cn } from '@shared/utils'
 
+import { PUBLICATION_LABELS } from '../../../lib/domain/scene/publication-status'
 import { SCENE_STATUS_DOT } from '../../dashboard/scene-status'
 import { usePublicationState } from '../optimization/use-publication-state'
 
@@ -23,11 +24,10 @@ export const PublicationStatus: FC<PublicationStatusProps> = ({
 	className
 }) => {
 	const publication = usePublicationState()
-	const label = !isPublished
-		? 'Draft'
-		: publication === 'changed'
-			? 'Unpublished changes'
-			: 'Live'
+	const label =
+		PUBLICATION_LABELS[
+			!isPublished ? 'draft' : publication === 'changed' ? 'changed' : 'live'
+		]
 
 	return (
 		<span

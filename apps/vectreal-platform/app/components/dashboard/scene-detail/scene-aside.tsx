@@ -9,6 +9,7 @@ import { ScenePublishPanel } from './scene-publish-panel'
 
 import type { DashboardEntityRef } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import type { TextureThumbnailUrls } from '../../../lib/domain/dashboard/scene-texture-thumbnails'
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 import type { SceneDetailsSummary } from '../../../types/dashboard'
@@ -20,6 +21,8 @@ interface SceneAsideProps {
 	sceneId: string
 	projectId: string
 	publishState: ScenePublishStateResponse
+	/** What waits for a publish, as the server names it. */
+	publication: ScenePublicationSummary
 	/** What a visitor downloads besides the model: environment map, side files. */
 	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
@@ -71,6 +74,7 @@ export function SceneAside({
 	sceneId,
 	projectId,
 	publishState,
+	publication,
 	downloadExtras,
 	presentation,
 	thumbnailUrl,
@@ -113,6 +117,7 @@ export function SceneAside({
 				sceneId={sceneId}
 				projectId={projectId}
 				publishState={publishState}
+				publication={publication}
 				downloadExtras={downloadExtras}
 				presentation={presentation}
 				thumbnailUrl={thumbnailUrl}

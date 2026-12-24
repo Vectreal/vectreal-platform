@@ -41,7 +41,7 @@ import type {
  * What can differ between two versions of a scene, as an author knows it: the
  * tool or place that changes it. Listed in this order.
  */
-const SCENE_CHANGES = [
+export const SCENE_CHANGES = [
 	COMPOSE_TOOL_LABELS.lighting,
 	COMPOSE_TOOL_LABELS.background,
 	COMPOSE_TOOL_LABELS.materials,

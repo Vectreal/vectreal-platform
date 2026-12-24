@@ -21,18 +21,27 @@ describe('the scene metadata edit', () => {
 	it('trims the name and keeps the description as typed', () => {
 		expect(parse({ name: '  Camera  ', description: ' A lens ' })).toEqual({
 			name: 'Camera',
-			description: ' A lens '
+			description: ' A lens ',
+			promisedPrivate: false
 		})
 	})
 
 	it('stores a description that is not a string as none', () => {
 		expect(parse({ name: 'Camera', description: 5 })).toEqual({
 			name: 'Camera',
-			description: null
+			description: null,
+			promisedPrivate: false
 		})
 		expect(parse({ name: 'Camera' })).toEqual({
 			name: 'Camera',
-			description: null
+			description: null,
+			promisedPrivate: false
+		})
+	})
+
+	it('takes the promise that it stays private', () => {
+		expect(parse({ name: 'Camera', promisedPrivate: 'true' })).toMatchObject({
+			promisedPrivate: true
 		})
 	})
 

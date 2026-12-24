@@ -119,7 +119,7 @@ const HotspotsSettingsPanel = memo(() => {
 							label="Back to scene view"
 							description={
 								sceneViewReturn.available
-									? `Offers visitors a way back, by button or Escape, after a hotspot flies the camera to its own view. Applies to embeds and preview links ${goesLive}.`
+									? `Offers visitors a way back, by button or Escape, after a hotspot flies the camera to its own view. Applies to embeds ${goesLive}.`
 									: 'Shown once a hotspot has its own camera.'
 							}
 						/>

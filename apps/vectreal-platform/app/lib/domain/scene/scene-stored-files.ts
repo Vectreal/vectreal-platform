@@ -29,7 +29,7 @@ interface StoredFile {
  *
  * - **Live**: what a visitor loads: the published GLB and the files an embed
  *   fetches beside it (`servedIds`, from `selectEmbedServableAssets`).
- * - **Draft working copy**: the rest of what the editor saves: document,
+ * - **Saved version**: the rest of what the last save links: document,
  *   buffers, textures, a thumbnail nobody is shown.
  * - **Original**: the kept upload the model is re-derived from.
  * - **Studio finish**: the baked model the editor shows, never served.

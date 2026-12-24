@@ -183,3 +183,30 @@ describe('useSceneMetadata drafts', () => {
 		expect(result.current.nameDraft).toBe('Camera body, black')
 	})
 })
+
+describe('a rename of a scene whose saves stay private', () => {
+	it.each([true, false])(
+		'tells the server what the page said (%s), then has the page read again',
+		async (savesArePrivate) => {
+			const send = vi.fn(async (_url: string, _init: { body: FormData }) =>
+				Response.json({
+					success: true,
+					data: { scene: { ...stored, name: 'Lens' } }
+				})
+			)
+			vi.stubGlobal('fetch', send)
+			const onSaved = vi.fn()
+			const { result } = renderHook(() =>
+				useSceneMetadata(stored, { savesArePrivate, onSaved })
+			)
+
+			act(() => result.current.setNameDraft('Lens'))
+			await act(() => result.current.save())
+
+			expect(send.mock.calls[0][1].body.get('promisedPrivate')).toBe(
+				savesArePrivate ? 'true' : null
+			)
+			expect(onSaved).toHaveBeenCalledOnce()
+		}
+	)
+})

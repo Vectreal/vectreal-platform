@@ -6,6 +6,7 @@ import { DetailPanelSection } from '../../layout-components'
 import { PublishStatusLine } from '../../publishing/scene-publish-sections/publishing-section'
 import { SceneShareDrawer } from './scene-share-drawer'
 
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { DownloadExtras } from '../../../lib/domain/scene/scene-environment-bytes'
 import type { ScenePublishStateResponse } from '../../../types/api'
 import type { ScenePresentationSettings } from '@vctrl/core'
@@ -14,6 +15,8 @@ interface ScenePublishPanelProps {
 	sceneId: string
 	projectId: string
 	publishState: ScenePublishStateResponse
+	/** What waits for a publish, as the server names it. */
+	publication: ScenePublicationSummary
 	/** What a visitor downloads besides the model: environment map, side files. */
 	downloadExtras: DownloadExtras
 	presentation: ScenePresentationSettings | null
@@ -46,6 +49,7 @@ export function ScenePublishPanel({
 	sceneId,
 	projectId,
 	publishState,
+	publication,
 	downloadExtras,
 	presentation,
 	thumbnailUrl,
@@ -99,6 +103,7 @@ export function ScenePublishPanel({
 			*/}
 			<PublishStatusLine
 				publishState={publishState}
+				publication={publication}
 				downloadExtras={downloadExtras}
 				className="pt-1"
 			/>
@@ -108,6 +113,7 @@ export function ScenePublishPanel({
 					sceneId={sceneId}
 					projectId={projectId}
 					publishState={publishState}
+					publication={publication}
 					downloadExtras={downloadExtras}
 					presentation={presentation}
 					thumbnailUrl={thumbnailUrl}

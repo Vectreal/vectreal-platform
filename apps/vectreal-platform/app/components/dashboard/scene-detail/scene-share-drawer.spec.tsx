@@ -19,6 +19,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { NO_DOWNLOAD_EXTRAS } from '../../../lib/domain/scene/scene-environment-bytes'
 import { SceneShareDrawer } from './scene-share-drawer'
 
+import type { ScenePublicationSummary } from '../../../lib/domain/scene/publication-status'
 import type { ScenePublishStateResponse } from '../../../types/api'
 
 globalThis.ResizeObserver ??= class {
@@ -94,19 +95,29 @@ vi.mock('./scene-viewer-summary', () => ({
 vi.mock('../../publishing/scene-publish-sections/publishing-section', () => ({
 	PublishingSection: ({
 		publishState,
+		publication,
 		publisherPath
 	}: {
 		publishState: ScenePublishStateResponse
+		publication: ScenePublicationSummary
 		publisherPath: string
 	}) => (
 		<div data-testid="publish-control">
 			<span data-testid="publish-status">{publishState.status}</span>
+			<span data-testid="publish-changes">{publication.changes}</span>
 			<a data-testid="publish-action" href={publisherPath}>
 				Publish this scene
 			</a>
 		</div>
 	)
 }))
+
+const PUBLICATION: ScenePublicationSummary = {
+	state: 'changed',
+	changes: ['Camera'],
+	visitorsVersionDate: null,
+	savesArePrivate: true
+}
 
 const DRAFT: ScenePublishStateResponse = {
 	sceneId: 'scene-1',
@@ -130,6 +141,7 @@ function open(publishState: ScenePublishStateResponse) {
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={publishState}
+			publication={PUBLICATION}
 			downloadExtras={NO_DOWNLOAD_EXTRAS}
 			presentation={{ interactionStart: 'tap' }}
 			thumbnailUrl="/thumb.webp"
@@ -179,6 +191,12 @@ describe('the publish control', () => {
 		open(PUBLISHED)
 
 		expect(screen.getByTestId('publish-status').textContent).toBe('published')
+	})
+
+	it('is handed what waits for a publish', () => {
+		open(PUBLISHED)
+
+		expect(screen.getByTestId('publish-changes').textContent).toBe('Camera')
 	})
 
 	it('sends publishing to the Publisher, as a link', () => {

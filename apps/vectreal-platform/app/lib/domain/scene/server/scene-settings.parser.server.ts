@@ -19,7 +19,10 @@ import {
 import { checkHotspotArtwork } from './scene-settings-hotspots.parser.server'
 import { parseSettingsData } from './scene-settings-payload.parser.server'
 
-import type { SceneSettingsRequest } from '../../../../types/api'
+import type {
+	SceneMetadataUpdateInput,
+	SceneSettingsRequest
+} from '../../../../types/api'
 
 /** The ids an upload or prepare action carries; it has no settings payload. */
 export interface SceneUploadRequest {
@@ -48,7 +51,7 @@ export class SceneSettingsParser {
 	 */
 	static parseSceneMetadataUpdate(
 		requestData: Record<string, unknown>
-	): { name: string; description: string | null } | Response {
+	): SceneMetadataUpdateInput | Response {
 		const nameRaw = requestData.name
 		const descriptionRaw = requestData.description
 
@@ -60,7 +63,11 @@ export class SceneSettingsParser {
 			return ApiResponse.badRequest('Scene name is required')
 		}
 
-		return { name, description }
+		return {
+			name,
+			description,
+			promisedPrivate: String(requestData.promisedPrivate) === 'true'
+		}
 	}
 
 	/**

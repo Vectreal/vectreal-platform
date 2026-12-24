@@ -195,6 +195,139 @@ describe('a save of a live scene', () => {
 		}
 	)
 
+	/** What the scene page says, which reads it on the server. */
+	const summary = async (scene: Scene) => {
+		const { SceneAccess } =
+			await import('../../app/lib/domain/access/resource-access.server')
+		const access = await SceneAccess.resolve(scene.id, {
+			userId: world.people.owner,
+			operation: 'scene:read'
+		})
+		return service.summarizePublication(access!)
+	}
+
+	it('is named on the scene page until it is published', async () => {
+		const draft = await world.scene(world.full)
+		expect(await summary(draft)).toMatchObject({ state: 'draft', changes: [] })
+
+		const scene = await liveScene()
+		await save(scene, 'red')
+		// Live at once, so nothing waits.
+		expect(await summary(scene)).toMatchObject({
+			state: 'live',
+			savesArePrivate: false
+		})
+
+		setting('true')
+		const wentLive = (await service.getLiveSceneSettings(scene.id))
+			?.settingsUpdatedAt
+		await save(scene, 'blue', {
+			meta: { name: 'Renamed', description: '', thumbnailUrl: '' }
+		})
+		expect(await summary(scene)).toEqual({
+			state: 'changed',
+			changes: ['Background', 'Name'],
+			// The save that went live after the publish.
+			visitorsVersionDate: wentLive?.toISOString(),
+			savesArePrivate: true
+		})
+
+		await publish(scene, { model: 'live' })
+		expect(await summary(scene)).toMatchObject({ state: 'live', changes: [] })
+	})
+
+	it('is what the full preview shows, to members alone', async () => {
+		const { loader: preview } =
+			await import('../../app/routes/layouts/preview-layout')
+		const { loader: manifestRoute } =
+			await import('../../app/routes/api/scenes.$sceneId')
+		const { buildPreviewSceneEndpoint } =
+			await import('../../app/lib/domain/scene/client/preview-scene-endpoint')
+		const projectId = world.full.id
+		const params = (scene: Scene) => ({ projectId, sceneId: scene.id })
+		const page = async (scene: Scene) => {
+			const { data } = (await preview({
+				request: new Request(
+					`http://localhost/preview/${projectId}/${scene.id}`
+				),
+				params: params(scene)
+			} as never)) as {
+				data: { savedVersion: boolean; manifest: object | null }
+			}
+			return { saved: data.savedVersion, inline: data.manifest !== null }
+		}
+		const fetched = async (scene: Scene, savedVersion: boolean) => {
+			const response = (await manifestRoute({
+				request: new Request(
+					new URL(
+						buildPreviewSceneEndpoint({ ...params(scene), savedVersion }),
+						'http://localhost'
+					)
+				),
+				params: params(scene)
+			} as never)) as Response
+			const { data } = await response.json()
+			return { name: data?.meta?.name, etag: response.headers.get('etag') }
+		}
+
+		const scene = await liveScene()
+		setting('true')
+		await save(scene, 'red')
+		await publish(scene, { model: 'live' })
+		expect(await page(scene)).toEqual({ saved: false, inline: true })
+
+		await save(scene, 'blue')
+		expect(await page(scene)).toEqual({ saved: true, inline: false })
+		// Untagged: a rename would leave a tag of the settings unchanged.
+		expect(await fetched(scene, true)).toEqual({ name: 'blue', etag: null })
+		expect((await fetched(scene, false)).name).toBe('red')
+
+		world.signInAs('', 'nobody')
+		try {
+			expect((await fetched(scene, true)).name).toBe('red')
+		} finally {
+			world.signIn('owner')
+		}
+	})
+
+	it('is named where the live file was made before that was recorded', async () => {
+		const scene = await liveScene()
+		await world.db
+			.update(world.schema.scenePublished)
+			.set({ sourceFingerprint: null })
+			.where(eq(world.schema.scenePublished.sceneId, scene.id))
+		await save(scene, 'red')
+		expect(await summary(scene)).toMatchObject({ state: 'unsure', changes: [] })
+
+		setting('true')
+		await save(scene, 'blue')
+		expect(await summary(scene)).toMatchObject({
+			state: 'changed',
+			changes: ['Background', 'Name']
+		})
+	})
+
+	// Servers restart one after another when the setting changes.
+	it('keeps a rename private when the page said so, whatever the server', async () => {
+		const scene = await liveScene()
+		const { SceneAccess } =
+			await import('../../app/lib/domain/access/resource-access.server')
+		const access = await SceneAccess.resolve(scene.id, {
+			userId: world.people.owner,
+			operation: 'scene:update'
+		})
+
+		await repository.updateSceneMetadata(access!, { name: 'Seen' })
+		expect((await visitors(scene)).name).toBe('Seen')
+
+		await repository.updateSceneMetadata(access!, {
+			name: 'Waiting',
+			promisedPrivate: true
+		})
+		expect((await visitors(scene)).name).toBe('Seen')
+		expect((await summary(scene)).changes).toEqual(['Name'])
+	})
+
 	it('puts nothing live when the setting is turned off again', async () => {
 		const scene = await liveScene()
 		await save(scene, 'red')

@@ -20,7 +20,7 @@ const COLLAPSED_LIMIT = 6
 
 const GROUP_LABELS: Record<SceneFileGroupKey, string> = {
 	live: 'Live',
-	draft: 'Draft working copy',
+	draft: 'Saved version',
 	original: 'Original',
 	finish: 'Studio finish'
 }
@@ -39,7 +39,8 @@ interface SceneAssetsSectionProps {
 
 /**
  * Every file the scene stores, under what it is for: Live (what a visitor
- * loads), the draft's working copy, the kept original and the studio finish.
+ * loads), the saved version as it is edited, the kept original and the studio
+ * finish.
  *
  * Each group heads with its own size, so the list adds up: Live's files and
  * the hosted environment map are the download size the publishing card
@@ -100,7 +101,7 @@ export function SceneAssetsSection({
 						return (
 							<div key={group.key} className="space-y-2">
 								<div className="text-muted-foreground text-label-xs flex items-baseline justify-between gap-2">
-									<GroupHeading className="font-medium">
+									<GroupHeading className="text-foreground text-sm font-medium tracking-normal">
 										{GROUP_LABELS[group.key]}
 									</GroupHeading>
 									<span className="tabular-nums">

@@ -161,6 +161,12 @@ function renderAside(
 			sceneId="scene-1"
 			projectId="project-1"
 			publishState={PUBLISH_STATE}
+			publication={{
+				state: 'live',
+				changes: [],
+				visitorsVersionDate: null,
+				savesArePrivate: false
+			}}
 			presentation={null}
 			publisherPath="/publisher/scene-1"
 			thumbnailUrl={null}
@@ -253,7 +259,7 @@ describe('what the aside puts on screen', () => {
 			within(aside)
 				.getAllByRole('heading')
 				.map((h) => h.textContent)
-		).toEqual(['Scene Metrics', 'Assets', 'Draft working copy'])
+		).toEqual(['Scene Metrics', 'Assets', 'Saved version'])
 	})
 })
 
@@ -420,7 +426,7 @@ describe('the asset groups', () => {
 			`${formatFileSize(1_729_586 + 55_552)} download`
 		)
 		expect(live.textContent).toContain('+ environment map, hosted')
-		const draft = groupOf('Draft working copy')
+		const draft = groupOf('Saved version')
 		expect(draft.textContent).toContain(formatFileSize(2_902_308))
 		expect(draft.textContent).toContain('uncompressed, compressed on publish')
 	})
@@ -445,7 +451,7 @@ describe('the asset groups, collapsed', () => {
 
 		expect(screen.queryByText('asset-6.png')).toBeNull()
 		expect(screen.queryByText('source.glb')).toBeNull()
-		expect(groupOf('Draft working copy').textContent).toContain(
+		expect(groupOf('Saved version').textContent).toContain(
 			formatFileSize(7 * 1024)
 		)
 		expect(groupOf('Original').textContent).toContain(formatFileSize(4_234_624))
@@ -505,6 +511,16 @@ describe('the scene details door', () => {
 		expect(within(sheet).getByText('asset-0.png')).not.toBeNull()
 	})
 
+	// The app gives a bare `h3` the size of a page heading.
+	it('sizes the group headings below the one they sit under', () => {
+		renderAside(withAssets())
+
+		const heading = screen.getByRole('heading', { name: 'Saved version' })
+		expect(heading.className.split(' ')).toEqual(
+			expect.arrayContaining(['text-sm', 'tracking-normal'])
+		)
+	})
+
 	// Under the sheet's `h3` Assets, a group is an `h4`, not its peer.
 	it('nests the group headings one rung under the sheet’s own', () => {
 		renderAside(withAssets())
@@ -513,7 +529,7 @@ describe('the scene details door', () => {
 
 		const sheet = screen.getByRole('dialog')
 		expect(
-			within(sheet).getByRole('heading', { name: 'Draft working copy' }).tagName
+			within(sheet).getByRole('heading', { name: 'Saved version' }).tagName
 		).toBe('H4')
 	})
 })

@@ -4,7 +4,14 @@ import { useMemo } from 'react'
 import { originalPreset } from '../../../constants/optimizations'
 import { optimizationsMatch } from '../../../lib/domain/scene/client/optimization-inference'
 import {
+	publicationState,
+	visitorsVersionDate,
+	type PublicationState
+} from '../../../lib/domain/scene/publication-status'
+import { shouldCompressTexturesForGpu } from '../../../lib/domain/scene/scene-presentation'
+import {
 	describeUnpublishedChanges,
+	SCENE_CHANGES,
 	type SceneChange
 } from '../../../lib/domain/scene/unpublished-changes'
 import {
@@ -18,13 +25,17 @@ import {
 	documentOptimizationsAtom,
 	optimizationRuntimeAtom
 } from '../../../lib/stores/scene-optimization-store'
-import { sceneViewerSettingsAtom } from '../../../lib/stores/scene-settings-store'
+import {
+	presentationAtom,
+	sceneViewerSettingsAtom
+} from '../../../lib/stores/scene-settings-store'
 import {
 	usePublishedFileState,
 	type PublishedFileState
 } from './use-publish-size-projection'
 
 import type { ScenePublishStateResponse } from '../../../types/api'
+import type { ScenePresentationSettings } from '@vctrl/core'
 
 /**
  * Whether visitors see a save of the open scene only once it is published, as
@@ -40,7 +51,7 @@ export function useSavesArePrivate(): boolean {
 	)
 }
 
-/** When a setting reaches embeds and preview links, to end a sentence with. */
+/** When a setting reaches embeds, to end a sentence with. */
 export function useGoesLive(): string {
 	return useSavesArePrivate() ? 'once you publish' : 'as soon as you save'
 }
@@ -92,26 +103,54 @@ export function useUnpublishedChanges(): SceneChange[] {
 	const savesArePrivate = useSavesArePrivate()
 	const { latestSceneStats } = useAtomValue(optimizationRuntimeAtom)
 	const optimizations = useAtomValue(documentOptimizationsAtom)
+	const savedSettings = useAtomValue(lastSavedSettingsAtom)
+	const presentation = useAtomValue(presentationAtom)
 
 	return useMemo(() => {
 		if (file !== 'changed') return settings
-		// A live copy says so itself when it is the original upload.
-		const before =
-			(latestSceneStats?.live ?? latestSceneStats)?.optimizationSettings ??
-			originalPreset
-		// Lighting and Publish settings can be what the file differs in, baked
-		// or encoded into it, and are named already.
-		const isExplained = settings.some((change) =>
-			['Materials', 'Lighting', 'Publish settings'].includes(change)
-		)
-		const fileChange: SceneChange[] =
-			savesArePrivate && !optimizationsMatch(before, optimizations)
-				? ['Optimization']
-				: isExplained
-					? []
-					: ['Model']
-		return [...settings, ...fileChange]
-	}, [file, settings, savesArePrivate, latestSceneStats, optimizations])
+		const changes = new Set<SceneChange>(settings)
+		if (savesArePrivate) {
+			// A live copy says so itself when it is the original upload.
+			const before =
+				(latestSceneStats?.live ?? latestSceneStats)?.optimizationSettings ??
+				originalPreset
+			const live = (latestSceneStats?.live?.settings ?? savedSettings)
+				?.presentation
+			const isEncoded = (
+				of: ScenePresentationSettings | undefined,
+				optimization: typeof before
+			) =>
+				shouldCompressTexturesForGpu(of, {
+					isOriginalPreset: optimizationsMatch(optimization, originalPreset)
+				})
+			// Of the settings, only this one changes the file and nothing else, so
+			// the comparison of settings does not name it. Unset, it follows the
+			// preset, which names a change of both.
+			if (
+				live?.compressTexturesForGpu !== presentation?.compressTexturesForGpu &&
+				isEncoded(live, before) !== isEncoded(presentation, optimizations)
+			) {
+				changes.add('Publish settings')
+			}
+			if (!optimizationsMatch(before, optimizations)) {
+				changes.add('Optimization')
+			}
+		}
+		// These can be what the file differs in, baked or encoded into it.
+		const isExplained = (
+			['Materials', 'Lighting', 'Publish settings', 'Optimization'] as const
+		).some((change) => changes.has(change))
+		if (!isExplained) changes.add('Model')
+		return SCENE_CHANGES.filter((change) => changes.has(change))
+	}, [
+		file,
+		settings,
+		savesArePrivate,
+		latestSceneStats,
+		optimizations,
+		savedSettings,
+		presentation
+	])
 }
 
 /**
@@ -124,47 +163,33 @@ export function usePublicationState(): PublishedFileState {
 	return settings.length > 0 ? 'changed' : file
 }
 
-/**
- * Which of the publish panel's states the scene is in. `unsure` is a live
- * scene published before what its file was made from was recorded, and saved
- * since: its model may have changed, and nothing can tell.
- */
-export type PublishPanelState = 'draft' | 'live' | 'changed' | 'unsure'
-
+/** `publicationState` for the scene on screen. */
 export function usePublishPanelState({
 	status,
 	publishedAt
 }: Pick<
 	ScenePublishStateResponse,
 	'status' | 'publishedAt'
->): PublishPanelState {
+>): PublicationState {
 	const publication = usePublicationState()
-	const lastSavedAt = useAtomValue(lastSavedAtAtom)
-	if (status !== 'published') return 'draft'
-	if (publication !== 'unknown') {
-		return publication === 'changed' ? 'changed' : 'live'
-	}
-	const savedSince =
-		!lastSavedAt ||
-		!publishedAt ||
-		new Date(lastSavedAt) > new Date(publishedAt)
-	return savedSince ? 'unsure' : 'live'
+	return publicationState({
+		isPublished: status === 'published',
+		hasChanges: publication === 'changed',
+		isModelKnown: publication !== 'unknown',
+		publishedAt,
+		lastSavedAt: useAtomValue(lastSavedAtAtom)
+	})
 }
 
-/**
- * When the version visitors see was last changed. That is the publish, or a
- * later save that went live by itself while saves were not private.
- */
+/** `visitorsVersionDate` for the open scene. */
 export function useVisitorsVersionDate(
 	publishedAt: string | null
 ): string | null {
-	const savesArePrivate = useSavesArePrivate()
 	const live = useAtomValue(optimizationRuntimeAtom).latestSceneStats?.live
 	const lastSavedAt = useAtomValue(lastSavedAtAtom)
-	const savedAt = live ? live.savedAt : lastSavedAt
-	// While saves go live, only the model waits, and only a publish moves it.
-	if (!savesArePrivate || !savedAt || !publishedAt) return publishedAt
-	return new Date(savedAt) > new Date(publishedAt)
-		? new Date(savedAt).toISOString()
-		: publishedAt
+	return visitorsVersionDate({
+		publishedAt,
+		liveSavedAt: live ? live.savedAt : lastSavedAt,
+		savesArePrivate: useSavesArePrivate()
+	})
 }

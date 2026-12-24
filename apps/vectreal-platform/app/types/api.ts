@@ -130,6 +130,8 @@ export interface SceneMetadataUpdateInput {
 	readonly name: string
 	readonly description?: string | null
 	readonly thumbnailUrl?: string | null
+	/** See `keepLiveVersion`. */
+	readonly promisedPrivate?: boolean
 }
 
 /** Every action `/api/scenes` takes. */

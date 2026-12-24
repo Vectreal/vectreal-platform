@@ -71,6 +71,8 @@ export interface SceneEmbedPageProps {
 	 * the manifest request; without it the page fetches one.
 	 */
 	initialManifest?: SceneEmbedManifestResponse | null
+	/** Loads a live scene's saved version, which only `/preview` shows. */
+	savedVersion?: boolean
 }
 
 /** Opening viewer state driven by the embed URL's query parameters. */
@@ -164,6 +166,7 @@ const SceneEmbedScene = ({
 	theme,
 	showsVectrealBranding = false,
 	initialManifest,
+	savedVersion,
 	reportTo
 }: SceneEmbedSceneProps) => {
 	const { file, sceneData, loadError, loadProgress, retrySceneLoad } =
@@ -171,6 +174,7 @@ const SceneEmbedScene = ({
 			sceneId,
 			projectId,
 			initialManifest,
+			savedVersion,
 			fromServer: Boolean(reportTo)
 		})
 	const initialCommands = useInitialCommands()

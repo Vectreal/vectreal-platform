@@ -14,31 +14,30 @@ import { useAtomValue } from 'jotai/react'
 import { RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { formatShortDateTime } from '../../../../../constants/limit-format'
+import {
+	PUBLICATION_LABELS,
+	type PublicationState
+} from '../../../../../lib/domain/scene/publication-status'
 import { hasUnsavedChangesAtom } from '../../../../../lib/stores/publisher-config-store'
 import { SCENE_STATUS_DOT } from '../../../../dashboard/scene-status'
 import { LiveEmbedSection } from '../../../../embed/live-embed-section'
 import { InlineNotice } from '../../../../layout-components'
 import { useFocusAfter } from '../../../../publishing/use-focus-after'
 import {
+	PublishedAt,
+	VisitorVersionLine
+} from '../../../../publishing/visitor-version-line'
+import {
 	usePublishPanelState,
 	useSavesArePrivate,
 	useUnpublishedChanges,
-	useVisitorsVersionDate,
-	type PublishPanelState
+	useVisitorsVersionDate
 } from '../../../optimization/use-publication-state'
 
 import type { ScenePublishStateResponse } from '../../../../../types/api'
 import type { EmbedApiKeysApi } from '../../../../embed/use-embed-api-keys'
 import type { PublishSceneController } from './use-publish-scene'
 import type { FC, ReactNode } from 'react'
-
-const STATE_LABELS: Record<PublishPanelState, string> = {
-	draft: 'Draft',
-	live: 'Live',
-	changed: 'Unpublished changes',
-	unsure: 'Live'
-}
 
 /**
  * What the first publish's confirmation says. Only what holds for every
@@ -66,7 +65,7 @@ interface PublishStatusProps {
 
 /** What visitors get, in one line under the state. */
 function useVisitorLine(
-	state: PublishPanelState,
+	state: PublicationState,
 	publishedAt: string | null
 ): ReactNode {
 	const savesArePrivate = useSavesArePrivate()
@@ -80,25 +79,16 @@ function useVisitorLine(
 				? 'Your changes go live when you save.'
 				: 'Visitors see this version.'
 		case 'unsure':
-			return "Saved again since. We can't tell if the model changed."
 		case 'changed':
 			return (
-				<>
-					{/* While saves go live, only the model waits for a publish. */}
-					Visitors still see the {savesArePrivate
-						? 'version'
-						: 'model'} from <PublishedAt value={visitorsVersionDate} />.
-				</>
+				<VisitorVersionLine
+					state={state}
+					savesArePrivate={savesArePrivate}
+					visitorsVersionDate={visitorsVersionDate}
+				/>
 			)
 	}
 }
-
-const PublishedAt: FC<{ value: string | null }> = ({ value }) =>
-	value ? (
-		<time dateTime={value}>{formatShortDateTime(value)}</time>
-	) : (
-		'the last publish'
-	)
 
 /**
  * The top of the publish panel: one status, what it means for visitors, and
@@ -167,7 +157,7 @@ export const PublishStatus: FC<PublishStatusProps> = ({
 								SCENE_STATUS_DOT[isLive ? 'published' : 'draft']
 							)}
 						/>
-						<span className="truncate">{STATE_LABELS[state]}</span>
+						<span className="truncate">{PUBLICATION_LABELS[state]}</span>
 					</p>
 					{(state === 'live' || state === 'unsure') &&
 						publishState.publishedAt && (
