@@ -1,8 +1,10 @@
 import { pluralize } from '@shared/utils'
 
 import { DASHBOARD_CONFIRMATION_TOKEN } from '../../lib/domain/dashboard/dashboard-confirmation'
+import { nameProjects } from '../../lib/domain/invitation/invitation-copy'
 
 import type { DashboardConfirmationPlan } from '../../lib/domain/dashboard/dashboard-confirmation'
+import type { NamedProject } from '../../lib/domain/organization/organization-projects.server'
 
 /**
  * A destructive organization action waiting on confirmation: the copy to show,
@@ -12,6 +14,10 @@ export interface PendingOrganizationAction {
 	plan: DashboardConfirmationPlan
 	fields: Record<string, string>
 }
+
+/** "the private project Lounge chairs", "the private projects A and B". */
+export const describePrivate = (projects: readonly NamedProject[]) =>
+	`the private ${projects.length === 1 ? 'project' : 'projects'} ${nameProjects(projects.map(({ name }) => name))}`
 
 /** `openInvitations` are the ones this person sent and nobody answered yet. */
 export const leaveOrganizationAction = (
@@ -81,7 +87,9 @@ export function removeMemberAction(
 export function makeOwnerAction(
 	targetUserId: string,
 	displayName: string,
-	openInvitations: number
+	openInvitations: number,
+	/** Private projects the viewer opens only as owner. */
+	closing: readonly NamedProject[]
 ): PendingOrganizationAction {
 	return {
 		plan: {
@@ -91,6 +99,11 @@ export function makeOwnerAction(
 			consequences: [
 				'You lose what only owners and admins can do, such as managing members, billing and API keys, and deleting scenes',
 				'Only an owner can make you an owner again',
+				...(closing.length > 0
+					? [
+							`You lose access to ${describePrivate(closing)}, until they add you`
+						]
+					: []),
 				...(openInvitations > 0
 					? [
 							`${pluralize(openInvitations, 'open invitation')} you sent now come from them`

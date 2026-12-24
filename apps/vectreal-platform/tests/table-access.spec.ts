@@ -33,6 +33,8 @@ const MAY_QUERY: Record<string, string> = {
 		'joins what the person can open',
 	'lib/domain/project/project-members.server.ts':
 		'puts people on a project its caller resolved',
+	'lib/domain/organization/organization-projects.server.ts':
+		'joins what the reader can open',
 	'lib/domain/project/project-people.server.ts':
 		'finds the project among the ones the person can open, and asks who may choose its people',
 	'lib/domain/scene/server/scene-folder-repository.server.ts':
@@ -113,6 +115,8 @@ const MAY_READ_MEMBERSHIPS: Record<string, string> = {
 		'keeps the memberships',
 	'lib/domain/user/user-repository.server.ts':
 		"finds and creates a person's own organization, and lists theirs",
+	'lib/domain/organization/organization-projects.server.ts':
+		'names the projects of people already in the organization',
 	'lib/domain/project/project-people.server.ts':
 		'names who is on a project and who could be',
 	'lib/domain/user/account-deletion.server.ts':
