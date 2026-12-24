@@ -1,11 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
-
-export interface ProfileUpdateData {
-	role?: string | null
-	useCase?: string | null
-	companyName?: string | null
-	referralSource?: string | null
-}
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 
 import { getDbClient } from '../../../db/client'
 import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
@@ -15,6 +8,13 @@ import { users } from '../../../db/schema/core/users'
 import { projects } from '../../../db/schema/project/projects'
 import { reportServerError } from '../../observability/report-server-error.server'
 import { EmailConflictError } from './email-conflict'
+import {
+	givenOrganizationName,
+	givenProjectName,
+	isGivenOrganizationName,
+	NO_NAME,
+	personalName
+} from './given-names'
 
 import type { User } from '@supabase/supabase-js'
 
@@ -126,7 +126,7 @@ async function ensureUserExistsDb(
 		.values({
 			id: supabaseUser.id,
 			email,
-			name: supabaseUser.user_metadata?.name || supabaseUser.email || 'User',
+			name: supabaseUser.user_metadata?.name || supabaseUser.email || NO_NAME,
 			...(tosAcceptedAt !== null && { tosAcceptedAt })
 		})
 		.onConflictDoNothing()
@@ -153,6 +153,19 @@ async function ensureUserExistsDb(
 	}
 
 	return { user: inserted[0], isNewUser: true }
+}
+
+async function getUserNameDb(
+	dbClient: DbClient,
+	userId: string
+): Promise<string | null> {
+	const [user] = await dbClient
+		.select({ name: users.name })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+
+	return user?.name ?? null
 }
 
 async function createOrganizationDb(
@@ -248,8 +261,8 @@ async function getOrCreateDefaultOrganizationDb(
 		// Two first requests at once must agree, so the second waits here and
 		// then finds what the first one stored. `no key update` leaves inserts
 		// that only reference the user, such as a membership, unblocked.
-		await tx
-			.select({ id: users.id })
+		const [person] = await tx
+			.select({ name: users.name })
 			.from(users)
 			.where(eq(users.id, userId))
 			.for('no key update')
@@ -259,7 +272,11 @@ async function getOrCreateDefaultOrganizationDb(
 
 		const organization =
 			found?.organization ??
-			(await createOrganizationDb(tx as DbClient, userId, 'My Organization'))
+			(await createOrganizationDb(
+				tx as DbClient,
+				userId,
+				givenOrganizationName(person?.name ?? null)
+			))
 		await tx
 			.update(users)
 			.set({ defaultOrganizationId: organization.id })
@@ -330,7 +347,7 @@ async function getOrCreateDefaultProjectDb(
 			.insert(projects)
 			.values({
 				organizationId: orgId,
-				name: 'My Project'
+				name: givenProjectName(await getUserNameDb(dbClient, userId))
 			})
 			.returning()
 		project = newProject
@@ -440,29 +457,83 @@ export async function getUserByEmail(
 	return user[0] ?? null
 }
 
+/** What the person is called, or null when only their address is known. */
+export async function getPersonalName(userId: string): Promise<string | null> {
+	return personalName(await getUserNameDb(db, userId))
+}
+
+export interface OnboardingAnswers {
+	/** Asked only of someone without a name. */
+	name: string | null
+	role: string | null
+	useCase: string | null
+	companyName: string | null
+	referralSource: string | null
+}
+
+/**
+ * Saves the onboarding answers, and names the person's own organization and
+ * first project after them, or the organization after their company.
+ *
+ * It replaces only a name we gave, so one somebody typed stays, also when
+ * onboarding runs again.
+ */
+export async function saveOnboarding(
+	userId: string,
+	{ name, ...answers }: OnboardingAnswers
+): Promise<void> {
+	await db.transaction(async (tx) => {
+		const [before] = await tx
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.for('no key update')
+		if (!before) {
+			throw new Error('User not found')
+		}
+
+		// One they have by now stays, also when an open page still asked for it.
+		const personName =
+			personalName(before.name) ?? personalName(name) ?? before.name
+		await tx
+			.update(users)
+			.set({ ...answers, name: personName })
+			.where(eq(users.id, userId))
+
+		const own = await findDefaultOrganizationDb(tx as DbClient, userId)
+		if (!own) return
+		const { organization } = own
+
+		if (isGivenOrganizationName(organization.name, before.name)) {
+			await tx
+				.update(organizations)
+				.set({ name: answers.companyName ?? givenOrganizationName(personName) })
+				.where(eq(organizations.id, organization.id))
+		}
+
+		// By name, because no column says which project came first.
+		await tx
+			.update(projects)
+			.set({ name: givenProjectName(personName) })
+			.where(
+				and(
+					eq(projects.organizationId, organization.id),
+					inArray(projects.name, [
+						givenProjectName(null),
+						givenProjectName(before.name)
+					])
+				)
+			)
+	})
+}
+
 export async function updateUserProfile(
 	userId: string,
-	updates: {
-		name?: string
-		role?: string | null
-		useCase?: string | null
-		companyName?: string | null
-		referralSource?: string | null
-	}
+	{ name }: { name: string }
 ): Promise<typeof users.$inferSelect> {
 	const [updatedUser] = await db
 		.update(users)
-		.set({
-			...(updates.name !== undefined && { name: updates.name }),
-			...(updates.role !== undefined && { role: updates.role }),
-			...(updates.useCase !== undefined && { useCase: updates.useCase }),
-			...(updates.companyName !== undefined && {
-				companyName: updates.companyName
-			}),
-			...(updates.referralSource !== undefined && {
-				referralSource: updates.referralSource
-			})
-		})
+		.set({ name })
 		.where(eq(users.id, userId))
 		.returning()
 
