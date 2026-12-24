@@ -284,7 +284,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 	actionResult,
 	defaultShouldRevalidate
 }) => {
-	if (ownReload.take()) return true
+	if (ownReload.isRunning()) return true
 	return shouldRevalidateForRouteParams({
 		currentParams,
 		nextParams,
@@ -341,7 +341,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 	const { revalidate } = useRevalidator()
 	const metadata = useSceneMetadata(scene, {
 		savesArePrivate: publication.savesArePrivate,
-		onSaved: () => void ownReload.request(revalidate)
+		onSaved: () => void ownReload.run(revalidate)
 	})
 	const sceneState = metadata.scene
 	const colorScheme = useAppColorScheme()

@@ -449,10 +449,12 @@ describe('the dashboard scene page', () => {
 
 	it('reads itself again after a rename, which may be the first change to wait', () => {
 		expect(route).toMatch(
-			/useSceneMetadata\(scene, \{\s*savesArePrivate: publication\.savesArePrivate,\s*onSaved: \(\) => void ownReload\.request\(revalidate\)\s*\}\)/
+			/useSceneMetadata\(scene, \{\s*savesArePrivate: publication\.savesArePrivate,\s*onSaved: \(\) => void ownReload\.run\(revalidate\)\s*\}\)/
 		)
 		// What the two do is `own-reload.spec.ts`.
-		expect(route).toMatch(/\}\) => \{\s*if \(ownReload\.take\(\)\) return true/)
+		expect(route).toMatch(
+			/\}\) => \{\s*if \(ownReload\.isRunning\(\)\) return true/
+		)
 		expect(route).toContain('publication={publication}')
 	})
 

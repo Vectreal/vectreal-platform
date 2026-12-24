@@ -3,20 +3,21 @@
  * a route whose `shouldRevalidate` skips those. Both look the same to it:
  * nothing submitted, and the same address.
  *
- * One per route module, in the browser. The request is spent on the first
- * answer, so a later reload is not taken for it.
+ * One per route module, in the browser. React Router asks `shouldRevalidate`
+ * several times per reload and goes by the last answer, so the answer holds
+ * until the reload has ended.
  */
 export function createOwnReload() {
-	let isRequested = false
+	let running = 0
 	return {
-		request(revalidate: () => Promise<void>) {
-			isRequested = true
-			return revalidate()
+		async run(revalidate: () => Promise<void>) {
+			running += 1
+			try {
+				await revalidate()
+			} finally {
+				running -= 1
+			}
 		},
-		take(): boolean {
-			const wasRequested = isRequested
-			isRequested = false
-			return wasRequested
-		}
+		isRunning: () => running > 0
 	}
 }

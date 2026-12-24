@@ -176,14 +176,42 @@ describe('what a publish would change, by name', () => {
 			live: {
 				name: 'Chair',
 				description: '',
-				settings: store.get(sceneViewerSettingsAtom)
+				settings: store.get(sceneViewerSettingsAtom),
+				optimizationSettings: balancedPreset
 			}
 		})
+		store.set(optimizationAtom, (prev) => ({
+			...prev,
+			derivedFrom: balancedPreset
+		}))
 		store.set(presentationAtom, (prev) => ({
 			...prev,
 			compressTexturesForGpu: false
 		}))
 		expect(read(useUnpublishedChanges)).toEqual(['Publish settings'])
+	})
+
+	it('leaves the switch out when it keeps what the old preset did', () => {
+		open({
+			savesArePrivate: true,
+			publishedIsCurrent: false,
+			live: {
+				name: 'Chair',
+				description: '',
+				settings: store.get(sceneViewerSettingsAtom),
+				optimizationSettings: null
+			}
+		})
+		// Off by the original's default before, and off by hand now.
+		store.set(optimizationAtom, (prev) => ({
+			...prev,
+			derivedFrom: balancedPreset
+		}))
+		store.set(presentationAtom, (prev) => ({
+			...prev,
+			compressTexturesForGpu: false
+		}))
+		expect(read(useUnpublishedChanges)).toEqual(['Optimization'])
 	})
 
 	it('names a setting once when it is what the file differs in', () => {

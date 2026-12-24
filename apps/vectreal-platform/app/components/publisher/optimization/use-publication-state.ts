@@ -8,6 +8,7 @@ import {
 	visitorsVersionDate,
 	type PublicationState
 } from '../../../lib/domain/scene/publication-status'
+import { shouldCompressTexturesForGpu } from '../../../lib/domain/scene/scene-presentation'
 import {
 	describeUnpublishedChanges,
 	SCENE_CHANGES,
@@ -34,6 +35,7 @@ import {
 } from './use-publish-size-projection'
 
 import type { ScenePublishStateResponse } from '../../../types/api'
+import type { ScenePresentationSettings } from '@vctrl/core'
 
 /**
  * Whether visitors see a save of the open scene only once it is published, as
@@ -112,11 +114,22 @@ export function useUnpublishedChanges(): SceneChange[] {
 			const before =
 				(latestSceneStats?.live ?? latestSceneStats)?.optimizationSettings ??
 				originalPreset
-			const { compressTexturesForGpu } =
-				(latestSceneStats?.live?.settings ?? savedSettings)?.presentation ?? {}
+			const live = (latestSceneStats?.live?.settings ?? savedSettings)
+				?.presentation
+			const isEncoded = (
+				of: ScenePresentationSettings | undefined,
+				optimization: typeof before
+			) =>
+				shouldCompressTexturesForGpu(of, {
+					isOriginalPreset: optimizationsMatch(optimization, originalPreset)
+				})
 			// Of the settings, only this one changes the file and nothing else, so
-			// the comparison of settings does not name it.
-			if (compressTexturesForGpu !== presentation?.compressTexturesForGpu) {
+			// the comparison of settings does not name it. Unset, it follows the
+			// preset, which names a change of both.
+			if (
+				live?.compressTexturesForGpu !== presentation?.compressTexturesForGpu &&
+				isEncoded(live, before) !== isEncoded(presentation, optimizations)
+			) {
 				changes.add('Publish settings')
 			}
 			if (!optimizationsMatch(before, optimizations)) {

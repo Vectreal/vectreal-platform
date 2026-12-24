@@ -11,19 +11,40 @@ import { createOwnReload } from './own-reload'
 it('runs the loader for the page itself, and not for a tab return', async () => {
 	const loader = vi.fn(() => null)
 	const ownReload = createOwnReload()
-	const router = createMemoryRouter([
-		{ path: '/', loader, shouldRevalidate: () => ownReload.take() }
-	])
+	const router = createMemoryRouter(
+		[{ path: '/', loader, shouldRevalidate: () => ownReload.isRunning() }],
+		{
+			// As single fetch does: it asks again, and goes by the last answer.
+			dataStrategy: async ({ matches }) => {
+				const results: Record<string, { type: 'data'; result: unknown }> = {}
+				for (const match of matches) {
+					match.shouldCallHandler()
+					await Promise.resolve()
+					if (!match.shouldCallHandler()) continue
+					results[match.route.id] = { type: 'data', result: loader() }
+				}
+				return results
+			}
+		}
+	)
 	await vi.waitFor(() => expect(router.state.initialized).toBe(true))
 	loader.mockClear()
 
 	await router.revalidate()
 	expect(loader).not.toHaveBeenCalled()
 
-	await ownReload.request(() => router.revalidate())
+	await ownReload.run(() => router.revalidate())
 	expect(loader).toHaveBeenCalledOnce()
 
 	await router.revalidate()
 	expect(loader).toHaveBeenCalledOnce()
 	router.dispose()
+})
+
+it('ends with a reload that failed', async () => {
+	const ownReload = createOwnReload()
+	await expect(
+		ownReload.run(() => Promise.reject(new Error('offline')))
+	).rejects.toThrow('offline')
+	expect(ownReload.isRunning()).toBe(false)
 })
