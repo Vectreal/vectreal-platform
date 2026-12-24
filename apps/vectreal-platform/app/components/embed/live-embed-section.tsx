@@ -1,13 +1,12 @@
 import { Button } from '@shared/components/ui/button'
 import { Skeleton } from '@shared/components/ui/skeleton'
-import { ExternalLink, MessageSquareCode } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { type FC } from 'react'
 import { Link } from 'react-router'
 
-import { useClipboardCopy } from '../../hooks/use-clipboard-copy'
 import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
 import { DetailPanelSection } from '../layout-components'
-import { EmbedSnippetCard } from './embed-snippet-card'
+import { CopyEmbedButton } from './copy-embed-button'
 import { CONTENT_LINK_CLASS } from './heading-link'
 import { useEmbedCode } from './use-embed-code'
 
@@ -40,23 +39,22 @@ interface LiveEmbedSectionProps {
 
 /**
  * The live scene's embed, first in the Publisher's publish panel: who can see
- * it, the keyless snippet, and the same snippet handed to a coding agent.
+ * it, and one button that copies the keyless snippet in any of its formats.
  *
- * Keyless only. A snippet that carries a key is in Publish settings, beside
- * the key picker it needs.
+ * Keyless only. The code itself, and a snippet that carries a key, are in
+ * Publish settings, beside the key picker.
  */
 export const LiveEmbedSection: FC<LiveEmbedSectionProps> = ({
 	sceneId,
 	projectId,
 	keysApi
 }) => {
-	const { code, ready, openEmbedUrl, agentPrompt } = useEmbedCode({
+	const embed = useEmbedCode({
 		sceneId,
 		projectId,
 		keysApi,
 		useKey: false
 	})
-	const clipboard = useClipboardCopy()
 	const visibility = embedVisibilityLine(keysApi)
 	const showsOnListedSites = visibility === EMBED_COPY.visibilityListedSites
 
@@ -98,31 +96,11 @@ export const LiveEmbedSection: FC<LiveEmbedSectionProps> = ({
 				)
 			)}
 
-			{ready ? (
-				<>
-					<EmbedSnippetCard code={code} ready={ready} onTest={openEmbedUrl} />
-					<Button
-						type="button"
-						variant="outline"
-						className="w-full"
-						onClick={() =>
-							void clipboard.copy('agent', () => agentPrompt('agent'), {
-								success: EMBED_COPY.copyAgentPromptSuccess,
-								failure: EMBED_COPY.copyAgentPromptFailure,
-								unavailable: EMBED_COPY.clipboardUnavailable
-							})
-						}
-					>
-						<MessageSquareCode />
-						{clipboard.copiedId === 'agent'
-							? EMBED_COPY.copied
-							: EMBED_COPY.copyForAgent}
-					</Button>
-				</>
+			{embed.ready ? (
+				<CopyEmbedButton embed={embed} />
 			) : (
-				// The URL view's height (three lines of a production URL) until the page
-				// origin is read.
-				<Skeleton aria-hidden className="h-30 w-full rounded-xl" />
+				// The button's height until the page origin is read.
+				<Skeleton aria-hidden className="h-9 w-full rounded-full" />
 			)}
 		</DetailPanelSection>
 	)

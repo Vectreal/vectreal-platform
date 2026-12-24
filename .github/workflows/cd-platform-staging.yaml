@@ -31,9 +31,17 @@ permissions:
   contents: read
   packages: write
 
+# A deploy that has started finishes. With `true`, each merge cancelled the
+# deploy before it: 14 merges in a row on 2026-12-24 left staging on a commit
+# from before all of them, and a cancel can land inside the migration step.
+#
+# Merges in between are still skipped: GitHub keeps one pending run per group,
+# and a newer one replaces it, so the next deploy is the latest waiting commit.
+# A run whose first job still waits for a runner already holds the group and is
+# not replaced.
 concurrency:
   group: cd-platform-staging-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   migrate-staging:

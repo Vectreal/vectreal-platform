@@ -60,6 +60,7 @@ describe('projects the app creates without a slug', () => {
 			{ id: defaultOrgId, name: `list-${defaultOrgId}`, ownerId }
 		])
 		await db.insert(schema.organizationMemberships).values([
+			{ userId: ownerId, organizationId: orgId, role: 'owner' },
 			{ userId: ownerId, organizationId: emptyOrgId, role: 'owner' },
 			{ userId: ownerId, organizationId: defaultOrgId, role: 'owner' }
 		])
@@ -89,7 +90,10 @@ describe('projects the app creates without a slug', () => {
 	})
 
 	it("lists one organization's projects by name, with only id and name", async () => {
-		const listed = await projectRepository.listOrganizationProjects(orgId)
+		const listed = await projectRepository.listOrganizationProjects(
+			orgId,
+			ownerId
+		)
 
 		expect(listed).toEqual([
 			{ id: expect.any(String), name: 'Chairs' },
@@ -110,7 +114,7 @@ describe('projects the app creates without a slug', () => {
 
 	it('lists nothing for an organization without projects', async () => {
 		await expect(
-			projectRepository.listOrganizationProjects(randomUUID())
+			projectRepository.listOrganizationProjects(randomUUID(), ownerId)
 		).resolves.toEqual([])
 	})
 
@@ -134,7 +138,7 @@ describe('projects the app creates without a slug', () => {
 			defaultOrgId
 		)
 
-		expect(project.name).toBe('My Project')
+		expect(project.name).toBe("Owner's project")
 		expect(project.slug).toMatch(UUID)
 		const [row] = await db
 			.select()

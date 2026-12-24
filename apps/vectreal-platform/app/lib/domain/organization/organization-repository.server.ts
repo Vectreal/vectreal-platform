@@ -1,10 +1,12 @@
 import { and, asc, count, eq, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 
 import {
 	getDbClient,
 	type DbExecutor,
 	type DbTransaction
 } from '../../../db/client'
+import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
@@ -26,8 +28,11 @@ import type {
 	DashboardOperation,
 	MembershipRole
 } from '../dashboard/dashboard-operations'
+import type { OrganizationSize } from './organization-summary'
 
 const db = getDbClient()
+
+const memberRows = alias(organizationMemberships, 'member_rows')
 
 export interface OrganizationMember {
 	membership: typeof organizationMemberships.$inferSelect
@@ -140,6 +145,47 @@ export async function getOrganizationProjectsTotal(
 		.where(eq(projects.organizationId, organizationId))
 
 	return rows[0]?.count ?? 0
+}
+
+/**
+ * The people, projects and plan of each of the user's organizations, by
+ * organization. The memberships of `userId` are the whole scope.
+ */
+export async function getOrganizationSizesForUser(
+	userId: string
+): Promise<Map<string, OrganizationSize>> {
+	const rows = await db
+		.select({
+			organizationId: organizationMemberships.organizationId,
+			members: count(memberRows.userId),
+			projects: db.$count(
+				projects,
+				eq(projects.organizationId, organizationMemberships.organizationId)
+			),
+			plan: orgSubscriptions.plan
+		})
+		.from(organizationMemberships)
+		.innerJoin(
+			memberRows,
+			eq(memberRows.organizationId, organizationMemberships.organizationId)
+		)
+		.leftJoin(
+			orgSubscriptions,
+			eq(
+				orgSubscriptions.organizationId,
+				organizationMemberships.organizationId
+			)
+		)
+		.where(eq(organizationMemberships.userId, userId))
+		.groupBy(organizationMemberships.organizationId, orgSubscriptions.plan)
+
+	return new Map(
+		rows.map(({ organizationId, plan, ...counts }) => [
+			organizationId,
+			// No subscription row is the free plan, as in `getOrgSubscription`.
+			{ ...counts, plan: plan ?? 'free' }
+		])
+	)
 }
 
 export async function updateOrganizationName(

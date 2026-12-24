@@ -2,7 +2,14 @@ import { cn } from '@shared/utils'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { prefersReducedMotion } from '../../lib/motion/motion-tokens'
+import { StorySteps } from './story-steps'
 import { useScrollStations } from './use-scroll-stations'
+
+/** One step of a story: its name among the steps, and what it says. */
+export interface StoryStep {
+	name: string
+	caption: ReactNode
+}
 
 /**
  * A scroll story: media pinned under the nav while the page scrolls about
@@ -10,6 +17,10 @@ import { useScrollStations } from './use-scroll-stations'
  * on a phone) that fades in as its station arrives and out as it leaves. The
  * media is told which station the scroll has reached and shows it whole, so
  * the story only ever rests on a station (`useScrollStations`).
+ *
+ * Under the caption stand the story's steps by name (`StorySteps`), in the
+ * same place whichever caption is on show, so a reader can press on through
+ * the story and out of it below.
  *
  * The home page's library band and its chair story are both this. A caption
  * not on show is inert, so a control inside one is reachable only while it
@@ -27,7 +38,7 @@ import { useScrollStations } from './use-scroll-stations'
 export function ScrollStory({
 	label,
 	stage,
-	captions,
+	steps,
 	onStation,
 	wideStage = false,
 	bleed = false,
@@ -37,8 +48,8 @@ export function ScrollStory({
 	label: string
 	/** The pinned media, for the station the scroll has reached. */
 	stage: (station: number) => ReactNode
-	/** One caption per station, in order. */
-	captions: readonly ReactNode[]
+	/** One step per station, in order. */
+	steps: readonly StoryStep[]
 	onStation?: (station: number) => void
 	/** Gives the media two thirds of a wide screen, for media whose detail has to read. */
 	wideStage?: boolean
@@ -51,13 +62,14 @@ export function ScrollStory({
 	 */
 	moveMs?: number
 }) {
-	const stations = captions.length
+	const stations = steps.length
 	const runwayRef = useRef<HTMLDivElement>(null)
 	const pinRef = useRef<HTMLDivElement>(null)
+	const endRef = useRef<HTMLDivElement>(null)
 	const [moving, setMoving] = useState(false)
 	useEffect(() => setMoving(!prefersReducedMotion()), [])
 	const [station, setStation] = useState(0)
-	useScrollStations({
+	const scrollToStation = useScrollStations({
 		runwayRef,
 		stageRef: pinRef,
 		stations,
@@ -67,12 +79,19 @@ export function ScrollStory({
 			onStation?.(next)
 		}
 	})
+	const goTo = (next: number) => {
+		if (next < stations) return scrollToStation(next)
+		// Focus goes along, so a reader by keyboard or screen reader goes on from below the story.
+		endRef.current?.focus({ preventScroll: true })
+		endRef.current?.scrollIntoView({ behavior: 'smooth' })
+	}
 
 	return (
 		<div
 			ref={runwayRef}
 			role="group"
 			aria-label={label}
+			className="relative"
 			// The pinned view's travel is a viewport per station: the runway is one more, for the view itself.
 			style={moving ? { height: `calc(${stations + 1} * 100svh)` } : undefined}
 		>
@@ -101,45 +120,63 @@ export function ScrollStory({
 				>
 					{stage(station)}
 				</div>
-				<ol
+				<div
 					className={cn(
-						moving ? 'grid' : 'flex flex-col gap-10',
+						'flex flex-col gap-3',
 						moving &&
 							bleed &&
-							// Over the media, lined up with the sheet's column; only a caption takes presses.
+							// Over the media, lined up with the sheet's column; only what it holds takes presses.
 							// Below xl it stands higher, clear of media that runs in under it.
 							'xl:pt-below-nav lg:pointer-events-none lg:z-10 lg:ml-[calc(var(--frame-x)+var(--frame-pad))] lg:w-84 lg:[grid-area:1/1] lg:*:pointer-events-auto'
 					)}
 				>
-					{captions.map((caption, index) => {
-						const shown = !moving || index === station
-						return (
-							<li
-								key={index}
-								aria-current={moving && shown ? 'step' : undefined}
-								inert={!shown}
-								className={cn(
-									moving &&
-										'transition-opacity duration-(--duration-slow) ease-(--ease-out) [grid-area:1/1] motion-reduce:transition-none',
-									// A list item is muted by default, which falls short of AA on a studio backdrop.
-									moving && bleed && 'lg:text-foreground',
-									!shown && 'opacity-0'
-								)}
-								style={
-									moveMs
-										? {
-												transitionDuration: `${moveMs / 3}ms`,
-												transitionDelay: shown ? `${moveMs / 2}ms` : '0ms'
-											}
-										: undefined
-								}
-							>
-								{caption}
-							</li>
-						)
-					})}
-				</ol>
+					<ol className={moving ? 'grid' : 'flex flex-col gap-10'}>
+						{steps.map(({ name, caption }, index) => {
+							const shown = !moving || index === station
+							return (
+								<li
+									key={name}
+									inert={!shown}
+									className={cn(
+										moving &&
+											'transition-opacity duration-(--duration-slow) ease-(--ease-out) [grid-area:1/1] motion-reduce:transition-none',
+										// A list item is muted by default, which falls short of AA on a studio backdrop.
+										moving && bleed && 'lg:text-foreground',
+										!shown && 'opacity-0'
+									)}
+									style={
+										moveMs
+											? {
+													transitionDuration: `${moveMs / 3}ms`,
+													transitionDelay: shown ? `${moveMs / 2}ms` : '0ms'
+												}
+											: undefined
+									}
+								>
+									{caption}
+								</li>
+							)
+						})}
+					</ol>
+					{moving && (
+						<StorySteps
+							names={steps.map(({ name }) => name)}
+							station={station}
+							onGoTo={goTo}
+						/>
+					)}
+				</div>
 			</div>
+			<div
+				ref={endRef}
+				tabIndex={-1}
+				// At the runway's end; in the flow it would follow the pinned view, at the start.
+				className={cn(
+					'scroll-mt-below-nav absolute inset-x-0 bottom-0 outline-none',
+					// A bleed story fills the window up to its end, so its end goes behind the scrolled nav, 52px tall, or a strip of the media stays under it.
+					bleed && 'lg:scroll-mt-12'
+				)}
+			/>
 		</div>
 	)
 }

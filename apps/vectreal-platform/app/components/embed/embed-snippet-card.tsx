@@ -16,45 +16,16 @@ import { ChevronDown, Copy, ExternalLink } from 'lucide-react'
 import { useState, type FC } from 'react'
 
 import { useClipboardCopy } from '../../hooks/use-clipboard-copy'
-import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
+import { EMBED_COPY, EMBED_FORMATS } from '../../lib/domain/embed/embed-snippet'
 
-/**
- * The three ways to take the same embed away.
- *
- * They used to be two parcels: an `Embed URL` section with its own input, copy
- * button and caption, and an `Embed Code` section with HTML and SDK tabs - as
- * though the URL were a second thing to configure rather than the same artifact
- * with the markup stripped off. It is one artifact and three views of it.
- */
-const VIEWS = [
-	{
-		id: 'url',
-		tab: EMBED_COPY.tabUrl,
-		copy: EMBED_COPY.copyUrl,
-		success: EMBED_COPY.copyUrlSuccess,
-		failure: EMBED_COPY.copyUrlFailure
-	},
-	{
-		id: 'html',
-		tab: EMBED_COPY.tabHtml,
-		copy: EMBED_COPY.copyHtml,
-		success: EMBED_COPY.copyHtmlSuccess,
-		failure: EMBED_COPY.copyHtmlFailure
-	},
-	{
-		id: 'sdk',
-		tab: EMBED_COPY.tabSdk,
-		copy: EMBED_COPY.copySdk,
-		success: EMBED_COPY.copySdkSuccess,
-		failure: EMBED_COPY.copySdkFailure
-	}
-] as const
-
-type ViewId = (typeof VIEWS)[number]['id']
+import type {
+	EmbedFormat,
+	EmbedFormatId
+} from '../../lib/domain/embed/embed-snippet'
 
 interface EmbedSnippetCardProps {
 	/** One string per view. Empty until a key is selected. */
-	code: Record<ViewId, string>
+	code: Record<EmbedFormatId, string>
 	/** Whether there is a snippet to copy at all: a key is selected. */
 	ready: boolean
 	onTest: () => void
@@ -66,12 +37,13 @@ export const EmbedSnippetCard: FC<EmbedSnippetCardProps> = ({
 	onTest
 }) => {
 	// The URL first and open: one line to read, where the markup is a page.
-	const [view, setView] = useState<ViewId>('url')
+	const [view, setView] = useState<EmbedFormatId>('url')
 	const clipboard = useClipboardCopy()
 
-	const active = VIEWS.find((candidate) => candidate.id === view) ?? VIEWS[0]
+	const active =
+		EMBED_FORMATS.find((candidate) => candidate.id === view) ?? EMBED_FORMATS[0]
 
-	const copyView = (target: (typeof VIEWS)[number]) => {
+	const copyView = (target: EmbedFormat) => {
 		/*
 		  Guarded on the value, not only on the controls being disabled. Radix
 		  keeps an open menu mounted whatever its trigger does, and `disabled` on a
@@ -91,9 +63,9 @@ export const EmbedSnippetCard: FC<EmbedSnippetCardProps> = ({
 	}
 
 	return (
-		<Tabs value={view} onValueChange={(next) => setView(next as ViewId)}>
+		<Tabs value={view} onValueChange={(next) => setView(next as EmbedFormatId)}>
 			<TabsList className="w-full">
-				{VIEWS.map((candidate) => (
+				{EMBED_FORMATS.map((candidate) => (
 					/*
 					  Marked by its border, not by a background.
 
@@ -216,7 +188,7 @@ export const EmbedSnippetCard: FC<EmbedSnippetCardProps> = ({
 								</Button>
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end" sideOffset={6}>
-								{VIEWS.map((candidate) => (
+								{EMBED_FORMATS.map((candidate) => (
 									/*
 									  Disabled per item, not only on the trigger. Radix keeps an
 									  open menu mounted regardless of its trigger's state, so a
@@ -238,7 +210,7 @@ export const EmbedSnippetCard: FC<EmbedSnippetCardProps> = ({
 					</div>
 				</div>
 
-				{VIEWS.map((candidate) => (
+				{EMBED_FORMATS.map((candidate) => (
 					/*
 					  `focus-visible:` because Radix gives every `TabsContent` a
 					  `tabIndex={0}` and the primitive sets `outline-none`, so this is a

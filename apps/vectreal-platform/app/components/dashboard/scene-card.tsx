@@ -4,8 +4,10 @@ import { FolderInput, Trash2 } from 'lucide-react'
 import { EntityCard } from './entity-card'
 import { RelativeTime } from './relative-time'
 import { SceneStatusTag } from './scene-status'
+import { UpdatingLabel } from './updating-label'
 
 import type { SceneStatus } from '../../lib/domain/dashboard/dashboard-confirmation'
+import type { ReactNode } from 'react'
 
 /**
  * A scene as every dashboard list needs it.
@@ -18,7 +20,8 @@ export interface SceneSummary {
 	id: string
 	name: string
 	projectId: string
-	projectName: string
+	/** Left out where the page already names the project. */
+	projectName?: string
 	status: SceneStatus
 	thumbnailUrl?: null | string
 	thumbnailPlaceholder?: null | string
@@ -28,6 +31,10 @@ export interface SceneSummary {
 interface SceneCardProps {
 	scene: SceneSummary
 	className?: string
+	/** Replaces the default menu of moving and deleting. */
+	menuItems?: ReactNode
+	/** A rename, move or delete of it is running. */
+	isUpdating?: boolean
 	onMove?: (scene: SceneSummary) => void
 	onDelete?: (scene: SceneSummary) => void
 }
@@ -47,6 +54,8 @@ interface SceneCardProps {
 export function SceneCard({
 	scene,
 	className,
+	menuItems,
+	isUpdating,
 	onMove,
 	onDelete
 }: SceneCardProps) {
@@ -60,12 +69,17 @@ export function SceneCard({
 			thumbnailPlaceholder={scene.thumbnailPlaceholder}
 			status={<SceneStatusTag status={scene.status} />}
 			footer={
-				<>
-					Edited <RelativeTime at={scene.updatedAt} />
-				</>
+				isUpdating ? (
+					<UpdatingLabel />
+				) : (
+					<>
+						Edited <RelativeTime at={scene.updatedAt} />
+					</>
+				)
 			}
 			menuItems={
-				onMove || onDelete ? (
+				menuItems ??
+				(onMove || onDelete ? (
 					<>
 						<DropdownMenuItem
 							disabled={!onMove}
@@ -83,7 +97,7 @@ export function SceneCard({
 							Delete scene
 						</DropdownMenuItem>
 					</>
-				) : undefined
+				) : undefined)
 			}
 		/>
 	)

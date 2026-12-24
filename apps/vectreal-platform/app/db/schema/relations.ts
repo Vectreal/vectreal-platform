@@ -16,6 +16,7 @@ import { sceneAssets } from './project/scene-assets'
 import { sceneFolders } from './project/scene-folders'
 import { sceneHotspots } from './project/scene-hotspots'
 import { scenePublished } from './project/scene-published'
+import { scenePublishedAssets } from './project/scene-published-assets'
 import { sceneSettings } from './project/scene-settings'
 import { sceneStats } from './project/scene-stats'
 import { scenes } from './project/scenes'
@@ -198,7 +199,8 @@ export const assetsRelations = relations(assets, ({ one, many }) => ({
 		references: [users.id]
 	}),
 	sceneAssets: many(sceneAssets),
-	publishedScenes: many(scenePublished)
+	publishedScenes: many(scenePublished),
+	scenePublishedAssets: many(scenePublishedAssets)
 }))
 
 // Folder relations
@@ -228,24 +230,42 @@ export const sceneStatsRelations = relations(sceneStats, ({ one }) => ({
 }))
 
 // Scene published relations
-export const scenePublishedRelations = relations(scenePublished, ({ one }) => ({
-	scene: one(scenes, {
-		fields: [scenePublished.sceneId],
-		references: [scenes.id]
-	}),
-	asset: one(assets, {
-		fields: [scenePublished.assetId],
-		references: [assets.id]
-	}),
-	sceneSettings: one(sceneSettings, {
-		fields: [scenePublished.sceneSettingsId],
-		references: [sceneSettings.id]
-	}),
-	publishedByUser: one(users, {
-		fields: [scenePublished.publishedBy],
-		references: [users.id]
+export const scenePublishedRelations = relations(
+	scenePublished,
+	({ one, many }) => ({
+		liveCopyAssets: many(scenePublishedAssets),
+		scene: one(scenes, {
+			fields: [scenePublished.sceneId],
+			references: [scenes.id]
+		}),
+		asset: one(assets, {
+			fields: [scenePublished.assetId],
+			references: [assets.id]
+		}),
+		sceneSettings: one(sceneSettings, {
+			fields: [scenePublished.sceneSettingsId],
+			references: [sceneSettings.id]
+		}),
+		publishedByUser: one(users, {
+			fields: [scenePublished.publishedBy],
+			references: [users.id]
+		})
 	})
-}))
+)
+
+export const scenePublishedAssetsRelations = relations(
+	scenePublishedAssets,
+	({ one }) => ({
+		publication: one(scenePublished, {
+			fields: [scenePublishedAssets.sceneId],
+			references: [scenePublished.sceneId]
+		}),
+		asset: one(assets, {
+			fields: [scenePublishedAssets.assetId],
+			references: [assets.id]
+		})
+	})
+)
 
 // Billing relations
 export const orgSubscriptionsRelations = relations(

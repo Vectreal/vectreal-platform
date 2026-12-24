@@ -152,14 +152,9 @@ export function ProjectMultiSelect({
 												checked={isSelected}
 												className="pointer-events-none"
 											/>
-											<div className="flex flex-col">
-												<span className="text-sm font-medium">
-													{project.name}
-												</span>
-												<span className="text-muted-foreground text-xs">
-													{project.id}
-												</span>
-											</div>
+											<span className="text-sm font-medium">
+												{project.name}
+											</span>
 										</div>
 										{isSelected && (
 											<Check className="text-foreground ml-auto size-4" />

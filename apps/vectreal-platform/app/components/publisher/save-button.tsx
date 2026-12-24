@@ -70,24 +70,28 @@ const SaveButton = ({
 	const saveVisual = justSaved
 		? {
 				key: 'just-saved',
+				isSettled: true,
 				label: 'Saved',
 				icon: <Check size={16} className="inline" />
 			}
 		: isSaving
 			? {
 					key: 'saving',
+					isSettled: true,
 					label: 'Saving...',
 					icon: <LoaderCircle size={16} className="inline animate-spin" />
 				}
 			: saveAvailability.reason === 'no-model'
 				? {
 						key: 'no-model',
+						isSettled: false,
 						label: 'Save',
 						icon: <CircleFadingArrowUp size={16} className="inline" />
 					}
 				: !userId
 					? {
 							key: 'auth',
+							isSettled: false,
 							label: 'Sign In to Save',
 							icon: <CircleFadingArrowUp size={16} className="inline" />
 						}
@@ -96,11 +100,13 @@ const SaveButton = ({
 						  saveAvailability.reason === 'opening'
 						? {
 								key: 'saved',
+								isSettled: true,
 								label: 'Saved',
 								icon: <Cloud size={16} className="inline" />
 							}
 						: {
 								key: 'ready',
+								isSettled: false,
 								label: 'Save',
 								icon: <CircleFadingArrowUp size={16} className="inline" />
 							}
@@ -119,17 +125,24 @@ const SaveButton = ({
 	return (
 		<Button
 			variant="ghost"
-			// Labelled at every width: an icon alone could not say which of four
-			// states (save, saved, sign in, optimize first) the button is in.
+			// Labelled at every width while there is something to do: an icon alone
+			// could not tell Save from Sign In to Save. On a phone it shows one of
+			// the two, the label or a settled state's icon, which leaves the
+			// scene's name its room.
 			className={cn(
-				'flex items-center justify-start gap-2 rounded-xl px-3 sm:gap-2.5 sm:px-4',
+				'flex items-center justify-start gap-2 rounded-xl px-2 sm:gap-2.5 sm:px-4',
 				justSaved && 'text-emerald-500 dark:text-emerald-400'
 			)}
 			aria-label={saveVisual.label}
 			disabled={isSaveDisabled}
 			onClick={handleSaveScene}
 		>
-			<span className="relative flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden">
+			<span
+				className={cn(
+					'relative flex h-4 w-4 shrink-0 items-center justify-center overflow-hidden',
+					!saveVisual.isSettled && 'max-sm:hidden'
+				)}
+			>
 				<span
 					key={saveVisual.key}
 					className={cn(
@@ -140,7 +153,12 @@ const SaveButton = ({
 					{saveVisual.icon}
 				</span>
 			</span>
-			<span className="grid min-w-0 flex-1 overflow-hidden text-left">
+			<span
+				className={cn(
+					'grid min-w-0 flex-1 overflow-hidden text-left',
+					saveVisual.isSettled && 'max-sm:sr-only'
+				)}
+			>
 				<span key={saveVisual.key} className={cn('truncate', contentAnimation)}>
 					{saveVisual.label}
 				</span>

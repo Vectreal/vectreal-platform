@@ -18,9 +18,10 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
 	const userProjects = await getUserProjects(authResult.user.id)
 	const projects = userProjects
-		.map(({ project }) => ({
+		.map(({ project, organizationName }) => ({
 			id: project.id,
-			name: project.name
+			name: project.name,
+			organizationName
 		}))
 		.sort((left, right) => left.name.localeCompare(right.name))
 

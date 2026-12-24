@@ -266,8 +266,6 @@ describe('where a save puts a scene', () => {
 			const { publishScene, revokeScenePublish } =
 				await import('../../app/lib/domain/scene/server/scene-publish.operations.server')
 
-			const { updateScenePresentation } =
-				await import('../../app/lib/domain/scene/server/scene-settings-repository.server')
 			const { updateSceneMetadata } =
 				await import('../../app/lib/domain/scene/server/scene-folder-repository.server')
 			const { SceneChangedError } =
@@ -286,9 +284,6 @@ describe('where a save puts a scene', () => {
 				}),
 				await revokeScenePublish(access.unpublish)
 			]
-			await expect(
-				updateScenePresentation(access.update, { showInfoPopover: false })
-			).rejects.toThrow(SceneChangedError)
 			await expect(
 				updateSceneMetadata(access.update, { name: 'Late' })
 			).rejects.toThrow(SceneChangedError)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The API-key project picker identifies projects by id, the handle an embed
- * snippet and the agent API both use, now that projects carry no slug.
+ * The API-key project picker shows names. A project is still found by its id,
+ * the handle an embed snippet and the agent API both use.
  */
 
 import { fireEvent, render, screen, within } from '@testing-library/react'
@@ -33,11 +33,11 @@ function openPicker() {
 }
 
 describe('ProjectMultiSelect', () => {
-	it('shows each project with its id beneath the name', () => {
+	it('shows each project by its name, without the raw id', () => {
 		const list = openPicker()
 
 		expect(within(list).getByText('Storefront')).not.toBeNull()
-		expect(within(list).getByText(PROJECTS[0].id)).not.toBeNull()
+		expect(within(list).queryByText(PROJECTS[0].id)).toBeNull()
 	})
 
 	it('finds a project by part of its id', () => {

@@ -29,7 +29,6 @@ import { sidebarContentVariants } from '../animation'
 import { useSizeLeavesOut } from '../compose-sidebar/lighting-settings/use-bake-preview'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
 import { useSidebarCoversCanvas } from '../dynamic-sidebar'
-import { KeepOriginalToggle } from './keep-original-toggle'
 import { usePublishSidebarContext } from './publish-sidebar-context'
 import { DeliverySummary } from './sections/delivery-summary'
 import { OpeningViewSetting } from './sections/opening-view-setting'
@@ -44,7 +43,7 @@ import type { FC } from 'react'
  * The publish sidebar's body. Once the scene is live, the root leads with its
  * embed code, since taking it away is what publishing was for. Below it the
  * root prepares the model: the delivery summary, preview, optimization,
- * keeping the original, and Download. The footer pinned below it holds the
+ * and Download. The footer pinned below it holds the
  * one primary action, and its "Publish settings" link opens the Publish view:
  * viewer, access, embed code and advanced, everything about the published
  * scene. It reads everything from
@@ -172,9 +171,6 @@ const PublishSidebarContent: FC = () => {
 							/>
 
 							{canAccessPublishFeatures && <OpeningViewSetting />}
-
-							{/* Beside the optimization, which is what makes an original worth keeping. */}
-							{isAuthenticated && <KeepOriginalToggle />}
 
 							<DrillDownTrigger
 								to="download"

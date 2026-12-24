@@ -10,6 +10,7 @@ import { Variants } from 'framer-motion'
 // ─── Profile data shape ───────────────────────────────────────────────────────
 
 export interface OnboardingProfile {
+	name: string | null
 	role: string | null
 	useCase: string | null
 	companyName: string | null
@@ -26,7 +27,6 @@ export interface PillOption {
 }
 
 interface BaseStep {
-	id: number
 	title: string
 	tagline: string
 	fieldKey: OnboardingProfileKey
@@ -40,6 +40,7 @@ export interface PillStep extends BaseStep {
 export interface TextStep extends BaseStep {
 	inputType: 'text'
 	placeholder: string
+	autoComplete: string
 }
 
 export type OnboardingStep = PillStep | TextStep
@@ -71,9 +72,17 @@ export const CONTENT_VARIANTS: Variants = {
 
 // ─── Steps data ───────────────────────────────────────────────────────────────
 
-export const STEPS: OnboardingStep[] = [
+const NAME_STEP: OnboardingStep = {
+	title: 'What should we call you?',
+	tagline: 'Your organization and first project are named after you.',
+	fieldKey: 'name',
+	inputType: 'text',
+	placeholder: 'Jane Doe',
+	autoComplete: 'name'
+}
+
+const STEPS: OnboardingStep[] = [
 	{
-		id: 0,
 		title: 'Tell us about yourself.',
 		tagline: 'This helps us tailor the experience for you.',
 		fieldKey: 'role',
@@ -87,7 +96,6 @@ export const STEPS: OnboardingStep[] = [
 		]
 	},
 	{
-		id: 1,
 		title: 'How are you planning to use Vectreal?',
 		tagline: 'No wrong answers - just helps us prioritise what matters to you.',
 		fieldKey: 'useCase',
@@ -100,15 +108,14 @@ export const STEPS: OnboardingStep[] = [
 		]
 	},
 	{
-		id: 2,
 		title: 'What\u2019s your team or company name?',
 		tagline: 'Optional \u2014 skip if you\u2019re flying solo.',
 		fieldKey: 'companyName',
 		inputType: 'text',
-		placeholder: 'Acme Inc.'
+		placeholder: 'Acme Inc.',
+		autoComplete: 'organization'
 	},
 	{
-		id: 3,
 		title: 'How did you hear about us?',
 		tagline: 'We appreciate you finding us.',
 		fieldKey: 'referralSource',
@@ -123,3 +130,7 @@ export const STEPS: OnboardingStep[] = [
 		]
 	}
 ]
+
+/** Asks for a name only where signing up left none. */
+export const onboardingSteps = (hasName: boolean): readonly OnboardingStep[] =>
+	hasName ? STEPS : [NAME_STEP, ...STEPS]

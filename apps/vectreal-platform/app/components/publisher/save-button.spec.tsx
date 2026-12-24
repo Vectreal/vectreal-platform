@@ -85,6 +85,24 @@ describe('SaveButton', () => {
 		expect(screen.getByRole('button')).toBeDisabled()
 	})
 
+	// An icon says "nothing to do" well enough; what can be done keeps its word.
+	it('shows its word or its icon on a phone, by whether there is anything to save', () => {
+		const view = render(
+			renderSaveButton({ canSave: false, reason: 'no-unsaved-changes' })
+		)
+		const word = (text: string) => screen.getByText(text).parentElement
+		const icon = () =>
+			screen.getByRole('button').querySelector('svg')?.parentElement
+				?.parentElement
+		expect(word('Saved')).toHaveClass('max-sm:sr-only')
+		expect(icon()).not.toHaveClass('max-sm:hidden')
+		expect(screen.getByRole('button')).toHaveAccessibleName('Saved')
+
+		view.rerender(renderSaveButton({ canSave: true, reason: 'ready' }))
+		expect(word('Save')).not.toHaveClass('max-sm:sr-only')
+		expect(icon()).toHaveClass('max-sm:hidden')
+	})
+
 	it('waits out a publish, which saves first itself', () => {
 		const store = createStore()
 		store.set(dispatchSaveProgressAtom, {

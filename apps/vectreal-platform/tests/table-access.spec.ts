@@ -11,14 +11,16 @@ import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { sourceFiles } from './module-references'
-import { tableAccess } from './table-access'
+import { tableAccess, unaskedQueries } from './table-access'
 
 const APP = join(import.meta.dirname, '../app')
 
 const MAY_QUERY: Record<string, string> = {
 	// Decide who may
+	'lib/domain/access/visible-projects.server.ts':
+		'decides which projects a person can open',
 	'lib/domain/dashboard/dashboard-permissions.server.ts':
-		'looks up the membership everything else asks for',
+		'finds a project, scene or folder among the ones a person can open',
 	'lib/domain/access/scene-lock.server.ts':
 		'locks the row of a scene already resolved',
 	'lib/domain/project/project-lock.server.ts':
@@ -28,13 +30,13 @@ const MAY_QUERY: Record<string, string> = {
 
 	// Ask before they query
 	'lib/domain/project/project-repository.server.ts':
-		'asks for the membership, except `listOrganizationProjects`, whose caller has',
+		'joins what the person can open',
 	'lib/domain/scene/server/scene-folder-repository.server.ts':
-		'asks for the membership or takes a SceneAccess, except the counts and descendants of folders a caller resolved',
+		'joins what the person can open, or takes a SceneAccess',
 	'lib/domain/dashboard/dashboard-entity-loader.server.ts':
-		'joins the membership',
+		'joins what the person can open',
 	'lib/domain/dashboard/dashboard-facts-repository.server.ts':
-		'reads what the memberships of one person cover',
+		'joins what the person can open',
 	'lib/domain/auth/api-key-repository.server.ts':
 		'checks that the projects of a key are in its organization',
 	'lib/domain/organization/end-organization.server.ts':
@@ -82,6 +84,111 @@ const MAY_QUERY: Record<string, string> = {
 		'keeps the write locks and recorded requests'
 }
 
+/**
+ * Which modules may read who belongs to an organization. Belonging to one is
+ * not a right to open everything in it, so what a person can open is never
+ * worked out from this. The functions here that reach projects all the same
+ * are named in `NEED_NOT_ASK`.
+ */
+const MAY_READ_MEMBERSHIPS: Record<string, string> = {
+	'lib/domain/access/visible-projects.server.ts':
+		'decides which projects a person can open',
+	'lib/domain/dashboard/dashboard-permissions.server.ts':
+		'answers a role in an organization',
+	'lib/domain/organization/organization-repository.server.ts':
+		'keeps the memberships',
+	'lib/domain/user/user-repository.server.ts':
+		"finds and creates a person's own organization, and lists theirs",
+	'lib/domain/user/account-deletion.server.ts':
+		'decides what a deleted person leaves behind',
+	'lib/domain/auth/api-key-repository.server.ts':
+		'asks whose keys a role may manage',
+	'lib/domain/agent/agent-grant-repository.server.ts':
+		'ties a grant to a current membership'
+}
+
+/**
+ * The functions that read or write projects, scenes or folders and do not ask
+ * which of them the person can open, each with why it need not.
+ */
+const NEED_NOT_ASK: Record<string, Record<string, string>> = {
+	'lib/domain/access/visible-projects.server.ts': {
+		visibleProjects: 'is what the others ask'
+	},
+	'lib/domain/project/project-repository.server.ts': {
+		countOrganizationProjects: 'counts against the plan, and names none',
+		createProject: 'asks for the role in the organization it adds to'
+	},
+	'lib/domain/project/project-lock.server.ts': {
+		lockProject: 'locks a project its caller resolved, and returns nothing'
+	},
+	'lib/domain/scene/server/scene-folder-repository.server.ts': {
+		getSceneFolderById: 'is called with a folder already found',
+		getSceneFolderDescendantIds: 'walks down from a folder already found',
+		getSceneFolderChildCounts: 'counts inside folders already found',
+		assertFolderQuota: 'counts against the plan, and names none'
+	},
+	'lib/domain/scene/server/scene-settings-service.server.ts': {
+		getProjectIdFromScene:
+			'tells a save whether the scene exists; the save then asks',
+		getSceneMetadata: 'is called with a scene already found',
+		publishSceneWithin: 'is called with a scene resolved for publishing',
+		assertFolderInProject: 'checks a folder against a resolved project',
+		ensureSceneFolder: "finds the person's own folder in a resolved project"
+	},
+	'lib/domain/scene/server/scene-publish.operations.server.ts': {
+		assertPublishLimits: 'counts against the plan, and names none'
+	},
+	'lib/domain/asset/asset-storage.server.ts': {
+		getProjectOrganizationId: 'finds whose storage a resolved project uses',
+		findSceneThumbnailAsset: 'is called with a scene already found',
+		isReferencedSql: 'tells whether anything still uses a file',
+		selectUnreferencedAssetIds: 'tells whether anything still uses a file'
+	},
+
+	// For one organization, after asking for the person's role in it
+	'lib/domain/auth/api-key-repository.server.ts': {
+		verifyProjectsInOrganization: 'runs after the role check of its callers',
+		getAllUserApiKeys: 'asks for the roles that may read keys',
+		getApiKeyById: 'asks for the role that may read keys',
+		createApiKey: 'asks for the role that may create keys'
+	},
+	'lib/domain/billing/billing-dashboard-loader.server.ts': {
+		loadOrgUsage: 'runs for the billing pages of one organization',
+		loadProjectUsageBreakdown: 'runs for the billing pages of one organization',
+		loadStorageByAssetType: 'runs for the billing pages of one organization',
+		loadLargestAssets: 'runs for the billing pages of one organization',
+		loadHeaviestScenes: 'runs for the billing pages of one organization'
+	},
+	'lib/domain/organization/organization-repository.server.ts': {
+		getOrganizationProjectsTotal:
+			'counts all of them for any member, whichever they can open',
+		getOrganizationSizesForUser:
+			'counts all of them for any member, whichever they can open',
+		assertMayDeleteOrganization: 'counts what deleting it would take along'
+	},
+	'lib/domain/organization/end-organization.server.ts': {
+		deleteWithContent: 'deletes an organization its caller may delete'
+	},
+	'lib/domain/user/user-repository.server.ts': {
+		findDefaultProjectDb: "looks in the person's own organization",
+		getOrCreateDefaultProjectDb: "adds to the person's own organization",
+		saveOnboarding: 'renames only in the organization the person owns'
+	},
+
+	// For visitors, who are nobody's member
+	'lib/domain/auth/preview-api-key-auth.server.ts': {
+		findLiveKeyForProject: 'matches a key to its project',
+		findPublishedEmbedProject: 'finds what is published'
+	},
+	'lib/domain/scene/server/scene-preview-repository.server.ts': {
+		selectPublishedScene: 'finds what is published'
+	},
+	'lib/domain/embed/oembed-scene.server.ts': {
+		findOEmbedScene: 'finds what is published'
+	}
+}
+
 describe('the tables that hold people’s work', () => {
 	const modules = sourceFiles(APP)
 		.map((file) => ({
@@ -89,7 +196,7 @@ describe('the tables that hold people’s work', () => {
 			source: readFileSync(file, 'utf8')
 		}))
 		.filter(({ path }) => !path.startsWith('db/'))
-		.map(({ path, source }) => ({ path, ...tableAccess(path, source) }))
+		.map(({ path, source }) => ({ path, source, ...tableAccess(path, source) }))
 
 	it('are queried only by the modules listed here', () => {
 		expect(
@@ -101,7 +208,90 @@ describe('the tables that hold people’s work', () => {
 	})
 
 	it('are not handed on, where a query would not show', () => {
-		expect(modules.filter(({ reExports }) => reExports)).toEqual([])
+		expect(
+			modules.filter(({ reExports }) => reExports).map(({ path }) => path)
+		).toEqual([])
+	})
+
+	it('are not looked up through the memberships of an organization', () => {
+		expect(
+			modules
+				.filter(({ tables }) => tables.has('organizationMemberships'))
+				.map(({ path }) => path)
+				.sort()
+		).toEqual(Object.keys(MAY_READ_MEMBERSHIPS).sort())
+	})
+
+	it('are read only after asking what the person can open', () => {
+		const unasked = modules
+			.filter(({ queries }) => queries)
+			.map(({ path, source }) => [path, unaskedQueries(path, source).sort()])
+			.filter(([, functions]) => functions.length)
+
+		expect(Object.fromEntries(unasked)).toEqual(
+			Object.fromEntries(
+				Object.entries(NEED_NOT_ASK).map(([path, functions]) => [
+					path,
+					Object.keys(functions).sort()
+				])
+			)
+		)
+	})
+})
+
+describe('what counts as asking', () => {
+	const imports =
+		"import { projects, scenes, sceneFolders, users } from '../../db/schema'\n"
+	const query = 'db.select().from(scenes)'
+
+	it.each([
+		['calls it', `function list() { visibleProjects(db, id); ${query} }`],
+		[
+			'calls a function that does',
+			`function check() { resolveSceneMembership(a, b) }
+			function list() { check(); ${query} }`
+		],
+		['takes a scene', `function list(scene: SceneAccess) { ${query} }`],
+		[
+			'calls a method that does',
+			`class Scenes {
+				check() { resolveSceneMembership(a, b) }
+				list() { this.check(); ${query} }
+			}`
+		],
+		['only names a type', 'function list(): typeof scenes.$inferSelect {}'],
+		['reads something else', 'function list() { db.select().from(users) }']
+	])('one that %s', (_, source) => {
+		expect(unaskedQueries('a.ts', imports + source)).toEqual([])
+	})
+
+	it.each([
+		['reads', `function list() { ${query} }`],
+		['reads in an arrow function', `const list = () => ${query}`],
+		['reads in a method', `class Scenes { list() { ${query} } }`],
+		[
+			'reads through the query API',
+			'function list() { db.query.scenes.findMany() }'
+		],
+		[
+			'reaches them from another table',
+			'function list() { db.query.organizations.findMany({ with: { projects: true } }) }'
+		],
+		['counts', 'function list() { db.$count(projects) }'],
+		[
+			'puts the table in text',
+			'function list() { sql`select 1 from ${scenes}` }'
+		],
+		['joins', 'function list() { db.select().from(a).leftJoin(projects, b) }'],
+		['writes', 'function list() { db.update(sceneFolders).set({}) }'],
+		['runs it as text', 'function list() { sql`select 1 from scene_folders` }'],
+		[
+			'calls a function that does not',
+			`function check() { return list() }
+			function list() { check(); ${query} }`
+		]
+	])('not one that only %s', (_, source) => {
+		expect(unaskedQueries('a.ts', imports + source)).toEqual(['list'])
 	})
 })
 
@@ -150,5 +340,24 @@ describe('what counts as a query', () => {
 		expect(
 			tableAccess('a.ts', `export type { SceneRow } ${from}`).reExports
 		).toBe(false)
+	})
+
+	it('sees through a namespace, whatever it is called', () => {
+		const source =
+			"import * as tables from '../../db/schema'\nfunction list() { db.select().from(tables.scenes).innerJoin(tables.organizationMemberships, x) }"
+
+		expect(unaskedQueries('a.ts', source)).toEqual(['list'])
+		expect(
+			tableAccess('a.ts', source).tables.has('organizationMemberships')
+		).toBe(true)
+	})
+
+	it('not under another name either', () => {
+		expect(
+			unaskedQueries(
+				'a.ts',
+				"import { scenes as rows } from '../../db/schema'\nfunction list() { db.select().from(rows) }"
+			)
+		).toEqual(['list'])
 	})
 })

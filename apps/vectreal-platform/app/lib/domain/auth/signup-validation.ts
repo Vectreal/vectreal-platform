@@ -40,7 +40,7 @@ export function validateSignup(formData: FormData): SignupValidation {
 	  Name is deliberately absent from this list. Nothing downstream requires it:
 	  `ensureUserExistsDb` falls back to the email address and then to a literal,
 	  which is what satisfies the NOT NULL `users.name` column, and onboarding
-	  falls back to the email's local part. Asking for it was one more field
+	  asks for it then. Asking for it here was one more field
 	  between a visitor and an account.
 
 	  The caller omits an empty name from Supabase's user metadata rather than

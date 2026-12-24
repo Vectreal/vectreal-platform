@@ -1,0 +1,281 @@
+// @vitest-environment jsdom
+/**
+ * What each role may do to each other one, read off the menu, and that the
+ * drawers post what the page's action expects and keep a refusal in view.
+ */
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within
+} from '@testing-library/react'
+import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+
+import { PeopleSection } from './people-section'
+
+import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
+
+vi.mock('../upgrade/limit-notice', () => ({
+	LimitNotice: ({ title }: { title: string }) => <p>{title}</p>
+}))
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'token'
+}))
+
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
+
+const person = (name: string, role: MembershipRole) => ({
+	membership: { id: `membership-${name}`, role },
+	user: { id: `id-${name}`, name, email: `${name.toLowerCase()}@test.example` }
+})
+
+const TEAM = [
+	person('Olga', 'owner'),
+	person('Adam', 'admin'),
+	person('Mia', 'member')
+]
+
+function show({
+	as,
+	members = TEAM,
+	canManageRoles = as !== 'member',
+	canAssignRoles = true,
+	answer = { success: true, message: 'Done.' },
+	afterAnswer = members
+}: {
+	as: MembershipRole
+	members?: typeof TEAM
+	canManageRoles?: boolean
+	canAssignRoles?: boolean
+	answer?: object | Promise<object>
+	afterAnswer?: typeof TEAM
+}) {
+	const onConfirm = vi.fn()
+	const posted: Record<string, string>[] = []
+	const viewer = members.find(({ membership }) => membership.role === as)
+	const Page = () => (
+		<PeopleSection
+			members={useLoaderData<typeof TEAM>()}
+			viewer={{ id: viewer?.user.id ?? '', role: as }}
+			organizationName="Nordform"
+			canInvite={as !== 'member'}
+			canManageRoles={canManageRoles}
+			canAssignRoles={canAssignRoles}
+			onConfirm={onConfirm}
+		/>
+	)
+	const routes = [
+		{
+			id: 'page',
+			path: '/',
+			loader: () => afterAnswer,
+			action: async ({ request }: { request: Request }) => {
+				posted.push(
+					Object.fromEntries(await request.formData()) as Record<string, string>
+				)
+				return answer
+			},
+			element: <Page />
+		}
+	]
+	const hydrationData = { loaderData: { page: members } }
+	render(
+		<RouterProvider router={createMemoryRouter(routes, { hydrationData })} />
+	)
+	return { onConfirm, posted }
+}
+
+function menuOf(name: string): string[] {
+	const trigger = screen.queryByRole('button', { name: `Actions for ${name}` })
+	if (!trigger) return []
+	fireEvent.keyDown(trigger, { key: 'Enter' })
+	const items = screen
+		.getAllByRole('menuitem')
+		.map((item) => item.textContent ?? '')
+	fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+	return items
+}
+
+const choose = (name: string, item: string) => {
+	fireEvent.keyDown(
+		screen.getByRole('button', { name: `Actions for ${name}` }),
+		{ key: 'Enter' }
+	)
+	fireEvent.click(screen.getByRole('menuitem', { name: item }))
+}
+
+const press = (
+	name: string,
+	scope: Pick<typeof screen, 'getByRole'> = screen
+) =>
+	act(async () => {
+		fireEvent.click(scope.getByRole('button', { name }))
+	})
+
+describe('the menu on a person', () => {
+	const ALL = ['Change role', 'Make owner', 'Remove']
+
+	it.each<[MembershipRole, string, string[]]>([
+		// The only owner cannot step down, so there is nothing to offer.
+		['owner', 'Olga', []],
+		['owner', 'Adam', ALL],
+		['owner', 'Mia', ALL],
+		['admin', 'Olga', []],
+		['admin', 'Adam', []],
+		['admin', 'Mia', ['Change role', 'Remove']],
+		['member', 'Olga', []],
+		['member', 'Adam', []],
+		['member', 'Mia', []]
+	])('as %s, on %s: %j', (as, name, items) => {
+		show({ as })
+		expect(menuOf(name)).toEqual(items)
+	})
+
+	it('lets one of two owners change their own role', () => {
+		show({ as: 'owner', members: [...TEAM, person('Oskar', 'owner')] })
+		expect(menuOf('Olga')).toEqual(['Change role'])
+		expect(menuOf('Oskar')).toEqual(['Change role', 'Remove'])
+	})
+
+	it('still hands over and removes where roles cannot be managed', () => {
+		show({ as: 'owner', canManageRoles: false })
+		expect(menuOf('Mia')).toEqual(['Make owner', 'Remove'])
+	})
+
+	it('asks before removing or handing over', () => {
+		const { onConfirm } = show({ as: 'owner' })
+		choose('Mia', 'Remove')
+		choose('Adam', 'Make owner')
+		expect(onConfirm.mock.calls.map(([action]) => action.fields)).toEqual([
+			{ intent: 'remove-member', targetUserId: 'id-Mia' },
+			{ intent: 'make-owner', targetUserId: 'id-Adam' }
+		])
+	})
+})
+
+describe('the drawers', () => {
+	it('invites with the chosen role, then closes', async () => {
+		const { posted } = show({ as: 'owner' })
+		await press('Invite')
+		fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), {
+			target: { value: 'nina@test.example' }
+		})
+		await press('Admin')
+		await press('Invite', within(screen.getByRole('dialog')))
+		expect(posted).toEqual([
+			{
+				intent: 'invite-member',
+				email: 'nina@test.example',
+				role: 'admin',
+				csrf: 'token'
+			}
+		])
+		expect(screen.queryByRole('textbox', { name: 'Email' })).toBeNull()
+	})
+
+	it('keeps a refusal and what was typed', async () => {
+		show({ as: 'owner', answer: { error: 'No account for this address.' } })
+		await press('Invite')
+		fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), {
+			target: { value: 'nina@test.example' }
+		})
+		await press('Invite', within(screen.getByRole('dialog')))
+		expect(screen.getByRole('alert').textContent).toContain('No account')
+		expect(screen.getByRole('textbox', { name: 'Email' })).toHaveProperty(
+			'value',
+			'nina@test.example'
+		)
+	})
+
+	it('changes a role, and offers owner to owners only', async () => {
+		const { posted } = show({ as: 'admin' })
+		choose('Mia', 'Change role')
+		expect(screen.queryByRole('button', { name: /^Owner/ })).toBeNull()
+		await press('Admin')
+		await press('Save')
+		expect(posted).toEqual([
+			{
+				intent: 'update-role',
+				targetUserId: 'id-Mia',
+				role: 'admin',
+				csrf: 'token'
+			}
+		])
+	})
+
+	it('hands the focus to Invite when the menu went with the old role', async () => {
+		show({
+			as: 'admin',
+			afterAnswer: [TEAM[0], TEAM[1], person('Mia', 'admin')]
+		})
+		choose('Mia', 'Change role')
+		await press('Admin')
+		await press('Save')
+		expect(menuOf('Mia')).toEqual([])
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByRole('button', { name: 'Invite' })
+			)
+		)
+	})
+
+	it('offers owner to an owner', async () => {
+		show({ as: 'owner' })
+		choose('Mia', 'Change role')
+		expect(screen.getByRole('button', { name: /^Owner/ })).toBeTruthy()
+	})
+
+	it('offers no role where the plan has none', async () => {
+		show({ as: 'owner', canAssignRoles: false })
+		await press('Invite')
+		expect(screen.queryByRole('button', { name: /^Admin/ })).toBeNull()
+	})
+
+	it.each([
+		[
+			'a wrong address',
+			{
+				error: 'Validation failed',
+				fieldErrors: { email: 'Enter a valid email.' }
+			},
+			'Enter a valid email.'
+		],
+		[
+			'a full organization',
+			{ error: 'Seat limit', notice: { title: 'No seats left' } },
+			'No seats left'
+		]
+	])('says so for %s', async (_case, answer, text) => {
+		show({ as: 'owner', answer })
+		await press('Invite')
+		await press('Invite', within(screen.getByRole('dialog')))
+		expect(screen.getByText(text)).toBeTruthy()
+	})
+
+	it('stays open until the answer is there, and opens fresh after', async () => {
+		let refuse = (_answer: object) => {}
+		const answer = new Promise<object>((resolve) => (refuse = resolve))
+		show({ as: 'owner', answer })
+		await press('Invite')
+		await press('Invite', within(screen.getByRole('dialog')))
+
+		await press('Close')
+		expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty(
+			'disabled',
+			true
+		)
+		await act(async () => refuse({ error: 'No account for this address.' }))
+		expect(screen.getByRole('alert').textContent).toContain('No account')
+
+		await press('Cancel')
+		await press('Invite')
+		expect(screen.queryByRole('alert')).toBeNull()
+	})
+})

@@ -52,7 +52,11 @@ vi.mock('../../../lib/domain/agent/agent-idempotency.server', () => ({
 
 const request = new Request('https://vectreal.com/api/v1/projects')
 
-const reader = { organizationId: 'org-from-grant', scopes: ['projects:read'] }
+const reader = {
+	organizationId: 'org-from-grant',
+	userId: 'user-from-grant',
+	scopes: ['projects:read']
+}
 
 beforeEach(() => {
 	listOrganizationProjects
@@ -67,7 +71,10 @@ describe('GET /api/v1/projects', () => {
 			context: contextFor(reader)
 		} as unknown as Route.LoaderArgs)
 
-		expect(listOrganizationProjects).toHaveBeenCalledWith('org-from-grant')
+		expect(listOrganizationProjects).toHaveBeenCalledWith(
+			'org-from-grant',
+			'user-from-grant'
+		)
 		expect(response.status).toBe(200)
 		expect(response.headers.get('Cache-Control')).toBe('no-store')
 		const body = await response.json()

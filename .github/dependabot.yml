@@ -137,6 +137,15 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@types/react-dom'
         update-types: ['version-update:semver-minor']
+      # postgres 4's pool recovers badly from a lost connection, up to and
+      # including 4.3.0. After one refused attempt it stops growing while any
+      # connection stays open (porsager/postgres#1395, fixed on its main but
+      # not released), and after an outage it fails new queries with the old
+      # error for up to 20 s with the server back (porsager/postgres#1409,
+      # open). Try again on a release that has both fixes, with a run through
+      # Supabase's pooler on staging (#1678). 3.x still gets security fixes.
+      - dependency-name: 'postgres'
+        update-types: ['version-update:semver-major']
       # verdaccio 7 requires Node 24 (engines >=24), and the viewer e2e runs
       # it on Node 22 like the rest of CI (#1420). It moves with the work item
       # "Move the runtime off Node 22, then @types/node to match".

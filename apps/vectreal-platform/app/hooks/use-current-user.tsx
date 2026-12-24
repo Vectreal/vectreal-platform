@@ -8,6 +8,7 @@ import {
 import { useFetcher, useLocation } from 'react-router'
 
 import { hasClientSupabaseAuthCookie } from '../lib/sessions/supabase-auth-cookie'
+import { forgetViews } from './use-collection-view'
 import { useOnResume } from './use-on-resume'
 
 import type { User } from '@supabase/supabase-js'
@@ -51,6 +52,15 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		loadSessionRef.current()
 	}, [pathname])
+
+	/*
+	  Every way of signing out ends on a page of this provider. Signing out on
+	  such a page changes no path, only the user.
+	*/
+	const isSignedIn = user !== null
+	useEffect(() => {
+		if (!hasClientSupabaseAuthCookie()) forgetViews()
+	}, [pathname, isSignedIn])
 
 	useOnResume(() => loadSessionRef.current())
 

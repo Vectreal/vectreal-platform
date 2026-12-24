@@ -44,10 +44,9 @@ it('sends the primary action to the contact page and the second to the publisher
 })
 
 /*
-  The model shows from the first paint as a still, each framing its own, and
-  the label names no view until the live stage has taken over.
+  The model shows from the first paint as a still, each framing its own.
 */
-it('server-renders the still, one image per framing, labelled as a figure only', () => {
+it('server-renders the still, one image per framing', () => {
 	const { container } = render(
 		<MemoryRouter>
 			<HeroSheet />
@@ -65,9 +64,6 @@ it('server-renders the still, one image per framing, labelled as a figure only',
 	expect(
 		container.querySelector('[data-phase]')?.getAttribute('data-phase')
 	).toBe('still')
-	expect(
-		screen.getByText(HOME_PAGE_COPY.stage.figure, { exact: true })
-	).toBeTruthy()
 })
 
 it('marks only the contact action as the brand action', () => {
@@ -82,16 +78,17 @@ it('marks only the contact action as the brand action', () => {
 	])
 })
 
-/* The file on the stage is part of the figure's caption, beside its label, not a second block under the model. */
-it('captions the figure with its label and the file it shows', () => {
+/* The file on the stage is the figure's caption, not a second block under the model. */
+it('captions the figure with the file it shows and what it weighed', () => {
 	const { container } = render(
 		<MemoryRouter>
 			<HeroSheet />
 		</MemoryRouter>
 	)
 	const caption = container.querySelector('figcaption')
-	expect(caption?.textContent).toContain(HOME_PAGE_COPY.stage.figure)
-	expect(caption?.textContent).toContain(HERO_MODEL.fileName)
+	expect(caption?.textContent).toContain(
+		`${HERO_MODEL.fileName}, 18.8 MB ${HOME_PAGE_COPY.stage.downTo}`
+	)
 	expect(
 		caption?.querySelector(`a[href="/contact"], a[href^="/publisher"]`)
 	).toBeNull()

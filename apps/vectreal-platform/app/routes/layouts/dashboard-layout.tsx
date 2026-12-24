@@ -40,6 +40,7 @@ import { getSidebarProjects } from '../../lib/domain/project/project-repository.
 import {
 	findDefaultOrganizationId,
 	getOrCreateDefaultOrganization,
+	getPersonalName,
 	getUserOrganizations
 } from '../../lib/domain/user/user-repository.server'
 import { shouldRevalidateWithinScope } from '../../lib/navigation/dashboard-route-behavior'
@@ -62,10 +63,11 @@ export const meta: MetaFunction = () =>
 
 export async function loader({ request }: Route.LoaderArgs) {
 	const { user } = await loadAuthenticatedSession(request)
-	const [sidebarProjects, orgs, ownOrganizationId] = await Promise.all([
+	const [sidebarProjects, orgs, ownOrganizationId, name] = await Promise.all([
 		getSidebarProjects(user.id, 3),
 		getUserOrganizations(user.id),
-		findDefaultOrganizationId(user.id)
+		findDefaultOrganizationId(user.id),
+		getPersonalName(user.id)
 	])
 
 	// Safety net: if the user has no org yet (e.g. bypassed onboarding), send them
@@ -98,7 +100,9 @@ export async function loader({ request }: Route.LoaderArgs) {
 	const actor: DashboardActor = {
 		id: user.id,
 		email: user.email ?? null,
+		// The stored name first: onboarding and the settings change that one.
 		name:
+			name ||
 			(user.user_metadata?.full_name as string | undefined) ||
 			(user.user_metadata?.name as string | undefined) ||
 			user.email ||

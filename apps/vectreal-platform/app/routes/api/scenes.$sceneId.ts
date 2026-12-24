@@ -42,10 +42,8 @@ import * as scenePublishOps from '../../lib/domain/scene/server/scene-publish.op
 import {
 	getSceneSettingsRequestKey,
 	runGuardedSceneMutation,
-	runWithSceneSettingsCoalescing,
-	runWithSceneWriteLock
+	runWithSceneSettingsCoalescing
 } from '../../lib/domain/scene/server/scene-request-guards.server'
-import { updateScenePresentation } from '../../lib/domain/scene/server/scene-settings-repository.server'
 import * as sceneSettingsOps from '../../lib/domain/scene/server/scene-settings.operations.server'
 import { SceneSettingsParser } from '../../lib/domain/scene/server/scene-settings.parser.server'
 import * as sceneUploadOps from '../../lib/domain/scene/server/scene-upload.operations.server'
@@ -613,48 +611,5 @@ const SCENE_ACTIONS: Record<SceneSettingsAction, SceneAction> = {
 				scene: await updateSceneMetadata(scene, metadata)
 			})
 		})
-	},
-
-	/*
-	  A single field written in place, so the dashboard can change how a
-	  published scene presents itself without a full publisher save. Not a
-	  `/api/dashboard/mutations` verb: that contract owns the scene's place
-	  in the tree - create, rename, move, delete - and this is a scene
-	  setting, which lives here beside the save that writes the rest.
-
-	  Last write wins against a publisher tab holding older settings: its
-	  next full save writes the whole presentation back.
-	*/
-	'update-scene-presentation': {
-		csrf: 'token',
-		parse: parseRouteScene,
-		run: onScene(
-			'scene:update',
-			async (scene, { request, userId, fields, body }) => {
-				const presentation =
-					SceneSettingsParser.parseScenePresentationUpdate(fields)
-				if (presentation instanceof Response) return presentation
-
-				try {
-					return await runWithSceneWriteLock(
-						scene.sceneId,
-						`${userId}:${body.action}`,
-						async () => {
-							const updated = await updateScenePresentation(scene, presentation)
-							return updated
-								? ApiResponse.success({ presentation: updated })
-								: ApiResponse.notFound('Scene not found')
-						}
-					)
-				} catch (error) {
-					if (error instanceof SceneChangedError) throw error
-					reportServerError(error, {
-						request,
-						properties: { action: body.action, sceneId: scene.sceneId }
-					})
-					return ApiResponse.serverError('Failed to update presentation')
-				}
-			}
-		)
 	}
 }

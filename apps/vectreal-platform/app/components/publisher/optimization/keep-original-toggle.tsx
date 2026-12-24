@@ -3,15 +3,15 @@ import { formatFileSize } from '@shared/utils'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtom, useAtomValue } from 'jotai/react'
 
-import { MAX_STORED_FILE_BYTES } from '../../../../constants/utility-constants'
+import { MAX_STORED_FILE_BYTES } from '../../../constants/utility-constants'
 import {
 	hasOriginalToKeep,
 	isOriginalTooLargeToKeep
-} from '../../../../lib/domain/scene/client/scene-source-to-save'
+} from '../../../lib/domain/scene/client/scene-source-to-save'
 import {
 	keptOriginalAtom,
 	optimizationAtom
-} from '../../../../lib/stores/scene-optimization-store'
+} from '../../../lib/stores/scene-optimization-store'
 
 /**
  * The author's choice to keep the original beside the optimized model.

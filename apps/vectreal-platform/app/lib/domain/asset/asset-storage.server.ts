@@ -23,6 +23,7 @@ import {
 	projects,
 	sceneAssets,
 	scenePublished,
+	scenePublishedAssets,
 	scenes,
 	sceneSettings
 } from '../../../db/schema'
@@ -671,12 +672,13 @@ export async function recordThumbnailPlaceholder(
 /**
  * Narrows a set of asset ids to the ones nothing points at any more.
  *
- * There are three ways an asset is still in use, and every caller that deletes
+ * There are four ways an asset is still in use, and every caller that deletes
  * assets has to respect all of them:
  *
  *  1. `scene_assets` - anything a scene's settings link to.
  *  2. `scene_published` - the live GLB.
  *  3. `scenes.thumbnail_url` - the scene thumbnail.
+ *  4. `scene_published_assets` - what the live copy uses beside the GLB.
  *
  * The third is the one that bit us. A thumbnail is referenced by a *URL* rather
  * than a foreign key, so it joins to nothing, and the save-path GC only ever
@@ -697,7 +699,7 @@ export async function selectUnreferencedAssetIds(
 		return []
 	}
 
-	const [attached, published, thumbnails] = await Promise.all([
+	const [attached, published, thumbnails, live] = await Promise.all([
 		db
 			.selectDistinct({ assetId: sceneAssets.assetId })
 			.from(sceneAssets)
@@ -714,13 +716,18 @@ export async function selectUnreferencedAssetIds(
 					isNotNull(scenes.thumbnailUrl),
 					inArray(thumbnailAssetIdSql, assetIds)
 				)
-			)
+			),
+		db
+			.selectDistinct({ assetId: scenePublishedAssets.assetId })
+			.from(scenePublishedAssets)
+			.where(inArray(scenePublishedAssets.assetId, assetIds))
 	])
 
 	const referenced = new Set([
 		...attached.map((row) => row.assetId),
 		...published.map((row) => row.assetId),
-		...thumbnails.map((row) => row.assetId)
+		...thumbnails.map((row) => row.assetId),
+		...live.map((row) => row.assetId)
 	])
 
 	return assetIds.filter((assetId) => !referenced.has(assetId))
@@ -765,7 +772,7 @@ export async function deleteStorageObjects(filePaths: string[]): Promise<void> {
 }
 
 /**
- * The three ways an asset is still in use, as SQL predicates.
+ * The four ways an asset is still in use, as SQL predicates.
  *
  * `selectUnreferencedAssetIds` and `selectUnreferencedAssetIdsInFolder` answer
  * the same question at different scales, and they share this so the answer
@@ -777,6 +784,7 @@ function isReferencedSql() {
 	return sql`(
 		exists (select 1 from ${sceneAssets} where ${sceneAssets.assetId} = ${assets.id})
 		or exists (select 1 from ${scenePublished} where ${scenePublished.assetId} = ${assets.id})
+		or exists (select 1 from ${scenePublishedAssets} where ${scenePublishedAssets.assetId} = ${assets.id})
 		or exists (
 			select 1 from ${scenes}
 			where ${scenes.thumbnailUrl} is not null

@@ -50,14 +50,15 @@ export function describePublishSource({
 	const optimizations = optimizationSettings ?? originalPreset
 	const { enabled: dracoEnabled = false, ...dracoOptions } =
 		optimizations.draco ?? {}
-	return JSON.stringify({
+	const description: Record<PublishSourcePart, unknown> = {
 		model: modelAssetIds(assets),
 		draco: dracoEnabled ? canonicalDracoOptions(dracoOptions) : null,
 		gpuTextures: shouldCompressTexturesForGpu(presentation, {
 			isOriginalPreset: optimizationsMatch(optimizations, originalPreset)
 		}),
 		bakes: bakesKey(lighting ?? undefined)
-	})
+	}
+	return JSON.stringify(description)
 }
 
 /** The ids standing in for the model document; see `describePublishSource`. */
@@ -73,21 +74,41 @@ function modelAssetIds(
 		.sort()
 }
 
+/** What a description covers, one entry per thing that changes the file. */
+export type PublishSourcePart = 'model' | 'draco' | 'gpuTextures' | 'bakes'
+
+const PUBLISH_SOURCE_PARTS: readonly PublishSourcePart[] = [
+	'model',
+	'draco',
+	'gpuTextures',
+	'bakes'
+]
+
 /**
- * Whether a published file's description still matches the saved scene's. A
- * description recorded before the bakes joined it has no `bakes` at all and
- * says nothing about them, so they are left out of that comparison: a scene
- * published with bakes then does not read as behind for a change it never
- * made. Every later description has `bakes`, null when nothing was baked,
- * so with the current one's stripped it can never match.
+ * The parts in which the saved scene's description differs from a published
+ * file's; none while publishing again would ship the same file. A description
+ * recorded before the bakes joined it has no `bakes` at all and says nothing
+ * about them, so they are left out of that comparison: a scene published with
+ * bakes then does not read as behind for a change it never made. Every later
+ * description has `bakes`, null when nothing was baked.
  */
+export function changedPublishSourceParts(
+	published: string,
+	current: string
+): PublishSourcePart[] {
+	if (published === current) return []
+	const before = JSON.parse(published) as Record<string, unknown>
+	const now = JSON.parse(current) as Record<string, unknown>
+	return PUBLISH_SOURCE_PARTS.filter(
+		(part) =>
+			!(part === 'bakes' && before.bakes === undefined) &&
+			JSON.stringify(before[part]) !== JSON.stringify(now[part])
+	)
+}
+
+/** Whether a published file's description still matches the saved scene's. */
 export function publishSourceMatches(published: string, current: string) {
-	if (published === current) return true
-	const { bakes: _bakes, ...rest } = JSON.parse(current) as Record<
-		string,
-		unknown
-	>
-	return JSON.stringify(rest) === published
+	return changedPublishSourceParts(published, current).length === 0
 }
 
 /**

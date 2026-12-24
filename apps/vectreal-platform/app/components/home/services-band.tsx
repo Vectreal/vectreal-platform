@@ -143,60 +143,57 @@ export const ServicesBand = () => {
 						</div>
 					</>
 				)}
-				captions={STORY.steps.map((one, index) => (
-					<div key={one.title} className="max-w-measure flex flex-col gap-3">
-						<span
-							className={cn(
-								'text-eyebrow',
-								!touring && 'text-muted-foreground'
-							)}
-						>
-							{one.eyebrow}
-						</span>
-						<h3 className="text-h3">{one.title}</h3>
-						<p
-							className={cn(
-								'text-body-lg',
-								touring ? 'text-foreground' : 'text-muted-foreground'
-							)}
-						>
-							{one.body}
-						</p>
-						{index === FABRIC_STEP && explored === null && (
-							<ToggleGroup
-								type="single"
-								aria-label={STORY.fabricLabel}
-								value={fabric}
-								onValueChange={(next) => {
-									if (next) setFabric(next as TourFabric)
-								}}
-								className="mt-2 w-fit lg:hidden"
+				steps={STORY.steps.map((one, index) => ({
+					name: one.name,
+					caption: (
+						<div className="max-w-measure flex flex-col gap-3">
+							<h3 className="text-h3">{one.title}</h3>
+							<p
+								className={cn(
+									'text-body-lg',
+									touring ? 'text-foreground' : 'text-muted-foreground'
+								)}
 							>
-								{TOUR_STILL_FABRICS.map((one) => (
-									<ToggleGroupItem key={one} value={one} className="gap-2">
-										<span
-											aria-hidden="true"
-											className="ring-foreground/20 size-4 shrink-0 rounded-full bg-size-[1000%] bg-position-[47%_26%] ring-1"
-											// The fabric itself, cropped from the backrest in its first still, rather than a color that would average the velvet away.
-											style={{ backgroundImage: `url(${TOUR_STILLS[0][one]})` }}
-										/>
-										{one}
-									</ToggleGroupItem>
-								))}
-							</ToggleGroup>
-						)}
-						{index === LAST_STEP && explored === null && (
-							<Button
-								variant="secondary"
-								onClick={explore}
-								className="mt-2 w-fit lg:hidden"
-							>
-								<Box aria-hidden="true" />
-								{STORY.explore}
-							</Button>
-						)}
-					</div>
-				))}
+								{one.body}
+							</p>
+							{index === FABRIC_STEP && explored === null && (
+								<ToggleGroup
+									type="single"
+									aria-label={STORY.fabricLabel}
+									value={fabric}
+									onValueChange={(next) => {
+										if (next) setFabric(next as TourFabric)
+									}}
+									className="mt-2 w-fit lg:hidden"
+								>
+									{TOUR_STILL_FABRICS.map((one) => (
+										<ToggleGroupItem key={one} value={one} className="gap-2">
+											<span
+												aria-hidden="true"
+												className="ring-foreground/20 size-4 shrink-0 rounded-full bg-size-[1000%] bg-position-[47%_26%] ring-1"
+												// The fabric itself, cropped from the backrest in its first still, rather than a color that would average the velvet away.
+												style={{
+													backgroundImage: `url(${TOUR_STILLS[0][one]})`
+												}}
+											/>
+											{one}
+										</ToggleGroupItem>
+									))}
+								</ToggleGroup>
+							)}
+							{index === LAST_STEP && explored === null && (
+								<Button
+									variant="secondary"
+									onClick={explore}
+									className="mt-2 w-fit lg:hidden"
+								>
+									<Box aria-hidden="true" />
+									{STORY.explore}
+								</Button>
+							)}
+						</div>
+					)
+				}))}
 			/>
 
 			<div className="flex flex-col gap-5" data-reveal>

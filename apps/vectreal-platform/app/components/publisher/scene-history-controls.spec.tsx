@@ -105,6 +105,25 @@ describe('scene history', () => {
 		expect(redoButton()).toBeDisabled()
 	})
 
+	// The scene's name needs the room there. jsdom has no widths, so the class.
+	it('waits for the first edit on a phone, and stays once all is undone', async () => {
+		const store = arrange()
+		const pair = () => undoButton().parentElement
+		expect(pair()).toHaveClass('max-sm:hidden')
+
+		act(() =>
+			store.set(normalizationAtom, (previous) => ({
+				...previous,
+				enabled: false
+			}))
+		)
+		await settle()
+		expect(pair()).not.toHaveClass('max-sm:hidden')
+
+		fireEvent.click(undoButton())
+		expect(pair()).not.toHaveClass('max-sm:hidden')
+	})
+
 	it('makes one step of a drag, including the commit that lands after it lets go', async () => {
 		const store = arrange()
 		const original = store.get(lightingAtom)

@@ -56,3 +56,19 @@ export function embedThumbnail(
 		placeholder
 	}
 }
+
+/**
+ * The picture the scene page shows for a scene: the saved thumbnail, unless
+ * its live copy holds another. The thumbnail route serves only the saved one,
+ * so the live one is read from the manifest, where it is when visitors see it.
+ */
+export function scenePagePoster(
+	manifest: Pick<SceneEmbedManifestResponse, 'meta' | 'assetRefs'> | null,
+	savedThumbnailUrl: string | null | undefined
+): string | null {
+	const saved = savedThumbnailUrl || null
+	if (!manifest?.meta || (manifest.meta.thumbnailUrl || null) === saved) {
+		return saved
+	}
+	return embedThumbnail(manifest.assetRefs, undefined)?.src ?? null
+}

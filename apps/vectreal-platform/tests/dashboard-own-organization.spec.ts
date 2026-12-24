@@ -10,12 +10,14 @@ const {
 	findDefaultOrganizationId,
 	getOrCreateDefaultOrganization,
 	getOrgSubscription,
+	getPersonalName,
 	getUserOrganizations,
 	setUpUser
 } = vi.hoisted(() => ({
 	findDefaultOrganizationId: vi.fn(),
 	getOrCreateDefaultOrganization: vi.fn(),
 	getOrgSubscription: vi.fn(),
+	getPersonalName: vi.fn(),
 	getUserOrganizations: vi.fn(),
 	setUpUser: vi.fn()
 }))
@@ -23,7 +25,11 @@ const {
 vi.mock('../app/lib/domain/auth/auth-loader.server', () => ({
 	setUpUser,
 	loadAuthenticatedSession: vi.fn(async () => ({
-		user: { id: 'user-1', email: 'person@example.test', user_metadata: {} }
+		user: {
+			id: 'user-1',
+			email: 'person@example.test',
+			user_metadata: { full_name: 'From the provider' }
+		}
 	}))
 }))
 vi.mock('../app/lib/domain/billing/entitlement-service.server', () => ({
@@ -31,12 +37,13 @@ vi.mock('../app/lib/domain/billing/entitlement-service.server', () => ({
 }))
 vi.mock('../app/lib/domain/project/project-repository.server', () => ({
 	getSidebarProjects: vi.fn(async () => [
-		{ id: 'project-1', name: 'Atrium', organizationId: 'joined-first' }
+		{ id: 'project-1', name: 'Atrium', organizationName: 'Joined first' }
 	])
 }))
 vi.mock('../app/lib/domain/user/user-repository.server', () => ({
 	findDefaultOrganizationId,
 	getOrCreateDefaultOrganization,
+	getPersonalName,
 	getUserOrganizations
 }))
 
@@ -63,6 +70,20 @@ describe('dashboard layout loader', () => {
 
 		expect(await load()).toMatchObject({
 			data: { organizationId: 'own', plan: 'pro' }
+		})
+	})
+
+	it('names the person as stored, and else as their sign-in does', async () => {
+		findDefaultOrganizationId.mockResolvedValue('own')
+
+		getPersonalName.mockResolvedValueOnce('Lena Hoff')
+		expect(await load()).toMatchObject({
+			data: { actor: { name: 'Lena Hoff' } }
+		})
+
+		getPersonalName.mockResolvedValueOnce(null)
+		expect(await load()).toMatchObject({
+			data: { actor: { name: 'From the provider' } }
 		})
 	})
 

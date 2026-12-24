@@ -1,104 +1,78 @@
-import { and, asc, count, eq } from 'drizzle-orm'
+import { asc, count, eq, inArray } from 'drizzle-orm'
 
 import { getDbClient, type DbExecutor } from '../../../db/client'
-import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
+import { organizations } from '../../../db/schema/core/organizations'
 import { assets } from '../../../db/schema/project/assets'
 import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
+import {
+	organizationNameAmongSeveral,
+	visibleProjects
+} from '../access/visible-projects.server'
 import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
 import {
 	canPerformDashboardOperation,
 	type DashboardOperation
 } from '../dashboard/dashboard-operations'
-import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
+import {
+	assertDashboardPermission,
+	resolveOrganizationRole
+} from '../dashboard/dashboard-permissions.server'
 
 const db = getDbClient()
 
-async function verifyOrganizationAccess(
-	dbClient: DbExecutor,
-	organizationId: string,
-	userId: string
-) {
-	const membership = await dbClient
-		.select()
-		.from(organizationMemberships)
-		.where(
-			and(
-				eq(organizationMemberships.userId, userId),
-				eq(organizationMemberships.organizationId, organizationId)
-			)
-		)
-		.limit(1)
-
-	if (membership.length === 0) {
-		throw new Error('User does not have access to this organization')
-	}
-
-	return membership[0]
-}
-
-async function getProjectWithMembership(
+async function findVisibleProject(
 	dbClient: DbExecutor,
 	projectId: string,
 	userId: string
 ) {
-	const result = await dbClient
-		.select({
-			project: projects,
-			membership: organizationMemberships
-		})
+	const visible = visibleProjects(dbClient, userId)
+	const [found] = await dbClient
+		.select({ project: projects, role: visible.role })
 		.from(projects)
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(
-			and(
-				eq(projects.id, projectId),
-				eq(organizationMemberships.userId, userId)
-			)
-		)
+		.innerJoin(visible, eq(visible.projectId, projects.id))
+		.where(eq(projects.id, projectId))
 		.limit(1)
 
-	return result[0]
+	return found
 }
 
 export async function getUserProjects(userId: string): Promise<
 	Array<{
 		project: typeof projects.$inferSelect
 		organizationId: string
+		organizationName: string | null
 	}>
 > {
+	const visible = visibleProjects(db, userId)
 	return await db
 		.select({
 			project: projects,
-			organizationId: projects.organizationId
+			organizationId: projects.organizationId,
+			organizationName: organizationNameAmongSeveral(userId)
 		})
 		.from(projects)
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(eq(organizationMemberships.userId, userId))
+		.innerJoin(visible, eq(visible.projectId, projects.id))
+		.innerJoin(organizations, eq(organizations.id, projects.organizationId))
 }
 
 export async function getSidebarProjects(
 	userId: string,
 	limit = 3
-): Promise<Array<{ id: string; name: string; organizationId: string }>> {
+): Promise<
+	Array<{ id: string; name: string; organizationName: string | null }>
+> {
+	const visible = visibleProjects(db, userId)
 	return await db
 		.select({
 			id: projects.id,
 			name: projects.name,
-			organizationId: projects.organizationId
+			organizationName: organizationNameAmongSeveral(userId)
 		})
 		.from(projects)
-		.innerJoin(
-			organizationMemberships,
-			eq(organizationMemberships.organizationId, projects.organizationId)
-		)
-		.where(eq(organizationMemberships.userId, userId))
+		.innerJoin(visible, eq(visible.projectId, projects.id))
+		.innerJoin(organizations, eq(organizations.id, projects.organizationId))
 		.orderBy(asc(projects.name))
 		.limit(limit)
 }
@@ -107,28 +81,43 @@ export async function getProject(
 	projectId: string,
 	userId: string
 ): Promise<typeof projects.$inferSelect | null> {
-	const result = await getProjectWithMembership(db, projectId, userId)
-	return result &&
-		canPerformDashboardOperation('project:read', result.membership)
-		? result.project
+	const found = await findVisibleProject(db, projectId, userId)
+	return found && canPerformDashboardOperation('project:read', found)
+		? found.project
 		: null
 }
 
-/**
- * Every project in one organization, by name.
- *
- * No membership join: the caller has already established that the actor
- * belongs to this organization (an agent grant is resolved against a current
- * membership), and every member role may read its projects.
- */
+/** The projects this person can open in one organization, by name. */
 export async function listOrganizationProjects(
-	organizationId: string
+	organizationId: string,
+	userId: string
 ): Promise<Array<{ id: string; name: string }>> {
+	const visible = visibleProjects(db, userId)
 	return await db
 		.select({ id: projects.id, name: projects.name })
 		.from(projects)
+		.innerJoin(visible, eq(visible.projectId, projects.id))
 		.where(eq(projects.organizationId, organizationId))
 		.orderBy(asc(projects.name))
+}
+
+/**
+ * How many projects each organization has, which is what its plan limits. Not
+ * how many a person can open: that would show room where there is none.
+ */
+export async function countOrganizationProjects(
+	organizationIds: string[],
+	executor: DbExecutor = db
+): Promise<Map<string, number>> {
+	const rows = await executor
+		.select({ organizationId: projects.organizationId, total: count() })
+		.from(projects)
+		.where(inArray(projects.organizationId, organizationIds))
+		.groupBy(projects.organizationId)
+
+	return new Map(
+		rows.map(({ organizationId, total }) => [organizationId, total])
+	)
 }
 
 export async function createProject(
@@ -137,22 +126,18 @@ export async function createProject(
 	userId: string,
 	executor: DbExecutor = db
 ): Promise<typeof projects.$inferSelect> {
-	const { role } = await verifyOrganizationAccess(
-		executor,
-		organizationId,
-		userId
-	)
+	const role = await resolveOrganizationRole(organizationId, userId, executor)
+	if (!role) {
+		throw new Error('User does not have access to this organization')
+	}
 	assertDashboardPermission('project:create', { role })
 
 	await assertWithinQuota({
 		organizationId,
 		limitKey: 'projects_total',
 		measure: async () => {
-			const [row] = await executor
-				.select({ total: count() })
-				.from(projects)
-				.where(eq(projects.organizationId, organizationId))
-			return row?.total ?? 0
+			const totals = await countOrganizationProjects([organizationId], executor)
+			return totals.get(organizationId) ?? 0
 		},
 		message: ({ limit }) =>
 			limit === 1
@@ -190,10 +175,8 @@ export async function updateProject(
 	userId: string,
 	executor: DbExecutor = db
 ): Promise<typeof projects.$inferSelect> {
-	const result = await getProjectWithMembership(executor, projectId, userId)
-	const { project, membership } = result || {}
-
-	if (!project || !membership) {
+	const found = await findVisibleProject(executor, projectId, userId)
+	if (!found) {
 		throw new Error('Project not found or access denied')
 	}
 
@@ -208,7 +191,7 @@ export async function updateProject(
 		if (!operation) {
 			throw new Error(`Project field ${String(field)} cannot be updated`)
 		}
-		assertDashboardPermission(operation, { role: membership.role })
+		assertDashboardPermission(operation, found)
 	}
 
 	const [updatedProject] = await executor
@@ -224,14 +207,12 @@ export async function deleteProject(
 	projectId: string,
 	userId: string
 ): Promise<void> {
-	const result = await getProjectWithMembership(db, projectId, userId)
-	const { project, membership } = result || {}
-
-	if (!project || !membership) {
+	const found = await findVisibleProject(db, projectId, userId)
+	if (!found) {
 		throw new Error('Project not found or access denied')
 	}
 
-	assertDashboardPermission('project:delete', { role: membership.role })
+	assertDashboardPermission('project:delete', found)
 
 	// Read before the delete, because there is nothing to read after it.
 	// `projects -> folders -> assets` cascades, so the asset rows - and the

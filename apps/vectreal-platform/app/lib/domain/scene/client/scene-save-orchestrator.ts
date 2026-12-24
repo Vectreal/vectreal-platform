@@ -136,7 +136,7 @@ const settleSource = async (
 	const response = await fetch(source.source.url).catch(() => null)
 	if (!response?.ok) {
 		throw new Error(
-			'The kept original could not be read, so nothing was saved. Try again, or turn off "Keep the original" to save without it.'
+			'The kept original could not be read, so nothing was saved. Try again, or turn off "Keep the original" in Optimize to save without it.'
 		)
 	}
 	return {
@@ -774,7 +774,7 @@ export const executeSceneSaveOrchestrator = async ({
 				// Keeping the original is on by default, so a limit it alone hits
 				// would otherwise read as the scene not fitting at all.
 				if (!isBillingLimitError(error)) throw error
-				const detail = `Keeping the original adds ${formatFileSize(settledSource.bytes.byteLength)}; turn off "Keep the original" to save without it.`
+				const detail = `Keeping the original adds ${formatFileSize(settledSource.bytes.byteLength)}; turn off "Keep the original" in Optimize to save without it.`
 				throw new BillingLimitError({
 					reason: error.reason,
 					status: error.status,

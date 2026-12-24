@@ -178,14 +178,10 @@ export const LibraryBand = () => (
 			label={COPY.storyLabel}
 			wideStage
 			stage={(station) => <LibraryFrames station={station} />}
-			captions={COPY.screens.map((screen) => (
-				<div key={screen.eyebrow} className="max-w-measure flex flex-col gap-3">
-					<span className="text-eyebrow text-muted-foreground">
-						{screen.eyebrow}
-					</span>
-					<p className="text-h3">{screen.line}</p>
-				</div>
-			))}
+			steps={COPY.screens.map(({ name, line }) => ({
+				name,
+				caption: <p className="text-h3 max-w-measure">{line}</p>
+			}))}
 		/>
 	</div>
 )
