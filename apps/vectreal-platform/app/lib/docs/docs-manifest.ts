@@ -190,6 +190,17 @@ export const docsPages: DocPage[] = [
 		version: 'latest'
 	},
 	{
+		slug: 'guides/working-with-others',
+		title: 'Working with Others',
+		description:
+			'Invite colleagues into your organization and decide what each of them may do.',
+		sourcePath:
+			'apps/vectreal-platform/app/routes/docs/guides/working-with-others.mdx',
+		category: 'guides',
+		order: 5,
+		version: 'latest'
+	},
+	{
 		slug: 'guides/embed-sdk',
 		title: 'Embed SDK',
 		description:

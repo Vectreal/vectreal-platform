@@ -21,6 +21,7 @@ import {
 	type PendingOrganizationAction
 } from '../../components/organization/organization-confirmations'
 import { PeopleSection } from '../../components/organization/people-section'
+import { SharedWithYou } from '../../components/organization/shared-with-you'
 import { ConfirmDestructiveDialog } from '../../components/shared/confirm-destructive-dialog'
 import { LimitNotice } from '../../components/upgrade/limit-notice'
 import { DASHBOARD_ROUTES } from '../../constants/dashboard'
@@ -586,6 +587,9 @@ export default function OrganizationDetailPage({
 		canManageOrg && entitlements.orgMultiMember && !isReadOnlyBillingState
 	const canManageRoles =
 		canManageOrg && entitlements.orgRoles && !isReadOnlyBillingState
+	const readsPeople = canPerformDashboardOperation('organization-member:read', {
+		role: membership.role
+	})
 	const isAlone = members.length === 1
 	const isOnlyOwner =
 		membership.role === 'owner' &&
@@ -674,131 +678,149 @@ export default function OrganizationDetailPage({
 			  title was the same mistake one size smaller.
 			*/}
 
-			<PeopleSection
-				members={members}
-				viewer={{ id: user.id, role: membership.role }}
-				organizationName={organization.name}
-				canInvite={canInviteMembers}
-				canManageRoles={canManageRoles}
-				canAssignRoles={entitlements.orgRoles}
-				invitations={invitations}
-				sendsInvitations={sendsInvitations}
-				onConfirm={setPendingAction}
-			>
-				{seatNotice && (
-					<LimitNotice {...seatNotice} actionAttempted="member_invite" />
-				)}
+			{readsPeople ? (
+				<>
+					<PeopleSection
+						members={members}
+						viewer={{ id: user.id, role: membership.role }}
+						organizationName={organization.name}
+						canInvite={canInviteMembers}
+						canManageRoles={canManageRoles}
+						canAssignRoles={entitlements.orgRoles}
+						invitations={invitations}
+						sendsInvitations={sendsInvitations}
+						onConfirm={setPendingAction}
+					>
+						{seatNotice && (
+							<LimitNotice {...seatNotice} actionAttempted="member_invite" />
+						)}
 
-				{billing && !entitlements.orgMultiMember && !seatNotice && (
-					<Alert>
-						<AlertDescription>
-							Multi-member collaboration is not available on this plan.
-						</AlertDescription>
-					</Alert>
-				)}
-			</PeopleSection>
+						{billing && !entitlements.orgMultiMember && !seatNotice && (
+							<Alert>
+								<AlertDescription>
+									Multi-member collaboration is not available on this plan.
+								</AlertDescription>
+							</Alert>
+						)}
+					</PeopleSection>
 
-			{/*
+					{/*
 			  The organization itself, then the ways out of it. Someone who can only
 			  leave gets no title over a single sentence.
 			*/}
-			{canManageOrg || canDeleteOrg || !isAlone ? (
-				<DetailPanelSection
-					surface="raised"
-					headingLevel="h2"
-					title={canManageOrg ? 'Organization' : undefined}
-					contentClassName="space-y-8"
-				>
-					{canManageOrg ? (
-						<div className="space-y-2">
-							<RemixForm
-								method="post"
-								className="flex max-w-md flex-col gap-4 sm:flex-row sm:items-end"
-							>
-								<AuthenticityTokenInput />
-								<input type="hidden" name="intent" value="update-name" />
-								<div className="min-w-0 flex-1 space-y-2">
-									<label
-										htmlFor="organization-name"
-										className="text-sm font-medium"
+					{canManageOrg || canDeleteOrg || !isAlone ? (
+						<DetailPanelSection
+							surface="raised"
+							headingLevel="h2"
+							title={canManageOrg ? 'Organization' : undefined}
+							contentClassName="space-y-8"
+						>
+							{canManageOrg ? (
+								<div className="space-y-2">
+									<RemixForm
+										method="post"
+										className="flex max-w-md flex-col gap-4 sm:flex-row sm:items-end"
 									>
-										Name
-									</label>
-									<Input
-										id="organization-name"
-										name="name"
-										value={nameDraft}
-										onChange={(event) => setNameDraft(event.target.value)}
-										disabled={isReadOnlyBillingState}
-									/>
+										<AuthenticityTokenInput />
+										<input type="hidden" name="intent" value="update-name" />
+										<div className="min-w-0 flex-1 space-y-2">
+											<label
+												htmlFor="organization-name"
+												className="text-sm font-medium"
+											>
+												Name
+											</label>
+											<Input
+												id="organization-name"
+												name="name"
+												value={nameDraft}
+												onChange={(event) => setNameDraft(event.target.value)}
+												disabled={isReadOnlyBillingState}
+											/>
+										</div>
+										{/* Only once the name differs, so it is no button for a no-op. */}
+										{isNameDirty && !isReadOnlyBillingState ? (
+											<Button type="submit">Save</Button>
+										) : null}
+									</RemixForm>
+									{actionIntent === 'update-name' && fieldErrors?.name && (
+										<p className="text-destructive text-sm">
+											{fieldErrors.name}
+										</p>
+									)}
 								</div>
-								{/* Only once the name differs, so it is no button for a no-op. */}
-								{isNameDirty && !isReadOnlyBillingState ? (
-									<Button type="submit">Save</Button>
-								) : null}
-							</RemixForm>
-							{actionIntent === 'update-name' && fieldErrors?.name && (
-								<p className="text-destructive text-sm">{fieldErrors.name}</p>
-							)}
-						</div>
-					) : null}
+							) : null}
 
-					{/*
+							{/*
 					  Leaving is an outline button because you can be invited back,
 					  deleting the quiet ghost every destroying surface shares. Alone,
 					  there is nobody to leave the organization to.
 					*/}
-					{isAlone ? null : (
-						<DestructiveAction
-							description={
-								isOnlyOwner
-									? 'You are the only owner. Make a member an owner before you leave.'
-									: 'Leaving gives up your own access. Coming back takes a new invitation from an owner or admin.'
-							}
-						>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								disabled={isOnlyOwner}
-								onClick={() =>
-									setPendingAction(
-										leaveOrganizationAction(
-											invitations.filter(
-												({ invitedBy, state }) =>
-													invitedBy === user.id && state === 'open'
-											).length
-										)
-									)
-								}
-							>
-								Leave organization
-							</Button>
-						</DestructiveAction>
-					)}
+							{isAlone ? null : (
+								<DestructiveAction
+									description={
+										isOnlyOwner
+											? 'You are the only owner. Make a member an owner before you leave.'
+											: 'Leaving gives up your own access. Coming back takes a new invitation from an owner or admin.'
+									}
+								>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										disabled={isOnlyOwner}
+										onClick={() =>
+											setPendingAction(
+												leaveOrganizationAction(
+													invitations.filter(
+														({ invitedBy, state }) =>
+															invitedBy === user.id && state === 'open'
+													).length
+												)
+											)
+										}
+									>
+										Leave organization
+									</Button>
+								</DestructiveAction>
+							)}
 
-					{canDeleteOrg ? (
-						<DestructiveAction
-							description="Deleting the organization ends it for everyone in it."
-							note="Only possible once no projects remain."
-						>
-							<DestructiveActionButton
-								disabled={projectsTotal > 0 || isReadOnlyBillingState}
-								onClick={() =>
-									setPendingAction(
-										deleteOrganizationAction(
-											organization.name,
-											hasPaidSubscription
-										)
-									)
-								}
-							>
-								Delete organization
-							</DestructiveActionButton>
-						</DestructiveAction>
+							{canDeleteOrg ? (
+								<DestructiveAction
+									description="Deleting the organization ends it for everyone in it."
+									note="Only possible once no projects remain."
+								>
+									<DestructiveActionButton
+										disabled={projectsTotal > 0 || isReadOnlyBillingState}
+										onClick={() =>
+											setPendingAction(
+												deleteOrganizationAction(
+													organization.name,
+													hasPaidSubscription
+												)
+											)
+										}
+									>
+										Delete organization
+									</DestructiveActionButton>
+								</DestructiveAction>
+							) : null}
+						</DetailPanelSection>
 					) : null}
-				</DetailPanelSection>
-			) : null}
+				</>
+			) : (
+				<SharedWithYou
+					organizationName={organization.name}
+					projects={members.flatMap(({ user: { id }, projects }) =>
+						// The server of the release before sends none, during a deploy.
+						id === user.id ? (projects ?? []) : []
+					)}
+					ownerNames={members
+						.filter((member) => member.membership.role === 'owner')
+						.map((member) => member.user.name)}
+					onLeave={() => setPendingAction(leaveOrganizationAction(0))}
+				/>
+			)}
 
 			{pendingAction ? (
 				<ConfirmDestructiveDialog

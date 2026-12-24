@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { describeOrganizationSize } from './organization-summary'
+import {
+	describeExternalStay,
+	describeOrganizationSize
+} from './organization-summary'
 
 describe('describeOrganizationSize', () => {
 	it('names the people, the projects and the plan', () => {
@@ -15,3 +18,16 @@ describe('describeOrganizationSize', () => {
 		).toBe('1 project')
 	})
 })
+
+it.each([
+	[2, ['Lena'], 'You work in 2 projects here'],
+	[1, [], 'You work in 1 project here'],
+	[0, ['Lena'], 'Lena is the owner'],
+	[0, [null, 'Jonas'], 'Jonas is an owner'],
+	[0, [null], '']
+])(
+	'an external person in %i projects of %j reads "%s"',
+	(projects, owners, line) => {
+		expect(describeExternalStay(projects, owners)).toBe(line)
+	}
+)

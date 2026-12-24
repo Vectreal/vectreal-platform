@@ -1,4 +1,4 @@
-import { and, eq, lt, sql } from 'drizzle-orm'
+import { and, eq, lt, or, sql } from 'drizzle-orm'
 
 import { getDbClient } from '../../../../db/client'
 import {
@@ -10,6 +10,11 @@ import {
 const HEAVY_SCENE_ACTION_LIMIT_KEY = 'heavy_scene_actions'
 const DEFAULT_IDEMPOTENCY_TTL_HOURS = 24
 const DEFAULT_LOCK_LEASE_MS = 20_000
+/**
+ * Well past a normal save. One that takes longer only lets another start beside
+ * it.
+ */
+const HEAVY_SCENE_ACTION_LEASE_MS = 60_000
 
 function toDateWithHoursFromNow(hours: number): Date {
 	return new Date(Date.now() + hours * 60 * 60 * 1000)
@@ -111,46 +116,62 @@ export async function failIdempotentSceneRequest(params: {
 		.where(eq(sceneActionRequests.requestKey, params.requestKey))
 }
 
+/** One of the places for saves that run at once, and when it was taken. */
+export type HeavySceneActionToken = { place: string; takenAt: string }
+
+/**
+ * Takes one of `places` places, or answers null when all are in use. Each is a
+ * row of its own. A place left behind by a server that stopped in the middle
+ * of a save is free again after `HEAVY_SCENE_ACTION_LEASE_MS`.
+ */
 export async function acquireHeavySceneActionToken(
-	maxInFlight: number
-): Promise<boolean> {
+	places: number
+): Promise<HeavySceneActionToken | null> {
 	const db = getDbClient()
+	const takenAt = sql`clock_timestamp()::timestamp`
 
-	await db
-		.insert(sceneRuntimeLimits)
-		.values({
-			key: HEAVY_SCENE_ACTION_LIMIT_KEY,
-			inFlight: 0
-		})
-		.onConflictDoNothing()
+	for (let number = 1; number <= places; number += 1) {
+		const place = `${HEAVY_SCENE_ACTION_LIMIT_KEY}:${number}`
+		const [taken] = await db
+			.insert(sceneRuntimeLimits)
+			.values({ key: place, inFlight: 1, updatedAt: takenAt })
+			.onConflictDoUpdate({
+				target: sceneRuntimeLimits.key,
+				set: { inFlight: 1, updatedAt: takenAt },
+				setWhere: or(
+					eq(sceneRuntimeLimits.inFlight, 0),
+					lt(
+						sceneRuntimeLimits.updatedAt,
+						sql`${takenAt} - ${HEAVY_SCENE_ACTION_LEASE_MS} * interval '1 millisecond'`
+					)
+				)
+			})
+			// As text: a `Date` would drop the microseconds the release compares.
+			.returning({
+				takenAt: sql<string>`${sceneRuntimeLimits.updatedAt}::text`
+			})
+		if (taken) return { place, takenAt: taken.takenAt }
+	}
 
-	const updated = await db
-		.update(sceneRuntimeLimits)
-		.set({
-			inFlight: sql`${sceneRuntimeLimits.inFlight} + 1`,
-			updatedAt: new Date()
-		})
-		.where(
-			and(
-				eq(sceneRuntimeLimits.key, HEAVY_SCENE_ACTION_LIMIT_KEY),
-				sql`${sceneRuntimeLimits.inFlight} < ${maxInFlight}`
-			)
-		)
-		.returning({ inFlight: sceneRuntimeLimits.inFlight })
-
-	return updated.length > 0
+	return null
 }
 
-export async function releaseHeavySceneActionToken() {
+/** Frees the place, unless it ran out and somebody else has it by now. */
+export async function releaseHeavySceneActionToken({
+	place,
+	takenAt
+}: HeavySceneActionToken) {
 	const db = getDbClient()
 
 	await db
 		.update(sceneRuntimeLimits)
-		.set({
-			inFlight: sql`greatest(${sceneRuntimeLimits.inFlight} - 1, 0)`,
-			updatedAt: new Date()
-		})
-		.where(eq(sceneRuntimeLimits.key, HEAVY_SCENE_ACTION_LIMIT_KEY))
+		.set({ inFlight: 0 })
+		.where(
+			and(
+				eq(sceneRuntimeLimits.key, place),
+				eq(sceneRuntimeLimits.updatedAt, sql`${takenAt}::timestamp`)
+			)
+		)
 }
 
 export async function acquireSceneWriteLock(params: {

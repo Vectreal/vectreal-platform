@@ -45,7 +45,9 @@ const load = async () => ({
 	...(await import('../../app/lib/domain/embed/oembed-scene.server')),
 	...(await import('../../app/lib/domain/embed/published-embed-scene.server')),
 	...(await import('../../app/lib/domain/auth/api-key-repository.server')),
-	...(await import('../../app/lib/domain/auth/preview-api-key-auth.server'))
+	...(await import('../../app/lib/domain/auth/preview-api-key-auth.server')),
+	...(await import('../../app/lib/domain/project/project-repository.server')),
+	...(await import('../../app/lib/domain/organization/end-organization.server'))
 })
 
 describe('the embeds of a scene that moved', () => {
@@ -245,9 +247,9 @@ describe('the embeds of a scene that moved', () => {
 		).toMatchObject({ ok: true, organizationId: to.organizationId })
 	})
 
-	it('keep the version that is live when saves are private', async () => {
-		vi.stubEnv('PRIVATE_SAVES_ENABLED', 'true')
-		const liveFile = await world.asset(from, SCENE_THUMBNAIL_FILENAME)
+	/** Links a loading thumbnail, which the live version then uses. */
+	const linkThumbnail = async () => {
+		const id = await world.asset(from, SCENE_THUMBNAIL_FILENAME)
 		const [settings] = await world.db
 			.update(world.schema.sceneSettings)
 			.set({ presentation: { showLoadingThumbnail: true } })
@@ -255,8 +257,13 @@ describe('the embeds of a scene that moved', () => {
 			.returning()
 		await world.db
 			.insert(world.schema.sceneAssets)
-			.values({ sceneSettingsId: settings.id, assetId: liveFile })
+			.values({ sceneSettingsId: settings.id, assetId: id })
+		return id
+	}
 
+	it('keep the version that is live when saves are private', async () => {
+		vi.stubEnv('PRIVATE_SAVES_ENABLED', 'true')
+		const liveFile = await linkThumbnail()
 		await moveAndSignOut()
 
 		expect(await world.stored(scene.id)).toMatchObject({ name: 'Saved' })
@@ -337,6 +344,151 @@ describe('the embeds of a scene that moved', () => {
 		world.signIn('owner')
 
 		expect(await embed()).toEqual(all(200))
+	})
+
+	describe('once the project it left is deleted', () => {
+		const pathOf = async (assetId: string) => {
+			const [row] = await world.db
+				.select({ filePath: world.schema.assets.filePath })
+				.from(world.schema.assets)
+				.where(eq(world.schema.assets.id, assetId))
+			return row?.filePath
+		}
+		const projectOf = async (assetId: string) => {
+			const [row] = await world.db
+				.select({ projectId: world.schema.folders.projectId })
+				.from(world.schema.assets)
+				.innerJoin(
+					world.schema.folders,
+					eq(world.schema.folders.id, world.schema.assets.folderId)
+				)
+				.where(eq(world.schema.assets.id, assetId))
+			return row?.projectId
+		}
+		const removed = async (work: () => Promise<unknown>) => {
+			world.storageCalls.length = 0
+			await work()
+			return world.storageCalls.map((call) => call.replace('remove ', ''))
+		}
+		const deleteLeft = () => app.deleteProject(from.id, world.people.owner)
+
+		it('keep showing it, and only its files stay', async () => {
+			const live = scene.publishedAssetId as string
+			const livePath = await pathOf(live)
+			const leftover = await pathOf(await world.asset(from))
+			await moveAndSignOut()
+
+			const gone = await removed(deleteLeft)
+
+			expect(await embed()).toEqual(all(200))
+			expect(gone).toContain(leftover)
+			expect(gone).not.toContain(livePath)
+			expect(await projectOf(live)).toBe(to.id)
+		})
+
+		it('keep the files of the version that is live', async () => {
+			vi.stubEnv('PRIVATE_SAVES_ENABLED', 'true')
+			const liveFile = await linkThumbnail()
+			const path = await pathOf(liveFile)
+			await moveAndSignOut()
+
+			const gone = await removed(deleteLeft)
+
+			expect(await embed({ assetId: liveFile })).toEqual(all(200))
+			expect(gone).not.toContain(path)
+		})
+
+		it('keep the files its saved version still uses', async () => {
+			const [file] = scene.files.sceneAssetIds
+			await world.db
+				.update(world.schema.scenes)
+				.set({ projectId: to.id })
+				.where(eq(world.schema.scenes.id, scene.id))
+
+			await removed(deleteLeft)
+
+			expect(await projectOf(file)).toBe(to.id)
+		})
+
+		it('keep showing it in a project that had no files yet', async () => {
+			await moveAndSignOut()
+			await world.db
+				.update(world.schema.folders)
+				.set({ name: 'Other' })
+				.where(eq(world.schema.folders.id, to.assetFolderId))
+
+			await removed(deleteLeft)
+
+			expect(await embed()).toEqual(all(200))
+		})
+
+		it('keep showing it when the whole organization goes', async () => {
+			const organizationId = randomUUID()
+			await world.db.insert(world.schema.organizations).values({
+				id: organizationId,
+				name: 'Ending',
+				ownerId: world.people.owner
+			})
+			await world.db.insert(world.schema.organizationMemberships).values({
+				organizationId,
+				userId: world.people.owner,
+				role: 'owner'
+			})
+			from = await world.project(organizationId)
+			scene = await world.scene(from, { published: true })
+			const livePath = await pathOf(scene.publishedAssetId as string)
+			const leftover = await pathOf(await world.asset(from))
+			await moveAndSignOut()
+
+			const files = await world.db.transaction((tx) =>
+				app.deleteOrganizationRows(tx, [organizationId])
+			)
+
+			expect(files).toContain(leftover)
+			expect(files).not.toContain(livePath)
+			expect(await embed()).toEqual(all(200))
+		})
+
+		it('keep showing it when the move was still being written', async () => {
+			let deletion: Promise<unknown> | undefined
+			await world.db.transaction(async (tx) => {
+				await tx
+					.update(world.schema.scenes)
+					.set({ projectId: to.id })
+					.where(eq(world.schema.scenes.id, scene.id))
+				deletion = deleteLeft()
+				await new Promise((resolve) => setTimeout(resolve, 300))
+			})
+			await deletion
+			world.signOut()
+
+			expect(await embed()).toEqual(all(200))
+		})
+
+		it('do not stop the delete when its new project is being deleted, too', async () => {
+			await moveAndSignOut()
+			let deletion: Promise<unknown> | undefined
+			await world.db.transaction(async (tx) => {
+				await tx
+					.delete(world.schema.projects)
+					.where(eq(world.schema.projects.id, to.id))
+				deletion = deleteLeft().then(
+					() => 'deleted',
+					(error: Error) => error.message
+				)
+				await new Promise((resolve) => setTimeout(resolve, 300))
+			})
+
+			expect(await deletion).toBe('deleted')
+			expect(await world.stored(scene.id)).toBeNull()
+		})
+
+		it('take a scene that never moved with it, files included', async () => {
+			const livePath = await pathOf(scene.publishedAssetId as string)
+
+			expect(await removed(deleteLeft)).toContain(livePath)
+			expect(await world.stored(scene.id)).toBeNull()
+		})
 	})
 
 	describe('and a private project', () => {

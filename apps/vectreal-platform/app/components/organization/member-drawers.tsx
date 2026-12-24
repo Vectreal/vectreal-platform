@@ -22,9 +22,11 @@ import { toast } from 'sonner'
 import { useOncePerFetcherResponse } from '../../hooks/use-once-per-fetcher-response'
 import { isUnnamedOrganization } from '../../lib/domain/user/given-names'
 import { LimitNotice } from '../upgrade/limit-notice'
+import { describePrivate } from './organization-confirmations'
 
 import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
 import type { AssignableRole } from '../../lib/domain/dashboard/dashboard-operations'
+import type { NamedProject } from '../../lib/domain/organization/organization-projects.server'
 import type { OrganizationPerson } from './people-section'
 
 const ROLE_OPTIONS: Record<AssignableRole, ChoiceListOption<AssignableRole>> = {
@@ -235,9 +237,12 @@ function TextField({
 function RoleChoice({
 	roles,
 	value,
+	closing = [],
 	onValueChange
 }: {
 	roles: readonly AssignableRole[]
+	/** Private projects this person would no longer open as a member. */
+	closing?: readonly NamedProject[]
 	value: AssignableRole
 	onValueChange: (role: AssignableRole) => void
 }) {
@@ -246,7 +251,14 @@ function RoleChoice({
 			<p className="text-sm font-medium">Role</p>
 			<ChoiceList
 				aria-label="Role"
-				options={roles.map((role) => ROLE_OPTIONS[role])}
+				options={roles.map((role) =>
+					role === 'member' && closing.length > 0
+						? {
+								...ROLE_OPTIONS.member,
+								detail: `${ROLE_OPTIONS.member.detail} Loses access to ${describePrivate(closing)}.`
+							}
+						: ROLE_OPTIONS[role]
+				)}
 				value={value}
 				onValueChange={onValueChange}
 			/>
@@ -389,6 +401,7 @@ function RoleForm({
 					canMakeOwner ? ['member', 'admin', 'owner'] : ['member', 'admin']
 				}
 				value={role}
+				closing={person.openedByRole}
 				onValueChange={setRole}
 			/>
 		</MemberForm>
