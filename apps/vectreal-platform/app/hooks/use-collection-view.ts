@@ -57,6 +57,16 @@ export function syncStoredViews() {
 	}
 }
 
+/** The next person in this browser starts with cards everywhere. */
+export function forgetViews() {
+	listPlaces = []
+	try {
+		localStorage.removeItem(STORAGE_KEY)
+	} catch {
+		// Storage switched off: nothing was stored.
+	}
+}
+
 function setPlaceView(place: string, view: CollectionView) {
 	const others = getListPlaces().filter((other) => other !== place)
 	listPlaces = (view === 'table' ? [...others, place] : others).slice(

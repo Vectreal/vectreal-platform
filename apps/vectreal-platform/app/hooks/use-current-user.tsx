@@ -8,6 +8,7 @@ import {
 import { useFetcher, useLocation } from 'react-router'
 
 import { hasClientSupabaseAuthCookie } from '../lib/sessions/supabase-auth-cookie'
+import { forgetViews } from './use-collection-view'
 import { useOnResume } from './use-on-resume'
 
 import type { User } from '@supabase/supabase-js'
@@ -49,6 +50,8 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
 	loadSessionRef.current = loadSession
 
 	useEffect(() => {
+		// Every way of signing out ends on a page of this provider.
+		if (!hasClientSupabaseAuthCookie()) forgetViews()
 		loadSessionRef.current()
 	}, [pathname])
 
