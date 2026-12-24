@@ -5,6 +5,7 @@ import { projects } from '../../../../db/schema/project/projects'
 import { sceneAssets } from '../../../../db/schema/project/scene-assets'
 import { sceneFolders } from '../../../../db/schema/project/scene-folders'
 import { scenePublished } from '../../../../db/schema/project/scene-published'
+import { scenePublishedAssets } from '../../../../db/schema/project/scene-published-assets'
 import { sceneSettings } from '../../../../db/schema/project/scene-settings'
 import { scenes } from '../../../../db/schema/project/scenes'
 import { reportServerError } from '../../../observability/report-server-error.server'
@@ -760,17 +761,18 @@ export async function moveSceneFolder(
 }
 
 /**
- * Every asset this scene points at, from both directions.
+ * Every asset this scene points at, from every direction.
  *
- * Assets reach a scene two ways: through `scene_settings -> scene_assets` for
- * everything it uploaded, and through `scene_published` for the live GLB. Both
- * join rows cascade away with the scene, so this has to run *before* the delete
+ * Assets reach a scene three ways: through `scene_settings -> scene_assets` for
+ * everything it uploaded, through `scene_published` for the live GLB, and
+ * through `scene_published_assets` for what its live copy uses. All of these
+ * rows cascade away with the scene, so this has to run *before* the delete
  * or there is nothing left to look up.
  *
  * These are candidates, not orphans - see `selectUnreferencedAssets`.
  */
 async function collectSceneAssetIds(sceneId: string): Promise<string[]> {
-	const [attached, published] = await Promise.all([
+	const [attached, published, live] = await Promise.all([
 		db
 			.selectDistinct({ assetId: sceneAssets.assetId })
 			.from(sceneAssets)
@@ -782,13 +784,18 @@ async function collectSceneAssetIds(sceneId: string): Promise<string[]> {
 		db
 			.select({ assetId: scenePublished.assetId })
 			.from(scenePublished)
-			.where(eq(scenePublished.sceneId, sceneId))
+			.where(eq(scenePublished.sceneId, sceneId)),
+		db
+			.select({ assetId: scenePublishedAssets.assetId })
+			.from(scenePublishedAssets)
+			.where(eq(scenePublishedAssets.sceneId, sceneId))
 	])
 
 	return [
 		...new Set([
 			...attached.map((row) => row.assetId),
-			...published.map((row) => row.assetId)
+			...published.map((row) => row.assetId),
+			...live.map((row) => row.assetId)
 		])
 	]
 }

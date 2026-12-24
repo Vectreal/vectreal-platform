@@ -18,6 +18,7 @@ export const GUARDED_TABLES: ReadonlySet<string> = new Set([
 	'sceneAssets',
 	'sceneStats',
 	'scenePublished',
+	'scenePublishedAssets',
 	'apiKeys',
 	'apiKeyProjects',
 	'imgTo3dJobs'
