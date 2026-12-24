@@ -371,12 +371,14 @@ export const sceneSettingsSchema = z.object({
 			/**
 			 * Whether publishing now takes the GLB: the scene is a draft, its
 			 * model changed, or a setting that is part of the file did, such as
-			 * baked lighting or GPU textures. False: `{ model: 'live' }` does.
+			 * baked lighting or GPU textures. Also for a scene published before the
+			 * server recorded what its file was made from. False: `{ model: 'live' }` does.
 			 */
 			modelFileRequired: z.boolean(),
 			/**
 			 * What publishing would change for visitors, by the name the Publisher
-			 * gives it ("Camera", "Lighting"). Empty when they see everything
+			 * gives it ("Camera", "Lighting"). While saves go live by themselves,
+			 * "Model" stands for any change to the file, baked lighting included. Empty when they see everything
 			 * saved. Null when the server cannot tell, which a publish with the
 			 * GLB settles.
 			 */

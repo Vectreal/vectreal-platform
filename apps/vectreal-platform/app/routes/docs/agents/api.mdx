@@ -54,8 +54,10 @@ A request the approval lacks the scope for is refused with `403` before any id i
 A settings change is saved at once. Both settings calls also answer `publication`:
 
 - `status` and `publishedAt`.
-- `unpublishedChanges`: the names of what visitors of a live scene don't see yet, such as `["Camera"]`. Empty when they see everything, and `null` when that can't be told, which publishing with the GLB settles.
-- `modelFileRequired`: whether the next publish takes the GLB. When it is `false`, publish with `{ "model": "live" }`. It is `true` for a draft, for a changed model, and for a changed setting that is part of the file: baked lighting or GPU textures.
+- `unpublishedChanges`: the names of what visitors of a live scene don't see yet, such as `["Camera"]`. Empty when they see everything, and `null` when that can't be told, which publishing with the GLB settles. While saves go live by themselves, `Model` stands for any change to the file, baked lighting included.
+- `modelFileRequired`: whether the next publish takes the GLB. When it is `false`, publish with `{ "model": "live" }`. It is `true` for a draft, for a changed model, and for a changed setting that is part of the file: baked lighting or GPU textures. It is also `true` for a scene published before the server recorded what its file was made from.
+
+Send your own GLB over a live scene only when the model was not changed in the publisher since. Otherwise it undoes those edits, so publish there instead.
 
 ## Responses
 
@@ -106,7 +108,7 @@ Each approval has a request budget. Past it, the API answers `429` with `rate_li
 | `insufficient_plan` | The plan does not include this. `upgradeUrl` says where to change plans. |
 | `payment_required` | The organization's billing needs attention before this works again. |
 | `scene_not_published` | The scene is a draft. Publish it before asking for its embed. |
-| `model_file_required` | A publish with `{ "model": "live" }` while `publication.modelFileRequired` is `true`. Send the GLB with a new `Idempotency-Key`, or publish in the publisher. |
+| `model_file_required` | A publish with `{ "model": "live" }` while `publication.modelFileRequired` is `true`. Send the GLB with a new `Idempotency-Key`, or publish in the publisher if the model was changed there. |
 | `scene_busy` | Someone is saving or moving the scene right now, in the publisher or another agent. Retry shortly with the same `Idempotency-Key`. |
 | `embed_key_required` | A keyed embed was asked for and the project has no embed key that works. Ask for `keyless=1`, or create a key first. |
 | `embed_key_unusable` | The embed key asked for is revoked or expired. Pick or create another. |

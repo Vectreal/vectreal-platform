@@ -261,7 +261,9 @@ export function createVectrealClient({
 		 * The saved settings go live with it. When only they changed, send
 		 * `{ model: 'live' }` and the GLB visitors load now stays. When the
 		 * settings answered `publication.modelFileRequired`, that is refused with
-		 * 409 `model_file_required`: send the GLB, with a new `idempotencyKey`.
+		 * 409 `model_file_required`: send the GLB, with a new `idempotencyKey`,
+		 * but not over a model that was changed in the Publisher. Your file
+		 * would undo that, so publish from there.
 		 */
 		publishScene: (
 			sceneId: string,
