@@ -55,18 +55,35 @@ export async function releaseProjectFiles(
 		.where(inArray(scenes.projectId, ending))
 		.for('update')
 
-	const newHomes = new Map<string, string[]>()
-	for (const { assetId, projectId } of await findFilesInUseElsewhere(
-		tx,
-		ending
-	)) {
-		newHomes.set(projectId, [...(newHomes.get(projectId) ?? []), assetId])
-	}
-	for (const [projectId, assetIds] of newHomes) {
+	// Held where they are, so the project a file goes to is not deleted first.
+	// Read again after it: one of them may just have gone.
+	const using = await findFilesInUseElsewhere(tx, ending)
+	await tx
+		.select({ id: scenes.id })
+		.from(scenes)
+		.where(
+			inArray(
+				scenes.id,
+				using.map(({ sceneId }) => sceneId)
+			)
+		)
+		.orderBy(asc(scenes.id))
+		.for('no key update')
+
+	// Scenes in two projects can share a file. Either keeps it for both.
+	const newHomes = new Map(
+		(await findFilesInUseElsewhere(tx, ending)).map(
+			({ assetId, projectId }) => [assetId, projectId]
+		)
+	)
+	for (const projectId of new Set(newHomes.values())) {
+		const moving = [...newHomes.keys()].filter(
+			(assetId) => newHomes.get(assetId) === projectId
+		)
 		await tx
 			.update(assets)
 			.set({ folderId: await ensureAssetFolder(projectId, tx) })
-			.where(inArray(assets.id, assetIds))
+			.where(inArray(assets.id, moving))
 	}
 
 	const files = await tx
@@ -79,7 +96,7 @@ export async function releaseProjectFiles(
 
 /**
  * The files of these projects that a scene outside them links, publishes or
- * keeps in its live copy, and a project of such a scene.
+ * keeps in its live copy, once for each such scene, with the project it is in.
  *
  * Not what only `scenes.thumbnail_url` names: a thumbnail is served from the
  * scene's own project alone (`findSceneThumbnailAsset`), and a save links it.
@@ -87,14 +104,18 @@ export async function releaseProjectFiles(
 async function findFilesInUseElsewhere(
 	tx: DbTransaction,
 	projectIds: string[]
-): Promise<{ assetId: string; projectId: string }[]> {
-	const file = { assetId: assets.id, projectId: scenes.projectId }
+): Promise<{ assetId: string; sceneId: string; projectId: string }[]> {
+	const file = {
+		assetId: assets.id,
+		sceneId: scenes.id,
+		projectId: scenes.projectId
+	}
 	const usedElsewhere = and(
 		inArray(folders.projectId, projectIds),
 		notInArray(scenes.projectId, projectIds)
 	)
 
-	const uses = await union(
+	return union(
 		tx
 			.select(file)
 			.from(scenePublished)
@@ -121,7 +142,4 @@ async function findFilesInUseElsewhere(
 			.innerJoin(scenes, eq(scenes.id, sceneSettings.sceneId))
 			.where(usedElsewhere)
 	)
-
-	// Scenes in two projects can share a file. Either keeps it for both.
-	return [...new Map(uses.map((use) => [use.assetId, use])).values()]
 }

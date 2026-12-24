@@ -465,6 +465,24 @@ describe('the embeds of a scene that moved', () => {
 			expect(await embed()).toEqual(all(200))
 		})
 
+		it('do not stop the delete when its new project is being deleted, too', async () => {
+			await moveAndSignOut()
+			let deletion: Promise<unknown> | undefined
+			await world.db.transaction(async (tx) => {
+				await tx
+					.delete(world.schema.projects)
+					.where(eq(world.schema.projects.id, to.id))
+				deletion = deleteLeft().then(
+					() => 'deleted',
+					(error: Error) => error.message
+				)
+				await new Promise((resolve) => setTimeout(resolve, 300))
+			})
+
+			expect(await deletion).toBe('deleted')
+			expect(await world.stored(scene.id)).toBeNull()
+		})
+
 		it('take a scene that never moved with it, files included', async () => {
 			const livePath = await pathOf(scene.publishedAssetId as string)
 
