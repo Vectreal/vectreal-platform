@@ -25,7 +25,11 @@ const {
 vi.mock('../app/lib/domain/auth/auth-loader.server', () => ({
 	setUpUser,
 	loadAuthenticatedSession: vi.fn(async () => ({
-		user: { id: 'user-1', email: 'person@example.test', user_metadata: {} }
+		user: {
+			id: 'user-1',
+			email: 'person@example.test',
+			user_metadata: { full_name: 'From the provider' }
+		}
 	}))
 }))
 vi.mock('../app/lib/domain/billing/entitlement-service.server', () => ({
@@ -69,7 +73,7 @@ describe('dashboard layout loader', () => {
 		})
 	})
 
-	it('names the person as stored, and by their address without a name', async () => {
+	it('names the person as stored, and else as their sign-in does', async () => {
 		findDefaultOrganizationId.mockResolvedValue('own')
 
 		getPersonalName.mockResolvedValueOnce('Lena Hoff')
@@ -79,7 +83,7 @@ describe('dashboard layout loader', () => {
 
 		getPersonalName.mockResolvedValueOnce(null)
 		expect(await load()).toMatchObject({
-			data: { actor: { name: 'person@example.test' } }
+			data: { actor: { name: 'From the provider' } }
 		})
 	})
 

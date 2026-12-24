@@ -28,6 +28,10 @@ export function givenOrganizationName(name: string | null): string {
 	return first ? `${first}'s organization` : 'My Organization'
 }
 
+/** Whether we gave this name: the general one, or the one after the person. */
+export const isGivenOrganizationName = (value: string, name: string | null) =>
+	value === givenOrganizationName(null) || value === givenOrganizationName(name)
+
 export function givenProjectName(name: string | null): string {
 	const first = firstName(name)
 	return first ? `${first}'s project` : 'My Project'

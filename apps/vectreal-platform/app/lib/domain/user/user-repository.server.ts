@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 
 import { getDbClient } from '../../../db/client'
 import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
@@ -11,6 +11,7 @@ import { EmailConflictError } from './email-conflict'
 import {
 	givenOrganizationName,
 	givenProjectName,
+	isGivenOrganizationName,
 	NO_NAME,
 	personalName
 } from './given-names'
@@ -491,7 +492,9 @@ export async function saveOnboarding(
 			throw new Error('User not found')
 		}
 
-		const personName = personalName(name) ?? before.name
+		// One they have by now stays, also when an open page still asked for it.
+		const personName =
+			personalName(before.name) ?? personalName(name) ?? before.name
 		await tx
 			.update(users)
 			.set({ ...answers, name: personName })
@@ -501,20 +504,26 @@ export async function saveOnboarding(
 		if (!own) return
 		const { organization } = own
 
-		if (organization.name === givenOrganizationName(before.name)) {
+		if (isGivenOrganizationName(organization.name, before.name)) {
 			await tx
 				.update(organizations)
 				.set({ name: answers.companyName ?? givenOrganizationName(personName) })
 				.where(eq(organizations.id, organization.id))
 		}
 
-		const project = await findDefaultProjectDb(tx as DbClient, organization.id)
-		if (project?.name === givenProjectName(before.name)) {
-			await tx
-				.update(projects)
-				.set({ name: givenProjectName(personName) })
-				.where(eq(projects.id, project.id))
-		}
+		// By name, because no column says which project came first.
+		await tx
+			.update(projects)
+			.set({ name: givenProjectName(personName) })
+			.where(
+				and(
+					eq(projects.organizationId, organization.id),
+					inArray(projects.name, [
+						givenProjectName(null),
+						givenProjectName(before.name)
+					])
+				)
+			)
 	})
 }
 

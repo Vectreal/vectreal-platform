@@ -129,6 +129,26 @@ describe('names for new accounts', () => {
 		await onboard(account.id, { companyName: 'Nordform' })
 		await onboard(account.id, { name: 'Lea', companyName: 'Other' })
 		expect(await namesOf(account)).toEqual(['Nordform', 'Chairs'])
+		expect(await users.getPersonalName(account.id)).toBe('Lena Hoff')
+	})
+
+	it('still knows the general names after a name was set in the settings', async () => {
+		const account = await signUp()
+		await users.updateUserProfile(account.id, { name: 'Lena Hoff' })
+		await onboard(account.id, { companyName: 'Nordform' })
+		expect(await namesOf(account)).toEqual(['Nordform', "Lena's project"])
+	})
+
+	it('finds the first project beside later ones', async () => {
+		const account = await signUp()
+		await db.insert(schema.projects).values(
+			['Chairs', 'Lamps', 'Tables'].map((name) => ({
+				name,
+				organizationId: account.organizationId
+			}))
+		)
+		await onboard(account.id, { name: 'Lena' })
+		expect((await namesOf(account))[1]).toBe("Lena's project")
 	})
 
 	it('touches no organization the person only works in', async () => {
