@@ -1,6 +1,8 @@
 import {
 	DEFAULT_SCENE_TRANSITION,
 	normalizeCameraSettings,
+	normalizeSceneAnimation,
+	normalizeSceneInteractions,
 	resolveLighting
 } from '@vctrl/core'
 
@@ -26,6 +28,8 @@ import {
 import type { PublishSourcePart } from './publish-source'
 import type { SceneSettingsKey } from './scene-settings-sections'
 import type {
+	AnimationSettings,
+	HotspotDefinition,
 	Optimizations,
 	ScenePresentationSettings,
 	SceneSettings
@@ -64,6 +68,11 @@ export interface SceneVersion {
  * Names what a visitor would see change if `current` replaced `live`, in the
  * order of `SCENE_CHANGES`; empty when nothing would.
  *
+ * `live` is the version visitors get, settings included. While an embed reads
+ * the saved settings, the last saved ones are that version: a saved settings
+ * change is then not waiting, which is why `describePublishSource` leaves
+ * settings out.
+ *
  * `changedParts` is where the model file differs (`changedPublishSourceParts`).
  * Each part gives at least one name, so the list is never empty while the file
  * has to be built again.
@@ -87,7 +96,13 @@ export function describeUnpublishedChanges(
 	if (!sameText(live.description, current.description)) {
 		changes.add('Description')
 	}
-	for (const change of modelFileChanges(live, current, changedParts, changes)) {
+	const editedMaterials = !sameValue(before.materials, after.materials)
+	for (const change of modelFileChanges(
+		live,
+		current,
+		changedParts,
+		editedMaterials
+	)) {
 		changes.add(change)
 	}
 
@@ -98,7 +113,7 @@ function modelFileChanges(
 	live: SceneVersion,
 	current: SceneVersion,
 	changedParts: readonly PublishSourcePart[],
-	named: ReadonlySet<SceneChange>
+	editedMaterials: boolean
 ): SceneChange[] {
 	const optimized = !optimizationsMatch(
 		live.optimizationSettings ?? originalPreset,
@@ -111,7 +126,7 @@ function modelFileChanges(
 		switch (part) {
 			case 'model':
 				if (optimized) return ['Optimization']
-				return named.has('Materials') ? [] : ['Model']
+				return [editedMaterials ? 'Materials' : 'Model']
 			case 'draco':
 				return ['Optimization']
 			case 'gpuTextures':
@@ -136,7 +151,13 @@ type VisibleSettings = ReturnType<typeof visibleSettings>
 function visibleSettings(settings: SceneSettings) {
 	const filled = withSceneSettingsDefaults(settings)
 	const embedded = redactSettingsForEmbed(
-		{ ...filled, hotspots: settings.hotspots },
+		{
+			...filled,
+			hotspots: settings.hotspots,
+			interactions: normalizedOr(settings.interactions, (interactions) =>
+				normalizeSceneInteractions(interactions, { camera: filled.camera })
+			)
+		},
 		{
 			bakeAssetId: null,
 			// Every picture of the version's own, under its own address: which one
@@ -169,10 +190,56 @@ function visibleSettings(settings: SceneSettings) {
 			sceneTransition: camera?.sceneTransition ?? DEFAULT_SCENE_TRANSITION,
 			showControls: camera?.showControls ?? true
 		},
-		hotspotCameras: cameras.filter(isPairedHotspotCamera),
+		// Which camera opens the scene is a scene camera's to say; a save may
+		// still write `initial` on these.
+		hotspotCameras: cameras
+			.filter(isPairedHotspotCamera)
+			.map(({ initial: _initial, ...entry }) => entry),
+		hotspots: embedded.hotspots?.map(visibleMarker),
+		animation: visibleAnimation(settings.animation),
 		presentation: visiblePresentation(filled.presentation),
 		// `redactSettingsForEmbed` leaves the edits out: they are in the model.
 		materials: filled.materials
+	}
+}
+
+/**
+ * A marker as a visitor meets it: one hidden from them is never drawn, so only
+ * that it is hidden, and the camera it holds, are left to compare.
+ */
+function visibleMarker(marker: HotspotDefinition): Partial<HotspotDefinition> {
+	const { id, visible, linkedCameraId } = marker
+	return visible ? marker : { id, visible, linkedCameraId }
+}
+
+/**
+ * The program visitors see play; null while it is off, whatever is set for
+ * when it is on. Where a clip sat in the source is the Publisher's own note,
+ * rewritten when a changed model moves it.
+ */
+function visibleAnimation(animation: AnimationSettings | undefined) {
+	if (!animation?.enabled) return null
+	const program = normalizedOr(animation, normalizeSceneAnimation)
+	return {
+		...program,
+		clips: program?.clips?.map(
+			({ sourceName: _name, sourceIndex: _index, ...clip }) => clip
+		)
+	}
+}
+
+/**
+ * `stored` as a save writes it, or as it is when no save would accept it: a
+ * row can hold what was stored before it was checked.
+ */
+function normalizedOr<T>(
+	stored: T,
+	normalize: (stored: T) => T | undefined
+): T | undefined {
+	try {
+		return normalize(stored)
+	} catch {
+		return stored
 	}
 }
 
@@ -200,7 +267,7 @@ function visiblePresentation(
 			'Publish settings',
 			shouldShowLoadingThumbnail(presentation)
 		],
-		altText: ['Publish settings', presentation?.altText],
+		altText: ['Publish settings', presentation?.altText?.trim() || null],
 		showFullscreenButton: [
 			'Publish settings',
 			shouldShowFullscreenButton(presentation)
@@ -262,11 +329,14 @@ const SECTION_COMPARISONS: Record<SceneSettingsKey, SectionComparison> = {
 	],
 	controls: when('Camera', ({ controls }) => controls),
 	bounds: when('Camera', ({ bounds }) => bounds),
-	// Resizes the model on screen.
+	// Resizes the model on screen. The app moves cameras, markers and lights
+	// with it, so those are named beside it.
 	normalization: when('Model', ({ normalization }) => normalization),
 	hotspots: (live, current) =>
 		haveHotspotsChanged(current.hotspots, live.hotspots) ? ['Hotspots'] : [],
-	interactions: when('Hotspots', ({ interactions }) => interactions ?? []),
+	interactions: when('Hotspots', ({ interactions }) =>
+		(interactions ?? []).filter(({ enabled }) => enabled !== false)
+	),
 	animation: when('Animation', ({ animation }) => animation),
 	presentation: (live, current) =>
 		(Object.keys(live.presentation) as PresentationKey[]).flatMap((field) => {

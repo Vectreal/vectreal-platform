@@ -2,11 +2,7 @@
  * The list a publisher reads before publishing: every change a visitor would
  * see has a name, and nothing the app writes by itself does.
  */
-import {
-	DEFAULT_SCENE_TRANSITION,
-	normalizeCameraSettings,
-	resolveLighting
-} from '@vctrl/core'
+import { DEFAULT_SCENE_TRANSITION, resolveLighting } from '@vctrl/core'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -18,17 +14,23 @@ import {
 	newSceneCameraOptions,
 	withSceneSettingsDefaults
 } from '../../../constants/viewer-defaults'
+import { columnBackedSceneSettings } from './scene-settings-comparison'
+import { parseSettingsData } from './server/scene-settings-payload.parser.server'
 import { describeUnpublishedChanges } from './unpublished-changes'
 
 import type { PublishSourcePart } from './publish-source'
 import type { SceneVersion } from './unpublished-changes'
-import type { HotspotDefinition, SceneSettings } from '@vctrl/core'
+import type {
+	AnimationSettings,
+	HotspotDefinition,
+	SceneSettings
+} from '@vctrl/core'
 
 const SCENE_ID = '22222222-2222-4222-8222-222222222222'
 const artwork = (assetId: string) => `/api/scenes/${SCENE_ID}/assets/${assetId}`
 
 const marker: HotspotDefinition = {
-	id: 'marker',
+	id: '44444444-4444-4444-8444-444444444444',
 	name: 'Zipper',
 	worldPosition: [0.1, 0.2, 0.3],
 	linkedCameraId: 'close-up',
@@ -42,6 +44,14 @@ const closeUp = {
 	name: 'Zipper',
 	kind: 'hotspot' as const,
 	position: [1, 1, 1] as [number, number, number]
+}
+const animation: AnimationSettings = {
+	enabled: true,
+	mode: 'simultaneous',
+	autoplay: true,
+	loopSequence: false,
+	showControls: false,
+	clips: []
 }
 const settings: SceneSettings = {
 	lighting: defaultLighting,
@@ -71,15 +81,19 @@ const changesTo = (
 
 /** What opening a scene in the Publisher and saving it stores. */
 const openedAndSaved = (stored: SceneSettings): SceneSettings => {
-	const filled = withSceneSettingsDefaults(stored)
-	return JSON.parse(
-		JSON.stringify({
-			...filled,
-			camera: normalizeCameraSettings(filled.camera),
-			lighting: stored.lighting ?? resolveLighting(stored),
-			hotspots: stored.hotspots ?? []
-		})
-	)
+	const opened = {
+		...withSceneSettingsDefaults(stored),
+		lighting: stored.lighting ?? resolveLighting(stored),
+		hotspots: stored.hotspots ?? []
+	}
+	const saved = parseSettingsData({ settings: JSON.stringify(opened) })
+	if (saved instanceof Response) throw new Error('The save was refused')
+	// A section the save left out keeps what the row held.
+	return {
+		...stored,
+		...columnBackedSceneSettings(saved),
+		hotspots: saved.hotspots
+	}
 }
 
 describe('describeUnpublishedChanges', () => {
@@ -154,25 +168,26 @@ describe('describeUnpublishedChanges', () => {
 			}
 		],
 		['Hotspots', { presentation: { showSceneViewReturn: false } }],
-		[
-			'Animation',
-			{
-				animation: {
-					enabled: true,
-					mode: 'simultaneous',
-					autoplay: true,
-					loopSequence: false,
-					showControls: false,
-					clips: []
-				}
-			}
-		],
+		['Animation', { animation }],
 		['Publish settings', { presentation: { showInfoPopover: false } }],
 		['Publish settings', { presentation: { altText: 'A chair' } }],
 		['Publish settings', { presentation: { interactionStart: 'tap' } }],
 		['Model', { normalization: { enabled: true, minSize: 1, maxSize: 2 } }]
 	])('names %s alone for its change', (name, next) => {
 		expect(changesTo(next)).toEqual([name])
+	})
+
+	it('compares a program and rules no save accepts any more as they are', () => {
+		const stored = (mode: string): SceneVersion => ({
+			settings: {
+				animation: { ...animation, mode } as never,
+				interactions: [{ id: 'broken', actions: [] }] as never
+			}
+		})
+		expect(describeUnpublishedChanges(stored('old'), stored('old'))).toEqual([])
+		expect(describeUnpublishedChanges(stored('old'), stored('older'))).toEqual([
+			'Animation'
+		])
 	})
 
 	it('names the scene name and description', () => {
@@ -218,6 +233,13 @@ describe('describeUnpublishedChanges', () => {
 					['model']
 				)
 			).toEqual(['Materials'])
+		})
+
+		// The opening variant is a setting; it explains no new file.
+		it('names a new model beside another opening variant', () => {
+			expect(
+				changesTo({ presentation: { materialVariant: 'Walnut' } }, ['model'])
+			).toEqual(['Materials', 'Model'])
 		})
 
 		it('names the optimization that rebuilt it', () => {
@@ -292,10 +314,34 @@ describe('describeUnpublishedChanges', () => {
 						activeCameraId: 'b',
 						cameras: [
 							{ cameraId: 'a', name: 'Front' },
-							{ cameraId: 'b', name: 'Back', initial: true }
+							{ cameraId: 'b', name: 'Back', initial: true },
+							closeUp
 						]
 					},
 					hotspots: [marker]
+				}
+			],
+			[
+				'a scene whose only cameras belong to markers',
+				{ camera: { cameras: [closeUp] }, hotspots: [marker] }
+			],
+			[
+				'a scene with animation, interactions, material edits and lights',
+				{
+					animation: { ...animation, clips: [{ clipId: 'open' }] } as never,
+					interactions: [
+						{
+							id: 'start',
+							trigger: { source: 'viewer', type: 'viewer_ready' },
+							actions: [{ type: 'activate_camera', cameraId: 'default' }]
+						}
+					],
+					camera: newSceneCameraOptions,
+					materials: [{ name: 'Oak', index: 0, fingerprint: 'f', metallic: 1 }],
+					lighting: {
+						...defaultLighting,
+						localLights: [{ id: 'l', type: 'glow', position: [0, 1, 0] }]
+					}
 				}
 			],
 			[
@@ -332,6 +378,64 @@ describe('describeUnpublishedChanges', () => {
 					}
 				})
 			).toEqual([])
+		})
+
+		it('an edit to a marker visitors never see', () => {
+			const hidden = { ...marker, visible: false }
+			expect(
+				describeUnpublishedChanges(
+					{ settings: { hotspots: [hidden] } },
+					{
+						settings: {
+							hotspots: [{ ...hidden, name: 'Seam', worldPosition: [9, 9, 9] }]
+						}
+					}
+				)
+			).toEqual([])
+		})
+
+		it('a rule switched off', () => {
+			expect(
+				changesTo({
+					interactions: [
+						{
+							id: 'start',
+							enabled: false,
+							trigger: { source: 'viewer', type: 'viewer_ready' },
+							actions: [{ type: 'activate_camera', cameraId: 'default' }]
+						}
+					]
+				})
+			).toEqual([])
+		})
+
+		it('an animation set up but left off', () => {
+			expect(
+				changesTo({
+					animation: { ...animation, enabled: false, mode: 'sequence' }
+				})
+			).toEqual([])
+		})
+
+		it('a clip found at another place in the model', () => {
+			const at = (sourceIndex: number): SceneVersion => ({
+				settings: {
+					animation: {
+						...animation,
+						clips: [{ clipId: 'open', sourceIndex, order: 0 } as never]
+					}
+				}
+			})
+			expect(describeUnpublishedChanges(at(0), at(3))).toEqual([])
+		})
+
+		it('spaces around the alt text', () => {
+			const alt = (altText: string): SceneVersion => ({
+				settings: { presentation: { altText } }
+			})
+			expect(describeUnpublishedChanges(alt('Chair'), alt('Chair '))).toEqual(
+				[]
+			)
 		})
 
 		it('a redrawn shadow', () => {
