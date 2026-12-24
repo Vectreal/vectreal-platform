@@ -199,7 +199,7 @@ describe('Business to Pro', () => {
 	/*
 	  Exactly at the target's allowance is not past it.
 
-	  The page always sends `org_seats`, counted by `countOrganizationMembers`,
+	  The page always sends `org_seats`, counted by `countSeats`,
 	  and Pro allows one seat. A solo Business organization therefore sits at
 	  exactly 1 of 1, and the first version of this warning used `atLimit`, which
 	  is `>= 1` - so every solo Business reader was told a move to Pro "would put

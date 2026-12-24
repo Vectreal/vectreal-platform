@@ -17,7 +17,7 @@ import {
 } from '../../components/layout-components'
 import {
 	deleteOrganizationAction,
-	LEAVE_ORGANIZATION_ACTION,
+	leaveOrganizationAction,
 	type PendingOrganizationAction
 } from '../../components/organization/organization-confirmations'
 import { PeopleSection } from '../../components/organization/people-section'
@@ -49,6 +49,13 @@ import {
 	type DashboardOperation
 } from '../../lib/domain/dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../../lib/domain/dashboard/dashboard-permissions.server'
+import {
+	inviteToOrganization,
+	listInvitations,
+	resendInvitation,
+	withdrawInvitation,
+	type SentInvitation
+} from '../../lib/domain/invitation/send-invitation.server'
 import { OrganizationNotDeletedError } from '../../lib/domain/organization/end-organization.server'
 import {
 	changeOrganizationMembership,
@@ -60,9 +67,11 @@ import {
 	OrganizationChangeError,
 	updateOrganizationName
 } from '../../lib/domain/organization/organization-repository.server'
+import { isUnnamedOrganization } from '../../lib/domain/user/given-names'
 import { getUserByEmail } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
+import { isServerSwitchOn } from '../../lib/server-switches.server'
 import { Route } from './+types/organizations.$organizationId'
 
 import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
@@ -70,6 +79,7 @@ import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
 const updateOrganizationSchema = z.object({
 	name: z
 		.string()
+		.trim()
 		.min(2, 'Organization name must be at least 2 characters')
 		.max(120, 'Organization name must be less than 120 characters')
 })
@@ -77,6 +87,18 @@ const updateOrganizationSchema = z.object({
 const inviteMemberSchema = z.object({
 	email: z.string().email('Enter a valid email address'),
 	role: z.enum(ASSIGNABLE_ROLES).exclude(['owner'])
+})
+
+/** What an invitation says the organization is called, when it has no name yet. */
+const firstNameSchema = z.object({
+	organizationName: updateOrganizationSchema.shape.name.refine(
+		(name) => !isUnnamedOrganization(name),
+		'Choose a name people recognize'
+	)
+})
+
+const invitationSchema = z.object({
+	invitationId: z.string().uuid('Invalid invitation id')
 })
 
 const updateRoleSchema = z.object({
@@ -100,6 +122,14 @@ const ORGANIZATION_ACTIONS = {
 	'invite-member': {
 		operation: 'organization-member:invite',
 		whenReadOnly: false
+	},
+	'resend-invitation': {
+		operation: 'organization-member:invite',
+		whenReadOnly: false
+	},
+	'withdraw-invitation': {
+		operation: 'organization-member:invite',
+		whenReadOnly: true
 	},
 	'update-role': {
 		operation: 'organization-member:update',
@@ -126,6 +156,11 @@ function isOrganizationIntent(intent: string): intent is OrganizationIntent {
 	return Object.hasOwn(ORGANIZATION_ACTIONS, intent)
 }
 
+const describeSent = ({ emailSent }: SentInvitation) =>
+	emailSent
+		? 'Invitation sent.'
+		: 'The invitation is there, but its email could not be sent. Send it again in a minute.'
+
 export async function loader({ request, params }: Route.LoaderArgs) {
 	const { organizationId } = params
 	if (!organizationId) {
@@ -143,6 +178,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 	const [
 		members,
+		invitations,
 		projectsTotal,
 		subscription,
 		orgMultiMember,
@@ -151,6 +187,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		subscribed
 	] = await Promise.all([
 		getOrganizationMembers(organizationId, user.id),
+		canPerformDashboardOperation(
+			'organization-member:invite',
+			detail.membership
+		)
+			? listInvitations(organizationId)
+			: [],
 		countVisibleProjects(organizationId, user.id),
 		getOrgSubscription(organizationId),
 		hasEntitlement(organizationId, 'org_multi_member'),
@@ -199,6 +241,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		organization: detail.organization,
 		membership: detail.membership,
 		members,
+		invitations,
+		sendsInvitations: isServerSwitchOn('PROJECT_SHARING_ENABLED'),
 		projectsTotal,
 		billing: readsAll ? subscription : null,
 		hasPaidSubscription: canManageOrg && subscribed.length > 0,
@@ -241,6 +285,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 	}
 
 	const { operation, whenReadOnly } = ORGANIZATION_ACTIONS[intent]
+	const appUrl = process.env.APPLICATION_URL || new URL(request.url).origin
 
 	try {
 		if (operation) {
@@ -310,6 +355,23 @@ export async function action({ request, params }: Route.ActionArgs) {
 				}
 			}
 
+			if (isServerSwitchOn('PROJECT_SHARING_ENABLED')) {
+				const named = isUnnamedOrganization(detail.organization.name)
+					? firstNameSchema.parse({
+							organizationName: formData.get('organizationName')
+						})
+					: {}
+				const sent = await inviteToOrganization({
+					organizationId,
+					actorUserId: user.id,
+					appUrl,
+					email: validated.email,
+					role: validated.role,
+					...named
+				})
+				return data({ success: true, intent, message: describeSent(sent) })
+			}
+
 			const invitedUser = await getUserByEmail(validated.email)
 			if (!invitedUser) {
 				return data(
@@ -334,6 +396,29 @@ export async function action({ request, params }: Route.ActionArgs) {
 				intent,
 				message: `Invited ${invitedUser.email}.`
 			})
+		}
+
+		if (intent === 'resend-invitation') {
+			const sent = await resendInvitation({
+				organizationId,
+				actorUserId: user.id,
+				appUrl,
+				...invitationSchema.parse({
+					invitationId: formData.get('invitationId')
+				})
+			})
+			return data({ success: true, intent, message: describeSent(sent) })
+		}
+
+		if (intent === 'withdraw-invitation') {
+			await withdrawInvitation({
+				organizationId,
+				actorUserId: user.id,
+				...invitationSchema.parse({
+					invitationId: formData.get('invitationId')
+				})
+			})
+			return data({ success: true, intent, message: 'Invitation withdrawn.' })
 		}
 
 		if (intent === 'update-role') {
@@ -455,25 +540,14 @@ export async function action({ request, params }: Route.ActionArgs) {
 			)
 		}
 
-		// The database failed, and its own message is SQL.
-		if (intent === 'delete-organization') {
-			reportServerError(error, { request })
-			return data(
-				{
-					error:
-						'We could not delete this organization. Try again, or contact us if it keeps happening.',
-					intent
-				},
-				{ status: 500 }
-			)
-		}
-
+		// The database failed, and its own message is SQL with the values in it.
+		reportServerError(error, { request })
 		return data(
 			{
 				error:
-					error instanceof Error
-						? error.message
-						: 'Failed to update organization',
+					intent === 'delete-organization'
+						? 'We could not delete this organization. Try again, or contact us if it keeps happening.'
+						: 'That did not work. Try again, or contact us if it keeps happening.',
 				intent
 			},
 			{ status: 500 }
@@ -491,6 +565,8 @@ export default function OrganizationDetailPage({
 		organization,
 		membership,
 		members,
+		invitations,
+		sendsInvitations,
 		projectsTotal,
 		entitlements,
 		seatNotice,
@@ -515,7 +591,9 @@ export default function OrganizationDetailPage({
 		membership.role === 'owner' &&
 		members.filter((member) => member.membership.role === 'owner').length === 1
 
-	const [nameDraft, setNameDraft] = useState(organization.name)
+	// Null until somebody types: the name may also change from the invite drawer.
+	const [typedName, setNameDraft] = useState<string | null>(null)
+	const nameDraft = typedName ?? organization.name
 	const isNameDirty = nameDraft.trim() !== organization.name.trim()
 
 	/*
@@ -603,6 +681,8 @@ export default function OrganizationDetailPage({
 				canInvite={canInviteMembers}
 				canManageRoles={canManageRoles}
 				canAssignRoles={entitlements.orgRoles}
+				invitations={invitations}
+				sendsInvitations={sendsInvitations}
 				onConfirm={setPendingAction}
 			>
 				{seatNotice && (
@@ -681,7 +761,16 @@ export default function OrganizationDetailPage({
 								variant="outline"
 								size="sm"
 								disabled={isOnlyOwner}
-								onClick={() => setPendingAction(LEAVE_ORGANIZATION_ACTION)}
+								onClick={() =>
+									setPendingAction(
+										leaveOrganizationAction(
+											invitations.filter(
+												({ invitedBy, state }) =>
+													invitedBy === user.id && state === 'open'
+											).length
+										)
+									)
+								}
 							>
 								Leave organization
 							</Button>

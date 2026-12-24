@@ -45,6 +45,12 @@ const MAY_QUERY: Record<string, string> = {
 		'resolves the membership first',
 	'lib/domain/user/user-repository.server.ts':
 		"works on one person's own organization and account",
+	'lib/domain/invitation/find-invitation.server.ts':
+		'names the projects one invitation is for',
+	'lib/domain/invitation/send-invitation.server.ts':
+		'resolves the role of the person who invites first',
+	'lib/domain/invitation/answer-invitation.server.ts':
+		'adds a person to the projects their own invitation names',
 
 	// Take a resolved scene
 	'lib/domain/scene/server/scene-settings-service.server.ts':
@@ -106,7 +112,15 @@ const MAY_READ_MEMBERSHIPS: Record<string, string> = {
 	'lib/domain/auth/api-key-repository.server.ts':
 		'asks whose keys a role may manage',
 	'lib/domain/agent/agent-grant-repository.server.ts':
-		'ties a grant to a current membership'
+		'ties a grant to a current membership',
+	'lib/domain/invitation/invitation-rows.server.ts':
+		'counts the seats taken, and asks whether a sender may still invite',
+	'lib/domain/invitation/find-invitation.server.ts':
+		'asks whether the sender may still invite',
+	'lib/domain/invitation/send-invitation.server.ts':
+		'refuses an address that is in the organization already',
+	'lib/domain/invitation/answer-invitation.server.ts':
+		'adds the person who said yes'
 }
 
 /**
@@ -170,6 +184,9 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 	},
 	'lib/domain/organization/end-organization.server.ts': {
 		deleteWithContent: 'deletes an organization its caller may delete'
+	},
+	'lib/domain/invitation/find-invitation.server.ts': {
+		findInvitation: 'names only the projects somebody is invited to'
 	},
 	'lib/domain/user/user-repository.server.ts': {
 		findDefaultProjectDb: "looks in the person's own organization",

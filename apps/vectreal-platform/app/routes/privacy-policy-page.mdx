@@ -27,6 +27,7 @@ We collect the following categories of data, depending on how you use the platfo
 - **Authentication data:** session and identity data processed through Supabase Auth, including sign-in with email and password or optional Google or GitHub single sign-on.
 - **Billing and subscription data:** plan, billing status, and payment-related identifiers (such as Stripe customer and subscription IDs). Card payments are processed by Stripe; we do not store full card numbers.
 - **Workspace and content data:** organizations and memberships, projects, scenes, uploaded 3D models and related assets, optimization metadata, thumbnails, and related logs. Uploaded assets are stored in private storage and served through our application with permission checks.
+- **Invitations:** when someone invites you to an organization or project, they give us your email address, even if you don't have an account. We store it with the role, the projects, who invited you and when. We use it only to send you the invitation and to add you if you accept, based on our legitimate interest in delivering the invitations our customers send (Art. 6(1)(f) GDPR). We delete it about 30 days after the invitation is accepted, declined or withdrawn, or expires. You can ask us to delete it sooner.
 - **API keys:** keys you generate to access or embed content are stored in hashed form together with a short non-sensitive preview.
 - **Contact and support data:** information you submit through the contact form, including your name, email address, inquiry type, and message. Your name, email address, and message are encrypted at rest; the inquiry type is stored in plain text.
 - **Free-model requests:** if you request a free 3D model at /free-model, we process your name, work email, company, product type, the optional size and message, the three photos you upload, and the letter or letter batch the link came from. We use them to make and deliver the model and, if you agreed, to email you about it and about a paid pilot. Name, email, company and message are encrypted at rest. Photos are re-encoded on upload, which removes their metadata (including any location), and kept in a private storage bucket that is never publicly readable. You can withdraw your consent to follow-up emails at any time.
@@ -45,7 +46,7 @@ We process data to:
 - Authenticate users and manage accounts, organizations, and access.
 - Deliver billing and subscription functionality.
 - Store, process, optimize, publish, and serve your 3D content as you instruct.
-- Send transactional and support emails, such as sign-in links, account notifications, and replies.
+- Send transactional and support emails, such as sign-in links, invitations, account notifications, and replies.
 - Protect the service against abuse, fraud, and automated attacks (including bot protection and rate limiting).
 - Measure product usage and performance where analytics consent is granted.
 - Count visits and how many visitors go from our newsroom to signing up, without cookies and without identifying you, where analytics consent is not granted.
@@ -113,7 +114,7 @@ Functional preferences (`theming`, `sidebar_state`, `vr_list_views`) are written
 Where the GDPR applies, we rely on one or more of the following:
 
 - **Contractual necessity** (Art. 6(1)(b)): to provide the platform, accounts, and billing you request.
-- **Legitimate interests** (Art. 6(1)(f)): for security, reliability, abuse prevention, and product operations, and for counting visits without cookies as described in Section 4, balanced against your rights.
+- **Legitimate interests** (Art. 6(1)(f)): for security, reliability, abuse prevention, and product operations, for delivering the invitations our customers send, and for counting visits without cookies as described in Section 4, balanced against your rights.
 - **Consent** (Art. 6(1)(a)): for optional categories such as analytics and marketing. You can withdraw consent at any time through the in-app consent controls, without affecting prior lawful processing.
 - **Legal obligations** (Art. 6(1)(c)): for example, tax and accounting requirements.
 

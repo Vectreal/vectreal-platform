@@ -6,7 +6,8 @@ export const SAFE_NEXT_PATH_PREFIXES = [
 	'/onboarding',
 	'/home',
 	'/reset-password',
-	'/oauth/consent'
+	'/oauth/consent',
+	'/invite'
 ] as const
 
 export function getSafeNextPath(next: string | null): string {

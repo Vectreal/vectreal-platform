@@ -1,6 +1,7 @@
 import { ApiResponse } from '@shared/utils'
 import { redirect } from 'react-router'
 
+import { getSafeNextPath } from '../../../lib/domain/auth/auth-redirect.server'
 import { ensureSameOriginMutation } from '../../../lib/http/csrf.server'
 import { createSupabaseClient } from '../../../lib/supabase.server'
 import { Route } from './+types/logout'
@@ -28,5 +29,7 @@ export async function action({ request }: Route.ActionArgs) {
 		return ApiResponse.serverError(error.message)
 	}
 
-	return redirect('/')
+	// Whoever switches accounts wants to come back to what they were opening.
+	const next = new URL(request.url).searchParams.get('next')
+	return redirect(next ? getSafeNextPath(next) : '/')
 }

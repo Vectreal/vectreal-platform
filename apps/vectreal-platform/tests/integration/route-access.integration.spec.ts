@@ -73,6 +73,10 @@ vi.mock(
 	}
 )
 
+// No test may write to anybody, whatever keys the shell holds.
+vi.mock('../../app/lib/email/invitation-email-sender.server', () => ({
+	sendInvitationEmail: async () => {}
+}))
 vi.mock('../../app/lib/http/csrf.server', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../../app/lib/http/csrf.server')>()),
 	ensureValidCsrfToken: async () => null,
@@ -125,6 +129,8 @@ interface Ids {
 	memberId: string
 	/** Another in the same project. */
 	spareFolderId: string
+	/** One nobody answered yet. */
+	invitationId: string
 }
 
 interface Call {
@@ -548,13 +554,27 @@ const CASES: Record<string, Case[]> = {
 		},
 		{
 			name: 'invite somebody',
-			adds: () => `"userId":"${invitedId}"`,
+			adds: () => `"email":"${INVITED}"`,
 			may: ['organization-member:invite'],
 			call: ({ organizationId }) =>
 				organization(organizationId, 'invite-member', {
 					email: INVITED,
 					role: 'member'
 				})
+		},
+		{
+			name: 'send an invitation again',
+			adds: () => '"sentCount":2',
+			may: ['organization-member:invite'],
+			call: ({ organizationId, invitationId }) =>
+				organization(organizationId, 'resend-invitation', { invitationId })
+		},
+		{
+			name: 'withdraw an invitation',
+			adds: () => '"withdrawnAt":"20',
+			may: ['organization-member:invite'],
+			call: ({ organizationId, invitationId }) =>
+				organization(organizationId, 'withdraw-invitation', { invitationId })
 		},
 		{
 			name: 'change a role',
@@ -822,6 +842,23 @@ describe('what each route refuses', () => {
 	}
 
 	/** One of everything, whose folder, file and key `creatorId` made. */
+	/** Sent long enough ago to be sent again. */
+	const invitation = async (organizationId: string, invitedBy: string) => {
+		const { organizationInvitations } = world.schema
+		const [{ id }] = await world.db
+			.insert(organizationInvitations)
+			.values({
+				organizationId,
+				invitedBy,
+				email: `open-${randomUUID()}@access.test`,
+				role: 'member',
+				lastSentAt: new Date(Date.now() - 60 * 60 * 1000),
+				expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
+			})
+			.returning({ id: organizationInvitations.id })
+		return id
+	}
+
 	const resources = async (
 		ownerId = world.people.owner,
 		creatorId: string = strangerId,
@@ -849,7 +886,8 @@ describe('what each route refuses', () => {
 			sceneId: scene.id,
 			assetId,
 			keyId: await key(organizationId, project.id, creatorId),
-			memberId: world.people.member
+			memberId: world.people.member,
+			invitationId: await invitation(organizationId, ownerId)
 		}
 		if (bare) {
 			await world.db
@@ -871,6 +909,7 @@ describe('what each route refuses', () => {
 		assetId: randomUUID(),
 		keyId: randomUUID(),
 		memberId: randomUUID(),
+		invitationId: randomUUID(),
 		spareFolderId: randomUUID()
 	})
 
@@ -972,6 +1011,7 @@ describe('what each route refuses', () => {
 	}
 
 	beforeAll(async () => {
+		vi.stubEnv('PROJECT_SHARING_ENABLED', 'true')
 		vi.stubEnv(
 			'EMBED_TOKEN_ENCRYPTION_KEY',
 			Buffer.alloc(32, 7).toString('base64')
@@ -1345,6 +1385,24 @@ describe('what each route refuses', () => {
 		},
 		60_000
 	)
+
+	it('adds somebody at once while invitations are off, as before', async () => {
+		const { organizationId } = await resources()
+		world.signIn('owner')
+		vi.stubEnv('PROJECT_SHARING_ENABLED', '')
+		const answer = await send(
+			'./routes/dashboard-page/organizations.$organizationId.tsx action',
+			organization(organizationId, 'invite-member', {
+				email: INVITED,
+				role: 'member'
+			})
+		).finally(() => vi.stubEnv('PROJECT_SHARING_ENABLED', 'true'))
+
+		expect(answer.body).toMatchObject({ success: true })
+		const rows = JSON.stringify(await everything([organizationId]))
+		expect(rows).toContain(invitedId)
+		expect(rows).not.toContain(INVITED)
+	})
 
 	it('takes external as a role from nobody, whatever the form says', async () => {
 		const route =

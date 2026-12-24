@@ -14,6 +14,7 @@ import {
 	cancelOrganizationSubscriptions,
 	findSubscribedOrganizations
 } from '../billing/stripe-subscription-sync.server'
+import { withdrawInvitationsFrom } from '../invitation/invitation-rows.server'
 import {
 	deleteOrganizationRows,
 	lockOrganizations,
@@ -314,6 +315,7 @@ async function deleteAccountRows(
 			.set({ ownerId: fate.type === 'stays' ? fate.ownerId : null })
 			.where(eq(organizations.id, id))
 	}
+	await withdrawInvitationsFrom(tx, locked, userId)
 	// NO ACTION on the column, to keep invite history, so it is emptied here.
 	await tx
 		.update(organizationMemberships)

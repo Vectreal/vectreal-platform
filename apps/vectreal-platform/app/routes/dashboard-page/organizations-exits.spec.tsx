@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Below the people: who can rename, leave and delete the organization. */
-import { render, screen } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { act, render, screen } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider, useLoaderData } from 'react-router'
 import { expect, it, vi } from 'vitest'
 
 import OrganizationDetailPage from './organizations.$organizationId'
@@ -18,6 +18,10 @@ vi.mock('remix-utils/csrf/react', () => ({
 const Page = OrganizationDetailPage as unknown as ComponentType<{
 	loaderData: unknown
 }>
+
+const renamed = { id: 'org-1', name: 'Nordform' }
+/** Loads the page's data again, with the organization renamed. */
+let reload: () => Promise<void>
 
 /** The page for the first of `roles`, in an organization of all of them. */
 function show(
@@ -43,6 +47,8 @@ function show(
 		organization: { id: 'org-1', name: 'Acme' },
 		membership: { role: roles[0] },
 		members,
+		invitations: [],
+		sendsInvitations: false,
 		projectsTotal,
 		billing,
 		entitlements: { orgMultiMember: hasMembers, orgRoles: hasMembers },
@@ -50,13 +56,20 @@ function show(
 		hasPaidSubscription: false,
 		isReadOnlyBillingState
 	}
-	render(
-		<RouterProvider
-			router={createMemoryRouter([
-				{ path: '*', element: <Page loaderData={loaderData} /> }
-			])}
-		/>
+	const Routed = () => <Page loaderData={useLoaderData()} />
+	const router = createMemoryRouter(
+		[
+			{
+				id: 'page',
+				path: '*',
+				loader: () => ({ ...loaderData, organization: renamed }),
+				element: <Routed />
+			}
+		],
+		{ hydrationData: { loaderData: { page: loaderData } } }
 	)
+	render(<RouterProvider router={router} />)
+	reload = () => router.revalidate()
 	const state = (name: string) => {
 		const button = screen.queryByRole('button', { name })
 		if (!button) return 'absent'
@@ -99,6 +112,16 @@ it.each<[string, MembershipRole[], ReturnType<typeof show>]>([
 	]
 ])('%s', (_who, roles, expected) => {
 	expect(show(roles)).toEqual(expected)
+})
+
+it('takes a name that was given elsewhere on the page', async () => {
+	show(['owner'])
+	await act(() => reload())
+	expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty(
+		'value',
+		'Nordform'
+	)
+	expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 })
 
 it('cannot be deleted while it holds projects', () => {

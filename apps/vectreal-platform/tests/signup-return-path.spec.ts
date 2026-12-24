@@ -149,6 +149,13 @@ describe('an email signup returns to where it started', () => {
 		expect(draftOf(landing)).toBe(DRAFT)
 	})
 
+	it('lands in onboarding carrying the invitation', async () => {
+		const { landing } = await signUpAndConfirm('/invite/abc')
+
+		expect(landing.pathname).toBe('/onboarding')
+		expect(landing.searchParams.get('next')).toBe('/invite/abc')
+	})
+
 	it('goes to plain onboarding when there is nowhere to return to', async () => {
 		const { landing } = await signUpAndConfirm(null)
 

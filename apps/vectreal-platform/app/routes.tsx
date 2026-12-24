@@ -286,6 +286,9 @@ export default [
 	// Supabase Auth redirects here: `[auth.oauth_server] authorization_url_path`.
 	route('oauth/consent', './routes/oauth-consent-page/oauth-consent-page.tsx'),
 
+	// Where an invitation's email leads (standalone page, no nav layout)
+	route('invite/:invitationId', './routes/invite-page/invite-page.tsx'),
+
 	// External embeds: preview API key only, never internal chrome
 	layout('./routes/layouts/embed-layout.tsx', [
 		route('embed/:projectId/:sceneId', './routes/embed-page/embed-scene.tsx')

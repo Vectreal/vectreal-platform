@@ -1,4 +1,4 @@
-/** What the OAuth callback tells a person whose profile cannot be set up. */
+/** Where the OAuth callback sends a person, also when their profile fails. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EmailConflictError } from '../app/lib/domain/user/email-conflict'
@@ -33,16 +33,22 @@ vi.mock('../app/lib/supabase.server', () => ({
 	})
 }))
 
-const visit = async () => {
+const visit = async (query = '') => {
 	const response = await loader({
-		request: new Request('https://vectreal.com/api/auth/callback?code=abc'),
+		request: new Request(
+			`https://vectreal.com/api/auth/callback?code=abc${query}`
+		),
 		context: {}
 	} as unknown as Parameters<typeof loader>[0])
 	const { pathname, searchParams } = new URL(
 		response.headers.get('Location') ?? '',
 		'https://vectreal.com'
 	)
-	return { pathname, error: searchParams.get('error') }
+	return {
+		pathname,
+		error: searchParams.get('error'),
+		next: searchParams.get('next')
+	}
 }
 
 beforeEach(() => {
@@ -56,8 +62,24 @@ describe('the OAuth callback', () => {
 	])('answers %s, reports it and ends the session', async (code, failure) => {
 		initializeUserDefaults.mockRejectedValue(failure)
 
-		expect(await visit()).toEqual({ pathname: '/sign-in', error: code })
+		expect(await visit()).toMatchObject({
+			pathname: '/sign-in',
+			error: code
+		})
 		expect(signOut).toHaveBeenCalledWith({ scope: 'local' })
 		expect(reportServerError).toHaveBeenCalledWith(failure, expect.anything())
+	})
+
+	it('brings an invited person back to their invitation', async () => {
+		const query = '&next=%2Finvite%2Fabc'
+
+		initializeUserDefaults.mockResolvedValue({ isNewUser: true })
+		expect(await visit(query)).toMatchObject({
+			pathname: '/onboarding',
+			next: '/invite/abc'
+		})
+
+		initializeUserDefaults.mockResolvedValue({ isNewUser: false })
+		expect(await visit(query)).toMatchObject({ pathname: '/invite/abc' })
 	})
 })

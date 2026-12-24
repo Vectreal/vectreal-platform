@@ -95,29 +95,6 @@ export function consentsWithoutValidGrant(input: {
 	return input.consentedClientIds.filter((id) => !validClients.has(id))
 }
 
-/**
- * The consent page's document headers. A consent screen must never be framed:
- * another site could overlay it and have the user click "Allow" for a client
- * it started a sign-in for.
- *
- * The action's cookies are carried too. When a route exports `headers`, React
- * Router builds a non-redirect action response from it, so a session the
- * action refreshed would otherwise lose its rotated refresh token on a 400,
- * and the browser would be signed out once the old one expires.
- */
-export function consentDocumentHeaders(input: {
-	loaderHeaders: Headers
-	actionHeaders: Headers
-}): Headers {
-	const headers = new Headers(input.loaderHeaders)
-	for (const cookie of input.actionHeaders.getSetCookie()) {
-		headers.append('Set-Cookie', cookie)
-	}
-	headers.set('Content-Security-Policy', "frame-ancestors 'none'")
-	headers.set('X-Frame-Options', 'DENY')
-	return headers
-}
-
 /** Where approval sends the browser, as the page should name it. */
 export function describeRedirectTarget(redirectUri: string): string {
 	try {

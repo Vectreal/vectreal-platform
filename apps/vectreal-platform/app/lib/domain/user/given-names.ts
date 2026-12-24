@@ -32,6 +32,12 @@ export function givenOrganizationName(name: string | null): string {
 export const isGivenOrganizationName = (value: string, name: string | null) =>
 	value === givenOrganizationName(null) || value === givenOrganizationName(name)
 
+/** The general name, which tells an invited person nothing. */
+export const isUnnamedOrganization = (value: string) =>
+	['', givenOrganizationName(null).toLowerCase()].includes(
+		value.trim().toLowerCase()
+	)
+
 export function givenProjectName(name: string | null): string {
 	const first = firstName(name)
 	return first ? `${first}'s project` : 'My Project'
