@@ -142,7 +142,7 @@ jobs:
         id: chromatic
         if: env.CHROMATIC_TOKEN != '' && steps.scope.outputs.upload == 'true'
         continue-on-error: true
-        uses: chromaui/action@v18
+        uses: chromaui/action@v19
         env:
           CHROMATIC_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
           CHROMATIC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
