@@ -1,5 +1,4 @@
 export { DashboardActions } from './dashboard-actions'
-export { default as DashboardCard } from './dashboard-cards'
 export { DashboardHeader } from './dashboard-header'
 export { DashboardManagementDialogs } from './dashboard-management-dialogs'
 export { DashboardOverview, NewSceneTile } from './dashboard-overview'

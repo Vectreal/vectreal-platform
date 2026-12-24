@@ -1,4 +1,5 @@
 import { and, asc, count, eq, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 
 import {
 	getDbClient,
@@ -28,6 +29,8 @@ import type {
 } from '../dashboard/dashboard-operations'
 
 const db = getDbClient()
+
+const memberRows = alias(organizationMemberships, 'member_rows')
 
 export interface OrganizationMember {
 	membership: typeof organizationMemberships.$inferSelect
@@ -140,6 +143,35 @@ export async function getOrganizationProjectsTotal(
 		.where(eq(projects.organizationId, organizationId))
 
 	return rows[0]?.count ?? 0
+}
+
+/**
+ * How many people and projects each of the user's organizations holds, by
+ * organization. The memberships of `userId` are the whole scope.
+ */
+export async function getOrganizationCountsForUser(
+	userId: string
+): Promise<Map<string, { members: number; projects: number }>> {
+	const rows = await db
+		.select({
+			organizationId: organizationMemberships.organizationId,
+			members: count(memberRows.userId),
+			projects: db.$count(
+				projects,
+				eq(projects.organizationId, organizationMemberships.organizationId)
+			)
+		})
+		.from(organizationMemberships)
+		.innerJoin(
+			memberRows,
+			eq(memberRows.organizationId, organizationMemberships.organizationId)
+		)
+		.where(eq(organizationMemberships.userId, userId))
+		.groupBy(organizationMemberships.organizationId)
+
+	return new Map(
+		rows.map(({ organizationId, ...counts }) => [organizationId, counts])
+	)
 }
 
 export async function updateOrganizationName(

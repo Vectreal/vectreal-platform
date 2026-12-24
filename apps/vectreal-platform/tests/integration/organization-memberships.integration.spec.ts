@@ -172,6 +172,22 @@ describe('organization memberships', () => {
 		await db.delete(schema.users).where(inArray(schema.users.id, people))
 	})
 
+	it("counts people and projects of the reader's organizations only", async () => {
+		await join({ [ana]: 'owner', [ben]: 'admin', [cleo]: 'member' })
+		await db.insert(schema.projects).values([
+			{ organizationId, name: 'One' },
+			{ organizationId, name: 'Two' }
+		])
+
+		const counted = await repository.getOrganizationCountsForUser(cleo)
+
+		// Three people and two projects, not their product.
+		expect(counted.get(organizationId)).toEqual({ members: 3, projects: 2 })
+		expect(await repository.getOrganizationCountsForUser(stranger)).toEqual(
+			new Map()
+		)
+	})
+
 	describe('an organization always keeps an owner', () => {
 		it('refuses to demote the only owner', async () => {
 			await subscribe('business', 'active')

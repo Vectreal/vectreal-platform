@@ -18,6 +18,7 @@ export {
 	type FileSizeComparisonSizeInfo
 } from './file-size-comparison'
 export { InlineNotice } from './inline-notice'
+export { RowList, RowListItem } from './row-list'
 export { SampleTiles } from './sample-tiles'
 export { default as PageHero } from './page-hero'
 export { DraftingBackdrop } from './drafting-backdrop'

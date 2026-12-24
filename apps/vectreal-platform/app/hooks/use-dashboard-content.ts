@@ -14,8 +14,8 @@ import {
 	parseRouteParams
 } from '../components/dashboard'
 import { DASHBOARD_CONTENT, DASHBOARD_ROUTES } from '../constants/dashboard'
-import { PLAN_DISPLAY_NAMES } from '../constants/product-copy'
 import { describeBillingSituation } from '../lib/domain/billing/billing-situation'
+import { describeOrganizationSize } from '../lib/domain/organization/organization-summary'
 import {
 	ACTION_VARIANT,
 	type BreadcrumbItem,
@@ -122,15 +122,13 @@ export const useDashboardHeaderData = (): DynamicHeaderContent => {
 					  the way the two counts are, and every fact about the
 					  organization now reads in one place.
 					*/
-					const orgCounts = describeCounts(
-						[organizationDetail.members.length, 'member'],
-						[organizationDetail.projectsTotal, 'project']
-					)
-					const planLabel = `${PLAN_DISPLAY_NAMES[organizationDetail.billing.plan]} plan`
-
 					return {
 						title: organizationDetail.organization.name,
-						description: orgCounts ? `${orgCounts} • ${planLabel}` : planLabel,
+						description: describeOrganizationSize({
+							members: organizationDetail.members.length,
+							projects: organizationDetail.projectsTotal,
+							plan: organizationDetail.billing.plan
+						}),
 						actionVariant: undefined,
 						breadcrumbs
 					}
