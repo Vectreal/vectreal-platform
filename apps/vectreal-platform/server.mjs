@@ -12,13 +12,19 @@ const build = await import(path.join(BUILD_DIR, 'server', 'index.js'))
 
 // Exported by `entry.server.tsx`. Refusing to start without them is the
 // point: a server without the gate would serve scheduled articles early, and
-// one without the redaction would log live embed keys.
-const { isUnpublishedNewsPath, redactUrlSecrets, startIndexNowSubmissions } =
-	build.entry.module
+// one without the redaction would log live embed keys, and one without the
+// cleanup would keep addresses longer than the privacy policy says.
+const {
+	isUnpublishedNewsPath,
+	redactUrlSecrets,
+	startIndexNowSubmissions,
+	startInvitationCleanup
+} = build.entry.module
 for (const [name, value] of Object.entries({
 	isUnpublishedNewsPath,
 	redactUrlSecrets,
-	startIndexNowSubmissions
+	startIndexNowSubmissions,
+	startInvitationCleanup
 })) {
 	if (typeof value !== 'function') {
 		throw new Error(
@@ -39,4 +45,5 @@ const port = Number(process.env.PORT) || 3000
 app.listen(port, () => {
 	console.log(`[vectreal-platform] http://localhost:${port}`)
 	startIndexNowSubmissions()
+	startInvitationCleanup()
 })

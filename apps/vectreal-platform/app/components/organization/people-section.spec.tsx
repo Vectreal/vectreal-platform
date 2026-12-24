@@ -17,6 +17,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { PeopleSection, type OrganizationPerson } from './people-section'
 
 import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
+import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
+import type { ComponentProps } from 'react'
 
 vi.mock('../upgrade/limit-notice', () => ({
 	LimitNotice: ({ title }: { title: string }) => <p>{title}</p>
@@ -48,7 +50,8 @@ function show({
 	canManageRoles = as !== 'member',
 	canAssignRoles = true,
 	answer = { success: true, message: 'Done.' },
-	afterAnswer = members
+	afterAnswer = members,
+	...rest
 }: {
 	as: MembershipRole
 	members?: typeof TEAM
@@ -56,7 +59,12 @@ function show({
 	canAssignRoles?: boolean
 	answer?: object | Promise<object>
 	afterAnswer?: typeof TEAM
-}) {
+} & Partial<
+	Pick<
+		ComponentProps<typeof PeopleSection>,
+		'invitations' | 'sendsInvitations' | 'organizationName' | 'canInvite'
+	>
+>) {
 	const onConfirm = vi.fn()
 	const posted: Record<string, string>[] = []
 	const viewer = members.find(({ membership }) => membership.role === as)
@@ -69,6 +77,7 @@ function show({
 			canManageRoles={canManageRoles}
 			canAssignRoles={canAssignRoles}
 			onConfirm={onConfirm}
+			{...rest}
 		/>
 	)
 	const routes = [
@@ -304,5 +313,119 @@ describe('somebody external', () => {
 		expect(screen.getByText('Olga')).toBeTruthy()
 		expect(screen.queryByText(/olga@/)).toBeNull()
 		expect(menuOf('Olga')).toEqual([])
+	})
+})
+
+describe('people who were invited', () => {
+	const invitation = (
+		changes: Partial<ListedInvitation> = {}
+	): ListedInvitation => ({
+		id: 'invitation-1',
+		email: 'mika@test.example',
+		role: 'member',
+		state: 'open',
+		emailFailed: false,
+		expiresAt: new Date('2026-12-29T23:30:00Z'),
+		invitedBy: 'id-Adam',
+		...changes
+	})
+	const menu = () => menuOf('the invitation of mika@test.example')
+
+	it.each<[string, Partial<ListedInvitation>, string[]]>([
+		['Invited, expires Dec 29', {}, ['Send again', 'Withdraw invitation']],
+		[
+			'The email could not be sent',
+			{ emailFailed: true },
+			['Send again', 'Withdraw invitation']
+		],
+		[
+			'Invitation expired',
+			{ state: 'expired' },
+			['Send again', 'Withdraw invitation']
+		],
+		['Declined', { state: 'declined' }, []]
+	])('says "%s"', (words, changes, items) => {
+		show({
+			as: 'owner',
+			sendsInvitations: true,
+			invitations: [invitation(changes)]
+		})
+		expect(screen.getByText(words)).toBeTruthy()
+		expect(menu()).toEqual(items)
+	})
+
+	it('can still be withdrawn where nothing can be sent', () => {
+		const { onConfirm } = show({ as: 'owner', invitations: [invitation()] })
+		expect(menu()).toEqual(['Withdraw invitation'])
+
+		choose('the invitation of mika@test.example', 'Withdraw invitation')
+		expect(onConfirm.mock.calls[0][0].fields).toEqual({
+			intent: 'withdraw-invitation',
+			invitationId: 'invitation-1'
+		})
+	})
+
+	it('sends one again', async () => {
+		const { posted } = show({
+			as: 'owner',
+			sendsInvitations: true,
+			invitations: [invitation()]
+		})
+		choose('the invitation of mika@test.example', 'Send again')
+		await waitFor(() =>
+			expect(posted).toEqual([
+				{
+					intent: 'resend-invitation',
+					invitationId: 'invitation-1',
+					csrf: 'token'
+				}
+			])
+		)
+	})
+
+	it('says how many go with the person who sent them', () => {
+		const { onConfirm } = show({
+			as: 'owner',
+			invitations: [
+				invitation(),
+				invitation({ id: '2', email: 'b@test.example' }),
+				invitation({ id: '3', email: 'c@test.example', state: 'expired' })
+			]
+		})
+		choose('Adam', 'Remove')
+		choose('Mia', 'Remove')
+		const [adam, mia] = onConfirm.mock.calls.map(
+			([action]) => action.plan.consequences
+		)
+		expect(adam).toContain('2 open invitations they sent will be withdrawn')
+		expect(mia.join()).not.toContain('invitations')
+	})
+
+	it('asks for a name before anybody is invited to "My Organization"', async () => {
+		const { posted } = show({
+			as: 'owner',
+			sendsInvitations: true,
+			organizationName: 'My Organization'
+		})
+		await press('Invite')
+		fireEvent.change(
+			screen.getByRole('textbox', { name: 'Organization name' }),
+			{ target: { value: 'Nordform' } }
+		)
+		fireEvent.change(screen.getByRole('textbox', { name: 'Email' }), {
+			target: { value: 'mika@test.example' }
+		})
+		await press('Send invitation')
+		expect(posted).toMatchObject([
+			{ email: 'mika@test.example', organizationName: 'Nordform' }
+		])
+	})
+
+	it('asks for no name where people join at once', async () => {
+		show({ as: 'owner', organizationName: 'My Organization' })
+		await press('Invite')
+		expect(
+			screen.queryByRole('textbox', { name: 'Organization name' })
+		).toBeNull()
 	})
 })

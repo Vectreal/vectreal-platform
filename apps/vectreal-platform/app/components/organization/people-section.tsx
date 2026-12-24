@@ -15,6 +15,7 @@ import {
 	mayManageMember
 } from '../../lib/domain/organization/organization-member-rules'
 import { DetailPanelSection, RowList, RowListItem } from '../layout-components'
+import { InvitationRow } from './invitation-row'
 import { InviteDrawer, RoleDrawer } from './member-drawers'
 import {
 	makeOwnerAction,
@@ -23,6 +24,7 @@ import {
 } from './organization-confirmations'
 
 import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
+import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
 
 export interface OrganizationPerson {
 	membership: { id: string; role: MembershipRole }
@@ -37,6 +39,10 @@ interface PeopleSectionProps {
 	canManageRoles: boolean
 	/** Whether the plan has roles beside member, for an invitation. */
 	canAssignRoles: boolean
+	/** Who was invited and has not joined. Empty for whoever may not invite. */
+	invitations?: readonly ListedInvitation[]
+	/** Whether inviting sends an email, rather than adding the person at once. */
+	sendsInvitations?: boolean
 	/** Asks before taking access away. */
 	onConfirm: (action: PendingOrganizationAction) => void
 	/** Notices under the list. */
@@ -57,6 +63,8 @@ export function PeopleSection({
 	canInvite,
 	canManageRoles,
 	canAssignRoles,
+	invitations = [],
+	sendsInvitations = false,
 	onConfirm,
 	children
 }: PeopleSectionProps) {
@@ -74,6 +82,10 @@ export function PeopleSection({
 	const canHandOver = canPerformDashboardOperation('organization:hand-over', {
 		role: viewer.role
 	})
+	const openInvitationsOf = (userId: string) =>
+		invitations.filter(
+			({ invitedBy, state }) => invitedBy === userId && state === 'open'
+		).length
 	const canRemoveMembers = canPerformDashboardOperation(
 		'organization-member:remove',
 		{ role: viewer.role }
@@ -167,7 +179,11 @@ export function PeopleSection({
 												<DropdownMenuItem
 													onClick={() =>
 														onConfirm(
-															makeOwnerAction(member.user.id, displayName)
+															makeOwnerAction(
+																member.user.id,
+																displayName,
+																openInvitationsOf(viewer.id)
+															)
 														)
 													}
 												>
@@ -183,7 +199,11 @@ export function PeopleSection({
 													<DropdownMenuItem
 														onClick={() =>
 															onConfirm(
-																removeMemberAction(member.user.id, displayName)
+																removeMemberAction(
+																	member.user.id,
+																	displayName,
+																	openInvitationsOf(member.user.id)
+																)
 															)
 														}
 														className="text-destructive focus:bg-destructive/10 focus:text-destructive"
@@ -200,6 +220,14 @@ export function PeopleSection({
 						/>
 					)
 				})}
+				{invitations.map((invitation) => (
+					<InvitationRow
+						key={invitation.id}
+						invitation={invitation}
+						canSend={canInvite && sendsInvitations}
+						onConfirm={onConfirm}
+					/>
+				))}
 			</RowList>
 
 			{children}
@@ -210,6 +238,7 @@ export function PeopleSection({
 				returnFocus={() => inviteRef.current?.focus()}
 				organizationName={organizationName}
 				canAssignRoles={canAssignRoles}
+				sendsInvitation={sendsInvitations}
 			/>
 			{roleOf ? (
 				<RoleDrawer

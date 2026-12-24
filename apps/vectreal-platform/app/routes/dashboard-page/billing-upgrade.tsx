@@ -42,7 +42,7 @@ import {
 	resolvePlanPrice,
 	type BillingPeriod
 } from '../../lib/domain/billing/plan-price'
-import { countOrganizationMembers } from '../../lib/domain/organization/organization-repository.server'
+import { countSeats } from '../../lib/domain/invitation/invitation-rows.server'
 import {
 	useFeatureFlagEnabled,
 	usePostHog
@@ -86,7 +86,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 			  figure here is the figure that refused the reader.
 			*/
 			countLiveApiKeys(organizationId),
-			countOrganizationMembers(organizationId)
+			countSeats(organizationId)
 		])
 
 	/*

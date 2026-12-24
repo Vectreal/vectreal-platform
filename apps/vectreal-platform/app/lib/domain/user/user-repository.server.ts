@@ -490,11 +490,14 @@ export interface OnboardingAnswers {
  * first project after them, or the organization after their company.
  *
  * It replaces only a name we gave, so one somebody typed stays, also when
- * onboarding runs again.
+ * onboarding runs again. And somebody on their way to an invitation most likely
+ * types the company that invited them, which would then exist twice: there the
+ * company is saved, and the organization is named after the person.
  */
 export async function saveOnboarding(
 	userId: string,
-	{ name, ...answers }: OnboardingAnswers
+	{ name, ...answers }: OnboardingAnswers,
+	{ isInvited = false }: { isInvited?: boolean } = {}
 ): Promise<void> {
 	await db.transaction(async (tx) => {
 		const [before] = await tx
@@ -521,7 +524,11 @@ export async function saveOnboarding(
 		if (isGivenOrganizationName(organization.name, before.name)) {
 			await tx
 				.update(organizations)
-				.set({ name: answers.companyName ?? givenOrganizationName(personName) })
+				.set({
+					name:
+						(isInvited ? null : answers.companyName) ??
+						givenOrganizationName(personName)
+				})
 				.where(eq(organizations.id, organization.id))
 		}
 

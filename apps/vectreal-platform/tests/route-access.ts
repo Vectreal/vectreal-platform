@@ -176,6 +176,13 @@ export const ROUTE_ACCESS: Record<string, RouteAccess> = {
 		loader: SIGNED_IN,
 		action: SIGNED_IN
 	},
+	'./routes/invite-page/invite-page.tsx': {
+		loader: {
+			who: 'public',
+			why: 'says the same for every link until the invited person signs in'
+		},
+		action: SIGNED_IN
+	},
 	'./routes/oauth-consent-page/oauth-consent-page.tsx': {
 		loader: SIGNED_IN,
 		action: SIGNED_IN

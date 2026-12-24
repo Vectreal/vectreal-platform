@@ -5,6 +5,7 @@ import { AuthenticityTokenProvider } from 'remix-utils/csrf/react'
 import { InviteDrawer, RoleDrawer } from './member-drawers'
 import { PeopleSection } from './people-section'
 
+import type { ListedInvitation } from '../../lib/domain/invitation/invitation-state'
 import type { OrganizationPerson } from './people-section'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
@@ -82,6 +83,65 @@ export const Invite: Story = {
 				returnFocus={() => {}}
 				organizationName="Nordform"
 				canAssignRoles
+			/>
+		</InRouter>
+	)
+}
+
+const invitation = (
+	email: string,
+	changes: Partial<ListedInvitation> = {}
+): ListedInvitation => ({
+	id: email,
+	email,
+	role: 'member',
+	state: 'open',
+	emailFailed: false,
+	expiresAt: new Date('2026-12-29T12:00:00Z'),
+	invitedBy: lena.user.id,
+	...changes
+})
+
+/** Everything that can become of an invitation, below the people. */
+export const Invited: Story = {
+	render: () => (
+		<InRouter>
+			<PeopleSection
+				members={[lena]}
+				viewer={{ id: lena.user.id, role: 'owner' }}
+				organizationName="Nordform"
+				canInvite
+				canManageRoles
+				canAssignRoles
+				sendsInvitations
+				invitations={[
+					invitation('mika@nordform.example'),
+					invitation('tom@freelance.example', { emailFailed: true }),
+					invitation('nina@nordform.example', {
+						role: 'admin',
+						state: 'expired'
+					}),
+					invitation('someone.with-a-long-address@showroom.nordform.example', {
+						state: 'declined'
+					})
+				]}
+				onConfirm={() => {}}
+			/>
+		</InRouter>
+	)
+}
+
+/** Asks for a name first: nobody is invited to "My Organization". */
+export const InviteWithoutName: Story = {
+	render: () => (
+		<InRouter>
+			<InviteDrawer
+				open
+				onOpenChange={() => {}}
+				returnFocus={() => {}}
+				organizationName="My Organization"
+				canAssignRoles
+				sendsInvitation
 			/>
 		</InRouter>
 	)
