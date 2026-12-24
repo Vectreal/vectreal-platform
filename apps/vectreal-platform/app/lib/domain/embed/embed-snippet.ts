@@ -128,6 +128,38 @@ export const EMBED_COPY = {
 		'Unlisted. Shows on no site until you list one in project settings.'
 } as const
 
+/**
+ * The three ways to take the same embed away: one artifact and three views of
+ * it, for every surface that offers it. The URL first, one line to read where
+ * the markup is a page.
+ */
+export const EMBED_FORMATS = [
+	{
+		id: 'url',
+		tab: EMBED_COPY.tabUrl,
+		copy: EMBED_COPY.copyUrl,
+		success: EMBED_COPY.copyUrlSuccess,
+		failure: EMBED_COPY.copyUrlFailure
+	},
+	{
+		id: 'html',
+		tab: EMBED_COPY.tabHtml,
+		copy: EMBED_COPY.copyHtml,
+		success: EMBED_COPY.copyHtmlSuccess,
+		failure: EMBED_COPY.copyHtmlFailure
+	},
+	{
+		id: 'sdk',
+		tab: EMBED_COPY.tabSdk,
+		copy: EMBED_COPY.copySdk,
+		success: EMBED_COPY.copySdkSuccess,
+		failure: EMBED_COPY.copySdkFailure
+	}
+] as const
+
+export type EmbedFormat = (typeof EMBED_FORMATS)[number]
+export type EmbedFormatId = EmbedFormat['id']
+
 type EmbedSnippetOptions = {
 	src: string
 	width?: string

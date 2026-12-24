@@ -161,12 +161,14 @@ describe('the live embed', () => {
 
 		const html = await copied()
 		expect(html).toContain('<iframe')
+		// The SDK code holds an iframe too.
+		expect(html).not.toContain('VectrealEmbed')
 		expect(html).toContain(`/embed/${PROJECT_ID}/${SCENE_ID}`)
 		expect(html).not.toContain('token=')
 	})
 
 	it.each([
-		['Copy HTML', /<iframe/],
+		['Copy HTML', /^(?![^]*VectrealEmbed)[^]*<iframe/],
 		['Copy SDK', /VectrealEmbed/],
 		['Copy URL', new RegExp(`^http\\S+/embed/${PROJECT_ID}/${SCENE_ID}$`)]
 	])('has %s in its menu', async (name, expected) => {

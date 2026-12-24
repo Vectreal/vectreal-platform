@@ -13,32 +13,11 @@ import {
 } from 'lucide-react'
 
 import { useClipboardCopy } from '../../hooks/use-clipboard-copy'
-import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
+import { EMBED_COPY, EMBED_FORMATS } from '../../lib/domain/embed/embed-snippet'
 
+import type { EmbedFormat } from '../../lib/domain/embed/embed-snippet'
 import type { EmbedCode } from './use-embed-code'
 import type { FC } from 'react'
-
-/** The formats behind the button's menu, the one it copies itself first. */
-const FORMATS = [
-	{
-		id: 'html',
-		label: EMBED_COPY.copyHtml,
-		success: EMBED_COPY.copyHtmlSuccess,
-		failure: EMBED_COPY.copyHtmlFailure
-	},
-	{
-		id: 'sdk',
-		label: EMBED_COPY.copySdk,
-		success: EMBED_COPY.copySdkSuccess,
-		failure: EMBED_COPY.copySdkFailure
-	},
-	{
-		id: 'url',
-		label: EMBED_COPY.copyUrl,
-		success: EMBED_COPY.copyUrlSuccess,
-		failure: EMBED_COPY.copyUrlFailure
-	}
-] as const
 
 interface CopyEmbedButtonProps {
 	embed: Pick<EmbedCode, 'code' | 'openEmbedUrl' | 'agentPrompt'>
@@ -53,7 +32,8 @@ export const CopyEmbedButton: FC<CopyEmbedButtonProps> = ({
 	embed: { code, openEmbedUrl, agentPrompt }
 }) => {
 	const clipboard = useClipboardCopy()
-	const copyFormat = ({ id, success, failure }: (typeof FORMATS)[number]) =>
+	const html = EMBED_FORMATS.find(({ id }) => id === 'html')
+	const copyFormat = ({ id, success, failure }: EmbedFormat) =>
 		void clipboard.copy(id, code[id], {
 			success,
 			failure,
@@ -66,7 +46,7 @@ export const CopyEmbedButton: FC<CopyEmbedButtonProps> = ({
 				<Button
 					type="button"
 					className="min-w-0 flex-1 rounded-r-none"
-					onClick={() => copyFormat(FORMATS[0])}
+					onClick={() => html && copyFormat(html)}
 				>
 					<Copy />
 					{clipboard.copiedId ? EMBED_COPY.copied : EMBED_COPY.copyEmbedCode}
@@ -83,13 +63,13 @@ export const CopyEmbedButton: FC<CopyEmbedButtonProps> = ({
 						</Button>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end" sideOffset={6}>
-						{FORMATS.map((format) => (
+						{EMBED_FORMATS.map((format) => (
 							<DropdownMenuItem
 								key={format.id}
 								onClick={() => copyFormat(format)}
 							>
 								<Copy />
-								{format.label}
+								{format.copy}
 							</DropdownMenuItem>
 						))}
 						<DropdownMenuItem
