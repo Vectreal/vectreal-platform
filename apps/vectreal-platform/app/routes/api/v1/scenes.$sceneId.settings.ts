@@ -62,15 +62,22 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 	const actor = agentActorFrom(context)
 	const scene = await resolveAgentScene(params.sceneId, actor, 'scene:read')
 
-	return getDbClient().transaction(async (tx) => {
-		const stored = await sceneSettingsService.readSceneSettingsWithin(tx, scene)
-		if (!stored) throw agentApiError(404, 'not_found', 'No such scene.')
+	// One moment, so the changes named are the ones in the settings.
+	return getDbClient().transaction(
+		async (tx) => {
+			const stored = await sceneSettingsService.readSceneSettingsWithin(
+				tx,
+				scene
+			)
+			if (!stored) throw agentApiError(404, 'not_found', 'No such scene.')
 
-		return settingsResponse(
-			stored.settings,
-			await sceneSettingsService.describePublicationWithin(tx, scene)
-		)
-	})
+			return settingsResponse(
+				stored.settings,
+				await sceneSettingsService.describePublicationWithin(tx, scene)
+			)
+		},
+		{ isolationLevel: 'repeatable read', accessMode: 'read only' }
+	)
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {

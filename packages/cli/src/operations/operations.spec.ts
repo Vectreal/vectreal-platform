@@ -191,10 +191,14 @@ describe('publish_scene', () => {
 		expect(result).not.toHaveProperty('warnings')
 	})
 
-	it('without a path publishes the settings and leaves the live model', async () => {
+	it('publishes the settings and keeps the live model when told to', async () => {
 		const { context, client } = fakeContext()
 
-		const result = await call('publish_scene', { sceneId: 's1' }, context)
+		const result = await call(
+			'publish_scene',
+			{ sceneId: 's1', model: 'live' },
+			context
+		)
 
 		expect(client.publishScene).toHaveBeenCalledWith('s1', { model: 'live' })
 		expect(context.exportForPublish).not.toHaveBeenCalled()
@@ -202,8 +206,14 @@ describe('publish_scene', () => {
 		expect(result).toEqual({ publication: { status: 'published' } })
 	})
 
-	it.each([{ draco: false }, { ktx2: true }])(
-		'refuses %j without a GLB to compress',
+	it.each([
+		{},
+		{ file: 'models/chair.glb' },
+		{ model: 'live', draco: false },
+		{ model: 'live', ktx2: true },
+		{ model: 'live', path: 'models/chair.glb' }
+	])(
+		'publishes nothing on %j, which does not say which model',
 		async (option) => {
 			const { context, client } = fakeContext()
 

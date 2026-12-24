@@ -51,7 +51,11 @@ No scope can delete anything, or touch billing, members or organization settings
 
 A request the approval lacks the scope for is refused with `403` before any id is looked at. Past that, a scene or project the agent cannot see answers `404`, never `403`, so ids cannot be probed.
 
-A settings change is saved at once. Both settings calls also answer `publication`: the scene's `status`, `publishedAt`, and `unpublishedChanges`, the names of what visitors of a live scene don't see yet, such as `["Camera"]`. It is empty when they see everything, and `null` when that can't be told, which publishing again settles. To make changed settings live, publish with `{ "model": "live" }`.
+A settings change is saved at once. Both settings calls also answer `publication`:
+
+- `status` and `publishedAt`.
+- `unpublishedChanges`: the names of what visitors of a live scene don't see yet, such as `["Camera"]`. Empty when they see everything, and `null` when that can't be told, which publishing with the GLB settles.
+- `modelFileRequired`: whether the next publish takes the GLB. When it is `false`, publish with `{ "model": "live" }`. It is `true` for a draft, for a changed model, and for a changed setting that is part of the file: baked lighting or GPU textures.
 
 ## Responses
 
@@ -102,7 +106,7 @@ Each approval has a request budget. Past it, the API answers `429` with `rate_li
 | `insufficient_plan` | The plan does not include this. `upgradeUrl` says where to change plans. |
 | `payment_required` | The organization's billing needs attention before this works again. |
 | `scene_not_published` | The scene is a draft. Publish it before asking for its embed. |
-| `model_file_required` | A publish with `{ "model": "live" }`, but the scene's model changed since it was published, or it never was. Send the GLB with a new `Idempotency-Key`, or publish in the publisher. |
+| `model_file_required` | A publish with `{ "model": "live" }` while `publication.modelFileRequired` is `true`. Send the GLB with a new `Idempotency-Key`, or publish in the publisher. |
 | `scene_busy` | Someone is saving or moving the scene right now, in the publisher or another agent. Retry shortly with the same `Idempotency-Key`. |
 | `embed_key_required` | A keyed embed was asked for and the project has no embed key that works. Ask for `keyless=1`, or create a key first. |
 | `embed_key_unusable` | The embed key asked for is revoked or expired. Pick or create another. |

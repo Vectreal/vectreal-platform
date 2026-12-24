@@ -4,7 +4,7 @@ import { describeError } from '../errors'
 import { type Operation, type OperationContext } from '../operations'
 
 export const SERVER_INSTRUCTIONS = `Vectreal hosts 3D scenes that websites embed.
-A typical session: create_scene_from_file with a local GLB, update_scene_settings to change its look, publish_scene with the same GLB, then get_embed_snippet. To change the look of a live scene: update_scene_settings, then publish_scene without a path.
+A typical session: create_scene_from_file with a local GLB, update_scene_settings to change its look, publish_scene with the same GLB, then get_embed_snippet. To change the look of a live scene: update_scene_settings, then publish_scene with model 'live', or with the GLB when publication.modelFileRequired is true.
 Scenes live in projects; tools that take projectId default to the project vectreal init linked.
 search_docs and read_doc need no sign-in. When a tool says the session is not signed in, ask the user to run: vectreal login`
 

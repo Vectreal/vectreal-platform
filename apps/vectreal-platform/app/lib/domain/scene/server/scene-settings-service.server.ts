@@ -869,12 +869,12 @@ class SceneSettingsService {
 		// what this GLB was exported from.
 		const sourceFingerprint = await readPublishSource(tx, sceneId)
 
-		// Exactly equal, where the status compares leniently: a description from
-		// before it named the bakes cannot say the live GLB carries them.
-		const liveModelStillFits =
-			sourceFingerprint !== null &&
-			outgoing?.sourceFingerprint === sourceFingerprint
-		if (!newAssetId && !liveModelStillFits) throw new ModelFileRequiredError()
+		if (
+			!newAssetId &&
+			!liveModelFits(outgoing?.sourceFingerprint, sourceFingerprint)
+		) {
+			throw new ModelFileRequiredError()
+		}
 		const publishedAssetId = newAssetId ?? outgoing.assetId
 
 		await tx.delete(scenePublished).where(eq(scenePublished.sceneId, sceneId))
@@ -977,7 +977,8 @@ class SceneSettingsService {
 	 * Whether the scene is live, and what publishing it now would change for
 	 * visitors, by name; empty when they see everything saved. Null when that
 	 * cannot be said: a scene published before what its GLB was made from was
-	 * recorded.
+	 * recorded. `modelFileRequired` is what `publishSceneWithin` would answer to
+	 * a publish without a GLB.
 	 */
 	async describePublicationWithin(
 		tx: SceneSettingsTransaction,
@@ -985,6 +986,7 @@ class SceneSettingsService {
 	): Promise<{
 		status: 'published' | 'draft'
 		publishedAt: string | null
+		modelFileRequired: boolean
 		unpublishedChanges: SceneChange[] | null
 	}> {
 		const [published] = await tx
@@ -995,17 +997,36 @@ class SceneSettingsService {
 			.from(scenePublished)
 			.where(eq(scenePublished.sceneId, sceneId))
 		if (!published) {
-			return { status: 'draft', publishedAt: null, unpublishedChanges: [] }
+			return {
+				status: 'draft',
+				publishedAt: null,
+				modelFileRequired: true,
+				unpublishedChanges: []
+			}
 		}
+		const current = await readPublishSource(tx, sceneId)
 		const live = {
 			status: 'published' as const,
-			publishedAt: published.publishedAt.toISOString()
+			publishedAt: published.publishedAt.toISOString(),
+			modelFileRequired: !liveModelFits(published.sourceFingerprint, current)
 		}
 
-		const current = await readPublishSource(tx, sceneId)
 		const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
 		if (!published.sourceFingerprint || !current || !row) {
 			return { ...live, unpublishedChanges: null }
+		}
+		const changedParts = changedPublishSourceParts(
+			published.sourceFingerprint,
+			current
+		)
+		const copy = (await getPublicationCopy(tx, sceneId))?.live
+		// Everything but the GLB is live, and what about the GLB changed has no
+		// earlier version to be told from.
+		if (!copy) {
+			return {
+				...live,
+				unpublishedChanges: changedParts.length > 0 ? ['Model'] : []
+			}
 		}
 		const [scene] = await tx
 			.select({ name: scenes.name, description: scenes.description })
@@ -1023,13 +1044,12 @@ class SceneSettingsService {
 			),
 			optimizationSettings: stats?.optimizationSettings
 		}
-		const copy = (await getPublicationCopy(tx, sceneId))?.live
 		return {
 			...live,
 			unpublishedChanges: describeUnpublishedChanges(
-				copy ? { ...copy.meta, ...copy } : saved,
+				{ ...copy.meta, ...copy },
 				saved,
-				changedPublishSourceParts(published.sourceFingerprint, current)
+				changedParts
 			)
 		}
 	}
@@ -1403,6 +1423,16 @@ export class NewerSaveError extends Error {
 		this.name = 'NewerSaveError'
 	}
 }
+
+/**
+ * Whether the live GLB is what a publish of the saved scene would ship.
+ * Exactly equal, where the status compares leniently: a description from
+ * before it named the bakes cannot say the live GLB carries them.
+ */
+const liveModelFits = (
+	published: string | null | undefined,
+	current: string | null
+) => current !== null && published === current
 
 /** A publish without a GLB, of a scene whose live one no longer fits it. */
 export class ModelFileRequiredError extends Error {

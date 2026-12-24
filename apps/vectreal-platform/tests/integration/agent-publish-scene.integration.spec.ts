@@ -344,7 +344,7 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 			expect(status).toBe(200)
 			return body.data.publication
 		}
-		const changeInfoButton = (sceneId: string) =>
+		const changeSettings = (sceneId: string, settings: unknown) =>
 			answerSettings(
 				{
 					method: 'PATCH',
@@ -352,10 +352,12 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 						'Content-Type': 'application/json',
 						'Idempotency-Key': `"${randomUUID()}"`
 					},
-					body: JSON.stringify({ presentation: { showInfoPopover: false } })
+					body: JSON.stringify(settings)
 				},
 				sceneId
 			)
+		const changeInfoButton = (sceneId: string) =>
+			changeSettings(sceneId, { presentation: { showInfoPopover: false } })
 		const publishLive = (sceneId: string, key: string) =>
 			answer(
 				publicationRoute.action({
@@ -381,6 +383,7 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 			expect(await changeInfoButton(sceneId)).toEqual({
 				status: 'draft',
 				publishedAt: null,
+				modelFileRequired: true,
 				unpublishedChanges: []
 			})
 			await publish(sceneId, 'live-1')
@@ -393,9 +396,10 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 				.update(schema.sceneSettings)
 				.set({ presentation: { showInfoPopover: true } })
 				.where(eq(schema.sceneSettings.sceneId, sceneId))
-			expect((await changeInfoButton(sceneId)).unpublishedChanges).toEqual([
-				'Publish settings'
-			])
+			expect(await changeInfoButton(sceneId)).toMatchObject({
+				modelFileRequired: false,
+				unpublishedChanges: ['Publish settings']
+			})
 			const published = await publishLive(sceneId, 'live-2')
 
 			expect(published.status).toBe(200)
@@ -405,6 +409,29 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 			).toEqual([])
 			vi.stubEnv('PRIVATE_SAVES_ENABLED', '')
 		})
+
+		it.each(['true', ''])(
+			'needs the GLB for a setting that is part of it (private saves: "%s")',
+			async (setting) => {
+				vi.stubEnv('PRIVATE_SAVES_ENABLED', setting)
+				const sceneId = await createScene()
+				await publish(sceneId, `bake-${setting}`)
+				const before = await publication(sceneId)
+
+				const state = await changeSettings(sceneId, {
+					lighting: { occlusion: { mode: 'baked' } }
+				})
+				const refused = await publishLive(sceneId, `bake-live-${setting}`)
+				vi.stubEnv('PRIVATE_SAVES_ENABLED', '')
+
+				expect(state).toMatchObject({
+					modelFileRequired: true,
+					unpublishedChanges: setting ? ['Lighting'] : ['Model']
+				})
+				expect(refused.status).toBe(409)
+				expect((await publication(sceneId)).assetId).toBe(before.assetId)
+			}
+		)
 
 		it('has nothing waiting while a change goes live by itself', async () => {
 			const sceneId = await createScene()

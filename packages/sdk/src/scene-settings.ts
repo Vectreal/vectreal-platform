@@ -369,9 +369,16 @@ export const sceneSettingsSchema = z.object({
 			status: z.enum(['published', 'draft']),
 			publishedAt: z.iso.datetime().nullable(),
 			/**
+			 * Whether publishing now takes the GLB: the scene is a draft, its
+			 * model changed, or a setting that is part of the file did, such as
+			 * baked lighting or GPU textures. False: `{ model: 'live' }` does.
+			 */
+			modelFileRequired: z.boolean(),
+			/**
 			 * What publishing would change for visitors, by the name the Publisher
 			 * gives it ("Camera", "Lighting"). Empty when they see everything
-			 * saved. Null when the server cannot tell, which a publish settles.
+			 * saved. Null when the server cannot tell, which a publish with the
+			 * GLB settles.
 			 */
 			unpublishedChanges: z.array(z.string()).nullable()
 		})
