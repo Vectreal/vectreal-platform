@@ -10,10 +10,11 @@ Publishing transitions a scene from **draft** to **published** status. Only publ
 
 1. Open the scene in the Publisher or from the Dashboard scene detail page.
 2. In the publish panel's footer, click **Publish and get embed code** and confirm.
-3. The scene status changes to `published` and a stable embed URL is generated. The publish panel now leads with **Embed Code**: who can see the scene, the snippet to copy, and **Copy for your agent**, which copies the snippet with what a coding agent needs to place it.
+3. The scene status changes to `published` and a stable embed URL is generated. The publish panel now leads with **Embed Code**: who can see the scene, and **Copy embed code**, which copies the HTML snippet. The arrow beside it has the SDK code, the plain URL and **Copy for your agent**, which copies the snippet with what a coding agent needs to place it.
 
 {/* claims
 present apps/vectreal-platform/app/components/publishing/scene-publish-sections/publishing-section.tsx FIRST_PUBLISH_LABEL = 'Publish and get embed code'
+present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts copyEmbedCode: 'Copy embed code'
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts copyForAgent: 'Copy for your agent'
 present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/publish-sidebar-content.tsx <LiveEmbedSection
 */}
@@ -222,7 +223,7 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-branding-policy.ts ret
 
 ## Who can show an embed
 
-A published scene embeds on any site, with no key. Copy the snippet from **Embed Code**, first in the publish panel once the scene is live, and paste it anywhere: your own pages, Notion, a site builder.
+A published scene embeds on any site, with no key. Click **Copy embed code**, first in the publish panel once the scene is live, and paste it anywhere: your own pages, Notion, a site builder.
 
 Publishing lists the scene nowhere. Vectreal has no gallery or public page for it, and the embed URL tells search engines not to index it. Anyone who has the embed code or URL can view the scene, wherever the settings below allow it. The line under **Embed Code** says which applies: any site, only your listed sites, or none until you list one.
 
@@ -371,7 +372,7 @@ A request that carries a key is checked as one: a revoked, expired or unknown ke
 
 ## Embed snippet
 
-After publishing, copy the embed snippet from **Embed Code** at the top of the publish panel, or from the scene detail page in the dashboard. A snippet carrying an API key is in **Embed Code** in **Publish settings**.
+After publishing, click **Copy embed code** at the top of the publish panel, or copy the snippet from the scene detail page in the dashboard. A snippet carrying an API key is in **Embed Code** in **Publish settings**.
 
 The hosted preview iframe can also be controlled from the parent page over `postMessage`. Use the standard snippet first, then add the advanced host-page control flow described below if you need synchronized camera changes, scroll-driven scenes, or temporary controls locking.
 
