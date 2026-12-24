@@ -11,6 +11,7 @@ import OptimizationDrawer from './optimization-drawer'
 
 import type { ReactNode } from 'react'
 
+const wait = vi.hoisted(() => ({ current: null as unknown }))
 const probe = vi.hoisted(() => (testId: string) => () => (
 	<div data-testid={testId} />
 ))
@@ -29,7 +30,7 @@ vi.mock('./use-optimization-settings', () => ({
 	})
 }))
 vi.mock('./use-optimization-process', () => ({
-	useOptimizationProcess: () => ({ sizeInfo: {}, sourceWait: null })
+	useOptimizationProcess: () => ({ sizeInfo: {}, sourceWait: wait.current })
 }))
 vi.mock('./use-hold-to-compare', () => ({
 	COMPARE_HOLD_KEY: '\\',
@@ -71,6 +72,19 @@ describe('OptimizationDrawer', () => {
 				.getByTestId('presets')
 				.compareDocumentPosition(screen.getByTestId('keep-original'))
 		).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+	})
+
+	// A save that cannot read the original sends the author here to turn it off.
+	it('keeps it usable while the original downloads', () => {
+		wait.current = { subject: 'original', progress: { phase: 'fetching' } }
+		try {
+			renderDrawer(true)
+
+			expect(screen.getByTestId('presets').closest('[inert]')).not.toBeNull()
+			expect(screen.getByTestId('keep-original').closest('[inert]')).toBeNull()
+		} finally {
+			wait.current = null
+		}
 	})
 
 	it('leaves it out signed out, where nothing can be saved', () => {

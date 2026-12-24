@@ -43,7 +43,7 @@ import type { FC } from 'react'
  * The publish sidebar's body. Once the scene is live, the root leads with its
  * embed code, since taking it away is what publishing was for. Below it the
  * root prepares the model: the delivery summary, preview, optimization,
- * keeping the original, and Download. The footer pinned below it holds the
+ * and Download. The footer pinned below it holds the
  * one primary action, and its "Publish settings" link opens the Publish view:
  * viewer, access, embed code and advanced, everything about the published
  * scene. It reads everything from
