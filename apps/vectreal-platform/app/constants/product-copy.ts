@@ -615,15 +615,8 @@ export const HOME_PAGE_COPY = {
 		foldCue: 'Scroll'
 	},
 	stage: {
-		figure: 'Fig 01',
-		/** The label once the live stage has taken over from the still. */
-		liveView: 'Live view',
-		readouts: {
-			file: 'File',
-			original: 'Original',
-			size: 'Size',
-			status: 'Status'
-		},
+		/** Between the size of the file as it was made and the size on the page. */
+		downTo: 'down to',
 		status: {
 			loading: 'Loading',
 			/** The live stage could not run: the baked still stays. */
@@ -638,45 +631,44 @@ export const HOME_PAGE_COPY = {
 		/** The scroll story's name for assistive tech. */
 		storyLabel: 'The dashboard, screen by screen',
 		/**
-		 * One caption per captured frame, in the capture's order, each with the
-		 * frame's description. Each line says only what its frame shows; the
-		 * roles are `membershipRoleEnum`'s.
+		 * One step per captured frame, in the capture's order, each with its name
+		 * in the story's step control and the frame's description. Each line says
+		 * only what its frame shows; the roles are `membershipRoleEnum`'s.
 		 */
 		screens: [
 			{
-				eyebrow: 'Projects and folders',
+				name: 'Projects',
 				line: 'Each product line gets a project, with its scenes sorted into folders.',
 				alt: 'A Vectreal project, Spring collection, listing its three folders and three scenes'
 			},
 			{
-				eyebrow: 'Team and roles',
+				name: 'Team',
 				line: `From ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} up, invite your colleagues and give each one a role: owner, admin or member.`,
 				alt: "A Vectreal organization's members, each with a role: owner, admin or member"
 			},
 			{
-				eyebrow: 'One scene',
-				line: 'Open a scene to see it live, beside its publishing, its size and every file it holds.',
+				name: 'Scene',
+				line: 'Open a scene to see it live, with its size and files beside it.',
 				alt: 'A Vectreal scene of a lounge chair, live, beside its publishing, metrics and files'
 			}
 		]
 	},
 	publish: {
-		heading: 'Change it once. Every page follows.',
-		body: 'A scene is published once and embedded wherever you need it: product pages, campaigns, your store. Change the scene in Vectreal, and every page that shows it updates. You decide which domains may show it.',
-		/** The scene's tile, then the pages beside it. */
-		scene: 'The scene',
-		embeddedIn: 'Embedded on three pages',
+		heading: 'Change it once and every page follows.',
+		body: 'Embed a scene wherever you need it, from a product page to a campaign. When you publish a change, every page that shows the scene updates. You decide which domains may show it.',
 		/**
 		 * The demo's one control, which says what it does: a change made once,
 		 * to the scene, that every page shows.
 		 */
-		control: 'Change the fabric once',
-		/** Each page's address bar: a sample store's, named as one. */
-		pages: [
-			'sample-store.example/products/lounge-chair',
-			'sample-store.example/autumn',
-			'sample-store.example'
-		],
+		control: 'Change the fabric, and all three pages change with it',
+		/** Names the pages beside the scene for assistive tech. */
+		pagesLabel: 'Three pages of a sample store that embed the scene',
+		/** Each page's address bar, by the kind of page: a sample store's, named as one. */
+		pages: {
+			product: 'sample-store.example/products/lounge-chair',
+			campaign: 'sample-store.example/autumn',
+			storefront: 'sample-store.example'
+		},
 		/** The sample chair's two fabrics, as its scene's variants name them. */
 		fabrics: {
 			mango: 'Mango Velvet',
@@ -687,7 +679,7 @@ export const HOME_PAGE_COPY = {
 	},
 	services: {
 		heading: 'We set it up with you.',
-		body: "Your first project is done with you: we bring your models in, build the scenes and scroll sections your pages need, and add custom features where you need them. Then it's yours to run.",
+		body: 'Your first project is done with you. We bring your models in and build the scenes and scroll sections your pages need. If you need a custom feature, we build that too.',
 		doors: {
 			own: {
 				label: 'For your own products',
@@ -711,19 +703,19 @@ export const HOME_PAGE_COPY = {
 			label: 'A sample scroll section',
 			steps: [
 				{
-					eyebrow: 'A sample scroll section',
+					name: 'Chair',
 					title: 'Sheen Lounge Chair',
-					body: 'Scroll on and the text walks through the product while the scene stays in view, as on a product page we build with you.'
+					body: 'This is a sample of the scroll sections we build with you. The text walks through the product while the scene stays in view.'
 				},
 				{
-					eyebrow: 'Fabric',
-					title: 'Two velvets, one scene',
-					body: 'Pick a fabric and the scene switches with it: each swatch is cut from its own velvet, so you choose by what you see.'
+					name: 'Fabric',
+					title: 'Mango or peacock velvet',
+					body: 'Pick a fabric and the chair changes. The swatches are cut from pictures of the velvet itself.'
 				},
 				{
-					eyebrow: 'Yours to run',
-					title: 'Built with you, then yours',
-					body: 'Your team changes the scene in the Publisher, and every page that shows it follows.'
+					name: 'Handover',
+					title: 'Your team takes over',
+					body: 'After the handover, your team changes the scene in the Publisher. Once they publish, every page that shows it updates.'
 				}
 			],
 			/** A phone's fabric control, under stills of the scene: its name for assistive tech. */
@@ -735,7 +727,7 @@ export const HOME_PAGE_COPY = {
 	sample: {
 		/** The services band's stand-in scene, said plainly as a sample; its fabric switches from the story's text. */
 		caption:
-			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it."
+			"A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it."
 	},
 	/** The band holding the pricing and developers lines, for assistive tech. */
 	closingLabel: 'Pricing and developers',

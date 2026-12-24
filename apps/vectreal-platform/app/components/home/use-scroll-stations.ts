@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
@@ -17,13 +17,36 @@ export function scrollStation(
 }
 
 /**
+ * How far into the travel a station rests: the middle of its stretch, so a
+ * small scroll either way keeps it. The other direction of `scrollStation`.
+ */
+export function stationOffset(
+	station: number,
+	travel: number,
+	stations: number
+): number {
+	return (travel * (station + 0.5)) / stations
+}
+
+/** The runway's top from where its stage is pinned, and how far it travels. */
+function measure(runway: HTMLElement, stage: HTMLElement) {
+	// Where the stage is pinned, read each time: a story that starts to bleed moves it.
+	const pinnedTop = parseFloat(getComputedStyle(stage).top) || 0
+	return {
+		top: runway.getBoundingClientRect().top - pinnedTop,
+		travel: runway.offsetHeight - stage.offsetHeight
+	}
+}
+
+/**
  * Scroll stations: a runway taller than the stage it holds, the stage pinned
  * (sticky) while the runway passes, and the runway's travel cut into
  * `stations` steps. The page's scroll picks a step and nothing in between, so
  * whatever the stage shows for a step is all it ever rests on.
  *
  * Calls `onStation` with the first station once enabled and again each time
- * it changes; the latest is in the returned ref (-1 before the first). The
+ * it changes. Returns a function that scrolls to a station: the scroll stays
+ * the one thing that picks a step, so a press and a wheel cannot disagree. The
  * home page's scroll stories (`ScrollStory`) step this way.
  */
 export function useScrollStations({
@@ -38,7 +61,7 @@ export function useScrollStations({
 	stations: number
 	onStation: (station: number) => void
 	enabled?: boolean
-}): RefObject<number> {
+}): (station: number) => void {
 	const stationRef = useRef(-1)
 	// Read at each change: a new callback must not restart the listener.
 	const onStationRef = useRef(onStation)
@@ -51,10 +74,7 @@ export function useScrollStations({
 		let frame = 0
 		const follow = () => {
 			frame = 0
-			// Where the stage is pinned, read each time: a story that starts to bleed moves it.
-			const pinnedTop = parseFloat(getComputedStyle(stage).top) || 0
-			const top = runway.getBoundingClientRect().top - pinnedTop
-			const travel = runway.offsetHeight - stage.offsetHeight
+			const { top, travel } = measure(runway, stage)
 			const next = scrollStation(top, travel, stations)
 			if (next === stationRef.current) return
 			stationRef.current = next
@@ -73,5 +93,17 @@ export function useScrollStations({
 		}
 	}, [enabled, stations, runwayRef, stageRef])
 
-	return stationRef
+	return useCallback(
+		(station) => {
+			const runway = runwayRef.current
+			const stage = stageRef.current
+			if (!runway || !stage) return
+			const { top, travel } = measure(runway, stage)
+			window.scrollTo({
+				top: window.scrollY + top + stationOffset(station, travel, stations),
+				behavior: 'smooth'
+			})
+		},
+		[runwayRef, stageRef, stations]
+	)
 }

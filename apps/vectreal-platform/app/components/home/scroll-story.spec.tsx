@@ -4,7 +4,7 @@
  * every caption at once where motion is reduced. A caption not on show is
  * inert, so a control inside it cannot take focus while it cannot be seen.
  */
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { ScrollStory } from './scroll-story'
@@ -16,7 +16,8 @@ vi.mock('../../lib/motion/motion-tokens', () => ({
 /* The scroll itself is `useScrollStations`'s, tested with it; here the story is told a station. */
 const stations = vi.hoisted(() => ({
 	onStation: null as null | ((station: number) => void),
-	enabled: false
+	enabled: false,
+	goTo: vi.fn()
 }))
 vi.mock('./use-scroll-stations', () => ({
 	useScrollStations: (options: {
@@ -25,12 +26,13 @@ vi.mock('./use-scroll-stations', () => ({
 	}) => {
 		stations.onStation = options.onStation
 		stations.enabled = options.enabled
-		return { current: -1 }
+		return stations.goTo
 	}
 }))
 
 afterEach(() => {
 	motion.reduced = false
+	stations.goTo.mockClear()
 })
 
 const renderStory = (bleed = false) =>
@@ -39,17 +41,26 @@ const renderStory = (bleed = false) =>
 			label="Story"
 			bleed={bleed}
 			stage={(station) => <p data-testid="stage">{`at ${station}`}</p>}
-			captions={['First', 'Second', 'Third'].map((text) => (
-				<button key={text} type="button">
-					{text}
-				</button>
-			))}
+			steps={['First', 'Second', 'Third'].map((text) => ({
+				name: `${text} step`,
+				caption: <button type="button">{text}</button>
+			}))}
 		/>
 	)
 
 /** jsdom has no `inert` property; the attribute is what React writes. */
 const captionOf = (text: string) =>
 	screen.getByText(text).closest('li') as HTMLElement
+
+/** The one step the control marks as current. */
+const currentStep = () => {
+	const current = screen
+		.getAllByRole('button')
+		.filter((button) => button.getAttribute('aria-current') === 'step')
+	expect(current).toHaveLength(1)
+	return current[0].textContent
+}
+const step = (name: string) => screen.getByRole('button', { name })
 
 it('shows the caption of the station the scroll reached, and tells the stage', () => {
 	renderStory()
@@ -61,7 +72,7 @@ it('shows the caption of the station the scroll reached, and tells the stage', (
 	expect(screen.getByTestId('stage').textContent).toBe('at 1')
 	expect(captionOf('First').hasAttribute('inert')).toBe(true)
 	expect(captionOf('Second').hasAttribute('inert')).toBe(false)
-	expect(captionOf('Second').getAttribute('aria-current')).toBe('step')
+	expect(currentStep()).toBe('Second step')
 })
 
 it('lists every caption on the first station where motion is reduced', () => {
@@ -99,10 +110,67 @@ it('brings a caption in as moving media settles, and lets the last one go at onc
 			label="Story"
 			moveMs={1200}
 			stage={() => null}
-			captions={[<p key="1">First</p>, <p key="2">Second</p>]}
+			steps={[
+				{ name: 'One', caption: <p>First</p> },
+				{ name: 'Two', caption: <p>Second</p> }
+			]}
 		/>
 	)
 	act(() => stations.onStation?.(1))
 	expect(captionOf('First').style.transitionDelay).toBe('0ms')
 	expect(captionOf('Second').style.transitionDelay).toBe('600ms')
+})
+
+it('goes to a step by scrolling, and leaves which one is current to the scroll', () => {
+	renderStory()
+	fireEvent.click(step('Third step'))
+	expect(stations.goTo).toHaveBeenCalledWith(2)
+	expect(currentStep()).toBe('First step')
+
+	act(() => stations.onStation?.(2))
+	expect(currentStep()).toBe('Third step')
+	fireEvent.click(step('First step'))
+	expect(stations.goTo).toHaveBeenLastCalledWith(0)
+})
+
+it('leads on step by step with the arrow, and after the last one to below the story', () => {
+	const scrollIntoView = vi.fn()
+	Element.prototype.scrollIntoView = scrollIntoView
+	const { container } = renderStory()
+	fireEvent.click(step('Next: Second step'))
+	expect(stations.goTo).toHaveBeenCalledWith(1)
+
+	act(() => stations.onStation?.(2))
+	stations.goTo.mockClear()
+	fireEvent.click(step('Continue down the page'))
+	expect(stations.goTo).not.toHaveBeenCalled()
+	const end = container.querySelector('[role="group"]')?.lastElementChild
+	expect(scrollIntoView.mock.contexts).toEqual([end])
+	expect(document.activeElement).toBe(end)
+})
+
+it('says the step reached after a press, and nothing while a reader scrolls', () => {
+	const { container } = renderStory()
+	const said = () => container.querySelector('[aria-live]')?.textContent
+	act(() => stations.onStation?.(1))
+	expect(said()).toBe('')
+
+	fireEvent.click(step('Third step'))
+	act(() => stations.onStation?.(2))
+	expect(said()).toBe('Step 3 of 3: Third step')
+})
+
+it('comes after the caption for a keyboard, and is not there where motion is reduced', () => {
+	const { container, unmount } = renderStory()
+	const story = within(container.querySelector('[role="group"]') as HTMLElement)
+	const order = story
+		.getAllByRole('button')
+		.filter((one) => !one.closest('[inert]'))
+		.map((one) => one.textContent)
+	expect(order.slice(0, 2)).toEqual(['First', 'First step'])
+	unmount()
+
+	motion.reduced = true
+	renderStory()
+	expect(screen.queryByRole('button', { name: 'First step' })).toBeNull()
 })

@@ -12,7 +12,7 @@
   (`--frame-top`) and a line above the fold's edge (`--frame-bottom`). The nav
   rests on the frame rather than stacking a second row under it. The figure's
   caption runs along the bottom line, where a drawing keeps its title block:
-  the figure's label, then what the file on it holds.
+  what the file on it weighs.
 
   This file is the single owner of where the model is framed. The frame box is
   placed here, by CSS, so the server-rendered still is in the right place at
@@ -191,9 +191,8 @@
 
 /*
   The figure's caption on the bottom rule, where a drawing keeps its title
-  block; the top rule is the nav's. The label at the frame's right edge, and
-  what the file holds beside it in the same small type, so the file reads as
-  part of the figure rather than a second headline under the model.
+  block; the top rule is the nav's. What the file on the stage weighs, then what
+  the stage is doing, in one quiet line at the frame's right edge.
 */
 .caption {
 	position: absolute;
@@ -201,25 +200,12 @@
 	bottom: calc(var(--frame-bottom) - 6px);
 	right: var(--gutter);
 	display: flex;
-	flex-direction: row-reverse;
-	align-items: flex-end;
-	gap: 32px;
-	color: var(--muted-foreground);
-}
-/*
-  The readout: an eyebrow over a value. Type and alignment are the whole
-  structure, no rules and no box. The file, what it weighed and what it weighs
-  now, then the status as one quiet line.
-*/
-.readout {
-	--v-size: 14px;
-
-	display: flex;
-	align-items: flex-end;
+	align-items: baseline;
 	gap: 24px;
-}
-.file {
-	min-width: 0;
+	font-size: 14px;
+	line-height: 1.3;
+	font-variant-numeric: tabular-nums;
+	color: var(--muted-foreground);
 }
 /* Under the model, the way in for a visitor with no file of their own. */
 .sample {
@@ -306,35 +292,10 @@
 		visibility: hidden;
 	}
 }
-.label {
-	display: block;
-	margin-bottom: 6px;
-	color: var(--muted-foreground);
-}
-/* Line height leaves room for descenders: the ellipsis needs overflow hidden, and at 1 it clipped the g in .glb. */
-.value {
-	display: block;
-	color: var(--foreground);
-	font-family: var(--font-heading);
-	font-weight: 500;
-	font-size: var(--v-size);
-	line-height: 1.2;
-	letter-spacing: -0.02em;
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.value small {
-	font-size: 0.62em;
-	letter-spacing: 0;
-	color: var(--muted-foreground);
-	margin-left: 0.2em;
-}
-.original .value {
-	color: var(--muted-foreground);
-}
 /* While loading the size reads "got / total"; when the last byte lands the total folds away into the figure it now equals. */
+.size {
+	white-space: nowrap;
+}
 .of {
 	display: inline-block;
 	vertical-align: bottom;
@@ -344,28 +305,15 @@
 		max-width 500ms var(--ease-out),
 		opacity 300ms;
 }
-.value[data-done] .of {
+.size[data-done] .of {
 	max-width: 0;
 	opacity: 0;
 }
 .status {
-	min-width: 0;
-}
-/*
-  The status is smaller type. Folded, it stands in the first row beside the
-  file, in a box at least as tall as a value line so its label lines up with
-  the others; it wraps rather than clipping. Wide, it drops its label and
-  becomes the muted line under the figures.
-*/
-.status .value {
-	font-family: var(--font-sans);
-	font-size: 14px;
-	letter-spacing: 0;
-	display: flex;
+	display: inline-flex;
 	align-items: center;
 	gap: 8px;
-	white-space: normal;
-	min-height: calc(var(--v-size) * 1.2);
+	white-space: nowrap;
 }
 .dot {
 	width: 6px;
@@ -375,19 +323,8 @@
 	flex-shrink: 0;
 	transition: background var(--duration-base);
 }
-.value[data-live] .dot {
+.status[data-live] .dot {
 	background: var(--orange);
-}
-
-@media (min-width: 900px) {
-	.status .label {
-		display: none;
-	}
-	.status .value {
-		min-height: 0;
-		font-size: 13px;
-		color: var(--muted-foreground);
-	}
 }
 
 /* Every screen below 900px folds to the same thing: copy, then the figure as a card with the readout inside it. */
@@ -427,54 +364,20 @@
 	.art {
 		mask-image: none;
 	}
-	/*
-	  Folded, the caption is the card's, under the image, at the card's inset:
-	  the label, then the readout as a spec sheet in two columns, the file and
-	  its status on the first line, what it weighed and what it weighs now on
-	  the second, the left side set left and the right side set right. A grid
-	  of equal cells read as clutter.
-	*/
 	.cue {
 		display: none;
 	}
 	.caption {
+		/* Folded, the caption is the card's, under the image, at the card's inset. */
 		position: static;
 		flex-direction: column;
-		align-items: stretch;
-		gap: 24px;
+		align-items: flex-start;
+		gap: 8px;
 		margin: 20px 24px 0;
 	}
 	.sample {
 		padding: 0;
 		margin: 24px 24px 40px;
-	}
-	.readout {
-		--v-size: 20px;
-		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
-		column-gap: 16px;
-		row-gap: 20px;
-	}
-	.file,
-	.original {
-		grid-column: 1 / 4;
-	}
-	.status,
-	.size {
-		grid-column: 4 / 7;
-		justify-self: end;
-		text-align: right;
-	}
-	.file,
-	.status {
-		grid-row: 1;
-	}
-	.original,
-	.size {
-		grid-row: 2;
-	}
-	.status .value {
-		justify-content: flex-end;
 	}
 }
 
