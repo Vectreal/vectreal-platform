@@ -190,6 +190,36 @@ describe('describeUnpublishedChanges', () => {
 		])
 	})
 
+	it('reads a program with clips no viewer can play', () => {
+		for (const clips of [[null], {}]) {
+			const stored = {
+				settings: { animation: { ...animation, clips } as never }
+			}
+			expect(describeUnpublishedChanges(stored, stored)).toEqual([])
+		}
+	})
+
+	// A marker's clip takes its speed from the program, on or off.
+	it('names another speed for the clip a marker starts', () => {
+		const at = (timeScale: number): SceneVersion => ({
+			settings: {
+				hotspots: [{ ...marker, linkedAnimationClipId: 'open' }],
+				animation: {
+					...animation,
+					enabled: false,
+					clips: [{ clipId: 'open', timeScale } as never]
+				}
+			}
+		})
+		expect(describeUnpublishedChanges(at(1), at(3))).toEqual(['Animation'])
+		expect(
+			describeUnpublishedChanges(
+				{ settings: { ...at(1).settings, animation: undefined } },
+				at(1)
+			)
+		).toEqual([])
+	})
+
 	it('names the scene name and description', () => {
 		expect(
 			describeUnpublishedChanges(scene, { ...scene, name: 'Stool' })
@@ -250,6 +280,22 @@ describe('describeUnpublishedChanges', () => {
 					['model', 'draco', 'gpuTextures']
 				)
 			).toEqual(['Optimization'])
+		})
+
+		it('names a new model beside a Draco change, which cannot explain it', () => {
+			expect(
+				describeUnpublishedChanges(
+					scene,
+					{
+						...scene,
+						optimizationSettings: {
+							...balancedPreset,
+							draco: { ...balancedPreset.draco, enabled: false }
+						}
+					},
+					['model', 'draco']
+				)
+			).toEqual(['Optimization', 'Model'])
 		})
 
 		it('names Draco alone, which leaves the stored model as it was', () => {
@@ -392,6 +438,44 @@ describe('describeUnpublishedChanges', () => {
 					}
 				)
 			).toEqual([])
+		})
+
+		it('clips stored in another place with the same order', () => {
+			const inPlaces = (ids: string[]): SceneVersion => ({
+				settings: {
+					animation: {
+						...animation,
+						clips: ids.map(
+							(clipId) => ({ clipId, order: clipId === 'a' ? 1 : 0 }) as never
+						)
+					}
+				}
+			})
+			expect(
+				describeUnpublishedChanges(inPlaces(['a', 'b']), inPlaces(['b', 'a']))
+			).toEqual([])
+		})
+
+		it('occlusion and lights set up but left off', () => {
+			const [light] = defaultLighting.lights ?? []
+			const off = (intensity: number): SceneVersion => ({
+				settings: {
+					lighting: {
+						...defaultLighting,
+						occlusion: { mode: 'off', live: { intensity } },
+						lights: [{ ...light, enabled: false, intensity }],
+						localLights: [
+							{
+								id: 'l',
+								type: 'glow',
+								enabled: false,
+								position: [0, intensity, 0]
+							}
+						]
+					}
+				}
+			})
+			expect(describeUnpublishedChanges(off(1), off(3))).toEqual([])
 		})
 
 		it('a rule switched off', () => {

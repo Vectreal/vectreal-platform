@@ -28,9 +28,11 @@ import {
 import type { PublishSourcePart } from './publish-source'
 import type { SceneSettingsKey } from './scene-settings-sections'
 import type {
+	AnimationClipConfig,
 	AnimationSettings,
 	HotspotDefinition,
 	Optimizations,
+	ResolvedLighting,
 	ScenePresentationSettings,
 	SceneSettings
 } from '@vctrl/core'
@@ -119,13 +121,18 @@ function modelFileChanges(
 		live.optimizationSettings ?? originalPreset,
 		current.optimizationSettings ?? originalPreset
 	)
+	// Draco is applied at publish, so it never explains another stored model.
+	const rebuilt = !optimizationsMatch(
+		{ ...(live.optimizationSettings ?? originalPreset), draco: undefined },
+		{ ...(current.optimizationSettings ?? originalPreset), draco: undefined }
+	)
 	const followsPreset =
 		live.settings.presentation?.compressTexturesForGpu ===
 		current.settings.presentation?.compressTexturesForGpu
 	return changedParts.flatMap((part): SceneChange[] => {
 		switch (part) {
 			case 'model':
-				if (optimized) return ['Optimization']
+				if (rebuilt) return ['Optimization']
 				return [editedMaterials ? 'Materials' : 'Model']
 			case 'draco':
 				return ['Optimization']
@@ -175,15 +182,11 @@ function visibleSettings(settings: SceneSettings) {
 		onRepair: () => {}
 	})
 	const cameras = camera?.cameras ?? []
-	// Names a light in the Lighting tool only.
-	const { background, localLights, ...light } = resolveLighting(settings)
+	const { background, ...light } = resolveLighting(settings)
 
 	return {
 		...embedded,
-		light: {
-			...light,
-			localLights: localLights.map(({ name: _name, ...rest }) => rest)
-		},
+		light: visibleLight(light),
 		background,
 		sceneCameras: {
 			cameras: cameras.filter((entry) => !isPairedHotspotCamera(entry)),
@@ -196,7 +199,7 @@ function visibleSettings(settings: SceneSettings) {
 			.filter(isPairedHotspotCamera)
 			.map(({ initial: _initial, ...entry }) => entry),
 		hotspots: embedded.hotspots?.map(visibleMarker),
-		animation: visibleAnimation(settings.animation),
+		animation: visibleAnimation(settings.animation, embedded.hotspots),
 		presentation: visiblePresentation(filled.presentation),
 		// `redactSettingsForEmbed` leaves the edits out: they are in the model.
 		materials: filled.materials
@@ -213,18 +216,59 @@ function visibleMarker(marker: HotspotDefinition): Partial<HotspotDefinition> {
 }
 
 /**
- * The program visitors see play; null while it is off, whatever is set for
- * when it is on. Where a clip sat in the source is the Publisher's own note,
- * rewritten when a changed model moves it.
+ * The program visitors see play. While it is off, only the speed of the clips
+ * a marker starts is left to compare, which those take from it either way.
+ *
+ * Clips play by `order`, so their place in the list says nothing, and where
+ * one sat in the source is the Publisher's own note, rewritten when a changed
+ * model moves it.
  */
-function visibleAnimation(animation: AnimationSettings | undefined) {
-	if (!animation?.enabled) return null
+function visibleAnimation(
+	animation: AnimationSettings | undefined,
+	markers: readonly HotspotDefinition[] = []
+) {
 	const program = normalizedOr(animation, normalizeSceneAnimation)
+	const stored = program?.clips as unknown
+	const clips = (Array.isArray(stored) ? stored : []).filter(
+		(clip): clip is AnimationClipConfig => Boolean(clip)
+	)
+	if (!program?.enabled) {
+		return markers.flatMap(({ linkedAnimationClipId: clipId }) =>
+			clipId
+				? {
+						clipId,
+						timeScale:
+							clips.find((clip) => clip.clipId === clipId)?.timeScale ?? 1
+					}
+				: []
+		)
+	}
 	return {
 		...program,
-		clips: program?.clips?.map(
-			({ sourceName: _name, sourceIndex: _index, ...clip }) => clip
-		)
+		clips: clips
+			.map(({ sourceName: _name, sourceIndex: _index, ...clip }) => clip)
+			.sort((a, b) => a.order - b.order)
+	}
+}
+
+/**
+ * The lighting as it is drawn: what belongs to occlusion that is not live, and
+ * to a light switched off, waits for it to be switched on.
+ */
+function visibleLight({
+	occlusion,
+	lights,
+	localLights,
+	...light
+}: Omit<ResolvedLighting, 'background'>) {
+	return {
+		...light,
+		occlusion: occlusion.mode === 'live' ? occlusion : occlusion.mode,
+		lights: lights.filter(({ enabled }) => enabled),
+		localLights: localLights
+			.filter(({ enabled }) => enabled)
+			// Names a light in the Lighting tool only.
+			.map(({ name: _name, ...rest }) => rest)
 	}
 }
 
