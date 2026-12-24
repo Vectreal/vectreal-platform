@@ -83,7 +83,7 @@ describe('what visitors get of a live scene', () => {
 		worldPosition: [0, 0, 0] as [number, number, number],
 		visible: true,
 		internalOnly: artwork === null,
-		stylePreset: 'default' as const,
+		stylePreset: 'image' as const,
 		payloadUrl: artwork ? `/api/scenes/${sceneId}/assets/${artwork}` : undefined
 	})
 	const copy: LiveSceneCopy = {
