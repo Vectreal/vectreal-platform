@@ -50,18 +50,18 @@ export async function runWithSceneSettingsCoalescing(
 export async function runWithHeavySceneActionLimit(
 	operation: () => Promise<Response>
 ): Promise<Response> {
-	const acquiredToken = await acquireHeavySceneActionToken(
+	const token = await acquireHeavySceneActionToken(
 		MAX_IN_FLIGHT_HEAVY_SCENE_ACTIONS
 	)
 
-	if (!acquiredToken) {
+	if (!token) {
 		return ApiResponse.error('Server is busy, please retry in a moment', 503)
 	}
 
 	try {
 		return await operation()
 	} finally {
-		await releaseHeavySceneActionToken()
+		await releaseHeavySceneActionToken(token)
 	}
 }
 
