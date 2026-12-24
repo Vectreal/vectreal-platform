@@ -447,6 +447,17 @@ describe('the dashboard scene page', () => {
 		)
 	})
 
+	it('reads itself again after a rename, which may be the first change to wait', () => {
+		expect(route).toMatch(
+			/useSceneMetadata\(scene, \{\s*savesArePrivate: publication\.savesArePrivate,\s*onSaved: revalidate\s*\}\)/
+		)
+		// Its rule reloads for new params or an action only, and this is neither.
+		expect(route).toMatch(
+			/if \(!formMethod && currentUrl\.href === nextUrl\.href\) \{\s*return defaultShouldRevalidate/
+		)
+		expect(route).toContain('publication={publication}')
+	})
+
 	it('shows one poster everywhere: the live picture, not a draft of it', () => {
 		expect(route).toContain(
 			'const poster = scenePagePoster(manifest, sceneState.thumbnailUrl)'
