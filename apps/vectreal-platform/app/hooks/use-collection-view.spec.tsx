@@ -179,18 +179,37 @@ describe('consent answered during the visit', () => {
 		expect(localStorage.getItem(STORAGE_KEY)).toBe('["folder-2","folder-1"]')
 	})
 
+	const otherTabRemoves = () => {
+		const oldValue = localStorage.getItem(STORAGE_KEY)
+		localStorage.clear()
+		act(() => {
+			window.dispatchEvent(
+				new StorageEvent('storage', {
+					key: STORAGE_KEY,
+					oldValue,
+					newValue: null
+				})
+			)
+		})
+	}
+
 	it('withdrawn in another tab: this one keeps its views on screen', async () => {
 		consent(true)
 		const hook = await load()
 		choose(hook, 'folder-1', 'table')
-		const { result } = renderHook(() => hook('folder-1'))
-		localStorage.clear()
-		act(() => {
-			window.dispatchEvent(
-				new StorageEvent('storage', { key: STORAGE_KEY, newValue: null })
-			)
-		})
-		expect(result.current[0]).toBe('table')
+		consent(false)
+		otherTabRemoves()
+		expect(viewOf(hook, 'folder-1')).toBe('table')
+	})
+
+	it('signed out in another tab: this one brings nothing back', async () => {
+		consent(true)
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		otherTabRemoves()
+		expect(viewOf(hook, 'folder-1')).toBe('grid')
+		choose(hook, 'folder-2', 'table')
+		expect(localStorage.getItem(STORAGE_KEY)).toBe('["folder-2"]')
 	})
 })
 

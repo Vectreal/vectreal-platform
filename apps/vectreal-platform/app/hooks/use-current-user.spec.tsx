@@ -1,7 +1,19 @@
 // @vitest-environment jsdom
 /** Signing out leaves nothing of the person's list views in the browser. */
-import { act, render, renderHook } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import {
+	act,
+	fireEvent,
+	render,
+	renderHook,
+	screen,
+	waitFor
+} from '@testing-library/react'
+import {
+	createMemoryRouter,
+	redirect,
+	RouterProvider,
+	useFetcher
+} from 'react-router'
 import { beforeEach, expect, it } from 'vitest'
 
 import { encodeConsentCookieValue } from '../lib/consent/consent-cookie'
@@ -10,13 +22,46 @@ import { CurrentUserProvider } from './use-current-user'
 
 const AUTH_COOKIE = 'sb-project-auth-token'
 
-/** A public page, where every way of signing out ends. */
-const openPublicPage = async () => {
-	const router = createMemoryRouter([
-		{ path: '/', element: <CurrentUserProvider>Home</CurrentUserProvider> },
-		{ path: '/auth/session', loader: () => ({ user: { id: 'lena' } }) }
-	])
-	await act(async () => {
+function LogOut() {
+	const { submit } = useFetcher()
+	return (
+		<button
+			onClick={() => submit(null, { method: 'post', action: '/auth/logout' })}
+		>
+			Log out
+		</button>
+	)
+}
+
+const isSignedIn = () => document.cookie.includes(AUTH_COOKIE)
+
+const open = (path: string) => {
+	const router = createMemoryRouter(
+		[
+			{
+				path: '/',
+				element: (
+					<CurrentUserProvider>
+						<LogOut />
+					</CurrentUserProvider>
+				)
+			},
+			{ path: '/dashboard', element: <LogOut /> },
+			{
+				path: '/auth/session',
+				loader: () => ({ user: isSignedIn() ? { id: 'lena' } : null })
+			},
+			{
+				path: '/auth/logout',
+				action: () => {
+					document.cookie = `${AUTH_COOKIE}=; path=/; max-age=0`
+					return redirect('/')
+				}
+			}
+		],
+		{ initialEntries: [path] }
+	)
+	return act(async () => {
 		render(<RouterProvider router={router} />)
 	})
 }
@@ -35,16 +80,17 @@ beforeEach(() => {
 	document.cookie = `${AUTH_COOKIE}=session; path=/`
 })
 
-it('keeps the views while signed in, and forgets them after', async () => {
+it.each(['/', '/dashboard'])('signing out on %s', async (path) => {
 	const { result } = renderHook(() => useCollectionView('folder-1'))
 	act(() => result.current[1]('table'))
 
-	await openPublicPage()
+	await open(path)
 	expect(localStorage.getItem('vr_list_views')).toBe('["folder-1"]')
 
-	document.cookie = `${AUTH_COOKIE}=; path=/; max-age=0`
-	await openPublicPage()
-	expect(localStorage.getItem('vr_list_views')).toBeNull()
+	await act(async () => {
+		fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+	})
+	await waitFor(() => expect(localStorage.getItem('vr_list_views')).toBeNull())
 	expect(
 		renderHook(() => useCollectionView('folder-1')).result.current[0]
 	).toBe('grid')

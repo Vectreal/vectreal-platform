@@ -83,12 +83,15 @@ const notify = () => listeners.forEach((listener) => listener())
   the page lives, not only while a collection is on screen: a change missed in
   between would be overwritten by the next one made here.
 
+  Removed while consent stands means signed out there, so nothing is held on
+  to here. Removed with the consent, this visit keeps its views.
+
   The first write of all follows consent given in that tab. This one may hold
   views from before it, so they are added instead of lost.
 */
 if (typeof window !== 'undefined') {
 	window.addEventListener('storage', ({ key, oldValue, newValue }) => {
-		if (key !== STORAGE_KEY || newValue === null) return
+		if (key !== STORAGE_KEY || (newValue === null && !mayStore())) return
 		const held = oldValue === null ? getListPlaces() : []
 		listPlaces = [...new Set([...readStored(), ...held])].slice(-MAX_PLACES)
 		if (held.length > 0) syncStoredViews()

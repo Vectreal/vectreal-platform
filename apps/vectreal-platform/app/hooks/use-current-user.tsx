@@ -50,10 +50,17 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
 	loadSessionRef.current = loadSession
 
 	useEffect(() => {
-		// Every way of signing out ends on a page of this provider.
-		if (!hasClientSupabaseAuthCookie()) forgetViews()
 		loadSessionRef.current()
 	}, [pathname])
+
+	/*
+	  Every way of signing out ends on a page of this provider. Signing out on
+	  such a page changes no path, only the user.
+	*/
+	const isSignedIn = user !== null
+	useEffect(() => {
+		if (!hasClientSupabaseAuthCookie()) forgetViews()
+	}, [pathname, isSignedIn])
 
 	useOnResume(() => loadSessionRef.current())
 
