@@ -111,6 +111,10 @@ updates:
       # vendor-postprocessing (about 906 KB gz against a 395 KB budget). Held
       # until the manualChunks rules in apps/vectreal-platform/vite.config.ts
       # hold under it.
+      # This rule only stops vite's own pull requests. The app builds production
+      # with the vite that @react-router/dev takes as a peer, and while nobody
+      # declared it, a rebased lockfile moved it to 8.4.5 (#1679). The app now
+      # pins the copy it builds with in its devDependencies: raise both together.
       - dependency-name: 'vite'
       # nx 24 removes the `@nx/eslint:lint` executor 19 of our targets use, so
       # it needs `nx migrate`, not a bump. Members also clear the 14-day
