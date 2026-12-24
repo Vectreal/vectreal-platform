@@ -9,6 +9,13 @@ const DEMO_TAG = 'Demo'
 
 export type Fabric = keyof typeof HOME_PAGE_COPY.publish.fabrics
 
+/** The kinds of page the outlines draw, each laid out its own way. */
+type PageKind = keyof typeof HOME_PAGE_COPY.publish.pages
+
+export const PAGE_KINDS = Object.keys(
+	HOME_PAGE_COPY.publish.pages
+) as PageKind[]
+
 /**
  * The chair in each fabric, rendered by the viewer from the example scene the
  * home page shows live (`scripts/capture-home-shop-stills.ts`), on its own
@@ -22,7 +29,14 @@ export const FABRIC_STILLS: Record<Fabric, string> = {
 export const FABRICS = Object.keys(FABRIC_STILLS) as Fabric[]
 
 /** The scene as a still: both fabrics share a cell and cross-fade. */
-export const SceneStill = ({ fabric }: { fabric: Fabric }) => (
+export const SceneStill = ({
+	fabric,
+	className
+}: {
+	fabric: Fabric
+	/** For the pictures, such as where a wide crop of them sits. */
+	className?: string
+}) => (
 	<div className="absolute inset-0 grid">
 		{FABRICS.map((one) => (
 			<img
@@ -32,7 +46,8 @@ export const SceneStill = ({ fabric }: { fabric: Fabric }) => (
 				loading="lazy"
 				className={cn(
 					'size-full object-cover transition-opacity duration-(--duration-slow) ease-(--ease-out) [grid-area:1/1] motion-reduce:transition-none',
-					one === fabric ? 'opacity-100' : 'opacity-0'
+					one === fabric ? 'opacity-100' : 'opacity-0',
+					className
 				)}
 			/>
 		))}
@@ -49,32 +64,64 @@ const Bar = ({ className }: { className: string }) => (
 )
 
 /**
+ * How each kind of page places the scene: beside its details on a product
+ * page, across the top of a campaign, and after the words on a storefront.
+ */
+const LAYOUT: Record<
+	PageKind,
+	{ page: string; scene: string; still?: string; bars: string }
+> = {
+	product: {
+		page: 'grid-cols-2',
+		scene: 'aspect-16/10',
+		bars: 'flex-col'
+	},
+	campaign: {
+		page: 'grid-cols-1',
+		scene: 'aspect-21/8',
+		// A close-up of the velvet: the whole chair does not fit so wide a crop.
+		still: 'object-[50%_30%] scale-125',
+		bars: 'flex-row *:last:hidden'
+	},
+	storefront: {
+		page: 'grid-cols-[3fr_2fr]',
+		scene: 'order-last aspect-16/10',
+		bars: 'flex-col'
+	}
+}
+
+/**
  * A page of a sample store that embeds the scene, drawn as an outline: its
  * address, a Demo tag, the scene and bars for the rest. It holds no words of
  * its own, so it reads as a demo of a page, never as part of this one.
  */
 export const PageOutline = ({
-	address,
+	kind,
 	fabric
 }: {
-	address: string
+	kind: PageKind
 	/** The fabric the scene shows. */
 	fabric: Fabric
 }) => (
 	<div className="ds-raised bg-background flex flex-col gap-3 rounded-2xl p-3">
 		<div className="flex items-center gap-2">
 			<span className="ds-field text-muted-foreground text-label-xs min-w-0 truncate rounded-full px-3 py-1">
-				{address}
+				{HOME_PAGE_COPY.publish.pages[kind]}
 			</span>
-			<span className="text-eyebrow text-muted-foreground border-border ml-auto shrink-0 rounded-full border px-2 py-0.5">
+			<span className="text-label-xs text-muted-foreground ml-auto shrink-0">
 				{DEMO_TAG}
 			</span>
 		</div>
-		<div className="grid grid-cols-2 items-center gap-3">
-			<div className="ds-sunken relative aspect-16/10 overflow-hidden rounded-lg">
-				<SceneStill fabric={fabric} />
+		<div className={cn('grid items-center gap-3', LAYOUT[kind].page)}>
+			<div
+				className={cn(
+					'ds-sunken relative overflow-hidden rounded-lg',
+					LAYOUT[kind].scene
+				)}
+			>
+				<SceneStill fabric={fabric} className={LAYOUT[kind].still} />
 			</div>
-			<div aria-hidden="true" className="flex flex-col gap-2">
+			<div aria-hidden="true" className={cn('flex gap-2', LAYOUT[kind].bars)}>
 				<Bar className="w-3/4" />
 				<Bar className="w-full" />
 				<Bar className="w-1/2" />

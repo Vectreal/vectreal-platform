@@ -12,15 +12,12 @@ export interface HeroState {
 	busy: boolean
 	/** Bytes shown so far while the model downloads; equals `HERO_MODEL.bytes` once it has. */
 	shownBytes: number
-	/** Whose face the figure label names: the hero model's, or the live object. */
-	view: 'hero' | 'live'
 }
 
 const HERO_INITIAL_STATE: HeroState = {
 	status: 'loading',
 	busy: true,
-	shownBytes: 0,
-	view: 'hero'
+	shownBytes: 0
 }
 
 /**
