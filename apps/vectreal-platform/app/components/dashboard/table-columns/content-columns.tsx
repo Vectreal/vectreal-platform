@@ -3,26 +3,23 @@ import { Button } from '@shared/components/ui/button'
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuItem,
 	DropdownMenuTrigger
 } from '@shared/components/ui/dropdown-menu'
 import { LoadingSpinner } from '@shared/components/ui/loading-spinner'
-import {
-	Box,
-	Ellipsis,
-	FilePenLine,
-	FolderInput,
-	FolderOpen,
-	Trash2
-} from 'lucide-react'
+import { Box, Ellipsis, FolderOpen } from 'lucide-react'
 import { memo } from 'react'
 import { Link } from 'react-router'
 
 import { formatShortDate } from '../../../constants/limit-format'
 import { useIsClientMounted } from '../../../hooks/use-is-client-mounted'
-import { createCheckboxColumn, SortableHeader } from '../data-table'
+import { ContentMenuItems } from '../content-menu-items'
+import {
+	createCheckboxColumn,
+	HIDDEN_ON_PHONES,
+	NAME_COLUMN,
+	SortableHeader
+} from '../data-table'
 import { SceneStatusTag } from '../scene-status'
-import { DESTRUCTIVE_MENU_ITEM } from './destructive-menu-item'
 
 import type { SceneStatus } from '../../../lib/domain/dashboard/dashboard-confirmation'
 import type { LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy'
@@ -40,6 +37,20 @@ export interface ContentRow {
 	/** Folders only: contained scenes plus subfolders. Drives the delete tier. */
 	childCount?: number
 	updatedAt: Date
+}
+
+/** Where a folder or a scene opens, and what the header shows until it has. */
+export function contentLink(row: ContentRow) {
+	const segment = row.type === 'folder' ? `folder/${row.id}` : row.id
+	return {
+		to: `/dashboard/projects/${row.projectId}/${segment}`,
+		state: {
+			name: row.name,
+			description: row.description || undefined,
+			projectName: row.projectName,
+			type: row.type
+		}
+	}
 }
 
 interface ContentColumnsOptions {
@@ -82,30 +93,12 @@ const ContentActionsCell = memo(function ContentActionsCell({
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						<DropdownMenuItem
-							disabled={isActionsDisabled}
-							onClick={() => onRenameItem?.(row)}
-						>
-							<FilePenLine className="mr-2 h-4 w-4" />
-							Rename
-						</DropdownMenuItem>
-						{onMoveItem ? (
-							<DropdownMenuItem
-								disabled={isActionsDisabled}
-								onClick={() => onMoveItem(row)}
-							>
-								<FolderInput className="mr-2 h-4 w-4" />
-								Move to...
-							</DropdownMenuItem>
-						) : null}
-						<DropdownMenuItem
-							disabled={isActionsDisabled}
-							onClick={() => onDeleteItem?.(row)}
-							className={DESTRUCTIVE_MENU_ITEM}
-						>
-							<Trash2 className="mr-2 h-4 w-4" />
-							Delete
-						</DropdownMenuItem>
+						<ContentMenuItems
+							onRename={() => onRenameItem?.(row)}
+							onMove={onMoveItem ? () => onMoveItem(row) : undefined}
+							onDelete={() => onDeleteItem?.(row)}
+							isDisabled={isActionsDisabled}
+						/>
 					</DropdownMenuContent>
 				</DropdownMenu>
 			) : (
@@ -122,34 +115,25 @@ export function createContentColumns(
 		createCheckboxColumn<ContentRow>(),
 		{
 			accessorKey: 'name',
+			meta: NAME_COLUMN,
 			header: ({ column }) => (
 				<SortableHeader column={column}>Name</SortableHeader>
 			),
 			cell: ({ row }) => {
 				const isFolder = row.original.type === 'folder'
 				const isUpdating = options.pendingItemIds?.has(row.original.id) ?? false
-				const to = isFolder
-					? `/dashboard/projects/${row.original.projectId}/folder/${row.original.id}`
-					: `/dashboard/projects/${row.original.projectId}/${row.original.id}`
-
 				return (
 					<Link
-						to={to}
-						state={{
-							name: row.original.name,
-							description: row.original.description || undefined,
-							projectName: row.original.projectName,
-							type: row.original.type
-						}}
+						{...contentLink(row.original)}
 						viewTransition
 						className="group flex items-center gap-2 font-medium hover:underline"
 					>
 						{isFolder ? (
-							<FolderOpen className="text-muted-foreground group-hover:text-foreground h-4 w-4 transition-colors" />
+							<FolderOpen className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 transition-colors" />
 						) : (
-							<Box className="text-muted-foreground group-hover:text-foreground h-4 w-4 transition-colors" />
+							<Box className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 transition-colors" />
 						)}
-						{row.getValue('name')}
+						<span className="truncate">{row.getValue('name')}</span>
 						{isUpdating && (
 							<span className="text-muted-foreground ml-2 inline-flex items-center gap-1 text-xs">
 								<LoadingSpinner className="size-3" />
@@ -163,6 +147,7 @@ export function createContentColumns(
 		{
 			accessorKey: 'description',
 			header: 'Description',
+			meta: HIDDEN_ON_PHONES,
 			cell: ({ row }) => (
 				<span className="text-muted-foreground line-clamp-1 text-sm">
 					{row.getValue('description') || 'No description'}
@@ -189,6 +174,7 @@ export function createContentColumns(
 		},
 		{
 			accessorKey: 'updatedAt',
+			meta: HIDDEN_ON_PHONES,
 			header: ({ column }) => (
 				<SortableHeader column={column}>Last Updated</SortableHeader>
 			),

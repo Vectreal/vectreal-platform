@@ -3,7 +3,11 @@
  * content (scenes and folders), and API keys.
  */
 
-export { createContentColumns, type ContentRow } from './content-columns'
+export {
+	contentLink,
+	createContentColumns,
+	type ContentRow
+} from './content-columns'
 export { createProjectColumns, type ProjectRow } from './project-columns'
 export { ApiKeyNameCell, createApiKeyColumns } from './api-key-columns'
 export {

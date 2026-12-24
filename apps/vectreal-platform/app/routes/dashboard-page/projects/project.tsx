@@ -9,6 +9,7 @@ import {
 	getRootScenes,
 	getSceneFolderChildCounts
 } from '../../../lib/domain/scene/server/scene-folder-repository.server'
+import { withThumbnailPlaceholders } from '../../../lib/domain/scene/server/scene-thumbnail-placeholders.server'
 import { getUserOrganizations } from '../../../lib/domain/user/user-repository.server'
 import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboard-route-behavior'
 import { Route } from './+types/project'
@@ -47,7 +48,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			...folder,
 			childCount: folderChildCounts.get(folder.id) ?? 0
 		})),
-		scenes,
+		scenes: await withThumbnailPlaceholders(scenes),
 		// Read by the header, for its menu.
 		canUpdate:
 			buildDashboardCapabilities(organizations)[project.organizationId]
@@ -100,6 +101,7 @@ const ProjectPage = ({ loaderData }: Route.ComponentProps) => {
 				projectId={project.id}
 				projectName={project.name}
 				namespace="project-content"
+				place={project.id}
 			/>
 			<Outlet />
 		</>

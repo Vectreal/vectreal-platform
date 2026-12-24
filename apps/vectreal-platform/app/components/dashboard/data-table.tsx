@@ -15,6 +15,7 @@ import {
 	TableHeader,
 	TableRow
 } from '@shared/components/ui/table'
+import { cn } from '@shared/utils'
 import {
 	flexRender,
 	type PaginationState,
@@ -48,6 +49,20 @@ import {
 import { useEffect, useMemo, type ReactNode } from 'react'
 
 import { EmptyState } from '../layout-components'
+
+declare module '@tanstack/react-table' {
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match the declaration it extends
+	interface ColumnMeta<in out TFeatures, in out TData, TValue> {
+		/** Added to the column's header and cells. */
+		className?: string
+	}
+}
+
+/** A column a phone has no room for: the name and the state stay. */
+export const HIDDEN_ON_PHONES = { className: 'max-md:hidden' }
+
+/** The name, cut short on a phone so the state beside it stays in view. */
+export const NAME_COLUMN = { className: 'max-md:[&>a]:max-w-36!' }
 
 interface DataTableProps<TData extends RowData> {
 	columns: ColumnDef<TData>[]
@@ -159,7 +174,7 @@ export function DataTable<TData extends RowData>({
 
 	return (
 		<div className="space-y-4">
-			<div className="flex items-center justify-between gap-4">
+			<div className="flex items-center justify-between gap-4 empty:hidden">
 				{searchKey && (
 					<div className="relative max-w-sm flex-1">
 						<Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
@@ -249,7 +264,10 @@ export function DataTable<TData extends RowData>({
 								{headerGroup.headers.map((header) => (
 									<TableHead
 										key={header.id}
-										className="text-muted-foreground h-11 px-3 text-xs font-medium tracking-wide"
+										className={cn(
+											'text-muted-foreground h-11 px-3 text-xs font-medium tracking-wide',
+											header.column.columnDef.meta?.className
+										)}
 									>
 										{header.isPlaceholder
 											? null
@@ -274,7 +292,10 @@ export function DataTable<TData extends RowData>({
 										<TableCell
 											key={cell.id}
 											title={getCellTitle(cell.getValue())}
-											className="group-hover:bg-foreground/6 group-data-[state=selected]:bg-foreground/8 border-0 px-3 py-3 transition-colors duration-150 first:rounded-l-xl last:rounded-r-xl [&>a,&>span]:max-w-sm [&>a,&>span]:truncate!"
+											className={cn(
+												'group-hover:bg-foreground/6 group-data-[state=selected]:bg-foreground/8 border-0 px-3 py-3 transition-colors duration-150 first:rounded-l-xl last:rounded-r-xl [&>a,&>span]:max-w-sm [&>a,&>span]:truncate!',
+												cell.column.columnDef.meta?.className
+											)}
 										>
 											{flexRender(
 												cell.column.columnDef.cell,

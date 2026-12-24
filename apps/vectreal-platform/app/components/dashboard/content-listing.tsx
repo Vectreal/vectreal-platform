@@ -1,7 +1,9 @@
+import { Button } from '@shared/components/ui/button'
 import { useSetAtom } from 'jotai/react'
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen, SearchX } from 'lucide-react'
 import { useMemo } from 'react'
 
+import { useCollectionView } from '../../hooks/use-collection-view'
 import { useDashboardMutationStatus } from '../../hooks/use-dashboard-mutations'
 import { useDashboardTableState } from '../../hooks/use-dashboard-table-state'
 import { toContentRef } from '../../lib/domain/dashboard/dashboard-confirmation'
@@ -11,11 +13,22 @@ import {
 	renameDialogAtom
 } from '../../lib/stores/dashboard-management-store'
 import { EmptyState } from '../layout-components'
+import { CollectionPlaceholder, CollectionToolbar } from './collection-toolbar'
+import { ContentMenuItems } from './content-menu-items'
 import { DataTable } from './data-table'
-import { createContentColumns, type ContentRow } from './table-columns'
+import { FolderTile } from './folder-tile'
+import { SceneCard } from './scene-card'
+import {
+	contentLink,
+	createContentColumns,
+	type ContentRow
+} from './table-columns'
+
+import type { SceneStatus } from '../../lib/domain/dashboard/dashboard-confirmation'
+import type { ReactNode } from 'react'
 
 /**
- * What a container holds: its folders and its scenes, as one table.
+ * What a container holds: its folders and its scenes, as cards or as a table.
  *
  * A project and a folder are the same page. Both list folders and scenes from
  * the same two tables, through the same columns, into the same table shell,
@@ -33,11 +46,11 @@ import { createContentColumns, type ContentRow } from './table-columns'
  *
  * The empty state is `EmptyState`, the one shape every empty region uses.
  * `FolderSearch` was the wrong icon on both copies: nothing has been searched.
- * A search that matches nothing is `DataTable`'s own empty row; this fires
- * when the container is genuinely empty.
+ * A search that matches nothing says so itself; this one is for a container
+ * that is genuinely empty.
  */
 
-/** The folder fields a row needs. Loaders may hold more; this reads five. */
+/** The folder fields a row or tile needs. Loaders may hold more. */
 export interface ContentListingFolder {
 	id: string
 	name: string
@@ -46,14 +59,16 @@ export interface ContentListingFolder {
 	updatedAt: Date
 }
 
-/** The scene fields a row needs. */
+/** The scene fields a row or card needs. */
 export interface ContentListingScene {
 	id: string
 	name: string
 	description: string | null
 	projectId: string
 	folderId: string | null
-	status: ContentRow['status']
+	status: SceneStatus
+	thumbnailUrl: string | null
+	thumbnailPlaceholder: string | null
 	updatedAt: Date
 }
 
@@ -69,6 +84,17 @@ interface ContentListingProps {
 	 * string to a folder.
 	 */
 	namespace: string
+	/** The container's own id: each one remembers its layout. */
+	place: string
+}
+
+/** Folders and scenes each get one, so a tile never stretches beside a card. */
+function CardGrid({ children }: { children: ReactNode }) {
+	return (
+		<div className="grid grid-cols-1 gap-4 empty:hidden sm:grid-cols-2 xl:grid-cols-3">
+			{children}
+		</div>
+	)
 }
 
 export function ContentListing({
@@ -76,13 +102,16 @@ export function ContentListing({
 	scenes,
 	projectId,
 	projectName,
-	namespace
+	namespace,
+	place
 }: ContentListingProps) {
 	const { isBusy: isTableBusy, pendingIds } = useDashboardMutationStatus()
 	const setRenameDialog = useSetAtom(renameDialogAtom)
 	const setDeleteDialog = useSetAtom(deleteDialogAtom)
 	const setMoveDialog = useSetAtom(moveDialogAtom)
 	const tableState = useDashboardTableState({ namespace })
+	const [view, setView] = useCollectionView(place)
+	const query = tableState.searchValue.trim().toLowerCase()
 
 	const contentRows = useMemo<ContentRow[]>(() => {
 		const folderRows: ContentRow[] = folders.map((folder) => ({
@@ -111,45 +140,126 @@ export function ContentListing({
 		return [...folderRows, ...sceneRows]
 	}, [folders, scenes, projectId, projectName])
 
+	const shownRows = useMemo(
+		() => contentRows.filter((row) => row.name.toLowerCase().includes(query)),
+		[contentRows, query]
+	)
+	const sceneById = useMemo(
+		() => new Map(scenes.map((scene) => [scene.id, scene])),
+		[scenes]
+	)
+
+	const actions = useMemo(
+		() => ({
+			onRenameItem: (row: ContentRow) =>
+				setRenameDialog({
+					open: true,
+					item: toContentRef(row),
+					name: row.name
+				}),
+			onMoveItem: (row: ContentRow) =>
+				setMoveDialog({
+					open: true,
+					items: [toContentRef(row)],
+					projectId: row.projectId
+				}),
+			onDeleteItem: (row: ContentRow) =>
+				setDeleteDialog({ open: true, items: [toContentRef(row)] })
+		}),
+		[setDeleteDialog, setMoveDialog, setRenameDialog]
+	)
+
 	const contentColumns = useMemo(
 		() =>
 			createContentColumns({
+				...actions,
 				pendingItemIds: pendingIds,
-				isActionsDisabled: isTableBusy,
-				onRenameItem: (row) => {
-					setRenameDialog({
-						open: true,
-						item: toContentRef(row),
-						name: row.name
-					})
-				},
-				onMoveItem: (row) => {
-					setMoveDialog({
-						open: true,
-						items: [toContentRef(row)],
-						projectId: row.projectId
-					})
-				},
-				onDeleteItem: (row) => {
-					setDeleteDialog({
-						open: true,
-						items: [toContentRef(row)]
-					})
-				}
+				isActionsDisabled: isTableBusy
 			}),
-		[isTableBusy, pendingIds, setDeleteDialog, setMoveDialog, setRenameDialog]
+		[actions, isTableBusy, pendingIds]
+	)
+
+	if (contentRows.length === 0) {
+		return (
+			<div className="py-6">
+				<EmptyState
+					icon={FolderOpen}
+					title="Add your first scene"
+					description="Upload a model to make a scene here, or create a folder to organize scenes."
+				/>
+			</div>
+		)
+	}
+
+	const menuItems = (row: ContentRow) => (
+		<ContentMenuItems
+			onRename={() => actions.onRenameItem(row)}
+			onMove={() => actions.onMoveItem(row)}
+			onDelete={() => actions.onDeleteItem(row)}
+			isDisabled={isTableBusy}
+		/>
 	)
 
 	return (
-		<div className="space-y-8 py-6">
-			{contentRows.length > 0 ? (
+		<div className="space-y-4 py-6">
+			<CollectionToolbar
+				searchPlaceholder="Search content..."
+				searchValue={tableState.searchValue}
+				onSearchValueChange={tableState.setSearchValue}
+				view={view}
+				onViewChange={setView}
+			/>
+
+			{view === null ? (
+				<CollectionPlaceholder />
+			) : shownRows.length === 0 ? (
+				<EmptyState
+					icon={SearchX}
+					title="Nothing matches"
+					description="Try a different search term, or clear the search."
+					action={
+						<Button
+							variant="secondary"
+							onClick={() => tableState.setSearchValue('')}
+						>
+							Clear search
+						</Button>
+					}
+				/>
+			) : view === 'grid' ? (
+				<>
+					<CardGrid>
+						{shownRows.map((row) =>
+							row.type === 'folder' ? (
+								<FolderTile
+									key={row.id}
+									{...contentLink(row)}
+									name={row.name}
+									itemCount={row.childCount ?? 0}
+									menuItems={menuItems(row)}
+								/>
+							) : null
+						)}
+					</CardGrid>
+					<CardGrid>
+						{shownRows.map((row) => {
+							const scene = sceneById.get(row.id)
+							return scene ? (
+								<SceneCard
+									key={row.id}
+									scene={scene}
+									menuItems={menuItems(row)}
+								/>
+							) : null
+						})}
+					</CardGrid>
+				</>
+			) : (
 				<DataTable
 					columns={contentColumns}
-					data={contentRows}
+					data={shownRows}
 					isUpdating={isTableBusy}
 					disableSelectionActions={isTableBusy}
-					searchKey="name"
-					searchPlaceholder="Search content..."
 					searchValue={tableState.searchValue}
 					onSearchValueChange={tableState.setSearchValue}
 					sorting={tableState.sorting}
@@ -179,12 +289,6 @@ export function ContentListing({
 						})
 					}}
 					getRowCanSelect={() => true}
-				/>
-			) : (
-				<EmptyState
-					icon={FolderOpen}
-					title="Add your first scene"
-					description="Upload a model to make a scene here, or create a folder to organize scenes."
 				/>
 			)}
 		</div>

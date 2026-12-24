@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+/**
+ * A project and its folders show the same entries as cards or as a list, and
+ * each of them keeps its own choice.
+ */
+import { fireEvent, render, screen } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+
+import { ContentListing } from './content-listing'
+
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'token'
+}))
+
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
+
+const at = new Date('2026-12-01')
+const folders = [
+	{
+		id: 'folder-1',
+		name: 'Fabrics',
+		description: null,
+		childCount: 6,
+		updatedAt: at
+	}
+]
+const scenes = ['Oslo', 'Bergen'].map((name) => ({
+	id: `scene-${name}`,
+	name,
+	description: null,
+	projectId: 'project-1',
+	folderId: null,
+	status: 'draft' as const,
+	thumbnailUrl: null,
+	thumbnailPlaceholder: null,
+	updatedAt: at
+}))
+
+function open(place: string) {
+	return render(
+		<RouterProvider
+			router={createMemoryRouter([
+				{
+					path: '*',
+					element: (
+						<ContentListing
+							folders={folders}
+							scenes={scenes}
+							projectId="project-1"
+							projectName="Lounge chairs"
+							namespace="content"
+							place={place}
+						/>
+					)
+				}
+			])}
+		/>
+	)
+}
+
+const choose = (name: string) =>
+	fireEvent.click(screen.getByRole('radio', { name }))
+const names = () =>
+	screen
+		.getAllByRole('link')
+		.map(
+			(link) =>
+				['Fabrics', 'Oslo', 'Bergen'].find((name) =>
+					link.textContent?.includes(name)
+				) ?? ''
+		)
+
+describe('content listing', () => {
+	it('opens as cards, folders first, each leading to its own page', () => {
+		open('project-cards')
+
+		expect(screen.queryByRole('table')).toBeNull()
+		expect(names()).toEqual(['Fabrics', 'Oslo', 'Bergen'])
+		expect(screen.getByText('6 items')).toBeTruthy()
+		expect(
+			screen.getByRole('link', { name: /Fabrics/ }).getAttribute('href')
+		).toBe('/dashboard/projects/project-1/folder/folder-1')
+		expect(
+			screen.getByRole('link', { name: /Oslo/ }).getAttribute('href')
+		).toBe('/dashboard/projects/project-1/scene-Oslo')
+	})
+
+	it('keeps a folder a list while its project keeps cards', () => {
+		const folder = open('a-folder')
+		choose('Table view')
+		expect(screen.getByRole('table')).toBeTruthy()
+		folder.unmount()
+
+		const project = open('its-project')
+		expect(screen.queryByRole('table')).toBeNull()
+		project.unmount()
+
+		open('a-folder')
+		expect(screen.getByRole('table')).toBeTruthy()
+	})
+
+	it('searches the same way in both layouts, and says when nothing is left', () => {
+		open('searched')
+		const search = screen.getByRole('textbox', { name: 'Search content...' })
+
+		fireEvent.change(search, { target: { value: ' os' } })
+		expect(names()).toEqual(['Oslo'])
+		choose('Table view')
+		expect(names()).toEqual(['Oslo'])
+
+		fireEvent.change(search, { target: { value: 'nothing' } })
+		fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+		expect(names()).toEqual(['Fabrics', 'Oslo', 'Bergen'])
+	})
+
+	it.each(['Fabrics', 'Oslo'])('offers the row actions on %s', (name) => {
+		open('menus')
+		fireEvent.keyDown(
+			screen.getByRole('button', { name: `Actions for ${name}` }),
+			{ key: 'Enter' }
+		)
+		expect(
+			screen.getAllByRole('menuitem').map((item) => item.textContent)
+		).toEqual(['Rename', 'Move to...', 'Delete'])
+	})
+})

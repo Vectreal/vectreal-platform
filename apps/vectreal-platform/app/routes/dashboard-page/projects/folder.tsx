@@ -10,6 +10,7 @@ import {
 	getSceneFolder,
 	getSceneFolderAncestry
 } from '../../../lib/domain/scene/server/scene-folder-repository.server'
+import { withThumbnailPlaceholders } from '../../../lib/domain/scene/server/scene-thumbnail-placeholders.server'
 import { shouldRevalidateForRouteParams } from '../../../lib/navigation/dashboard-route-behavior'
 import { Route } from './+types/folder'
 
@@ -58,7 +59,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			...subfolder,
 			childCount: subfolderChildCounts.get(subfolder.id) ?? 0
 		})),
-		scenes
+		scenes: await withThumbnailPlaceholders(scenes)
 	})
 }
 
@@ -82,7 +83,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
 export { DashboardErrorBoundary as ErrorBoundary } from '../../../components/errors'
 
 const FolderPage = ({ loaderData }: Route.ComponentProps) => {
-	const { project, subfolders, scenes } = loaderData
+	const { project, folder, subfolders, scenes } = loaderData
 
 	return (
 		<ContentListing
@@ -91,6 +92,7 @@ const FolderPage = ({ loaderData }: Route.ComponentProps) => {
 			projectId={project.id}
 			projectName={project.name}
 			namespace="folder-content"
+			place={folder.id}
 		/>
 	)
 }

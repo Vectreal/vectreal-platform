@@ -85,7 +85,7 @@ export function EntityCard({
 					  for. Side by side they read as one caption under the title.
 					*/}
 					{status || footer ? (
-						<div className="flex items-center justify-between gap-3">
+						<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 							<div className="min-w-0">{status}</div>
 							{footer ? (
 								<p className="text-muted-foreground text-label-xs shrink-0">

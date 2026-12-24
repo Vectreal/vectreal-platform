@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+/**
+ * Every place keeps its own layout, in this browser only, and nothing is
+ * stored for someone who has not agreed to functional storage.
+ */
+import { act, renderHook } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { encodeConsentCookieValue } from '../lib/consent/consent-cookie'
+
+const STORAGE_KEY = 'vr_list_views'
+
+function consent(functional: boolean) {
+	const value = encodeConsentCookieValue({
+		version: '1',
+		choices: { necessary: true, functional, analytics: false, marketing: false }
+	})
+	document.cookie = `consent_prefs=${value}; path=/`
+}
+
+/** A page load: module state starts over, the browser's storage does not. */
+async function load() {
+	vi.resetModules()
+	return (await import('./use-collection-view')).useCollectionView
+}
+
+type Hook = Awaited<ReturnType<typeof load>>
+
+const viewOf = (hook: Hook, place: string) =>
+	renderHook(() => hook(place)).result.current[0]
+
+const choose = (hook: Hook, place: string, view: 'grid' | 'table') => {
+	const { result } = renderHook(() => hook(place))
+	act(() => result.current[1](view))
+}
+
+beforeEach(() => {
+	localStorage.clear()
+	document.cookie = 'consent_prefs=; path=/; max-age=0'
+})
+
+describe('with consent', () => {
+	beforeEach(() => consent(true))
+
+	it('keeps a folder a list while its project keeps cards, after a reload too', async () => {
+		const before = await load()
+		choose(before, 'folder-1', 'table')
+		expect(viewOf(before, 'folder-1')).toBe('table')
+		expect(viewOf(before, 'project-1')).toBe('grid')
+
+		const after = await load()
+		expect(viewOf(after, 'folder-1')).toBe('table')
+		expect(viewOf(after, 'project-1')).toBe('grid')
+	})
+
+	it('goes back to cards and forgets the place', async () => {
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		choose(hook, 'folder-1', 'grid')
+		expect(viewOf(await load(), 'folder-1')).toBe('grid')
+		expect(localStorage.getItem(STORAGE_KEY)).toBe('[]')
+	})
+
+	it('follows the place when the page stays mounted', async () => {
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		const { result, rerender } = renderHook(({ place }) => hook(place), {
+			initialProps: { place: 'folder-1' }
+		})
+		expect(result.current[0]).toBe('table')
+		rerender({ place: 'folder-2' })
+		expect(result.current[0]).toBe('grid')
+	})
+
+	it('keeps the 200 places changed last', async () => {
+		const hook = await load()
+		for (let index = 0; index <= 200; index++) {
+			choose(hook, `folder-${index}`, 'table')
+		}
+		expect(viewOf(hook, 'folder-0')).toBe('grid')
+		expect(viewOf(hook, 'folder-1')).toBe('table')
+		expect(viewOf(hook, 'folder-200')).toBe('table')
+	})
+
+	it('takes over what another tab stored', async () => {
+		const hook = await load()
+		const { result } = renderHook(() => hook('folder-1'))
+		localStorage.setItem(STORAGE_KEY, '["folder-1"]')
+		act(() => {
+			window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }))
+		})
+		expect(result.current[0]).toBe('table')
+	})
+
+	it.each(['{', '{"a":1}', '[1]'])(
+		'reads %s as nothing stored',
+		async (raw) => {
+			localStorage.setItem(STORAGE_KEY, raw)
+			expect(viewOf(await load(), 'folder-1')).toBe('grid')
+		}
+	)
+})
+
+describe('without consent', () => {
+	it('keeps the choice for the visit and stores nothing', async () => {
+		const hook = await load()
+		choose(hook, 'folder-1', 'table')
+		expect(viewOf(hook, 'folder-1')).toBe('table')
+		expect(localStorage.length).toBe(0)
+		expect(viewOf(await load(), 'folder-1')).toBe('grid')
+	})
+
+	it('removes what an earlier consent had stored', async () => {
+		localStorage.setItem(STORAGE_KEY, '["folder-1"]')
+		consent(false)
+		expect(viewOf(await load(), 'folder-1')).toBe('grid')
+		expect(localStorage.length).toBe(0)
+	})
+})
+
+it('does not guess on the server', async () => {
+	const useCollectionView = await load()
+	const Probe = () => <p>{String(useCollectionView('folder-1')[0])}</p>
+	expect(renderToString(<Probe />)).toBe('<p>null</p>')
+})

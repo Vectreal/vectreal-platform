@@ -6,6 +6,7 @@ import { RelativeTime } from './relative-time'
 import { SceneStatusTag } from './scene-status'
 
 import type { SceneStatus } from '../../lib/domain/dashboard/dashboard-confirmation'
+import type { ReactNode } from 'react'
 
 /**
  * A scene as every dashboard list needs it.
@@ -18,7 +19,8 @@ export interface SceneSummary {
 	id: string
 	name: string
 	projectId: string
-	projectName: string
+	/** Left out where the page already names the project. */
+	projectName?: string
 	status: SceneStatus
 	thumbnailUrl?: null | string
 	thumbnailPlaceholder?: null | string
@@ -28,6 +30,8 @@ export interface SceneSummary {
 interface SceneCardProps {
 	scene: SceneSummary
 	className?: string
+	/** Replaces the default menu of moving and deleting. */
+	menuItems?: ReactNode
 	onMove?: (scene: SceneSummary) => void
 	onDelete?: (scene: SceneSummary) => void
 }
@@ -47,6 +51,7 @@ interface SceneCardProps {
 export function SceneCard({
 	scene,
 	className,
+	menuItems,
 	onMove,
 	onDelete
 }: SceneCardProps) {
@@ -65,7 +70,8 @@ export function SceneCard({
 				</>
 			}
 			menuItems={
-				onMove || onDelete ? (
+				menuItems ??
+				(onMove || onDelete ? (
 					<>
 						<DropdownMenuItem
 							disabled={!onMove}
@@ -83,7 +89,7 @@ export function SceneCard({
 							Delete scene
 						</DropdownMenuItem>
 					</>
-				) : undefined
+				) : undefined)
 			}
 		/>
 	)

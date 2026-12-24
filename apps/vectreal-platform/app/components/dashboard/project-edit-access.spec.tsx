@@ -64,8 +64,8 @@ function openMenu() {
 }
 
 describe.each([
-	{ place: 'card', view: 'grid' },
-	{ place: 'table row', view: 'table' }
+	{ place: 'card', view: 'Grid view' },
+	{ place: 'table row', view: 'Table view' }
 ])('the menu on the $place', ({ view }) => {
 	const show = (as: MembershipRole) => {
 		const organizations = [
@@ -85,12 +85,11 @@ describe.each([
 			<RouterProvider
 				router={createMemoryRouter(
 					[{ path: '*', element: <ListPage loaderData={loaderData} /> }],
-					{
-						initialEntries: [`/dashboard/projects?projects-list-view=${view}`]
-					}
+					{ initialEntries: ['/dashboard/projects'] }
 				)}
 			/>
 		)
+		fireEvent.click(screen.getByRole('radio', { name: view }))
 	}
 
 	it.each(['owner', 'admin'] as const)('offers to edit to an %s', (as) => {
