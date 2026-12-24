@@ -64,7 +64,8 @@ export type ErrorReportContext = {
 }
 
 /**
- * The same error with any embed API key removed from its message and stack.
+ * The same error with everything `redactUrlSecrets` removes taken out of its
+ * message and stack.
  *
  * An embed authenticates by a `token` query parameter, so a live credential
  * turns up in the URL of every `/embed` request - and therefore in the message
@@ -92,8 +93,29 @@ export type ErrorReportContext = {
 function redactError(error: Error): Error {
 	const redacted = new Error(redactUrlSecrets(error.message))
 	redacted.name = error.name
-	redacted.stack = error.stack ? redactUrlSecrets(error.stack) : undefined
+	redacted.stack = error.stack
+		? redactStack(error.stack, error.message, redacted.message)
+		: undefined
 	return redacted
+}
+
+/**
+ * A stack opens with the message, and redacting a failed query cuts everything
+ * after its values, which here would be the frames. So the message is swapped
+ * for its redacted form and only the rest is redacted as text.
+ */
+function redactStack(
+	stack: string,
+	message: string,
+	redactedMessage: string
+): string {
+	const at = stack.indexOf(message)
+	if (at < 0) return redactUrlSecrets(stack)
+	return (
+		redactUrlSecrets(stack.slice(0, at)) +
+		redactedMessage +
+		redactUrlSecrets(stack.slice(at + message.length))
+	)
 }
 
 /**
@@ -114,7 +136,14 @@ function toError(value: unknown): Error {
 
 	let described: string
 	try {
-		described = JSON.stringify(value) ?? String(value)
+		/*
+		  An error inside is described by its message alone. Its own fields would
+		  be written out otherwise, and a failed query keeps its values in one.
+		*/
+		described =
+			JSON.stringify(value, (_key, entry: unknown) =>
+				entry instanceof Error ? redactUrlSecrets(entry.message) : entry
+			) ?? String(value)
 	} catch {
 		described = String(value)
 	}

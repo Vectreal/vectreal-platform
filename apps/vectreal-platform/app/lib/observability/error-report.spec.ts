@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import { UNSAFE_ErrorResponseImpl as ErrorResponseImpl } from 'react-router'
 import { describe, expect, it } from 'vitest'
 
@@ -283,6 +284,69 @@ describe('buildErrorReport', () => {
 			const report = buildErrorReport(original, server)
 			expect(report?.error.name).toBe('TypeError')
 			expect(report?.error.stack).toBe(original.stack)
+		})
+	})
+
+	/*
+	  Drizzle writes the values a query ran with into the message, and V8 copies
+	  the message into the stack. Built with the real class, so a changed wording
+	  fails here instead of quietly sending values again.
+	*/
+	describe('database values', () => {
+		const query = 'insert into "users" ("name", "note") values ($1, $2)'
+		const failure = () =>
+			new DrizzleQueryError(
+				query,
+				['Lena Hoff', 'first line\n    at second line, private'],
+				new Error('duplicate key')
+			)
+		const sent = (error: unknown) => {
+			const report = buildErrorReport(error, server)
+			return `${report?.error.message}\n${report?.error.stack}`
+		}
+
+		it('names the failed query without the values it ran with', () => {
+			const report = buildErrorReport(failure(), server)
+
+			expect(report?.error.message).toBe(
+				`Failed query: ${query}\nparams: redacted`
+			)
+			expect(sent(failure())).not.toMatch(/Lena|private/)
+		})
+
+		it('keeps the stack frames', () => {
+			expect(buildErrorReport(failure(), server)?.error.stack).toMatch(
+				/params: redacted\n\s+at .*error-report\.spec/
+			)
+		})
+
+		it('drops them from an error that quotes the first one', () => {
+			const { message } = failure()
+			expect(sent(new Error(`Save failed: ${message}`))).not.toMatch(
+				/Lena|private/
+			)
+			expect(sent(`Save failed: ${message}`)).not.toMatch(/Lena|private/)
+		})
+
+		it('drops them from a stack that no longer matches its message', () => {
+			const error = failure()
+			// Pinned: V8 would build the stack from the new message.
+			error.stack = `Error: ${error.message}\n    at save (save.ts:1:1)`
+			error.message = 'Save failed'
+			expect(sent(error)).not.toMatch(/Lena|private/)
+		})
+
+		it('drops them from a thrown object that holds the error', () => {
+			expect(sent({ error: failure() })).not.toMatch(/Lena|private/)
+			expect(sent({ error: failure() })).toContain('Failed query')
+		})
+
+		it('drops them from a property', () => {
+			const report = buildErrorReport(new Error('boom'), {
+				...server,
+				properties: { reason: failure().message }
+			})
+			expect(JSON.stringify(report?.properties)).not.toMatch(/Lena|private/)
 		})
 	})
 })
