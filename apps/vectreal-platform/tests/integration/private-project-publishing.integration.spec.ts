@@ -155,7 +155,11 @@ describe.each([
 				userId: ids[name],
 				organizationId: full.organizationId,
 				oauthClientId: 'client-1',
-				scopes: ['projects:read', 'scenes:write', 'scenes:publish']
+				scopes: [
+					'projects:read' as const,
+					'scenes:write' as const,
+					'scenes:publish' as const
+				]
 			}))
 		)
 		await db
@@ -204,7 +208,68 @@ describe.each([
 			expect(answer).toEqual(missing)
 		}
 
+		world.signInAs(ids.outsider, 'outsider')
+		const requests = (sceneId: string) => [
+			{ action: 'commit-scene-publish', sceneId, model: 'live' },
+			{
+				action: 'commit-scene-publish',
+				sceneId,
+				publishedAssetId: scene.publishedAssetId
+			},
+			{
+				action: 'commit-scene-save',
+				sceneId,
+				sceneAssetIds: scene.files.sceneAssetIds,
+				meta: { name: 'Theirs', description: '', thumbnailUrl: '' },
+				settings: infoButton(true)
+			}
+		]
+		const elsewhere = requests(randomUUID())
+		for (const [index, request] of requests(scene.id).entries()) {
+			const inPublisher = async (body: Record<string, unknown>) => {
+				const response = await world.post({ requestId: randomUUID(), ...body })
+				return { status: response.status, body: await response.json() }
+			}
+			const answer = await inPublisher(request)
+			expect(answer.status).toBe(404)
+			expect(answer).toEqual(await inPublisher(elsewhere[index]))
+		}
+
 		expect(await world.stored(scene.id)).toEqual(before)
+	})
+
+	it('does not tell an external person that a payment is due', async () => {
+		vi.stubEnv('PRIVATE_SAVES_ENABLED', setting)
+		const { db, schema, full } = world
+		const scene = await world.scene(full, { published: true })
+		await db.insert(schema.orgSubscriptions).values({
+			organizationId: full.organizationId,
+			plan: 'pro',
+			billingState: 'unpaid'
+		})
+
+		const asAgent = await send('external', 'publication', scene.id, 'POST', {
+			model: 'live'
+		})
+		world.signInAs(ids.external, 'external')
+		const inPublisher = await world.post({
+			action: 'commit-scene-publish',
+			requestId: randomUUID(),
+			sceneId: scene.id,
+			model: 'live'
+		})
+		await db
+			.delete(schema.orgSubscriptions)
+			.where(eq(schema.orgSubscriptions.organizationId, full.organizationId))
+
+		expect(asAgent.status).toBe(403)
+		expect(asAgent.body.code).toBe('insufficient_plan')
+		expect(inPublisher.status).toBe(403)
+		for (const body of [asAgent.body, await inPublisher.json()]) {
+			expect(JSON.stringify(body)).not.toMatch(
+				/payment|unpaid|billing|upgradeUrl|quota|"pro"/i
+			)
+		}
 	})
 
 	it('lets an external person publish where they were added, as an agent', async () => {
