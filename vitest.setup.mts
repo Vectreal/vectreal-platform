@@ -30,6 +30,18 @@ if (typeof window !== 'undefined') {
 }
 
 /*
+  A press made with `fireEvent` never makes its pointer active, and since jsdom
+  31.1 `setPointerCapture` throws `NotFoundError` for an inactive pointer, as a
+  browser does. Radix's slider and select capture on every press, so capture
+  does nothing here, as when jsdom had no such methods.
+*/
+if (typeof Element !== 'undefined') {
+	Element.prototype.setPointerCapture = () => undefined
+	Element.prototype.releasePointerCapture = () => undefined
+	Element.prototype.hasPointerCapture = () => false
+}
+
+/*
   jsdom runs no CSS animation, so it never fires `animationend`. Since jsdom
   31 its computed style reads `animation-name` from the page's stylesheets,
   and vaul injects one that gives a closing drawer `slideToBottom`: Radix's
