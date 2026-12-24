@@ -142,6 +142,36 @@ describe('a publish the plan refuses', () => {
 		expect(toast.error).not.toHaveBeenCalled()
 	})
 
+	const refusePayment = (store: ReturnType<typeof createStore>) =>
+		act(() =>
+			store.set(savePanelAtom, {
+				status: 'failed',
+				files: [],
+				limit: { title: 'Payment required', body: 'Pay first.', limitKey: null }
+			} as never)
+		)
+
+	it('holds publishing back for a payment until the author comes back', () => {
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		expect(view.result.current.paymentDue).toBeNull()
+		refusePayment(store)
+		expect(view.result.current.paymentDue).toBe('Pay first.')
+
+		act(() => void window.dispatchEvent(new Event('focus')))
+		expect(view.result.current.paymentDue).toBeNull()
+		// The click that brings focus back may be on the notice's own button.
+		expect(store.get(savePanelAtom)).not.toBeNull()
+
+		refusePayment(store)
+		expect(view.result.current.paymentDue).toBe('Pay first.')
+	})
+
+	it('does not hold it back at a limit, which may have been cleared', async () => {
+		const { view } = renderPublish(() => Promise.reject(storageRefusal()))
+		await act(() => view.result.current.publish())
+		expect(view.result.current.paymentDue).toBeNull()
+	})
+
 	it('is toasted while preview hides every notice', async () => {
 		const { store, view } = renderPublish(() =>
 			Promise.reject(storageRefusal())

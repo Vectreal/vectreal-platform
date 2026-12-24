@@ -84,6 +84,7 @@ function renderStatus({
 			publish: vi.fn(async () => undefined),
 			retry: vi.fn(async () => undefined),
 			clearError: vi.fn(),
+			paymentDue: null,
 			isPublishing: false,
 			error: null,
 			...publish

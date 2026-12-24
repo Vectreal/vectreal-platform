@@ -34,7 +34,8 @@ import {
 	dismissSavePanelAtom,
 	dispatchSaveProgressAtom,
 	runningOperationAtom,
-	savePanelAtom
+	savePanelAtom,
+	paymentRefusalAtom
 } from '../../../../../lib/stores/save-progress-store'
 import {
 	isModelUpdatingAtom,
@@ -120,6 +121,8 @@ export interface PublishSceneController {
 	) => Promise<ScenePublishStateResponse | void>
 	/** Publishes again the way the publish that failed did. */
 	retry: () => Promise<ScenePublishStateResponse | void>
+	/** Why a payment that is due stops publishing, until it may be settled. */
+	paymentDue: string | null
 	/** Forgets the failure, once the scene it spoke of has changed. */
 	clearError: () => void
 	/** Whether a publish is running, wherever it was started. */
@@ -218,6 +221,17 @@ export function usePublishScene({
 		window.addEventListener('beforeunload', handleBeforeUnload)
 		return () => window.removeEventListener('beforeunload', handleBeforeUnload)
 	}, [isPublishing])
+
+	// Pressing again would be refused again. A payment is settled elsewhere, in
+	// another tab or by whoever may, so coming back to this window lets the
+	// author press. Held here because the panel unmounts as it closes.
+	const paymentRefusal = useAtomValue(paymentRefusalAtom)
+	const [retriableRefusal, setRetriableRefusal] = useState(paymentRefusal)
+	useEffect(() => {
+		const letPress = () => setRetriableRefusal(paymentRefusal)
+		window.addEventListener('focus', letPress)
+		return () => window.removeEventListener('focus', letPress)
+	}, [paymentRefusal])
 
 	// The stats describe the scene published, so they wait for it to be the one
 	// open: another opened meanwhile keeps its own.
@@ -559,6 +573,10 @@ export function usePublishScene({
 		publish,
 		retry,
 		clearError,
+		paymentDue:
+			paymentRefusal && paymentRefusal !== retriableRefusal
+				? paymentRefusal.body
+				: null,
 		isPublishing,
 		error: failed?.message ?? null
 	}

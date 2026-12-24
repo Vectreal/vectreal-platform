@@ -99,6 +99,7 @@ function View({
 						publish: async () => undefined,
 						retry: async () => undefined,
 						clearError: noop,
+						paymentDue: null,
 						isPublishing,
 						error
 					}}

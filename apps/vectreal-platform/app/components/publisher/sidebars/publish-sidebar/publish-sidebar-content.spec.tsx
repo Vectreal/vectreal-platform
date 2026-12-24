@@ -131,6 +131,7 @@ function renderSignedOut(saveAvailability: SaveAvailabilityState) {
 					publish: vi.fn(),
 					retry: vi.fn(),
 					clearError: vi.fn(),
+					paymentDue: paymentDue.reason,
 					isPublishing: false,
 					error: null
 				},
@@ -187,6 +188,7 @@ function renderSignedIn(
 					publish,
 					retry: vi.fn(),
 					clearError,
+					paymentDue: paymentDue.reason,
 					isPublishing: false,
 					error: null
 				},
@@ -206,6 +208,7 @@ function renderSignedIn(
 }
 
 const clearError = vi.fn()
+const paymentDue = { reason: null as null | string }
 const row = (name: RegExp) => screen.queryByRole('button', { name })
 const openSettings = async () => {
 	fireEvent.click(row(/^Publish settings/)!)
@@ -393,25 +396,11 @@ describe('the status and its action', () => {
 			expect(notice?.getAttribute('data-announce')).toBe('true')
 		})
 
-		it('turns publishing off while a payment is due, until the author comes back', () => {
-			fail({
-				publish: { steps: [] },
-				limit: { ...LIMIT, title: 'Payment required', limitKey: null }
-			})
+		it('turns publishing off while a payment is due', () => {
+			paymentDue.reason = 'Payment required to restore access.'
 			renderSignedIn('scene-1')
-			expect(shown.status?.disabledReason).toBe(LIMIT.body)
-
-			fireEvent.focus(window)
-			expect(shown.status?.disabledReason).toBeUndefined()
-			// The click that brings focus back may be on its button.
-			expect(screen.getByRole('note').textContent).toBe('Payment required')
-		})
-
-		// Freeing room lifts it, and the page is not told.
-		it('leaves publishing on at a reached limit', () => {
-			fail({ publish: { steps: [] }, limit: LIMIT })
-			renderSignedIn('scene-1')
-			expect(shown.status?.disabledReason).toBeUndefined()
+			expect(shown.status?.disabledReason).toBe(paymentDue.reason)
+			paymentDue.reason = null
 		})
 
 		it('leaves a failed publish to the status, and shows a failed save', () => {

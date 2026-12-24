@@ -35,6 +35,7 @@ const publishRun = vi.hoisted(() => ({
 	publish: vi.fn(),
 	retry: vi.fn(),
 	clearError: vi.fn(),
+	paymentDue: null,
 	isPublishing: false,
 	error: null as null | string
 }))
