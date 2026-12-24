@@ -501,7 +501,7 @@ async function captureFrames(
 	await page.goto(
 		`${BASE_URL}/dashboard/organizations/${seeded.organizationId}`
 	)
-	const members = page.getByRole('heading', { name: 'Members' })
+	const members = page.getByRole('heading', { name: 'People', exact: true })
 	await members.waitFor()
 	await members.scrollIntoViewIfNeeded()
 	const team = await cut(

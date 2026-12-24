@@ -20,7 +20,7 @@ export function describeOrganizationSize({
 	plan
 }: OrganizationSize): string {
 	return [
-		members > 0 && pluralize(members, 'member'),
+		members > 0 && (members === 1 ? '1 person' : `${members} people`),
 		projects > 0 && pluralize(projects, 'project'),
 		`${PLAN_DISPLAY_NAMES[plan]} plan`
 	]

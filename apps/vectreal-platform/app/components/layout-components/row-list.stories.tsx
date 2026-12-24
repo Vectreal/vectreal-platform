@@ -28,19 +28,19 @@ export const Links: Story = {
 				<RowListItem
 					to="/nordform"
 					title="Nordform"
-					detail="4 members • 3 projects • Team plan"
+					detail="4 people • 3 projects • Team plan"
 					aside="Owner"
 				/>
 				<RowListItem
 					to="/long"
 					title="Donaudampfschifffahrtsgesellschaftskapitänsmöbel GmbH"
-					detail="12 members • 28 projects • Enterprise plan"
+					detail="12 people • 28 projects • Enterprise plan"
 					aside="Admin"
 				/>
 				<RowListItem
 					to="/lena"
 					title="Lena's organization"
-					detail="1 member • 1 project • Free plan"
+					detail="1 person • 1 project • Free plan"
 					aside="Owner"
 				/>
 			</RowList>
