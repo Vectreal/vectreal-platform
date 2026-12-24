@@ -1,7 +1,6 @@
 /**
- * A save never sends the studio finish: it stays on the author's device. The
- * save hands back what the saved scene's finish would be made from, which is
- * the key the device keeps the finish under.
+ * A save never sends the studio finish, and hands nothing about one back: it
+ * stays on the author's device, kept under what its bakes read.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -27,6 +26,7 @@ async function save(commitResponse: Record<string, unknown>) {
 
 	const result = await executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: 's1',
 		currentSettings: { lighting: { occlusion: { mode: 'baked' } } },
 		sceneMetaState: { name: 'Chair' } as never,
@@ -55,19 +55,12 @@ describe('a save and the studio finish', () => {
 		expect(commit.has('studioFinish')).toBe(false)
 	})
 
-	it('hands back the finish source the commit answered with', async () => {
-		const source = JSON.stringify({ model: ['a'], bakes: 'x' })
-
+	it('hands back nothing about a finish, changed or unchanged', async () => {
+		expect((await save({ sceneId: 's1' })).result).not.toHaveProperty(
+			'finishSource'
+		)
 		expect(
-			(await save({ sceneId: 's1', finishSource: source })).result.finishSource
-		).toBe(source)
-		expect(
-			(await save({ sceneId: 's1', unchanged: true, finishSource: source }))
-				.result.finishSource
-		).toBe(source)
-	})
-
-	it('reads no finish source from a commit that sent none', async () => {
-		expect((await save({ sceneId: 's1' })).result.finishSource).toBeNull()
+			(await save({ sceneId: 's1', unchanged: true })).result
+		).not.toHaveProperty('finishSource')
 	})
 })

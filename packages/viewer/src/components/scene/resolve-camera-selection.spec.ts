@@ -5,6 +5,7 @@
  * `@vctrl/core`, and kept unchanged after, so the move is shown to change
  * nothing. The cases are the rule as it stood, odd corners included.
  */
+import { DEFAULT_CAMERA_FOV } from '@vctrl/core/scene-camera'
 import { Euler, PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 
@@ -195,8 +196,10 @@ describe('the pose', () => {
 		expect(selection.targetFov).toBe(30)
 	})
 
-	it('keeps the live field of view when the camera stores none', () => {
-		expect(resolve([cam('front', { position: [0, 0, 5] })]).targetFov).toBe(42)
+	it('takes the default field of view, not the live one, when the camera stores none', () => {
+		expect(resolve([cam('front', { position: [0, 0, 5] })]).targetFov).toBe(
+			DEFAULT_CAMERA_FOV
+		)
 	})
 
 	it('reads a vector stored as an object or a Vector3', () => {

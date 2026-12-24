@@ -5,6 +5,7 @@
  * instead of rendering the frame again.
  */
 import { act, renderHook } from '@testing-library/react'
+import { DEFAULT_CAMERA_FOV } from '@vctrl/core/scene-camera'
 import { createStore, Provider } from 'jotai'
 import { Box3, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildThumbnailFrameSignature } from '../../../lib/domain/scene/client/scene-change-detection'
 import {
 	capturedThumbnailFrameAtom,
+	phoneFrameAtom,
 	sceneMetaAtom,
 	viewArrivedAtom,
 	viewMovedAtom
@@ -50,6 +52,8 @@ const viewer = vi.hoisted(() => ({
 	shown: null as null | { fov: number },
 	screenshot: 'ok' as 'ok' | 'fails',
 	shotWith: [] as number[],
+	/** The camera the last screenshot was shot through, if one was given. */
+	shotThrough: null as null | object,
 	/** Runs while the screenshot is taken, as the author might act meanwhile. */
 	whileShooting: null as null | (() => void)
 }))
@@ -65,7 +69,8 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('../publisher-viewer-capture-context', () => ({
 	usePublisherViewerCapture: () => ({
 		requestSceneCameraSnapshot: async () => viewer.shown,
-		requestSceneScreenshot: async () => {
+		requestSceneScreenshot: async (options?: { camera?: object }) => {
+			viewer.shotThrough = options?.camera ?? null
 			viewer.shotWith.push(viewer.shown?.fov ?? -1)
 			viewer.whileShooting?.()
 			return viewer.screenshot === 'ok' ? DATA_URL : null
@@ -86,6 +91,7 @@ beforeEach(() => {
 	viewer.shown = snapshot
 	viewer.screenshot = 'ok'
 	viewer.shotWith = []
+	viewer.shotThrough = null
 	viewer.whileShooting = null
 })
 
@@ -122,6 +128,37 @@ describe('setting the opening view', () => {
 				normalization
 			})
 		})
+	})
+
+	it('keeps the opening camera’s framing when set in the phone frame', async () => {
+		const store = createStore()
+		store.set(cameraAtom, {
+			cameras: [
+				{ cameraId: 'cam-main', name: 'Main', fov: 40, framingAspect: 2 }
+			]
+		})
+		store.set(viewCameraIdAtom, 'cam-main')
+		store.set(phoneFrameAtom, true)
+		// Taken on a phone-shaped stage, framed at it.
+		viewer.shown = {
+			...snapshot,
+			position: [0, 0, 10],
+			framingAspect: 0.5,
+			viewportAspect: 0.5
+		} as typeof viewer.shown
+		const wrapper = ({ children }: { children: ReactNode }) => (
+			<Provider store={store}>{children}</Provider>
+		)
+
+		const { result } = renderHook(() => useOpeningViewCapture(), { wrapper })
+		await act(() => result.current.setOpeningView({ announce: false }))
+
+		// Framed at the camera's 2, a quarter of the way in, so the phone's fit
+		// (2 / 0.5) puts it back where it was taken.
+		const framed = { framingAspect: 2, position: [0, 0, 2.5] }
+		expect(store.get(cameraAtom).cameras?.[0]).toMatchObject(framed)
+		// And the thumbnail is shot through the camera as stored.
+		expect(viewer.shotThrough).toMatchObject(framed)
 	})
 
 	it('keeps the opening camera’s limits taking in the view it now opens on', async () => {
@@ -184,6 +221,23 @@ describe('setting the opening view', () => {
 			expect(viewer.shotWith).toEqual([30])
 			// The view is on the camera it last went to.
 			expect(store.get(viewMovedAtom)).toBe(false)
+		})
+
+		it('stores the default lens in a camera with none, not the one on screen', async () => {
+			const { store, setOpeningView } = setup('side')
+			store.set(cameraAtom, {
+				cameras: [
+					{ cameraId: 'cam-main', name: 'Main' },
+					{ cameraId: 'side', name: 'Side', fov: 50 }
+				]
+			})
+			// Resting on Side, unmoved: the lens on screen is Side's 35.
+			store.set(viewMovedAtom, false)
+			viewer.shown = { ...snapshot, fov: 35 }
+			await act(() => setOpeningView({ announce: false }))
+
+			expect(store.get(cameraAtom).cameras?.[0]?.fov).toBe(DEFAULT_CAMERA_FOV)
+			expect(viewer.shotWith).toEqual([DEFAULT_CAMERA_FOV])
 		})
 
 		it('leaves the view moved when it last went to another camera', async () => {

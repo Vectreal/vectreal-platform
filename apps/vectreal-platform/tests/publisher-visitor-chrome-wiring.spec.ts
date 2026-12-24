@@ -43,6 +43,10 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 			/showFullscreenButton=\{\s*showsVisitorChrome && shouldShowFullscreenButton\(presentation\)/
 		],
 		[
+			'the zoom and turn buttons',
+			/showViewButtons=\{\s*showsVisitorChrome && shouldShowViewButtons\(presentation\)/
+		],
+		[
 			'hints',
 			/showInteractionHint=\{\s*showsVisitorChrome && shouldShowInteractionHint\(presentation\)/
 		]
@@ -53,6 +57,22 @@ describe("the Publisher's canvas draws the visitor controls", () => {
 	it("keeps the hint up through the author's own presses", () => {
 		expect(source).toMatch(
 			/showInteractionHint=\{[^}]*\}\s*(\/\/[^\n]*\n\s*)?interactionHintMode="whileEnabled"/
+		)
+	})
+
+	it('shows the material variant picker as visitors see it, on the variant the scene opens on or the one the Variants tool shows', () => {
+		expect(source).toMatch(
+			/showMaterialVariantPicker=\{\s*showsVisitorChrome &&\s*shouldShowMaterialVariantPicker\(presentation\)\s*\}/
+		)
+		// The Variants tool's preview, while there is one, in place of it.
+		expect(source).toMatch(
+			/materialVariant=\{\s*materialVariantPreview\s*\?\s*materialVariantPreview\.variant\s*:\s*presentation\?\.materialVariant\s*\}/
+		)
+		// What the stage then shows, and offers, is what the sidebar lists,
+		// for the model the stage is given.
+		expect(source).toContain('useStageMaterialVariants(file?.model)')
+		expect(source).toMatch(
+			/event\.type === 'material_variant_changed'\) \{\s*reportStageMaterialVariants\(event\)/
 		)
 	})
 

@@ -6,9 +6,13 @@
  * Request body (JSON):
  *   {
  *     planId: PaidPlan,           // target plan
- *     priceId: string,             // Stripe Price ID for the selected plan/period
+ *     priceId?: string,            // Stripe Price ID for the selected plan/period
  *     billingPeriod: 'monthly' | 'annual'
  *   }
+ *
+ *   Without `priceId` the live price for the plan and period is looked up
+ *   here. That is what lets a limit notice start checkout in one press: it
+ *   knows the plan it offers, and only this route needs to know Stripe's id.
  *
  * Response (201):
  *   {
@@ -16,6 +20,10 @@
  *                           // For new subscribers: Stripe-hosted checkout page.
  *                           // For existing subscribers: success page (subscription updated in-place).
  *   }
+ *
+ * Response (402), when a payment is outstanding or the subscription is paused:
+ *   { success: false, error: string, upgrade: { kind: 'billing', ... } }
+ *   A new checkout would open a second subscription beside the live one.
  *
  * Security:
  *   - Requires authenticated session (Supabase JWT).
@@ -27,10 +35,14 @@
  */
 
 import { ApiResponse } from '@shared/utils'
+import Stripe from 'stripe'
 
+import { DASHBOARD_ROUTES } from '../../../constants/dashboard'
 import { isPaidPlan, PURCHASABLE_PLANS } from '../../../constants/plan-config'
+import { PLAN_DISPLAY_NAMES } from '../../../constants/product-copy'
 import { loadAuthenticatedUser } from '../../../lib/domain/auth/auth-loader.server'
-import { planChangeAppliesImmediately } from '../../../lib/domain/billing/billing-situation'
+import { getCheckoutOptions } from '../../../lib/domain/billing/billing-dashboard-loader.server'
+import { routePlanChange } from '../../../lib/domain/billing/billing-situation'
 import {
 	CHECKOUT_GATE_DENIAL,
 	resolveCheckoutGate
@@ -42,6 +54,7 @@ import {
 } from '../../../lib/domain/billing/stripe-price-plan'
 import {
 	getOrgStripeIds,
+	mapStripeStatusToBillingState,
 	syncSubscriptionFromStripe
 } from '../../../lib/domain/billing/stripe-subscription-sync.server'
 import { canPerformDashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
@@ -51,6 +64,8 @@ import { reportServerError } from '../../../lib/observability/report-server-erro
 import { getStripeClient } from '../../../lib/stripe.server'
 import { Route } from './+types/checkout'
 
+import type { BillingPeriod } from '../../../lib/domain/billing/plan-price'
+import type { UpgradeAction } from '../../../lib/domain/billing/upgrade-action'
 import type { PostHogContext } from '../../../lib/posthog/posthog-middleware'
 
 // ---------------------------------------------------------------------------
@@ -61,6 +76,28 @@ const ALLOWED_BILLING_PERIODS: ReadonlySet<string> = new Set([
 	'monthly',
 	'annual'
 ])
+
+/**
+ * The stored subscription as Stripe has it now, or `null` when Stripe has no
+ * such subscription (a row copied across accounts, or a test-mode id). There
+ * is then nothing live to duplicate, so checkout opens a new session as it
+ * did before it asked Stripe. Every other failure propagates.
+ */
+async function retrieveLiveSubscription(
+	subscriptionId: string
+): Promise<Stripe.Subscription | null> {
+	try {
+		return await getStripeClient().subscriptions.retrieve(subscriptionId)
+	} catch (error) {
+		if (
+			error instanceof Stripe.errors.StripeInvalidRequestError &&
+			error.code === 'resource_missing'
+		) {
+			return null
+		}
+		throw error
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Action
@@ -129,7 +166,10 @@ export async function action({
 		)
 	}
 
-	if (typeof priceId !== 'string' || !priceId.startsWith('price_')) {
+	if (
+		priceId !== undefined &&
+		(typeof priceId !== 'string' || !priceId.startsWith('price_'))
+	) {
 		return ApiResponse.badRequest(
 			'priceId must be a valid Stripe Price ID (starts with "price_")'
 		)
@@ -187,7 +227,60 @@ export async function action({
 	}
 
 	const stripe = getStripeClient()
-	const selectedPrice = await stripe.prices.retrieve(priceId, {
+
+	/*
+	  Stripe's live status decides, not the stored one. The row is written only
+	  by the webhook and the checkout success page, so it can lag Stripe, and a
+	  row that still read `canceled` or `incomplete` over a subscription that
+	  had since gone live sent this route to open a second one.
+	*/
+	const liveSubscription = existingSub?.stripeSubscriptionId
+		? await retrieveLiveSubscription(existingSub.stripeSubscriptionId)
+		: null
+
+	const route = routePlanChange({
+		billingState: liveSubscription
+			? mapStripeStatusToBillingState(liveSubscription.status)
+			: billingState,
+		stripeSubscriptionId: liveSubscription?.id,
+		stripeCustomerId: existingSub?.stripeCustomerId
+	})
+
+	/*
+	  Before the price lookup, so the answer is the same whether or not the
+	  plan asked for is on sale: a bigger plan does not settle an invoice.
+	*/
+	if (route === 'settle_first') {
+		const settle: UpgradeAction = {
+			kind: 'billing',
+			plan: null,
+			href: DASHBOARD_ROUTES.BILLING
+		}
+		return ApiResponse.paymentRequired(
+			'Settle this organization’s billing before changing plans.',
+			undefined,
+			settle
+		)
+	}
+
+	/*
+	  The lookup the upgrade page's loader does, so the price sold here is the
+	  one it would have shown. No live price is a state, not a fault: Team can
+	  be listed before Stripe sells it, and the reader is told so.
+	*/
+	const resolvedPriceId =
+		typeof priceId === 'string'
+			? priceId
+			: (await getCheckoutOptions())[planId][billingPeriod as BillingPeriod]
+					?.priceId
+	if (!resolvedPriceId) {
+		return ApiResponse.error(
+			`${PLAN_DISPLAY_NAMES[planId]} can’t be bought here right now.`,
+			409
+		)
+	}
+
+	const selectedPrice = await stripe.prices.retrieve(resolvedPriceId, {
 		expand: ['product']
 	})
 
@@ -213,23 +306,13 @@ export async function action({
 	const requestUrl = new URL(request.url)
 	const baseUrl = `${requestUrl.protocol}//${requestUrl.host}`
 
-	// Route decision: update the existing subscription in-place when the org
-	// already has an active subscription. This avoids creating a second Stripe
-	// subscription (which would cause double-billing) and enables proration.
-	// Only `active` qualifies - past_due / trialing / etc. fall through to
-	// the hosted Checkout flow where payment details can be re-entered.
-	const isActiveSub = planChangeAppliesImmediately({
-		billingState,
-		stripeSubscriptionId: existingSub?.stripeSubscriptionId ?? null,
-		stripeCustomerId: existingSub?.stripeCustomerId ?? null
-	})
-
-	if (isActiveSub) {
-		// Retrieve the existing subscription - needed only for the item ID.
-		const existingSubscription = await stripe.subscriptions.retrieve(
-			existingSub!.stripeSubscriptionId!
-		)
-		const itemId = existingSubscription.items.data[0]?.id
+	/*
+	  A live subscription, trialing included, is changed in place with
+	  proration rather than replaced, which is what kept a second Stripe
+	  subscription (and double billing) from opening beside it.
+	*/
+	if (route === 'in_place' && liveSubscription) {
+		const itemId = liveSubscription.items.data[0]?.id
 		if (!itemId) {
 			return ApiResponse.serverError('Existing subscription has no items')
 		}
@@ -237,10 +320,21 @@ export async function action({
 		// Swap price in-place. Expand price+product so syncSubscriptionFromStripe
 		// can resolve the plan via metadata without a second round-trip.
 		const updatedSubscription = await stripe.subscriptions.update(
-			existingSub!.stripeSubscriptionId!,
+			liveSubscription.id,
 			{
-				items: [{ id: itemId, price: priceId }],
+				items: [{ id: itemId, price: resolvedPriceId }],
 				proration_behavior: 'create_prorations',
+				/*
+				  Buying a plan resumes a subscription set to end. Stripe keeps a
+				  scheduled cancellation across a price change, so without this the
+				  plan just bought lapsed at the end of the period anyway. Only the
+				  field that is set is cleared: the two schedule the same thing.
+				*/
+				...(liveSubscription.cancel_at_period_end
+					? { cancel_at_period_end: false }
+					: liveSubscription.cancel_at != null
+						? { cancel_at: '' as const }
+						: {}),
 				expand: ['items.data.price.product']
 			}
 		)
@@ -273,7 +367,7 @@ export async function action({
 		customer_email: existingSub?.stripeCustomerId
 			? undefined
 			: (user.email ?? undefined),
-		line_items: [{ price: priceId, quantity: 1 }],
+		line_items: [{ price: resolvedPriceId, quantity: 1 }],
 		success_url: `${baseUrl}/dashboard/billing/upgrade-success?session_id={CHECKOUT_SESSION_ID}`,
 		cancel_url: `${baseUrl}/dashboard/billing/upgrade-canceled?plan=${planId}`,
 		metadata: {

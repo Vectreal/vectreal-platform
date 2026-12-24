@@ -63,15 +63,24 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	// visitor downloads at most 60 KB gz of it before the first frame, however
 	// many editing features grow behind props. 55.6 (index and style.css),
 	// 350.3. Files raised from 350 on 18 Dec 2026 (Moritz) for per-material
-	// shadows and the material tool after it; still far below what an
-	// inlined dependency adds.
-	viewer: { firstLoadKB: 60, filesKB: 360 },
+	// shadows and the material tool after it, and from 360 to 365 on 21 Dec
+	// 2026 (Moritz) for the material variant picker, its track and the
+	// stepper it shares with the camera switcher (362.8), and from 365 to 367
+	// on 21 Dec 2026 (Moritz) for that picker's variant swatches (366.6), and
+	// from 367 to 369 for the fade a variant switch makes (368.1), which the
+	// staggered entrance of the bottom controls fits in too (368.8), and from
+	// 369 to 373 on 22 Dec 2026 (Moritz) for the zoom and turn buttons (372.8),
+	// the cap he set for those three together; still far below what an inlined
+	// dependency adds.
+	viewer: { firstLoadKB: 60, filesKB: 373 },
 	// The script tag a merchant pastes, loaded before anything shows. 2.4, 41.0.
 	embed: { firstLoadKB: 3, filesKB: 44 },
 	// The scene API client and the save schema it checks against. 4.5, 75.8.
 	sdk: { firstLoadKB: 5, filesKB: 79 },
-	// A Node program, read from disk once per command. 20.1, 61.5.
-	cli: { firstLoadKB: 25, filesKB: 62 }
+	// A Node program, read from disk once per command. 20.1, 61.5. Files
+	// raised from 62 to 63 on 21 Dec 2026 (Moritz) after #1728's upgrade URL
+	// line put them at 62.02.
+	cli: { firstLoadKB: 25, filesKB: 63 }
 }
 
 function filesUnder(dir: string): string[] {

@@ -120,6 +120,8 @@ interface SettingGroupProps {
 	/** The id of the control the label names, when there is a single one. */
 	htmlFor?: string
 	description?: ReactNode
+	/** What the setting does, beside its label, as a section's tooltip sits beside its title. */
+	tooltip?: string
 	/** The setting's current value, read out at the end of the label row. */
 	value?: ReactNode
 	/** A control for the group as a whole, at the end of the label row. */
@@ -134,6 +136,7 @@ export const SettingGroup = memo(
 		label,
 		htmlFor,
 		description,
+		tooltip,
 		value,
 		action,
 		children,
@@ -141,12 +144,15 @@ export const SettingGroup = memo(
 	}: SettingGroupProps) => (
 		<div className={cn('space-y-2', className)}>
 			<div className="flex items-center justify-between gap-2">
-				<label
-					htmlFor={htmlFor}
-					className="text-muted-foreground text-xs font-medium"
-				>
-					{label}
-				</label>
+				<span className="flex min-w-0 items-center gap-1.5">
+					<label
+						htmlFor={htmlFor}
+						className="text-muted-foreground text-xs font-medium"
+					>
+						{label}
+					</label>
+					{tooltip && <InfoTooltip content={tooltip} />}
+				</span>
 				{value !== undefined && (
 					<span className="text-muted-foreground text-xs font-medium tabular-nums">
 						{value}

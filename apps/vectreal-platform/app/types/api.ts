@@ -1,8 +1,7 @@
 import { ContentType, HttpStatusCode } from '@vctrl/core'
 
-import { assets, sceneSettings } from '../db/schema'
-
 import type { SceneSummary } from '../components/dashboard/scene-card'
+import type { assets, sceneSettings } from '../db/schema'
 import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
 import type { User } from '@supabase/supabase-js'
@@ -103,26 +102,14 @@ export interface SceneSettingsRequest extends Partial<BaseSceneParams> {
 /** Parameters for retrieving scene settings. */
 export type GetSceneSettingsParams = BaseSceneParams
 
-/** Parameters for saving scene settings. */
-export interface SaveSceneSettingsParams extends BaseSceneParams {
-	readonly projectId: string
-	readonly targetProjectId?: string
+/** What a save writes, beside the scene it writes to. */
+export interface SaveSceneSettingsParams {
 	readonly targetFolderId?: string | null
 	readonly meta: SceneMetaState
 	readonly settings: SceneSettings
-	readonly gltfJson?: JSONDocument
 	readonly optimizationReport?: OptimizationReport
 	readonly optimizationSettings?: Optimizations
 	readonly initialSceneBytes?: number
-}
-
-/** Parameters for updating existing scene settings. */
-export interface UpdateSceneSettingsParams {
-	readonly sceneSettingsId: string
-	readonly userId: string
-	readonly meta: SceneMetaState
-	readonly settings: SceneSettings
-	readonly gltfJson?: JSONDocument
 }
 
 /** Omitted optional fields are left unchanged; null or '' clears them. */
@@ -132,7 +119,7 @@ export interface SceneMetadataUpdateInput {
 	readonly thumbnailUrl?: string | null
 }
 
-/** Valid scene settings actions. */
+/** Every action `/api/scenes` takes. */
 export type SceneSettingsAction =
 	| 'prepare-scene-upload'
 	| 'commit-scene-save'
@@ -142,6 +129,8 @@ export type SceneSettingsAction =
 	| 'upload-scene-asset'
 	| 'upload-scene-gltf'
 	| 'upload-published-glb'
+	| 'update-scene-metadata'
+	| 'update-scene-presentation'
 
 /*
  * The content-mutation types that lived here moved to
@@ -301,11 +290,6 @@ export interface PublisherLoaderData {
 	readonly maxSceneBytes: number | null
 	/** Signed in with no scene open: the scenes to offer on the empty stage. Empty otherwise. */
 	readonly recentScenes: readonly SceneSummary[]
-	/**
-	 * What the open scene's studio finish would be made from, keying the one
-	 * this device keeps; see `describeFinishSource`. Null without a scene.
-	 */
-	readonly finishSource: string | null
 }
 
 // ============================================================================
@@ -386,7 +370,8 @@ export interface SceneStatsData {
 	// Extended persisted metrics that do not fit the snapshot count schema.
 	readonly additionalMetrics?: SceneAdditionalMetrics | null
 	readonly createdAt: Date
-	readonly createdBy: string
+	/** Null once that person's account is deleted. */
+	readonly createdBy: string | null
 }
 
 export interface SceneAdditionalMetrics {

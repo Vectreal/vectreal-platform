@@ -3,14 +3,10 @@ import { Skeleton } from '@shared/components/ui/skeleton'
 import { Toggle } from '@shared/components/ui/toggle'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ExternalLink, MessageSquareCode } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type FC } from 'react'
+import { useState, type FC } from 'react'
 import { Link } from 'react-router'
 
 import {
-	buildEmbedAgentPrompt,
-	buildEmbedUrl,
-	buildResponsiveEmbedSnippet,
-	buildSdkEmbedSnippet,
 	EMBED_COPY,
 	EMBED_DOCS_PATH
 } from '../../lib/domain/embed/embed-snippet'
@@ -20,8 +16,8 @@ import { DetailPanelSection } from '../layout-components'
 import { EmbedKeySelect } from './embed-key-select'
 import { EmbedSnippetCard } from './embed-snippet-card'
 import { CONTENT_LINK_CLASS, HEADING_LINK_CLASS } from './heading-link'
+import { useEmbedCode } from './use-embed-code'
 
-import type { AiHandoffKind } from '../../lib/ai-handoff/ai-handoff-targets'
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
 
 interface EmbedCodeSectionProps {
@@ -68,86 +64,14 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 	keysApi,
 	collapsible
 }) => {
-	// Read after mount rather than during render, because `window` is not a thing
-	// a render may reach for. Not a hydration fix: neither host server-renders
-	// this subtree - the drawer is behind a portal that renders nothing while
-	// closed, and the Publish view's Embed code item starts closed, so it is
-	// collapsed and unmounted on first paint.
-	const [origin, setOrigin] = useState('')
-	useEffect(() => setOrigin(window.location.origin), [])
 	const reduceMotion = useReducedMotion()
 	const [useKey, setUseKey] = useState(false)
-
-	const embedUrl = useMemo(() => {
-		if (!origin) return ''
-		if (!useKey) return buildEmbedUrl({ origin, projectId, sceneId })
-		if (!keysApi.token) return ''
-
-		return buildEmbedUrl({
-			origin,
-			projectId: projectId,
-			sceneId: sceneId,
-			token: keysApi.token
-		})
-	}, [origin, projectId, sceneId, useKey, keysApi.token])
-
-	/*
-	  With "Use an API key" on, a snippet without a key is not a keyless one,
-	  it is not what was asked for: `buildEmbedUrl` omits the parameter rather
-	  than failing, so the result would look finished while carrying no key the
-	  owner could revoke. Nothing is offered to copy until there is a key
-	  behind it.
-
-	  That rule used to be enforced only *inside* `EmbedSnippetCard`, by disabling
-	  its controls - so the section still rendered its heading, its tabs, a
-	  toolbar of three dead buttons and an empty box, and read as broken rather
-	  than as not yet applicable. The rule is unchanged; it decides the section
-	  now, and the card keeps its own guards for the state a section cannot see.
-	*/
-	const ready = Boolean(embedUrl)
-
-	const code = useMemo(
-		() => ({
-			html: embedUrl ? buildResponsiveEmbedSnippet({ src: embedUrl }) : '',
-			sdk: embedUrl ? buildSdkEmbedSnippet({ src: embedUrl }) : '',
-			url: embedUrl
-		}),
-		[embedUrl]
-	)
-
-	const agentPrompt = useCallback(
-		(kind: AiHandoffKind) =>
-			buildEmbedAgentPrompt({
-				kind,
-				code,
-				projectId: projectId,
-				sceneId: sceneId,
-				allowedDomains: keysApi.allowedDomains,
-				// Unread until the keys answer: the keyless snippet is offered
-				// before they do, and a fallback `false` would say "any site".
-				embedRestricted: keysApi.hasAnswer ? keysApi.embedRestricted : null
-			}),
-		[
-			code,
-			projectId,
-			sceneId,
-			keysApi.allowedDomains,
-			keysApi.embedRestricted,
-			keysApi.hasAnswer
-		]
-	)
-
-	/*
-	  `noopener` without `noreferrer`, deliberately. `noreferrer` strips the
-	  `Referer` header, and `validatePreviewApiKeyForProject` then sees no
-	  requester host at all: off a localhost-like instance that falls straight
-	  through to `domain_not_allowed`, so the button meant to prove the embed
-	  works would 403 on every production scene that is in fact fine.
-	*/
-	const openEmbedUrl = () => {
-		if (!embedUrl) return
-		window.open(embedUrl, '_blank', 'noopener')
-	}
+	const { code, ready, openEmbedUrl, agentPrompt } = useEmbedCode({
+		sceneId,
+		projectId,
+		keysApi,
+		useKey
+	})
 
 	/*
 	  Fade in, and deliberately no exit. An exit animation has to keep the section
@@ -211,7 +135,8 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 			*/}
 			{/*
 			  While the keys load, the snippet's place: the format tabs, the card
-			  at the HTML snippet's height and the Ask AI row, so a project with
+			  at the height of the URL it opens on (three lines of a production URL)
+			  and the Ask AI row, so a project with
 			  a key opens at its final height. It stays until the snippet takes
 			  over (which also waits a frame for the page origin), and goes with
 			  an answer that has no usable key, since the snippet never comes.
@@ -223,7 +148,7 @@ export const EmbedCodeSection: FC<EmbedCodeSectionProps> = ({
 					<div aria-hidden className="space-y-3">
 						<div className="space-y-2">
 							<Skeleton className="h-9 w-full" />
-							<Skeleton className="h-66 w-full rounded-xl" />
+							<Skeleton className="h-30 w-full rounded-xl" />
 						</div>
 						<Skeleton className="h-8 w-48" />
 					</div>

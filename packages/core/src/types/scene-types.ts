@@ -54,7 +54,7 @@ export type CameraTransitionType = 'linear' | 'object_avoidance' | 'none'
  * `move-back` backs off its target until the framed width fits, `widen`
  * keeps its place and widens its field of view (`widenedFov`), `keep` shows
  * the stored pose exactly and crops the sides. A camera with no `fov` of its
- * own has no lens to widen, so `widen` keeps it as `keep` does.
+ * own widens the default lens (`DEFAULT_CAMERA_FOV`).
  */
 export type CameraNarrowScreens = 'move-back' | 'widen' | 'keep'
 
@@ -856,6 +856,12 @@ export interface ScenePresentationSettings {
 	 */
 	showFullscreenButton?: boolean
 	/**
+	 * Whether the viewer draws zoom, turn and reset buttons at the right edge,
+	 * for visitors who cannot drag, pinch or scroll. Absent means not shown, so
+	 * scenes saved before this field existed keep the viewer they had.
+	 */
+	showViewButtons?: boolean
+	/**
 	 * Whether the viewer shows a first-time line on how to move the scene.
 	 * Absent means not shown, so scenes saved before this field existed keep
 	 * the viewer they had; a new scene starts with it on.
@@ -891,6 +897,12 @@ export interface ScenePresentationSettings {
 	 * `set_material_variant`.
 	 */
 	materialVariant?: string
+	/**
+	 * Whether the viewer draws its material variant picker, for a model with
+	 * two or more variants. Absent means not shown, so scenes saved before
+	 * this field existed keep the viewer they had.
+	 */
+	showMaterialVariantPicker?: boolean
 }
 
 /** When a published scene loads; see `interactionStart`. */

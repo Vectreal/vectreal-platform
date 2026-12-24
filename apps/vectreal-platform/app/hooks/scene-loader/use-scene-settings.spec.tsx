@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest'
 import { newSceneCameraOptions } from '../../constants/viewer-defaults'
 import {
 	cameraToolPathAtom,
+	materialVariantPreviewAtom,
 	lastSavedSettingsAtom
 } from '../../lib/stores/publisher-config-store'
 import { sceneHistoryAtom } from '../../lib/stores/scene-history-store'
@@ -209,5 +210,24 @@ describe('the Camera tool’s open view', () => {
 		})
 		result.current()
 		expect(store.get(cameraToolPathAtom)).toEqual([])
+	})
+})
+
+describe('the Variants tool’s preview', () => {
+	it('belongs to the scene it was looked at in, which opens on its saved variant', () => {
+		const opened = arrange()
+		opened.store.set(materialVariantPreviewAtom, { variant: 'Peacock' })
+		opened.apply(settings, { isSavedBaseline: true, history: 'start' })
+		expect(opened.store.get(materialVariantPreviewAtom)).toBeNull()
+
+		const store = createStore()
+		store.set(materialVariantPreviewAtom, { variant: null })
+		const { result } = renderHook(() => useResetSceneState(), {
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
+		})
+		result.current()
+		expect(store.get(materialVariantPreviewAtom)).toBeNull()
 	})
 })

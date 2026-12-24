@@ -2,17 +2,14 @@ import { ApiResponse } from '@shared/utils'
 import { SerializedSceneAssetDataMap, SceneSettings } from '@vctrl/core'
 
 import { reportServerError } from '../../../observability/report-server-error.server'
+import { SceneChangedError } from '../../access/scene-lock.server'
 import {
 	reclaimStaleProjectAssets,
 	reclaimUploadBatch
 } from '../../asset/asset-reclaim.server'
 import { getProject } from '../../project/project-repository.server'
-import { userExists } from '../../user/user-repository.server'
 import { getScene, getSceneFolder } from './scene-folder-repository.server'
-import {
-	assertParsed,
-	resolveSceneAndProject
-} from './scene-operation-context.server'
+import { assertParsed } from './scene-operation-context.server'
 import {
 	SceneSaveRefusedError,
 	sceneSettingsService
@@ -20,6 +17,10 @@ import {
 
 import type { SceneSettingsRequest } from '../../../../types/api'
 import type { SceneMetaState } from '../../../../types/publisher-config'
+import type {
+	SceneAccess,
+	SceneSaveAccess
+} from '../../access/resource-access.server'
 
 type SaveSceneSettingsRequest = SceneSettingsRequest & {
 	meta: SceneMetaState
@@ -27,60 +28,17 @@ type SaveSceneSettingsRequest = SceneSettingsRequest & {
 	sceneAssetIds: string[]
 }
 
-export type GetSceneSettingsRequest = SceneSettingsRequest & {
-	sceneId: string
-}
-
-async function validateSaveLocationTarget(
-	request: SceneSettingsRequest,
-	userId: string,
-	resolvedProjectId: string
-): Promise<void> {
-	if (request.targetProjectId) {
-		const project = await getProject(request.targetProjectId, userId)
-		if (!project) {
-			throw new Error('Target project not found or access denied')
-		}
-	}
-
-	if (typeof request.targetFolderId === 'undefined') {
-		return
-	}
-
-	if (request.targetFolderId === null) {
-		return
-	}
-
-	const folder = await getSceneFolder(request.targetFolderId, userId)
-	if (!folder) {
-		throw new Error('Target folder not found or access denied')
-	}
-
-	if (folder.projectId !== resolvedProjectId) {
-		throw new Error('Target folder must belong to the selected project')
-	}
-
-	/*
-	  Nested folders used to be rejected here with "Only root-level folders are
-	  allowed", while the publisher's location picker rendered the whole tree
-	  with depth indentation - so picking a subfolder produced a 500. Folders are
-	  hierarchical by design, `getSceneFolderTree` reports depth, and the
-	  dashboard now moves scenes into subfolders freely, so the restriction was
-	  the odd one out rather than the rule.
-	*/
-}
-
 export async function saveSceneSettings(
-	request: SceneSettingsRequest,
-	userId: string
+	scene: SceneSaveAccess,
+	request: SceneSettingsRequest
 ): Promise<Response> {
-	let reclaimProjectId: string | null = null
+	const { sceneId, projectId, userId } = scene
 
 	try {
 		console.info('[scene-settings] save operation started', {
 			requestId: request.requestId,
 			userId,
-			sceneId: request.sceneId || null
+			sceneId
 		})
 
 		const validationResult = request as SaveSceneSettingsRequest
@@ -93,32 +51,10 @@ export async function saveSceneSettings(
 			'commit-scene-save requires sceneAssetIds'
 		)
 
-		const hasUser = await userExists(userId)
-		if (!hasUser) {
-			throw new Error(
-				'User not found in local database. Please sign out and sign back in.'
-			)
-		}
-
-		const { sceneId: finalSceneId, projectId } = await resolveSceneAndProject(
-			request.sceneId,
-			userId,
-			request.targetProjectId,
-			request.projectId
-		)
-		// Held outside the try so a rejected save can still reclaim what its
-		// uploads already wrote.
-		reclaimProjectId = projectId
-
-		await validateSaveLocationTarget(request, userId, projectId)
-
 		const saveResult = await sceneSettingsService.saveSceneSettingsFromAssetIds(
 			{
-				sceneId: finalSceneId,
-				projectId,
-				targetProjectId: request.targetProjectId,
+				scene,
 				targetFolderId: request.targetFolderId,
-				userId,
 				meta: validationResult.meta,
 				settings: validationResult.settings,
 				sceneAssetIds: validationResult.sceneAssetIds,
@@ -132,7 +68,7 @@ export async function saveSceneSettings(
 		console.info('[scene-settings] save operation completed', {
 			requestId: request.requestId,
 			userId,
-			sceneId: finalSceneId,
+			sceneId,
 			projectId,
 			unchanged: Boolean((saveResult as { unchanged?: boolean }).unchanged)
 		})
@@ -150,11 +86,11 @@ export async function saveSceneSettings(
 		await reclaimStaleProjectAssets({ projectId })
 
 		const [stats, savedScene] = await Promise.all([
-			sceneSettingsService.getSceneStats(finalSceneId),
-			getScene(finalSceneId, userId)
+			sceneSettingsService.getSceneStats(sceneId),
+			getScene(sceneId, userId)
 		])
 		if (!savedScene) {
-			throw new Error(`Scene not found with ID: ${finalSceneId}`)
+			throw new Error(`Scene not found with ID: ${sceneId}`)
 		}
 
 		const [project, folder] = await Promise.all([
@@ -166,7 +102,7 @@ export async function saveSceneSettings(
 
 		const result = {
 			...saveResult,
-			sceneId: finalSceneId,
+			sceneId,
 			stats,
 			currentLocation: {
 				projectId: savedScene.projectId,
@@ -178,22 +114,21 @@ export async function saveSceneSettings(
 		return ApiResponse.success(result)
 	} catch (error) {
 		const refused = error instanceof SceneSaveRefusedError
-		if (!refused) {
+		const changed = error instanceof SceneChangedError
+		if (!refused && !changed) {
 			reportServerError(error, {
 				properties: {
 					requestId: request.requestId,
 					userId,
-					sceneId: request.sceneId || null
+					sceneId
 				}
 			})
 		}
 		// The uploads are already committed to storage by the time the save is
 		// rejected. Nothing linked them, so this is the last chance to find them.
-		if (reclaimProjectId) {
-			await reclaimUploadBatch({
-				requestId: request.requestId,
-				projectId: reclaimProjectId
-			})
+		await reclaimUploadBatch({ requestId: request.requestId, projectId })
+		if (changed) {
+			return ApiResponse.error(error.message, 409)
 		}
 		if (refused) {
 			return ApiResponse.badRequest(error.message)
@@ -205,21 +140,10 @@ export async function saveSceneSettings(
 }
 
 export async function getSceneSettings(
-	request: SceneSettingsRequest,
+	{ sceneId }: SceneAccess<'scene:read'>,
 	options?: { forPublicView?: boolean }
 ): Promise<Response> {
 	try {
-		const { sceneId } = request as GetSceneSettingsRequest
-		assertParsed(
-			sceneId,
-			'Scene settings request must be validated before calling operations'
-		)
-
-		const projectId = await sceneSettingsService.getProjectIdFromScene(sceneId)
-		if (!projectId) {
-			return ApiResponse.notFound(`Scene not found with ID: ${sceneId}`)
-		}
-
 		const [result, meta] = await Promise.all([
 			sceneSettingsService.getSceneSettingsWithAssets(sceneId),
 			sceneSettingsService.getSceneMetadata(sceneId)
@@ -258,7 +182,7 @@ export async function getSceneSettings(
 		return ApiResponse.success({ ...finalResult, meta, assetData: serialized })
 	} catch (error) {
 		reportServerError(error, {
-			properties: { sceneId: request.sceneId || null }
+			properties: { sceneId }
 		})
 		// Reported above with its detail. The message is not echoed: a failed
 		// read throws here, and a driver error's message carries its SQL.

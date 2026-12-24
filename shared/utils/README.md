@@ -23,12 +23,13 @@ Shared utility helpers and API types for the Vectreal platform workspace.
 - `ApiResponse.notFound(message?, options?)`
 - `ApiResponse.serverError(message?)`
 - `ApiResponse.created(data, options?)`
-- `ApiResponse.paymentRequired(message, quota?)`
-- `ApiResponse.quotaExceeded(message, quota)`
+- `ApiResponse.paymentRequired(message, quota?, upgrade?)`
+- `ApiResponse.quotaExceeded(message, quota, upgrade?)`
 
 `paymentRequired` and `quotaExceeded` attach the plan and limit context (`limitKey`,
-`currentValue`, `limit`, `plan`, `upgradeTo`) the dashboard needs to render an upgrade
-prompt.
+`currentValue`, `limit`, `plan`, `upgradeTo`) and, when given, the `upgrade` action
+(`kind`, `plan`, `href`) the app resolved, so the surface showing the refusal can act
+on it directly.
 
 ### Formatting
 

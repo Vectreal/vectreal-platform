@@ -39,6 +39,22 @@ export const VISITOR_CONTROLS: Record<VisitorControl, VisitorControlEntry> = {
 		outline:
 			'[&_.vctrl-viewer-fullscreen-control]:outline-2 [&_.vctrl-viewer-fullscreen-control]:outline-offset-2 [&_.vctrl-viewer-fullscreen-control]:outline-orange'
 	},
+	view: {
+		label: 'Zoom and turn buttons',
+		where:
+			"Right edge, above full screen. Lets visitors who can't drag or pinch zoom, turn the view and reset it, one press at a time.",
+		outline:
+			'[&_.vctrl-viewer-view-controls]:outline-2 [&_.vctrl-viewer-view-controls]:outline-offset-2 [&_.vctrl-viewer-view-controls]:outline-orange'
+	},
+	variants: {
+		label: 'Variant picker',
+		where:
+			'Bottom center, above the camera switcher, for a model with two or more variants.',
+		home: 'Variants',
+		// The row spans the stage; its one child is the picker itself.
+		outline:
+			'[&_.vctrl-viewer-material-variants>*]:outline-2 [&_.vctrl-viewer-material-variants>*]:outline-offset-2 [&_.vctrl-viewer-material-variants>*]:outline-orange'
+	},
 	switcher: {
 		label: 'Camera switcher',
 		where: 'Bottom center, with two or more cameras.',

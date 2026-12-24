@@ -16,7 +16,7 @@ import { HeroSheet } from './hero-sheet'
 const HERO = HOME_PAGE_COPY.hero
 
 // The live stage never mounts here; the fold is complete without it.
-vi.mock('./use-mount-when-visible-and-idle', () => ({
+vi.mock('../../../hooks/use-mount-when-visible-and-idle', () => ({
 	useMountWhenVisibleAndIdle: () => false
 }))
 

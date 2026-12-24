@@ -7,7 +7,10 @@ import { planStudioFinishInWorker } from '../../../../../lib/domain/scene/client
 import { studioFinishPlanAtom } from '../../../../../lib/stores/publisher-config-store'
 import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
 
-import type { StudioFinishPlan } from '../../../../../workers/publish-export.worker.types'
+import type {
+	StudioFinishInputs,
+	StudioFinishPlan
+} from '../../../../../workers/publish-export.worker.types'
 
 /**
  * Plans the studio finish for each document and optimization pass, as soon
@@ -41,8 +44,8 @@ export function usePlanStudioFinish() {
 		void (async () => {
 			try {
 				const { data } = await exporter.exportDocumentGLB(document)
-				const plan = await planStudioFinishInWorker(data)
-				if (latest) setPlan({ source, plan })
+				const { plan, inputs } = await planStudioFinishInWorker(data)
+				if (latest) setPlan({ source, plan, inputs })
 			} catch (error) {
 				// Without a plan the finish works as before: the preview reports
 				// what it could not take.
@@ -58,8 +61,8 @@ export function usePlanStudioFinish() {
 	useEffect(() => () => setPlan(null), [setPlan])
 }
 
-/** The studio finish plan for the document and pass on screen, once made. */
-export function useStudioFinishPlan(): StudioFinishPlan | null {
+/** The planned state for the document and pass on screen, once made. */
+function useCurrentPlanState() {
 	const state = useAtomValue(studioFinishPlanAtom)
 	const { optimizer } = useModelContext(true)
 	const { passRevision } = useAtomValue(optimizationRuntimeAtom)
@@ -67,6 +70,19 @@ export function useStudioFinishPlan(): StudioFinishPlan | null {
 	return state &&
 		state.source.document === document &&
 		state.source.passRevision === passRevision
-		? state.plan
+		? state
 		: null
+}
+
+/** The studio finish plan for the document and pass on screen, once made. */
+export function useStudioFinishPlan(): StudioFinishPlan | null {
+	return useCurrentPlanState()?.plan ?? null
+}
+
+/**
+ * What each set of bakes would read from the document and pass on screen,
+ * once planned: what a finish this device keeps is found again by.
+ */
+export function useStudioFinishInputs(): StudioFinishInputs | null {
+	return useCurrentPlanState()?.inputs ?? null
 }

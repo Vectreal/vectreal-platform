@@ -117,6 +117,17 @@ describe('CameraControls past three cameras', () => {
 		expect(document.activeElement).toBe(trigger())
 	})
 
+	// controls.md rules 4 and 5: the fill carries the state, not a check.
+	it('marks the current camera by its fill alone', () => {
+		renderControls(five, 'side')
+		fireEvent.click(trigger())
+
+		const options = screen.getAllByRole('option')
+		expect(options[1].className).toContain('vv:aria-selected:bg-foreground')
+		expect(options[1].className).toContain('vv:aria-selected:text-background')
+		expect(options.some((option) => option.querySelector('svg'))).toBe(false)
+	})
+
 	it('moves with the arrow keys and closes on Escape, back on the trigger', () => {
 		renderControls(five, 'top')
 		fireEvent.click(trigger())

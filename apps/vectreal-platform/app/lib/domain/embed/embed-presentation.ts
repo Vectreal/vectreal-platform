@@ -88,3 +88,23 @@ export function resolveEmbedCameraControls(params: URLSearchParams): boolean {
 export function resolveEmbedInteractionHint(params: URLSearchParams): boolean {
 	return isOn(params.get('hint'))
 }
+
+/** The furthest the picture may move: half the view, which puts its middle on the edge. */
+const MAX_OFFSET_PERCENT = 50
+
+/**
+ * How far beside the middle the viewer draws the picture, from `?offsetX`, as
+ * a share of the view's width: 0.125 for `offsetX=12.5`, negative to the left.
+ *
+ * For a host with something of its own over one side of the scene. Where the
+ * product sits is then that page's layout, and the scene's cameras stay
+ * centered for everywhere else it is shown. Anything that is not a number is
+ * no offset.
+ */
+export function resolveEmbedPictureOffset(params: URLSearchParams): number {
+	const percent = Number(params.get('offsetX')?.trim() || 0)
+	if (!Number.isFinite(percent)) return 0
+	return (
+		Math.min(MAX_OFFSET_PERCENT, Math.max(-MAX_OFFSET_PERCENT, percent)) / 100
+	)
+}

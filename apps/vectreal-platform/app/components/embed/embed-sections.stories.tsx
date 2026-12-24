@@ -23,6 +23,7 @@ const LOADING: EmbedApiKeysApi = {
 	createKey: noop,
 	creating: false,
 	createError: null,
+	createLimit: null,
 	retry: noop,
 	loading: true
 }

@@ -57,11 +57,13 @@ export function normalizePresentationSettings(
 		compressTexturesForGpu,
 		altText,
 		showFullscreenButton,
+		showViewButtons,
 		showInteractionHint,
 		unloadWhenOffscreen,
 		interactionStart,
 		locale,
-		materialVariant
+		materialVariant,
+		showMaterialVariantPicker
 	} = presentation as ScenePresentationSettings
 	const sceneLocale = normalizeSceneLocale(locale)
 	const trimmedAltText = typeof altText === 'string' ? altText.trim() : ''
@@ -80,6 +82,7 @@ export function normalizePresentationSettings(
 		...(typeof showFullscreenButton === 'boolean'
 			? { showFullscreenButton }
 			: {}),
+		...(typeof showViewButtons === 'boolean' ? { showViewButtons } : {}),
 		...(typeof showInteractionHint === 'boolean'
 			? { showInteractionHint }
 			: {}),
@@ -93,6 +96,9 @@ export function normalizePresentationSettings(
 		// Kept as written: a variant is addressed by its exact name in the model.
 		...(typeof materialVariant === 'string' && materialVariant
 			? { materialVariant }
+			: {}),
+		...(typeof showMaterialVariantPicker === 'boolean'
+			? { showMaterialVariantPicker }
 			: {})
 	}
 
@@ -152,6 +158,16 @@ export function shouldShowFullscreenButton(
 }
 
 /**
+ * Whether a published scene draws the viewer's zoom, turn and reset buttons.
+ * Absent means not shown; see `ScenePresentationSettings.showViewButtons`.
+ */
+export function shouldShowViewButtons(
+	presentation: ScenePresentationSettings | undefined | null
+): boolean {
+	return presentation?.showViewButtons === true
+}
+
+/**
  * Whether a published scene shows the first-time hint on how to move it.
  * Absent means not shown; see `ScenePresentationSettings.showInteractionHint`.
  */
@@ -159,6 +175,16 @@ export function shouldShowInteractionHint(
 	presentation: ScenePresentationSettings | undefined | null
 ): boolean {
 	return presentation?.showInteractionHint === true
+}
+
+/**
+ * Whether a published scene draws the material variant picker. Absent means
+ * not shown; see `ScenePresentationSettings.showMaterialVariantPicker`.
+ */
+export function shouldShowMaterialVariantPicker(
+	presentation: ScenePresentationSettings | undefined | null
+): boolean {
+	return presentation?.showMaterialVariantPicker === true
 }
 
 /**
@@ -252,7 +278,8 @@ export function describeViewerPresentation(
 	return [
 		describeViewerLoading(presentation),
 		shouldShowInfoPopover(presentation ?? undefined) && 'Info button',
-		shouldShowFullscreenButton(presentation) && 'Full screen'
+		shouldShowFullscreenButton(presentation) && 'Full screen',
+		shouldShowViewButtons(presentation) && 'Zoom and turn buttons'
 	]
 		.filter(Boolean)
 		.join(' · ')

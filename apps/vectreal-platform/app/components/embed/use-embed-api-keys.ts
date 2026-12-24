@@ -1,15 +1,12 @@
-import { useSetAtom } from 'jotai/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFetcher } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 
+import { limitNoticeFromRefusal } from '../../lib/domain/billing/client/billing-limit-error'
 import { isEmbedKeyUsable } from '../../lib/domain/embed/embed-key-options'
-import {
-	buildUpgradeModalState,
-	upgradeModalAtom
-} from '../../lib/stores/upgrade-modal-store'
 
 import type { Plan } from '../../constants/plan-config'
+import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
 import type { EmbedApiKeyOption } from '../../lib/domain/embed/embed-key-options'
 import type {
 	EmbedApiKeyCreatedPayload,
@@ -92,6 +89,11 @@ export interface EmbedApiKeysApi {
 	createKey: () => void
 	creating: boolean
 	createError: string | null
+	/**
+	 * The create was refused by the plan's key limit: drawn as a `LimitNotice`
+	 * beside the button, with the press that raises it, in place of the error.
+	 */
+	createLimit: LimitNoticeData | null
 }
 
 const EMPTY_DOMAINS: string[] = []
@@ -135,7 +137,6 @@ export function useEmbedApiKeys(params: {
 		key: `embed-keys-create:${endpoint ?? 'none'}`
 	})
 	const csrfToken = useAuthenticityToken()
-	const setUpgradeModal = useSetAtom(upgradeModalAtom)
 
 	const [selectedKeyId, setSelectedKeyId] = useState('')
 	/**
@@ -276,24 +277,10 @@ export function useEmbedApiKeys(params: {
 		if (createFetcher.state !== 'idle' || !createFetcher.data) return
 		if (handledCreateRef.current === createFetcher.data) return
 
+		// A refusal is read straight off the response, below: `createError`
+		// or, for the plan's key limit, `createLimit`.
 		if (!createFetcher.data.success) {
 			handledCreateRef.current = createFetcher.data
-
-			// The org is out of API keys on its plan. The route forwards what the
-			// upgrade prompt needs, so route it there rather than leaving the user
-			// with an error string and no way forward - this is what the full
-			// create-key form does for the same error.
-			const { quota, error } = createFetcher.data
-			if (quota) {
-				setUpgradeModal(
-					buildUpgradeModalState({
-						reason: 'quota_exceeded',
-						message: error ?? 'API key limit reached for your plan.',
-						...quota,
-						actionAttempted: 'api_key_create'
-					})
-				)
-			}
 			return
 		}
 
@@ -329,8 +316,7 @@ export function useEmbedApiKeys(params: {
 		createFetcher.data,
 		endpoint,
 		listFetcher.data,
-		loadList,
-		setUpgradeModal
+		loadList
 	])
 
 	const createKey = useCallback(() => {
@@ -346,6 +332,10 @@ export function useEmbedApiKeys(params: {
 	}, [])
 
 	const selected = keys.find((key) => key.id === selectedKeyId)
+	const createLimit =
+		createFetcher.data && !createFetcher.data.success
+			? limitNoticeFromRefusal(createFetcher.data)
+			: null
 
 	return {
 		keys,
@@ -375,10 +365,9 @@ export function useEmbedApiKeys(params: {
 		createKey,
 		creating: createFetcher.state !== 'idle',
 		createError:
-			createFetcher.data &&
-			!createFetcher.data.success &&
-			!createFetcher.data.quota
+			createFetcher.data && !createFetcher.data.success && !createLimit
 				? (createFetcher.data.error ?? null)
-				: null
+				: null,
+		createLimit
 	}
 }

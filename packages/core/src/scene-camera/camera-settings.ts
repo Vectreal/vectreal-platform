@@ -30,11 +30,17 @@ const warnOfRepairs = (repairs: CameraRepair[]) => {
 	)
 }
 
+/**
+ * The lens of a camera that stores none, in degrees: the default camera's,
+ * and every other camera's without one of its own (`resolveCameraPose`).
+ */
+export const DEFAULT_CAMERA_FOV = 60
+
 /** The camera a scene falls back to when it stores none. */
 export const DEFAULT_CAMERA: CameraConfig = {
 	cameraId: 'default',
 	name: 'Default Camera',
-	fov: 60,
+	fov: DEFAULT_CAMERA_FOV,
 	initial: true
 }
 

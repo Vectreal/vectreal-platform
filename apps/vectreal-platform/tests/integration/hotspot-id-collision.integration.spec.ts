@@ -20,6 +20,8 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { saveAccess, sceneAccess } from './resolved-access'
+
 import type { HotspotDefinition, SceneSettings } from '@vctrl/core'
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -65,13 +67,12 @@ describe('a marker id another scene has', () => {
 		cameras: [{ cameraId, name: cameraId, kind: 'scene' }]
 	})
 
-	const saveWithin = (sceneId: string, settings: SceneSettings) =>
-		db.transaction(async (tx) => {
+	const saveWithin = async (sceneId: string, settings: SceneSettings) => {
+		const scene = await saveAccess({ sceneId, projectId }, ownerId)
+		return db.transaction(async (tx) => {
 			try {
 				await service.saveSceneSettingsWithin(tx, {
-					sceneId,
-					projectId,
-					userId: ownerId,
+					scene,
 					meta: { name: '', description: '', thumbnailUrl: '' },
 					settings,
 					sceneAssetIds: [modelAssetId]
@@ -83,9 +84,12 @@ describe('a marker id another scene has', () => {
 				throw error
 			}
 		})
+	}
 
-	const stored = (sceneId: string) =>
-		db.transaction((tx) => service.readSceneSettingsWithin(tx, sceneId))
+	const stored = async (sceneId: string) => {
+		const scene = await sceneAccess(sceneId, ownerId, 'scene:read')
+		return db.transaction((tx) => service.readSceneSettingsWithin(tx, scene))
+	}
 
 	beforeAll(async () => {
 		process.env.SUPABASE_URL ??= 'http://127.0.0.1:54321'
@@ -104,6 +108,9 @@ describe('a marker id another scene has', () => {
 		await db
 			.insert(schema.organizations)
 			.values({ id: organizationId, name: `smoke-${organizationId}`, ownerId })
+		await db
+			.insert(schema.organizationMemberships)
+			.values({ userId: ownerId, organizationId, role: 'owner' })
 		await db.insert(schema.projects).values({
 			id: projectId,
 			organizationId,

@@ -38,9 +38,10 @@ export const scenePublished = pgTable(
 		 */
 		sourceFingerprint: text('source_fingerprint'),
 		publishedAt: timestamp('published_at').defaultNow().notNull(),
-		publishedBy: uuid('published_by')
-			.references(() => users.id, { onDelete: 'cascade' })
-			.notNull()
+		// The work outlives its author's account.
+		publishedBy: uuid('published_by').references(() => users.id, {
+			onDelete: 'set null'
+		})
 	},
 	(table) => [
 		index('scene_published_asset_id_idx').on(table.assetId),

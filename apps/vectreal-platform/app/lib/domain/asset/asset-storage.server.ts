@@ -16,7 +16,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core'
 
 import { MAX_STORED_FILE_BYTES } from '../../../constants/utility-constants'
-import { getDbClient } from '../../../db/client'
+import { getDbClient, type DbExecutor } from '../../../db/client'
 import {
 	assets,
 	folders,
@@ -28,9 +28,11 @@ import {
 } from '../../../db/schema'
 import { reportServerError } from '../../observability/report-server-error.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
+import { lockProject } from '../project/project-lock.server'
 import { assetObjectPath } from './asset-object-path'
 
 import type { SceneAssetBinaryDataMap } from '../../../types/api'
+import type { SceneUploadAccess } from '../access/resource-access.server'
 
 export interface AssetUploadResult {
 	assetId: string
@@ -129,9 +131,10 @@ async function ensureStorageBucketOnce() {
  * folder name literal.
  */
 export async function findAssetFolderId(
-	projectId: string
+	projectId: string,
+	executor: DbExecutor = db
 ): Promise<string | null> {
-	const [folder] = await db
+	const [folder] = await executor
 		.select({ id: folders.id })
 		.from(folders)
 		.where(
@@ -142,35 +145,27 @@ export async function findAssetFolderId(
 	return folder?.id ?? null
 }
 
-/**
- * Ensures the project has a dedicated folder record for scene assets and
- * returns that folder. Reuses the existing row when present.
- */
-async function ensureAssetFolder(projectId: string) {
-	const existingFolder = await db
-		.select()
-		.from(folders)
-		.where(
-			and(eq(folders.projectId, projectId), eq(folders.name, ASSET_FOLDER_NAME))
-		)
-		.limit(1)
+/** The project's folder for scene assets, created when it has none yet. */
+async function ensureAssetFolder(projectId: string): Promise<string> {
+	const existingFolderId = await findAssetFolderId(projectId)
+	if (existingFolderId) return existingFolderId
 
-	if (existingFolder.length > 0) {
-		return existingFolder[0]
-	}
+	return db.transaction(async (tx) => {
+		await lockProject(tx, projectId)
+		const createdMeanwhile = await findAssetFolderId(projectId, tx)
+		if (createdMeanwhile) return createdMeanwhile
 
-	const folderId = randomUUID()
-	const folderResult = await db
-		.insert(folders)
-		.values({
-			id: folderId,
-			name: ASSET_FOLDER_NAME,
-			projectId,
-			parentFolderId: null
-		})
-		.returning()
-
-	return folderResult[0]
+		const [created] = await tx
+			.insert(folders)
+			.values({
+				id: randomUUID(),
+				name: ASSET_FOLDER_NAME,
+				projectId,
+				parentFolderId: null
+			})
+			.returning({ id: folders.id })
+		return created.id
+	})
 }
 
 /**
@@ -286,9 +281,7 @@ async function getProjectOrganizationId(projectId: string): Promise<string> {
  * saves avoid unnecessary uploads.
  */
 export async function uploadSceneAssets(
-	sceneId: string,
-	userId: string,
-	projectId: string,
+	{ sceneId, userId, projectId }: SceneUploadAccess,
 	gltfAssets: GLTFAssetData[],
 	requestId?: string
 ): Promise<AssetUploadResult[]> {
@@ -363,7 +356,7 @@ export async function uploadSceneAssets(
 
 	await ensureStorageBucketOnce()
 	const storage = getStorageClient()
-	const folder = await ensureAssetFolder(projectId)
+	const folderId = await ensureAssetFolder(projectId)
 
 	for (const { asset, contentHash, existingAsset } of resolved) {
 		const fileName = asset.fileName
@@ -406,7 +399,7 @@ export async function uploadSceneAssets(
 
 			await db.insert(assets).values({
 				id: assetId,
-				folderId: folder.id,
+				folderId,
 				name: fileName,
 				type: asset.type === 'image' ? 'texture' : 'model',
 				filePath,

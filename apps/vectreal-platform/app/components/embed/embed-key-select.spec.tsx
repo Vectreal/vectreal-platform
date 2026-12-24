@@ -51,6 +51,11 @@ const OPTION: EmbedApiKeyOption = {
 	expired: false
 }
 
+// The notice's press needs a data router; this panel decides only whether it is drawn.
+vi.mock('../upgrade/limit-notice', () => ({
+	LimitNotice: ({ body }: { body: string }) => <div role="note">{body}</div>
+}))
+
 let api: EmbedApiKeysApi
 
 /**
@@ -99,6 +104,7 @@ beforeEach(() => {
 		createKey: vi.fn(),
 		creating: false,
 		createError: null,
+		createLimit: null,
 		retry: vi.fn(),
 		loading: false
 	}
@@ -377,6 +383,26 @@ describe('a failed create says something a user can act on', () => {
 
 		expect(screen.getByText(EMBED_COPY.createKeyFailure)).not.toBeNull()
 		expect(screen.queryByText(/database is down/)).toBeNull()
+	})
+
+	it('says a reached key limit with the notice that raises it', () => {
+		render(
+			<EmbedKeySelect
+				api={apiWith({
+					createLimit: {
+						title: 'API keys limit reached',
+						body: 'Free includes 2 API keys. Team gives you 50 API keys.',
+						upgrade: null,
+						limitKey: 'api_keys_per_org',
+						plan: 'free'
+					}
+				})}
+			/>
+		)
+
+		expect(screen.getByRole('note').textContent).toBe(
+			'Free includes 2 API keys. Team gives you 50 API keys.'
+		)
 	})
 })
 

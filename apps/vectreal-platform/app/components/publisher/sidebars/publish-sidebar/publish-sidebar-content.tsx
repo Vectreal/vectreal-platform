@@ -16,6 +16,9 @@ import {
 } from '../../../../lib/stores/publisher-config-store'
 import { savePanelAtom } from '../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
+import { LiveEmbedSection } from '../../../embed/live-embed-section'
+import { useEmbedApiKeys } from '../../../embed/use-embed-api-keys'
+import { LimitNotice } from '../../../upgrade/limit-notice'
 import {
 	useDownloadExtras,
 	useLiveDownloadBytes,
@@ -38,11 +41,13 @@ import type { DrillDownController } from '../drill-down'
 import type { FC } from 'react'
 
 /**
- * The publish sidebar's body. The root prepares the model: the delivery
- * summary, preview, optimization, keeping the original, and Download. The
- * footer pinned below it holds the one primary action, and its "Publish
- * settings" link opens the Publish view: viewer, access, embed code and
- * advanced, everything about the published scene. It reads everything from
+ * The publish sidebar's body. Once the scene is live, the root leads with its
+ * embed code, since taking it away is what publishing was for. Below it the
+ * root prepares the model: the delivery summary, preview, optimization,
+ * keeping the original, and Download. The footer pinned below it holds the
+ * one primary action, and its "Publish settings" link opens the Publish view:
+ * viewer, access, embed code and advanced, everything about the published
+ * scene. It reads everything from
  * `PublishSidebarContext`; the panel header is `DynamicSidebar`'s.
  */
 const PublishSidebarContent: FC = () => {
@@ -93,11 +98,34 @@ const PublishSidebarContent: FC = () => {
 	const hasSavedScene = viewModel.hasSavedScene
 	const canAccessPublishFeatures = viewModel.canAccessPublishFeatures
 	const publishState = viewModel.publishState
+	const isPublished = publishState.status === 'published'
+	const liveEmbed =
+		canAccessPublishFeatures && isPublished && sceneId && projectId
+			? { sceneId, projectId }
+			: null
+	// One read of the project's keys and domain rule, for the live block here
+	// and the Access and Embed Code items in Publish settings.
+	const keysApi = useEmbedApiKeys({
+		projectId,
+		enabled: Boolean(liveEmbed)
+	})
 	// While this panel is open the run shows here, not in the floating panel.
 	const run = useAtomValue(savePanelAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
 	const progress =
-		run && !isPreviewMode ? <SaveProgressLine state={run} /> : undefined
+		run && !isPreviewMode ? (
+			<>
+				<SaveProgressLine state={run} />
+				{/* The floating panel stands down while this one is open, so its notice shows here. */}
+				{run.status === 'failed' && run.limit ? (
+					<LimitNotice
+						{...run.limit}
+						announce
+						actionAttempted={run.publish ? 'scene_publish' : 'scene_save'}
+					/>
+				) : null}
+			</>
+		) : undefined
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -119,6 +147,14 @@ const PublishSidebarContent: FC = () => {
 						controllerRef={drillDownRef}
 					>
 						<DrillDownView id="root" className="space-y-3">
+							{liveEmbed && (
+								<LiveEmbedSection
+									sceneId={liveEmbed.sceneId}
+									projectId={liveEmbed.projectId}
+									keysApi={keysApi}
+								/>
+							)}
+
 							<DeliverySummary
 								modelBytes={nextPublishModelBytes(
 									liveDownloadBytes,
@@ -160,7 +196,8 @@ const PublishSidebarContent: FC = () => {
 								<PublishOptions
 									sceneId={sceneId}
 									projectId={projectId}
-									isPublished={publishState.status === 'published'}
+									isPublished={isPublished}
+									keysApi={keysApi}
 								/>
 							</DrillDownView>
 						)}

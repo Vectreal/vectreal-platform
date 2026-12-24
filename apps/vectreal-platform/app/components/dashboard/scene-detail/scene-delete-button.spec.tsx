@@ -46,7 +46,9 @@ vi.mock('../../../hooks/use-dashboard-mutations', () => ({
 		return {
 			submit,
 			state: mutationState,
-			lastError: mutationError
+			lastError: mutationError,
+			lastLimit: null,
+			reset: vi.fn()
 		}
 	}
 }))

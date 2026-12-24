@@ -28,6 +28,7 @@ import {
 	buildHotspotArtworkUrl,
 	hotspotArtworkFileName
 } from '../../app/lib/domain/scene/hotspot-artwork'
+import { saveAccess, sceneAccess } from './resolved-access'
 
 import type { Optimizations, SceneSettings } from '@vctrl/core'
 
@@ -75,16 +76,14 @@ describe('whether the published file is current', () => {
 		return assetId
 	}
 
-	const save = (
+	const save = async (
 		sceneId: string,
 		sceneAssetIds: string[],
 		settings: Partial<SceneSettings> = {},
 		optimizationSettings: Optimizations = balancedPreset
 	) =>
 		sceneSettingsService.saveSceneSettingsFromAssetIds({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await saveAccess({ sceneId, projectId }, ownerId),
 			meta: { name: 'Chair', description: '', thumbnailUrl: '' },
 			settings: settings as SceneSettings,
 			sceneAssetIds,
@@ -93,9 +92,7 @@ describe('whether the published file is current', () => {
 
 	const publish = async (sceneId: string) =>
 		sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			publishedAssetId: await makeAsset('published.glb')
 		})
 
@@ -313,10 +310,9 @@ describe('whether the published file is current', () => {
 
 	it('cannot say for a scene that is not published', async () => {
 		const { sceneId } = await publishedScene()
-		await sceneSettingsService.revokeScenePublication({
-			sceneId,
-			userId: ownerId
-		})
+		await sceneSettingsService.revokeScenePublication(
+			await sceneAccess(sceneId, ownerId, 'scene:unpublish')
+		)
 
 		expect(await isCurrent(sceneId)).toBeNull()
 	})

@@ -68,12 +68,12 @@ describe('the copy guard', () => {
 	it('copies what it is showing while the code is live', async () => {
 		render(<EmbedSnippetCard code={CODE} ready onTest={vi.fn()} />)
 
-		fireEvent.click(screen.getByRole('button', { name: EMBED_COPY.copyHtml }))
+		fireEvent.click(screen.getByRole('button', { name: EMBED_COPY.copyUrl }))
 		// The copy writes, then marks the button copied: let it finish.
 		await act(async () => {})
 
 		expect(writeText).toHaveBeenCalledTimes(1)
-		expect(writeText.mock.calls[0][0]).toBe(CODE.html)
+		expect(writeText.mock.calls[0][0]).toBe(CODE.url)
 	})
 
 	it('copies the view a menu item names, without leaving the tab', async () => {
@@ -85,16 +85,17 @@ describe('the copy guard', () => {
 		*/
 		render(<EmbedSnippetCard code={CODE} ready onTest={vi.fn()} />)
 
+		// The URL tab is open, so the HTML item copies a view not on screen.
 		const items = openCopyMenu()
-		const copyUrl = items.find((item) =>
-			item.textContent?.includes(EMBED_COPY.copyUrl)
+		const copyHtml = items.find((item) =>
+			item.textContent?.includes(EMBED_COPY.copyHtml)
 		)
-		fireEvent.click(copyUrl as HTMLElement)
+		fireEvent.click(copyHtml as HTMLElement)
 		// The copy writes, then marks the button copied: let it finish.
 		await act(async () => {})
 
 		expect(writeText).toHaveBeenCalledTimes(1)
-		expect(writeText.mock.calls[0][0]).toBe(CODE.url)
+		expect(writeText.mock.calls[0][0]).toBe(CODE.html)
 	})
 
 	it('refuses a menu item whose snippet emptied under it', () => {
@@ -135,7 +136,7 @@ describe('the copy guard', () => {
 
 		expect(document.querySelector('pre')).toBeNull()
 		expect(
-			screen.getByRole('button', { name: EMBED_COPY.copyHtml })
+			screen.getByRole('button', { name: EMBED_COPY.copyUrl })
 		).toHaveProperty('disabled', true)
 	})
 })

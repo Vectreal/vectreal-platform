@@ -21,6 +21,7 @@ import {
 	PHONE_FRAME_ASPECT,
 	PHONE_FRAME_MIN_WIDTH,
 	PhoneFrame,
+	usePhoneFrameFraming,
 	usePhoneFrameStage
 } from './phone-frame'
 import { ToolBar } from './tool-bar'
@@ -31,7 +32,10 @@ import type { ReactNode } from 'react'
 // stage; none is loaded here.
 vi.mock('@vctrl/hooks/use-load-model', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@vctrl/hooks/use-load-model')>()),
-	useModelContext: () => ({ file: null })
+	useModelContext: () => ({
+		file: null,
+		optimizer: { getSource: () => null }
+	})
 }))
 
 const mobile = vi.hoisted(() => ({ isMobile: false }))
@@ -113,6 +117,25 @@ describe('usePhoneFrameStage', () => {
 		store.set(phoneFrameAtom, true)
 
 		expect(stageWith(store).result.current).toEqual({ isPhoneFrame: false })
+		// And goes off, so a capture there is not kept at a desktop framing.
+		expect(store.get(phoneFrameAtom)).toBe(false)
+	})
+})
+
+describe('usePhoneFrameFraming', () => {
+	const framingWith = (store: ReturnType<typeof createStore>) =>
+		renderHook(() => usePhoneFrameFraming(), {
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
+		}).result.current
+
+	it('keeps a camera’s framing only while the frame is on', () => {
+		const store = createStore()
+		const kept = framingWith(store)
+		expect(kept()).toBeNull()
+		store.set(phoneFrameAtom, true)
+		expect(kept()).toEqual({})
 	})
 })
 

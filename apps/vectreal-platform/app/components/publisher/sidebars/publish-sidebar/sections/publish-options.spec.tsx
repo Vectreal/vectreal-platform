@@ -50,6 +50,7 @@ import { PublishOptions } from './publish-options'
 import { usePublishScene } from './use-publish-scene'
 
 import type { BakePassOutcome } from '../../../../../workers/publish-export.worker.types'
+import type { EmbedApiKeysApi } from '../../../../embed/use-embed-api-keys'
 import type { Optimizations } from '@vctrl/core'
 import type { MockInstance } from 'vitest'
 
@@ -71,6 +72,9 @@ const mocks = vi.hoisted(() => ({
 	optimizerReport: null as unknown
 }))
 
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'csrf-token'
+}))
 vi.mock('@vctrl/hooks/use-load-model', () => ({
 	useModelContext: () => ({
 		optimizer: {
@@ -104,16 +108,17 @@ vi.mock(
 		runPublishExportInWorker: mocks.runPublishExportInWorker
 	})
 )
-// Access and Embed code read the project's keys over fetchers; here they are
-// placeholders, so these specs cover where the view puts them.
-vi.mock('../../../../embed/use-embed-api-keys', () => ({
-	useEmbedApiKeys: () => ({})
-}))
+// Access and Embed code are placeholders, so these specs cover where the view
+// puts them.
 vi.mock('../../../../embed/embed-access-section', () => ({
 	EmbedAccessSection: () => <div data-testid="access" />
 }))
 vi.mock('../../../../embed/embed-code-section', () => ({
 	EmbedCodeSection: () => <div data-testid="embed-code" />
+}))
+// What visitors see moves the stage to a variant through the viewer.
+vi.mock('../../../publisher-viewer-capture-context', () => ({
+	usePublisherViewerCapture: () => ({ commandExecutor: { current: null } })
 }))
 vi.mock('../../../../../lib/domain/scene/client/scene-publish', () => ({
 	publishSceneFromGlb: mocks.publishSceneFromGlb
@@ -186,7 +191,11 @@ function renderPanel(
 	const { container } = render(
 		<Provider store={store}>
 			{/* The view and its action, as the sidebar shows them together. */}
-			<PublishOptions sceneId="scene-1" isPublished={false} />
+			<PublishOptions
+				sceneId="scene-1"
+				isPublished={false}
+				keysApi={{} as EmbedApiKeysApi}
+			/>
 			<PublishActionWithRun status="draft" />
 		</Provider>
 	)
@@ -1245,6 +1254,7 @@ describe('the Publish view', () => {
 					sceneId="scene-1"
 					projectId="project-1"
 					isPublished={isPublished}
+					keysApi={{} as EmbedApiKeysApi}
 				/>
 			</Provider>
 		)

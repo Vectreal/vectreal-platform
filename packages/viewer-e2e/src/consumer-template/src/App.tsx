@@ -272,6 +272,7 @@ export default function App() {
 					theme="dark"
 					label="A blue box"
 					showFullscreenButton
+					showViewButtons
 					controlsOptions={{ autoRotate: false }}
 					hotspots={E2E_HOTSPOTS}
 					cameraOptions={E2E_CAMERAS}

@@ -405,11 +405,13 @@ export const updateSceneSettingsInputSchema = z.strictObject({
 			compressTexturesForGpu: z.boolean().optional(),
 			altText: z.string().optional(),
 			showFullscreenButton: z.boolean().optional(),
+			showViewButtons: z.boolean().optional(),
 			showInteractionHint: z.boolean().optional(),
 			unloadWhenOffscreen: z.boolean().optional(),
 			interactionStart: z.enum(['immediate', 'tap']).optional(),
 			locale: viewerLocale.optional(),
-			materialVariant: z.string().min(1).optional()
+			materialVariant: z.string().min(1).optional(),
+			showMaterialVariantPicker: z.boolean().optional()
 		})
 		.optional()
 })

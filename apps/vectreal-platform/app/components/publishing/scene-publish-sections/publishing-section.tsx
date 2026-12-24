@@ -18,10 +18,12 @@ import { cn, formatFileSize } from '@shared/utils'
 import { CloudOff, Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useFetcher } from 'react-router'
+import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
 
 import { formatShortDate } from '../../../constants/limit-format'
 import { useOncePerFetcherResponse } from '../../../hooks/use-once-per-fetcher-response'
+import { sceneActionForm } from '../../../lib/domain/scene/client/scene-action-form'
 import {
 	NO_DOWNLOAD_EXTRAS,
 	sceneDownloadBytes,
@@ -118,6 +120,16 @@ export function PublishStatusLine({
 		</p>
 	)
 }
+
+/** The Publisher's button before a first publish: what publishing leads to. */
+export const FIRST_PUBLISH_LABEL = 'Publish and get embed code'
+
+/**
+ * What the first publish's confirmation says. Only what holds for every
+ * project: nothing lists a published scene, whatever its domain rule.
+ */
+export const FIRST_PUBLISH_DESCRIPTION =
+	"Next you get its embed code. Vectreal doesn't list it anywhere."
 
 export type PublishingAction =
 	| {
@@ -251,19 +263,19 @@ export function PublishingSection({
 		}
 	}, [canPublish, onPublish, onStateChange])
 
+	const csrfToken = useAuthenticityToken()
 	const handleConfirmRevoke = useCallback(() => {
 		if (isMutationBusy || !sceneId) {
 			return
 		}
 
-		const formData = new FormData()
-		formData.append('action', 'revoke-scene-publish')
+		const formData = sceneActionForm('revoke-scene-publish', csrfToken)
 		formData.append('sceneId', sceneId)
 		submitRevoke(formData, {
 			method: 'post',
 			action: `/api/scenes/${sceneId}`
 		})
-	}, [isMutationBusy, sceneId, submitRevoke])
+	}, [csrfToken, isMutationBusy, sceneId, submitRevoke])
 
 	return (
 		<div className={cn('space-y-3', className)}>
@@ -301,7 +313,7 @@ export function PublishingSection({
 							disabled={isMutationBusy || Boolean(disabledReason)}
 							className="flex-1"
 						>
-							{isPublished ? 'Republish' : 'Publish'}
+							{isPublished ? 'Republish' : FIRST_PUBLISH_LABEL}
 						</Button>
 					)}
 
@@ -350,8 +362,7 @@ export function PublishingSection({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Publish this scene?</AlertDialogTitle>
 							<AlertDialogDescription>
-								Your embeds and preview links will show this version. You can
-								keep editing while it publishes.
+								{FIRST_PUBLISH_DESCRIPTION}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>

@@ -22,6 +22,8 @@ import { randomUUID } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { saveAccess } from './resolved-access'
+
 vi.mock('@supabase/supabase-js', () => ({
 	createClient: () => ({
 		storage: {
@@ -52,9 +54,7 @@ describe('asset upload de-duplication', () => {
 
 	const upload = async (data: Uint8Array) => {
 		const [result] = await uploadSceneAssets(
-			randomUUID(),
-			ownerId,
-			projectId,
+			await saveAccess({ targetProjectId: projectId }, ownerId),
 			[
 				{
 					fileName,

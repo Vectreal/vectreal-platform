@@ -238,6 +238,7 @@ export function usePublisherScene({
 			optimizationSettings,
 			optimizationReport: optimizer?.report,
 			clientSceneBytes: optimizationRuntime.clientSceneBytes,
+			latestSceneStats: optimizationRuntime.latestSceneStats,
 			lastSavedReportSignature: optimizationRuntime.lastSavedReportSignature,
 			passRevision: optimizationRuntime.passRevision,
 			savedPassRevision: optimizationRuntime.savedPassRevision,

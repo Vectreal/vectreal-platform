@@ -12,11 +12,13 @@ import {
 	SceneSettingsUpsertInput,
 	SceneSettingsWithAssets
 } from '../../../../types/api'
+import { lockScene } from '../../access/scene-lock.server'
 import { SCENE_ASSET_ROLE, sceneAssetRole } from '../scene-asset-roles'
 import { withSceneCameraKinds } from '../scene-camera'
 import { columnBackedSceneSettings } from '../scene-settings-comparison'
 import { withVectorTuples } from '../scene-vector'
 
+import type { SceneAccess } from '../../access/resource-access.server'
 import type { EverySceneSettingsSection } from '../scene-settings-sections'
 import type { HotspotDefinition, ScenePresentationSettings } from '@vctrl/core'
 import type { ExtractTablesWithRelations } from 'drizzle-orm'
@@ -81,24 +83,28 @@ export async function getSceneSettingsBySceneId(
  * Merges `patch` into a scene's stored presentation, leaving every field it
  * does not name as it was. Null when the scene has no settings row.
  *
- * One statement, so a concurrent writer cannot interleave between a read and
- * a write here. `updated_at` moves with it, because the manifest's ETag is
+ * The merge is one statement, so no other field is written back from an older
+ * read. `updated_at` moves with it, because the manifest's ETag is
  * keyed on it: a toggle that left it alone would be revalidated away as a 304.
  */
 export async function updateScenePresentation(
-	sceneId: string,
+	scene: SceneAccess<'scene:update'>,
 	patch: ScenePresentationSettings
 ): Promise<ScenePresentationSettings | null> {
-	const [row] = await getDbClient()
-		.update(sceneSettings)
-		.set({
-			presentation: sql`(coalesce(${sceneSettings.presentation}::jsonb, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)::json`,
-			updatedAt: sql`now()`
-		})
-		.where(eq(sceneSettings.sceneId, sceneId))
-		.returning({ presentation: sceneSettings.presentation })
+	return getDbClient().transaction(async (tx) => {
+		await lockScene(tx, scene)
 
-	return row ? (row.presentation ?? {}) : null
+		const [row] = await tx
+			.update(sceneSettings)
+			.set({
+				presentation: sql`(coalesce(${sceneSettings.presentation}::jsonb, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)::json`,
+				updatedAt: sql`now()`
+			})
+			.where(eq(sceneSettings.sceneId, scene.sceneId))
+			.returning({ presentation: sceneSettings.presentation })
+
+		return row ? (row.presentation ?? {}) : null
+	})
 }
 
 export async function getSceneSettingsWithAssetsRow(

@@ -98,6 +98,12 @@ export async function loader() {
 			priority: '0.8'
 		},
 		{
+			path: '/agencies',
+			lastmod: '2026-12-21',
+			changefreq: 'monthly',
+			priority: '0.8'
+		},
+		{
 			path: '/news-room',
 			lastmod: '2026-06-29',
 			changefreq: 'daily',

@@ -49,6 +49,25 @@ vi.mock('./sections/delivery-summary', () => ({
 		/>
 	)
 }))
+vi.mock('../../../upgrade/limit-notice', () => ({
+	LimitNotice: ({
+		title,
+		actionAttempted,
+		announce
+	}: {
+		title: string
+		actionAttempted: string
+		announce?: boolean
+	}) => (
+		<div
+			role="note"
+			data-action-attempted={actionAttempted}
+			data-announce={String(Boolean(announce))}
+		>
+			{title}
+		</div>
+	)
+}))
 vi.mock('./keep-original-toggle', () => ({
 	KeepOriginalToggle: probe('keep-original')
 }))
@@ -67,13 +86,43 @@ vi.mock('./sections/publish-action', () => ({
 	)
 }))
 vi.mock('./sections/publish-options', () => ({
-	PublishOptions: probe('publish')
+	PublishOptions: ({ keysApi }: { keysApi: unknown }) => (
+		<div
+			data-testid="publish"
+			data-shared-keys={String(keysApi === keys.api)}
+		/>
+	)
 }))
 const sheet = vi.hoisted(() => ({ coversCanvas: false }))
 vi.mock('../dynamic-sidebar', () => ({
 	useSidebarCoversCanvas: () => sheet.coversCanvas
 }))
 vi.mock('./sections/save-options', () => ({ SaveOptions: probe('download') }))
+const keys = vi.hoisted(() => ({
+	calls: [] as { projectId?: string; enabled: boolean }[],
+	api: { hasAnswer: true }
+}))
+vi.mock('../../../embed/use-embed-api-keys', () => ({
+	useEmbedApiKeys: (params: { projectId?: string; enabled: boolean }) => {
+		keys.calls.push(params)
+		return keys.api
+	}
+}))
+vi.mock('../../../embed/live-embed-section', () => ({
+	LiveEmbedSection: ({
+		sceneId,
+		keysApi
+	}: {
+		sceneId: string
+		keysApi: unknown
+	}) => (
+		<div
+			data-testid="live-embed"
+			data-scene-id={sceneId}
+			data-shared-keys={String(keysApi === keys.api)}
+		/>
+	)
+}))
 vi.mock('./sections/opening-view-setting', () => ({
 	OpeningViewSetting: probe('opening-view')
 }))
@@ -107,21 +156,74 @@ describe('the publish panel, signed out', () => {
 	})
 })
 
-function renderSignedIn(sceneId?: string) {
+function renderSignedIn(
+	sceneId?: string,
+	{ projectId, publishedAt }: { projectId?: string; publishedAt?: string } = {}
+) {
 	render(
 		<PublishSidebarProvider
 			value={{
+				sceneId,
+				projectId,
 				saveSceneSettings: vi.fn(),
 				publish: { publish: vi.fn(), isPublishing: false, error: null },
 				saveAvailability: { canSave: true, reason: 'ready' },
 				onOpenOptimizationDrawer: vi.fn(),
-				viewModel: buildPublishSidebarViewModel({ userId: 'user-1', sceneId })
+				viewModel: buildPublishSidebarViewModel({
+					userId: 'user-1',
+					sceneId,
+					publishedAt
+				})
 			}}
 		>
 			<PublishSidebarContent />
 		</PublishSidebarProvider>
 	)
 }
+
+/*
+  Once the scene is live, taking its embed code away is the next step, so
+  the root leads with it, above the model preparation.
+*/
+describe('the live embed', () => {
+	const LIVE = { projectId: 'project-1', publishedAt: '2026-12-01T10:00:00Z' }
+
+	it('leads the root of a live scene, above the delivery summary', () => {
+		renderSignedIn('scene-1', LIVE)
+
+		const live = screen.getByTestId('live-embed')
+		expect(live.getAttribute('data-scene-id')).toBe('scene-1')
+		expect(
+			live.compareDocumentPosition(screen.getByTestId('delivery')) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
+	})
+
+	it('reads the keys once, for the block and Publish settings alike', async () => {
+		keys.calls.length = 0
+		renderSignedIn('scene-1', LIVE)
+
+		expect(
+			screen.getByTestId('live-embed').getAttribute('data-shared-keys')
+		).toBe('true')
+		fireEvent.click(screen.getByRole('button', { name: /Publish settings/ }))
+		expect(
+			(await screen.findByTestId('publish')).getAttribute('data-shared-keys')
+		).toBe('true')
+		// One reader, the sidebar, with one set of arguments on every render.
+		expect(new Set(keys.calls.map((call) => JSON.stringify(call)))).toEqual(
+			new Set([JSON.stringify({ projectId: 'project-1', enabled: true })])
+		)
+	})
+
+	it('is not there, and reads nothing, before a first publish', () => {
+		keys.calls.length = 0
+		renderSignedIn('scene-1', { projectId: 'project-1' })
+
+		expect(screen.queryByTestId('live-embed')).toBeNull()
+		expect(keys.calls.every((call) => !call.enabled)).toBe(true)
+	})
+})
 
 /*
   The primary action sits below the scrolling column, so it stays in view
@@ -187,6 +289,7 @@ describe('the footer', () => {
 
 			const note = screen.getByTestId('publish-note')
 			expect(note.querySelector('[role="progressbar"]')).not.toBeNull()
+			expect(note.querySelector('[role="note"]')).toBeNull()
 		})
 
 		it('shows a first save under the Save button', () => {
@@ -197,6 +300,54 @@ describe('the footer', () => {
 			expect(
 				save.parentElement?.querySelector('[role="progressbar"]')
 			).not.toBeNull()
+		})
+
+		it('says a reached limit in the note line, for the publish it stopped', () => {
+			act(() =>
+				getDefaultStore().set(savePanelAtom, {
+					status: 'failed',
+					message: 'Storage limit reached for your plan.',
+					files: [],
+					publish: { steps: [] },
+					limit: {
+						title: 'Storage limit reached',
+						body: 'Free includes 500 MB of storage.',
+						upgrade: null,
+						limitKey: 'storage_bytes_total',
+						plan: 'free'
+					}
+				} as never)
+			)
+			renderSignedIn('scene-1')
+
+			const notice = screen
+				.getByTestId('publish-note')
+				.querySelector('[role="note"]')
+			expect(notice?.textContent).toBe('Storage limit reached')
+			expect(notice?.getAttribute('data-action-attempted')).toBe(
+				'scene_publish'
+			)
+			expect(notice?.getAttribute('data-announce')).toBe('true')
+		})
+
+		it('keeps an old limit out of a publish that is running', () => {
+			act(() =>
+				getDefaultStore().set(savePanelAtom, {
+					...structuredClone(run),
+					limit: {
+						title: 'Storage limit reached',
+						body: 'Free includes 500 MB of storage.',
+						upgrade: null,
+						limitKey: 'storage_bytes_total',
+						plan: 'free'
+					}
+				} as never)
+			)
+			renderSignedIn('scene-1')
+
+			expect(
+				screen.getByTestId('publish-note').querySelector('[role="note"]')
+			).toBeNull()
 		})
 
 		it('leaves the note line alone with no run', () => {

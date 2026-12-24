@@ -1,6 +1,11 @@
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAuthenticityToken } from 'remix-utils/csrf/react'
 
+import {
+	isBillingLimitError,
+	limitNoticeOf
+} from '../../lib/domain/billing/client/billing-limit-error'
 import {
 	applyHotspotArtworkRewrites,
 	buildOptimizationReportSignature,
@@ -9,6 +14,7 @@ import {
 	hasSceneSettingsChanged,
 	hasOptimizationChanges,
 	hasUnsavedSceneChanges,
+	lacksModelCounts,
 	resolveSaveAvailability,
 	type SaveSceneOrchestratorOptions,
 	type SaveAvailabilityState
@@ -17,7 +23,6 @@ import {
 	capturedThumbnailFrameAtom,
 	currentLocationAtom,
 	environmentLoadFailedAtom,
-	savedFinishSourceAtom,
 	saveLocationAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
@@ -35,6 +40,7 @@ export const useSceneSaveFlow = ({
 	optimizationState,
 	actions
 }: UseSceneSaveFlowArgs) => {
+	const csrfToken = useAuthenticityToken()
 	const {
 		hasModel,
 		isOpeningSavedScene,
@@ -58,6 +64,7 @@ export const useSceneSaveFlow = ({
 		optimizationSettings,
 		optimizationReport,
 		clientSceneBytes,
+		latestSceneStats,
 		lastSavedReportSignature,
 		passRevision,
 		savedPassRevision,
@@ -159,6 +166,7 @@ export const useSceneSaveFlow = ({
 				try {
 					const result = await executeSceneSaveOrchestrator({
 						userId,
+						csrfToken,
 						currentSceneId,
 						currentSettings,
 						sceneMetaState,
@@ -180,18 +188,6 @@ export const useSceneSaveFlow = ({
 					// What it kept describes the scene it saved. Another scene opened
 					// meanwhile has its own original, which this must not overwrite.
 					if (currentSceneIdRef.current === savedSceneId) {
-						// The saved scene's finish key, set before the save reads as
-						// done, so a finish is never kept under the scene it replaced.
-						const finishSceneId =
-							('sceneId' in result && typeof result.sceneId === 'string'
-								? result.sceneId
-								: null) ?? savedSceneId
-						if (finishSceneId) {
-							store.set(savedFinishSourceAtom, {
-								sceneId: finishSceneId,
-								source: result.finishSource
-							})
-						}
 						recordSavedSource(result.keptOriginal)
 						// Uploaded artwork now has its address: the editor holds that
 						// rather than the picked image, so the next save relinks it.
@@ -216,7 +212,9 @@ export const useSceneSaveFlow = ({
 						message:
 							error instanceof Error
 								? error.message
-								: 'The save did not complete.'
+								: 'The save did not complete.',
+						// A limit is drawn in the panel with the press that raises it.
+						limit: isBillingLimitError(error) ? limitNoticeOf(error) : null
 					})
 					throw error
 				}
@@ -239,6 +237,7 @@ export const useSceneSaveFlow = ({
 			capturedThumbnailFrame,
 			captureShadowBake,
 			createRequestId,
+			csrfToken,
 			currentSceneId,
 			currentSettings,
 			dispatchSaveProgress,
@@ -293,7 +292,11 @@ export const useSceneSaveFlow = ({
 
 			try {
 				result = await saveToDB({
-					includeOptimizationReport: hasOptimizationReportChanges,
+					// The report also holds the model's counts, which a scene keeps
+					// whether or not it was ever optimized.
+					includeOptimizationReport:
+						hasOptimizationReportChanges ||
+						lacksModelCounts(latestSceneStats, currentSceneId),
 					initialSceneBytes: sceneInitialBytes,
 					targetProjectId: target?.targetProjectId,
 					targetFolderId: target?.targetFolderId
@@ -430,6 +433,7 @@ export const useSceneSaveFlow = ({
 			passRevision,
 			savedPassRevision,
 			clientSceneBytes,
+			latestSceneStats,
 			setOptimizationRuntime,
 			setCurrentLocation,
 			setSaveLocation,

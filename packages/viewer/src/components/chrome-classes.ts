@@ -27,6 +27,9 @@ export const CHROME_BUTTON =
  * takes the bottom-right, clear of the info popover's bottom-left; the camera
  * switcher the bottom center, narrow enough to leave both corners free.
  *
+ * The material variant picker stacks above the camera switcher in that
+ * column (`bottomCenter`), as full screen does above playback.
+ *
  * Full screen stacks above playback in that corner (`cornerStack`), because
  * every other place is taken somewhere: the top corners by `/preview`'s own
  * chrome, the top-left by the Publisher's tool bar. Stacked, it never widens
@@ -38,6 +41,11 @@ export const CHROME_PLACEMENT = {
 		'vctrl-viewer-chrome vv:pointer-events-none vv:absolute vv:inset-y-0 vv:left-0 vv:right-[var(--vctrl-viewer-chrome-inset-right,0px)]',
 	cornerStack:
 		'vv:absolute vv:right-0 vv:bottom-0 vv:z-[100] vv:m-2 vv:flex vv:flex-col vv:items-end vv:gap-2',
-	cameraControls:
-		'vv:absolute vv:bottom-0 vv:left-1/2 vv:z-[100] vv:mb-2 vv:max-w-[calc(100%-10rem)] vv:-translate-x-1/2'
+	/*
+	  Takes no presses itself, so a drag across its empty width reaches the
+	  canvas; each control in it takes its own.
+	*/
+	bottomCenter:
+		'vv:pointer-events-none vv:absolute vv:bottom-0 vv:left-1/2 vv:z-[100] vv:mb-2 vv:flex vv:w-[calc(100%-10rem)] vv:-translate-x-1/2 vv:flex-col vv:items-center vv:gap-2',
+	cameraControls: 'vv:pointer-events-auto vv:max-w-full'
 } as const

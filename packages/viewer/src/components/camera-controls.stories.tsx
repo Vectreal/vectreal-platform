@@ -39,13 +39,15 @@ const Stage = ({
 					: 'viewer light relative h-[360px] w-[480px] bg-zinc-100'
 			}
 		>
-			<CameraControls
-				className={CHROME_PLACEMENT.cameraControls}
-				cameras={cameras}
-				activeCameraId={activeCameraId}
-				offListLabel={offListLabel}
-				onSelect={setActiveCameraId}
-			/>
+			<div className={CHROME_PLACEMENT.bottomCenter}>
+				<CameraControls
+					className={CHROME_PLACEMENT.cameraControls}
+					cameras={cameras}
+					activeCameraId={activeCameraId}
+					offListLabel={offListLabel}
+					onSelect={setActiveCameraId}
+				/>
+			</div>
 		</div>
 	)
 }

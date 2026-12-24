@@ -18,10 +18,9 @@ import { useEmbedApiKeys } from './use-embed-api-keys'
 import type { EmbedApiKeyOption } from '../../lib/domain/embed/embed-key-options'
 import type { EmbedApiKeysApi } from './use-embed-api-keys'
 
-const { load, submit, setUpgradeModal, fetchers } = vi.hoisted(() => ({
+const { load, submit, fetchers } = vi.hoisted(() => ({
 	load: vi.fn(),
 	submit: vi.fn(),
-	setUpgradeModal: vi.fn(),
 	fetchers: [] as Array<{
 		state: string
 		data: unknown
@@ -59,8 +58,6 @@ vi.mock('react-router', () => ({
 vi.mock('remix-utils/csrf/react', () => ({
 	useAuthenticityToken: () => 'csrf-token'
 }))
-
-vi.mock('jotai/react', () => ({ useSetAtom: () => setUpgradeModal }))
 
 /**
  * A key row shaped the way the route actually sends one.
@@ -140,7 +137,6 @@ function mount(props: { projectId?: string; enabled: boolean }) {
 beforeEach(() => {
 	load.mockClear()
 	submit.mockClear()
-	setUpgradeModal.mockClear()
 	fetchers[0] = { state: 'idle', data: undefined }
 	fetchers[1] = { state: 'idle', data: undefined }
 })
@@ -640,51 +636,38 @@ describe('creating a key', () => {
 		expect(load).toHaveBeenCalledTimes(2)
 	})
 
-	it('opens the upgrade prompt once for a refusal present at mount', () => {
-		fetchers[1] = {
-			state: 'idle',
-			data: {
-				success: false,
-				error: 'API key limit reached for your plan.',
-				quota: {
-					limitKey: 'api_keys_per_org',
-					currentValue: 3,
-					limit: 3,
-					plan: 'free',
-					upgradeTo: 'pro'
-				}
-			}
-		}
-
-		mount({ projectId: 'p1', enabled: true })
-
-		expect(setUpgradeModal).toHaveBeenCalledTimes(1)
-	})
-
-	it('opens the upgrade prompt on a quota refusal rather than a bare error', () => {
+	it('keeps a key-limit refusal for the picker to draw, with its action', () => {
 		const probe = mount({ projectId: 'p1', enabled: true })
+		const upgrade = { kind: 'contact', plan: 'business', href: '/contact' }
 		fetchers[1] = {
 			state: 'idle',
 			data: {
 				success: false,
-				error: 'API key limit reached for your plan.',
+				error: 'API key limit reached for your plan (2).',
 				quota: {
 					limitKey: 'api_keys_per_org',
-					currentValue: 3,
-					limit: 3,
+					currentValue: 2,
+					limit: 2,
 					plan: 'free',
-					upgradeTo: 'pro'
-				}
+					upgradeTo: 'business'
+				},
+				upgrade
 			}
 		}
 		act(() => probe.rerender({ projectId: 'p1', enabled: true }))
 
-		expect(setUpgradeModal).toHaveBeenCalledTimes(1)
-		// The modal is the message, so the inline notice must not double it.
+		expect(probe.latest().createLimit).toEqual({
+			title: 'API keys limit reached',
+			body: 'Free includes 2 API keys. Team gives you 50 API keys.',
+			upgrade,
+			limitKey: 'api_keys_per_org',
+			plan: 'free'
+		})
+		// The notice is the message, so the error line must not double it.
 		expect(probe.latest().createError).toBeNull()
 	})
 
-	it('still shows an inline error when there is no upgrade to offer', () => {
+	it('still shows an inline error for a refusal that is not a limit', () => {
 		const probe = mount({ projectId: 'p1', enabled: true })
 		fetchers[1] = {
 			state: 'idle',
@@ -692,7 +675,7 @@ describe('creating a key', () => {
 		}
 		act(() => probe.rerender({ projectId: 'p1', enabled: true }))
 
-		expect(setUpgradeModal).not.toHaveBeenCalled()
+		expect(probe.latest().createLimit).toBeNull()
 		expect(probe.latest().createError).toBe('Could not create an API key')
 	})
 })

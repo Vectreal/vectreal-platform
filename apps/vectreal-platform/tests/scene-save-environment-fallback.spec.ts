@@ -81,6 +81,7 @@ async function save({
 	const frame = buildThumbnailFrameSignature(current)
 	await executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: 's1',
 		currentSettings: current,
 		sceneMetaState: pending ? { ...meta, thumbnailUrl: PNG_DATA_URL } : meta,

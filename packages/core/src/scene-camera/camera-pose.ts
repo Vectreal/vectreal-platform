@@ -4,14 +4,20 @@ import {
 	isCameraFov,
 	isCameraNarrowScreens
 } from '../camera-schema/camera-rules'
-import { DEFAULT_CAMERA, isSceneCamera } from './camera-settings'
+import {
+	DEFAULT_CAMERA,
+	DEFAULT_CAMERA_FOV,
+	isSceneCamera
+} from './camera-settings'
 import { withOpeningPose } from './opening-pose'
 import {
 	fittedFov,
 	framingScale,
 	isInteriorPosition,
+	MAX_WIDENED_FOV,
 	resolveFramingAspect,
-	scaleOrbitOffset
+	scaleOrbitOffset,
+	widenedFov
 } from './viewport-framing'
 
 import type { CameraConfig, CameraNarrowScreens, CameraProps } from '../types'
@@ -33,7 +39,6 @@ export interface LiveCameraState {
 	position: Vector3
 	/** The orbit target the live camera looks at. */
 	target: Vector3
-	fov: number
 	/**
 	 * The viewport's width over its height (for a capture, its output's). With
 	 * it, a stored position is fitted to the viewport (`framingScale`); without
@@ -244,9 +249,14 @@ export function resolveCameraPose(
 				scale: 1
 			}
 		: null
-	// A stored fov the lens cannot take keeps the live one.
-	const storedFov = isCameraFov(selectedCamera.fov) ? selectedCamera.fov : null
-	let fov = storedFov ?? live.fov
+	// Every camera owns its lens: one it stores, else `DEFAULT_CAMERA_FOV`.
+	// Falling back to the live lens instead showed whatever was on screen last
+	// (another camera's, the editor's own, one widened for the viewport), so
+	// the same camera opened with a different lens depending on the way there.
+	const ownFov = isCameraFov(selectedCamera.fov)
+		? selectedCamera.fov
+		: DEFAULT_CAMERA_FOV
+	let fov = ownFov
 	if (framing) {
 		const scale =
 			live.viewportAspect === undefined
@@ -256,13 +266,11 @@ export function resolveCameraPose(
 		if (isCameraNarrowScreens(selectedCamera.narrowScreens)) {
 			framing.chosen = selectedCamera.narrowScreens
 		}
-		// Widening keeps the camera's place and widens its own lens. Without a
-		// lens of its own it has none to widen (the live one may already be
-		// widened), so it stays as stored, as `keep` does.
-		if (narrow === 'keep' || (narrow === 'widen' && storedFov === null)) {
+		// Widening keeps the camera's place and widens its own lens.
+		if (narrow === 'keep') {
 			framing.fixed = true
-		} else if (narrow === 'widen' && storedFov !== null) {
-			framing.lens = { fov: storedFov, scale }
+		} else if (narrow === 'widen') {
+			framing.lens = { fov: ownFov, scale }
 			fov = fittedFov(framing.lens)
 		} else {
 			framing.scale = scale
@@ -278,4 +286,96 @@ export function resolveCameraPose(
 		fov,
 		framing
 	}
+}
+
+/** A view as a capture stores it (`CameraFraming.storedPose`). */
+interface StoredView {
+	position: Vector3Tuple
+	target: Vector3Tuple
+	fov: number
+	framingAspect: number
+	/** The viewport's width over its height at capture. */
+	viewportAspect: number
+	insideModel?: boolean
+	narrowScreens?: CameraNarrowScreens
+}
+
+/** Closer than this, in degrees, a lens is at `MAX_WIDENED_FOV`. */
+const LENS_EPSILON = 1e-6
+
+/**
+ * A captured view stored as framed at `framingAspect` instead of the aspect it
+ * was taken at, so that `camera`, holding it, shows it exactly as captured on
+ * the viewport it was taken on and keeps that framing everywhere else.
+ *
+ * For a view taken on a narrower viewport than the camera was framed for (the
+ * Publisher's phone frame): stored as taken, the phone's framing became the
+ * camera's, and a desktop then showed the phone's backed-off distance.
+ *
+ * Two steps. The pose shown at capture, from the view as `storedPose` wrote
+ * it: as stored for a view the camera on screen chose its fit for (stored as
+ * shown), by its lens inside the model, by distance outside. Then the fit
+ * `resolveCameraPose` makes for `camera` at `framingAspect`, inverted, decided
+ * as `camera` decides on screen (`narrowScreensOf`). A view the fit cannot give
+ * back exactly is stored as taken: a lens shown at `MAX_WIDENED_FOV`, which no
+ * longer says the lens it widened from, and, for a camera the automatic rule
+ * decides, a position the distance fit would bring inside the model, which
+ * then shows by its lens.
+ */
+export function reframedView<T extends StoredView>(
+	view: T,
+	camera: CameraConfig,
+	framingAspect: number,
+	modelBounds?: Box3
+): T {
+	const viewport = view.viewportAspect
+	const taken = framingScale(view.framingAspect, viewport)
+	const target = new Vector3(...view.target)
+	const shown = new Vector3(...view.position)
+	let shownFov = view.fov
+	if (view.narrowScreens === undefined) {
+		if (view.insideModel) shownFov = widenedFov(view.fov, taken)
+		else scaleOrbitOffset(shown, target, taken)
+	}
+
+	const framed = framingScale(framingAspect, viewport)
+	const narrow = narrowScreensOf(camera, shown, modelBounds)
+	if (narrow === 'keep') {
+		return {
+			...view,
+			position: shown.toArray(),
+			fov: shownFov,
+			framingAspect
+		}
+	}
+	if (narrow === 'widen') {
+		const fov =
+			(2 * Math.atan(Math.tan((shownFov * Math.PI) / 360) / framed) * 180) /
+			Math.PI
+		// At the cap, the lens shown no longer says the one it widened from. A
+		// view taken by its lens keeps its own; any other is stored as shown,
+		// which a camera that widens shows exactly where it was taken.
+		if (shownFov >= MAX_WIDENED_FOV - LENS_EPSILON) {
+			return view.insideModel
+				? view
+				: {
+						...view,
+						position: shown.toArray(),
+						fov: shownFov,
+						framingAspect: viewport
+					}
+		}
+		return { ...view, position: shown.toArray(), fov, framingAspect }
+	}
+	const position = scaleOrbitOffset(shown.clone(), target, 1 / framed)
+	// Only for a camera the automatic rule decides: one that chose to move
+	// back does so wherever it stands.
+	if (
+		!isCameraNarrowScreens(camera.narrowScreens) &&
+		modelBounds &&
+		isInteriorPosition(position, modelBounds)
+	) {
+		return view
+	}
+	return { ...view, position: position.toArray(), fov: shownFov, framingAspect }
 }

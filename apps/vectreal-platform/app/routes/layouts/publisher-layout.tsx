@@ -9,7 +9,6 @@ import { useConsent } from '../../components/consent/consent-context'
 import ControlsOverlay from '../../components/publisher/controls-overlay'
 import { PublisherViewerCaptureProvider } from '../../components/publisher/publisher-viewer-capture-context'
 import { useDeviceFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
-import { UpgradeModal } from '../../components/upgrade/upgrade-modal'
 import { useAuthResumeRevalidation } from '../../hooks/use-auth-resume-revalidation'
 import { getQuotaLimit } from '../../lib/domain/billing/entitlement-service.server'
 import { getProject } from '../../lib/domain/project/project-repository.server'
@@ -20,7 +19,6 @@ import {
 } from '../../lib/domain/scene/server/scene-folder-repository.server'
 import { buildSceneManifest } from '../../lib/domain/scene/server/scene-manifest.server'
 import { getPublishedScenePreview } from '../../lib/domain/scene/server/scene-preview-repository.server'
-import { sceneSettingsService } from '../../lib/domain/scene/server/scene-settings-service.server'
 import { getOrCreateDefaultOrganization } from '../../lib/domain/user/user-repository.server'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { buildMeta } from '../../lib/seo'
@@ -28,9 +26,7 @@ import { hasSupabaseAuthCookie } from '../../lib/sessions/supabase-auth-cookie'
 import {
 	currentLocationAtom,
 	maxSceneBytesAtom,
-	loadedFinishSource,
 	processAtom,
-	savedFinishSourceAtom,
 	saveLocationAtom,
 	showSidebarAtom
 } from '../../lib/stores/publisher-config-store'
@@ -119,7 +115,6 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 
 	let sceneManifest: SceneManifestResponse | null = null
 	let publishedMeta: PublishedSceneMetaResponse | null = null
-	let finishSource: string | null = null
 
 	if (sceneId && user?.id) {
 		const scene = await getScene(sceneId, user.id)
@@ -130,25 +125,22 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		projectId = scene.projectId
 		currentFolderId = scene.folderId
 
-		const [project, folder, manifest, scenePublishedMeta, finish] =
-			await Promise.all([
-				getProject(scene.projectId, user.id),
-				scene.folderId
-					? getSceneFolder(scene.folderId, user.id)
-					: Promise.resolve(null),
-				buildSceneManifest(
-					sceneId,
-					(assetId) => `/api/scenes/${sceneId}/assets/${assetId}`
-				),
-				getPublishedScenePreview(scene.projectId, sceneId).catch(() => null),
-				sceneSettingsService.readSceneFinishSource(sceneId).catch(() => null)
-			])
+		const [project, folder, manifest, scenePublishedMeta] = await Promise.all([
+			getProject(scene.projectId, user.id),
+			scene.folderId
+				? getSceneFolder(scene.folderId, user.id)
+				: Promise.resolve(null),
+			buildSceneManifest(
+				sceneId,
+				(assetId) => `/api/scenes/${sceneId}/assets/${assetId}`
+			),
+			getPublishedScenePreview(scene.projectId, sceneId).catch(() => null)
+		])
 
 		currentProjectName = project?.name ?? null
 		currentFolderName = folder?.name ?? null
 		sceneManifest = manifest
 		publishedMeta = scenePublishedMeta
-		finishSource = finish
 	} else if (!sceneId && user?.id) {
 		// New scene - read project/folder context from URL search params
 		const url = new URL(request.url)
@@ -194,8 +186,7 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		sceneManifest,
 		publishedMeta,
 		maxSceneBytes,
-		recentScenes,
-		finishSource
+		recentScenes
 	}
 
 	return loaderData as PublisherLoaderData
@@ -230,14 +221,6 @@ const PublisherLayoutContent = ({
 	const setMaxSceneBytes = useSetAtom(maxSceneBytesAtom)
 	useAuthResumeRevalidation({ enabled: Boolean(loaderData.user) })
 	useDeviceFinish()
-
-	const setSavedFinishSource = useSetAtom(savedFinishSourceAtom)
-	const { sceneId, finishSource } = loaderData
-	useLayoutEffect(() => {
-		setSavedFinishSource((saved) =>
-			loadedFinishSource(saved, sceneId, finishSource)
-		)
-	}, [sceneId, finishSource, setSavedFinishSource])
 
 	const { currentLocation, projectId, maxSceneBytes } = loaderData
 	useLayoutEffect(() => {
@@ -280,7 +263,6 @@ const PublisherLayoutContent = ({
 				  viewport.
 				*/}
 				<main className="flex h-dvh w-full flex-col overflow-hidden">
-					<UpgradeModal />
 					<ControlsOverlay {...loaderData}>
 						<Outlet />
 					</ControlsOverlay>

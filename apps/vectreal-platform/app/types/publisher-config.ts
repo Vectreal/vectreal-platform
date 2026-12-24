@@ -9,7 +9,14 @@ export type ComposeTool =
 	| 'animation'
 /** A control the published viewer draws for visitors (`visitor-controls.ts`). */
 export type VisitorControl =
-	'info' | 'hints' | 'fullscreen' | 'switcher' | 'playback' | 'back'
+	| 'info'
+	| 'hints'
+	| 'fullscreen'
+	| 'view'
+	| 'variants'
+	| 'switcher'
+	| 'playback'
+	| 'back'
 export interface SceneMetaState {
 	name: string
 	description: string

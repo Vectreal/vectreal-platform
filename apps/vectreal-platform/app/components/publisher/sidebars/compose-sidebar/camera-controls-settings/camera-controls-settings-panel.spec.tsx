@@ -13,10 +13,11 @@ import {
 	waitFor,
 	within
 } from '@testing-library/react'
+import { LEGACY_FRAMING_ASPECT } from '@vctrl/core/scene-camera'
 import { createStore, Provider } from 'jotai'
 import { useEffect } from 'react'
 import { BoxGeometry, Group, Mesh } from 'three'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EDITOR_VIEW_FOV } from '../../../../../constants/viewer-defaults'
 import {
@@ -28,6 +29,7 @@ import {
 	cameraToolPathAtom,
 	enterPreviewModeAtom,
 	openCameraInCameraToolAtom,
+	phoneFrameAtom,
 	viewMovedAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
@@ -289,6 +291,11 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		framingAspect: 16 / 9,
 		viewportAspect: 16 / 9
 	}
+	/** The view on screen as each test opens. */
+	const onScreen = { view: snapshot }
+	beforeEach(() => {
+		onScreen.view = snapshot
+	})
 
 	/**
 	 * Stands in for the viewer: its capture, which reads the view last put on
@@ -304,7 +311,7 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 		const capture = usePublisherViewerCapture()
 		useEffect(() => {
 			capture.registerCameraShow(show)
-			let shown = snapshot
+			let shown = onScreen.view
 			capture.registerSceneCameraSnapshotCapture(async () => shown)
 			capture.registerSceneCameraSnapshotRestore((view, onApplied) => {
 				shown = view
@@ -442,6 +449,42 @@ describe('CameraControlsSettingsPanel with a moved view', () => {
 			// Side's limits, the angles widened to take in the new view (35.3°).
 			constraints: { pan: false, tilt: { lowest: 0, highest: 36 } }
 		})
+	})
+
+	/** Your view taken on a phone-shaped stage, framed at it, on Side's lens. */
+	const takenOnPhone: SceneCameraSnapshot = {
+		...snapshot,
+		fov: 50,
+		framingAspect: 0.5,
+		viewportAspect: 0.5
+	}
+
+	it('keeps the camera’s framing when moved to your view in the phone frame', async () => {
+		onScreen.view = takenOnPhone
+		const { store } = await renderMoved(false, 'front')
+		act(() => store.set(phoneFrameAtom, true))
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Move camera to this view' })
+		)
+
+		await waitFor(() =>
+			expect(
+				store.get(cameraAtom).cameras?.find((c) => c.cameraId === 'side')
+					?.framingAspect
+			).toBe(LEGACY_FRAMING_ASPECT)
+		)
+	})
+
+	it('keeps the source camera’s framing for a camera saved in the phone frame', async () => {
+		onScreen.view = takenOnPhone
+		const { store } = await renderMoved(false, 'front')
+		act(() => store.set(phoneFrameAtom, true))
+		fireEvent.click(await toList())
+
+		await waitFor(() => expect(store.get(cameraAtom).cameras).toHaveLength(3))
+		expect(store.get(cameraAtom).cameras?.[2]?.framingAspect).toBe(
+			LEGACY_FRAMING_ASPECT
+		)
 	})
 
 	it('selects a camera without moving your view', async () => {

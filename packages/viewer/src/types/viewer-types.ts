@@ -1,5 +1,5 @@
 import type { ViewerCommandExecutor } from './viewer-interactions'
-import type { BakeBasis, CameraNarrowScreens } from '@vctrl/core'
+import type { BakeBasis, CameraConfig, CameraNarrowScreens } from '@vctrl/core'
 
 export interface SceneScreenshotOptions {
 	width?: number
@@ -13,6 +13,8 @@ export interface SceneScreenshotOptions {
 	 * This is useful for capturing thumbnails from the default camera perspective.
 	 */
 	targetCameraId?: string
+	/** A camera to shoot through instead, such as one about to be stored. */
+	camera?: CameraConfig
 }
 
 export interface SceneCameraSnapshot {

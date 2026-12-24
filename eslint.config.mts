@@ -453,7 +453,7 @@ export default defineConfig(tseslint.configs.recommended, [
 		}
 	},
 	{
-		// The product-shot capture, home-hero and share-card bakes, lighting
+		// The product-shot, shop-still and tour-still captures, home-hero and share-card bakes, lighting
 		// thumbnail render and model normalize scripts drive a browser with
 		// Playwright, and the timing run also talks to the CLI over MCP. They are
 		// run by hand against a local stack and never imported by the app, so
@@ -469,6 +469,8 @@ export default defineConfig(tseslint.configs.recommended, [
 					ignoredFiles: [
 						...dependencyCheckOptions.ignoredFiles,
 						'{projectRoot}/scripts/capture-home-product-shots.ts',
+						'{projectRoot}/scripts/capture-home-shop-stills.ts',
+						'{projectRoot}/scripts/capture-home-tour-stills.ts',
 						'{projectRoot}/scripts/bake-home-hero.ts',
 						'{projectRoot}/scripts/bake-share-cards.ts',
 						'{projectRoot}/scripts/render-lighting-thumbnails.ts',

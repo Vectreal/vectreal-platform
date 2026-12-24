@@ -227,7 +227,7 @@ const buildScreenshotDataUrl = async (
 	 * shape; a live frame cropped to the region shows the gradient cropped too.
 	 */
 	framedForOutput: boolean,
-	options: Required<Omit<SceneScreenshotOptions, 'targetCameraId'>>,
+	options: Required<Omit<SceneScreenshotOptions, 'targetCameraId' | 'camera'>>,
 	backdrop?: SceneBackdrop | null
 ): Promise<string> => {
 	const outputCanvas = document.createElement('canvas')
@@ -414,8 +414,10 @@ const SceneModel = memo((props: ModelProps) => {
 
 	const captureScreenshot = useCallback<SceneScreenshotCapture>(
 		async (inputOptions) => {
-			const options: Required<Omit<SceneScreenshotOptions, 'targetCameraId'>> &
-				Pick<SceneScreenshotOptions, 'targetCameraId'> = {
+			const options: Required<
+				Omit<SceneScreenshotOptions, 'targetCameraId' | 'camera'>
+			> &
+				Pick<SceneScreenshotOptions, 'targetCameraId' | 'camera'> = {
 				...DEFAULT_SCREENSHOT_OPTIONS,
 				...inputOptions
 			}
@@ -425,7 +427,6 @@ const SceneModel = memo((props: ModelProps) => {
 			const live = {
 				position: activeCamera.position,
 				target: controls?.target?.clone() ?? new Vector3(),
-				fov: activeCamera.fov,
 				// A camera inside the model widens its lens for the output.
 				modelBounds: worldBounds(object)
 			}
@@ -459,15 +460,26 @@ const SceneModel = memo((props: ModelProps) => {
 			// viewer shows on a viewport of that shape.
 			let pose: CapturePose | null = null
 
-			if (options.targetCameraId && cameraOptions?.cameras) {
+			if (options.camera) {
+				pose = resolveCapturePose(
+					[options.camera],
+					options.camera.cameraId,
+					live,
+					outputAspect,
+					null,
+					limits,
+					captureDistanceLimits
+				)
+			} else if (options.targetCameraId && cameraOptions?.cameras) {
 				const targetCameraConfig = cameraOptions.cameras.find(
 					(c) => c.cameraId === options.targetCameraId
 				)
 
 				if (targetCameraConfig) {
-					// Fallbacks (a missing target, fov or position) read the live
-					// values at capture start, and a camera with no pose at all
-					// stands where the scene opened.
+					// Fallbacks (a missing target or position) read the live
+					// values at capture start, a missing fov is the default
+					// camera's, and a camera with no pose at all stands where the
+					// scene opened.
 					pose = resolveCapturePose(
 						cameraOptions.cameras,
 						targetCameraConfig.cameraId,

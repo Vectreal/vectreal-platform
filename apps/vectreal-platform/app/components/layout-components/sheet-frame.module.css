@@ -71,6 +71,11 @@
 .sheet[data-spacious] .cell[data-flush] {
 	padding-bottom: 0;
 }
+/* A band that is one ruled row starts on its own rule too. */
+.cell[data-flush='both'],
+.sheet[data-spacious] .cell[data-flush='both'] {
+	padding-top: 0;
+}
 
 /*
   The sheet's one break: edge to edge, over the column rules, in the opposite

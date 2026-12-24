@@ -143,6 +143,7 @@ vi.mock('./use-embed-api-keys', () => ({
 			createKey: vi.fn(),
 			creating: false,
 			createError: null,
+			createLimit: null,
 			retry: vi.fn(),
 			loading: false
 		}
@@ -217,7 +218,7 @@ describe('the snippet by default', () => {
 		const snippet = container.querySelector('pre')?.textContent ?? ''
 		expect(snippet).toContain(`/embed/${PROJECT_ID}/${SCENE_ID}`)
 		expect(snippet).not.toContain('token=')
-		expect(button(EMBED_COPY.copyHtml)).toHaveProperty('disabled', false)
+		expect(button(EMBED_COPY.copyUrl)).toHaveProperty('disabled', false)
 	})
 
 	it('hides the key picker until a key is asked for', () => {
@@ -297,7 +298,7 @@ describe('the copy actions wait for a key', () => {
 
 		expect(screen.getByText(EMBED_COPY.embedCodeLabel)).not.toBeNull()
 		expect(button(EMBED_COPY.testEmbedUrl)).toHaveProperty('disabled', false)
-		expect(button(EMBED_COPY.copyHtml)).toHaveProperty('disabled', false)
+		expect(button(EMBED_COPY.copyUrl)).toHaveProperty('disabled', false)
 		expect(button(EMBED_COPY.copyOptions)).toHaveProperty('disabled', false)
 		expect(document.querySelector('pre')).not.toBeNull()
 	})
@@ -457,9 +458,9 @@ describe('the split copy button', () => {
 		renderPanel()
 
 		expect(openCopyMenu().map((item) => item.textContent)).toEqual([
+			EMBED_COPY.copyUrl,
 			EMBED_COPY.copyHtml,
-			EMBED_COPY.copySdk,
-			EMBED_COPY.copyUrl
+			EMBED_COPY.copySdk
 		])
 	})
 })
@@ -655,6 +656,7 @@ describe('the snippet without the size fields', () => {
 	it('carries the default box the builder falls back to', () => {
 		withLiveKey()
 		const { container } = renderPanel()
+		selectTab(EMBED_COPY.tabHtml)
 
 		const snippet = container.querySelector('pre')?.textContent ?? ''
 
@@ -692,11 +694,17 @@ describe('the snippet without the size fields', () => {
 		withLiveKey()
 		const { container } = renderPanel()
 
+		// The URL first, and the one shown: a line to read, not a page of markup.
 		expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+			EMBED_COPY.tabUrl,
 			EMBED_COPY.tabHtml,
-			EMBED_COPY.tabSdk,
-			EMBED_COPY.tabUrl
+			EMBED_COPY.tabSdk
 		])
+		expect(
+			screen
+				.getByRole('tab', { name: EMBED_COPY.tabUrl })
+				.getAttribute('aria-selected')
+		).toBe('true')
 		expect(container.querySelectorAll('input')).toHaveLength(0)
 		expect(screen.queryByLabelText(/width/i)).toBeNull()
 		expect(screen.queryByLabelText(/height/i)).toBeNull()
@@ -799,6 +807,26 @@ describe('the allowed-domains readout', () => {
 
 		expect(chipList()).toBeNull()
 	})
+
+	it.each([
+		['once the keys answer', () => undefined, 1],
+		['while they load', () => (hasAnswer = false), 0],
+		[
+			'when they are refused',
+			() => (loadError = 'You do not have permission to view API keys'),
+			0
+		]
+	])(
+		'offers the project settings only to someone the keys answer, %s',
+		(_case, arrange, links) => {
+			arrange()
+			renderPanel()
+
+			expect(
+				sectionOf(EMBED_COPY.accessTitle)?.querySelectorAll('a[href$="/edit"]')
+			).toHaveLength(links)
+		}
+	)
 
 	it('shows the domains as chips once they are known', () => {
 		allowedDomains = ['shop.example.com', '*.myshop.com']
@@ -939,6 +967,7 @@ describe('the coding agent prompt', () => {
 		withLiveKey()
 		renderPanel()
 
+		selectTab(EMBED_COPY.tabHtml)
 		fireEvent.click(button(EMBED_COPY.copyHtml))
 		const snippet = writeText.mock.calls.at(-1)?.[0] ?? ''
 

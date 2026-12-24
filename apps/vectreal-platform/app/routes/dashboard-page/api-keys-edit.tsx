@@ -21,7 +21,6 @@ import {
 } from '@shared/components/ui/form'
 import { Input } from '@shared/components/ui/input'
 import { Textarea } from '@shared/components/ui/textarea'
-import { useSetAtom } from 'jotai/react'
 import { AlertCircle, Save } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
@@ -40,7 +39,7 @@ import {
 	ProjectMultiSelect,
 	type ProjectOption
 } from '../../components/dashboard'
-import { FeatureUnavailablePanel } from '../../components/upgrade/feature-unavailable-panel'
+import { LimitNotice } from '../../components/upgrade/limit-notice'
 import { useRouteDrawer } from '../../hooks/use-route-drawer'
 import {
 	getApiKeyById,
@@ -48,16 +47,13 @@ import {
 } from '../../lib/domain/auth/api-key-repository.server'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import {
-	getOrgSubscription,
 	hasEntitlement,
 	getRecommendedUpgrade
 } from '../../lib/domain/billing/entitlement-service.server'
+import { resolveUpgradeAction } from '../../lib/domain/billing/upgrade-action.server'
+import { DashboardPermissionError } from '../../lib/domain/dashboard/dashboard-operations'
 import { getUserProjects } from '../../lib/domain/project/project-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
-import {
-	buildUpgradeModalState,
-	upgradeModalAtom
-} from '../../lib/stores/upgrade-modal-store'
 import { Route } from './+types/api-keys-edit'
 
 const apiKeyEditSchema = z.object({
@@ -86,7 +82,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	}
 
 	const [apiKeyData, userProjects] = await Promise.all([
-		getApiKeyById(keyId, user.id),
+		getApiKeyById(keyId, user.id).catch((error: unknown) => {
+			if (!(error instanceof DashboardPermissionError)) throw error
+			throw new Response(error.message, { status: 403 })
+		}),
 		getUserProjects(user.id)
 	])
 
@@ -94,10 +93,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw new Response('API key not found', { status: 404 })
 	}
 
-	const [entitlement, subscription] = await Promise.all([
-		hasEntitlement(apiKeyData.organization.id, 'org_api_keys'),
-		getOrgSubscription(apiKeyData.organization.id)
-	])
+	// The effective plan: a canceled Team organization is on Free.
+	const entitlement = await hasEntitlement(
+		apiKeyData.organization.id,
+		'org_api_keys'
+	)
 
 	return data({
 		/*
@@ -129,8 +129,15 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		userProjects,
 		apiKeyAccess: {
 			granted: entitlement.granted,
-			plan: subscription.plan,
-			upgradeTo: getRecommendedUpgrade(subscription.plan)
+			plan: entitlement.effectivePlan,
+			// Resolved only where the notice is drawn.
+			upgrade: entitlement.granted
+				? null
+				: await resolveUpgradeAction({
+						organizationId: apiKeyData.organization.id,
+						actorUserId: user.id,
+						upgradeTo: getRecommendedUpgrade(entitlement.effectivePlan)
+					})
 		}
 	})
 }
@@ -164,18 +171,15 @@ export async function action({ request, params }: Route.ActionArgs) {
 		)
 
 		if (!entitlementDecision.granted) {
+			/*
+			  The loader already draws the notice for an organization without
+			  keys and the form is shut, so this is the race where access
+			  changed between load and submit: the message is enough.
+			*/
 			return data(
 				{
 					error:
-						'API key editing is not available for this organization right now. Please check organization access or billing state.',
-					upgrade: {
-						reason: 'feature_not_available' as const,
-						message:
-							'API key editing is not available for this organization right now. Please check organization access or billing state.',
-						plan: entitlementDecision.effectivePlan,
-						upgradeTo: getRecommendedUpgrade(entitlementDecision.effectivePlan),
-						actionAttempted: 'api_key_edit'
-					}
+						'API key editing is not available for this organization right now. Please check organization access or billing state.'
 				},
 				{ status: 403 }
 			)
@@ -202,6 +206,13 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 		return redirect('/dashboard/api-keys')
 	} catch (error) {
+		// The 404 above, which is an answer of its own.
+		if (error instanceof Response) throw error
+		if (error instanceof DashboardPermissionError) {
+			// No error status, so the loader runs again and refuses the page.
+			return data({ error: error.message })
+		}
+
 		// Handle Zod validation errors
 		if (error instanceof ZodError) {
 			const fieldErrors: Record<string, string> = {}
@@ -232,7 +243,6 @@ export default function ApiKeysEditPage({
 	loaderData
 }: Route.ComponentProps) {
 	const { apiKeyData, userProjects, apiKeyAccess } = loaderData
-	const setUpgradeModal = useSetAtom(upgradeModalAtom)
 	const location = useLocation()
 	const params = useParams()
 
@@ -272,25 +282,10 @@ export default function ApiKeysEditPage({
 
 	// Show error toast
 	useEffect(() => {
-		if (
-			actionData &&
-			typeof actionData === 'object' &&
-			'upgrade' in actionData &&
-			actionData.upgrade &&
-			typeof actionData.upgrade === 'object'
-		) {
-			setUpgradeModal(
-				buildUpgradeModalState(
-					actionData.upgrade as Parameters<typeof buildUpgradeModalState>[0]
-				)
-			)
-			if ('error' in actionData && actionData.error) {
-				toast.error(String(actionData.error))
-			}
-		} else if (actionData && 'error' in actionData && actionData.error) {
+		if (actionData && 'error' in actionData && actionData.error) {
 			toast.error(actionData.error)
 		}
-	}, [actionData, setUpgradeModal])
+	}, [actionData])
 
 	const drawer = useRouteDrawer({ isOpen, closeTo: '/dashboard/api-keys' })
 
@@ -317,11 +312,12 @@ export default function ApiKeysEditPage({
 
 				<div className="overflow-y-auto p-6">
 					{!apiKeyAccess.granted && (
-						<FeatureUnavailablePanel
+						<LimitNotice
+							className="mb-6"
 							title="API key editing is temporarily unavailable"
-							description="This organization currently cannot edit API keys. Check billing state or organization access and try again."
+							body="This organization currently cannot edit API keys. Check billing state or organization access and try again."
 							plan={apiKeyAccess.plan}
-							upgradeTo={apiKeyAccess.upgradeTo}
+							upgrade={apiKeyAccess.upgrade}
 							actionAttempted="api_key_edit"
 						/>
 					)}

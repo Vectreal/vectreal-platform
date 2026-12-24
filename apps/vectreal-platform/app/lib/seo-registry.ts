@@ -1,10 +1,14 @@
 import {
+	AGENCY_PAGE_COPY,
+	ENTERPRISE_FROM_PRICE,
+	PLAN_FALLBACK_PRICES,
 	PLAN_OFFERS,
 	PLAN_PRICE_CURRENCY,
 	PLATFORM_FEATURE_LIST,
 	PLATFORM_SOCIAL_DESCRIPTION,
 	PLATFORM_TAGLINE,
-	PRICING_PAGE_COPY
+	PRICING_PAGE_COPY,
+	SERVICE_PRICES
 } from '../constants/product-copy'
 import { SITE_URL, type SeoPageDefinition } from './seo'
 import { normalizeSlug } from './utils/slug'
@@ -28,7 +32,7 @@ export interface BreadcrumbItem {
 
 export const PUBLIC_SEO_PAGES = {
 	home: {
-		title: 'Vectreal - Show your products in 3D on your website',
+		title: 'Vectreal - Your products in 3D, everywhere',
 		description: PLATFORM_SOCIAL_DESCRIPTION,
 		canonical: '/'
 	},
@@ -42,6 +46,11 @@ export const PUBLIC_SEO_PAGES = {
 		*/
 		description: PRICING_PAGE_COPY.description,
 		canonical: '/pricing'
+	},
+	agencies: {
+		title: 'For agencies - Vectreal',
+		description: AGENCY_PAGE_COPY.description,
+		canonical: '/agencies'
 	},
 	newsroom: {
 		title: 'Newsroom - Vectreal',
@@ -159,6 +168,63 @@ export function buildWebSiteJsonLd() {
 	}
 }
 
+const CURRENCY = PLAN_PRICE_CURRENCY.toUpperCase()
+
+/*
+  What each plan costs, as a search engine reads a price: Free at zero, Team
+  per month at the list price, Enterprise as a floor it is quoted from. The
+  services follow as one-time offers, apart from the plans, as the pricing page
+  sets them. Every figure is read from the owners in product-copy.
+*/
+function planPrice(plan: (typeof PLAN_OFFERS)[number]['plan']) {
+	switch (plan) {
+		case 'free':
+			return { price: '0', priceCurrency: CURRENCY }
+		case 'business':
+			return {
+				priceSpecification: {
+					'@type': 'UnitPriceSpecification',
+					price: String(PLAN_FALLBACK_PRICES.business.monthly),
+					priceCurrency: CURRENCY,
+					unitCode: 'MON',
+					unitText: 'MONTH'
+				}
+			}
+		case 'enterprise':
+			return {
+				priceSpecification: {
+					'@type': 'UnitPriceSpecification',
+					minPrice: String(ENTERPRISE_FROM_PRICE),
+					priceCurrency: CURRENCY,
+					unitCode: 'MON',
+					unitText: 'MONTH'
+				}
+			}
+	}
+}
+
+const SERVICE_OFFERS = [
+	{
+		'@type': 'Offer',
+		name: PRICING_PAGE_COPY.starterProject.title,
+		description: PRICING_PAGE_COPY.starterProject.body,
+		price: String(SERVICE_PRICES.starterProject),
+		priceCurrency: CURRENCY
+	},
+	{
+		'@type': 'Offer',
+		name: PRICING_PAGE_COPY.customWork.title,
+		description: PRICING_PAGE_COPY.customWork.body,
+		priceSpecification: {
+			'@type': 'UnitPriceSpecification',
+			price: String(SERVICE_PRICES.customWorkPerDay),
+			priceCurrency: CURRENCY,
+			unitCode: 'DAY',
+			unitText: 'DAY'
+		}
+	}
+]
+
 function buildWebApplicationJsonLd() {
 	return {
 		'@context': 'https://schema.org',
@@ -169,14 +235,15 @@ function buildWebApplicationJsonLd() {
 		applicationCategory: 'BusinessApplication',
 		operatingSystem: 'Web',
 		featureList: [...PLATFORM_FEATURE_LIST],
-		offers: PLAN_OFFERS.map(({ plan, name, description }) => ({
-			'@type': 'Offer',
-			name,
-			description,
-			...(plan === 'free'
-				? { price: '0', priceCurrency: PLAN_PRICE_CURRENCY.toUpperCase() }
-				: {})
-		})),
+		offers: [
+			...PLAN_OFFERS.map(({ plan, name, description }) => ({
+				'@type': 'Offer',
+				name,
+				description,
+				...planPrice(plan)
+			})),
+			...SERVICE_OFFERS
+		],
 		publisher: { '@id': `${SITE_URL}/#organization` }
 	}
 }

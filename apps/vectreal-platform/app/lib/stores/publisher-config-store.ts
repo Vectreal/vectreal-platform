@@ -32,6 +32,7 @@ import type { SaveLocationTarget } from '../../types/publisher-scene'
 import type {
 	PublishExportOutcome,
 	PublishExportProgress,
+	StudioFinishInputs,
 	StudioFinishPlan
 } from '../../workers/publish-export.worker.types'
 import type { StudioFinishFailure } from '../domain/scene/client/studio-finish-reasons'
@@ -107,6 +108,34 @@ const materialHoverAtom = atom<number | null>(null)
  * open. An object, so a second pick of the same material is a change too.
  */
 const materialPickAtom = atom<{ place: number } | null>(null)
+
+/**
+ * The material variant the Variants tool shows on the stage in place of the
+ * one the scene opens on, while the author looks at it. Null shows the saved
+ * one; `{ variant: null }` shows the model's own materials. Never saved.
+ */
+const materialVariantPreviewAtom = atom<{ variant: string | null } | null>(null)
+
+/**
+ * The material variants of the model on the stage and the one it shows now,
+ * as the viewer last reported them (`material_variant_changed`): the names a
+ * visitor's viewer offers, and the preview, the saved one or one a visitor's
+ * picker on the stage chose. `variant` is null while it shows the model's own
+ * materials.
+ */
+const NO_STAGE_MATERIAL_VARIANTS = {
+	variant: null,
+	variants: []
+} as const satisfies StageMaterialVariants
+
+interface StageMaterialVariants {
+	variant: string | null
+	variants: readonly string[]
+}
+
+const stageMaterialVariantsAtom = atom<StageMaterialVariants>(
+	NO_STAGE_MATERIAL_VARIANTS
+)
 
 /**
  * What the Materials tool's Check UVs shows on the model in place of its
@@ -279,6 +308,16 @@ const viewArrivedAtom = atom(null, (_get, set, cameraId: string) => {
 })
 
 const isPreviewModeAtom = atom((get) => get(previewModeStateAtom).active)
+
+/**
+ * Whether the lens on screen is your view's own (`EDITOR_VIEW_FOV`) rather
+ * than a camera's: the one rule for it. Moved off a camera, yes; in Preview,
+ * or looking through a camera, the view is that camera, lens and all.
+ */
+const viewHasOwnLensAtom = atom(
+	(get) =>
+		get(viewMovedAtom) && !get(isPreviewModeAtom) && !get(lookThroughAtom)
+)
 
 /**
  * Whether the Publish view (Publish settings) is the publish panel's open
@@ -757,8 +796,8 @@ interface BakePreview {
 	/** What its bakes read, so a model changed in nothing else keeps it. */
 	finishInput?: PublishExportOutcome['finishInput']
 	/**
-	 * The saved scene and finish source this device keeps this finish under,
-	 * once restored from it or written to it, so it is not written again.
+	 * The key this device keeps this finish under (`keptFinishKey`), once
+	 * restored from it or written to it, so it is not written again.
 	 */
 	keptAs?: string
 	durationMs?: number
@@ -769,37 +808,15 @@ interface BakePreview {
 const bakePreviewAtom = atom<BakePreview | null>(null)
 
 /**
- * What the saved scene's studio finish would be made from, as the server
- * describes it (`describeFinishSource`), for the scene it was read for. Set
- * from the publisher loader and from each save, and the key the finish this
- * device keeps is stored and found under. Null before either has answered.
- */
-type SavedFinishSource = { sceneId: string; source: string | null } | null
-const savedFinishSourceAtom = atom<SavedFinishSource>(null)
-
-/**
- * What the publisher loader contributes: the open scene's source as it
- * loaded, once per scene. After that each save sets it as it lands, since a
- * revalidation answering after a later save, or after another device saved,
- * would describe a model other than the one on screen.
- */
-function loadedFinishSource(
-	saved: SavedFinishSource,
-	sceneId: string | null,
-	source: string | null
-): SavedFinishSource {
-	if (!sceneId) return null
-	return saved?.sceneId === sceneId ? saved : { sceneId, source }
-}
-
-/**
- * Which materials each studio finish bake could take, for the document and
- * optimization pass it was planned from. Read through `useStudioFinishPlan`,
- * which ignores a plan made for any other document or pass.
+ * Which materials each studio finish bake could take, and what each set of
+ * bakes would read, for the document and optimization pass it was planned
+ * from. Read through `useStudioFinishPlan` and `useStudioFinishInputs`, which
+ * ignore a plan made for any other document or pass.
  */
 interface StudioFinishPlanState {
 	source: { document: unknown; passRevision: number }
 	plan: StudioFinishPlan
+	inputs: StudioFinishInputs
 }
 
 const studioFinishPlanAtom = atom<StudioFinishPlanState | null>(null)
@@ -819,6 +836,9 @@ export {
 	materialHoverAtom,
 	materialPickAtom,
 	materialPreviewAtom,
+	materialVariantPreviewAtom,
+	NO_STAGE_MATERIAL_VARIANTS,
+	stageMaterialVariantsAtom,
 	uvCheckAtom,
 	isFinishDisplayedAtom,
 	modelCamerasAtom,
@@ -838,8 +858,6 @@ export {
 	comparedEnvironmentQualityAtom,
 	stageLightingAtom,
 	bakePreviewAtom,
-	savedFinishSourceAtom,
-	loadedFinishSource,
 	studioFinishPlanAtom,
 	viewDirectionAtom,
 	activeCameraPropertyAtom,
@@ -866,6 +884,7 @@ export {
 	viewArrivalsAtom,
 	viewArrivedAtom,
 	viewMovedAtom,
+	viewHasOwnLensAtom,
 	viewportControlsAtom,
 	cameraToolOpenRequestAtom,
 	cameraLimitsFocusAtom,

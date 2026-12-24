@@ -1,5 +1,6 @@
 import { buildDefaultCameraSignature } from '../scene-camera'
 
+import type { SceneStatsData } from '../../../../types/api'
 import type { SceneMetaState } from '../../../../types/publisher-config'
 import type { OptimizationReport, SceneSettings } from '@vctrl/core'
 
@@ -145,6 +146,20 @@ export const hasOptimizationChanges = ({
 
 	return hasReportChanges || passRevision !== savedPassRevision
 }
+
+/**
+ * Whether a save has to bring the model's counts because the scene has none: a
+ * new scene, or one whose row is known to lack them. Stats that are missing or
+ * another scene's say nothing about this one, and a reopened scene's report
+ * measures its saved version as if nothing had been optimized, so sending it
+ * then could overwrite what an earlier pass recorded.
+ */
+export const lacksModelCounts = (
+	stats: SceneStatsData | null,
+	sceneId: null | string
+): boolean =>
+	sceneId === null ||
+	(stats?.sceneId === sceneId && !stats.baseline && !stats.optimized)
 
 interface UnsavedChangesArgs {
 	suppressDirtyDetection: boolean

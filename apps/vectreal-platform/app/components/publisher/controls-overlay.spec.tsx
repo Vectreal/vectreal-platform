@@ -223,7 +223,6 @@ vi.mock('./sidebars/publish-sidebar/sections/use-publish-scene', () => ({
 
 const loaderData: PublisherLoaderData = {
 	isMobileRequest: false,
-	finishSource: null,
 	user: null,
 	sceneId: null,
 	projectId: null,

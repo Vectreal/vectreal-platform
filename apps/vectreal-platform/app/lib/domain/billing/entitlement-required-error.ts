@@ -21,12 +21,15 @@ import type {
  * distinction, so a thrower only says which entitlement is missing and why.
  */
 export class EntitlementRequiredError extends Error {
+	/** The organization refused, which is where a payment or upgrade goes. */
+	readonly organizationId: string
 	readonly entitlementKey: EntitlementKey
 	readonly plan: Plan
 	readonly billingState: BillingState
 	readonly upgradeTo: Plan | null
 
 	constructor(params: {
+		organizationId: string
 		entitlementKey: EntitlementKey
 		plan: Plan
 		billingState: BillingState
@@ -35,6 +38,7 @@ export class EntitlementRequiredError extends Error {
 	}) {
 		super(params.message)
 		this.name = 'EntitlementRequiredError'
+		this.organizationId = params.organizationId
 		this.entitlementKey = params.entitlementKey
 		this.plan = params.plan
 		this.billingState = params.billingState

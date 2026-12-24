@@ -35,6 +35,7 @@ import {
 	ShadowsProps
 } from '@vctrl/core'
 import {
+	canTurn,
 	resolveCameraConstraints,
 	resolveCameraMotion,
 	resolveHotspotCameraTargets,
@@ -60,6 +61,7 @@ import {
 	AnimationControls,
 	CameraControls,
 	Canvas,
+	MaterialVariantPicker,
 	Overlay,
 	SceneViewReturn
 } from './components'
@@ -107,7 +109,9 @@ import { useModelFrame, type ModelKey } from './components/scene/model-frame'
 import { prefersReducedMotion } from './components/scene/reduced-motion'
 import SceneDoubleClickFocus from './components/scene/scene-double-click-focus'
 import { preloadEnvironmentFiles } from './components/scene/scene-environment'
-import SceneKeyboardControls from './components/scene/scene-keyboard-controls'
+import SceneKeyboardControls, {
+	type ViewerKeyPress
+} from './components/scene/scene-keyboard-controls'
 import { litLights } from './components/scene/scene-lighting'
 import {
 	resolveHotspotViewName,
@@ -123,6 +127,7 @@ import {
 	TapToDeactivateButton,
 	tapToActivateWords
 } from './components/tap-to-activate'
+import { VariantFadeCapture, type VariantFade } from './components/variant-fade'
 import { ViewerKeysContext } from './components/viewer-keys-context'
 import {
 	useResolvedViewerMessages,
@@ -136,6 +141,7 @@ import { useLoadEvents, useViewerLoadProgress } from './hooks/use-load-progress'
 import { useMaterialVariants } from './hooks/use-material-variants'
 import { useSceneViewReturn } from './hooks/use-scene-view-return'
 import { useSrcModel } from './hooks/use-src-model'
+import { useVariantSwatches } from './hooks/use-variant-swatches'
 import { useViewerColorScheme } from './hooks/use-viewer-color-scheme'
 import { useViewerLoading } from './hooks/use-viewer-loading'
 
@@ -552,6 +558,11 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 */
 	showFullscreenButton?: boolean
 	/**
+	 * Zoom, turn and reset buttons at the right edge, for visitors who cannot
+	 * drag or pinch. Default false.
+	 */
+	showViewButtons?: boolean
+	/**
 	 * Whether the viewer shows a short line on how to move the scene once it
 	 * is ready, worded for touch, mouse or keys and for the controls that are
 	 * on, on the lower edge. Default false. Gone on the first interaction and
@@ -599,6 +610,13 @@ export interface VectrealViewerProps extends PropsWithChildren {
 	 * wants the same look in its own layout.
 	 */
 	showAnimationControls?: boolean
+	/**
+	 * Whether the viewer draws its material variant picker, for a model with
+	 * two or more variants. Default false. It switches through
+	 * `set_material_variant`, so `material_variant_changed` follows it; the
+	 * picker is exported as `MaterialVariantPicker` for a host's own layout.
+	 */
+	showMaterialVariantPicker?: boolean
 	/**
 	 * Whether the viewer draws its own switcher between the scene cameras.
 	 * Default true.
@@ -946,6 +964,9 @@ const SceneScreenAnchors = lazy(
 	() => import('./components/scene/scene-screen-anchors')
 )
 
+// The view buttons, in a chunk only a scene that shows them loads.
+const ViewControls = lazy(() => import('./components/view-controls'))
+
 const defaultLoader = (progress: LoadProgress | null) => (
 	<ViewerLoadProgress progress={progress} />
 )
@@ -999,12 +1020,14 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 		revealHotspotContent,
 		showSceneViewReturn = true,
 		showFullscreenButton = false,
+		showViewButtons = false,
 		showInteractionHint = false,
 		interactionHintMode = 'once',
 		interactionStart = 'immediate',
 		locale,
 		messages: messageOverrides,
 		showAnimationControls = true,
+		showMaterialVariantPicker = false,
 		showCameraControls = true,
 		// Editor affordances
 		shadowLightEditable,
@@ -1213,14 +1236,34 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 	const { forwardCommand: forwardAnimationCommand } = animation
 
 	const redrawScene = useCallback(() => redrawRequest.current?.(), [])
+	// Set by the canvas's `VariantFadeCapture`, which lays its copies in `variantFadeHolder`.
+	const variantFade = useRef<VariantFade | null>(null)
+	const variantFadeHolder = useRef<HTMLDivElement>(null)
+	const fadeVariant = useCallback<VariantFade>(
+		(show) => (variantFade.current ?? ((now) => now()))(show),
+		[]
+	)
 	const materialVariants = useMaterialVariants({
 		model,
 		displayedModel,
 		variant: materialVariant,
 		onInteractionEvent,
-		redraw: redrawScene
+		redraw: redrawScene,
+		fade: fadeVariant
 	})
 	const { execute: executeMaterialVariant } = materialVariants
+	// Two variants at least: a picker with one segment chooses nothing.
+	const showVariantPicker =
+		showMaterialVariantPicker && materialVariants.variants.length > 1
+	const variantSwatches = useVariantSwatches(
+		displayedModel ?? model,
+		showVariantPicker
+	)
+	const selectMaterialVariant = useCallback(
+		(variant: string) =>
+			executeMaterialVariant({ type: 'set_material_variant', variant }),
+		[executeMaterialVariant]
+	)
 
 	// Filled in below, once the camera state it reads exists. A ref keeps the
 	// command executor's identity independent of every camera change.
@@ -1619,6 +1662,12 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 			activeCameraId
 		]
 	)
+	// The key press the view buttons send, filled from inside the canvas.
+	const pressViewerKey = useRef<ViewerKeyPress | null>(null)
+	const pressViewButton = useCallback(
+		(key: string) => pressViewerKey.current?.(key),
+		[]
+	)
 	const returnHome = useCallback(() => {
 		if (activeCameraId !== null) activateCamera(activeCameraId)
 	}, [activeCameraId, activateCamera])
@@ -1640,6 +1689,23 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 				: viewerKeys,
 		[inputLocked, viewerKeys]
 	)
+	/*
+	  The view buttons offer what a visitor gets at the camera in view: its own
+	  limits under the visitor's controls, even on a free editing camera, and
+	  turning only where the camera has room to turn.
+	*/
+	const viewButtonKeys = useMemo(() => {
+		const visitor = resolveCameraConstraints(
+			aimedCameras?.find((camera) => camera.cameraId === cameraInViewId)
+				?.constraints,
+			visitorLimits
+		)
+		return {
+			zoom: liveKeys.zoom && visitor.zoom,
+			rotate: liveKeys.rotate && canTurn(visitor),
+			home: liveKeys.home
+		}
+	}, [aimedCameras, cameraInViewId, visitorLimits, liveKeys])
 	const setTapStartedAndFocus = useCallback(
 		(started: boolean) => {
 			setTapStarted(started)
@@ -1828,83 +1894,115 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 							onContextLossEvent={handleContextLossEvent}
 							renderFailure={renderFailure}
 							overlay={
-								<Overlay
-									loadingState={loadingState}
-									onLoaderFadeOutComplete={completeLoadingTransition}
-									popover={popover}
-									animationControls={
-										animation.showControls ? (
-											<AnimationControls
-												playing={animation.status.playing}
-												complete={animation.status.complete}
-												onToggle={animation.toggle}
-												onRestart={animation.restart}
-											/>
-										) : null
-									}
-									cameraControls={
-										showCameraSwitcher ? (
-											<CameraControls
-												className={CHROME_PLACEMENT.cameraControls}
-												cameras={sceneViewCameras}
-												activeCameraId={activeCameraId}
-												offListLabel={resolveHotspotViewName(
-													activeCameraId,
-													hotspots ?? []
-												)}
-												onSelect={activateCamera}
-											/>
-										) : null
-									}
-									sceneViewReturn={
-										showSceneViewReturn ? (
-											<SceneViewReturn
-												hotspotName={sceneViewReturn.hotspot?.name ?? null}
-												onReturn={returnToSceneView}
-												focusOnLeave={container}
-											/>
-										) : null
-									}
-									fullscreenControl={
-										showFullscreenButton ? (
-											<FullscreenControl target={container} />
-										) : null
-									}
-									interactionHand={
-										interactionHint.demo.playing ? (
-											<Suspense fallback={null}>
-												<InteractionHand ref={interactionHand} />
-											</Suspense>
-										) : null
-									}
-									interactionHint={
-										interactionHint.visible && interactionHintText ? (
-											<InteractionHint
-												text={interactionHintText}
-												aboveSwitcher={showCameraSwitcher}
-											/>
-										) : null
-									}
-									tapToActivate={
-										tapWords && inputLocked ? (
-											<TapToActivateButton
-												text={tapWords.start}
-												onActivate={() => setTapStartedAndFocus(true)}
-											/>
-										) : null
-									}
-									tapToDeactivate={
-										tapWords && !inputLocked ? (
-											<TapToDeactivateButton
-												text={tapWords.done}
-												label={tapWords.doneLabel}
-												onDeactivate={() => setTapStartedAndFocus(false)}
-											/>
-										) : null
-									}
-									loader={loader}
-									loadingThumbnail={loadingThumbnail}
-								/>
+								<>
+									<div
+										ref={variantFadeHolder}
+										aria-hidden
+										className="vv:pointer-events-none vv:absolute vv:inset-0 vv:[&>canvas]:absolute vv:[&>canvas]:size-full"
+									/>
+									<Overlay
+										loadingState={loadingState}
+										onLoaderFadeOutComplete={completeLoadingTransition}
+										popover={popover}
+										animationControls={
+											animation.showControls ? (
+												<AnimationControls
+													playing={animation.status.playing}
+													complete={animation.status.complete}
+													onToggle={animation.toggle}
+													onRestart={animation.restart}
+												/>
+											) : null
+										}
+										materialVariantPicker={
+											showVariantPicker ? (
+												<MaterialVariantPicker
+													variants={materialVariants.variants}
+													shown={materialVariants.shown}
+													swatches={variantSwatches}
+													onSelect={selectMaterialVariant}
+												/>
+											) : null
+										}
+										cameraControls={
+											showCameraSwitcher ? (
+												<CameraControls
+													className={CHROME_PLACEMENT.cameraControls}
+													cameras={sceneViewCameras}
+													activeCameraId={activeCameraId}
+													offListLabel={resolveHotspotViewName(
+														activeCameraId,
+														hotspots ?? []
+													)}
+													onSelect={activateCamera}
+												/>
+											) : null
+										}
+										sceneViewReturn={
+											showSceneViewReturn ? (
+												<SceneViewReturn
+													hotspotName={sceneViewReturn.hotspot?.name ?? null}
+													onReturn={returnToSceneView}
+													focusOnLeave={container}
+												/>
+											) : null
+										}
+										viewControls={
+											showViewButtons &&
+											(viewButtonKeys.zoom || viewButtonKeys.rotate) ? (
+												<Suspense fallback={null}>
+													<ViewControls
+														keys={viewButtonKeys}
+														onPress={pressViewButton}
+														stage={container}
+													/>
+												</Suspense>
+											) : null
+										}
+										fullscreenControl={
+											showFullscreenButton ? (
+												<FullscreenControl target={container} />
+											) : null
+										}
+										interactionHand={
+											interactionHint.demo.playing ? (
+												<Suspense fallback={null}>
+													<InteractionHand ref={interactionHand} />
+												</Suspense>
+											) : null
+										}
+										interactionHint={
+											interactionHint.visible && interactionHintText ? (
+												<InteractionHint
+													text={interactionHintText}
+													rowsBelow={
+														((showVariantPicker ? 1 : 0) +
+															(showCameraSwitcher ? 1 : 0)) as 0 | 1 | 2
+													}
+												/>
+											) : null
+										}
+										tapToActivate={
+											tapWords && inputLocked ? (
+												<TapToActivateButton
+													text={tapWords.start}
+													onActivate={() => setTapStartedAndFocus(true)}
+												/>
+											) : null
+										}
+										tapToDeactivate={
+											tapWords && !inputLocked ? (
+												<TapToDeactivateButton
+													text={tapWords.done}
+													label={tapWords.doneLabel}
+													onDeactivate={() => setTapStartedAndFocus(false)}
+												/>
+											) : null
+										}
+										loader={loader}
+										loadingThumbnail={loadingThumbnail}
+									/>
+								</>
 							}
 							enableViewportRendering={enableViewportRendering}
 							offscreen={unloadWhenOffscreen ? 'unload' : 'pause'}
@@ -1953,6 +2051,10 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											onLoaded={handleEnvironmentLoaded}
 										/>
 										{/* <Perf /> */}
+										<VariantFadeCapture
+											fade={variantFade}
+											holder={variantFadeHolder}
+										/>
 										<ScenePostProcessing
 											enabled={enablePostProcessing}
 											ao={aoEnabled}
@@ -1986,6 +2088,7 @@ const ViewerScene = memo(({ model, ...props }: SceneProps) => {
 											container={container}
 											keys={liveKeys}
 											onHome={returnHome}
+											pressRef={pressViewerKey}
 										/>
 										{interactionHint.visible && (
 											<Suspense fallback={null}>

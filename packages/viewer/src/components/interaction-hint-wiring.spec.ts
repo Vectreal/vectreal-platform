@@ -52,7 +52,7 @@ describe('the interaction hint is wired into the viewer', () => {
 
 	it('raises it above the camera switcher whenever the switcher shows', () => {
 		expect(source).toMatch(
-			/<InteractionHint\s+text=\{interactionHintText\}\s+aboveSwitcher=\{showCameraSwitcher\}/
+			/<InteractionHint\s+text=\{interactionHintText\}\s+rowsBelow=\{\s*\(\(showVariantPicker \? 1 : 0\) \+\s*\(showCameraSwitcher \? 1 : 0\)\) as 0 \| 1 \| 2\s*\}/
 		)
 		expect(source).toMatch(/cameraControls=\{\s*showCameraSwitcher \?/)
 	})

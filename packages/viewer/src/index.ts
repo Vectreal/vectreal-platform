@@ -34,6 +34,10 @@ export {
 	type CameraControlsOption,
 	type CameraControlsProps
 } from './components/camera-controls'
+export {
+	default as MaterialVariantPicker,
+	type MaterialVariantPickerProps
+} from './components/material-variant-picker'
 export * from './components/scene'
 export { useCanvasCursor } from './hooks/use-canvas-cursor'
 export * from './components/info-popover'

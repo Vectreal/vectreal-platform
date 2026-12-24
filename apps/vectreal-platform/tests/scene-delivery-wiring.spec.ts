@@ -121,7 +121,7 @@ describe('the session manifest branch', () => {
 		const gate = preview.indexOf('await resolveSceneMembership(')
 		expect(gate).toBeGreaterThan(-1)
 		expect(preview.slice(gate)).toMatch(
-			/^[^}]*if \(!membership \|\| membership\.projectId !== previewProjectId\) \{\s*return withNoStore\(ApiResponse\.notFound/
+			/^[^}]*if \(\s*!membership \|\|\s*membership\.projectId !== previewProjectId \|\|\s*!canPerformDashboardOperation\('scene:read', membership\)\s*\) \{\s*return withNoStore\(ApiResponse\.notFound/
 		)
 		expect(gate).toBeLessThan(preview.indexOf('getPublishedScenePreview('))
 		expect(preview).not.toContain('getScene(')
@@ -179,24 +179,49 @@ describe('the preview POST', () => {
 
 	it('reads the scene every check was keyed on, never one the body names', () => {
 		expect(preview).toMatch(
-			/sceneSettingsOps\.getSceneSettings\(\{\s*\.\.\.parsedRequest,\s*action,\s*sceneId: routeSceneId\s*\}\)/
+			/const scene = await SceneAccess\.resolve\(routeSceneId, \{\s*userId: authContext\.userId,\s*operation: 'scene:read'\s*\}\)\s*if \(!scene \|\| scene\.projectId !== previewProjectId\) \{\s*return withNoStore\(ApiResponse\.notFound/
+		)
+		expect(preview).toContain('sceneSettingsOps.getSceneSettings(scene)')
+		expect(preview).toMatch(
+			/if \(bodySceneId && bodySceneId !== routeSceneId\) \{\s*return withNoStore\(ApiResponse\.notFound/
 		)
 	})
 })
 
 describe('the presentation action', () => {
 	const route = read('routes/api/scenes.$sceneId.ts')
-	const block = route.slice(
-		route.indexOf("if (action === 'update-scene-presentation') {"),
-		route.indexOf('const uploadOrPrepareAction =')
+	const block = route.slice(route.lastIndexOf("'update-scene-presentation': {"))
+
+	it('checks CSRF, then the route, before any action runs', () => {
+		expect(block).toMatch(
+			/^'update-scene-presentation': \{\s*csrf: 'token',\s*parse: parseRouteScene,/
+		)
+		const dispatch = [
+			'const authResult = await getAuthUser(request)',
+			"if (sceneAction.csrf === 'token') {",
+			'await ensureValidCsrfToken(request, actionRequest.csrf)',
+			'sceneAction.parse(actionRequest, action, routeSceneId)',
+			'await sceneAction.run('
+		].map((step) => route.lastIndexOf(step))
+		expect(dispatch.every((index) => index > -1)).toBe(true)
+		expect([...dispatch].sort((a, b) => a - b)).toEqual(dispatch)
+	})
+
+	it.each(['update-scene-metadata', 'update-scene-presentation'])(
+		'%s, which a dashboard form posts, asks for its token',
+		(action) => {
+			expect(route).toMatch(
+				new RegExp(
+					`'${action}': \\{\\s*csrf: 'token',\\s*parse: parseRouteScene,`
+				)
+			)
+		}
 	)
 
-	it('checks CSRF, then membership, then permission, then parses, then writes', () => {
+	it('resolves the scene, then parses, then writes', () => {
 		const order = [
-			'await ensureValidCsrfToken(request, actionRequest.csrf)',
-			'await resolveSceneMembership(',
-			"canPerformDashboardOperation('scene:update', membership)",
-			'SceneSettingsParser.parseScenePresentationUpdate(actionRequest)',
+			"onScene(\n\t\t\t'scene:update'",
+			'SceneSettingsParser.parseScenePresentationUpdate(fields)',
 			'await updateScenePresentation('
 		].map((step) => block.indexOf(step))
 
@@ -207,33 +232,16 @@ describe('the presentation action', () => {
 	// The parser's refusal is pinned in scene-settings-route-actions.parser.spec.ts.
 	it('returns the parser refusal as it is', () => {
 		expect(block).toMatch(
-			/if \(presentation instanceof Response\) \{\s*return presentation\s*\}/
+			/if \(presentation instanceof Response\) return presentation/
 		)
 	})
 
 	it('writes under the scene write lock, and a scene with no settings row is a 404', () => {
 		expect(block).toMatch(
-			/await runWithSceneWriteLock\(\s*routeSceneId,\s*`[^`]*`,\s*async \(\) => \{\s*const updated = await updateScenePresentation\(/
+			/await runWithSceneWriteLock\(\s*scene\.sceneId,\s*`[^`]*`,\s*async \(\) => \{\s*const updated = await updateScenePresentation\(/
 		)
 		expect(block).toMatch(
 			/return updated\s*\?\s*ApiResponse\.success\(\{ presentation: updated \}\)\s*:\s*ApiResponse\.notFound\('Scene not found'\)/
-		)
-	})
-
-	it('answers a non-member and a non-editor with the same 404', () => {
-		expect(block).toMatch(
-			/!membership \|\|\s*!canPerformDashboardOperation\('scene:update', membership\)\s*\) \{\s*return ApiResponse\.notFound/
-		)
-		expect(block).not.toContain('assertDashboardPermission')
-	})
-
-	it('runs before the save parser, which would drop the field', () => {
-		expect(
-			route.indexOf("if (action === 'update-scene-presentation') {")
-		).toBeLessThan(
-			route.indexOf(
-				': SceneSettingsParser.parseSceneSettingsRequestData(actionRequest)'
-			)
 		)
 	})
 })
@@ -252,7 +260,7 @@ describe('the presentation write', () => {
 		)
 		expect(write).toMatch(/^[\s\S]{0,800}?updatedAt: sql`now\(\)`/)
 		expect(write).toMatch(
-			/^[\s\S]{0,900}?\.where\(eq\(sceneSettings\.sceneId, sceneId\)\)/
+			/^[\s\S]{0,900}?\.where\(eq\(sceneSettings\.sceneId, scene\.sceneId\)\)/
 		)
 	})
 })
@@ -424,7 +432,7 @@ describe('the /preview document', () => {
 
 	it('gates on membership of this scene, in this project', () => {
 		expect(layout).toMatch(
-			/if \(!membership \|\| membership\.projectId !== projectId\) \{\s*throw sceneNotFound\(\)/
+			/if \(\s*!membership \|\|\s*membership\.projectId !== projectId \|\|\s*!canPerformDashboardOperation\('scene:read', membership\)\s*\) \{\s*throw sceneNotFound\(\)/
 		)
 		expect(layout).not.toContain('getScene(')
 	})
@@ -512,9 +520,9 @@ describe('the dashboard scene page', () => {
 describe('the scene mutations', () => {
 	const route = read('routes/api/scenes.$sceneId.ts')
 	const caseBody = (action: string) => {
-		const start = route.indexOf(`case '${action}':`)
+		const start = route.lastIndexOf(`'${action}': {`)
 		expect(start).toBeGreaterThan(-1)
-		return route.slice(start, route.indexOf('case ', start + 1))
+		return route.slice(start, route.indexOf('csrf: ', start + 60))
 	}
 
 	it.each([
@@ -526,7 +534,7 @@ describe('the scene mutations', () => {
 		(action, operation) => {
 			expect(caseBody(action)).toMatch(
 				new RegExp(
-					`await runGuardedSceneMutation\\(\\{[^}]*operation: \\(\\) =>\\s*${operation.replace('.', '\\.')}\\(`
+					`runGuardedSceneMutation\\(\\{[^}]*operation: \\(\\) =>\\s*${operation.replace('.', '\\.')}\\(`
 				)
 			)
 		}
@@ -534,14 +542,36 @@ describe('the scene mutations', () => {
 
 	it('coalesces a burst of settings reads for one user and scene', () => {
 		expect(caseBody('get-scene-settings')).toMatch(
-			/await runWithSceneSettingsCoalescing\(\s*getSceneSettingsRequestKey\(authResult\.user\.id, requestData\.sceneId\),\s*\(\) =>\s*sceneSettingsOps\.getSceneSettings\(/
+			/runWithSceneSettingsCoalescing\(\s*getSceneSettingsRequestKey\(userId, scene\.sceneId\),\s*\(\) =>\s*sceneSettingsOps\.getSceneSettings\(/
+		)
+	})
+
+	it('answers 409 for a scene that changed under any action, reporting nothing', () => {
+		const outerCatch = route.slice(
+			route.indexOf(
+				'} catch (error) {',
+				route.indexOf('await sceneAction.run(')
+			)
+		)
+		const mapped = outerCatch.search(
+			/if \(error instanceof SceneChangedError\) \{\s*return ApiResponse\.error\(error\.message, 409\)/
+		)
+		expect(mapped).toBeGreaterThan(-1)
+		expect(mapped).toBeLessThan(outerCatch.indexOf('reportServerError('))
+		expect(caseBody('update-scene-presentation')).toMatch(
+			/\} catch \(error\) \{\s*if \(error instanceof SceneChangedError\) throw error\s*reportServerError\(/
 		)
 	})
 
 	it('maps a billing refusal before reporting an error', () => {
-		const outerCatch = route.slice(route.lastIndexOf('} catch (error) {'))
+		const outerCatch = route.slice(
+			route.indexOf(
+				'} catch (error) {',
+				route.indexOf('await sceneAction.run(')
+			)
+		)
 		const mapped = outerCatch.search(
-			/const refusal = billingRefusalResponse\(error\)\s*if \(refusal\) return refusal/
+			/const refusal = billingRefusalResponse\(\s*error,\s*await resolveRefusalUpgrade\(error, authResult\.user\.id\)\s*\)\s*if \(refusal\) return refusal/
 		)
 		expect(mapped).toBeGreaterThan(-1)
 		expect(mapped).toBeLessThan(outerCatch.indexOf('reportServerError('))

@@ -167,8 +167,12 @@
 		margin-block: 1rem;
 	}
 
-	/* A quote sits in a sunken well, `ds-sunken` written out as `pre` explains. */
-	blockquote {
+	/*
+	  A quote sits in a sunken well, `ds-sunken` written out as `pre` explains.
+	  A signed statement (a figure holding the quote and who said it) is set in
+	  its own large type instead, as the home page's founder band was.
+	*/
+	blockquote:not(figure > *) {
 		@apply rounded-xl;
 		padding: 1rem 1.25rem;
 		background-color: color-mix(

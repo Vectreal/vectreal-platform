@@ -5,7 +5,9 @@ import {
 	resolveInteractionStart,
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
+	shouldShowViewButtons,
 	shouldShowInteractionHint,
+	shouldShowMaterialVariantPicker,
 	shouldUnloadWhenOffscreen,
 	shouldCompressTexturesForGpu,
 	shouldShowInfoPopover,
@@ -246,6 +248,23 @@ describe('the full screen button', () => {
 	})
 })
 
+describe('the zoom and turn buttons', () => {
+	it('are kept as a boolean and dropped as anything else', () => {
+		expect(normalizePresentationSettings({ showViewButtons: true })).toEqual({
+			showViewButtons: true
+		})
+		expect(
+			normalizePresentationSettings({ showViewButtons: 'yes' })
+		).toBeUndefined()
+	})
+
+	it('are drawn only for an author who switched them on', () => {
+		expect(shouldShowViewButtons(undefined)).toBe(false)
+		expect(shouldShowViewButtons({})).toBe(false)
+		expect(shouldShowViewButtons({ showViewButtons: true })).toBe(true)
+	})
+})
+
 describe('the interaction hint', () => {
 	it('is kept as a boolean and dropped as anything else', () => {
 		expect(
@@ -293,6 +312,21 @@ describe('the material variant a scene opens on', () => {
 		expect(
 			normalizePresentationSettings({ materialVariant: 3 })
 		).toBeUndefined()
+	})
+})
+
+describe('the material variant picker', () => {
+	it('is kept as a boolean only, and is off unless the author turned it on', () => {
+		expect(
+			normalizePresentationSettings({ showMaterialVariantPicker: true })
+		).toEqual({ showMaterialVariantPicker: true })
+		expect(
+			normalizePresentationSettings({ showMaterialVariantPicker: 'yes' })
+		).toBeUndefined()
+		expect(shouldShowMaterialVariantPicker(undefined)).toBe(false)
+		expect(
+			shouldShowMaterialVariantPicker({ showMaterialVariantPicker: true })
+		).toBe(true)
 	})
 })
 

@@ -24,20 +24,20 @@ it('quotes Team and the starter project at the prices the owners hold', () => {
 	)
 })
 
-it('links pricing to /pricing and the developers to the docs', () => {
+it('makes each whole cell its link: pricing to /pricing, the developers to the docs', () => {
 	render(
 		<MemoryRouter>
 			<ClosingLines />
 		</MemoryRouter>
 	)
-	expect(
-		screen
-			.getByRole('link', { name: HOME_PAGE_COPY.pricing.cta })
-			.getAttribute('href')
-	).toBe('/pricing')
-	expect(
-		screen
-			.getByRole('link', { name: HOME_PAGE_COPY.developers.cta })
-			.getAttribute('href')
-	).toBe('/docs')
+	const pricing = screen.getByRole('link', {
+		name: new RegExp(HOME_PAGE_COPY.pricing.cta)
+	})
+	expect(pricing.getAttribute('href')).toBe('/pricing')
+	expect(pricing.textContent).toContain(HOME_PAGE_COPY.pricing.line)
+	const developers = screen.getByRole('link', {
+		name: new RegExp(HOME_PAGE_COPY.developers.cta)
+	})
+	expect(developers.getAttribute('href')).toBe('/docs')
+	expect(developers.textContent).toContain(HOME_PAGE_COPY.developers.line)
 })

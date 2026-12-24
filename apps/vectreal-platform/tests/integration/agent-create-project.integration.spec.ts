@@ -135,6 +135,12 @@ describe('POST /api/v1/projects', () => {
 			{ userId, organizationId: orgId, role: 'owner' },
 			{ userId, organizationId: otherOrgId, role: 'owner' }
 		])
+		// Their own is the other one, so a refusal in `orgId` has no checkout to
+		// offer and answers with the upgrade page.
+		await db
+			.update(schema.users)
+			.set({ defaultOrganizationId: otherOrgId })
+			.where(eq(schema.users.id, userId))
 		await db.insert(schema.agentGrants).values([
 			{
 				id: grantId,

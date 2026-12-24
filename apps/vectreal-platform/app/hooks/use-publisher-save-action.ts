@@ -1,11 +1,11 @@
-import { useAtom, useSetAtom, useStore } from 'jotai/react'
+import { useAtom, useStore } from 'jotai/react'
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
 import {
 	isBillingLimitError,
-	toUpgradeModalPayload
+	limitNoticeOf
 } from '../lib/domain/billing/client/billing-limit-error'
 import {
 	isPreviewModeAtom,
@@ -13,10 +13,6 @@ import {
 	showPublishPanelAtom
 } from '../lib/stores/publisher-config-store'
 import { runningOperationAtom } from '../lib/stores/save-progress-store'
-import {
-	buildUpgradeModalState,
-	upgradeModalAtom
-} from '../lib/stores/upgrade-modal-store'
 
 import type {
 	SaveLocationTarget,
@@ -33,6 +29,10 @@ interface UsePublisherSaveActionParams {
 	) => Promise<SaveSceneResult | { unchanged: true } | undefined>
 }
 
+/** Whether the save's own run carries a limit notice for this refusal. */
+const drawsLimitNotice = (error: unknown) =>
+	isBillingLimitError(error) && limitNoticeOf(error) !== null
+
 export const usePublisherSaveAction = ({
 	sceneId,
 	userId,
@@ -42,7 +42,6 @@ export const usePublisherSaveAction = ({
 }: UsePublisherSaveActionParams) => {
 	const navigate = useNavigate()
 	const [, setProcessState] = useAtom(processAtom)
-	const setUpgradeModal = useSetAtom(upgradeModalAtom)
 	const store = useStore()
 
 	const handleSaveScene = useCallback(async () => {
@@ -69,17 +68,6 @@ export const usePublisherSaveAction = ({
 			}
 		} catch (error) {
 			console.error('Error saving scene settings:', error)
-
-			if (isBillingLimitError(error)) {
-				const modalPayload = toUpgradeModalPayload(error)
-				setUpgradeModal(
-					buildUpgradeModalState({
-						...modalPayload,
-						actionAttempted: 'scene_save'
-					})
-				)
-				return
-			}
 
 			const errorMessage =
 				error instanceof Error
@@ -108,13 +96,14 @@ export const usePublisherSaveAction = ({
 					'Missing required information. Please try refreshing the page.'
 				)
 			} else if (
-				store.get(showPublishPanelAtom) ||
-				store.get(isPreviewModeAtom)
+				store.get(isPreviewModeAtom) ||
+				(store.get(showPublishPanelAtom) && !drawsLimitNotice(error))
 			) {
 				// The save panel cannot be seen: the publish panel slides over its
 				// corner, and preview mode hides it. A failure it would hide must
-				// not go unreported. Read when the save fails, since either can
-				// change while the save runs.
+				// not go unreported. The publish panel draws a reached limit in its
+				// own footer, so that one is not said twice. Read when the save
+				// fails, since either can change while the save runs.
 				toast.error(`Save didn't complete: ${errorMessage}`)
 			}
 		} finally {
@@ -128,7 +117,6 @@ export const usePublisherSaveAction = ({
 		saveSceneSettings,
 		sceneId,
 		setProcessState,
-		setUpgradeModal,
 		userId
 	])
 

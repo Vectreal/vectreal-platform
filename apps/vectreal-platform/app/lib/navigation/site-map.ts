@@ -48,6 +48,12 @@ const CONVERTERS: SiteLink = {
 	to: CONVERT_INDEX_PATH,
 	description: 'Convert between 3D formats in your browser. No account.'
 }
+const AGENCIES: SiteLink = {
+	label: 'For agencies',
+	to: '/agencies',
+	description:
+		"One place for every client's 3D, and help when a client needs more."
+}
 const GITHUB: SiteLink = {
 	label: 'GitHub',
 	to: repositoryUrl,
@@ -80,7 +86,7 @@ const PACKAGES: SiteLink[] = OPEN_SOURCE_PACKAGES.map((pkg) => ({
 const SITE_SECTIONS = {
 	product: {
 		label: 'Product',
-		links: [PUBLISHER, CONVERTERS]
+		links: [PUBLISHER, CONVERTERS, AGENCIES]
 	},
 	openSource: {
 		label: 'Open source',

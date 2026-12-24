@@ -119,9 +119,7 @@ const OrganizationsPage = () => {
 									<div className="flex items-center justify-between">
 										<span className="text-muted-foreground text-sm">Owner</span>
 										<span className="text-sm">
-											{organization.ownerId === membership.userId
-												? 'You'
-												: 'Other'}
+											{membership.role === 'owner' ? 'You' : 'Other'}
 										</span>
 									</div>
 								</div>

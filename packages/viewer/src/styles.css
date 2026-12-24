@@ -295,6 +295,12 @@
   `scale` rather than `transform`, which the centring `translate` would fight.
   Durations and easing follow the app's motion tokens: the pop is
   `--duration-fast` and the opening `--ease-out`.
+
+  The other panels along the bottom, the material variant picker and the
+  animation playback, arrive the same way (`.vctrl-viewer-enter`), each a
+  fixed step after the one before (`--vctrl-enter-delay`), so the row builds
+  from the camera switcher outwards rather than landing all at once. Until its
+  turn, a control holds the entrance's first frame.
 */
 @keyframes vctrl-camera-controls-in {
 	0% {
@@ -328,35 +334,42 @@
 	}
 }
 
-.vctrl-viewer-camera-controls {
+.vctrl-viewer-stepper,
+.vctrl-viewer-enter {
 	/*
-	  No fill: the clip must come off when the entrance ends, or it would cut
-	  away the camera list, which opens above the control.
+	  Filled backwards only, for the wait: the clip must come off when the
+	  entrance ends, or it would cut away the camera list, which opens above
+	  the control.
 	*/
 	animation:
-		vctrl-camera-controls-in 500ms,
-		vctrl-camera-controls-shadow-in 200ms ease-out 500ms backwards;
+		vctrl-camera-controls-in 500ms var(--vctrl-enter-delay, 0ms) backwards,
+		vctrl-camera-controls-shadow-in 200ms ease-out
+			calc(500ms + var(--vctrl-enter-delay, 0ms)) backwards;
 }
 
-.vctrl-viewer-camera-controls > * {
+.vctrl-viewer-stepper > *,
+.vctrl-viewer-enter > * {
 	animation: vctrl-camera-controls-content-in 250ms
-		cubic-bezier(0.16, 1, 0.3, 1) 260ms backwards;
+		cubic-bezier(0.16, 1, 0.3, 1) calc(260ms + var(--vctrl-enter-delay, 0ms))
+		backwards;
 }
 
 /* The arrows come out of the middle towards the side each one sits on. */
-.vctrl-viewer-camera-controls > :first-child {
+.vctrl-viewer-stepper > :first-child {
 	--vctrl-camera-controls-from: 10px;
-	animation-delay: 340ms;
+	animation-delay: calc(340ms + var(--vctrl-enter-delay, 0ms));
 }
 
-.vctrl-viewer-camera-controls > :last-child {
+.vctrl-viewer-stepper > :last-child {
 	--vctrl-camera-controls-from: -10px;
-	animation-delay: 340ms;
+	animation-delay: calc(340ms + var(--vctrl-enter-delay, 0ms));
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.vctrl-viewer-camera-controls,
-	.vctrl-viewer-camera-controls > * {
+	.vctrl-viewer-stepper,
+	.vctrl-viewer-stepper > *,
+	.vctrl-viewer-enter,
+	.vctrl-viewer-enter > * {
 		animation: none;
 	}
 }

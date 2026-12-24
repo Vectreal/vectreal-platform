@@ -22,7 +22,10 @@ import {
 	interactionSwitchesTo,
 	removeCamera
 } from '../../../../../lib/domain/scene/scene-hotspot-camera-links'
-import { viewMovedAtom } from '../../../../../lib/stores/publisher-config-store'
+import {
+	viewHasOwnLensAtom,
+	viewMovedAtom
+} from '../../../../../lib/stores/publisher-config-store'
 import {
 	cameraAtom,
 	controlsAtom,
@@ -35,6 +38,7 @@ import {
 	viewCameraIdAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../../../publisher-viewer-capture-context'
+import { usePhoneFrameFraming } from '../../../shell/phone-frame'
 import { useCaptureViewIntoCamera } from '../../../shell/use-opening-view'
 import { hotspotDisplayName } from '../hotspot-settings/use-hotspot-edits'
 import { describeCameraRemoval } from './camera-removal-notice'
@@ -69,8 +73,10 @@ export function useSceneCameras() {
 	const [interactions, setInteractions] = useAtom(interactionsAtom)
 	const { requestSceneCameraSnapshot, showCamera } = usePublisherViewerCapture()
 	const [isViewMoved, setViewMoved] = useAtom(viewMovedAtom)
+	const viewHasOwnLens = useAtomValue(viewHasOwnLensAtom)
 	const [viewCameraId, setViewCameraId] = useAtom(viewCameraIdAtom)
 	const captureViewInto = useCaptureViewIntoCamera()
+	const keptFraming = usePhoneFrameFraming()
 
 	const normalizedCamera = useMemo(() => normalizeCameraState(camera), [camera])
 	const cameras = useMemo(
@@ -301,7 +307,10 @@ export function useSceneCameras() {
 	const add = useCallback(async () => {
 		const captured = await requestSceneCameraSnapshot()
 		const snapshot =
-			captured && isViewMoved ? { ...captured, fov: EDITOR_VIEW_FOV } : captured
+			captured && viewHasOwnLens
+				? { ...captured, fov: EDITOR_VIEW_FOV }
+				: captured
+		const kept = keptFraming()
 		let newCameraId = ''
 		setCamera((prev) => {
 			const normalized = normalizeCameraState(prev)
@@ -328,7 +337,8 @@ export function useSceneCameras() {
 							cameraId: newCameraId,
 							name: newName
 						}) as CameraEntry,
-					snapshot
+					snapshot,
+					kept
 				),
 				cameraId: newCameraId,
 				name: newName,
@@ -352,12 +362,13 @@ export function useSceneCameras() {
 			setViewCameraId(newCameraId)
 		}
 	}, [
-		isViewMoved,
+		keptFraming,
 		requestSceneCameraSnapshot,
 		selectCamera,
 		selectedCameraId,
 		setCamera,
-		setViewCameraId
+		setViewCameraId,
+		viewHasOwnLens
 	])
 
 	const removeSelected = useCallback(() => {

@@ -128,8 +128,25 @@ export interface StudioFinishPlan {
 	lights: OcclusionBakeReport
 }
 
+/**
+ * What each set of bakes a finish can hold would read from the model
+ * (`finishInputSignature`), by `finishBakesId`: what a finish this device
+ * keeps is found again by.
+ */
+export type StudioFinishInputs = Record<FinishBakesId, string>
+
+/** A set of bakes a finish can hold, as `StudioFinishInputs` names it. */
+export type FinishBakesId = 'occlusion' | 'lights' | 'both'
+
+/** The plan, and what each set of bakes would read from the model planned. */
+export interface StudioFinishPlanResult {
+	plan: StudioFinishPlan
+	inputs: StudioFinishInputs
+}
+
 export type StudioFinishPlanMessage =
-	({ type: 'done' } & StudioFinishPlan) | { type: 'error'; message: string }
+	| ({ type: 'done' } & StudioFinishPlanResult)
+	| { type: 'error'; message: string }
 
 /**
  * Puts the working model's material values on a finish baked from an

@@ -35,6 +35,8 @@ import {
 	vi
 } from 'vitest'
 
+import { saveAccess } from './resolved-access'
+
 vi.mock('@supabase/supabase-js', () => ({
 	createClient: () => ({
 		storage: {
@@ -64,11 +66,9 @@ describe('the storage allowance, at the place bytes become rows', () => {
 	const bytes = (size: number, seed: number) =>
 		Uint8Array.from({ length: size }, (_, i) => (i + seed) % 251)
 
-	const upload = (fileName: string, data: Uint8Array) =>
+	const upload = async (fileName: string, data: Uint8Array) =>
 		uploadSceneAssets(
-			randomUUID(),
-			ownerId,
-			projectId,
+			await saveAccess({ targetProjectId: projectId }, ownerId),
 			[
 				{ fileName, data, mimeType: 'application/octet-stream', type: 'buffer' }
 			],
@@ -235,9 +235,7 @@ describe('the storage allowance, at the place bytes become rows', () => {
 		await setStorageLimit(before + 300)
 
 		const results = await uploadSceneAssets(
-			randomUUID(),
-			ownerId,
-			projectId,
+			await saveAccess({ targetProjectId: projectId }, ownerId),
 			[
 				{
 					fileName: 'reused.bin',

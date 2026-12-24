@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react'
 import { createRoutesStub } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ExampleScene } from './example-scene'
 
@@ -16,12 +16,27 @@ vi.mock('../consent/consent-context', () => ({
 vi.mock('./example-scene-client', () => ({
 	default: () => <div data-testid="viewer" />
 }))
+/* Whether the figure has been on screen, as the page would report it. */
+const seen = vi.hoisted(() => ({ value: false }))
+vi.mock('../../hooks/use-mount-when-visible-and-idle', () => ({
+	useMountWhenVisibleAndIdle: () => seen.value
+}))
 
-function renderScene(id = 'camera-shadows') {
+function setWideScreen(wide: boolean) {
+	window.matchMedia = vi.fn().mockReturnValue({ matches: wide })
+}
+
+function renderScene(id = 'camera-shadows', loadOnSight = false) {
 	const Stub = createRoutesStub([
 		{
 			path: '/news-room/article',
-			Component: () => <ExampleScene id={id} caption="Both shadows on." />
+			Component: () => (
+				<ExampleScene
+					id={id}
+					caption="Both shadows on."
+					loadOnSight={loadOnSight}
+				/>
+			)
 		},
 		{ path: '/publisher', Component: () => <p>publisher</p> }
 	])
@@ -81,5 +96,44 @@ describe('ExampleScene', () => {
 		expect(() => render(<ExampleScene id="camera-shadow" />)).toThrow(
 			/camera-shadow/
 		)
+	})
+
+	describe('on a page whose point is the scene', () => {
+		afterEach(() => {
+			seen.value = false
+		})
+
+		it('loads it once seen on a wide screen, without a press', async () => {
+			setWideScreen(true)
+			seen.value = true
+			renderScene('sheen-chair-compressed', true)
+			expect(await screen.findByTestId('viewer')).toBeTruthy()
+		})
+
+		it('keeps the press on a phone', () => {
+			setWideScreen(false)
+			seen.value = true
+			renderScene('sheen-chair-compressed', true)
+			expect(screen.queryByTestId('viewer')).toBeNull()
+			expect(
+				screen.getByRole('button', { name: /load 3d scene/i })
+			).toBeTruthy()
+		})
+
+		it('keeps the press in an article, wide screen or not', () => {
+			setWideScreen(true)
+			seen.value = true
+			renderScene('sheen-chair-compressed')
+			expect(screen.queryByTestId('viewer')).toBeNull()
+		})
+	})
+
+	it("stands the picture on the scene's own backdrop, so the scene does not change ground when it loads", () => {
+		renderScene('sheen-chair-compressed')
+		const frame = screen.getByRole('button', {
+			name: /load 3d scene/i
+		}).parentElement
+		expect(frame?.style.background).toContain('linear-gradient')
+		expect(frame?.style.background).toMatch(/#fafafa|250, 250, 250/i)
 	})
 })

@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { SceneAccess } from '../../access/resource-access.server'
 import { publishScene } from './scene-publish.operations.server'
 
 const mocks = vi.hoisted(() => ({
-	userExists: vi.fn(),
-	getProject: vi.fn(),
+	resolveSceneMembership: vi.fn(),
 	hasEntitlement: vi.fn(),
 	reclaimUploadBatch: vi.fn(),
-	publishSceneFromAssetId: vi.fn(),
-	getProjectIdFromScene: vi.fn()
+	publishSceneFromAssetId: vi.fn()
 }))
 
-vi.mock('../../user/user-repository.server', () => ({
-	userExists: mocks.userExists
+// What a refusal offers is held by upgrade-action.server.spec.ts.
+vi.mock('../../billing/upgrade-action.server', () => ({
+	resolveRefusalUpgrade: vi.fn(async () => null)
 }))
-vi.mock('../../project/project-repository.server', () => ({
-	getProject: mocks.getProject
+vi.mock('../../dashboard/dashboard-permissions.server', () => ({
+	resolveSceneMembership: mocks.resolveSceneMembership
 }))
 vi.mock('../../billing/entitlement-service.server', () => ({
 	hasEntitlement: mocks.hasEntitlement,
@@ -34,23 +34,25 @@ vi.mock('../../observability/report-server-error.server', () => ({
 vi.mock('../../../../db/client', () => ({ getDbClient: () => ({}) }))
 vi.mock('./scene-settings-service.server', () => ({
 	sceneSettingsService: {
-		getProjectIdFromScene: mocks.getProjectIdFromScene,
 		publishSceneFromAssetId: mocks.publishSceneFromAssetId
 	}
 }))
 
+const SCENE = '3f2b6c1e-8a4d-4e7b-9c1a-2d5e6f7a8b9c'
+
 const request = {
 	action: 'commit-scene-publish',
-	sceneId: 'scene-1',
 	publishedAssetId: 'asset-1',
 	requestId: 'request-1'
 }
 
 beforeEach(() => {
 	for (const fn of Object.values(mocks)) fn.mockReset()
-	mocks.userExists.mockResolvedValue(true)
-	mocks.getProjectIdFromScene.mockResolvedValue('project-1')
-	mocks.getProject.mockResolvedValue({ organizationId: 'org-1' })
+	mocks.resolveSceneMembership.mockResolvedValue({
+		organizationId: 'org-1',
+		projectId: 'project-1',
+		role: 'member'
+	})
 	mocks.reclaimUploadBatch.mockResolvedValue([])
 })
 
@@ -82,7 +84,11 @@ describe('publishScene, the browser commit', () => {
 				billingState
 			})
 
-			const response = await publishScene(request, 'user-1')
+			const scene = await SceneAccess.resolve(SCENE, {
+				userId: 'user-1',
+				operation: 'scene:publish'
+			})
+			const response = await publishScene(scene!, request)
 
 			expect(response.status).toBe(status)
 			expect(await response.json()).toMatchObject({

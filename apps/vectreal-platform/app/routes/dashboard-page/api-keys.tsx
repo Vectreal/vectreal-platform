@@ -30,7 +30,7 @@ import {
 } from '../../components/dashboard'
 import { EmptyState } from '../../components/layout-components'
 import { ConfirmDestructiveDialog } from '../../components/shared/confirm-destructive-dialog'
-import { FeatureUnavailablePanel } from '../../components/upgrade/feature-unavailable-panel'
+import { LimitNotice } from '../../components/upgrade/limit-notice'
 import { useDashboardTableState } from '../../hooks/use-dashboard-table-state'
 import { useOncePerFetcherResponse } from '../../hooks/use-once-per-fetcher-response'
 import { resolveApiKeyState } from '../../lib/domain/auth/api-key-lifecycle'
@@ -43,10 +43,10 @@ import {
 import { resolveApiKeyValue } from '../../lib/domain/auth/api-key-value.server'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import {
-	getOrgSubscription,
 	hasEntitlement,
 	getRecommendedUpgrade
 } from '../../lib/domain/billing/entitlement-service.server'
+import { resolveUpgradeAction } from '../../lib/domain/billing/upgrade-action.server'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
@@ -102,7 +102,9 @@ function toApiKeyRow(key: ApiKeyWithDetails, value: ApiKeyRowValue): ApiKeyRow {
 		description: key.apiKey.description,
 		keyPreview: key.apiKey.keyPreview,
 		value,
-		createdBy: key.creator.name || key.creator.email || 'Unknown',
+		createdBy: key.creator
+			? key.creator.name || key.creator.email
+			: 'Former member',
 		projects: key.projects,
 		lastUsedAt: key.apiKey.lastUsedAt,
 		active: key.apiKey.active,
@@ -131,17 +133,27 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 	const apiKeyEntitlementEntries = await Promise.all(
 		keyReaderOrgs.map(async ({ organization }) => {
-			const [entitlement, subscription] = await Promise.all([
-				hasEntitlement(organization.id, 'org_api_keys'),
-				getOrgSubscription(organization.id)
-			])
+			/*
+			  The effective plan, which `hasEntitlement` already resolved: a
+			  canceled Team organization is on Free, and its way back is Team,
+			  not Enterprise.
+			*/
+			const entitlement = await hasEntitlement(organization.id, 'org_api_keys')
 
+			const upgradeTo = getRecommendedUpgrade(entitlement.effectivePlan)
 			return [
 				organization.id,
 				{
 					granted: entitlement.granted,
-					plan: subscription.plan,
-					upgradeTo: getRecommendedUpgrade(subscription.plan)
+					plan: entitlement.effectivePlan,
+					// Resolved only where the notice is drawn: an org without keys.
+					upgrade: entitlement.granted
+						? null
+						: await resolveUpgradeAction({
+								organizationId: organization.id,
+								actorUserId: user.id,
+								upgradeTo
+							})
 				}
 			] as const
 		})
@@ -165,7 +177,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 	  includes API keys. The role is already settled by `api-key:read`, the same
 	  rule `getAllUserApiKeys` filters by in SQL through `rolesFor`.
 
-	  An organization without `org_api_keys` renders `FeatureUnavailablePanel`
+	  An organization without `org_api_keys` renders `LimitNotice`
 	  instead of a table, so decrypting its keys spends AES on markup that does
 	  not exist and puts plaintext in memory for nobody.
 	*/
@@ -230,6 +242,51 @@ interface ApiKeysActionResult {
 	rotatedKey?: OneTimeKeyValue
 }
 
+type ApiKeyIntent = 'revoke' | 'rotate'
+
+/** Each checks the key's own organization, for the role its name asks. */
+const API_KEY_ACTIONS: Record<
+	ApiKeyIntent,
+	(apiKeyId: string, userId: string) => Promise<ApiKeysActionResult>
+> = {
+	revoke: async (apiKeyId, userId) => {
+		await revokeApiKey(apiKeyId, userId)
+		return { success: true, message: 'API key revoked successfully' }
+	},
+
+	rotate: async (apiKeyId, userId) => {
+		const rotated = await rotateApiKey({ apiKeyId, userId })
+
+		/*
+		  Carried as its own field rather than in the flash message, because a
+		  toast disappears on a timer and this is the one screen that shows the
+		  key in full. It is on the row too, encrypted, but nothing here reads
+		  it back - that would be a round trip to re-fetch what this response
+		  already holds.
+		*/
+		return {
+			success: true,
+			message: 'API key rotated.',
+			rotatedKey: {
+				plaintext: rotated.plaintext,
+				name: rotated.apiKey.name,
+				/*
+				  Read off what was actually written, not assumed. The cipher
+				  returns null rather than throwing when
+				  `EMBED_TOKEN_ENCRYPTION_KEY` is unset, so a rotation can
+				  succeed and still leave nothing to read back - and the dialog
+				  has to say so instead of promising this list will show it.
+				*/
+				recoverable: rotated.apiKey.encryptedKey !== null
+			}
+		}
+	}
+}
+
+function isApiKeyIntent(intent: unknown): intent is ApiKeyIntent {
+	return typeof intent === 'string' && Object.hasOwn(API_KEY_ACTIONS, intent)
+}
+
 export async function action({ request }: Route.ActionArgs) {
 	const { user } = await loadAuthenticatedUser(request)
 	const formData = await request.formData()
@@ -238,56 +295,18 @@ export async function action({ request }: Route.ActionArgs) {
 		return csrfCheck
 	}
 
-	const intent = formData.get('intent') as string
+	const intent = formData.get('intent')
+	if (!isApiKeyIntent(intent)) {
+		return data<ApiKeysActionResult>({ error: 'Invalid intent' })
+	}
+
+	const apiKeyId = formData.get('apiKeyId')
+	if (typeof apiKeyId !== 'string' || !apiKeyId) {
+		return data<ApiKeysActionResult>({ error: 'API key ID is required' })
+	}
 
 	try {
-		const apiKeyId = formData.get('apiKeyId') as string
-
-		if (intent === 'revoke') {
-			if (!apiKeyId) {
-				return data<ApiKeysActionResult>({ error: 'API key ID is required' })
-			}
-
-			await revokeApiKey(apiKeyId, user.id)
-			return data<ApiKeysActionResult>({
-				success: true,
-				message: 'API key revoked successfully'
-			})
-		}
-
-		if (intent === 'rotate') {
-			if (!apiKeyId) {
-				return data<ApiKeysActionResult>({ error: 'API key ID is required' })
-			}
-
-			const rotated = await rotateApiKey({ apiKeyId, userId: user.id })
-
-			/*
-			  Carried as its own field rather than in the flash message, because a
-			  toast disappears on a timer and this is the one screen that shows the
-			  key in full. It is on the row too, encrypted, but nothing here reads
-			  it back - that would be a round trip to re-fetch what this response
-			  already holds.
-			*/
-			return data<ApiKeysActionResult>({
-				success: true,
-				message: 'API key rotated.',
-				rotatedKey: {
-					plaintext: rotated.plaintext,
-					name: rotated.apiKey.name,
-					/*
-						  Read off what was actually written, not assumed. The cipher
-						  returns null rather than throwing when
-						  `EMBED_TOKEN_ENCRYPTION_KEY` is unset, so a rotation can
-						  succeed and still leave nothing to read back - and the dialog
-						  has to say so instead of promising this list will show it.
-						*/
-					recoverable: rotated.apiKey.encryptedKey !== null
-				}
-			})
-		}
-
-		return data<ApiKeysActionResult>({ error: 'Invalid intent' })
+		return data(await API_KEY_ACTIONS[intent](apiKeyId, user.id))
 	} catch (error) {
 		return data<ApiKeysActionResult>({
 			error: error instanceof Error ? error.message : 'An error occurred'
@@ -651,15 +670,15 @@ export default function ApiKeysPage({ loaderData }: Route.ComponentProps) {
 								onRotate={handleRotate}
 							/>
 						) : (
-							<FeatureUnavailablePanel
+							<LimitNotice
 								title="API key management is temporarily unavailable"
-								description="This organization currently cannot manage API keys. Check billing state or organization access and try again."
+								body="This organization currently cannot manage API keys. Check billing state or organization access and try again."
 								plan={
 									apiKeysAccessByOrg[organizations[0].organization.id]?.plan
 								}
-								upgradeTo={
+								upgrade={
 									apiKeysAccessByOrg[organizations[0].organization.id]
-										?.upgradeTo ?? null
+										?.upgrade ?? null
 								}
 								actionAttempted="api_keys_view"
 							/>
@@ -700,13 +719,12 @@ export default function ApiKeysPage({ loaderData }: Route.ComponentProps) {
 											onRotate={handleRotate}
 										/>
 									) : (
-										<FeatureUnavailablePanel
+										<LimitNotice
 											title="API key management is temporarily unavailable"
-											description="This organization currently cannot manage API keys. Check billing state or organization access and try again."
+											body="This organization currently cannot manage API keys. Check billing state or organization access and try again."
 											plan={apiKeysAccessByOrg[org.organization.id]?.plan}
-											upgradeTo={
-												apiKeysAccessByOrg[org.organization.id]?.upgradeTo ??
-												null
+											upgrade={
+												apiKeysAccessByOrg[org.organization.id]?.upgrade ?? null
 											}
 											actionAttempted="api_keys_view"
 										/>

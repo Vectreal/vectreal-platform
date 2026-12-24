@@ -31,8 +31,9 @@ const FORMATS = IMPORTABLE_FORMAT_IDS.map((id) => {
 })
 
 /**
- * The converters, last on the page: a product of their own, free and with no
- * account, rather than a feature of the one above. The formats are the
+ * The converters, under the library band that names the formats: a product
+ * of their own, free and with no account, and the answer to whether the
+ * reader's files will work. The formats are the
  * section's last row, large type in cells ruled into the sheet frame from
  * rule to rule, one row however many formats the table lists, a phone's
  * included, where the type steps down to fit (`format-strip.module.css`).

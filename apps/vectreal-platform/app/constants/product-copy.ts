@@ -19,6 +19,7 @@
 import { IMPORTABLE_FORMAT_LABELS } from '@vctrl/core/model-formats'
 
 import {
+	DASHBOARD_LOCALE,
 	formatLimitCount,
 	formatLimitValue,
 	PUBLISHED_COPY_LOCALE
@@ -162,16 +163,23 @@ export const OPEN_SOURCE_PACKAGES = [
 // `support_priority` and `support_dedicated` are true only if the business
 // honors them. That is a commitment to keep, not a claim this file can check -
 // which is also why the SLA hours came out of the labels.
+//
+// Buyer first, as the Messaging Reference orders it: one place for the 3D,
+// publish once and every page follows, the sites you allow, the team. The
+// pipeline (formats, optimization, the viewer, the SDK) follows for the
+// readers who check it.
 export const PLATFORM_FEATURE_LIST = [
+	'Product 3D models in one place, sorted into projects and folders',
+	'Publish a scene once and embed it on any page; republishing updates every page that shows it',
+	'Embeds that show on any site, or only on the sites you list',
+	'Team collaboration with role-based access',
 	`Upload ${SUPPORTED_FORMAT_NAMES.join(', ')} 3D models`,
 	'Automated 3D model optimization with Draco compression',
 	'Maximum quality, Balanced, and Smallest optimization presets',
 	'Embeddable 3D viewer via iframe, with no WebGL framework required on the embedding page',
 	'Viewer customization: environment lighting, shadows, and camera presets',
 	'JavaScript embed SDK for camera control, scroll interactions, and events',
-	'Embeds that show on any site, or only on the sites you list',
 	'Optional API keys to switch off the embed codes that carry them',
-	'Team collaboration with role-based access',
 	'MCP server and CLI for AI agents to upload, publish and embed scenes'
 ] as const
 
@@ -315,17 +323,27 @@ const count = (plan: Plan, key: LimitKey, noun: string) =>
   formats as "Unlimited" or "Custom", and "Custom storage" is not a sentence -
   which is why that entry was already written differently by hand.
 */
+/** Enterprise's visible floor, in euros a month: the rest is by quote. */
+export const ENTERPRISE_FROM_PRICE = 390
+
+const euros = (amount: number) =>
+	`€${amount.toLocaleString(PUBLISHED_COPY_LOCALE)}`
+
 /*
   The plans offered to a buyer: Free, what checkout sells, and Enterprise by
   quote. Pro is a `Plan` that is no longer offered, so it has no offer.
 */
 export type OfferedPlan = 'free' | PaidPlan | 'enterprise'
 
+/*
+  Only limits the product enforces are named: live scenes, scenes and projects,
+  seats, and storage, which every upload path checks against the bytes it
+  writes (`uploadSceneAssets`).
+*/
 export const PLAN_OFFER_DESCRIPTIONS: Record<OfferedPlan, string> = {
-	free: `${count('free', 'scenes_total', 'scene')}, ${publishedLimit('free', 'storage_bytes_total')} storage, ${count('free', 'scenes_published_concurrent', 'concurrent published scene')}. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.`,
-	business: `${count('business', 'scenes_published_concurrent', 'live scene')}, ${count('business', 'projects_total', 'project').toLowerCase()} and ${count('business', 'org_seats', 'seat').toLowerCase()} with role-based access. No Vectreal badge on embedded scenes, and priority support.`,
-	enterprise:
-		'Unlimited scenes, published scenes, projects and seats, with storage sized to your needs. Adds a dedicated support channel. Custom pricing via sales.'
+	free: `${count('free', 'scenes_published_concurrent', 'live scene')}, ${count('free', 'scenes_total', 'scene').toLowerCase()}, ${count('free', 'projects_total', 'project').toLowerCase()} and ${publishedLimit('free', 'storage_bytes_total')} storage. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.`,
+	business: `${count('business', 'scenes_published_concurrent', 'live scene')}, ${publishedLimit('business', 'storage_bytes_total')} storage, ${count('business', 'projects_total', 'project').toLowerCase()} and ${count('business', 'org_seats', 'seat').toLowerCase()} with role-based access. No Vectreal badge on embedded scenes, and priority support.`,
+	enterprise: `Live scenes and storage sized to your needs, and a dedicated support channel. From ${euros(ENTERPRISE_FROM_PRICE)} a month, by quote.`
 }
 
 /** Each offered plan under its display name, for schema.org offers and `/llms.txt`. */
@@ -344,9 +362,6 @@ export const OFFERED_PLANS = PLAN_OFFERS.map(({ plan }) => plan)
 // Pricing page copy
 // ---------------------------------------------------------------------------
 
-/** Enterprise's visible floor, in euros a month: the rest is by quote. */
-export const ENTERPRISE_FROM_PRICE = 390
-
 /*
   What the services cost, in euros, from the wireframe Moritz accepted on
   19 Dec. A starter project includes months of Team in the client's own
@@ -358,9 +373,6 @@ export const SERVICE_PRICES = {
 	starterProjectTeamMonths: 3,
 	customWorkPerDay: 750
 } as const
-
-const euros = (amount: number) =>
-	`€${amount.toLocaleString(PUBLISHED_COPY_LOCALE)}`
 
 /*
   What each plan's cell lists. The numbers come from PLAN_LIMITS, and only
@@ -492,6 +504,49 @@ export const PRICING_PAGE_COPY = {
 // what the sidebar reads too, so only the page's own prose lives here.
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Agencies page (`/agencies`)
+//
+// From the Messaging Reference, section 2: agencies want one place for every
+// client's 3D, and help when a client needs more; they get the platform for
+// all their clients and the services under their own name. One Team plan per
+// agency; partner terms are not offered, so none are named.
+// ---------------------------------------------------------------------------
+
+export const AGENCY_PAGE_COPY = {
+	heading: "One place for every client's 3D.",
+	description:
+		"Keep your clients' product models in one place, publish them on any site they run, and bring us in when a client needs more.",
+	primaryCta: 'Talk to us',
+	secondaryCta: 'See pricing',
+	platform: {
+		heading: `All your clients on one ${PLAN_DISPLAY_NAMES.business} plan.`,
+		lead: 'Each client gets a project of its own, and your team works across all of them.',
+		points: [
+			{
+				title: 'A project per client',
+				body: `Each client's scenes and folders, kept apart from the others. ${count('business', 'projects_total', 'project')} on ${PLAN_DISPLAY_NAMES.business}.`
+			},
+			{
+				title: "Each client's own sites",
+				body: "Each project lists the sites its scenes may show on, and an API key can be limited to one client's project."
+			},
+			{
+				title: 'Your team, with roles',
+				body: `${count('business', 'org_seats', 'seat')} on ${PLAN_DISPLAY_NAMES.business}, each with the access their role needs.`
+			}
+		]
+	},
+	services: {
+		heading: 'Under your name, when a client needs more.',
+		lead: "We bring a client's models in and build the scenes, scroll sections and features their pages need. You deliver it as your own work."
+	},
+	plan: {
+		line: `One ${PLAN_DISPLAY_NAMES.business} plan for your agency, ${euros(PLAN_FALLBACK_PRICES.business.monthly)} a month. ${count('business', 'scenes_published_concurrent', 'live scene')}, shared across your clients.`,
+		cta: 'See pricing'
+	}
+} as const
+
 export const DOCS_PAGE_COPY = {
 	heading: 'Docs',
 	description:
@@ -580,30 +635,55 @@ export const HOME_PAGE_COPY = {
 		heading: 'Every model, in one place.',
 		/** CAD is named for where the files come from: STEP and IGES are not read, so the formats are listed from the owner. */
 		body: `Bring the 3D you already have, exported from CAD, Sketchfab or your configurator as ${SUPPORTED_FORMAT_NAMES.join(', ')}. Sort it into projects and folders, and from ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} up, give your team the access their role needs.`,
-		/** The screenshot's description: the dashboard with the camera's scene in it. */
-		shotAlt:
-			'The Vectreal dashboard, with a published camera scene in its project'
+		/** The scroll story's name for assistive tech. */
+		storyLabel: 'The dashboard, screen by screen',
+		/**
+		 * One caption per captured frame, in the capture's order, each with the
+		 * frame's description. Each line says only what its frame shows; the
+		 * roles are `membershipRoleEnum`'s.
+		 */
+		screens: [
+			{
+				eyebrow: 'Projects and folders',
+				line: 'Each product line gets a project, with its scenes sorted into folders.',
+				alt: 'A Vectreal project, Spring collection, listing its three folders and three scenes'
+			},
+			{
+				eyebrow: 'Team and roles',
+				line: `From ${PLAN_DISPLAY_NAMES[TEAM_PLAN]} up, invite your colleagues and give each one a role: owner, admin or member.`,
+				alt: "A Vectreal organization's members, each with a role: owner, admin or member"
+			},
+			{
+				eyebrow: 'One scene',
+				line: 'Open a scene to see it live, beside its publishing, its size and every file it holds.',
+				alt: 'A Vectreal scene of a lounge chair, live, beside its publishing, metrics and files'
+			}
+		]
 	},
 	publish: {
 		heading: 'Change it once. Every page follows.',
-		body: 'A scene is published once and embedded wherever you need it: product pages, campaigns, your store. Republish, and every page that shows it updates. You decide which domains may show it.',
-		/** The demo's one control. */
-		republish: 'Republish',
-		/** Each drawing's address bar: anyone's shop, not one we name. */
-		pages: {
-			product: 'your-store.example/products/camera',
-			campaign: 'your-store.example/campaign/autumn'
+		body: 'A scene is published once and embedded wherever you need it: product pages, campaigns, your store. Change the scene in Vectreal, and every page that shows it updates. You decide which domains may show it.',
+		/** The scene's tile, then the pages beside it. */
+		scene: 'The scene',
+		embeddedIn: 'Embedded on three pages',
+		/**
+		 * The demo's one control, which says what it does: a change made once,
+		 * to the scene, that every page shows.
+		 */
+		control: 'Change the fabric once',
+		/** Each page's address bar: a sample store's, named as one. */
+		pages: [
+			'sample-store.example/products/lounge-chair',
+			'sample-store.example/autumn',
+			'sample-store.example'
+		],
+		/** The sample chair's two fabrics, as its scene's variants name them. */
+		fabrics: {
+			mango: 'Mango Velvet',
+			peacock: 'Peacock Velvet'
 		},
-		/** The two saved cameras the demo swaps between, as the scene's own settings name them. */
-		views: {
-			telephoto: '35° telephoto view',
-			wide: '90° wide view'
-		},
-		/** Says what the demo is, so the drawing is not taken for two real pages. */
-		caption:
-			'Fig 02 · A drawing of two pages that embed one scene. Republish switches the scene between two saved camera views, and both pages follow.',
-		/** Read out after each switch. */
-		showing: 'Both pages now show the'
+		/** Read out after each change, for a reader who cannot see the pages follow. */
+		showing: 'Every page now shows'
 	},
 	services: {
 		heading: 'We set it up with you.',
@@ -617,20 +697,45 @@ export const HOME_PAGE_COPY = {
 			clients: {
 				label: "For your clients' stores",
 				cta: 'For agencies',
-				to: '/agenturen'
+				to: '/agencies'
 			}
 		},
 		/** Names the toured scene for a screen reader when it has no name of its own. */
 		tourLabel: 'A product scene toured by scrolling',
-		/** The still a phone, reduced motion, or a missing tour shows: a sample model, said as one. */
-		stillAlt: 'A toy car, one of the sample models'
+		/**
+		 * The scroll story under the heading: a product page's scroll section,
+		 * the kind a project builds, told in three steps beside the scene. Shop
+		 * typography about the sample chair, said as a sample in the first step.
+		 */
+		story: {
+			label: 'A sample scroll section',
+			steps: [
+				{
+					eyebrow: 'A sample scroll section',
+					title: 'Sheen Lounge Chair',
+					body: 'Scroll on and the text walks through the product while the scene stays in view, as on a product page we build with you.'
+				},
+				{
+					eyebrow: 'Fabric',
+					title: 'Two velvets, one scene',
+					body: 'Pick a fabric and the scene switches with it: each swatch is cut from its own velvet, so you choose by what you see.'
+				},
+				{
+					eyebrow: 'Yours to run',
+					title: 'Built with you, then yours',
+					body: 'Your team changes the scene in the Publisher, and every page that shows it follows.'
+				}
+			],
+			/** A phone's fabric control, under stills of the scene: its name for assistive tech. */
+			fabricLabel: 'Fabric',
+			/** A phone scrolls through stills; this loads the scene itself, to turn by hand. */
+			explore: 'Explore in 3D'
+		}
 	},
 	sample: {
-		/** The band's name for assistive tech: it has no heading of its own. */
-		label: 'A sample scene',
-		/** A sample, said plainly: no customer, no configurator. */
+		/** The services band's stand-in scene, said plainly as a sample; its fabric switches from the story's text. */
 		caption:
-			"Fig 03 · A sample product scene, not a customer's: the Sheen Chair from Khronos's glTF sample models. Load it and drag to turn."
+			"Fig 03 · A sample scene: the Sheen Chair from Khronos's glTF sample models. Drag to turn it."
 	},
 	/** The band holding the pricing and developers lines, for assistive tech. */
 	closingLabel: 'Pricing and developers',
@@ -708,6 +813,93 @@ export const LIMIT_DISPLAY_LABELS: Record<LimitKey, string> = {
 	storage_bytes_per_scene: 'Max scene size',
 	api_keys_per_org: 'API keys',
 	org_seats: 'Team seats'
+}
+
+// ---------------------------------------------------------------------------
+// The limit notice: what was reached, and what the next plan gives.
+// ---------------------------------------------------------------------------
+
+/*
+  Each limit as an amount that fits "Free includes ___." The count keys take
+  their noun's plural from the value; the two byte keys read as a size. Total,
+  so a new limit cannot reach the notice without its words.
+*/
+const LIMIT_NOTICE_AMOUNTS: Record<LimitKey, (limit: number | null) => string> =
+	{
+		storage_bytes_total: (v) =>
+			`${formatLimitValue('storage_bytes_total', v, DASHBOARD_LOCALE)} of storage`,
+		storage_bytes_per_scene: (v) =>
+			`scenes up to ${formatLimitValue('storage_bytes_per_scene', v, DASHBOARD_LOCALE)}`,
+		scenes_total: (v) =>
+			formatLimitCount('scenes_total', v, 'scene', DASHBOARD_LOCALE),
+		scenes_published_concurrent: (v) =>
+			formatLimitCount(
+				'scenes_published_concurrent',
+				v,
+				'published scene',
+				DASHBOARD_LOCALE
+			),
+		projects_total: (v) =>
+			formatLimitCount('projects_total', v, 'project', DASHBOARD_LOCALE),
+		folders_total: (v) =>
+			formatLimitCount('folders_total', v, 'folder', DASHBOARD_LOCALE),
+		org_seats: (v) =>
+			formatLimitCount('org_seats', v, 'team seat', DASHBOARD_LOCALE),
+		api_keys_per_org: (v) =>
+			formatLimitCount('api_keys_per_org', v, 'API key', DASHBOARD_LOCALE)
+	}
+
+// Mid-sentence, so "Unlimited projects" reads "unlimited projects".
+const amountOf = (key: LimitKey, limit: number | null) =>
+	LIMIT_NOTICE_AMOUNTS[key](limit).replace(/^Unlimited/, 'unlimited')
+
+/**
+ * The title and sentence of the notice shown where a limit was reached.
+ *
+ * `limit` is the one that refused, with any per-organization override in it,
+ * so the sentence states what this organization has. The next plan's figure
+ * is its published one; Enterprise has none to publish.
+ */
+export function describeLimitReached(input: {
+	limitKey: LimitKey
+	limit: number | null
+	plan: Plan
+	upgradeTo: Plan | null
+}): { title: string; body: string } {
+	const { limitKey, limit, plan, upgradeTo } = input
+	const includes = `${PLAN_DISPLAY_NAMES[plan]} includes ${amountOf(limitKey, limit)}.`
+	const next =
+		upgradeTo === null
+			? ''
+			: upgradeTo === 'enterprise'
+				? ' Enterprise sets your limits with you.'
+				: ` ${PLAN_DISPLAY_NAMES[upgradeTo]} gives you ${amountOf(limitKey, PLAN_LIMITS[upgradeTo][limitKey])}.`
+
+	return {
+		title: `${LIMIT_DISPLAY_LABELS[limitKey]} limit reached`,
+		body: includes + next
+	}
+}
+
+/**
+ * The words on the notice's one button, by what it does. `plan` is the plan
+ * the action moves to; `billing` has none.
+ */
+export function upgradeActionLabel(
+	kind: 'checkout' | 'change' | 'contact' | 'billing',
+	plan: Plan | null
+): string {
+	const name = plan ? PLAN_DISPLAY_NAMES[plan] : ''
+	switch (kind) {
+		case 'checkout':
+			return `Upgrade to ${name}`
+		case 'change':
+			return `Change to ${name}`
+		case 'contact':
+			return `Talk to us about ${name}`
+		case 'billing':
+			return 'Update payment'
+	}
 }
 
 // ---------------------------------------------------------------------------

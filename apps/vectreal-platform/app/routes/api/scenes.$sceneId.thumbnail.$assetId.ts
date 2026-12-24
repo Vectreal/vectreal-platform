@@ -6,6 +6,7 @@ import {
 	findSceneThumbnailAsset,
 	findSceneThumbnailSizeAssetId
 } from '../../lib/domain/asset/asset-storage.server'
+import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import {
 	THUMBNAIL_SIZE_PARAM,
@@ -42,7 +43,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 	const membership =
 		UUID_REGEX.test(sceneId) &&
 		(await resolveSceneMembership(sceneId, auth.user.id))
-	if (!membership) {
+	if (!membership || !canPerformDashboardOperation('scene:read', membership)) {
 		return new Response('Thumbnail not found', { status: 404 })
 	}
 

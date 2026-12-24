@@ -13,8 +13,7 @@ import {
 } from '../../../../db/schema'
 import {
 	SceneAssetBinaryDataMap,
-	SaveSceneSettingsParams,
-	UpdateSceneSettingsParams
+	SaveSceneSettingsParams
 } from '../../../../types/api'
 import { reportServerError } from '../../../observability/report-server-error.server'
 import {
@@ -22,29 +21,24 @@ import {
 	resolveInitialSceneBytes,
 	resolveTextureByteMetricsScope
 } from '../../../utils/scene-stats-helpers'
+import { lockScene } from '../../access/scene-lock.server'
 import {
 	deleteAssets,
 	downloadAsset,
 	downloadAssets,
 	selectUnreferencedAssetIds
 } from '../../asset/asset-storage.server'
+import { lockProject } from '../../project/project-lock.server'
 import { optimizationsMatch } from '../client/optimization-inference'
 import {
 	selectEmbedServableAssets,
 	sideAssetBytes
 } from '../embed-asset-policy'
 import { findNewRemoteArtwork } from '../hotspot-artwork'
-import {
-	describeFinishSource,
-	describePublishSource,
-	publishSourceMatches
-} from '../publish-source'
+import { describePublishSource, publishSourceMatches } from '../publish-source'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
-import {
-	sceneMetadataPatch,
-	updateSceneMetadata
-} from './scene-folder-repository.server'
+import { sceneMetadataPatch } from './scene-folder-repository.server'
 import { compareAssetIds } from './scene-settings-assets.server'
 import {
 	findHotspotIdsOwnedElsewhere,
@@ -60,6 +54,10 @@ import {
 } from './scene-settings-repository.server'
 
 import type { SceneMetaState } from '../../../../types/publisher-config'
+import type {
+	SceneAccess,
+	SceneSaveAccess
+} from '../../access/resource-access.server'
 import type {
 	ExtendedGLTFDocument,
 	OptimizationReport,
@@ -88,21 +86,8 @@ async function readPublishSource(
 	})
 }
 
-/** What a studio finish of the saved scene would be made from; see `describeFinishSource`. */
-async function readFinishSource(
-	tx: SceneSettingsTransaction,
-	sceneId: string
-): Promise<string | null> {
-	const saved = await getSceneSettingsWithAssetsRow(tx, sceneId)
-	return saved
-		? describeFinishSource({
-				assets: saved.assets,
-				lighting: saved.settings.lighting
-			})
-		: null
-}
-
-type SaveSceneFromAssetIdsParams = Omit<SaveSceneSettingsParams, 'gltfJson'> & {
+type SaveSceneFromAssetIdsParams = SaveSceneSettingsParams & {
+	scene: SceneSaveAccess
 	sceneAssetIds: string[]
 	/** The kept original. Left out, any original the scene had is unlinked. */
 	sourceAssetId?: string | null
@@ -119,9 +104,7 @@ function linkedAssetIdsOf({
 }
 
 type PublishSceneParams = {
-	sceneId: string
-	projectId: string
-	userId: string
+	scene: SceneAccess<'scene:publish'>
 	publishedAssetId: string
 }
 
@@ -247,34 +230,14 @@ class SceneSettingsService {
 	}
 
 	async saveSceneSettingsFromAssetIds(params: SaveSceneFromAssetIdsParams) {
-		await this.assertAssetsBelongToProject(
-			linkedAssetIdsOf(params),
-			params.projectId
+		const { settings, removedAssetIds } = await this.db.transaction((tx) =>
+			this.saveSceneSettingsWithin(tx, params)
 		)
-
-		const { finishSource, ...saveResult } = await this.db.transaction(
-			async (tx) => ({
-				...(await this.saveInTransaction(tx, params)),
-				// Read with what this save wrote, so a save of the same scene
-				// committing beside it cannot answer for it.
-				finishSource: await readFinishSource(tx, params.sceneId)
-			})
-		)
-
-		await this.updateSceneAggregateMetadata(
-			params.sceneId,
-			params.userId,
-			params.meta
-		)
-
-		if ('unchanged' in saveResult && saveResult.unchanged) {
-			return { ...saveResult, finishSource }
-		}
 
 		// Post-commit so storage deletes stay out of the DB transaction.
-		await this.collectUnreferencedAssets(saveResult.removedAssetIds ?? [])
+		await this.collectUnreferencedAssets(removedAssetIds)
 
-		return { ...saveResult.savedSettings, finishSource }
+		return settings
 	}
 
 	/**
@@ -291,12 +254,6 @@ class SceneSettingsService {
 		tx: SceneSettingsTransaction,
 		params: SaveSceneFromAssetIdsParams
 	) {
-		await this.assertAssetsBelongToProject(
-			linkedAssetIdsOf(params),
-			params.projectId,
-			tx
-		)
-
 		const saveResult = await this.saveInTransaction(tx, params)
 		const unchanged = 'unchanged' in saveResult && saveResult.unchanged
 
@@ -311,20 +268,20 @@ class SceneSettingsService {
 						thumbnailUrl: params.meta.thumbnailUrl
 					})
 				)
-				.where(eq(scenes.id, params.sceneId))
+				.where(eq(scenes.id, params.scene.sceneId))
 		} else if (!unchanged) {
 			// A save that keeps the name is still an edit; lists sort by this.
 			await tx
 				.update(scenes)
 				.set({ updatedAt: new Date() })
-				.where(eq(scenes.id, params.sceneId))
+				.where(eq(scenes.id, params.scene.sceneId))
 		}
 
 		return unchanged
 			? { settings: saveResult, removedAssetIds: [] as string[] }
 			: {
 					settings: saveResult.savedSettings,
-					removedAssetIds: saveResult.removedAssetIds
+					removedAssetIds: saveResult.removedAssetIds ?? []
 				}
 	}
 
@@ -333,7 +290,10 @@ class SceneSettingsService {
 	 * for a scene with no settings row. What a settings-only save needs: it
 	 * keeps every link as it is.
 	 */
-	async readSceneSettingsWithin(tx: SceneSettingsTransaction, sceneId: string) {
+	async readSceneSettingsWithin(
+		tx: SceneSettingsTransaction,
+		{ sceneId }: SceneAccess<'scene:read' | 'scene:update'>
+	) {
 		const row = await getSceneSettingsBySceneId(tx, sceneId)
 		if (!row) return null
 
@@ -353,11 +313,8 @@ class SceneSettingsService {
 		params: SaveSceneFromAssetIdsParams
 	) {
 		const {
-			sceneId,
-			projectId,
-			targetProjectId,
+			scene,
 			targetFolderId,
-			userId,
 			meta,
 			settings,
 			sceneAssetIds,
@@ -366,19 +323,22 @@ class SceneSettingsService {
 			optimizationSettings,
 			initialSceneBytes
 		} = params
+		const { sceneId, userId } = scene
 
-		const scene = await this.ensureSceneExists(tx, {
-			sceneId,
-			projectId,
-			userId,
-			sceneMeta: meta,
-			preferredFolderId: targetFolderId
-		})
+		const storedScene = await lockScene(tx, scene)
+		await this.assertAssetsBelongToProject(
+			linkedAssetIdsOf(params),
+			scene.projectId,
+			tx
+		)
+		if (targetFolderId) {
+			await this.assertFolderInProject(tx, targetFolderId, scene.projectId)
+		}
 
 		const { updatedScene, hasLocationChange } = await this.applyTargetLocation(
 			tx,
+			storedScene ?? (await this.createScene(tx, scene, meta, targetFolderId)),
 			scene,
-			targetProjectId,
 			targetFolderId
 		)
 
@@ -749,8 +709,10 @@ class SceneSettingsService {
 	 */
 	async publishSceneWithin(
 		tx: SceneSettingsTransaction,
-		{ sceneId, projectId, userId, publishedAssetId }: PublishSceneParams
+		{ scene, publishedAssetId }: PublishSceneParams
 	) {
+		const { sceneId, projectId, userId } = scene
+		await lockScene(tx, scene)
 		await this.assertAssetsBelongToProject([publishedAssetId], projectId, tx)
 
 		const latestSettings = await getSceneSettingsBySceneId(tx, sceneId)
@@ -814,11 +776,9 @@ class SceneSettingsService {
 		}
 	}
 
-	async revokeScenePublication(params: { sceneId: string; userId: string }) {
-		const { sceneId } = params
-
+	async revokeScenePublication(scene: SceneAccess<'scene:unpublish'>) {
 		const publishedAssetId = await this.db.transaction((tx) =>
-			this.revokeScenePublicationWithin(tx, sceneId)
+			this.revokeScenePublicationWithin(tx, scene)
 		)
 
 		// Reference-checked, because uploads are content-addressed and reused: the
@@ -830,7 +790,7 @@ class SceneSettingsService {
 		}
 
 		return {
-			sceneId,
+			sceneId: scene.sceneId,
 			status: 'draft' as const,
 			revoked: true as const
 		}
@@ -842,8 +802,11 @@ class SceneSettingsService {
 	 */
 	async revokeScenePublicationWithin(
 		tx: SceneSettingsTransaction,
-		sceneId: string
+		scene: SceneAccess<'scene:unpublish'>
 	): Promise<string | null> {
+		const { sceneId } = scene
+		await lockScene(tx, scene)
+
 		const [publishedRecord] = await tx
 			.select({ assetId: scenePublished.assetId })
 			.from(scenePublished)
@@ -867,15 +830,6 @@ class SceneSettingsService {
 			.where(eq(sceneStats.sceneId, sceneId))
 
 		return publishedRecord?.assetId ?? null
-	}
-
-	/**
-	 * What a studio finish of the saved scene would be made from, which keys
-	 * the finish kept on the author's device; see `describeFinishSource`.
-	 * Null when the scene has no saved settings.
-	 */
-	async readSceneFinishSource(sceneId: string): Promise<string | null> {
-		return this.db.transaction((tx) => readFinishSource(tx, sceneId))
 	}
 
 	/**
@@ -959,54 +913,47 @@ class SceneSettingsService {
 
 	// Private helper methods
 
-	/**
-	 * Ensures scene exists, creates if necessary.
-	 */
-	private async ensureSceneExists(
+	/** The folder a save names has to be in the project the scene ends up in. */
+	private async assertFolderInProject(
 		tx: SceneSettingsTransaction,
-		params: {
-			sceneId: string
-			projectId: string
-			userId: string
-			sceneMeta?: SceneMetaState
-			preferredFolderId?: string | null
-		}
-	) {
-		const existingScene = await tx
-			.select()
-			.from(scenes)
-			.where(eq(scenes.id, params.sceneId))
-			.limit(1)
-
-		if (existingScene.length > 0) {
-			return existingScene[0]
-		}
-
-		// Create new scene
-		await this.ensureSceneFolderExists(params.projectId, params.userId, tx)
-
-		const userFolder = await tx
-			.select()
+		folderId: string,
+		projectId: string
+	): Promise<void> {
+		const [folder] = await tx
+			.select({ id: sceneFolders.id })
 			.from(sceneFolders)
 			.where(
 				and(
-					eq(sceneFolders.ownerId, params.userId),
-					eq(sceneFolders.projectId, params.projectId)
+					eq(sceneFolders.id, folderId),
+					eq(sceneFolders.projectId, projectId)
 				)
 			)
 			.limit(1)
 
+		if (!folder) {
+			throw new SceneSaveRefusedError(
+				'Target folder must belong to the selected project'
+			)
+		}
+	}
+
+	private async createScene(
+		tx: SceneSettingsTransaction,
+		{ sceneId, projectId, userId }: SceneAccess,
+		meta: SceneMetaState,
+		preferredFolderId: string | null | undefined
+	) {
+		const defaultFolderId = await this.ensureSceneFolder(projectId, userId, tx)
+
 		const [newScene] = await tx
 			.insert(scenes)
 			.values({
-				id: params.sceneId,
-				name: params.sceneMeta?.name?.trim() || 'Untitled Scene',
-				description:
-					params.sceneMeta?.description?.trim() ||
-					'Scene created from publisher',
-				thumbnailUrl: params.sceneMeta?.thumbnailUrl?.trim() || null,
-				projectId: params.projectId,
-				folderId: params.preferredFolderId ?? userFolder[0]?.id,
+				id: sceneId,
+				name: meta.name?.trim() || 'Untitled Scene',
+				description: meta.description?.trim() || 'Scene created from publisher',
+				thumbnailUrl: meta.thumbnailUrl?.trim() || null,
+				projectId,
+				folderId: preferredFolderId ?? defaultFolderId,
 				status: 'draft'
 			})
 			.returning()
@@ -1015,50 +962,43 @@ class SceneSettingsService {
 	}
 
 	/**
-	 * Applies a target project/folder location to an existing scene row.
-	 * If no location fields are provided, or the effective location matches the
-	 * current one, the original scene row is returned unchanged.
+	 * Puts the scene in the project it was resolved for and the folder the save
+	 * names. A folder left out keeps the scene where it is, or at the root of
+	 * the project it moves to.
 	 *
 	 * @returns The (possibly updated) scene row and whether a DB write occurred.
 	 */
 	private async applyTargetLocation(
 		tx: SceneSettingsTransaction,
-		scene: typeof scenes.$inferSelect,
-		targetProjectId: string | undefined,
+		stored: typeof scenes.$inferSelect,
+		scene: SceneAccess,
 		targetFolderId: string | null | undefined
 	): Promise<{
 		updatedScene: typeof scenes.$inferSelect
 		hasLocationChange: boolean
 	}> {
-		const shouldApplyTargetLocation =
-			typeof targetProjectId !== 'undefined' ||
-			typeof targetFolderId !== 'undefined'
-
-		const resolvedTargetProjectId = targetProjectId ?? scene.projectId
-		const resolvedTargetFolderId =
-			typeof targetFolderId !== 'undefined'
+		const folderId =
+			targetFolderId !== undefined
 				? targetFolderId
-				: targetProjectId && targetProjectId !== scene.projectId
+				: scene.isMove
 					? null
-					: scene.folderId
+					: stored.folderId
 
 		const hasLocationChange =
-			shouldApplyTargetLocation &&
-			(scene.projectId !== resolvedTargetProjectId ||
-				scene.folderId !== resolvedTargetFolderId)
+			stored.projectId !== scene.projectId || stored.folderId !== folderId
 
 		if (!hasLocationChange) {
-			return { updatedScene: scene, hasLocationChange: false }
+			return { updatedScene: stored, hasLocationChange: false }
 		}
 
 		const [updatedScene] = await tx
 			.update(scenes)
 			.set({
-				projectId: resolvedTargetProjectId,
-				folderId: resolvedTargetFolderId,
+				projectId: scene.projectId,
+				folderId,
 				updatedAt: new Date()
 			})
-			.where(eq(scenes.id, scene.id))
+			.where(eq(scenes.id, stored.id))
 			.returning()
 
 		if (!updatedScene) {
@@ -1066,23 +1006,6 @@ class SceneSettingsService {
 		}
 
 		return { updatedScene, hasLocationChange: true }
-	}
-
-	private async updateSceneAggregateMetadata(
-		sceneId: string,
-		userId: string,
-		meta: SaveSceneSettingsParams['meta'] | UpdateSceneSettingsParams['meta']
-	) {
-		const trimmedName = meta.name?.trim()
-		if (!trimmedName) {
-			return
-		}
-
-		await updateSceneMetadata(sceneId, userId, {
-			name: trimmedName,
-			description: meta.description,
-			thumbnailUrl: meta.thumbnailUrl
-		})
 	}
 
 	private async upsertSceneStats(
@@ -1197,33 +1120,46 @@ class SceneSettingsService {
 	 */
 
 	/**
-	 * Ensures user has a default scene folder.
+	 * The folder a person's new scenes land in: one they own in the project,
+	 * created when they have none yet.
 	 */
-	private async ensureSceneFolderExists(
+	private async ensureSceneFolder(
 		projectId: string,
 		userId: string,
 		tx: SceneSettingsTransaction
-	) {
-		const existingFolder = await tx
-			.select()
-			.from(sceneFolders)
-			.where(
-				and(
-					eq(sceneFolders.ownerId, userId),
-					eq(sceneFolders.projectId, projectId)
+	): Promise<string> {
+		const findOwnFolderId = async () => {
+			const [folder] = await tx
+				.select({ id: sceneFolders.id })
+				.from(sceneFolders)
+				.where(
+					and(
+						eq(sceneFolders.ownerId, userId),
+						eq(sceneFolders.projectId, projectId)
+					)
 				)
-			)
-			.limit(1)
+				.limit(1)
+			return folder?.id
+		}
 
-		if (existingFolder.length === 0) {
-			await tx.insert(sceneFolders).values({
+		const existingFolderId = await findOwnFolderId()
+		if (existingFolderId) return existingFolderId
+
+		await lockProject(tx, projectId)
+		const createdMeanwhile = await findOwnFolderId()
+		if (createdMeanwhile) return createdMeanwhile
+
+		const [created] = await tx
+			.insert(sceneFolders)
+			.values({
 				name: 'My Scenes',
 				description: 'Default folder for scenes',
-				projectId: projectId,
+				projectId,
 				ownerId: userId,
 				parentFolderId: null
 			})
-		}
+			.returning({ id: sceneFolders.id })
+		return created.id
 	}
 }
 

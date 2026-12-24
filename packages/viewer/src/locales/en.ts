@@ -51,6 +51,15 @@ export const en = {
 	pauseAnimation: 'Pause animation',
 	restartAnimation: 'Restart animation',
 
+	viewButtons: 'Zoom and turn',
+	zoomIn: 'Zoom in',
+	zoomOut: 'Zoom out',
+	turnUp: 'Turn up',
+	turnLeft: 'Turn left',
+	turnRight: 'Turn right',
+	turnDown: 'Turn down',
+	resetView: 'Reset view',
+
 	enterFullscreen: 'Full screen',
 	exitFullscreen: 'Exit full screen',
 
@@ -60,6 +69,12 @@ export const en = {
 	chooseCamera: 'Camera: {name}. Choose a camera',
 	unnamedCamera: 'Unnamed camera',
 	hotspotView: 'Hotspot view',
+
+	materialVariants: 'Finishes',
+	previousMaterialVariant: 'Previous finish',
+	nextMaterialVariant: 'Next finish',
+	chooseMaterialVariant: 'Finish: {name}. Choose a finish',
+	ownMaterials: 'Original',
 
 	backToSceneView: 'Back to scene view',
 	viewingHotspot: 'Viewing {name}',

@@ -10,17 +10,15 @@ import { createStore, Provider } from 'jotai'
 import { Group } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { bakesKey } from '../../../../../lib/domain/scene/studio-finish'
+import {
+	bakesKey,
+	keptFinishKey
+} from '../../../../../lib/domain/scene/studio-finish'
 import {
 	bakePreviewAtom,
-	currentSceneIdAtom,
-	openingFramedAtom,
-	processAtom,
-	savedFinishSourceAtom,
 	studioFinishPlanAtom,
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
-import { dispatchSaveProgressAtom } from '../../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
 import {
 	lightingAtom,
@@ -54,8 +52,7 @@ const mocks = vi.hoisted(() => ({
 	disposeModel: vi.fn(),
 	reportError: vi.fn(),
 	readCachedFinish: vi.fn(),
-	writeCachedFinish: vi.fn(),
-	deleteCachedFinish: vi.fn()
+	writeCachedFinish: vi.fn()
 }))
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
@@ -90,8 +87,7 @@ vi.mock('../../../../../lib/observability/use-error-report', () => ({
 }))
 vi.mock('../../../../../lib/persistence/studio-finish-cache', () => ({
 	readCachedFinish: mocks.readCachedFinish,
-	writeCachedFinish: mocks.writeCachedFinish,
-	deleteCachedFinish: mocks.deleteCachedFinish
+	writeCachedFinish: mocks.writeCachedFinish
 }))
 
 /** What the last render handed error tracking, if anything. */
@@ -150,7 +146,6 @@ beforeEach(() => {
 	mocks.loadToThreeJS.mockImplementation(async () => ({ scene: new Group() }))
 	mocks.readCachedFinish.mockResolvedValue(null)
 	mocks.writeCachedFinish.mockResolvedValue(true)
-	mocks.deleteCachedFinish.mockResolvedValue(undefined)
 	consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 
@@ -1007,7 +1002,7 @@ describe('the finish publish encodes rather than bakes again', () => {
 				shown: true,
 				reports: { occlusion: report },
 				file,
-				keptAs: 's1\nsource'
+				keptAs: 'read\nbakes'
 			})
 		).toEqual({ bytes: file, reports: { occlusion: report } })
 	})
@@ -1113,7 +1108,8 @@ describe('the finish the next publish ships, for the size shown', () => {
 				plan: {
 					occlusion: { baked: [], skipped: [] },
 					lights: { baked: [], skipped: [] }
-				}
+				},
+				inputs: { occlusion: 'o', lights: 'l', both: 'b' }
 			})
 		})
 		expect(result.current.finish?.bytes).toBe(file)
@@ -1143,43 +1139,52 @@ describe('the finish the next publish ships, for the size shown', () => {
 
 describe('the finish this device keeps', () => {
 	const lighting = { occlusion: { mode: 'baked' as const } }
-	const source = JSON.stringify({ model: ['a'], bakes: bakesKey(lighting) })
-	const key = `s1\n${source}`
-	// What its bakes read, kept with it so a later edit can rewrite it.
+	const bakes = JSON.stringify(bakesKey(lighting))
+	// What its bakes read, kept with it so it is found again and rewritten.
 	const finishInput = { signature: 'read', occlusion: true, lights: false }
+	// What the plan says each set of bakes would read from the model on screen.
+	const inputs = { occlusion: 'read', lights: 'read-lights', both: 'read-both' }
 	const kept = () => ({
-		source,
 		reports: { occlusion: report },
 		file: new ArrayBuffer(8),
 		finishInput
 	})
+	const viewer = {
+		isLightingOpen: false,
+		canAnimate: false,
+		isAnimating: false,
+		isPosed: false
+	}
 
-	const mount = (
-		prepare: (store: ReturnType<typeof createStore>) => void = () => {}
-	) => {
+	const planned = (store: Store) =>
+		store.set(studioFinishPlanAtom, {
+			source: { document: mocks.document, passRevision: 0 },
+			plan: { occlusion: report, lights: { baked: [], skipped: [] } },
+			inputs
+		} as never)
+
+	// The publisher route and layout as they run it: no scene saved, none named.
+	const mount = (prepare: (store: Store) => void = () => {}) => {
 		const store = createStore()
 		store.set(lightingAtom, lighting)
-		store.set(savedFinishSourceAtom, { sceneId: 's1', source })
-		store.set(currentSceneIdAtom, 's1')
-		store.set(openingFramedAtom, {
-			sceneId: 's1',
-			file: mocks.modelFile as never
-		})
+		planned(store)
 		prepare(store)
 		const wrapper = ({ children }: { children: ReactNode }) => (
 			<Provider store={store}>{children}</Provider>
 		)
-		renderHook(() => useDeviceFinish(), { wrapper })
-		return store
+		const hook = renderHook(
+			() => {
+				useShownBake(viewer)
+				useDeviceFinish()
+			},
+			{ wrapper }
+		)
+		return { store, hook }
 	}
 
 	const drawn = (file = new ArrayBuffer(8)): BakePreview => ({
 		status: 'ready',
-		source: {
-			document: mocks.document,
-			passRevision: 0,
-			bakes: JSON.stringify(bakesKey(lighting))
-		},
+		source: { document: mocks.document, passRevision: 0, bakes },
 		shown: true,
 		model: new Group(),
 		reports: { occlusion: report },
@@ -1187,135 +1192,15 @@ describe('the finish this device keeps', () => {
 		finishInput
 	})
 
-	it('restores a kept finish while the saved scene is still what it was drawn from', async () => {
-		mocks.readCachedFinish.mockResolvedValue(kept())
+	const writtenKey = () => mocks.writeCachedFinish.mock.calls[0]?.[0]
 
-		const store = mount()
-
-		await waitFor(() =>
-			expect(store.get(bakePreviewAtom)).toMatchObject({
-				status: 'ready',
-				keptAs: key,
-				reports: { occlusion: report },
-				finishInput
-			})
-		)
-		expect(mocks.readCachedFinish).toHaveBeenCalledWith('s1')
-		// Its file, which publish encodes rather than baking again.
-		expect(reusableFinish(store.get(bakePreviewAtom))).toMatchObject({
-			bytes: expect.any(ArrayBuffer)
-		})
-		expect(mocks.runPublishExportInWorker).not.toHaveBeenCalled()
-	})
-
-	it('drops a kept finish drawn from another model or other bakes', async () => {
-		mocks.readCachedFinish.mockResolvedValue({
-			...kept(),
-			source: JSON.stringify({ model: ['b'], bakes: bakesKey(lighting) })
-		})
-
-		const store = mount()
-
-		await waitFor(() =>
-			expect(mocks.deleteCachedFinish).toHaveBeenCalledWith('s1')
-		)
-		expect(store.get(bakePreviewAtom)).toBeNull()
-	})
-
-	it.each([
-		[
-			'the lighting on screen is not the one saved',
-			(store: ReturnType<typeof createStore>) =>
-				store.set(lightingAtom, litLighting)
-		],
-		[
-			'another scene is on screen',
-			(store: ReturnType<typeof createStore>) =>
-				store.set(currentSceneIdAtom, 's2')
-		],
-		[
-			// Opening one scene from another keeps the last one's document
-			// until the new model has loaded and framed.
-			"the open scene's model has not framed yet",
-			(store: ReturnType<typeof createStore>) =>
-				store.set(openingFramedAtom, {
-					sceneId: 's0',
-					file: mocks.modelFile as never
-				})
-		],
-		[
-			'the model framed for the open scene is not the one on screen',
-			(store: ReturnType<typeof createStore>) =>
-				store.set(openingFramedAtom, {
-					sceneId: 's1',
-					file: { name: 'other.glb' } as never
-				})
-		],
-		[
-			'the scene has changes since it was saved',
-			(store: ReturnType<typeof createStore>) =>
-				store.set(processAtom, (state) => ({
-					...state,
-					hasUnsavedChanges: true
-				}))
-		],
-		[
-			'an optimization pass is newer than the saved one',
-			(store: ReturnType<typeof createStore>) =>
-				store.set(optimizationRuntimeAtom, (runtime) => ({
-					...runtime,
-					passRevision: 1
-				}))
-		]
-	])('neither restores nor keeps one while %s', async (_, prepare) => {
-		mocks.readCachedFinish.mockResolvedValue(kept())
-
-		const store = mount((store) => {
-			prepare(store)
-			store.set(bakePreviewAtom, drawn())
-		})
-		await act(async () => {})
-
-		expect(mocks.readCachedFinish).not.toHaveBeenCalled()
-		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
-		expect(store.get(bakePreviewAtom)?.keptAs).toBeUndefined()
-	})
-
-	// Until the saved lighting hydrates, the lighting on screen is the defaults.
-	it('restores nothing while the lighting on screen is not the one saved', async () => {
-		mocks.readCachedFinish.mockResolvedValue(kept())
-
-		const store = mount((store) => store.set(lightingAtom, litLighting))
-		await act(async () => {})
-
-		expect(mocks.readCachedFinish).not.toHaveBeenCalled()
-		expect(store.get(bakePreviewAtom)).toBeNull()
-	})
-
-	it('restores once: a finish cleared later is not brought back', async () => {
-		mocks.readCachedFinish.mockResolvedValue(kept())
-
-		const store = mount()
-		await waitFor(() =>
-			expect(store.get(bakePreviewAtom)).toMatchObject({ keptAs: key })
-		)
-		await act(async () => store.set(bakePreviewAtom, null))
-
-		expect(mocks.readCachedFinish).toHaveBeenCalledTimes(1)
-		expect(store.get(bakePreviewAtom)).toBeNull()
-	})
-
-	it('keeps a finish drawn for the saved scene under its source, once', async () => {
+	it('keeps a finish as soon as it is drawn, for a scene never saved', async () => {
 		const file = new ArrayBuffer(8)
 
-		const store = mount((store) => store.set(bakePreviewAtom, drawn(file)))
+		const { store } = mount((store) => store.set(bakePreviewAtom, drawn(file)))
 
-		await waitFor(() =>
-			expect(store.get(bakePreviewAtom)).toMatchObject({ keptAs: key })
-		)
-		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
-		expect(mocks.writeCachedFinish).toHaveBeenCalledWith('s1', {
-			source,
+		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalledOnce())
+		expect(mocks.writeCachedFinish).toHaveBeenCalledWith(expect.any(String), {
 			reports: { occlusion: report },
 			file,
 			finishInput
@@ -1327,13 +1212,158 @@ describe('the finish this device keeps', () => {
 		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
 	})
 
+	// The plan answers what it is looked up by, whatever the bake recorded:
+	// both bakes run before the plan said the lights could take nothing, or
+	// a layout given up for time, read otherwise than planned.
+	it('keeps a finish drawn before the plan landed under the key it is looked up by', async () => {
+		const { store } = mount((store) => {
+			store.set(studioFinishPlanAtom, null)
+			store.set(bakePreviewAtom, {
+				...drawn(),
+				finishInput: { signature: 'read-both', occlusion: true, lights: true }
+			})
+		})
+		await act(async () => {})
+		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
+
+		await act(async () => planned(store))
+
+		await waitFor(() =>
+			expect(mocks.writeCachedFinish).toHaveBeenCalledWith(
+				keptFinishKey(inputs.occlusion, bakes),
+				expect.objectContaining({
+					finishInput: expect.objectContaining({ signature: 'read-both' })
+				})
+			)
+		)
+	})
+
+	it('restores it on the next open, written onto the model as it is now, without baking', async () => {
+		const first = mount((store) => store.set(bakePreviewAtom, drawn()))
+		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalled())
+		first.hook.unmount()
+		const key = writtenKey()
+		const rewritten = new ArrayBuffer(16)
+		mocks.readCachedFinish.mockResolvedValue(kept())
+		mocks.rewriteStudioFinishInWorker.mockResolvedValue(rewritten)
+		mocks.writeCachedFinish.mockClear()
+
+		const { store } = mount()
+
+		await waitFor(() =>
+			expect(store.get(bakePreviewAtom)).toMatchObject({
+				status: 'ready',
+				source: { document: mocks.document, bakes },
+				file: rewritten,
+				finishInput
+			})
+		)
+		// Looked up under the key it was written under.
+		expect(mocks.readCachedFinish).toHaveBeenCalledWith(key)
+		expect(mocks.rewriteStudioFinishInWorker).toHaveBeenCalledWith(
+			expect.objectContaining({ input: finishInput }),
+			expect.anything()
+		)
+		expect(mocks.runPublishExportInWorker).not.toHaveBeenCalled()
+		// Kept already, so restoring it writes nothing.
+		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
+	})
+
+	it('brings a finish back when it is turned off and on again, without baking', async () => {
+		// Opened with nothing kept, then drawn.
+		const { store } = mount()
+		await waitFor(() => expect(mocks.readCachedFinish).toHaveBeenCalledOnce())
+		await act(async () => store.set(bakePreviewAtom, drawn()))
+		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalled())
+		const key = writtenKey()
+		mocks.readCachedFinish.mockImplementation(async (asked: string) =>
+			asked === key ? kept() : null
+		)
+		mocks.rewriteStudioFinishInWorker.mockResolvedValue(new ArrayBuffer(16))
+
+		await act(async () => store.set(lightingAtom, {}))
+		await waitFor(() => expect(store.get(bakePreviewAtom)).toBeNull())
+		await act(async () => store.set(lightingAtom, lighting))
+
+		await waitFor(() =>
+			expect(store.get(bakePreviewAtom)).toMatchObject({
+				status: 'ready',
+				source: { document: mocks.document, bakes }
+			})
+		)
+		expect(mocks.runPublishExportInWorker).not.toHaveBeenCalled()
+	})
+
+	it('looks up nothing until the plan says what the bakes read', async () => {
+		mocks.readCachedFinish.mockResolvedValue(kept())
+
+		const { store } = mount((store) => store.set(studioFinishPlanAtom, null))
+		await act(async () => {})
+
+		expect(mocks.readCachedFinish).not.toHaveBeenCalled()
+		expect(store.get(bakePreviewAtom)).toBeNull()
+	})
+
+	it('looks nothing up while a preview is on screen', async () => {
+		mocks.readCachedFinish.mockResolvedValue(kept())
+
+		mount((store) => store.set(bakePreviewAtom, drawn()))
+		await act(async () => {})
+
+		expect(mocks.readCachedFinish).not.toHaveBeenCalled()
+	})
+
+	it('looks a key up once: a finish cleared later is not brought back', async () => {
+		mocks.readCachedFinish.mockResolvedValue(kept())
+		mocks.rewriteStudioFinishInWorker.mockResolvedValue(new ArrayBuffer(16))
+
+		const { store } = mount()
+		await waitFor(() =>
+			expect(store.get(bakePreviewAtom)).toMatchObject({ status: 'ready' })
+		)
+		await act(async () => store.set(bakePreviewAtom, null))
+
+		expect(mocks.readCachedFinish).toHaveBeenCalledTimes(1)
+		expect(store.get(bakePreviewAtom)).toBeNull()
+	})
+
+	it('restores nothing a newer preview has taken the place of', async () => {
+		let answer: (row: ReturnType<typeof kept>) => void = () => {}
+		mocks.readCachedFinish.mockImplementation(
+			() => new Promise((resolve) => (answer = resolve))
+		)
+		const { store } = mount()
+		await waitFor(() => expect(mocks.readCachedFinish).toHaveBeenCalled())
+		const newer = drawn()
+
+		await act(async () => store.set(bakePreviewAtom, newer))
+		await act(async () => answer(kept()))
+
+		expect(store.get(bakePreviewAtom)).toMatchObject({
+			file: newer.file,
+			model: newer.model
+		})
+	})
+
+	it('keeps neither a finish a bake failed in nor one that drew nothing', async () => {
+		mount((store) =>
+			store.set(bakePreviewAtom, {
+				...drawn(),
+				reports: { occlusion: { baked: [], skipped: [] } }
+			})
+		)
+		await act(async () => {})
+
+		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
+	})
+
 	it('writes a finish once while the write is still under way', async () => {
 		let finishWrite: (kept: boolean) => void = () => {}
 		mocks.writeCachedFinish.mockImplementation(
 			() => new Promise((resolve) => (finishWrite = resolve))
 		)
 
-		const store = mount((store) => store.set(bakePreviewAtom, drawn()))
+		const { store } = mount((store) => store.set(bakePreviewAtom, drawn()))
 		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalled())
 		await act(async () =>
 			store.set(bakePreviewAtom, (now) => now && { ...now, shown: false })
@@ -1341,28 +1371,14 @@ describe('the finish this device keeps', () => {
 		await act(async () => finishWrite(true))
 
 		expect(mocks.writeCachedFinish).toHaveBeenCalledOnce()
-		expect(store.get(bakePreviewAtom)?.keptAs).toBe(key)
 	})
 
-	it('keeps nothing while a save is running, whose scene it may not be', async () => {
-		const store = mount((store) => {
-			store.set(bakePreviewAtom, drawn())
-			store.set(dispatchSaveProgressAtom, { type: 'preparing' })
-		})
-		await act(async () => {})
-
-		expect(mocks.writeCachedFinish).not.toHaveBeenCalled()
-		expect(store.get(bakePreviewAtom)?.keptAs).toBeUndefined()
-	})
-
-	it('leaves a finish unmarked when the device would not keep it', async () => {
+	it('tries a write the device refused only once', async () => {
 		mocks.writeCachedFinish.mockResolvedValue(false)
 
-		const store = mount((store) => store.set(bakePreviewAtom, drawn()))
+		const { store } = mount((store) => store.set(bakePreviewAtom, drawn()))
 
 		await waitFor(() => expect(mocks.writeCachedFinish).toHaveBeenCalled())
-		expect(store.get(bakePreviewAtom)?.keptAs).toBeUndefined()
-		// Nor tries again on every change to the preview.
 		await act(async () =>
 			store.set(bakePreviewAtom, (now) => now && { ...now, shown: false })
 		)

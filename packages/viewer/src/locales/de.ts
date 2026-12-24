@@ -38,6 +38,15 @@ export const de: ViewerMessages = {
 	pauseAnimation: 'Animation anhalten',
 	restartAnimation: 'Animation neu starten',
 
+	viewButtons: 'Zoomen und drehen',
+	zoomIn: 'Vergrößern',
+	zoomOut: 'Verkleinern',
+	turnUp: 'Nach oben drehen',
+	turnLeft: 'Nach links drehen',
+	turnRight: 'Nach rechts drehen',
+	turnDown: 'Nach unten drehen',
+	resetView: 'Ansicht zurücksetzen',
+
 	enterFullscreen: 'Vollbild öffnen',
 	exitFullscreen: 'Vollbild beenden',
 
@@ -47,6 +56,12 @@ export const de: ViewerMessages = {
 	chooseCamera: 'Kamera: {name}. Kamera wählen',
 	unnamedCamera: 'Unbenannte Kamera',
 	hotspotView: 'Hotspot-Ansicht',
+
+	materialVariants: 'Ausführungen',
+	previousMaterialVariant: 'Vorherige Ausführung',
+	nextMaterialVariant: 'Nächste Ausführung',
+	chooseMaterialVariant: 'Ausführung: {name}. Ausführung wählen',
+	ownMaterials: 'Original',
 
 	backToSceneView: 'Zurück zur Szenenansicht',
 	viewingHotspot: 'Ansicht: {name}',

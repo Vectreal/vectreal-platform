@@ -217,6 +217,27 @@ describe('EditorViewTracker', () => {
 		expect(camera.fov).toBe(50)
 	})
 
+	it('lets a camera looked through keep its lens after your view had its own', () => {
+		const store = mount()
+		act(() => store.set(viewMovedAtom, true))
+		frames(60)
+		expect(camera.fov).toBe(EDITOR_VIEW_FOV)
+		// Look through, the flight there writing the camera's lens, and an
+		// orbit before any arrival ends the move.
+		act(() =>
+			store.set(lookThroughAtom, {
+				cameraId: 'side',
+				before: { cameraId: 'side', name: 'Side' },
+				returnView: null,
+				returnViewCameraId: 'default',
+				returnViewMoved: true
+			})
+		)
+		camera.fov = 50
+		change()
+		expect(camera.fov).toBe(50)
+	})
+
 	it('leaves each camera its lens in Preview', () => {
 		const store = mount()
 		act(() => {

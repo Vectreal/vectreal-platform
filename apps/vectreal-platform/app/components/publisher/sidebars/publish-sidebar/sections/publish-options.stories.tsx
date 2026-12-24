@@ -1,8 +1,10 @@
 import { createStore, Provider } from 'jotai'
 import { useMemo } from 'react'
 
+import { PublisherViewerCaptureProvider } from '../../../publisher-viewer-capture-context'
 import { PublishOptions } from './publish-options'
 
+import type { EmbedApiKeysApi } from '../../../../embed/use-embed-api-keys'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 
 /**
@@ -14,7 +16,15 @@ function View() {
 	const store = useMemo(() => createStore(), [])
 	return (
 		<Provider store={store}>
-			<PublishOptions sceneId="scene-1" isPublished={false} />
+			{/* What visitors see moves the stage through the viewer it captures.
+			    Draft: the keys are read only for a live scene, so none here. */}
+			<PublisherViewerCaptureProvider>
+				<PublishOptions
+					sceneId="scene-1"
+					isPublished={false}
+					keysApi={{} as EmbedApiKeysApi}
+				/>
+			</PublisherViewerCaptureProvider>
 		</Provider>
 	)
 }

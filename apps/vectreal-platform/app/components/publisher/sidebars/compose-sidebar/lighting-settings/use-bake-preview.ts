@@ -1,7 +1,7 @@
 import { ModelExporter } from '@vctrl/core/model-exporter'
 import { ModelLoader } from '@vctrl/core/model-loader'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
-import { useAtom, useAtomValue, useStore } from 'jotai/react'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import {
@@ -16,27 +16,22 @@ import {
 	StudioFinishError,
 	studioFinishFailure
 } from '../../../../../lib/domain/scene/client/studio-finish-reasons'
-import { STUDIO_FINISH_FILENAME } from '../../../../../lib/domain/scene/scene-asset-roles'
 import {
 	bakesKey,
 	eligibleBakes,
+	finishBakesId,
+	keptFinishKey,
 	publishBakes
 } from '../../../../../lib/domain/scene/studio-finish'
 import { useErrorReport } from '../../../../../lib/observability/use-error-report'
 import {
-	deleteCachedFinish,
 	readCachedFinish,
 	writeCachedFinish
 } from '../../../../../lib/persistence/studio-finish-cache'
 import {
 	bakePreviewAtom,
-	currentSceneIdAtom,
-	hasUnsavedChangesAtom,
-	openingFramedAtom,
-	savedFinishSourceAtom,
 	type BakePreview
 } from '../../../../../lib/stores/publisher-config-store'
-import { runningOperationAtom } from '../../../../../lib/stores/save-progress-store'
 import {
 	documentOptimizationsAtom,
 	optimizationRuntimeAtom
@@ -49,7 +44,10 @@ import {
 	type NextPublishFinish,
 	type SizePartLeftOut
 } from '../../../optimization/use-publish-size-projection'
-import { useStudioFinishPlan } from './use-studio-finish-plan'
+import {
+	useStudioFinishInputs,
+	useStudioFinishPlan
+} from './use-studio-finish-plan'
 
 import type { StudioFinishFile } from '../../../../../lib/domain/scene/studio-finish'
 import type {
@@ -237,7 +235,7 @@ function useFinishRewrite(current: BakePreview | null) {
 		// A pass rewrites the document in place: wait for the one it lands on.
 		if (isPending) return
 		const source = { document, passRevision, bakes: finishKey }
-		const { reports, uvLayoutFailure, durationMs, shown } = preview
+		const { reports, uvLayoutFailure, durationMs, shown, keptAs } = preview
 		setPreview({
 			status: 'baking',
 			source,
@@ -246,6 +244,7 @@ function useFinishRewrite(current: BakePreview | null) {
 			file,
 			uvLayoutFailure,
 			finishInput,
+			keptAs,
 			durationMs
 		})
 		const stale = () =>
@@ -279,7 +278,8 @@ function useFinishRewrite(current: BakePreview | null) {
 						if (next.model) disposeModel(next.model)
 						return now
 					}
-					return { ...next, shown: now.shown }
+					// What its bakes read is unchanged, so it is kept as it was.
+					return { ...next, shown: now.shown, keptAs }
 				})
 			} catch (error) {
 				// Stopped for a newer one, which owns the preview now.
@@ -420,136 +420,102 @@ function failedPreview(
 	}
 }
 
-/** The bakes a saved scene's finish source names; see `describeFinishSource`. */
-const sourceBakes = (source: string): string | null | undefined =>
-	(JSON.parse(source) as { bakes?: string | null }).bakes
-
 /**
- * The studio finish this device keeps for the open scene, in both
- * directions. Call it once, from the publisher layout.
+ * The studio finishes this device keeps, in both directions, under what their
+ * bakes read (`keptFinishKey`). Call it once, from the publisher layout.
  *
- * A finish is never uploaded. While the scene on screen is the saved scene
- * (no pass, edit, save or publish since, and the bakes it saves are the ones
- * on screen), a finish drawn for it is kept under the saved scene's finish
- * source, and a kept one whose source still matches is restored as the
- * preview, so publish encodes it rather than baking again. A kept finish
- * whose source no longer matches is dropped. Without one, as on another
- * device, publish bakes.
+ * A finish is never uploaded. Every finish drawn here, by a preview, a
+ * rewrite or a publish, is kept as soon as it is drawn, saved or not. While
+ * no preview stands in for the finish the model and lighting on screen would
+ * bake, the one kept for them is brought back, so opening a scene again,
+ * switching the finish off and on, and publishing all use it rather than
+ * baking again. Without one, as on another device, the next publish bakes.
  */
 export function useDeviceFinish() {
-	const [preview, setPreview] = useAtom(bakePreviewAtom)
-	const current = useCurrentPreview()
-	const saved = useAtomValue(savedFinishSourceAtom)
-	const openSceneId = useAtomValue(currentSceneIdAtom)
-	const framed = useAtomValue(openingFramedAtom)
-	const { optimizer, file } = useModelContext(true)
-	const { passRevision, savedPassRevision, isPending } = useAtomValue(
-		optimizationRuntimeAtom
-	)
-	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
-	const isIdle = useAtomValue(runningOperationAtom) === null
-	const lighting = useAtomValue(lightingAtom)
-	const { finishKey } = usePublishExport()
-	const loader = useMemo(() => new ModelLoader(), [])
-	const restoredRef = useRef<string | null>(null)
-	const document = optimizer?._getDocument?.()
-	const sceneId = saved?.sceneId
-	const source = saved?.source ?? null
-	const asSaved =
-		Boolean(sceneId && source && document) &&
-		// The key names the scene on screen, never one opened before it, and
-		// that scene's own model has loaded: opening one scene from another
-		// keeps the last one's document until the new model replaces it.
-		sceneId === openSceneId &&
-		framed?.sceneId === openSceneId &&
-		framed.file === file &&
-		!isPending &&
-		isIdle &&
-		passRevision === savedPassRevision &&
-		!hasUnsavedChanges &&
-		source !== null &&
-		sourceBakes(source) === bakesKey(lighting)
-	const key = asSaved ? `${sceneId}\n${source}` : null
+	const { finishRequest, finishKey } = usePublishExport()
+	const inputs = useStudioFinishInputs()
+	const bakes = finishBakesId(finishRequest)
+	// One key for both directions, from the plan: a finish drawn before the
+	// plan landed, or laid out without the planned UV set, is still found.
+	const key = inputs && bakes ? keptFinishKey(inputs[bakes], finishKey) : null
+	useFinishFor(key)
+	useKeepFinish(key)
+}
 
-	// Restores a kept finish, once per scene and source: one the author has
-	// moved past is not brought back.
+/*
+  Brings back the finish kept under `key` while there is no preview at all.
+  It goes in as a finish drawn for an earlier model, so `useFinishRewrite`
+  writes the model's material values onto it, or clears it when its bakes
+  would read something new, before anything shows or publishes it. A key is
+  looked up once while it lasts: a finish cleared since is not brought back
+  until the key moves away and returns.
+*/
+function useFinishFor(key: string | null) {
+	const [preview, setPreview] = useAtom(bakePreviewAtom)
+	const { passRevision } = useAtomValue(optimizationRuntimeAtom)
+	const { finishKey } = usePublishExport()
+	const lookedUpRef = useRef(false)
+	const vacant = preview === null
+
 	useEffect(() => {
-		if (!key || !sceneId || !source || !document || preview) return
-		if (restoredRef.current === key) return
-		restoredRef.current = key
-		const bakesFor = { document, passRevision, bakes: finishKey }
-		void (async () => {
-			const kept = await readCachedFinish(sceneId)
-			if (!kept) return
-			if (kept.source !== source) {
-				await deleteCachedFinish(sceneId)
-				return
-			}
-			try {
-				const { scene } = await loader.loadToThreeJS(
-					new File([kept.file], STUDIO_FINISH_FILENAME, {
-						type: 'model/gltf-binary'
-					})
-				)
-				setPreview((now) => {
-					// A preview the author started meanwhile is theirs.
-					if (now) {
-						disposeModel(scene)
-						return now
-					}
-					return {
+		lookedUpRef.current = false
+	}, [key])
+
+	useEffect(() => {
+		if (!key || !vacant || lookedUpRef.current) return
+		lookedUpRef.current = true
+		// Stops when a preview the author started, or another key, came first.
+		let live = true
+		void readCachedFinish(key).then((kept) => {
+			if (!live || !kept) return
+			setPreview(
+				(now) =>
+					now ?? {
 						status: 'ready',
-						source: bakesFor,
+						source: { document: null, passRevision, bakes: finishKey },
 						shown: true,
-						model: scene,
 						reports: kept.reports,
 						file: kept.file,
 						finishInput: kept.finishInput,
 						keptAs: key
 					}
-				})
-			} catch {
-				// The scene opens without its finish, and publish bakes it.
-			}
-		})()
-	}, [
-		key,
-		sceneId,
-		source,
-		document,
-		preview,
-		passRevision,
-		finishKey,
-		loader,
-		setPreview
-	])
+			)
+		})
+		return () => {
+			live = false
+		}
+	}, [key, vacant, passRevision, finishKey, setPreview])
+}
 
-	// Keeps a finish drawn for the saved scene, once per scene and source.
-	// The last file and key written, so neither a re-render mid-write nor a
-	// write the device refused (full, blocked, over the limit) repeats it.
-	const writtenRef = useRef<{ file: ArrayBuffer; key: string } | null>(null)
-	const keepable =
-		Boolean(key) &&
-		current?.keptAs !== key &&
-		bakedAnything(current) &&
-		reusableFinish(current) !== undefined
+/*
+  Keeps every finish drawn for the model on screen whose bakes all worked
+  and changed something, under `key`, once per file: neither a re-render
+  mid-write nor a write the device refused (full, blocked, over the limit)
+  repeats it. Until the plan says what the bakes read there is no key, and
+  the finish is kept once it lands.
+*/
+function useKeepFinish(key: string | null) {
+	const setPreview = useSetAtom(bakePreviewAtom)
+	const current = useCurrentPreview()
+	const writtenRef = useRef<ArrayBuffer | null>(null)
+
 	useEffect(() => {
 		const finish = reusableFinish(current)
-		if (!keepable || !key || !sceneId || !source || !finish) return
-		const file = finish.bytes
-		const written = writtenRef.current
-		if (written?.file === file && written.key === key) return
-		writtenRef.current = { file, key }
-		void writeCachedFinish(sceneId, {
-			source,
+		const finishInput = current?.finishInput
+		if (!key || !finish || !finishInput || !bakedAnything(current)) return
+		if (current.keptAs === key || writtenRef.current === finish.bytes) return
+		writtenRef.current = finish.bytes
+		void writeCachedFinish(key, {
 			reports: finish.reports,
-			file,
-			finishInput: current?.finishInput
+			file: finish.bytes,
+			finishInput
 		}).then((kept) => {
 			if (!kept) return
-			setPreview((now) => (now?.file === file ? { ...now, keptAs: key } : now))
+			setPreview((now) =>
+				now?.file === finish.bytes ? { ...now, keptAs: key } : now
+			)
 		})
-	}, [keepable, key, sceneId, source, current, setPreview])
+	}, [key, current, setPreview])
 }
 
 /**

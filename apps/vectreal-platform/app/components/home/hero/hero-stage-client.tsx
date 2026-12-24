@@ -3,7 +3,6 @@ import { TextureLoader, type Texture } from 'three'
 
 import { prefersReducedMotion } from '../../../lib/motion/motion-tokens'
 import { HERO_MODEL } from '../../../lib/samples/sample-models'
-import { markHeroSettled } from '../stage/hero-settled'
 import { createStageEngine } from '../stage/stage-engine'
 import { HERO_SHADOW_URL } from './hero-assets'
 import { HERO_RESOLVED_LIGHTING } from './hero-lighting'
@@ -117,7 +116,6 @@ export default function HeroStageClient({ store, elements }: Props) {
 			stage.setAttribute('data-phase', 'live')
 			stage.setAttribute('data-turnable', '')
 			store.set({ status: 'live', busy: false, view: 'live' })
-			markHeroSettled()
 		}
 
 		async function run() {
@@ -136,7 +134,7 @@ export default function HeroStageClient({ store, elements }: Props) {
 			if (abort.signal.aborted) return
 
 			if (baking) {
-				await engine.show(buffer, { poster: true })
+				await engine.show(buffer)
 				Object.assign(window, {
 					__heroBake: {
 						shadow: engine.bakedShadowPng,
@@ -146,7 +144,7 @@ export default function HeroStageClient({ store, elements }: Props) {
 				})
 				return
 			}
-			await takeOver(buffer, { bakedShadow: await shadow, poster: true })
+			await takeOver(buffer, { bakedShadow: await shadow })
 		}
 
 		run().catch((error: unknown) => {

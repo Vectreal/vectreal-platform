@@ -8,7 +8,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { BillingLimitError } from '../app/lib/domain/billing/client/billing-limit-error'
+import {
+	BillingLimitError,
+	limitNoticeOf
+} from '../app/lib/domain/billing/client/billing-limit-error'
 import { executeSceneSaveOrchestrator } from '../app/lib/domain/scene/client/scene-save-orchestrator'
 import {
 	isSaveInFlight,
@@ -54,10 +57,12 @@ const runSave = async (
 ) => {
 	const events: SaveProgressEvent[] = []
 	const uploadedNames: string[] = []
+	const tokens: unknown[] = []
 	let commit: FormData | null = null
 	let nextId = 0
 
 	stubSceneApi(async (form) => {
+		tokens.push(form.get('csrf'))
 		const action = form.get('action')
 		if (action === 'prepare-scene-upload') {
 			return ok({
@@ -94,6 +99,7 @@ const runSave = async (
 
 	const result = executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: 's1',
 		currentSettings: {} as never,
 		sceneMetaState: { name: 'Chair' } as never,
@@ -115,6 +121,7 @@ const runSave = async (
 		result,
 		events,
 		uploadedNames,
+		tokens,
 		commitForm: () => commit as FormData | null
 	}
 }
@@ -142,6 +149,17 @@ const fold = (events: SaveProgressEvent[]) =>
 
 const added = (events: SaveProgressEvent[]) =>
 	events.flatMap((event) => (event.type === 'file-added' ? [event.file] : []))
+
+it("sends the page's token with every request of a save", async () => {
+	const { result, uploadedNames, tokens } = await runSave(
+		new Map([['a.png', new Uint8Array([1])]])
+	)
+	await result
+
+	// The files, and the prepare and commit around them.
+	expect(tokens).toHaveLength(uploadedNames.length + 2)
+	expect(new Set(tokens)).toEqual(new Set(['csrf-token']))
+})
 
 describe('what a save reports', () => {
 	beforeEach(() => {
@@ -448,7 +466,18 @@ describe('what a save reports', () => {
 					failUpload: {
 						name: 'source.glb',
 						response: Response.json(
-							{ success: false, error: 'Storage limit reached' },
+							{
+								success: false,
+								error: 'Storage limit reached',
+								quota: {
+									limitKey: 'storage_bytes_total',
+									currentValue: 1,
+									limit: 524_288_000,
+									plan: 'free',
+									upgradeTo: 'business'
+								},
+								upgrade: { kind: 'contact', plan: 'business', href: '/contact' }
+							},
 							{ status: 403 }
 						)
 					}
@@ -460,6 +489,16 @@ describe('what a save reports', () => {
 			const error = await result.catch((caught: unknown) => caught)
 			expect(error).toBeInstanceOf(BillingLimitError)
 			expect((error as Error).message).toMatch(/turn off "Keep the original"/)
+			// The notice says the way around it too, beside the press that raises it.
+			expect(limitNoticeOf(error as BillingLimitError)?.body).toMatch(
+				/turn off "Keep the original"/
+			)
+			// The press that raises the limit survives the reworded refusal.
+			expect((error as BillingLimitError).upgrade).toEqual({
+				kind: 'contact',
+				plan: 'business',
+				href: '/contact'
+			})
 		})
 
 		it('commits no original when the save keeps none', async () => {

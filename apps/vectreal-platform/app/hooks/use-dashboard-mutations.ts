@@ -3,12 +3,15 @@ import { useFetcher, useFetchers, useRevalidator } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
 
+import { limitNoticeFromRefusal } from '../lib/domain/billing/client/billing-limit-error'
 import {
 	serializeDashboardMutationRequest,
 	type DashboardMutationRequest,
 	type DashboardMutationResponse
 } from '../lib/domain/dashboard/dashboard-mutations'
 import { useOncePerFetcherResponse } from './use-once-per-fetcher-response'
+
+import type { LimitNoticeData } from '../lib/domain/billing/upgrade-action'
 
 const ENDPOINT = '/api/dashboard/mutations'
 
@@ -18,13 +21,20 @@ const ENDPOINT = '/api/dashboard/mutations'
  */
 type MutationEnvelope =
 	| { success: true; data: DashboardMutationResponse }
-	| { success: false; error?: string }
+	| { success: false; error?: string; quota?: unknown; upgrade?: unknown }
 
 export interface DashboardMutationsApi {
 	submit: (request: DashboardMutationRequest) => void
 	state: 'idle' | 'submitting' | 'loading'
 	/** The last rejection, for a dialog to render in place. Cleared on submit. */
 	lastError: string | null
+	/**
+	 * The last rejection when it was a plan limit, drawn as a `LimitNotice`
+	 * where it happened instead of a toast. Cleared on submit.
+	 */
+	lastLimit: LimitNoticeData | null
+	/** Forget the last rejection, for a dialog that closes without retrying. */
+	reset: () => void
 }
 
 function describeOutcome(response: DashboardMutationResponse): {
@@ -83,6 +93,7 @@ export function useDashboardMutations(options?: {
 	const csrfToken = useAuthenticityToken()
 
 	const [lastError, setLastError] = useState<string | null>(null)
+	const [lastLimit, setLastLimit] = useState<LimitNoticeData | null>(null)
 
 	const onSuccessRef = useRef(options?.onSuccess)
 	const silentRef = useRef(options?.silent)
@@ -92,6 +103,7 @@ export function useDashboardMutations(options?: {
 	const submit = useCallback(
 		(request: DashboardMutationRequest) => {
 			setLastError(null)
+			setLastLimit(null)
 
 			fetcher.submit(
 				{ ...serializeDashboardMutationRequest(request), csrf: csrfToken },
@@ -104,8 +116,11 @@ export function useDashboardMutations(options?: {
 	useOncePerFetcherResponse(fetcher, (envelope) => {
 		if (!envelope.success) {
 			const message = envelope.error ?? 'Action failed'
+			const limit = limitNoticeFromRefusal(envelope)
 			setLastError(message)
-			if (!silentRef.current) {
+			setLastLimit(limit)
+			// A limit is drawn in place by the caller, with its action.
+			if (!silentRef.current && !limit) {
 				toast.error(message)
 			}
 			return
@@ -124,7 +139,12 @@ export function useDashboardMutations(options?: {
 		}
 	})
 
-	return { submit, state: fetcher.state, lastError }
+	const reset = useCallback(() => {
+		setLastError(null)
+		setLastLimit(null)
+	}, [])
+
+	return { submit, state: fetcher.state, lastError, lastLimit, reset }
 }
 
 export interface DashboardMutationStatus {

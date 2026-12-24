@@ -10,9 +10,16 @@ const SERVICES = [COPY.starterProject, COPY.customWork] as const
 /**
  * The one-time services, apart from the plans above them: a heading with the
  * one sentence that links the two, one Talk to us, and the two offers as cells
- * ruled into the sheet frame, the same row the plans use.
+ * ruled into the sheet frame, the same row the plans use. The agencies page
+ * shows the same two offers under its own heading and lead.
  */
-export function ServicesSection() {
+export function ServicesSection({
+	heading = COPY.servicesHeading,
+	lead = COPY.servicesLead
+}: {
+	heading?: string
+	lead?: string
+} = {}) {
 	return (
 		<section
 			aria-labelledby="services-heading"
@@ -21,11 +28,9 @@ export function ServicesSection() {
 			<div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
 				<div className="max-w-xl space-y-2">
 					<h2 id="services-heading" className="text-h2">
-						{COPY.servicesHeading}
+						{heading}
 					</h2>
-					<p className="text-muted-foreground text-body-lg">
-						{COPY.servicesLead}
-					</p>
+					<p className="text-muted-foreground text-body-lg">{lead}</p>
 				</div>
 				<Button variant="secondary" asChild className="shrink-0">
 					<Link to="/contact">{COPY.servicesCta}</Link>

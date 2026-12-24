@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
+import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
 import { action, loader } from './projects'
 
 import type { Route } from './+types/projects'
@@ -27,6 +28,11 @@ const {
 
 // The gate is held to every route by tests/agent-api-routes.spec.ts; a
 // handler here runs on the actor the gate would have put in context.
+// What a refusal offers is resolved against the database; its rules are
+// held by upgrade-action.spec.ts, and this route only has to pass it on.
+vi.mock('../../../lib/domain/billing/upgrade-action.server', () => ({
+	resolveRefusalUpgrade: vi.fn(async () => null)
+}))
 vi.mock('../../../lib/domain/agent/agent-request.server', () => ({
 	agentGate: vi.fn()
 }))
@@ -182,6 +188,7 @@ describe('POST /api/v1/projects', () => {
 	it('answers a plan limit with 403, the quota and where to upgrade', async () => {
 		createProject.mockRejectedValue(
 			new QuotaExceededError({
+				organizationId: 'org-1',
 				limitKey: 'projects_total',
 				currentValue: 1,
 				limit: 1,
@@ -207,6 +214,35 @@ describe('POST /api/v1/projects', () => {
 			'https://vectreal.com/dashboard/billing/upgrade'
 		)
 		expect(recordAgentAudit).not.toHaveBeenCalled()
+	})
+
+	it('carries the action the refusal offers, and points upgradeUrl at it', async () => {
+		const refusal = new QuotaExceededError({
+			organizationId: 'org-1',
+			limitKey: 'projects_total',
+			currentValue: 1,
+			limit: 1,
+			plan: 'business',
+			upgradeTo: 'enterprise',
+			message: 'Project limit reached for your plan (1).'
+		})
+		createProject.mockRejectedValue(refusal)
+		vi.mocked(resolveRefusalUpgrade).mockResolvedValueOnce({
+			kind: 'contact',
+			plan: 'enterprise',
+			href: '/contact'
+		})
+
+		const response = await act(post({ name: 'Chairs' }))
+		const body = await response.json()
+
+		expect(resolveRefusalUpgrade).toHaveBeenCalledWith(refusal, 'user-1')
+		expect(body.upgrade).toEqual({
+			kind: 'contact',
+			plan: 'enterprise',
+			href: '/contact'
+		})
+		expect(body.upgradeUrl).toBe('https://vectreal.com/contact')
 	})
 
 	it('lets any other failure propagate out of the idempotent run', async () => {

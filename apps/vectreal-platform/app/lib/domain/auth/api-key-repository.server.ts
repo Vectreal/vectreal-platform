@@ -90,7 +90,8 @@ async function verifyProjectsInOrganization(
 
 export interface ApiKeyWithDetails {
 	apiKey: typeof apiKeys.$inferSelect
-	creator: Pick<typeof users.$inferSelect, 'id' | 'name' | 'email'>
+	/** Null once the account that made the key is deleted. */
+	creator: Pick<typeof users.$inferSelect, 'id' | 'name' | 'email'> | null
 	organization: Pick<typeof organizations.$inferSelect, 'id' | 'name'>
 	projects: Array<{
 		id: string
@@ -136,7 +137,7 @@ export async function getAllUserApiKeys(
 			}
 		})
 		.from(apiKeys)
-		.innerJoin(users, eq(users.id, apiKeys.userId))
+		.leftJoin(users, eq(users.id, apiKeys.userId))
 		.innerJoin(organizations, eq(organizations.id, apiKeys.organizationId))
 		.where(inArray(apiKeys.organizationId, orgIds))
 		.orderBy(apiKeys.createdAt)
@@ -197,7 +198,7 @@ export async function getApiKeyById(
 			membership: organizationMemberships
 		})
 		.from(apiKeys)
-		.innerJoin(users, eq(users.id, apiKeys.userId))
+		.leftJoin(users, eq(users.id, apiKeys.userId))
 		.innerJoin(organizations, eq(organizations.id, apiKeys.organizationId))
 		.innerJoin(
 			organizationMemberships,

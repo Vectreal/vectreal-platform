@@ -14,6 +14,12 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>. */
 
+import {
+	MATERIAL_VARIANTS_EXTENSION,
+	choosableVariantNames,
+	declaredVariantNames,
+	variantsOf
+} from './material-variant-names'
 import { ignoreNonColorVertexColors } from './non-color-vertex-colors'
 
 import type { Material, Mesh, Object3D } from 'three'
@@ -24,29 +30,12 @@ import type {
 	GLTFParser
 } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
-export const MATERIAL_VARIANTS_EXTENSION = 'KHR_materials_variants'
+export { MATERIAL_VARIANTS_EXTENSION }
 
 interface VariantMapping {
 	material: number
 	variants: number[]
 }
-
-interface MeshVariants {
-	/** The variant names the file declares, shared by every mesh of one parse. */
-	names: readonly string[]
-	/** What the mesh shows with no variant chosen: the file's own material. */
-	own: Material | Material[]
-	/** The material each variant, by its index in `names`, puts on the mesh. */
-	byVariant: ReadonlyMap<number, Material>
-}
-
-/*
-  Keyed by the mesh, outside `userData`: three copies `userData` through JSON
-  when an object is cloned, so a material kept there would come back as a
-  plain object. A clone of a model therefore shows its current materials and
-  has no variants to switch.
-*/
-const variantsOf = new WeakMap<Mesh, MeshVariants>()
 
 function meshesOf(root: Object3D): Mesh[] {
 	const meshes: Mesh[] = []
@@ -84,10 +73,8 @@ async function attachMaterialVariants(
 		parser.json.extensions?.[MATERIAL_VARIANTS_EXTENSION] as
 			{ variants?: { name?: unknown }[] } | undefined
 	)?.variants
-	if (!Array.isArray(declared) || declared.length === 0) return
-	const names = declared.map((variant) =>
-		typeof variant?.name === 'string' ? variant.name : ''
-	)
+	const names = declaredVariantNames(declared)
+	if (names.length === 0) return
 
 	for (const scene of result.scenes) {
 		for (const mesh of meshesOf(scene)) {
@@ -139,6 +126,22 @@ export function registerMaterialVariants(loader: GLTFLoader): void {
 }
 
 /**
+ * Gives a clone of `source` the variants `source` can switch, mesh for mesh in
+ * traversal order, which is the order a clone keeps. For a page that shows one
+ * loaded model in several places, each a clone: every clone then switches its
+ * own meshes, and shares the variant materials the way a clone shares the
+ * rest of its materials.
+ */
+export function copyMaterialVariants(source: Object3D, clone: Object3D): void {
+	const cloned = meshesOf(clone)
+	meshesOf(source).forEach((mesh, index) => {
+		const entry = variantsOf.get(mesh)
+		const target = cloned[index]
+		if (entry && target) variantsOf.set(target, entry)
+	})
+}
+
+/**
  * The material variants a model can switch to, by name, in the file's order.
  *
  * Names are how a variant is addressed, as model-viewer does: they survive a
@@ -147,12 +150,12 @@ export function registerMaterialVariants(loader: GLTFLoader): void {
  * and cannot be chosen: the first variant of a name wins.
  *
  * Empty for a model whose file declares no variants, and for a clone of one
- * (see `variantsOf`).
+ * that `copyMaterialVariants` was not given (see `variantsOf`).
  */
 export function listMaterialVariants(model: Object3D): string[] {
 	for (const mesh of meshesOf(model)) {
 		const entry = variantsOf.get(mesh)
-		if (entry) return [...new Set(entry.names.filter(Boolean))]
+		if (entry) return choosableVariantNames(entry.names)
 	}
 	return []
 }

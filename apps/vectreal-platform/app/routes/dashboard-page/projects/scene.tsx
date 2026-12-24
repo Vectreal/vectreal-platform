@@ -97,7 +97,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw new Response('Project not found', { status: 404 })
 	}
 
-	if (!scene) {
+	if (!scene || scene.projectId !== projectId) {
 		throw new Response('Scene not found', { status: 404 })
 	}
 

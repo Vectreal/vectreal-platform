@@ -36,7 +36,8 @@ export type EmbedAccessFailure =
 export type EmbedKeyMatch = {
 	apiKeyId: string
 	projectId: string
-	userId: string
+	/** Who made the key; null once their account is deleted. */
+	userId: string | null
 	apiKeyOrganizationId: string
 	projectOrganizationId: string
 	allowedEmbedDomains: string | null
@@ -80,7 +81,7 @@ export type EmbedAccessDecision =
 			/** The key that authorized the request; null for a keyless embed. */
 			apiKeyId: string | null
 			projectId: string
-			/** The key's owner; null for a keyless embed. */
+			/** Who made the key; null for a keyless embed or a deleted account. */
 			userId: string | null
 			/**
 			 * The organization that owns the project, not the one that owns the

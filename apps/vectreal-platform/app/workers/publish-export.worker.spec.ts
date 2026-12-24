@@ -829,8 +829,11 @@ describe('planning the studio finish in the publish worker', () => {
 		expect(messages).toEqual([
 			{
 				type: 'done',
-				occlusion: { baked: ['card'], skipped: [] },
-				lights: { baked: ['card'], skipped: [] }
+				plan: {
+					occlusion: { baked: ['card'], skipped: [] },
+					lights: { baked: ['card'], skipped: [] }
+				},
+				inputs: expect.any(Object)
 			}
 		])
 		expect(mocks.exportGlbForPublish).not.toHaveBeenCalled()
@@ -845,8 +848,11 @@ describe('planning the studio finish in the publish worker', () => {
 		expect(messages).toEqual([
 			{
 				type: 'done',
-				occlusion: { baked: ['card'], skipped: [] },
-				lights: { baked: ['card'], skipped: [] }
+				plan: {
+					occlusion: { baked: ['card'], skipped: [] },
+					lights: { baked: ['card'], skipped: [] }
+				},
+				inputs: expect.any(Object)
 			}
 		])
 		expect(mocks.writeBakeUvs).not.toHaveBeenCalled()
@@ -864,11 +870,58 @@ describe('planning the studio finish in the publish worker', () => {
 		expect(messages).toEqual([
 			{
 				type: 'done',
-				occlusion: { baked: [], skipped },
-				lights: { baked: [], skipped }
+				plan: {
+					occlusion: { baked: [], skipped },
+					lights: { baked: [], skipped }
+				},
+				inputs: expect.any(Object)
 			}
 		])
 	})
+
+	// The halves of the key a finish is kept under: the plan's is what it is
+	// looked up by, the bake's what it was written under.
+	it.each([
+		['occlusion', { occlusion: true, lights: false }],
+		['lights', { occlusion: false, lights: true }],
+		['both', { occlusion: true, lights: true }]
+	] as const)(
+		'says what %s would read, as an export of only those bakes records it',
+		async (id, bakes) => {
+			mocks.readGlbDocument.mockResolvedValue(quadDocument({ uvs: false }))
+			const { messages } = await sendPlan()
+			const planned = (
+				messages[0] as unknown as { inputs: Record<string, string> }
+			).inputs[id]
+			posted.length = 0
+			const document = quadDocument({ uvs: false })
+			mocks.exportGlbForPublish.mockImplementationOnce(
+				async (
+					_glb: Uint8Array,
+					options: { bake?: (document: Document) => Promise<void> }
+				) => {
+					await options.bake?.(document)
+					return {
+						data: new Uint8Array([1]),
+						geometryCodec: 'none',
+						textureBytes: 0
+					}
+				}
+			)
+
+			const exported = await send({
+				dracoWorthApplying: false,
+				ktx2: false,
+				occlusion: bakes.occlusion,
+				lights: bakes.lights && lighting
+			})
+
+			expect(planned).toEqual(expect.any(String))
+			expect(exported.find(({ type }) => type === 'done')).toMatchObject({
+				finishInput: { signature: planned, ...bakes }
+			})
+		}
+	)
 
 	it('ignores a request it does not know', async () => {
 		await (self.onmessage as (event: MessageEvent) => unknown)({

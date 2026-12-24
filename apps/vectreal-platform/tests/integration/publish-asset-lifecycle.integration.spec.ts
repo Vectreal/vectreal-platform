@@ -31,6 +31,8 @@ import {
 	vi
 } from 'vitest'
 
+import { sceneAccess } from './resolved-access'
+
 const deleteAssetsSpy = vi.fn()
 
 // Partial mock: the reference-counting query stays real, only the storage
@@ -144,10 +146,9 @@ describe('publish asset lifecycle', () => {
 		await publishRow(revokedScene, sharedAssetId)
 		await publishRow(survivingScene, sharedAssetId)
 
-		await sceneSettingsService.revokeScenePublication({
-			sceneId: revokedScene,
-			userId: ownerId
-		})
+		await sceneSettingsService.revokeScenePublication(
+			await sceneAccess(revokedScene, ownerId, 'scene:unpublish')
+		)
 
 		expect(deleteAssetsSpy).not.toHaveBeenCalled()
 
@@ -163,10 +164,9 @@ describe('publish asset lifecycle', () => {
 		const sceneId = await makeScene('solo')
 		await publishRow(sceneId, assetId)
 
-		await sceneSettingsService.revokeScenePublication({
-			sceneId,
-			userId: ownerId
-		})
+		await sceneSettingsService.revokeScenePublication(
+			await sceneAccess(sceneId, ownerId, 'scene:unpublish')
+		)
 
 		expect(deleteAssetsSpy).toHaveBeenCalledWith([assetId])
 	})
@@ -178,9 +178,7 @@ describe('publish asset lifecycle', () => {
 		await publishRow(sceneId, firstAssetId)
 
 		await sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			publishedAssetId: secondAssetId
 		})
 
@@ -196,9 +194,7 @@ describe('publish asset lifecycle', () => {
 		await publishRow(sceneId, assetId)
 
 		await sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			publishedAssetId: assetId
 		})
 
@@ -220,9 +216,7 @@ describe('publish asset lifecycle', () => {
 		const sceneId = await makeScene('sized')
 
 		await sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			publishedAssetId: assetId
 		})
 
@@ -248,9 +242,7 @@ describe('publish asset lifecycle', () => {
 		})
 
 		await sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			publishedAssetId: assetId
 		})
 
@@ -305,16 +297,13 @@ describe('publish asset lifecycle', () => {
 		const assetId = await makeAsset('revoked-size.glb', 777)
 		const sceneId = await makeScene('revoked-size')
 		await sceneSettingsService.publishSceneFromAssetId({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			publishedAssetId: assetId
 		})
 
-		await sceneSettingsService.revokeScenePublication({
-			sceneId,
-			userId: ownerId
-		})
+		await sceneSettingsService.revokeScenePublication(
+			await sceneAccess(sceneId, ownerId, 'scene:unpublish')
+		)
 
 		const [stats] = await db
 			.select({ currentSceneBytes: schema.sceneStats.currentSceneBytes })

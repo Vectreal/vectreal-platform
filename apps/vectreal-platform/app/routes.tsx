@@ -153,6 +153,7 @@ export default [
 
 		// Pricing page
 		route('pricing', './routes/pricing-page/pricing-page.tsx'),
+		route('agencies', './routes/agencies-page/agencies-page.tsx'),
 		route('contact', './routes/contact-page.tsx'),
 
 		// Legal pages
@@ -310,7 +311,7 @@ export default [
 		id: 'privacy-short-link'
 	}),
 	route('terms', './routes/legal-short-link.ts', { id: 'terms-short-link' }),
-	// Pages that left the product, each moved permanently to the page that answers it now
+	// Pages that left the product or moved, each sent permanently to the page that answers it now
 	route('free-model', './routes/retired-page-redirect.ts', {
 		id: 'free-model-redirect'
 	}),

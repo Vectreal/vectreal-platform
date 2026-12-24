@@ -69,8 +69,7 @@ vi.mock('../../lib/domain/auth/auth-loader.server', () => ({
 }))
 
 vi.mock('../../lib/domain/billing/entitlement-service.server', () => ({
-	hasEntitlement: vi.fn(async () => ({ granted: true })),
-	getOrgSubscription: vi.fn(async () => ({ plan: 'pro' })),
+	hasEntitlement: vi.fn(async () => ({ granted: true, effectivePlan: 'pro' })),
 	getRecommendedUpgrade: vi.fn(() => 'business')
 }))
 
@@ -83,6 +82,10 @@ vi.mock('../../lib/domain/user/user-repository.server', () => ({
 	])
 }))
 
+// What the notice offers is held by upgrade-action.server.spec.ts.
+vi.mock('../../lib/domain/billing/upgrade-action.server', () => ({
+	resolveUpgradeAction: vi.fn(async () => null)
+}))
 vi.mock('../../lib/http/csrf.server', () => ({
 	ensureValidCsrfFormData: vi.fn(async () => null)
 }))
@@ -120,7 +123,11 @@ import {
 	getAllUserApiKeys,
 	getApiKeyById
 } from '../../lib/domain/auth/api-key-repository.server'
-import { hasEntitlement } from '../../lib/domain/billing/entitlement-service.server'
+import {
+	getRecommendedUpgrade,
+	hasEntitlement
+} from '../../lib/domain/billing/entitlement-service.server'
+import { resolveUpgradeAction } from '../../lib/domain/billing/upgrade-action.server'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
 import { decryptEmbedToken } from '../../lib/security/embed-token-cipher.server'
@@ -248,6 +255,16 @@ describe('the api keys loader payload', () => {
 		])
 	})
 
+	it('names who made a key, also once their account is gone', async () => {
+		expect(firstRow((await load()).data)?.createdBy).toBe('Moritz')
+
+		vi.mocked(getAllUserApiKeys).mockResolvedValue([
+			{ ...storedKey(), creator: null }
+		] as unknown as Awaited<ReturnType<typeof getAllUserApiKeys>>)
+
+		expect(firstRow((await load()).data)?.createdBy).toBe('Former member')
+	})
+
 	it('asks the permission table which organizations it shows at all', async () => {
 		/*
 		  Mocked at the predicate rather than driven by a role, because no role
@@ -315,7 +332,7 @@ describe('the api keys loader payload', () => {
 
 	it('does not read key values for an organization that cannot use the feature', async () => {
 		/*
-		  An organization without the entitlement renders `FeatureUnavailablePanel`
+		  An organization without the entitlement renders `LimitNotice`
 		  instead of a table, so decrypting its keys spends AES on markup that does
 		  not exist and puts plaintext in memory for nobody to read.
 
@@ -331,6 +348,36 @@ describe('the api keys loader payload', () => {
 			reason: 'withheld'
 		})
 		expect(decryptEmbedToken).not.toHaveBeenCalled()
+	})
+
+	it('offers the way back from the effective plan where keys are withheld', async () => {
+		const upgrade = {
+			kind: 'checkout',
+			plan: 'business',
+			href: '/dashboard/billing/upgrade?plan=business'
+		} as const
+		vi.mocked(hasEntitlement).mockResolvedValueOnce({
+			granted: false,
+			effectivePlan: 'free'
+		} as unknown as Awaited<ReturnType<typeof hasEntitlement>>)
+		vi.mocked(resolveUpgradeAction).mockResolvedValueOnce(upgrade)
+
+		const { apiKeysAccessByOrg } = (await load()).data as {
+			apiKeysAccessByOrg: Record<string, unknown>
+		}
+
+		expect(apiKeysAccessByOrg[ORG_ID]).toEqual({
+			granted: false,
+			plan: 'free',
+			upgrade
+		})
+		// From the plan held now, not the one subscribed to.
+		expect(getRecommendedUpgrade).toHaveBeenCalledWith('free')
+		expect(resolveUpgradeAction).toHaveBeenCalledWith({
+			organizationId: ORG_ID,
+			actorUserId: USER_ID,
+			upgradeTo: 'business'
+		})
 	})
 
 	it('sends no rows for an organization the page does not draw', async () => {
@@ -489,6 +536,19 @@ describe('the api key edit loader payload', () => {
 		vi.mocked(getApiKeyById).mockResolvedValue(
 			storedKey() as unknown as Awaited<ReturnType<typeof getApiKeyById>>
 		)
+	})
+
+	it('offers the way back from the effective plan when editing is withheld', async () => {
+		vi.mocked(hasEntitlement).mockResolvedValueOnce({
+			granted: false,
+			effectivePlan: 'free'
+		} as unknown as Awaited<ReturnType<typeof hasEntitlement>>)
+
+		const { data } = await loadEdit()
+
+		expect(data.apiKeyAccess).toMatchObject({ granted: false, plan: 'free' })
+		expect(getRecommendedUpgrade).toHaveBeenCalledWith('free')
+		expect(resolveUpgradeAction).toHaveBeenCalledOnce()
 	})
 
 	it('sends neither stored form of the secret, nor the actor', async () => {

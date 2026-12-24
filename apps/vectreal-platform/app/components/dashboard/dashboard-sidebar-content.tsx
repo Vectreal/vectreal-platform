@@ -44,8 +44,10 @@ import {
 import { Link, useFetcher } from 'react-router'
 
 import { DASHBOARD_ROUTES } from '../../constants/dashboard'
+import { PLAN_DISPLAY_NAMES } from '../../constants/product-copy'
 import { useIsClientMounted } from '../../hooks/use-is-client-mounted'
 
+import type { Plan } from '../../constants/plan-config'
 import type {
 	DashboardActor,
 	DashboardInternalPages
@@ -118,7 +120,7 @@ const quickLinks: SidebarLinkItem[] = [
 interface DashboardSidebarContentProps {
 	actor: DashboardActor
 	sidebarProjects: Array<{ id: string; name: string; organizationId: string }>
-	plan: string
+	plan: Plan
 	internalPages: DashboardInternalPages
 }
 
@@ -146,7 +148,8 @@ const DashboardSidebarContent = ({
 	const userImageSrc = actor.avatarUrl ?? ''
 	const userName = actor.name
 	const userInitial = userName.charAt(0).toUpperCase()
-	const accountTier = plan.charAt(0).toUpperCase() + plan.slice(1)
+	// The plan's name as pricing says it, not its id: `business` is sold as Team.
+	const accountTier = PLAN_DISPLAY_NAMES[plan]
 
 	const handleLogout = () => {
 		submit(null, {

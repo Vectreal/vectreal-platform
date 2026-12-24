@@ -151,9 +151,9 @@ describe('describePlanChange', () => {
 
 	/*
 		The hosted-Checkout path is not "no prior plan". `checkout.ts` takes the
-		in-place branch only when `planChangeAppliesImmediately` says so, which
-		needs an `active` state and both Stripe ids; a `past_due` or `trialing`
-		org falls through to hosted Checkout carrying its real `from_plan`.
+		in-place branch only for a live subscription (`routePlanChange`); a
+		`canceled` or `incomplete` org goes to hosted Checkout carrying its real
+		`from_plan`.
 		Comparing on the code path instead of on the two plans greeted that
 		reader with "Welcome" and a list of what they had gained.
 	*/

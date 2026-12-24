@@ -27,8 +27,29 @@ describe('reduceSaveProgress', () => {
 		expect(fold([{ type: 'failed', message: 'No user' }])).toEqual({
 			status: 'failed',
 			files: [],
-			message: 'No user'
+			message: 'No user',
+			limit: null
 		})
+	})
+
+	it('keeps the limit a save or a publish was refused by, for the notice', () => {
+		const limit = {
+			title: 'Published scenes limit reached',
+			body: 'Free includes 3 published scenes. Team gives you 100 published scenes.',
+			upgrade: null,
+			limitKey: 'scenes_published_concurrent',
+			plan: 'free'
+		} as const
+
+		expect(fold([{ type: 'failed', message: 'Quota', limit }])?.limit).toBe(
+			limit
+		)
+		expect(
+			fold([
+				{ type: 'publish-started', saves: false },
+				{ type: 'publish-failed', message: 'Quota', limit }
+			])?.limit
+		).toBe(limit)
 	})
 
 	it('starts every save clean, whatever the last one left', () => {

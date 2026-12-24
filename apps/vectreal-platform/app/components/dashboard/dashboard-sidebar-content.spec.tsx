@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DashboardSidebarContent from './dashboard-sidebar-content'
 
+import type { Plan } from '../../constants/plan-config'
 import type { DashboardInternalPages } from '../../lib/domain/dashboard/dashboard-types'
 
 beforeEach(() => {
@@ -22,7 +23,10 @@ beforeEach(() => {
 	}))
 })
 
-function renderWith(internalPages: DashboardInternalPages) {
+function renderWith(
+	internalPages: DashboardInternalPages,
+	plan: Plan = 'free'
+) {
 	const router = createMemoryRouter([
 		{
 			path: '/',
@@ -36,7 +40,7 @@ function renderWith(internalPages: DashboardInternalPages) {
 							avatarUrl: null
 						}}
 						sidebarProjects={[]}
-						plan="free"
+						plan={plan}
 						internalPages={internalPages}
 					/>
 				</SidebarProvider>
@@ -59,5 +63,14 @@ describe('the internal pages in the dashboard sidebar', () => {
 		expect(
 			screen.getByRole('link', { name: 'Go to Lab (internal)' })
 		).toHaveAttribute('href', '/dashboard/lab/generations')
+	})
+})
+
+describe('the plan in the dashboard sidebar', () => {
+	it('names the plan as pricing does, not by its id', () => {
+		renderWith({ lab: false }, 'business')
+
+		expect(screen.getAllByText('Team Plan').length).toBeGreaterThan(0)
+		expect(screen.queryByText('Business Plan')).toBeNull()
 	})
 })

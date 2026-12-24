@@ -17,7 +17,7 @@
 # both callers read the same script.
 #
 # Syncs:
-#   1. Fly.io app secrets (fly secrets set)
+#   1. Fly.io app secrets (flyctl secrets set)
 #   2. Supabase auth hooks (via Management API): send_email URI + secret, and
 #      custom_access_token, enabled only once its function exists
 #   3. The OAuth 2.1 server, on exactly where the token hook is, and the CLI's
@@ -84,7 +84,7 @@ printf "=========================================\n"
 
 section "Prerequisites"
 PREREQ_FAILED=false
-for cmd in fly curl jq; do
+for cmd in flyctl curl jq; do
   if ! command -v "$cmd" &>/dev/null; then
     err "$cmd is not installed"
     PREREQ_FAILED=true
@@ -99,18 +99,18 @@ if [[ "$PREREQ_FAILED" == "true" ]]; then
 fi
 
 section "Fly.io authentication"
-if ! fly auth whoami &>/dev/null; then
-  # `fly auth login` opens a browser and blocks. There is nobody to answer it in
+if ! flyctl auth whoami &>/dev/null; then
+  # `flyctl auth login` opens a browser and blocks. There is nobody to answer it in
   # CI, so fail with the thing that would have fixed it instead of hanging.
   if [[ -n "${CI:-}" ]] || [[ ! -t 0 ]]; then
     err "Not authenticated and no terminal to log in from."
     printf "\n  Set FLY_API_TOKEN in the environment.\n"
     exit 1
   fi
-  warn "Not authenticated - launching fly auth login..."
-  fly auth login || { err "Authentication failed"; exit 1; }
+  warn "Not authenticated - launching flyctl auth login..."
+  flyctl auth login || { err "Authentication failed"; exit 1; }
 fi
-ok "Authenticated: $(fly auth whoami)"
+ok "Authenticated: $(flyctl auth whoami)"
 
 ENV_FILE="$REPO_ROOT/.env.development"
 section "Values"
@@ -148,7 +148,7 @@ section "Validating required variables"
 # read these arrays, so a name added here reaches all three at once.
 #
 # It used to be four hand-written lists - two REQUIRED_* arrays, the --verify
-# field list, and the arguments to `fly secrets set` - and nothing compared them
+# field list, and the arguments to `flyctl secrets set` - and nothing compared them
 # to each other or to what the app reads. That is how STRIPE_WEBHOOK_SECRET,
 # VITE_PUBLIC_POSTHOG_TOKEN and BILLING_RECONCILE_SECRET reached production
 # unset: the app read all three at runtime, no list here mentioned any of them,
@@ -330,7 +330,7 @@ if [[ "$MODE" == "verify" ]]; then
   # replaced.
   FLY_SECRETS_LISTING=""
 
-  # Presence only. `fly secrets list` reports digests, never values, so nothing
+  # Presence only. `flyctl secrets list` reports digests, never values, so nothing
   # here can tell a correct secret from a wrong one - only a missing one.
   #
   # `$app` is for the message. The answer comes from FLY_SECRETS_LISTING, which
@@ -362,7 +362,7 @@ if [[ "$MODE" == "verify" ]]; then
     local app="$1"
     local name
 
-    FLY_SECRETS_LISTING="$(fly secrets list --app "$app" 2>/dev/null)"
+    FLY_SECRETS_LISTING="$(flyctl secrets list --app "$app" 2>/dev/null)"
     if [[ -z "$FLY_SECRETS_LISTING" ]]; then
       err "$app - could not read the secret list"
       VERIFY_FAILED+=("$app/listing")
@@ -561,7 +561,7 @@ sync_fly_secrets() {
   # this script's own label for which app it is writing to.
   args+=("NODE_ENV=production" "ENVIRONMENT=${env}")
 
-  if fly secrets set \
+  if flyctl secrets set \
       "${args[@]}" \
       "${stage_flag[@]}" \
       --app "$app" 2>/dev/null; then

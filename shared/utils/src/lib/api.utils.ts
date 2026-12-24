@@ -1,5 +1,16 @@
 import type { ApiResponseType } from '../types/api-core'
 
+/**
+ * Where a billing refusal sends the reader, as the app decided it: its kinds
+ * are owned by `upgrade-action.ts` in the platform app. Structural here so
+ * this package needs nothing from the app.
+ */
+export interface BillingUpgradeAction {
+	kind: string
+	plan: string | null
+	href: string
+}
+
 function mergeHeaders(
 	defaultHeaders: Record<string, string>,
 	additionalHeaders?: Headers | Record<string, string>
@@ -142,14 +153,23 @@ export class ApiResponse {
 			limit?: number | null
 			plan?: string
 			upgradeTo?: string | null
-		}
+		},
+		upgrade?: BillingUpgradeAction | null
 	): Response {
-		const body: { success: false; error: string; quota?: typeof quota } = {
+		const body: {
+			success: false
+			error: string
+			quota?: typeof quota
+			upgrade?: BillingUpgradeAction
+		} = {
 			success: false,
 			error: message
 		}
 		if (quota) {
 			body.quota = quota
+		}
+		if (upgrade) {
+			body.upgrade = upgrade
 		}
 		return new Response(JSON.stringify(body), {
 			status: 402,
@@ -173,10 +193,16 @@ export class ApiResponse {
 			limit: number | null
 			plan: string
 			upgradeTo?: string | null
-		}
+		},
+		upgrade?: BillingUpgradeAction | null
 	): Response {
 		return new Response(
-			JSON.stringify({ success: false, error: message, quota }),
+			JSON.stringify({
+				success: false,
+				error: message,
+				quota,
+				...(upgrade ? { upgrade } : {})
+			}),
 			{
 				status: 403,
 				headers: {

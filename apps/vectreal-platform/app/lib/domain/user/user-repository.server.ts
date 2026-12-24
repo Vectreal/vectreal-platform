@@ -1,4 +1,4 @@
-import { and, eq, or } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 
 export interface ProfileUpdateData {
 	role?: string | null
@@ -12,10 +12,9 @@ import { orgSubscriptions } from '../../../db/schema/billing/subscriptions'
 import { organizationMemberships } from '../../../db/schema/core/organization-memberships'
 import { organizations } from '../../../db/schema/core/organizations'
 import { users } from '../../../db/schema/core/users'
-import { assets } from '../../../db/schema/project/assets'
-import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
-import { deleteStorageObjects } from '../asset/asset-storage.server'
+import { reportServerError } from '../../observability/report-server-error.server'
+import { EmailConflictError } from './email-conflict'
 
 import type { User } from '@supabase/supabase-js'
 
@@ -37,10 +36,68 @@ const db = getDbClient()
 
 type DbClient = typeof db
 
+/*
+  The auth service owns the email and the profile holds a copy, for member
+  lists and invites.
+
+  When another profile holds the new address, this person still gets their own
+  profile with the old copy, and we get a report. The savepoint keeps the
+  caller's transaction usable after the refused update.
+*/
+async function followEmailDb(
+	dbClient: DbClient,
+	user: typeof users.$inferSelect,
+	email: string
+): Promise<typeof users.$inferSelect> {
+	if (!email || email === user.email) return user
+
+	try {
+		const [updated] = await dbClient.transaction((savepoint) =>
+			savepoint
+				.update(users)
+				.set({ email })
+				.where(eq(users.id, user.id))
+				.returning()
+		)
+		return updated ?? user
+	} catch (error) {
+		if (!isUniqueViolation(error)) throw error
+	}
+
+	reportServerError(
+		new EmailConflictError(
+			user.id,
+			await findProfileIdByEmailDb(dbClient, email)
+		)
+	)
+	return user
+}
+
+/** Drizzle wraps what the driver threw, and the code is on the inner error. */
+function isUniqueViolation(error: unknown): boolean {
+	const cause = error instanceof Error ? (error.cause ?? error) : error
+	return (cause as { code?: unknown } | undefined)?.code === '23505'
+}
+
+async function findProfileIdByEmailDb(
+	dbClient: DbClient,
+	email: string
+): Promise<string | undefined> {
+	const [profile] = await dbClient
+		.select({ id: users.id })
+		.from(users)
+		.where(eq(users.email, email))
+		.limit(1)
+
+	return profile?.id
+}
+
 async function ensureUserExistsDb(
 	dbClient: DbClient,
 	supabaseUser: User
 ): Promise<{ user: typeof users.$inferSelect; isNewUser: boolean }> {
+	const email = (supabaseUser.email ?? '').trim().toLowerCase()
+
 	const existingUser = await dbClient
 		.select()
 		.from(users)
@@ -48,7 +105,8 @@ async function ensureUserExistsDb(
 		.limit(1)
 
 	if (existingUser.length > 0) {
-		return { user: existingUser[0], isNewUser: false }
+		const user = await followEmailDb(dbClient, existingUser[0], email)
+		return { user, isNewUser: false }
 	}
 
 	const rawTos = supabaseUser.user_metadata?.tos_accepted_at
@@ -63,13 +121,11 @@ async function ensureUserExistsDb(
 			? parsedTosAcceptedAt
 			: null
 
-	const normalizedEmail = (supabaseUser.email || '').trim().toLowerCase()
-
 	const inserted = await dbClient
 		.insert(users)
 		.values({
 			id: supabaseUser.id,
-			email: normalizedEmail,
+			email,
 			name: supabaseUser.user_metadata?.name || supabaseUser.email || 'User',
 			...(tosAcceptedAt !== null && { tosAcceptedAt })
 		})
@@ -89,34 +145,10 @@ async function ensureUserExistsDb(
 			return { user: byId, isNewUser: false }
 		}
 
-		// UUID mismatch: the email is already registered under a different UUID.
-		// This can happen when Supabase identity linking is disabled and the user
-		// has multiple auth identities (e.g. OAuth + email/password) for the same
-		// email address, resulting in separate UUIDs. Since Supabase has already
-		// authenticated this user with the email, returning the existing record is
-		// safe - both UUIDs belong to the same person.
-		if (supabaseUser.email) {
-			const [byEmail] = await dbClient
-				.select()
-				.from(users)
-				.where(eq(users.email, supabaseUser.email.trim().toLowerCase()))
-				.limit(1)
-
-			if (byEmail) {
-				console.warn(
-					'[ensureUserExistsDb] UUID mismatch - returning existing user by email',
-					{
-						supabaseUserId: supabaseUser.id,
-						existingUserId: byEmail.id
-					}
-				)
-				return { user: byEmail, isNewUser: false }
-			}
-		}
-
-		// Should be unreachable: INSERT conflicted on email but no row found by email.
-		throw new Error(
-			`email_conflict: ${supabaseUser.email} is already registered under a different account`
+		// A profile belongs to one sign-in id, so this needs a person to decide.
+		throw new EmailConflictError(
+			supabaseUser.id,
+			await findProfileIdByEmailDb(dbClient, email)
 		)
 	}
 
@@ -162,33 +194,78 @@ async function createOrganizationDb(
 	return organization
 }
 
+/*
+  Which organization is a user's own: the one billing pages and checkout act
+  on. One lookup for both the get-or-create below and the read-only question,
+  so "can this reader buy a plan for that organization" cannot drift from
+  "which organization does checkout sell to".
+
+  The stored reference counts only while the user is an owner there, which the
+  join decides. Without one, the choice is an organization they created, then
+  the oldest they own.
+*/
+async function findDefaultOrganizationDb(
+	dbClient: DbClient,
+	userId: string
+): Promise<
+	| { organization: typeof organizations.$inferSelect; stored: boolean }
+	| undefined
+> {
+	const stored = sql<boolean>`${users.defaultOrganizationId} is not distinct from ${organizations.id}`
+
+	return dbClient
+		.select({ organization: organizations, stored })
+		.from(organizationMemberships)
+		.innerJoin(
+			organizations,
+			eq(organizations.id, organizationMemberships.organizationId)
+		)
+		.innerJoin(users, eq(users.id, organizationMemberships.userId))
+		.where(
+			and(
+				eq(organizationMemberships.userId, userId),
+				eq(organizationMemberships.role, 'owner')
+			)
+		)
+		.orderBy(
+			desc(stored),
+			desc(sql`${organizations.ownerId} is not distinct from ${userId}`),
+			asc(organizations.createdAt),
+			asc(organizations.id)
+		)
+		.limit(1)
+		.then((rows) => rows[0])
+}
+
 async function getOrCreateDefaultOrganizationDb(
 	dbClient: DbClient,
 	userId: string
 ): Promise<typeof organizations.$inferSelect> {
+	const settled = await findDefaultOrganizationDb(dbClient, userId)
+	if (settled?.stored) return settled.organization
+
 	return dbClient.transaction(async (tx) => {
-		const existingOrg = await tx
-			.select({ organization: organizations })
-			.from(organizations)
-			.innerJoin(
-				organizationMemberships,
-				eq(organizationMemberships.organizationId, organizations.id)
-			)
-			.where(
-				and(
-					eq(organizationMemberships.userId, userId),
-					eq(organizationMemberships.role, 'owner'),
-					eq(organizations.name, 'My Organization')
-				)
-			)
-			.limit(1)
-			.then((rows) => rows[0]?.organization)
+		// Two first requests at once must agree, so the second waits here and
+		// then finds what the first one stored. `no key update` leaves inserts
+		// that only reference the user, such as a membership, unblocked.
+		await tx
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.id, userId))
+			.for('no key update')
 
-		if (existingOrg) {
-			return existingOrg
-		}
+		const found = await findDefaultOrganizationDb(tx as DbClient, userId)
+		if (found?.stored) return found.organization
 
-		return await createOrganizationDb(tx, userId, 'My Organization')
+		const organization =
+			found?.organization ??
+			(await createOrganizationDb(tx as DbClient, userId, 'My Organization'))
+		await tx
+			.update(users)
+			.set({ defaultOrganizationId: organization.id })
+			.where(eq(users.id, userId))
+
+		return organization
 	})
 }
 
@@ -211,6 +288,21 @@ async function getUserOrganizationMembershipDb(
 	return membership[0] || null
 }
 
+/** Ordered, so an organization with several projects always answers with one. */
+async function findDefaultProjectDb(
+	dbClient: DbClient,
+	organizationId: string
+): Promise<typeof projects.$inferSelect | null> {
+	const [project] = await dbClient
+		.select()
+		.from(projects)
+		.where(eq(projects.organizationId, organizationId))
+		.orderBy(asc(projects.id))
+		.limit(1)
+
+	return project ?? null
+}
+
 async function getOrCreateDefaultProjectDb(
 	dbClient: DbClient,
 	userId: string,
@@ -231,12 +323,7 @@ async function getOrCreateDefaultProjectDb(
 		throw new Error('User does not have permission to access this organization')
 	}
 
-	let project = await dbClient
-		.select()
-		.from(projects)
-		.where(eq(projects.organizationId, orgId))
-		.limit(1)
-		.then((rows) => rows[0])
+	let project = await findDefaultProjectDb(dbClient, orgId)
 
 	if (!project) {
 		const [newProject] = await dbClient
@@ -255,9 +342,15 @@ async function getOrCreateDefaultProjectDb(
 export async function getOrCreateDefaultOrganization(
 	userId: string
 ): Promise<typeof organizations.$inferSelect> {
-	return await db.transaction(async (tx) => {
-		return await getOrCreateDefaultOrganizationDb(tx as DbClient, userId)
-	})
+	return await getOrCreateDefaultOrganizationDb(db, userId)
+}
+
+/** The user's own organization, without creating one when it is missing. */
+export async function findDefaultOrganizationId(
+	userId: string
+): Promise<string | null> {
+	const found = await findDefaultOrganizationDb(db, userId)
+	return found?.organization.id ?? null
 }
 
 export async function getUserOrganizations(userId: string): Promise<
@@ -300,12 +393,10 @@ export async function initializeUserDefaults(
 			user.id
 		)
 
-		const existingProject = await (tx as DbClient)
-			.select()
-			.from(projects)
-			.where(eq(projects.organizationId, organization.id))
-			.limit(1)
-			.then((rows) => rows[0] ?? null)
+		const existingProject = await findDefaultProjectDb(
+			tx as DbClient,
+			organization.id
+		)
 
 		// Avoid write-on-read side effects for existing users when navigating.
 		const project =
@@ -380,40 +471,4 @@ export async function updateUserProfile(
 	}
 
 	return updatedUser
-}
-
-export async function deleteUserAndRelatedData(userId: string): Promise<void> {
-	// Two cascades reach assets from a user: `assets.owner_id` directly, and
-	// `organizations.owner_id -> projects -> folders -> assets`. Both drop the
-	// rows that hold `file_path`, so the paths are read while they still exist.
-	const assetPaths = await db
-		.selectDistinct({ filePath: assets.filePath })
-		.from(assets)
-		.leftJoin(folders, eq(folders.id, assets.folderId))
-		.leftJoin(projects, eq(projects.id, folders.projectId))
-		.leftJoin(organizations, eq(organizations.id, projects.organizationId))
-		.where(or(eq(assets.ownerId, userId), eq(organizations.ownerId, userId)))
-
-	const deletedUsers = await db.transaction(async (tx) => {
-		// `organization_memberships.invited_by` intentionally uses NO ACTION to
-		// preserve invite history, so clear references before deleting the user.
-		await tx
-			.update(organizationMemberships)
-			.set({ invitedBy: null })
-			.where(eq(organizationMemberships.invitedBy, userId))
-
-		return tx
-			.delete(users)
-			.where(eq(users.id, userId))
-			.returning({ id: users.id })
-	})
-
-	if (deletedUsers.length === 0) {
-		throw new Error('User account not found')
-	}
-
-	// Outside the transaction and never fatal: the caller goes on to delete the
-	// Supabase auth user, and a half-deleted account is worse than a stranded
-	// object.
-	await deleteStorageObjects(assetPaths.map((row) => row.filePath))
 }

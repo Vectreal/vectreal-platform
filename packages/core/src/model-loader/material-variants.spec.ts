@@ -8,8 +8,11 @@ import { KHRMaterialsVariants } from '@gltf-transform/extensions'
 import { BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three'
 import { describe, expect, it } from 'vitest'
 
+import { describeGlbMaterials } from '../material-overrides/material-glb-description'
+import { describeGlbMaterialVariants } from '../material-overrides/material-glb-variants'
 import {
 	applyMaterialVariant,
+	copyMaterialVariants,
 	listMaterialVariants,
 	registerMaterialVariants
 } from './material-variants'
@@ -184,6 +187,17 @@ describe('material variants, as the viewer switches them', () => {
 		expect(listMaterialVariants(model.clone())).toEqual([])
 	})
 
+	it('switches a clone given its source’s variants, apart from the source', async () => {
+		const model = await load()
+		const clone = model.clone()
+		copyMaterialVariants(model, clone)
+
+		expect(listMaterialVariants(clone)).toEqual(['Mango', 'Peacock'])
+		expect(applyMaterialVariant(clone, 'Peacock')).toBe(true)
+		expect(shown(clone)['fabric']).toBe('fabric 1')
+		expect(shown(model)['fabric']).toBe('fabric own')
+	})
+
 	/*
 	  Through a stand-in parser: a texture that fails to decode rejects the
 	  material in a browser, and Node has no decoder to fail.
@@ -216,5 +230,61 @@ describe('material variants, as the viewer switches them', () => {
 		expect(fabric.material).toBe(own)
 		applyMaterialVariant(scene, 'Peacock')
 		expect(fabric.material).toBe(own)
+	})
+})
+
+/*
+  The Publisher lists a model's variants, and the materials each one shows,
+  from the file's JSON before any model is drawn. Checked against the loaded
+  model, so the list and the stage cannot disagree.
+*/
+describe('describeGlbMaterialVariants', () => {
+	async function agreesWithTheLoadedModel(variantNames?: string[]) {
+		const bytes = await variantGlb(variantNames)
+		const model = (await new ModelLoader().parseGLBToThreeJS(bytes)).scene
+		const described = describeGlbMaterialVariants(bytes)
+		const nameOf = describeGlbMaterials(bytes).map(({ name }) => name)
+
+		expect(described?.names).toEqual(listMaterialVariants(model))
+		for (const choice of [null, ...(described?.names ?? [])]) {
+			applyMaterialVariant(model, choice)
+			const listed = [...(described?.shown.get(choice) ?? [])].map(
+				(index) => nameOf[index]
+			)
+			expect(listed.sort()).toEqual(Object.values(shown(model)).sort())
+		}
+	}
+
+	it('lists the variants and the materials each one shows, as the loaded model does', async () => {
+		await agreesWithTheLoadedModel()
+	})
+
+	it('addresses a repeated name by its first variant, and leaves a blank one out', async () => {
+		await agreesWithTheLoadedModel(['Mango', '', 'Mango'])
+		expect(
+			describeGlbMaterialVariants(await variantGlb(['Mango', '', 'Mango']))
+				?.names
+		).toEqual(['Mango'])
+	})
+
+	it('leaves a material only an unchosen variant uses off the shown list', async () => {
+		const bytes = await variantGlb()
+		const described = describeGlbMaterialVariants(bytes)
+		const index = describeGlbMaterials(bytes).findIndex(
+			({ name }) => name === 'frame black'
+		)
+
+		expect(described?.shown.get(null)?.has(index)).toBe(false)
+		expect(described?.shown.get('Mango')?.has(index)).toBe(true)
+	})
+
+	it('is null for a file that declares no variants, and for bytes that are not a GLB', async () => {
+		const empty = new Document()
+		empty.createScene()
+
+		expect(
+			describeGlbMaterialVariants(await new WebIO().writeBinary(empty))
+		).toBeNull()
+		expect(describeGlbMaterialVariants(new Uint8Array([1, 2, 3]))).toBeNull()
 	})
 })

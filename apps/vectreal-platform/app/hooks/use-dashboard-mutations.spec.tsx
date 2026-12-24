@@ -317,6 +317,36 @@ describe('useDashboardMutations', () => {
 		expect(router.revalidate).not.toHaveBeenCalled()
 	})
 
+	it('keeps a plan limit for the caller to draw in place, and toasts nothing', () => {
+		const probe = mount()
+		const upgrade = { kind: 'contact', plan: 'business', href: '/contact' }
+
+		probe.submit(deleteScene)
+		probe.submitting()
+		probe.settle({
+			success: false as const,
+			error: 'Folder limit reached for your plan (25).',
+			quota: {
+				limitKey: 'folders_total',
+				currentValue: 25,
+				limit: 25,
+				plan: 'free',
+				upgradeTo: 'business'
+			},
+			upgrade
+		})
+
+		expect(toasts).toEqual([])
+		expect(probe.api.lastLimit).toMatchObject({
+			title: 'Folders limit reached',
+			upgrade
+		})
+
+		act(() => probe.api.reset())
+		expect(probe.api.lastLimit).toBeNull()
+		expect(probe.api.lastError).toBeNull()
+	})
+
 	it('falls back to a generic message when a rejection carries none', () => {
 		const probe = mount()
 

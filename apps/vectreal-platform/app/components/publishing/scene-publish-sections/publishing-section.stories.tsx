@@ -1,4 +1,5 @@
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { AuthenticityTokenProvider } from 'remix-utils/csrf/react'
 
 import { PublishingSection } from './publishing-section'
 
@@ -37,9 +38,11 @@ const meta = {
 					{
 						path: '*',
 						element: (
-							<div className="ds-raised w-80 rounded-2xl p-4">
-								<Story />
-							</div>
+							<AuthenticityTokenProvider token="story">
+								<div className="ds-raised w-80 rounded-2xl p-4">
+									<Story />
+								</div>
+							</AuthenticityTokenProvider>
 						)
 					}
 				])}

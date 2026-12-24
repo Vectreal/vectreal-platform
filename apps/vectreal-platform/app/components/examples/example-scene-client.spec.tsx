@@ -15,9 +15,21 @@ vi.mock('@react-three/drei', () => ({
 }))
 
 const shownModels: Object3D[] = []
+const shownPickers: (boolean | undefined)[] = []
+const shownZoom: (boolean | undefined)[] = []
 vi.mock('@vctrl/viewer', () => ({
-	VectrealViewer: ({ model }: { model: Object3D }) => {
+	VectrealViewer: ({
+		model,
+		showMaterialVariantPicker,
+		controlsOptions
+	}: {
+		model: Object3D
+		showMaterialVariantPicker?: boolean
+		controlsOptions?: { enableZoom?: boolean }
+	}) => {
 		shownModels.push(model)
+		shownPickers.push(showMaterialVariantPicker)
+		shownZoom.push(controlsOptions?.enableZoom)
 		return null
 	}
 }))
@@ -42,5 +54,38 @@ describe('ExampleSceneClient', () => {
 		expect(second).not.toBe(cachedScene)
 		expect(first).not.toBe(second)
 		expect(first.children).toHaveLength(cachedScene.children.length)
+	})
+
+	it('draws the variant picker only for an example whose presentation turns it on', () => {
+		// The home page's chair switches its fabric; the camera examples have none to switch.
+		const chair = exampleSceneById('sheen-chair-compressed')
+		const telephoto = exampleSceneById('camera-fov-telephoto')
+		if (!chair || !telephoto) throw new Error('missing example')
+		shownPickers.length = 0
+
+		render(
+			<>
+				<ExampleSceneClient example={chair} />
+				<ExampleSceneClient example={telephoto} />
+			</>
+		)
+
+		expect(shownPickers.slice(0, 2)).toEqual([true, false])
+	})
+
+	it("turns the wheel zoom off where the page asks, and leaves the scene's own setting otherwise", () => {
+		// The home page scrolls past the chair: a zoom would take the page's scroll.
+		const chair = exampleSceneById('sheen-chair-compressed')
+		if (!chair) throw new Error('missing example')
+		shownZoom.length = 0
+
+		render(
+			<>
+				<ExampleSceneClient example={chair} zoom={false} />
+				<ExampleSceneClient example={chair} />
+			</>
+		)
+
+		expect(shownZoom.slice(0, 2)).toEqual([false, true])
 	})
 })

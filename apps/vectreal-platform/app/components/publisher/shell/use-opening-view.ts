@@ -1,4 +1,7 @@
-import { isInteriorPosition } from '@vctrl/core/scene-camera'
+import {
+	DEFAULT_CAMERA_FOV,
+	isInteriorPosition
+} from '@vctrl/core/scene-camera'
 import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useRef, useState } from 'react'
@@ -24,6 +27,7 @@ import {
 } from '../../../lib/stores/scene-settings-store'
 import { usePublisherViewerCapture } from '../publisher-viewer-capture-context'
 import { applySnapshotToCamera } from '../sidebars/compose-sidebar/camera-controls-settings/camera-state'
+import { usePhoneFrameFraming } from './phone-frame'
 
 import type { CameraProps } from '@vctrl/core'
 import type { ModelFile } from '@vctrl/hooks/use-load-model'
@@ -154,7 +158,9 @@ export function withLensFraming(
  * Resolves to an undo that makes the view moved again, for a capture that then
  * fails or a camera the view is not on, unless the view has since gone to a
  * camera; or null when the view could not be read. A view already on the
- * camera, or a camera with no lens of its own, is left as it is.
+ * camera, or a camera that is not in the scene, is left as it is. A camera
+ * with no lens of its own has the default one (`DEFAULT_CAMERA_FOV`), as it
+ * shows, so a capture never stores whatever lens was on screen.
  */
 export function useCameraLensOnView() {
 	const { requestSceneCameraSnapshot, restoreSceneCameraSnapshot } =
@@ -171,14 +177,13 @@ export function useCameraLensOnView() {
 
 	return useCallback(
 		async (cameraId: string | undefined): Promise<null | (() => void)> => {
-			const lens = store
+			const entry = store
 				.get(cameraAtom)
-				.cameras?.find((entry) => entry.cameraId === cameraId)?.fov
+				.cameras?.find((camera) => camera.cameraId === cameraId)
 			const isOnCamera =
 				!store.get(viewMovedAtom) && store.get(viewCameraIdAtom) === cameraId
-			if (isOnCamera || typeof lens !== 'number') {
-				return () => undefined
-			}
+			if (isOnCamera || !entry) return () => undefined
+			const lens = entry.fov ?? DEFAULT_CAMERA_FOV
 			const view = await requestSceneCameraSnapshot()
 			if (!view) return null
 			// Before the restore, so your view's lens lets go of the view.
@@ -220,6 +225,7 @@ export function useOpeningViewCapture() {
 	const amendSceneHistory = useSetAtom(amendSceneHistoryAtom)
 	const [isCapturing, setIsCapturing] = useState(false)
 	const showCameraLens = useCameraLensOnView()
+	const keptFraming = usePhoneFrameFraming()
 
 	const setOpeningView = useCallback(
 		async ({
@@ -243,13 +249,30 @@ export function useOpeningViewCapture() {
 				)
 				undoLens = await showCameraLens(openingCameraId)
 				// Both reads come from the same frame, before anything is written back,
-				// so the pose and the image cannot describe different views.
-				const [snapshot, dataUrl] = undoLens
-					? await Promise.all([
-							requestSceneCameraSnapshot(),
-							requestSceneScreenshot(OPENING_VIEW_CAPTURE_OPTIONS)
-						])
-					: [null, null]
+				// so the pose and the image cannot describe different views. In the
+				// phone frame the camera keeps its own framing, so it would not hold
+				// the view as shot: the image is shot through the camera as it will
+				// be stored instead.
+				const kept = keptFraming()
+				const opening = store
+					.get(cameraAtom)
+					.cameras?.find((entry) => entry.cameraId === openingCameraId)
+				let snapshot: null | SceneCameraSnapshot = null
+				let dataUrl: null | string = null
+				if (undoLens && kept && opening) {
+					snapshot = await requestSceneCameraSnapshot()
+					dataUrl = snapshot
+						? await requestSceneScreenshot({
+								...OPENING_VIEW_CAPTURE_OPTIONS,
+								camera: applySnapshotToCamera(opening, snapshot, kept)
+							})
+						: null
+				} else if (undoLens) {
+					;[snapshot, dataUrl] = await Promise.all([
+						requestSceneCameraSnapshot(),
+						requestSceneScreenshot(OPENING_VIEW_CAPTURE_OPTIONS)
+					])
+				}
 
 				// Writing one without the other would leave the thumbnail and the
 				// default camera describing different views.
@@ -271,7 +294,7 @@ export function useOpeningViewCapture() {
 						...previous,
 						cameras: previous.cameras?.map((entry) =>
 							entry.cameraId === defaultCameraId
-								? applySnapshotToCamera(entry, snapshot)
+								? applySnapshotToCamera(entry, snapshot, kept)
 								: entry
 						)
 					}
@@ -322,6 +345,7 @@ export function useOpeningViewCapture() {
 		[
 			amendSceneHistory,
 			isCapturing,
+			keptFraming,
 			requestSceneCameraSnapshot,
 			requestSceneScreenshot,
 			setCamera,
@@ -349,6 +373,7 @@ export function useCaptureViewIntoCamera() {
 	const { requestSceneCameraSnapshot } = usePublisherViewerCapture()
 	const { setOpeningView } = useOpeningViewCapture()
 	const showCameraLens = useCameraLensOnView()
+	const keptFraming = usePhoneFrameFraming()
 	const store = useStore()
 
 	return useCallback(
@@ -367,17 +392,24 @@ export function useCaptureViewIntoCamera() {
 				undoLens?.()
 				return false
 			}
+			const kept = keptFraming()
 			store.set(cameraAtom, (previous) => ({
 				...previous,
 				cameras: previous.cameras?.map((entry) =>
 					entry.cameraId === cameraId
-						? applySnapshotToCamera(entry, snapshot)
+						? applySnapshotToCamera(entry, snapshot, kept)
 						: entry
 				)
 			}))
 			return true
 		},
-		[requestSceneCameraSnapshot, setOpeningView, showCameraLens, store]
+		[
+			keptFraming,
+			requestSceneCameraSnapshot,
+			setOpeningView,
+			showCameraLens,
+			store
+		]
 	)
 }
 

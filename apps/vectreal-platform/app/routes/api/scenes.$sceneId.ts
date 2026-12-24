@@ -3,9 +3,19 @@ import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 import { ActionFunctionArgs, LoaderFunctionArgs } from 'react-router'
 
 import { UUID_REGEX } from '../../constants/utility-constants'
+import {
+	SceneAccess,
+	type SceneSaveAccess
+} from '../../lib/domain/access/resource-access.server'
+import { SceneChangedError } from '../../lib/domain/access/scene-lock.server'
 import { authorizePreviewRequest } from '../../lib/domain/auth/preview-request-auth.server'
 import { billingRefusalResponse } from '../../lib/domain/billing/billing-refusal-response'
-import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
+import { resolveRefusalUpgrade } from '../../lib/domain/billing/upgrade-action.server'
+import {
+	canPerformDashboardOperation,
+	DashboardPermissionError,
+	type DashboardOperation
+} from '../../lib/domain/dashboard/dashboard-operations'
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { createEmbedAssetUrls } from '../../lib/domain/embed/embed-asset-signature.server'
 import { buildPreviewAssetUrl } from '../../lib/domain/scene/client/preview-scene-endpoint'
@@ -23,6 +33,7 @@ import {
 	buildEmbedSceneManifest,
 	buildSceneManifest
 } from '../../lib/domain/scene/server/scene-manifest.server'
+import { resolveSaveAccess } from '../../lib/domain/scene/server/scene-operation-context.server'
 import {
 	getPublishedScenePreview,
 	toPublishedModelRow
@@ -50,7 +61,7 @@ import {
 } from '../../lib/http/response-headers.server'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
 
-import type { SceneSettingsAction } from '../../types/api'
+import type { SceneSettingsAction, SceneSettingsRequest } from '../../types/api'
 
 /**
  * Whether the route names a scene id no row could have.
@@ -97,7 +108,11 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 				sceneId,
 				authContext.userId
 			)
-			if (!membership || membership.projectId !== previewProjectId) {
+			if (
+				!membership ||
+				membership.projectId !== previewProjectId ||
+				!canPerformDashboardOperation('scene:read', membership)
+			) {
 				return withNoStore(ApiResponse.notFound('Scene not found'))
 			}
 		}
@@ -269,11 +284,12 @@ export async function action({ request, params }: ActionFunctionArgs) {
 			return withNoStore(ApiResponse.forbidden('Forbidden'))
 		}
 
-		{
-			const scene = await getScene(routeSceneId, authContext.userId)
-			if (!scene || scene.projectId !== previewProjectId) {
-				return withNoStore(ApiResponse.notFound('Scene not found'))
-			}
+		const scene = await SceneAccess.resolve(routeSceneId, {
+			userId: authContext.userId,
+			operation: 'scene:read'
+		})
+		if (!scene || scene.projectId !== previewProjectId) {
+			return withNoStore(ApiResponse.notFound('Scene not found'))
 		}
 
 		/*
@@ -303,9 +319,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
 
 		/*
 		  Every check above is keyed on the route's scene, so the read is too. A
-		  body naming another scene is refused rather than followed:
-		  `getSceneSettings` checks nothing itself, so following it would hand a
-		  member any scene's draft, in any project, through their own scene's URL.
+		  body naming another scene is refused rather than ignored: the caller
+		  would otherwise be shown a scene it did not ask for.
 		*/
 		const bodySceneId = parsedRequest.sceneId?.trim()
 		if (bodySceneId && bodySceneId !== routeSceneId) {
@@ -318,11 +333,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		)
 
 		const response = await runWithSceneSettingsCoalescing(requestKey, () =>
-			sceneSettingsOps.getSceneSettings({
-				...parsedRequest,
-				action,
-				sceneId: routeSceneId
-			})
+			sceneSettingsOps.getSceneSettings(scene)
 		)
 
 		return withNoStore(response)
@@ -333,299 +344,44 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		return authResult
 	}
 
-	if (action === 'update-scene-metadata') {
-		/*
-		  Token CSRF, not just the route's origin check.
+	if (!isSceneAction(action)) {
+		// The parser names what replaced an action that was retired.
+		const retired =
+			SceneSettingsParser.parseSceneSettingsRequestData(actionRequest)
+		if (retired instanceof Response) return retired
+		return ApiResponse.badRequest(`Unknown action: ${action}`)
+	}
+	const sceneAction = SCENE_ACTIONS[action]
 
-		  This was the last dashboard mutation posting without a token at all, and
-		  `ensureSameOriginMutation` passes when both `Origin` and `Referer` are
-		  absent. Scoped to this action rather than the whole route: the other
-		  actions here have their own callers to migrate.
-		*/
+	if (sceneAction.csrf === 'token') {
 		const tokenCheck = await ensureValidCsrfToken(request, actionRequest.csrf)
-		if (tokenCheck) {
-			return tokenCheck
-		}
-
-		if (!routeSceneId) {
-			return ApiResponse.badRequest('Scene ID is required')
-		}
-
-		const scene = await getScene(routeSceneId, authResult.user.id)
-		if (!scene) {
-			return ApiResponse.notFound(`Scene not found with ID: ${routeSceneId}`)
-		}
-
-		const metadata = SceneSettingsParser.parseSceneMetadataUpdate(actionRequest)
-		if (metadata instanceof Response) {
-			return metadata
-		}
-
-		try {
-			const updatedScene = await updateSceneMetadata(
-				routeSceneId,
-				authResult.user.id,
-				metadata
-			)
-
-			return ApiResponse.success({
-				success: true,
-				action,
-				scene: updatedScene
-			})
-		} catch (error) {
-			return ApiResponse.serverError(
-				error instanceof Error
-					? error.message
-					: 'Failed to update scene metadata'
-			)
-		}
+		if (tokenCheck) return tokenCheck
 	}
 
-	if (action === 'update-scene-presentation') {
-		/*
-		  A single field written in place, so the dashboard can change how a
-		  published scene presents itself without a full publisher save. Not a
-		  `/api/dashboard/mutations` verb: that contract owns the scene's place
-		  in the tree - create, rename, move, delete - and this is a scene
-		  setting, which lives here beside the save that writes the rest.
-
-		  Last write wins against a publisher tab holding older settings: its
-		  next full save writes the whole presentation back.
-		*/
-		const tokenCheck = await ensureValidCsrfToken(request, actionRequest.csrf)
-		if (tokenCheck) {
-			return tokenCheck
-		}
-
-		if (!routeSceneId) {
-			return ApiResponse.badRequest('Scene ID is required')
-		}
-
-		// One 404 for "no such scene" and "not yours to change", so the
-		// endpoint confirms nothing about an id the caller cannot edit.
-		const membership = await resolveSceneMembership(
-			routeSceneId,
-			authResult.user.id
-		)
-		if (
-			!membership ||
-			!canPerformDashboardOperation('scene:update', membership)
-		) {
-			return ApiResponse.notFound('Scene not found')
-		}
-
-		const presentation =
-			SceneSettingsParser.parseScenePresentationUpdate(actionRequest)
-		if (presentation instanceof Response) {
-			return presentation
-		}
-
-		try {
-			return await runWithSceneWriteLock(
-				routeSceneId,
-				`${authResult.user.id}:update-scene-presentation`,
-				async () => {
-					const updated = await updateScenePresentation(
-						routeSceneId,
-						presentation
-					)
-					return updated
-						? ApiResponse.success({ presentation: updated })
-						: ApiResponse.notFound('Scene not found')
-				}
-			)
-		} catch (error) {
-			reportServerError(error, {
-				request,
-				properties: { action, sceneId: routeSceneId }
-			})
-			return ApiResponse.serverError('Failed to update presentation')
-		}
-	}
-
-	const uploadOrPrepareAction =
-		action === 'prepare-scene-upload' ||
-		action === 'upload-scene-asset' ||
-		action === 'upload-scene-gltf' ||
-		action === 'upload-published-glb'
-
-	const parsedRequest = uploadOrPrepareAction
-		? SceneSettingsParser.parseSceneUploadRequest(
-				actionRequest,
-				action,
-				routeSceneId
-			)
-		: SceneSettingsParser.parseSceneSettingsRequestData(actionRequest)
-
-	if (parsedRequest instanceof Response) {
-		return parsedRequest
-	}
-
-	const effectiveSceneId = parsedRequest.sceneId?.trim() || routeSceneId
-	const requestData = {
-		...parsedRequest,
-		sceneId: effectiveSceneId
-	}
-
-	if (
-		effectiveSceneId &&
-		(action === 'get-scene-settings' ||
-			action === 'commit-scene-publish' ||
-			action === 'revoke-scene-publish')
-	) {
-		const scene = await getScene(effectiveSceneId, authResult.user.id)
-		if (!scene) {
-			return ApiResponse.notFound(
-				`Scene not found with ID: ${effectiveSceneId}`
-			)
-		}
-	}
-
-	if (action === 'commit-scene-save') {
-		console.info('[scenes] save request received', {
-			requestId: requestData.requestId,
-			userId: authResult.user.id,
-			sceneId: requestData.sceneId || null
-		})
+	const requestData = sceneAction.parse(actionRequest, action, routeSceneId)
+	if (requestData instanceof Response) {
+		return requestData
 	}
 
 	try {
-		switch (action as SceneSettingsAction) {
-			case 'prepare-scene-upload': {
-				try {
-					return ApiResponse.success(
-						await sceneUploadOps.prepareSceneUpload(
-							{
-								...requestData,
-								action
-							},
-							authResult.user.id
-						)
-					)
-				} catch (err) {
-					const refusal = billingRefusalResponse(err)
-					if (refusal) return refusal
-					throw err
-				}
-			}
-
-			case 'upload-scene-asset': {
-				const file = actionRequest.file
-				const kindRaw = actionRequest.kind
-				const kind = kindRaw === 'image' ? 'image' : 'buffer'
-
-				if (!(file instanceof File)) {
-					return ApiResponse.badRequest(
-						'file is required for upload-scene-asset'
-					)
-				}
-
-				const thumbnailExtras =
-					file.name === SCENE_THUMBNAIL_FILENAME
-						? readThumbnailUploadExtras(actionRequest)
-						: undefined
-				if (thumbnailExtras && 'error' in thumbnailExtras) {
-					return ApiResponse.badRequest(thumbnailExtras.error)
-				}
-
-				return await sceneUploadOps.uploadSceneAsset(
-					{ ...requestData, action },
-					authResult.user.id,
-					file,
-					kind,
-					thumbnailExtras
-				)
-			}
-
-			case 'upload-scene-gltf': {
-				const file = actionRequest.file
-				if (!(file instanceof File)) {
-					return ApiResponse.badRequest(
-						'file is required for upload-scene-gltf'
-					)
-				}
-
-				return await sceneUploadOps.uploadSceneGltf(
-					{ ...requestData, action },
-					authResult.user.id,
-					file
-				)
-			}
-
-			case 'upload-published-glb': {
-				const file = actionRequest.file
-				if (!(file instanceof File)) {
-					return ApiResponse.badRequest(
-						'file is required for upload-published-glb'
-					)
-				}
-
-				return await sceneUploadOps.uploadPublishedGlb(
-					{ ...requestData, action },
-					authResult.user.id,
-					file
-				)
-			}
-
-			case 'commit-scene-save':
-				return await runGuardedSceneMutation({
-					requestId: requestData.requestId,
-					userId: authResult.user.id,
-					action,
-					sceneId: requestData.sceneId,
-					operation: () =>
-						sceneSettingsOps.saveSceneSettings(
-							{ ...requestData, action },
-							authResult.user.id
-						)
-				})
-
-			case 'get-scene-settings':
-				if (!requestData.sceneId) {
-					return ApiResponse.badRequest('Scene ID is required')
-				}
-
-				return await runWithSceneSettingsCoalescing(
-					getSceneSettingsRequestKey(authResult.user.id, requestData.sceneId),
-					() =>
-						sceneSettingsOps.getSceneSettings({
-							...requestData,
-							action
-						})
-				)
-
-			case 'commit-scene-publish':
-				return await runGuardedSceneMutation({
-					requestId: requestData.requestId,
-					userId: authResult.user.id,
-					action,
-					sceneId: requestData.sceneId,
-					operation: () =>
-						scenePublishOps.publishScene(
-							{ ...requestData, action },
-							authResult.user.id
-						)
-				})
-
-			case 'revoke-scene-publish':
-				return await runGuardedSceneMutation({
-					requestId: requestData.requestId,
-					userId: authResult.user.id,
-					action,
-					sceneId: requestData.sceneId,
-					operation: () =>
-						scenePublishOps.revokeScenePublish(
-							{ ...requestData, action },
-							authResult.user.id
-						)
-				})
-
-			default:
-				return ApiResponse.badRequest(`Unknown action: ${action}`)
-		}
+		return await sceneAction.run({
+			request,
+			userId: authResult.user.id,
+			fields: actionRequest,
+			body: requestData
+		})
 	} catch (error) {
-		const refusal = billingRefusalResponse(error)
+		if (error instanceof DashboardPermissionError) {
+			return ApiResponse.forbidden(error.message)
+		}
+		if (error instanceof SceneChangedError) {
+			return ApiResponse.error(error.message, 409)
+		}
+
+		const refusal = billingRefusalResponse(
+			error,
+			await resolveRefusalUpgrade(error, authResult.user.id)
+		)
 		if (refusal) return refusal
 
 		reportServerError(error, {
@@ -639,6 +395,266 @@ export async function action({ request, params }: ActionFunctionArgs) {
 		})
 		return ApiResponse.serverError(
 			error instanceof Error ? error.message : 'Operation failed'
+		)
+	}
+}
+
+interface SceneActionContext {
+	request: Request
+	userId: string
+	/** The body as sent: the file, and the fields one action alone reads. */
+	fields: Record<string, unknown>
+	body: SceneSettingsRequest
+}
+
+interface SceneAction {
+	/** `token` for the dashboard's forms, which send one. */
+	csrf: 'token' | 'origin'
+	parse: (
+		fields: Record<string, unknown>,
+		action: string,
+		routeSceneId: string | undefined
+	) => SceneSettingsRequest | Response
+	run: (context: SceneActionContext) => Promise<Response>
+}
+
+/** Resolves the scene for `operation` first: a stranger gets a 404. */
+function onScene<Op extends DashboardOperation>(
+	operation: Op,
+	run: (
+		scene: SceneAccess<Op>,
+		context: SceneActionContext
+	) => Promise<Response>
+): SceneAction['run'] {
+	return async (context) => {
+		const scene = await SceneAccess.resolve(context.body.sceneId ?? '', {
+			userId: context.userId,
+			operation
+		})
+		return scene ? run(scene, context) : ApiResponse.notFound('Scene not found')
+	}
+}
+
+/** The same for a save, whose scene may be new or on its way elsewhere. */
+function onSave(
+	run: (
+		scene: SceneSaveAccess,
+		context: SceneActionContext
+	) => Promise<Response>
+): SceneAction['run'] {
+	return async (context) => {
+		const scene = await resolveSaveAccess(context.body, context.userId)
+		return scene
+			? run(scene, context)
+			: ApiResponse.notFound('Scene or target project not found')
+	}
+}
+
+/** The scene in the URL, for an action that takes no other. */
+const parseRouteScene: SceneAction['parse'] = (_, action, sceneId) =>
+	sceneId ? { action, sceneId } : ApiResponse.badRequest('Scene ID is required')
+
+const parseSettings: SceneAction['parse'] = (fields, _, routeSceneId) => {
+	const parsed = SceneSettingsParser.parseSceneSettingsRequestData(fields)
+	return parsed instanceof Response
+		? parsed
+		: { ...parsed, sceneId: parsed.sceneId?.trim() || routeSceneId }
+}
+
+/** `prepare-scene-upload` mints the id a new scene is committed with. */
+const parseCommit: SceneAction['parse'] = (fields, action, routeSceneId) => {
+	const parsed = parseSettings(fields, action, routeSceneId)
+	return parsed instanceof Response || parsed.sceneId
+		? parsed
+		: ApiResponse.badRequest('Scene ID is required')
+}
+
+const parseUpload: SceneAction['parse'] = (fields, action, routeSceneId) => {
+	const parsed = SceneSettingsParser.parseSceneUploadRequest(
+		fields,
+		action,
+		routeSceneId
+	)
+	return { ...parsed, sceneId: parsed.sceneId || routeSceneId }
+}
+
+function isSceneAction(action: string): action is SceneSettingsAction {
+	return Object.hasOwn(SCENE_ACTIONS, action)
+}
+
+/**
+ * Every action, with the access it needs. A total record, so an action added
+ * to `SceneSettingsAction` without an entry does not compile.
+ */
+const SCENE_ACTIONS: Record<SceneSettingsAction, SceneAction> = {
+	'prepare-scene-upload': {
+		csrf: 'origin',
+		parse: parseUpload,
+		run: onSave(async (scene) =>
+			ApiResponse.success(await sceneUploadOps.prepareSceneUpload(scene))
+		)
+	},
+
+	'upload-scene-asset': {
+		csrf: 'origin',
+		parse: parseUpload,
+		run: onSave(async (scene, { fields, body }) => {
+			const { file } = fields
+			if (!(file instanceof File)) {
+				return ApiResponse.badRequest('file is required for upload-scene-asset')
+			}
+
+			const thumbnailExtras =
+				file.name === SCENE_THUMBNAIL_FILENAME
+					? readThumbnailUploadExtras(fields)
+					: undefined
+			if (thumbnailExtras && 'error' in thumbnailExtras) {
+				return ApiResponse.badRequest(thumbnailExtras.error)
+			}
+
+			return sceneUploadOps.uploadSceneAsset(
+				scene,
+				body,
+				file,
+				fields.kind === 'image' ? 'image' : 'buffer',
+				thumbnailExtras
+			)
+		})
+	},
+
+	'upload-scene-gltf': {
+		csrf: 'origin',
+		parse: parseUpload,
+		run: onSave(async (scene, { fields: { file }, body }) =>
+			file instanceof File
+				? sceneUploadOps.uploadSceneGltf(scene, body, file)
+				: ApiResponse.badRequest('file is required for upload-scene-gltf')
+		)
+	},
+
+	'upload-published-glb': {
+		csrf: 'origin',
+		parse: parseUpload,
+		run: onSave(async (scene, { fields: { file }, body }) =>
+			file instanceof File
+				? sceneUploadOps.uploadPublishedGlb(scene, body, file)
+				: ApiResponse.badRequest('file is required for upload-published-glb')
+		)
+	},
+
+	'commit-scene-save': {
+		csrf: 'origin',
+		parse: parseCommit,
+		run: onSave((scene, { userId, body }) => {
+			console.info('[scenes] save request received', {
+				requestId: body.requestId,
+				userId,
+				sceneId: scene.sceneId
+			})
+			return runGuardedSceneMutation({
+				requestId: body.requestId,
+				userId,
+				action: body.action,
+				sceneId: scene.sceneId,
+				operation: () => sceneSettingsOps.saveSceneSettings(scene, body)
+			})
+		})
+	},
+
+	'get-scene-settings': {
+		csrf: 'origin',
+		parse: parseSettings,
+		run: onScene('scene:read', (scene, { userId }) =>
+			runWithSceneSettingsCoalescing(
+				getSceneSettingsRequestKey(userId, scene.sceneId),
+				() => sceneSettingsOps.getSceneSettings(scene)
+			)
+		)
+	},
+
+	'commit-scene-publish': {
+		csrf: 'origin',
+		parse: parseSettings,
+		run: onScene('scene:publish', (scene, { userId, body }) =>
+			runGuardedSceneMutation({
+				requestId: body.requestId,
+				userId,
+				action: body.action,
+				sceneId: scene.sceneId,
+				operation: () => scenePublishOps.publishScene(scene, body)
+			})
+		)
+	},
+
+	'revoke-scene-publish': {
+		csrf: 'origin',
+		parse: parseSettings,
+		run: onScene('scene:unpublish', (scene, { userId, body }) =>
+			runGuardedSceneMutation({
+				requestId: body.requestId,
+				userId,
+				action: body.action,
+				sceneId: scene.sceneId,
+				operation: () => scenePublishOps.revokeScenePublish(scene)
+			})
+		)
+	},
+
+	'update-scene-metadata': {
+		csrf: 'token',
+		parse: parseRouteScene,
+		run: onScene('scene:update', async (scene, { fields, body }) => {
+			const metadata = SceneSettingsParser.parseSceneMetadataUpdate(fields)
+			if (metadata instanceof Response) return metadata
+
+			return ApiResponse.success({
+				success: true,
+				action: body.action,
+				scene: await updateSceneMetadata(scene, metadata)
+			})
+		})
+	},
+
+	/*
+	  A single field written in place, so the dashboard can change how a
+	  published scene presents itself without a full publisher save. Not a
+	  `/api/dashboard/mutations` verb: that contract owns the scene's place
+	  in the tree - create, rename, move, delete - and this is a scene
+	  setting, which lives here beside the save that writes the rest.
+
+	  Last write wins against a publisher tab holding older settings: its
+	  next full save writes the whole presentation back.
+	*/
+	'update-scene-presentation': {
+		csrf: 'token',
+		parse: parseRouteScene,
+		run: onScene(
+			'scene:update',
+			async (scene, { request, userId, fields, body }) => {
+				const presentation =
+					SceneSettingsParser.parseScenePresentationUpdate(fields)
+				if (presentation instanceof Response) return presentation
+
+				try {
+					return await runWithSceneWriteLock(
+						scene.sceneId,
+						`${userId}:${body.action}`,
+						async () => {
+							const updated = await updateScenePresentation(scene, presentation)
+							return updated
+								? ApiResponse.success({ presentation: updated })
+								: ApiResponse.notFound('Scene not found')
+						}
+					)
+				} catch (error) {
+					if (error instanceof SceneChangedError) throw error
+					reportServerError(error, {
+						request,
+						properties: { action: body.action, sceneId: scene.sceneId }
+					})
+					return ApiResponse.serverError('Failed to update presentation')
+				}
+			}
 		)
 	}
 }

@@ -1,39 +1,44 @@
 /**
- * Captures the product window's two app views, in both themes, and where the
- * home page's live camera goes in each.
+ * Captures the home page's library band: three frames per theme and width,
+ * each cut from a real dashboard screen to the part its caption names, which
+ * the band cross-fades as the page scrolls (`library-band.tsx`).
+ *
+ *   1. projects: a project's header and its folders and scenes
+ *   2. team: the organization's members, each with a role
+ *   3. scene: one scene, live, beside its publishing and details
  *
  * Run via: pnpm nx run vectreal-platform:capture-product-shots
  *
  * Needs the dev server (`pnpm nx dev vectreal-platform`) and the local
- * Supabase stack. Prepare needs no account. Manage is a dashboard page, so it
- * needs a signed-in user in your LOCAL database: CAPTURE_EMAIL and
- * CAPTURE_PASSWORD sign in headless, and CAPTURE_SIGN_IN=browser opens a
- * window to sign in by hand, for an account with social sign-in. Without
- * either, Manage is skipped. Local sign-in uses Cloudflare's always-pass
- * Turnstile keys, so it works headless.
+ * Supabase stack. It builds its own data first: a capture owner and five
+ * teammates, their organization on the plan that has roles, a project with
+ * folders, and three scenes saved from the sample models through the
+ * Publisher, so their thumbnails are the ones a save renders. Run again, it
+ * reuses what is there.
  *
- * It refuses any origin other than localhost. These frames are shown to every
- * visitor, so what is in them has to be data you made to be looked at, and
- * production data never is.
- *
- * The window shows these screenshots with the hero's camera live on top, moving
- * from view to view: it stands in the publisher's viewport, then shrinks into
- * its scene card on the dashboard. So each capture hides the one thing the live
- * camera replaces, the viewer canvas and the scene's thumbnail, and records
- * where it was, into `app/components/home/product-shots.json`. Everything else
- * in the frame is the app as it renders.
- *
- * Manage needs a recent scene named "camera", made from the camera sample, or
- * name another with CAPTURE_MANAGE_SCENE.
+ * It refuses any app, database or Supabase address other than localhost.
+ * These frames are shown to every visitor, so what is in them has to be data
+ * made to be looked at, and production data never is. The environment file it
+ * reads also names the hosted stacks; nothing here reads those.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { chromium, type BrowserContext, type Page } from '@playwright/test'
+import {
+	chromium,
+	type Browser,
+	type Locator,
+	type Page
+} from '@playwright/test'
+import { createClient } from '@supabase/supabase-js'
+import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
+import postgres from 'postgres'
 import sharp from 'sharp'
 
 import { CONSENT_POLICY_VERSION } from '../app/constants/consent-policy'
+import { RECOMMENDED_UPGRADE } from '../app/constants/plan-config'
 import {
 	CONSENT_COOKIE_NAME,
 	encodeConsentCookieValue
@@ -45,52 +50,258 @@ import {
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const OUTPUT_DIR = path.resolve(scriptDir, '../app/assets/home/product')
-const STAGES_FILE = path.resolve(
-	scriptDir,
-	'../app/components/home/product-shots.json'
-)
 
 const BASE_URL = process.env.CAPTURE_BASE_URL ?? 'http://localhost:4200'
 
 /*
-  1200 x 750 CSS pixels at 2x: the 2400 x 1500 frame the page lays out at
-  16:10, sharp on a retina screen at the width the product window renders.
+  Each frame at 2x. Desktop is the narrowest width that keeps the scene page's
+  two columns, so its labels are as large as they get;
+  phone is a phone's width, so its labels read at phone size. Both are tall
+  enough that what a frame shows is in view without scrolling.
 */
-const VIEWPORT = { width: 1200, height: 750 }
+const WIDTHS = {
+	desktop: { width: 1280, height: 1400 },
+	phone: { width: 430, height: 1100 }
+} as const
+type Width = keyof typeof WIDTHS
 const SCALE = 2
+
+/**
+ * The window every desktop frame fills (`DESKTOP_FRAME` in `library-band.tsx`,
+ * at `SCALE`): as wide as the dashboard's content, so nothing is cut at a side.
+ */
+const DESKTOP_FRAME = { width: 1008, height: 630 }
+/** The scene page fills the view's height, so at this one it is as tall as the window. */
+const SCENE_VIEW_HEIGHT = 690
 
 const THEMES: Exclude<ThemeMode, 'system'>[] = ['light', 'dark']
 
-type View = 'prepare' | 'manage'
+/*
+  The organization the frames show. `example.test` cannot receive mail, and
+  the names are made up for the shot.
+*/
+const OWNER = { email: 'capture-owner@example.test', name: 'Mara Lindgren' }
+const TEAMMATES = [
+	{ email: 'capture-admin@example.test', name: 'Jonas Weber', role: 'admin' },
+	{ email: 'capture-member@example.test', name: 'Aiko Tanaka', role: 'member' },
+	{ email: 'capture-viewer@example.test', name: 'Luca Romano', role: 'member' },
+	{ email: 'capture-studio@example.test', name: 'Sofia Marin', role: 'member' },
+	{ email: 'capture-shop@example.test', name: 'Emil Novak', role: 'member' }
+] as const
+const ORGANIZATION = 'Home & Living'
+const PROJECT = 'Spring collection'
+const FOLDERS = ['Chairs', 'Lighting', 'Campaign pages']
+/** Sample buttons in the Publisher, and the name each scene is saved under. */
+const SCENES = [
+	{ sample: /^Sheen Chair/, name: 'Lounge chair' },
+	{ sample: /^Toy Car/, name: 'Toy car' },
+	{ sample: /^Rocket/, name: 'Rocket lamp' }
+]
+/** The scene the third frame opens. */
+const FEATURED_SCENE = SCENES[0].name
 
-/** A box as fractions of the frame, so the page can place it at any size. */
-interface Rect {
-	x: number
-	y: number
-	w: number
-	h: number
+function assertLocal(label: string, url: string | undefined): string {
+	if (!url) throw new Error(`${label} is not set.`)
+	const { hostname } = new URL(url)
+	if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+		throw new Error(
+			`Refusing ${label} on ${hostname}: the library band is captured from a local stack only.`
+		)
+	}
+	return url
 }
 
-function assertLocalOrigin(url: string) {
-	const { hostname } = new URL(url)
-	if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
-		throw new Error(
-			`Refusing to capture from ${hostname}: product shots come from a local stack only.`
-		)
+interface Seeded {
+	password: string
+	organizationId: string
+	projectId: string
+}
+
+/**
+ * The organization, its people and its project, made or found. The owner's
+ * password is new on every run and never written out.
+ */
+async function seed(): Promise<Seeded> {
+	const supabaseUrl = assertLocal('SUPABASE_URL', process.env.SUPABASE_URL)
+	const databaseUrl = assertLocal('DATABASE_URL', process.env.DATABASE_URL)
+	const secret = process.env.SUPABASE_SECRET_KEY
+	if (!secret) throw new Error('SUPABASE_SECRET_KEY is not set.')
+
+	const admin = createClient(supabaseUrl, secret, {
+		auth: { persistSession: false, autoRefreshToken: false }
+	})
+	const password = randomBytes(18).toString('base64url')
+	const { data: listed, error: listError } = await admin.auth.admin.listUsers({
+		perPage: 1000
+	})
+	if (listError) throw listError
+	const authUserId = async (email: string, withPassword?: string) => {
+		const found = listed.users.find((user) => user.email === email)
+		if (found) {
+			if (withPassword) {
+				const { error } = await admin.auth.admin.updateUserById(found.id, {
+					password: withPassword
+				})
+				if (error) throw error
+			}
+			return found.id
+		}
+		const { data, error } = await admin.auth.admin.createUser({
+			email,
+			password: withPassword ?? randomBytes(18).toString('base64url'),
+			email_confirm: true
+		})
+		if (error) throw error
+		return data.user.id
+	}
+
+	const sql = postgres(databaseUrl, { prepare: false, max: 1 })
+	try {
+		const people = [
+			{
+				...OWNER,
+				role: 'owner' as const,
+				id: await authUserId(OWNER.email, password)
+			},
+			...(await Promise.all(
+				TEAMMATES.map(async (mate) => ({
+					...mate,
+					id: await authUserId(mate.email)
+				}))
+			))
+		]
+		for (const person of people) {
+			await sql`
+				insert into users (id, email, name, tos_accepted_at)
+				values (${person.id}, ${person.email}, ${person.name}, now())
+				on conflict (id) do update set name = excluded.name
+			`
+		}
+		const owner = people[0]
+
+		const [existingOrg] = await sql<{ id: string }[]>`
+			select id from organizations where owner_id = ${owner.id} and name = ${ORGANIZATION}
+		`
+		const organizationId =
+			existingOrg?.id ??
+			(
+				await sql<{ id: string }[]>`
+					insert into organizations (name, owner_id) values (${ORGANIZATION}, ${owner.id})
+					returning id
+				`
+			)[0].id
+		for (const person of people) {
+			await sql`
+				insert into organization_memberships (user_id, organization_id, role)
+				values (${person.id}, ${organizationId}, ${person.role})
+				on conflict (user_id, organization_id) do update set role = excluded.role
+			`
+		}
+		// The plan with roles, so the members list carries no upgrade prompt.
+		const plan = RECOMMENDED_UPGRADE.free
+		if (!plan) throw new Error('No plan above Free in plan-config.')
+		await sql`
+			insert into org_subscriptions (organization_id, plan, billing_state)
+			values (${organizationId}, ${plan}, 'active')
+			on conflict (organization_id) do update
+			set plan = excluded.plan, billing_state = excluded.billing_state
+		`
+
+		const [existingProject] = await sql<{ id: string }[]>`
+			select id from projects where organization_id = ${organizationId} and name = ${PROJECT}
+		`
+		const projectId =
+			existingProject?.id ??
+			(
+				await sql<{ id: string }[]>`
+					insert into projects (organization_id, name) values (${organizationId}, ${PROJECT})
+					returning id
+				`
+			)[0].id
+		for (const folder of FOLDERS) {
+			await sql`
+				insert into scene_folders (project_id, name, owner_id)
+				select ${projectId}, ${folder}, ${owner.id}
+				where not exists (
+					select 1 from scene_folders where project_id = ${projectId} and name = ${folder}
+				)
+			`
+		}
+		return { password, organizationId, projectId }
+	} finally {
+		await sql.end()
 	}
 }
 
-async function newThemedContext(
-	browser: Awaited<ReturnType<typeof chromium.launch>>,
+async function savedSceneNames(projectId: string): Promise<Set<string>> {
+	const sql = postgres(assertLocal('DATABASE_URL', process.env.DATABASE_URL), {
+		prepare: false,
+		max: 1
+	})
+	try {
+		const rows = await sql<{ name: string }[]>`
+			select distinct scenes.name
+			from scenes
+			join scene_settings on scene_settings.scene_id = scenes.id
+			join scene_assets on scene_assets.scene_settings_id = scene_settings.id
+			join assets on assets.id = scene_assets.asset_id
+			where scenes.project_id = ${projectId}
+				and assets.name = ${SCENE_THUMBNAIL_FILENAME}
+		`
+		return new Set(rows.map((row) => row.name))
+	} finally {
+		await sql.end()
+	}
+}
+
+async function sceneId(projectId: string, name: string): Promise<string> {
+	const sql = postgres(assertLocal('DATABASE_URL', process.env.DATABASE_URL), {
+		prepare: false,
+		max: 1
+	})
+	try {
+		const [row] = await sql<{ id: string }[]>`
+			select id from scenes where project_id = ${projectId} and name = ${name}
+			order by updated_at desc limit 1
+		`
+		if (!row) throw new Error(`No scene "${name}" was saved.`)
+		return row.id
+	} finally {
+		await sql.end()
+	}
+}
+
+type Session = Awaited<
+	ReturnType<Awaited<ReturnType<Browser['newContext']>>['storageState']>
+>
+
+async function signIn(browser: Browser, password: string): Promise<Session> {
+	const context = await browser.newContext()
+	try {
+		const page = await context.newPage()
+		await page.goto(`${BASE_URL}/sign-in`)
+		await page.locator('#email').fill(OWNER.email)
+		await page.locator('#password').fill(password)
+		await page.locator('button[type="submit"]').click()
+		await page.waitForURL(/\/dashboard/)
+		return await context.storageState()
+	} finally {
+		await context.close()
+	}
+}
+
+async function newContext(
+	browser: Browser,
+	session: Session,
 	theme: Exclude<ThemeMode, 'system'>,
-	session: Session | null
+	width: Width
 ) {
 	const context = await browser.newContext({
-		viewport: VIEWPORT,
+		viewport: WIDTHS[width],
 		deviceScaleFactor: SCALE,
 		colorScheme: theme,
 		reducedMotion: 'reduce',
-		storageState: session ?? undefined
+		storageState: session
 	})
 	const { hostname } = new URL(BASE_URL)
 
@@ -118,18 +329,68 @@ async function newThemedContext(
 		},
 		{ name: THEME_COOKIE_NAME, value: theme, domain: hostname, path: '/' }
 	])
-
 	return context
 }
 
-function toRect(box: { x: number; y: number; width: number; height: number }) {
-	const round = (v: number) => Math.round(v * 10_000) / 10_000
-	return {
-		x: round(box.x / VIEWPORT.width),
-		y: round(box.y / VIEWPORT.height),
-		w: round(box.width / VIEWPORT.width),
-		h: round(box.height / VIEWPORT.height)
+/**
+ * Each scene saved from its sample through the Publisher, into the project,
+ * the way anyone saves one: the save renders the thumbnail the dashboard
+ * shows. A scene already saved with a thumbnail is left as it is.
+ */
+async function saveScenes(
+	browser: Browser,
+	session: Session,
+	projectId: string
+) {
+	const saved = await savedSceneNames(projectId)
+	const context = await newContext(browser, session, 'light', 'desktop')
+	try {
+		for (const scene of SCENES) {
+			if (saved.has(scene.name)) continue
+			console.log(`  saving ${scene.name}`)
+			const page = await context.newPage()
+			await page.goto(`${BASE_URL}/publisher`)
+			await page.getByRole('button', { name: scene.sample }).click()
+			await page.locator('canvas').first().waitFor({ state: 'visible' })
+			await page
+				.getByText('Preparing the scene')
+				.waitFor({ state: 'hidden', timeout: 120_000 })
+
+			await page
+				.getByRole('button', { name: 'Toggle save location picker' })
+				.click()
+			// The first picker is the project; it shows the only one already chosen.
+			const projectPicker = page.getByRole('combobox').first()
+			if ((await projectPicker.textContent())?.trim() !== PROJECT) {
+				await projectPicker.click()
+				await page.getByRole('option', { name: PROJECT }).click()
+			}
+
+			// The scene's name is a button in the header that turns into a field.
+			await page
+				.locator('header button')
+				.filter({ hasText: /\S/ })
+				.first()
+				.click()
+			await page.keyboard.press('ControlOrMeta+a')
+			await page.keyboard.type(scene.name)
+			await page.keyboard.press('Enter')
+
+			// A saved scene opens at its own address.
+			await page.getByRole('button', { name: 'Save', exact: true }).click()
+			await page.waitForURL(/\/publisher\/[0-9a-f-]{36}/, { timeout: 120_000 })
+			await page.waitForLoadState('networkidle')
+			await page.close()
+		}
+	} finally {
+		await context.close()
 	}
+	const now = await savedSceneNames(projectId)
+	const missing = SCENES.filter((scene) => !now.has(scene.name))
+	if (missing.length)
+		throw new Error(
+			`Saved without a thumbnail: ${missing.map((scene) => scene.name).join(', ')}.`
+		)
 }
 
 /*
@@ -138,7 +399,10 @@ function toRect(box: { x: number; y: number; width: number; height: number }) {
   refresh its session just after it loads. Each attempt waits for the page to
   settle and for a painted frame first.
 */
-async function screenshot(page: Page) {
+async function screenshot(
+	page: Page,
+	clip: { x: number; y: number; width: number; height: number }
+): Promise<Buffer> {
 	for (let attempt = 1; ; attempt++) {
 		await page.waitForLoadState('networkidle')
 		// Thumbnails load lazily, after the network has gone quiet once, so every image in view is waited for.
@@ -161,7 +425,11 @@ async function screenshot(page: Page) {
 			() => new Promise((resolve) => requestAnimationFrame(resolve))
 		)
 		try {
-			return await page.screenshot({ type: 'png', animations: 'disabled' })
+			return await page.screenshot({
+				type: 'png',
+				animations: 'disabled',
+				clip
+			})
 		} catch (error) {
 			if (attempt === 3)
 				throw new Error(`Could not capture ${page.url()}`, { cause: error })
@@ -171,255 +439,141 @@ async function screenshot(page: Page) {
 	}
 }
 
-async function save(page: Page, view: View, theme: string) {
-	const png = await screenshot(page)
-	const file = path.join(OUTPUT_DIR, `${view}-${theme}.webp`)
-	await sharp(png).webp({ quality: 86 }).toFile(file)
-	console.log(`  wrote ${path.relative(process.cwd(), file)}`)
-}
+/** Air around what a frame shows, in CSS pixels. */
+const MARGIN = 16
 
 /**
- * Prepare: the publisher with the camera sample loaded and its optimization
- * presets open, as anyone sees it. The canvas is hidden for the shot. The stage
- * is the part of it no panel covers, found by asking the page what is on top
- * along the canvas's middle, so it holds however the panels are laid out.
+ * The frame around `parts`, with air, inside the page. On a wide screen it is
+ * the window's shape, from the top of `parts` down and centered across them.
  */
-async function capturePrepare(context: BrowserContext, theme: string) {
-	const page = await context.newPage()
-	await page.goto(`${BASE_URL}/publisher`)
-	await page.getByRole('button', { name: /Camera/ }).click()
-	const canvas = page.locator('canvas').first()
-	await canvas.waitFor({ state: 'visible' })
-	await page.waitForTimeout(3000)
-
-	// The optimizer, with its result: this view is about what preparing a file
-	// does to it. The camera the page puts in this viewport is the Balanced
-	// result, so the drawer shows the preset applied to this very file. The
-	// size line on the publish card opens the drawer on its own, leaving the
-	// rest of the viewport free for the stage. The drawer opens on Original;
-	// choosing a preset runs it.
-	await page.getByRole('button', { name: /MB · / }).click()
-	await page.getByRole('button', { name: /^Balanced/ }).click()
-	await page
-		.getByText('Optimization result', { exact: false })
-		.waitFor({ timeout: 180_000 })
-	await page.waitForTimeout(2000)
-
-	const box = await canvas.evaluate((node) => {
-		const r = node.getBoundingClientRect()
-		const open = (x: number, y: number) =>
-			document.elementFromPoint(x, y) === node
-		const middle = r.top + r.height / 2
-		let best = { from: 0, to: 0 }
-		let from: number | null = null
-		for (let x = Math.ceil(r.left); x <= Math.floor(r.right); x++) {
-			const clear = open(x, middle) && x < Math.floor(r.right)
-			if (clear) from ??= x
-			else if (from !== null) {
-				if (x - from > best.to - best.from) best = { from, to: x }
-				from = null
-			}
-		}
-		// Then down several columns of that span, so a card in one corner is left out too.
-		let top = r.top
-		let bottom = r.bottom
-		for (let i = 1; i <= 7; i++) {
-			const x = best.from + ((best.to - best.from) * i) / 8
-			let y = middle
-			while (y > top && open(x, y - 1)) y--
-			top = y
-			y = middle
-			while (y < bottom && open(x, y + 1)) y++
-			bottom = y
-		}
-		node.style.visibility = 'hidden'
-		return {
-			x: best.from,
-			y: top,
-			width: best.to - best.from,
-			height: bottom - top
-		}
-	})
-	if (box.width < 100 || box.height < 100)
-		throw new Error(
-			`The publisher left no room for the stage: ${JSON.stringify(box)}`
-		)
-	await save(page, 'prepare', theme)
-	await page.close()
-	return toRect(box)
-}
-
-type Session = Awaited<ReturnType<BrowserContext['storageState']>>
-
-/**
- * A signed-in session for the dashboard, kept in memory and never written out.
- *
- * With CAPTURE_EMAIL and CAPTURE_PASSWORD it signs in headless. With
- * CAPTURE_SIGN_IN=browser it opens a visible window on the sign-in page and
- * waits for you to sign in there, by whatever method your account uses,
- * social sign-in included: the script never sees how. Otherwise there is no
- * session, and only Prepare is captured.
- */
-async function signedInSession(): Promise<Session | null> {
-	const email = process.env.CAPTURE_EMAIL
-	const password = process.env.CAPTURE_PASSWORD
-	if (email && password) {
-		const browser = await chromium.launch()
-		try {
-			const context = await browser.newContext()
-			const page = await context.newPage()
-			await page.goto(`${BASE_URL}/sign-in`)
-			await page.locator('#email').fill(email)
-			await page.locator('#password').fill(password)
-			await page.locator('button[type="submit"]').click()
-			await page.waitForURL(/\/dashboard/)
-			return await context.storageState()
-		} finally {
-			await browser.close()
-		}
-	}
-
-	if (process.env.CAPTURE_SIGN_IN === 'browser') {
-		// Launched without the automation flags, which some identity providers refuse to sign in.
-		const browser = await chromium.launch({
-			headless: false,
-			ignoreDefaultArgs: ['--enable-automation'],
-			args: ['--disable-blink-features=AutomationControlled']
+async function cut(
+	page: Page,
+	width: Width,
+	...parts: Locator[]
+): Promise<Buffer> {
+	const boxes = await Promise.all(parts.map((part) => part.boundingBox()))
+	if (boxes.some((box) => !box))
+		throw new Error(`Nothing to cut on ${page.url()}`)
+	const left = Math.max(0, Math.min(...boxes.map((box) => box!.x)) - MARGIN)
+	const top = Math.max(0, Math.min(...boxes.map((box) => box!.y)) - MARGIN)
+	const right = Math.max(...boxes.map((box) => box!.x + box!.width)) + MARGIN
+	const bottom = Math.max(...boxes.map((box) => box!.y + box!.height)) + MARGIN
+	const view = page.viewportSize()!
+	if (width === 'desktop')
+		return screenshot(page, {
+			x: (left + right - DESKTOP_FRAME.width) / 2,
+			y: Math.min(top, view.height - DESKTOP_FRAME.height),
+			...DESKTOP_FRAME
 		})
-		try {
-			const context = await browser.newContext({ viewport: VIEWPORT })
-			const page = await context.newPage()
-			await page.goto(`${BASE_URL}/sign-in`)
-			console.log(
-				'Sign in in the window that opened. Waiting up to 10 minutes.'
-			)
-			await page.waitForURL(
-				(url) =>
-					url.origin === new URL(BASE_URL).origin &&
-					url.pathname.startsWith('/dashboard'),
-				{ timeout: 600_000 }
-			)
-			return await context.storageState()
-		} finally {
-			await browser.close()
-		}
-	}
-
-	console.log(
-		'No sign-in given (CAPTURE_EMAIL and CAPTURE_PASSWORD, or CAPTURE_SIGN_IN=browser): capturing Prepare only.'
-	)
-	return null
+	return screenshot(page, {
+		x: left,
+		y: top,
+		width: Math.min(right, view.width) - left,
+		height: Math.min(bottom, view.height) - top
+	})
 }
 
-/**
- * Manage: the dashboard overview, with the camera's scene among the recent
- * work. Its thumbnail is blanked for the shot and its box recorded: the live
- * camera shrinks into it. CAPTURE_MANAGE_PATH pins a different page.
- */
-/** The first theme's workspace fact, which the second theme waits for. */
-let manageFact: string | null = null
+/** The three frames, in the band's order, each cut to what its caption names. */
+async function captureFrames(
+	page: Page,
+	width: Width,
+	seeded: Seeded,
+	featuredSceneId: string
+): Promise<Record<Frame, Buffer>> {
+	const project = `${BASE_URL}/dashboard/projects/${seeded.projectId}`
 
-async function captureManage(context: BrowserContext, theme: string) {
-	const page = await context.newPage()
+	await page.goto(project)
+	await page.getByRole('link', { name: FOLDERS[0] }).first().waitFor()
+	// The table's footer would fall on the window's bottom edge and be cut there.
+	await page
+		.getByText('row(s) selected')
+		.locator('..')
+		.evaluate((footer) => {
+			footer.style.visibility = 'hidden'
+		})
+	const projects = await cut(
+		page,
+		width,
+		page.getByRole('heading', { name: PROJECT, level: 1 }),
+		page.getByRole('table')
+	)
 
 	await page.goto(
-		`${BASE_URL}${process.env.CAPTURE_MANAGE_PATH ?? '/dashboard'}`
+		`${BASE_URL}/dashboard/organizations/${seeded.organizationId}`
 	)
-	await page.waitForLoadState('networkidle')
+	const members = page.getByRole('heading', { name: 'Members' })
+	await members.waitFor()
+	await members.scrollIntoViewIfNeeded()
+	const team = await cut(
+		page,
+		width,
+		page.locator('section').filter({ has: members }).last()
+	)
 
-	/*
-	  The overview's workspace fact is drawn at random per visit, and the page
-	  swaps one theme's frame for the other's: reload until this theme shows
-	  the fact the first one did.
-	*/
-	const fact = page.locator('.text-stat').first()
-	for (let attempt = 0; manageFact && attempt < 30; attempt++) {
-		if ((await fact.textContent()) === manageFact) break
-		await page.reload({ waitUntil: 'networkidle' })
-	}
-	if (manageFact && (await fact.textContent()) !== manageFact)
-		throw new Error(`The overview never drew the fact "${manageFact}" again.`)
-	manageFact ??= await fact.textContent()
+	if (width === 'desktop')
+		await page.setViewportSize({
+			width: WIDTHS.desktop.width,
+			height: SCENE_VIEW_HEIGHT
+		})
+	await page.goto(`${project}/${featuredSceneId}`)
+	await page
+		.getByText('Preparing the scene')
+		.waitFor({ state: 'hidden', timeout: 120_000 })
+	await page.waitForTimeout(2000)
+	const scene = await cut(
+		page,
+		width,
+		page.locator('canvas').first(),
+		page.locator('aside').first()
+	)
 
-	/*
-	  The overview features the most recently edited scene under "Jump back in",
-	  with the other recent ones as cards below. The camera's thumbnail is taken
-	  from the featured band when it is the one featured, and from its card when
-	  it is not.
-	*/
-	const name = process.env.CAPTURE_MANAGE_SCENE ?? 'camera'
-	const featured = page
-		.locator('section')
-		.filter({ has: page.getByText('Jump back in') })
-		.filter({ has: page.getByRole('heading', { name, exact: true }) })
-	const card = page
-		.locator('.group\\/card')
-		.filter({ has: page.getByText(name, { exact: true }) })
-	// In the featured band the thumbnail is its pointer shortcut, the one link kept out of the accessibility tree.
-	const thumbnail = (await featured.count())
-		? featured.locator('a[aria-hidden="true"] > *').first()
-		: (await card.count())
-			? card.first().locator('a > div').first()
-			: null
-	if (!thumbnail)
-		throw new Error(
-			`No scene named "${name}" among the recent scenes on ${page.url()}. Open it in the publisher once so it is recent, or set CAPTURE_MANAGE_SCENE.`
-		)
-	const box = await thumbnail.boundingBox()
-	if (!box) throw new Error(`The "${name}" card has no thumbnail to replace.`)
-	await thumbnail.evaluate((node) => {
-		for (const child of node.children)
-			(child as HTMLElement).style.visibility = 'hidden'
-	})
-	await save(page, 'manage', theme)
-	await page.close()
-	return toRect(box)
+	return { projects, team, scene }
 }
 
-/** Both themes must put the stage in one place: the page reads one box per view. */
-function assertSameRect(view: View, a: Rect, b: Rect) {
-	const off = Math.max(
-		Math.abs(a.x - b.x),
-		Math.abs(a.y - b.y),
-		Math.abs(a.w - b.w),
-		Math.abs(a.h - b.h)
-	)
-	if (off > 0.004)
-		throw new Error(
-			`${view}: the stage is ${JSON.stringify(a)} in one theme and ${JSON.stringify(b)} in the other.`
+const FRAMES = ['projects', 'team', 'scene'] as const
+type Frame = (typeof FRAMES)[number]
+
+async function write(
+	shots: Record<Frame, Buffer>,
+	width: Width,
+	theme: string
+) {
+	for (const frame of FRAMES) {
+		const file = path.join(
+			OUTPUT_DIR,
+			`library-${frame}-${width}-${theme}.webp`
 		)
+		await sharp(shots[frame]).webp({ quality: 86 }).toFile(file)
+		console.log(`  wrote ${path.relative(process.cwd(), file)}`)
+	}
 }
 
 async function main() {
-	assertLocalOrigin(BASE_URL)
+	assertLocal('CAPTURE_BASE_URL', BASE_URL)
 	await mkdir(OUTPUT_DIR, { recursive: true })
 
-	const session = await signedInSession()
-
-	// A Prepare-only run keeps the Manage box an earlier run recorded.
-	const stages: Partial<Record<View, Rect>> = JSON.parse(
-		await readFile(STAGES_FILE, 'utf8').catch(() => '{}')
-	)
+	const seeded = await seed()
 	const browser = await chromium.launch()
 	try {
-		for (const [i, theme] of THEMES.entries()) {
-			console.log(`${theme}:`)
-			const context = await newThemedContext(browser, theme, session)
-			const found: Partial<Record<View, Rect>> = {
-				prepare: await capturePrepare(context, theme)
+		const session = await signIn(browser, seeded.password)
+		await saveScenes(browser, session, seeded.projectId)
+		const featuredSceneId = await sceneId(seeded.projectId, FEATURED_SCENE)
+		for (const theme of THEMES) {
+			for (const width of Object.keys(WIDTHS) as Width[]) {
+				console.log(`${theme}, ${width}:`)
+				const context = await newContext(browser, session, theme, width)
+				const page = await context.newPage()
+				await write(
+					await captureFrames(page, width, seeded, featuredSceneId),
+					width,
+					theme
+				)
+				await context.close()
 			}
-			if (session) found.manage = await captureManage(context, theme)
-			for (const [view, rect] of Object.entries(found) as [View, Rect][]) {
-				if (i === 0) stages[view] = rect
-				else assertSameRect(view, stages[view] as Rect, rect)
-			}
-			await context.close()
 		}
 	} finally {
 		await browser.close()
 	}
-	await writeFile(STAGES_FILE, `${JSON.stringify(stages, null, '\t')}\n`)
-	console.log(`  wrote ${path.relative(process.cwd(), STAGES_FILE)}`)
 }
 
 main().catch((error) => {

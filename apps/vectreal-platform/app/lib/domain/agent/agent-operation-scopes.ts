@@ -38,6 +38,7 @@ export const AGENT_OPERATION_SCOPES = {
 	'scene:delete': null,
 	'organization:update': null,
 	'organization:delete': null,
+	'organization:hand-over': null,
 	'organization-member:invite': null,
 	'organization-member:update': null,
 	'organization-member:remove': null,

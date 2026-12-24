@@ -34,6 +34,7 @@ import {
 } from 'vitest'
 
 import { QuotaExceededError } from '../../app/lib/domain/billing/quota-exceeded-error'
+import { saveAccess, sceneAccess } from './resolved-access'
 
 type Schema = typeof import('../../app/db/schema')
 type ProjectRepo =
@@ -115,16 +116,14 @@ describe('plan limits refuse at the boundary', () => {
 		])
 
 		/*
-		  Named exactly 'My Organization' because `prepareSceneUpload` resolves the
-		  acting org through `getOrCreateDefaultOrganization`, which matches on that
-		  literal name plus an owner membership. Any other name and the scene tests
-		  would create a second org and measure the wrong one - which fails loudly
-		  rather than quietly, since the new org holds no scenes and the refusal
-		  assertions would stop seeing a refusal.
+		  `prepareSceneUpload` resolves the acting org through
+		  `getOrCreateDefaultOrganization`, which finds this one because the owner
+		  owns no other. Without the owner membership below, the scene tests would
+		  create a second org and measure that one.
 		*/
 		await db.insert(schema.organizations).values({
 			id: organizationId,
-			name: 'My Organization',
+			name: `quota-${organizationId}`,
 			ownerId
 		})
 		await db
@@ -395,10 +394,7 @@ describe('plan limits refuse at the boundary', () => {
 		await setLimit('scenes_total', 1)
 
 		await expect(
-			sceneOps.prepareSceneUpload(
-				{ action: 'prepare-scene-upload', requestId: randomUUID() },
-				ownerId
-			)
+			sceneOps.prepareSceneUpload(await saveAccess({}, ownerId))
 		).rejects.toThrow(/Scene limit reached/)
 
 		expect(await countScenes()).toBe(1)
@@ -411,8 +407,7 @@ describe('plan limits refuse at the boundary', () => {
 		await setLimit('scenes_total', 2)
 
 		const prepared = await sceneOps.prepareSceneUpload(
-			{ action: 'prepare-scene-upload', requestId: randomUUID() },
-			ownerId
+			await saveAccess({}, ownerId)
 		)
 		expect(prepared.sceneId).toBeTruthy()
 	})
@@ -488,15 +483,14 @@ describe('plan limits refuse at the boundary', () => {
 		return sceneId
 	}
 
-	const attemptPublish = (sceneId: string, assetId: string) =>
+	const attemptPublish = async (sceneId: string, assetId: string) =>
 		sceneOps.publishScene(
+			await sceneAccess(sceneId, ownerId, 'scene:publish'),
 			{
 				action: 'commit-scene-publish',
 				requestId: randomUUID(),
-				sceneId,
 				publishedAssetId: assetId
-			},
-			ownerId
+			}
 		)
 
 	const countPublishedInProject = async (scopeProjectId = projectId) => {

@@ -27,8 +27,7 @@ export type CameraSelectionSignature = string & {
  * It has to be built from the stored camera and nothing else. The resolved
  * selection is not a safe input, because a camera that does not fully specify
  * its own pose is completed from the live one: a missing position is derived
- * through an orbit radius measured off the scene camera, and a missing fov is
- * simply the scene camera's. Signing the resolved values therefore made the
+ * through an orbit radius measured off the scene camera. Signing the resolved values therefore made the
  * signature change while nothing was edited - every frame of a flight moves the
  * camera it was measured from - so a mid-flight re-render read "same camera,
  * new properties" and snapped the camera to the end of a transition it was

@@ -50,7 +50,7 @@ export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
 	user_init_failed:
 		'Your account was authenticated, but setup could not be completed. Please try signing in again.',
 	email_conflict:
-		'An account with this email already exists. Please sign in with your existing method (e.g. Google or GitHub).',
+		'This email address is still linked to another Vectreal account. If that account is yours, sign in the way you did before, for example with Google or GitHub. If not, contact us and we will sort it out.',
 	email_not_confirmed:
 		'Please confirm your email address before signing in. We can send you a new link.',
 	missing_code:

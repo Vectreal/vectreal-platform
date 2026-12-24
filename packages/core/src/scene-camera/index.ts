@@ -11,6 +11,7 @@
  */
 export {
 	DEFAULT_CAMERA,
+	DEFAULT_CAMERA_FOV,
 	DEFAULT_SCENE_TRANSITION,
 	isSceneCamera,
 	normalizeCameraSettings
@@ -24,6 +25,7 @@ export { withOpeningPose, type OpeningPose } from './opening-pose'
 export { resolveHotspotCameraTargets } from './resolve-hotspot-camera-targets'
 export {
 	narrowScreensOf,
+	reframedView,
 	keepsOutside,
 	resolveCameraPose,
 	selectCamera,
@@ -44,6 +46,7 @@ export { formatDistance, formatHeight, formatTurn } from './orbit-format'
 export {
 	DEFAULT_HIGHEST_TILT,
 	DEFAULT_ZOOM_FACTOR,
+	canTurn,
 	defaultCameraConstraints,
 	orbitAnchor,
 	orbitLimitsFor,

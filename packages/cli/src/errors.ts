@@ -41,7 +41,16 @@ export function describeError(error: unknown): string {
 		return `The server no longer accepts this session (${error.message}). Run: vectreal login`
 	}
 	if (error instanceof VectrealApiError) {
-		return `The server refused (${error.status}${error.code ? `, ${error.code}` : ''}): ${error.message}`
+		const refusal = `The server refused (${error.status}${error.code ? `, ${error.code}` : ''}): ${error.message}`
+		/*
+		  A plan or billing refusal says where a person can act on it. The CLI and
+		  its MCP tools print that page, so whoever reads the refusal is one link
+		  from the upgrade rather than left to find the billing page.
+		*/
+		const upgradeUrl = error.body?.upgradeUrl
+		return typeof upgradeUrl === 'string'
+			? `${refusal}\nUpgrade or pay at: ${upgradeUrl}`
+			: refusal
 	}
 	if (error instanceof VectrealContractError) {
 		return `${error.message}. Is this a Vectreal server, and is the CLI up to date?`

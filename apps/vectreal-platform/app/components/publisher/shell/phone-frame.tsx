@@ -1,6 +1,9 @@
 import { useIsMobile } from '@shared/components/hooks/use-mobile'
 import { cn } from '@shared/utils'
-import { useAtomValue } from 'jotai/react'
+import { useModelContext } from '@vctrl/hooks/use-load-model'
+import { useAtom, useAtomValue, useStore } from 'jotai/react'
+import { useCallback, useEffect } from 'react'
+import { Box3 } from 'three'
 
 import {
 	isPreviewModeAtom,
@@ -11,6 +14,7 @@ import {
 import { optimizationModalAtom } from '../../../lib/stores/scene-optimization-store'
 import { PUBLISHER_BESIDE_TOOL_PANEL } from './shell-layout'
 
+import type { KeptFraming } from '../sidebars/compose-sidebar/camera-controls-settings/camera-state'
 import type { CSSProperties, ReactNode } from 'react'
 
 /**
@@ -51,7 +55,13 @@ export function usePhoneFrameStage(): {
 	insetClassName?: string
 } {
 	const isMobile = useIsMobile()
-	const isOn = useAtomValue(phoneFrameAtom)
+	const [isOn, setPhoneFrame] = useAtom(phoneFrameAtom)
+	// Below `md` the stage is a phone's, and the tool bar no longer offers the
+	// frame: it goes off rather than waiting to come back, so what it means
+	// (`usePhoneFrameFraming`) never outlives the frame on screen.
+	useEffect(() => {
+		if (isMobile && isOn) setPhoneFrame(false)
+	}, [isMobile, isOn, setPhoneFrame])
 	const { showSidebar } = useAtomValue(toolSidebarStateAtom)
 	const showPublishPanel = useAtomValue(showPublishPanelAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
@@ -81,6 +91,26 @@ export function usePhoneFrameStage(): {
 		stageStyle: { containerType: 'size' },
 		insetClassName
 	}
+}
+
+/**
+ * What a capture into a camera keeps while the phone frame is on: the
+ * camera's own framing (`applySnapshotToCamera`), so the phone frame checks
+ * how each camera fits a phone and never redefines it. Null otherwise. On a
+ * phone, where the stage is the phone an author frames for, the frame is
+ * never on (`usePhoneFrameStage`). Read when the capture is made, with the
+ * model's bounds as they stand then.
+ */
+export function usePhoneFrameFraming(): () => null | KeptFraming {
+	const store = useStore()
+	const { file } = useModelContext()
+	const model = file?.model ?? null
+	return useCallback(() => {
+		if (!store.get(phoneFrameAtom)) return null
+		if (!model) return {}
+		model.updateWorldMatrix(true, true)
+		return { modelBounds: new Box3().setFromObject(model) }
+	}, [model, store])
 }
 
 /**

@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import { PLAN_ENTITLEMENTS } from './plan-config'
 import {
+	describeLimitReached,
 	ENTITLEMENT_DISPLAY_LABELS,
 	EVERY_PLAN_INCLUDES,
 	OFFERED_PLANS,
 	PLAN_COMPARISON_ROWS,
 	PLAN_OFFER_DESCRIPTIONS,
-	PRICING_PAGE_COPY
+	PRICING_PAGE_COPY,
+	upgradeActionLabel
 } from './product-copy'
 
 /**
@@ -40,11 +42,11 @@ describe('PLAN_OFFER_DESCRIPTIONS', () => {
 			PLAN_OFFER_DESCRIPTIONS,
 			'A plan number moved. The sentence below already carries the new number, because it reads PLAN_LIMITS - so read the whole sentence before updating this string. The claim wrapped around the number may no longer be true.'
 		).toEqual({
-			free: '10 scenes, 500 MB storage, 3 concurrent published scenes. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.',
+			free: '3 live scenes, 10 scenes, 1 project and 500 MB storage. Embed API keys and community support included. Embedded scenes carry a small Vectreal badge. No credit card required.',
 			business:
-				'100 live scenes, unlimited projects and unlimited seats with role-based access. No Vectreal badge on embedded scenes, and priority support.',
+				'100 live scenes, 100 GB storage, unlimited projects and unlimited seats with role-based access. No Vectreal badge on embedded scenes, and priority support.',
 			enterprise:
-				'Unlimited scenes, published scenes, projects and seats, with storage sized to your needs. Adds a dedicated support channel. Custom pricing via sales.'
+				'Live scenes and storage sized to your needs, and a dedicated support channel. From €390 a month, by quote.'
 		})
 	})
 })
@@ -142,5 +144,79 @@ describe('ENTITLEMENT_DISPLAY_LABELS', () => {
 			.map(([label]) => label)
 
 		expect(shared).toEqual([])
+	})
+})
+
+describe('describeLimitReached', () => {
+	it('names the limit, what the plan includes and what Team gives', () => {
+		expect(
+			describeLimitReached({
+				limitKey: 'scenes_total',
+				limit: 10,
+				plan: 'free',
+				upgradeTo: 'business'
+			})
+		).toEqual({
+			title: 'Scenes limit reached',
+			body: 'Free includes 10 scenes. Team gives you 2,000 scenes.'
+		})
+	})
+
+	it('reads a size as a size, and one of something in the singular', () => {
+		expect(
+			describeLimitReached({
+				limitKey: 'storage_bytes_total',
+				limit: 500_000_000,
+				plan: 'free',
+				upgradeTo: 'business'
+			}).body
+		).toBe('Free includes 500 MB of storage. Team gives you 100 GB of storage.')
+		expect(
+			describeLimitReached({
+				limitKey: 'projects_total',
+				limit: 1,
+				plan: 'free',
+				upgradeTo: 'business'
+			}).body
+		).toBe('Free includes 1 project. Team gives you unlimited projects.')
+	})
+
+	it('states the organization’s own limit, override included', () => {
+		expect(
+			describeLimitReached({
+				limitKey: 'folders_total',
+				limit: 40,
+				plan: 'free',
+				upgradeTo: 'business'
+			}).body
+		).toBe('Free includes 40 folders. Team gives you 5,000 folders.')
+	})
+
+	it('hands Enterprise to a conversation, and says nothing above it', () => {
+		const team = {
+			limitKey: 'scenes_published_concurrent',
+			limit: 100,
+			plan: 'business'
+		} as const
+		expect(
+			describeLimitReached({ ...team, upgradeTo: 'enterprise' }).body
+		).toBe(
+			'Team includes 100 published scenes. Enterprise sets your limits with you.'
+		)
+		expect(describeLimitReached({ ...team, upgradeTo: null }).body).toBe(
+			'Team includes 100 published scenes.'
+		)
+	})
+})
+
+describe('upgradeActionLabel', () => {
+	it.each([
+		['checkout', 'business', 'Upgrade to Team'],
+		['change', 'business', 'Change to Team'],
+		['contact', 'business', 'Talk to us about Team'],
+		['contact', 'enterprise', 'Talk to us about Enterprise'],
+		['billing', null, 'Update payment']
+	] as const)('labels %s %s as "%s"', (kind, plan, label) => {
+		expect(upgradeActionLabel(kind, plan)).toBe(label)
 	})
 })

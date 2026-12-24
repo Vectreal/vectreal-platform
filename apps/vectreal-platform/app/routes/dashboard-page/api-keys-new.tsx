@@ -28,7 +28,6 @@ import {
 	SelectValue
 } from '@shared/components/ui/select'
 import { Textarea } from '@shared/components/ui/textarea'
-import { useSetAtom } from 'jotai/react'
 import { AlertCircle, KeyRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -47,25 +46,26 @@ import {
 	ProjectMultiSelect,
 	type ProjectOption
 } from '../../components/dashboard'
-import { FeatureUnavailablePanel } from '../../components/upgrade/feature-unavailable-panel'
+import { LimitNotice } from '../../components/upgrade/limit-notice'
 import { useRouteDrawer } from '../../hooks/use-route-drawer'
 import { createApiKey } from '../../lib/domain/auth/api-key-repository.server'
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import {
-	getOrgSubscription,
 	hasEntitlement,
 	getRecommendedUpgrade
 } from '../../lib/domain/billing/entitlement-service.server'
 import { QuotaExceededError } from '../../lib/domain/billing/quota-exceeded-error'
+import {
+	limitNoticeFor,
+	resolveUpgradeAction
+} from '../../lib/domain/billing/upgrade-action.server'
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { getUserProjects } from '../../lib/domain/project/project-repository.server'
 import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
-import {
-	buildUpgradeModalState,
-	upgradeModalAtom
-} from '../../lib/stores/upgrade-modal-store'
 import { Route } from './+types/api-keys-new'
+
+import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
 
 const apiKeyFormSchema = z.object({
 	name: z
@@ -108,17 +108,26 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 	const apiKeyEntitlementEntries = await Promise.all(
 		adminOrgs.map(async ({ organization }) => {
-			const [entitlement, subscription] = await Promise.all([
-				hasEntitlement(organization.id, 'org_api_keys'),
-				getOrgSubscription(organization.id)
-			])
+			/*
+			  The effective plan, which `hasEntitlement` already resolved: a
+			  canceled Team organization is on Free, and its way back is Team,
+			  not Enterprise.
+			*/
+			const entitlement = await hasEntitlement(organization.id, 'org_api_keys')
 
 			return [
 				organization.id,
 				{
 					granted: entitlement.granted,
-					plan: subscription.plan,
-					upgradeTo: getRecommendedUpgrade(subscription.plan)
+					plan: entitlement.effectivePlan,
+					// Resolved only where the notice is drawn.
+					upgrade: entitlement.granted
+						? null
+						: await resolveUpgradeAction({
+								organizationId: organization.id,
+								actorUserId: user.id,
+								upgradeTo: getRecommendedUpgrade(entitlement.effectivePlan)
+							})
 				}
 			] as const
 		})
@@ -160,24 +169,36 @@ export async function action({ request }: Route.ActionArgs) {
 			expiration
 		})
 
+		// Answered without an error status, so the loader runs again.
+		const membership = (await getUserOrganizations(user.id)).find(
+			({ organization }) => organization.id === validatedData.organizationId
+		)?.membership
+		if (!membership) {
+			return data({ error: 'Organization not found', notice: null })
+		}
+		if (!canPerformDashboardOperation('api-key:create', membership)) {
+			return data({
+				error: 'You must be an admin or owner to create API keys',
+				notice: null
+			})
+		}
+
 		const entitlementDecision = await hasEntitlement(
 			validatedData.organizationId,
 			'org_api_keys'
 		)
 
 		if (!entitlementDecision.granted) {
+			/*
+			  The loader already draws the notice for an organization without
+			  keys and shuts the form, so this is the race where access changed
+			  between load and submit: the message is enough.
+			*/
 			return data(
 				{
 					error:
 						'API keys are not available for this organization right now. Please check organization access or billing state.',
-					upgrade: {
-						reason: 'feature_not_available' as const,
-						message:
-							'API keys are not available for this organization right now. Please check organization access or billing state.',
-						plan: entitlementDecision.effectivePlan,
-						upgradeTo: getRecommendedUpgrade(entitlementDecision.effectivePlan),
-						actionAttempted: 'api_key_create'
-					}
+					notice: null
 				},
 				{ status: 403 }
 			)
@@ -215,20 +236,9 @@ export async function action({ request }: Route.ActionArgs) {
 		})
 	} catch (error) {
 		if (error instanceof QuotaExceededError) {
+			// Drawn in the drawer, where the key was refused, not as a toast.
 			return data(
-				{
-					error: error.message,
-					upgrade: {
-						reason: 'quota_exceeded' as const,
-						message: error.message,
-						limitKey: error.limitKey,
-						currentValue: error.currentValue,
-						limit: error.limit,
-						plan: error.plan,
-						upgradeTo: error.upgradeTo,
-						actionAttempted: 'api_key_create'
-					}
-				},
+				{ error: error.message, notice: await limitNoticeFor(error, user.id) },
 				{ status: 403 }
 			)
 		}
@@ -251,7 +261,10 @@ export async function action({ request }: Route.ActionArgs) {
 
 		// Return general error for display
 		return data({
-			error: error instanceof Error ? error.message : 'Failed to create API key'
+			error:
+				error instanceof Error ? error.message : 'Failed to create API key',
+			// Present on every refusal so the union keeps the notice's type.
+			notice: null
 		})
 	}
 }
@@ -263,7 +276,6 @@ export default function ApiKeysNewPage({
 	loaderData
 }: Route.ComponentProps) {
 	const { organizations, userProjects, apiKeysAccessByOrg } = loaderData
-	const setUpgradeModal = useSetAtom(upgradeModalAtom)
 	const location = useLocation()
 
 	const navigation = useNavigation()
@@ -339,23 +351,16 @@ export default function ApiKeysNewPage({
 			form.reset()
 		} else if (
 			actionData &&
-			typeof actionData === 'object' &&
-			'upgrade' in actionData &&
-			actionData.upgrade &&
-			typeof actionData.upgrade === 'object'
+			'error' in actionData &&
+			actionData.error &&
+			!('notice' in actionData && actionData.notice)
 		) {
-			setUpgradeModal(
-				buildUpgradeModalState(
-					actionData.upgrade as Parameters<typeof buildUpgradeModalState>[0]
-				)
-			)
-			if ('error' in actionData && actionData.error) {
-				toast.error(String(actionData.error))
-			}
-		} else if (actionData && 'error' in actionData && actionData.error) {
 			toast.error(actionData.error)
 		}
-	}, [actionData, form, setUpgradeModal])
+	}, [actionData, form])
+
+	const limitNotice: LimitNoticeData | null =
+		actionData && 'notice' in actionData ? actionData.notice : null
 
 	const drawer = useRouteDrawer({ isOpen, closeTo: '/dashboard/api-keys' })
 
@@ -384,15 +389,15 @@ export default function ApiKeysNewPage({
 
 					<div className="space-y-6 overflow-y-auto p-6">
 						{!hasAnyApiKeyAccess && organizations[0] && (
-							<FeatureUnavailablePanel
+							<LimitNotice
 								title="API key creation is temporarily unavailable"
-								description="This organization currently cannot create API keys. Check billing state or organization access and try again."
+								body="This organization currently cannot create API keys. Check billing state or organization access and try again."
 								plan={
 									apiKeysAccessByOrg[organizations[0].organization.id]?.plan
 								}
-								upgradeTo={
+								upgrade={
 									apiKeysAccessByOrg[organizations[0].organization.id]
-										?.upgradeTo ?? null
+										?.upgrade ?? null
 								}
 								actionAttempted="api_key_create"
 							/>
@@ -402,11 +407,11 @@ export default function ApiKeysNewPage({
 							selectedOrgId &&
 							selectedOrgAccess &&
 							!selectedOrgAccess.granted && (
-								<FeatureUnavailablePanel
+								<LimitNotice
 									title="API key creation is unavailable for this organization"
-									description="Check billing state or organization access and try again."
+									body="Check billing state or organization access and try again."
 									plan={selectedOrgAccess.plan}
-									upgradeTo={selectedOrgAccess.upgradeTo}
+									upgrade={selectedOrgAccess.upgrade}
 									actionAttempted="api_key_create"
 								/>
 							)}
@@ -562,7 +567,20 @@ export default function ApiKeysNewPage({
 									)}
 								/>
 
-								{actionData &&
+								{/*
+								  Beside the button that was refused, in place of the
+								  error, so the reader sees it where they pressed.
+								*/}
+								{limitNotice ? (
+									<LimitNotice
+										{...limitNotice}
+										announce
+										actionAttempted="api_key_create"
+									/>
+								) : null}
+
+								{!limitNotice &&
+									actionData &&
 									'error' in actionData &&
 									actionData.error &&
 									!('fieldErrors' in actionData && actionData.fieldErrors) && (

@@ -47,7 +47,10 @@ import type { SceneCameraSnapshot } from '@vctrl/viewer'
 
 // The Camera panel's Looks at reads the model on stage; there is none here.
 vi.mock('@vctrl/hooks/use-load-model', () => ({
-	useModelContext: () => ({ file: null })
+	useModelContext: () => ({
+		file: null,
+		optimizer: { getSource: () => null }
+	})
 }))
 
 const toasts = vi.hoisted(() => ({
@@ -299,6 +302,42 @@ describe('Look through', () => {
 		await waitFor(() => expectViewBack(store))
 	})
 
+	it('writes nothing on Done when the view never left the camera', async () => {
+		const store = setup()
+		viewer.shown = yourView
+		await act(() => enter('side'))
+		// Your view had moved before (`setup`); the author looks and leaves
+		// without moving it, while the flight may still be on its way. A capture
+		// would store whatever shape the stage has as its framing.
+		viewer.shown = { ...navigated, framingAspect: 9 / 19.5 }
+		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+
+		await waitFor(() => expectViewBack(store))
+		expect(side(store)).toMatchObject({ position: [5, 0, 0], framingAspect: 1 })
+		expect(toasts.shown).toEqual([])
+	})
+
+	it('writes nothing, and says nothing, when another tool ends an unmoved look', async () => {
+		const store = setup()
+		viewer.shown = yourView
+		await act(() => enter('side'))
+		act(() => {
+			store.set(viewCameraIdAtom, 'side')
+			store.set(viewMovedAtom, false)
+		})
+		viewer.shown = navigated
+		act(() =>
+			store.set(processAtom, (prev) => ({
+				...prev,
+				activeComposeTool: 'lighting'
+			}))
+		)
+
+		await waitFor(() => expect(store.get(lookThroughAtom)).toBeNull())
+		expect(side(store)?.position).toEqual([5, 0, 0])
+		expect(toasts.shown).toEqual([])
+	})
+
 	it('puts the camera back on Cancel, lens edits included', async () => {
 		const store = setup()
 		await lookThroughSide(store)
@@ -378,6 +417,8 @@ describe('Look through', () => {
 		act(() => store.set(selectedCameraIdAtom, 'front'))
 		viewer.shown = yourView
 		await act(() => enter('front'))
+		// The author moves the view.
+		act(() => store.set(viewMovedAtom, true))
 		viewer.shown = navigated
 
 		fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
@@ -660,7 +701,10 @@ describe('Look through', () => {
 		act(() => store.set(selectedCameraIdAtom, 'front'))
 		viewer.shown = yourView
 		await act(() => enter('front'))
-		act(() => store.set(viewCameraIdAtom, 'front'))
+		act(() => {
+			store.set(viewCameraIdAtom, 'front')
+			store.set(viewMovedAtom, true)
+		})
 		viewer.shown = navigated
 
 		act(() =>

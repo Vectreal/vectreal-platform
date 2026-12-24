@@ -1,9 +1,11 @@
 import { cn, formatFileSize } from '@shared/utils'
+import { resolveLighting, sceneBackdropCss } from '@vctrl/core'
 import { Rotate3d } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 
 import { useConsentedCapture } from '../../hooks/use-consented-capture'
+import { useMountWhenVisibleAndIdle } from '../../hooks/use-mount-when-visible-and-idle'
 import {
 	exampleSceneById,
 	publisherExampleHref
@@ -14,6 +16,9 @@ import type { ReactNode } from 'react'
 
 const ExampleSceneClient = lazy(() => import('./example-scene-client'))
 
+/** Where `loadOnSight` applies: a wide screen. A phone keeps the press, since the download and the GPU are its reader's. */
+const LOAD_ON_SIGHT_MEDIA = '(min-width: 64rem)'
+
 interface Props {
 	/** An id from `EXAMPLE_SCENES`. An unknown one fails the render, and so the prerender. */
 	id: string
@@ -21,6 +26,13 @@ interface Props {
 	caption?: ReactNode
 	/** The figure's spacing: an article's flow by default; a page that sets its own rhythm passes its own. */
 	className?: string
+	/**
+	 * Loads the scene once it is on screen, on a wide screen, rather than on a
+	 * press: for a page whose point is the scene. An article keeps the press.
+	 */
+	loadOnSight?: boolean
+	/** Whether the wheel zooms the scene. Off where the page scrolls past it, so the scene does not take the page's scroll. */
+	zoom?: boolean
 }
 
 /**
@@ -32,7 +44,13 @@ interface Props {
  * names the model's size, the one part of the download that varies by example;
  * the viewer, its decoder and the lighting come on top.
  */
-export function ExampleScene({ id, caption, className = 'my-10' }: Props) {
+export function ExampleScene({
+	id,
+	caption,
+	className = 'my-10',
+	loadOnSight = false,
+	zoom = true
+}: Props) {
 	const example = exampleSceneById(id)
 	if (!example) {
 		throw new Error(`Unknown example scene "${id}"`)
@@ -40,6 +58,24 @@ export function ExampleScene({ id, caption, className = 'my-10' }: Props) {
 
 	const [isActive, setIsActive] = useState(false)
 	const frameRef = useRef<HTMLDivElement>(null)
+	const [wide, setWide] = useState(false)
+	useEffect(() => {
+		if (loadOnSight) setWide(window.matchMedia(LOAD_ON_SIGHT_MEDIA).matches)
+	}, [loadOnSight])
+	const seen = useMountWhenVisibleAndIdle(frameRef)
+	const isLive = isActive || (wide && seen)
+	/*
+	  The frame is painted with the scene's own backdrop, so the picture and
+	  the scene that replaces it stand on the same ground in either theme.
+	  From the example's own settings, not through `withSceneSettingsDefaults`:
+	  that module brings three.js onto the first load of every page with a
+	  figure, and every example sets its environment.
+	*/
+	const { background } = resolveLighting(example.settings)
+	const ground =
+		background.type === 'color' || background.type === 'gradient'
+			? sceneBackdropCss(background)
+			: undefined
 
 	/*
 	  The button that had focus is gone once the scene loads, so focus moves to
@@ -70,19 +106,20 @@ export function ExampleScene({ id, caption, className = 'my-10' }: Props) {
 			*/}
 			<div
 				ref={frameRef}
-				tabIndex={isActive ? -1 : undefined}
-				role={isActive ? 'group' : undefined}
-				aria-label={isActive ? `${example.label}. Drag to turn it.` : undefined}
+				tabIndex={isLive ? -1 : undefined}
+				role={isLive ? 'group' : undefined}
+				aria-label={isLive ? `${example.label}. Drag to turn it.` : undefined}
 				className="ds-sunken relative aspect-video w-full min-w-0 overflow-hidden rounded-2xl outline-none"
+				style={ground ? { background: ground } : undefined}
 			>
-				{isActive ? (
+				{isLive ? (
 					/*
 					  A failed viewer (no WebGL, a failed chunk) falls back to the
 					  picture: the reader loses the 3D, not the page.
 					*/
 					<RenderFallbackBoundary fallback={poster}>
 						<Suspense fallback={poster}>
-							<ExampleSceneClient example={example} />
+							<ExampleSceneClient example={example} zoom={zoom} />
 						</Suspense>
 					</RenderFallbackBoundary>
 				) : (

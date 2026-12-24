@@ -18,6 +18,7 @@ import {
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { EntitlementRequiredError } from '../../../lib/domain/billing/entitlement-required-error'
 import { QuotaExceededError } from '../../../lib/domain/billing/quota-exceeded-error'
+import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
 import { action, loader } from './projects.$projectId.scenes'
 
 import type { StagedMutation } from '../../../lib/domain/agent/agent-idempotency.server'
@@ -34,6 +35,11 @@ const mocks = vi.hoisted(() => ({
 	getProjectsScenes: vi.fn()
 }))
 
+// What a refusal offers is resolved against the database; its rules are
+// held by upgrade-action.spec.ts, and this route only has to pass it on.
+vi.mock('../../../lib/domain/billing/upgrade-action.server', () => ({
+	resolveRefusalUpgrade: vi.fn(async () => null)
+}))
 vi.mock(
 	'../../../lib/domain/scene/server/scene-folder-repository.server',
 	() => ({
@@ -276,19 +282,18 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			},
 			expect.objectContaining({ prepare: expect.any(Function) })
 		)
-		expect(mocks.prepareSceneUpload).toHaveBeenCalledWith(
-			expect.objectContaining({ targetProjectId: PROJECT }),
-			'user-1'
-		)
+		// One new scene, minted here, for every step.
+		const [scene] = mocks.prepareSceneUpload.mock.calls[0]
+		expect(scene).toMatchObject({
+			operation: 'scene:create',
+			projectId: PROJECT,
+			userId: 'user-1',
+			isNew: true
+		})
 
-		const [sceneId, userId, projectId, files, batch] =
-			mocks.uploadSceneAssets.mock.calls[0]
-		expect([sceneId, userId, projectId, batch]).toEqual([
-			'scene-9',
-			'user-1',
-			PROJECT,
-			'claim-1'
-		])
+		const [uploadedTo, files, batch] = mocks.uploadSceneAssets.mock.calls[0]
+		expect(uploadedTo).toBe(scene)
+		expect(batch).toBe('claim-1')
 		expect(files.map((file: { fileName: string }) => file.fileName)).toEqual([
 			'scene.gltf',
 			'scene.bin'
@@ -300,9 +305,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 		expect(files[1].data).toEqual(new Uint8Array([9, 8, 7, 6]))
 
 		expect(mocks.saveSceneSettingsWithin).toHaveBeenCalledWith(tx, {
-			sceneId: 'scene-9',
-			projectId: PROJECT,
-			userId: 'user-1',
+			scene,
 			meta: { name: 'Chair', description: '', thumbnailUrl: '' },
 			// The legacy defaults, with the environment map compressed and the
 			// new-scene cameras.
@@ -316,13 +319,13 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			tx,
 			actor,
 			'scene:create',
-			'scene-9'
+			scene.sceneId
 		)
 		expect(response.status).toBe(201)
 		expect(response.headers.get('Cache-Control')).toBe('no-store')
 		const body = await response.json()
 		expect(apiSuccessSchema(createdSceneSchema).parse(body).data).toEqual({
-			scene: { id: 'scene-9', projectId: PROJECT, name: 'Chair' }
+			scene: { id: scene.sceneId, projectId: PROJECT, name: 'Chair' }
 		})
 	})
 
@@ -457,6 +460,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'a scene limit',
 			() => mocks.prepareSceneUpload,
 			new QuotaExceededError({
+				organizationId: 'org-1',
 				limitKey: 'scenes_total',
 				currentValue: 3,
 				limit: 3,
@@ -471,6 +475,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'a storage limit',
 			() => mocks.uploadSceneAssets,
 			new QuotaExceededError({
+				organizationId: 'org-1',
 				limitKey: 'storage_bytes_total',
 				currentValue: 10,
 				limit: 10,
@@ -485,6 +490,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'read-only billing',
 			() => mocks.prepareSceneUpload,
 			new EntitlementRequiredError({
+				organizationId: 'org-1',
 				entitlementKey: 'scene_upload',
 				plan: 'pro',
 				billingState: 'unpaid',
@@ -498,6 +504,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			'a plan without uploads',
 			() => mocks.prepareSceneUpload,
 			new EntitlementRequiredError({
+				organizationId: 'org-1',
 				entitlementKey: 'scene_upload',
 				plan: 'free',
 				billingState: 'none',
@@ -517,6 +524,10 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			expect(response.status).toBe(status)
 			const body = await response.json()
 			expect(apiFailureSchema.parse(body).code).toBe(code)
+			expect(resolveRefusalUpgrade).toHaveBeenCalledWith(
+				error,
+				expect.any(String)
+			)
 			expect(body.upgradeUrl).toBe(
 				'https://vectreal.com/dashboard/billing/upgrade'
 			)

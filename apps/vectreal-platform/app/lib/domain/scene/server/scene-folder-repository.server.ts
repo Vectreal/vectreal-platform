@@ -9,6 +9,7 @@ import { scenePublished } from '../../../../db/schema/project/scene-published'
 import { sceneSettings } from '../../../../db/schema/project/scene-settings'
 import { scenes } from '../../../../db/schema/project/scenes'
 import { reportServerError } from '../../../observability/report-server-error.server'
+import { lockScene } from '../../access/scene-lock.server'
 import {
 	deleteAssets,
 	selectUnreferencedAssetIds
@@ -18,6 +19,7 @@ import {
 	getRecommendedUpgrade
 } from '../../billing/entitlement-service.server'
 import { QuotaExceededError } from '../../billing/quota-exceeded-error'
+import { canPerformDashboardOperation } from '../../dashboard/dashboard-operations'
 import {
 	assertDashboardPermission,
 	resolveProjectMembership,
@@ -37,6 +39,7 @@ import type {
 	SceneLocationFolderOption,
 	SceneMetadataUpdateInput
 } from '../../../../types/api'
+import type { SceneAccess } from '../../access/resource-access.server'
 
 const db = getDbClient()
 
@@ -179,7 +182,7 @@ export async function getScene(
 	userId: string
 ): Promise<typeof scenes.$inferSelect | null> {
 	const [row] = await db
-		.select({ scene: scenes })
+		.select({ scene: scenes, role: organizationMemberships.role })
 		.from(scenes)
 		.innerJoin(projects, eq(projects.id, scenes.projectId))
 		.innerJoin(
@@ -191,7 +194,9 @@ export async function getScene(
 		)
 		.limit(1)
 
-	return row?.scene ?? null
+	return row && canPerformDashboardOperation('scene:read', row)
+		? row.scene
+		: null
 }
 
 export async function getFolderScenes(
@@ -302,15 +307,10 @@ export async function getSceneFolder(
 	folderId: string,
 	userId: string
 ): Promise<typeof sceneFolders.$inferSelect | null> {
-	const folder = await getSceneFolderById(folderId)
-
-	if (!folder) {
-		return null
-	}
-
-	await verifyProjectAccess(db, folder.projectId, userId)
-
-	return folder
+	const membership = await resolveSceneFolderMembership(folderId, userId)
+	return membership && canPerformDashboardOperation('project:read', membership)
+		? getSceneFolderById(folderId)
+		: null
 }
 
 export async function getSceneFolderAncestry(
@@ -320,12 +320,10 @@ export async function getSceneFolderAncestry(
 	const ancestry: Array<typeof sceneFolders.$inferSelect> = []
 	const visitedFolderIds = new Set<string>()
 
-	const initialFolder = await getSceneFolderById(folderId)
+	const initialFolder = await getSceneFolder(folderId, userId)
 	if (!initialFolder) {
 		return ancestry
 	}
-
-	await verifyProjectAccess(db, initialFolder.projectId, userId)
 
 	let currentFolderId: string | null = initialFolder.id
 	let depth = 0
@@ -496,6 +494,7 @@ async function assertFolderQuota(organizationId: string): Promise<void> {
 	}
 
 	throw new QuotaExceededError({
+		organizationId,
 		limitKey: 'folders_total',
 		currentValue: current,
 		limit,
@@ -623,8 +622,7 @@ export function sceneMetadataPatch(params: SceneMetadataUpdateInput) {
 }
 
 export async function updateSceneMetadata(
-	sceneId: string,
-	userId: string,
+	scene: SceneAccess<'scene:update'>,
 	params: SceneMetadataUpdateInput
 ): Promise<typeof scenes.$inferSelect> {
 	const trimmedName = params.name.trim()
@@ -632,23 +630,17 @@ export async function updateSceneMetadata(
 		throw new Error('Scene name is required')
 	}
 
-	const membership = await resolveSceneMembership(sceneId, userId)
-	if (!membership) {
-		throw new Error('Scene not found or access denied')
-	}
-	assertDashboardPermission('scene:update', membership)
+	return db.transaction(async (tx) => {
+		await lockScene(tx, scene)
 
-	const [updatedScene] = await db
-		.update(scenes)
-		.set(sceneMetadataPatch({ ...params, name: trimmedName }))
-		.where(eq(scenes.id, sceneId))
-		.returning()
+		const [updatedScene] = await tx
+			.update(scenes)
+			.set(sceneMetadataPatch({ ...params, name: trimmedName }))
+			.where(eq(scenes.id, scene.sceneId))
+			.returning()
 
-	if (!updatedScene) {
-		throw new Error('Failed to update scene metadata')
-	}
-
-	return updatedScene
+		return updatedScene
+	})
 }
 
 export async function renameSceneFolder(
@@ -714,7 +706,7 @@ export async function moveScene(
 
 	let targetIsCrossProject = false
 	if (targetFolderId !== null) {
-		const targetFolder = await getSceneFolderById(targetFolderId)
+		const targetFolder = await getSceneFolder(targetFolderId, userId)
 		if (!targetFolder) {
 			throw new Error('Target folder not found')
 		}
@@ -769,7 +761,7 @@ export async function moveSceneFolder(
 
 	let targetIsCrossProject = false
 	if (targetParentFolderId !== null) {
-		const targetParent = await getSceneFolderById(targetParentFolderId)
+		const targetParent = await getSceneFolder(targetParentFolderId, userId)
 		if (!targetParent) {
 			throw new Error('Target folder not found')
 		}

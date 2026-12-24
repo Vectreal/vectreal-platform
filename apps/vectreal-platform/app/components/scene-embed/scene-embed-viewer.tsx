@@ -1,13 +1,23 @@
 import { PREPARING_PROGRESS } from '@shared/components/ui/load-progress'
 import { LoadProgressIndicator } from '@shared/components/ui/load-progress-indicator'
 import { cn } from '@shared/utils'
-import { memo, useCallback, useMemo, useState } from 'react'
+import {
+	lazy,
+	memo,
+	Suspense,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState
+} from 'react'
 
 import { normalizeShadowOptions } from '../../constants/viewer-defaults'
 import { resolveBakedShadowSource } from '../../lib/domain/scene/client/baked-shadow-source'
 import {
 	resolveSceneAltText,
 	shouldShowFullscreenButton,
+	shouldShowViewButtons,
+	shouldShowMaterialVariantPicker,
 	shouldShowInteractionHint,
 	shouldUnloadWhenOffscreen,
 	shouldShowSceneViewReturn
@@ -26,6 +36,10 @@ import type {
 	ViewerLoadingThumbnail
 } from '@vctrl/viewer'
 import type { ReactNode } from 'react'
+
+/* On demand: it needs three.js, which no embed's first load carries. */
+const loadPictureOffset = () => import('./picture-offset')
+const PictureOffset = lazy(loadPictureOffset)
 
 export interface SceneEmbedViewerProps {
 	file: ModelFile | null
@@ -52,6 +66,11 @@ export interface SceneEmbedViewerProps {
 	 * (`?hint=0`). Omitted, the scene's own setting decides.
 	 */
 	allowInteractionHint?: boolean
+	/**
+	 * How far beside the middle to draw the picture, as a share of the width,
+	 * where the embedding page asked for it (`?offsetX=`). Zero is the middle.
+	 */
+	pictureOffset?: number
 	/**
 	 * The Vectreal mark, when the owning plan has not bought its removal.
 	 *
@@ -110,6 +129,7 @@ const SceneEmbedViewer = memo(
 		hotspotPresentation,
 		showCameraControls,
 		allowInteractionHint = true,
+		pictureOffset = 0,
 		branding,
 		theme,
 		environment,
@@ -156,6 +176,11 @@ const SceneEmbedViewer = memo(
 			[onInteractionEvent]
 		)
 
+		// Alongside the model, so the first picture shown is already in its place.
+		useEffect(() => {
+			if (pictureOffset) void loadPictureOffset()
+		}, [pictureOffset])
+
 		return (
 			<div className={cn('relative h-full w-full', className)}>
 				<ClientVectrealViewer
@@ -198,6 +223,7 @@ const SceneEmbedViewer = memo(
 					showFullscreenButton={shouldShowFullscreenButton(
 						sceneData?.presentation
 					)}
+					showViewButtons={shouldShowViewButtons(sceneData?.presentation)}
 					showInteractionHint={
 						allowInteractionHint &&
 						shouldShowInteractionHint(sceneData?.presentation)
@@ -207,6 +233,9 @@ const SceneEmbedViewer = memo(
 					)}
 					locale={sceneData?.presentation?.locale}
 					materialVariant={sceneData?.presentation?.materialVariant}
+					showMaterialVariantPicker={shouldShowMaterialVariantPicker(
+						sceneData?.presentation
+					)}
 					label={resolveSceneAltText(sceneData?.presentation, sceneData?.meta)}
 					// Normalized, so a scene saved before a shadow field existed
 					// renders the way it was authored.
@@ -246,7 +275,14 @@ const SceneEmbedViewer = memo(
 							}
 						/>
 					}
-				/>
+				>
+					{/* With the model only: the viewer reads children alone as a scene to show. */}
+					{pictureOffset !== 0 && file?.model ? (
+						<Suspense fallback={null}>
+							<PictureOffset offset={pictureOffset} />
+						</Suspense>
+					) : undefined}
+				</ClientVectrealViewer>
 			</div>
 		)
 	}
