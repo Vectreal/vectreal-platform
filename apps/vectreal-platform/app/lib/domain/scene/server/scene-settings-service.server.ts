@@ -1329,7 +1329,7 @@ export class SceneSaveRefusedError extends Error {
 export class NewerSaveError extends Error {
 	constructor() {
 		super(
-			'Someone saved this scene while you were publishing. Check the changes and publish again.'
+			'This scene was saved elsewhere since you opened it. Reload the page to see what changed, then publish.'
 		)
 		this.name = 'NewerSaveError'
 	}

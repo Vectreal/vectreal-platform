@@ -228,6 +228,7 @@ describe('a save of a live scene', () => {
 		setting('true')
 
 		await save(scene, 'red')
+		await repository.renameScene(scene.id, world.people.owner, 'red')
 		await world.save({
 			sceneId: scene.id,
 			sceneAssetIds: scene.files.sceneAssetIds,
@@ -446,7 +447,9 @@ describe('a save of a live scene', () => {
 
 			const refused = await publish(scene, { model: 'live', ...madeFrom })
 			expect(refused.status).toBe(409)
-			expect((await refused.json()).error).toMatch(/^Someone saved/)
+			expect((await refused.json()).error).toMatch(
+				/^This scene was saved elsewhere/
+			)
 			expect((await visitors(scene)).background).toBeUndefined()
 
 			const again = await save(scene, 'red')

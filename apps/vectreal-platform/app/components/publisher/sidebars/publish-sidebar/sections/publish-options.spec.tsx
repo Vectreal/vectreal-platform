@@ -1183,7 +1183,11 @@ describe('the publish panel', () => {
 		act(() => {
 			store.set(optimizationRuntimeAtom, (prev) => ({
 				...prev,
-				latestSceneStats: { currentSceneBytes: 8 } as never
+				latestSceneStats: {
+					currentSceneBytes: 8,
+					publishedIsCurrent: true,
+					live: { name: 'Chair', settings: {} }
+				} as never
 			}))
 		})
 
@@ -1192,7 +1196,11 @@ describe('the publish panel', () => {
 		expect(store.get(optimizationRuntimeAtom)).toMatchObject({
 			optimizedSceneBytes: null,
 			publishedEncoding: null,
-			latestSceneStats: { currentSceneBytes: null }
+			latestSceneStats: {
+				currentSceneBytes: null,
+				publishedIsCurrent: null,
+				live: null
+			}
 		})
 	})
 

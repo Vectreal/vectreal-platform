@@ -319,20 +319,38 @@ export const useSceneSaveFlow = ({
 				setCurrentSceneId(result.sceneId)
 			}
 
-			if (result && 'updatedAt' in result) {
+			// Another scene opened while this one saved has its own.
+			const openSceneId = currentSceneIdRef.current
+			const savedOpenScene =
+				result &&
+				(openSceneId === currentSceneId ||
+					('sceneId' in result && openSceneId === result.sceneId))
+					? result
+					: undefined
+
+			if (savedOpenScene && 'updatedAt' in savedOpenScene) {
 				store.set(
 					lastSavedAtAtom,
-					typeof result.updatedAt === 'string' ? result.updatedAt : null
+					typeof savedOpenScene.updatedAt === 'string'
+						? savedOpenScene.updatedAt
+						: null
 				)
 			}
 			// The server holds what was sent, a new name included: that alone
 			// leaves the settings unchanged.
-			if (result?.unchanged && lastSavedSceneMeta) {
-				setLastSavedSceneMeta({
-					...lastSavedSceneMeta,
-					name: sceneMetaSnapshot.name,
-					description: sceneMetaSnapshot.description
-				})
+			if (savedOpenScene?.unchanged) {
+				if (lastSavedSceneMeta) {
+					setLastSavedSceneMeta({
+						...lastSavedSceneMeta,
+						name: sceneMetaSnapshot.name,
+						description: sceneMetaSnapshot.description
+					})
+				}
+				const latestSceneStats =
+					'stats' in savedOpenScene ? savedOpenScene.stats : null
+				if (latestSceneStats) {
+					setOptimizationRuntime((prev) => ({ ...prev, latestSceneStats }))
+				}
 			}
 
 			if (result && !result.unchanged) {
@@ -423,11 +441,7 @@ export const useSceneSaveFlow = ({
 				// The snapshot, not the live revision, so a pass that finished
 				// mid-save stays unsaved. Only while the saved scene is still the
 				// one open: another scene's runtime has its own saved revision.
-				const openSceneId = currentSceneIdRef.current
-				if (
-					openSceneId === currentSceneId ||
-					('sceneId' in result && openSceneId === result.sceneId)
-				) {
+				if (savedOpenScene) {
 					setOptimizationRuntime((prev) => ({
 						...prev,
 						savedPassRevision: passRevisionSnapshot

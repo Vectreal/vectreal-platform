@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import { and, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import { getDbClient } from '../../../../db/client'
@@ -590,11 +592,24 @@ export async function updateSceneMetadata(
 
 	return db.transaction(async (tx) => {
 		await lockScene(tx, scene)
-		await keepLiveVersion(tx, scene.sceneId)
+		const [stored] = await tx
+			.select({
+				name: scenes.name,
+				description: scenes.description,
+				thumbnailUrl: scenes.thumbnailUrl
+			})
+			.from(scenes)
+			.where(eq(scenes.id, scene.sceneId))
+		const patch = sceneMetadataPatch({ ...params, name: trimmedName })
+		const { updatedAt: _, ...sent } = { ...stored, ...patch }
+		// A copy with nothing waiting would keep the scene saving privately.
+		if (!isDeepStrictEqual(sent, stored)) {
+			await keepLiveVersion(tx, scene.sceneId)
+		}
 
 		const [updatedScene] = await tx
 			.update(scenes)
-			.set(sceneMetadataPatch({ ...params, name: trimmedName }))
+			.set(patch)
 			.where(eq(scenes.id, scene.sceneId))
 			.returning()
 

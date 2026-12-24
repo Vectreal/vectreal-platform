@@ -96,14 +96,19 @@ export const PublishAction: FC<PublishActionProps> = ({
 					: undefined
 
 	// Revoking deletes the published GLB, so the size it gave the scene goes
-	// with it, here as on the server; what the scene stores describes it again.
+	// with it, here as on the server, and so does what visitors saw; what the scene stores describes it again.
 	const handlePublishStateChange = useCallback(
 		(next: ScenePublishStateResponse) => {
 			if (next.status !== 'draft') return
 			setOptimizationRuntime((prev) => ({
 				...prev,
 				latestSceneStats: prev.latestSceneStats
-					? { ...prev.latestSceneStats, currentSceneBytes: null }
+					? {
+							...prev.latestSceneStats,
+							currentSceneBytes: null,
+							publishedIsCurrent: null,
+							live: null
+						}
 					: null,
 				...(prev.publishedEncoding
 					? { optimizedSceneBytes: null, publishedEncoding: null }

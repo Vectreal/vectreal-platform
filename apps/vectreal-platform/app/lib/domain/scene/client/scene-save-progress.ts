@@ -166,7 +166,9 @@ const waitingStep = (key: PublishStepKey): PublishStep => ({
 })
 
 /*
-  Runs `key` and finishes every step before it. The bakes and textures run
+  Runs `key` and finishes every step before it. One after it goes back to
+  waiting: a publish the server wants a model file for starts over at the
+  export. The bakes and textures run
   only when asked for, so each joins the list the first time it reports.
 */
 const listStep = (steps: PublishStep[], key: PublishStepKey): PublishStep[] =>
@@ -191,7 +193,8 @@ const runStep = (
 	return listStep(steps, key).map((step) => {
 		const order = PUBLISH_STEP_ORDER.indexOf(step.key)
 		if (step.key === key) return { ...step, done, total, state: 'active' }
-		return order < at ? finish(step) : step
+		if (order < at) return finish(step)
+		return step.state === 'active' ? waitingStep(step.key) : step
 	})
 }
 

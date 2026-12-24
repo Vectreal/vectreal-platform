@@ -110,6 +110,7 @@ interface HarnessApi {
 	openScene: (sceneId: string) => void
 	runPass: () => void
 	getSavedPassRevision: () => number | null
+	getLatestSceneStats: () => SceneStatsData | null
 }
 
 interface SceneSaveFlowHarnessProps {
@@ -223,6 +224,7 @@ function SceneSaveFlowHarness({
 			getHasUnsavedChanges: () => hasUnsavedChanges,
 			openScene: setCurrentSceneIdState,
 			getSavedPassRevision: () => optimizationRuntime.savedPassRevision,
+			getLatestSceneStats: () => optimizationRuntime.latestSceneStats,
 			runPass: () =>
 				setOptimizationRuntime((prev) => ({
 					...prev,
@@ -234,6 +236,7 @@ function SceneSaveFlowHarness({
 		hasUnsavedChanges,
 		lastSavedSettings,
 		optimizationRuntime.savedPassRevision,
+		optimizationRuntime.latestSceneStats,
 		saveSceneSettings
 	])
 
@@ -719,7 +722,7 @@ describe('useSceneSaveFlow', () => {
 			initialLastSavedSettings: createSettings(1)
 		})
 		// Answered later, as a server does, so the page renders in between.
-		const answer = createDeferred<{ unchanged: true }>()
+		const answer = createDeferred<unknown>()
 		mockExecuteSceneSaveOrchestrator.mockReturnValue(answer.promise)
 		await act(async () => apiRef.current?.rename('Renamed'))
 		expect(apiRef.current?.getHasUnsavedChanges()).toBe(true)
@@ -729,11 +732,48 @@ describe('useSceneSaveFlow', () => {
 			saving = apiRef.current?.saveSceneSettings()
 		})
 		await act(async () => {
-			answer.resolve({ unchanged: true })
+			answer.resolve({ unchanged: true, stats: { sceneId: 'scene-1' } })
 			await saving
 		})
 
 		expect(apiRef.current?.getHasUnsavedChanges()).toBe(false)
+		// They say the old name is still the live one.
+		expect(apiRef.current?.getLatestSceneStats()).toEqual({
+			sceneId: 'scene-1'
+		})
+	})
+
+	it('leaves a scene opened meanwhile as it is', async () => {
+		const apiRef: { current: HarnessApi | null } = { current: null }
+		renderHarnessWith({
+			apiRef,
+			initialCurrentSettings: createSettings(1),
+			initialLastSavedSettings: createSettings(1)
+		})
+		const answer = createDeferred<unknown>()
+		mockExecuteSceneSaveOrchestrator.mockReturnValue(answer.promise)
+		await act(async () => apiRef.current?.rename('Renamed'))
+		let saving: Promise<unknown> | undefined
+		await act(async () => {
+			saving = apiRef.current?.saveSceneSettings()
+		})
+		act(() => {
+			apiRef.current?.openScene('scene-2')
+			apiRef.current?.rename(sceneMeta.name)
+			getDefaultStore().set(lastSavedAtAtom, 'scene-2 saved')
+		})
+		await act(async () => {
+			answer.resolve({
+				unchanged: true,
+				updatedAt: 'scene-1 saved',
+				stats: { sceneId: 'scene-1' }
+			})
+			await saving
+		})
+
+		expect(getDefaultStore().get(lastSavedAtAtom)).toBe('scene-2 saved')
+		expect(apiRef.current?.getHasUnsavedChanges()).toBe(false)
+		expect(apiRef.current?.getLatestSceneStats()).toBeNull()
 	})
 
 	it('keeps the time the server gave the save, an unchanged one too', async () => {

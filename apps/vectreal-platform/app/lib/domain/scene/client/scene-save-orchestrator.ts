@@ -874,6 +874,8 @@ export const executeSceneSaveOrchestrator = async ({
 		return {
 			unchanged: true,
 			updatedAt: data.updatedAt,
+			// A new name leaves the settings unchanged and may still wait.
+			stats: data.stats,
 			keptOriginal,
 			hotspotArtworkRewrites: artwork.rewrites
 		}

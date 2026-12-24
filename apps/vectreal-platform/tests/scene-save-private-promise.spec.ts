@@ -18,7 +18,12 @@ const save = async (promisedPrivate: boolean, unchanged = false) => {
 				return ok({ assetId: 'gltf' })
 			default:
 				sent = form.get('promisedPrivate')
-				return ok({ sceneId: 's1', unchanged, updatedAt: 'saved-at' })
+				return ok({
+					sceneId: 's1',
+					unchanged,
+					updatedAt: 'saved-at',
+					stats: { sceneId: 's1' }
+				})
 		}
 	})
 	const result = await executeSceneSaveOrchestrator({
@@ -50,10 +55,11 @@ it('sends the promise, and nothing where none was made', async () => {
 })
 
 it.each([false, true])(
-	'answers when the scene was saved (unchanged: %s)',
+	'answers when the scene was saved, and what is live (unchanged: %s)',
 	async (unchanged) => {
 		expect((await save(true, unchanged)).result).toMatchObject({
-			updatedAt: 'saved-at'
+			updatedAt: 'saved-at',
+			stats: { sceneId: 's1' }
 		})
 	}
 )
