@@ -2,16 +2,7 @@ import { randomUUID } from 'crypto'
 import { createHash } from 'node:crypto'
 
 import { createClient } from '@supabase/supabase-js'
-import {
-	and,
-	asc,
-	desc,
-	eq,
-	inArray,
-	lt,
-	not,
-	sql
-} from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lt, not, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
 import { MAX_STORED_FILE_BYTES } from '../../../constants/utility-constants'
