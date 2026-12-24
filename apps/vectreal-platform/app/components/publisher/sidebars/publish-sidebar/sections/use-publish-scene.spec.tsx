@@ -385,7 +385,8 @@ describe('after a failure', () => {
 		await act(async () => {
 			run = view.result.current.publish()
 		})
-		view.rerender({ sceneId: 'scene-2' })
+		// To the empty Publisher, which has no scene of its own.
+		view.rerender({ sceneId: undefined })
 		await act(async () => {
 			fail(new Error('GPU reset'))
 			await run
