@@ -20,7 +20,7 @@ import {
 import { ArrowLink } from '../arrow-link'
 import { StageBoundary } from '../stage/stage-boundary'
 import { HERO_POSTERS, HERO_STILLS } from './hero-assets'
-import { FigureLabel, Readout } from './hero-readout'
+import { Readout } from './hero-readout'
 import styles from './hero-sheet.module.css'
 import { createHeroStore, fallBackToStill } from './hero-store'
 
@@ -167,12 +167,8 @@ export function HeroSheet() {
 						/>
 					</div>
 
-					{/* The figure's title block: what it shows, then what the file holds. */}
 					<figcaption className={styles.caption}>
-						<FigureLabel store={store} />
-						<div className={styles.readout}>
-							<Readout store={store} />
-						</div>
+						<Readout store={store} />
 					</figcaption>
 
 					{/* Under the model: a visitor with no file of their own can open this one. */}

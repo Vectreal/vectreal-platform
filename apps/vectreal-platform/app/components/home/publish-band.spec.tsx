@@ -44,10 +44,12 @@ it('changes the scene and every page with it, from the one control', () => {
 
 it('draws each page by its own address and tags it as a demo', () => {
 	renderBand()
-	for (const address of COPY.pages) {
+	for (const address of Object.values(COPY.pages)) {
 		expect(screen.getByText(address)).toBeTruthy()
 	}
-	expect(screen.getAllByText('Demo')).toHaveLength(COPY.pages.length)
+	expect(screen.getAllByText('Demo')).toHaveLength(
+		Object.keys(COPY.pages).length
+	)
 })
 
 it('draws nothing that reads as a link: no link, and no underlined words', () => {

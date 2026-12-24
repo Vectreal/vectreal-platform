@@ -115,7 +115,7 @@ export default function HeroStageClient({ store, elements }: Props) {
 			engine.settle()
 			stage.setAttribute('data-phase', 'live')
 			stage.setAttribute('data-turnable', '')
-			store.set({ status: 'live', busy: false, view: 'live' })
+			store.set({ status: 'live', busy: false })
 		}
 
 		async function run() {

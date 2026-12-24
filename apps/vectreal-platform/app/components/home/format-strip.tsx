@@ -11,8 +11,8 @@ import { ArrowLink } from './arrow-link'
 import styles from './format-strip.module.css'
 
 const COPY = {
-	heading: 'Convert 3D files online. For free.',
-	lead: 'Each one converts in your browser, with no account and no upload.',
+	heading: 'Convert 3D files online for free',
+	lead: "They run in your browser, so your file is never uploaded, and you don't need an account.",
 	all: 'All converters'
 } as const
 
