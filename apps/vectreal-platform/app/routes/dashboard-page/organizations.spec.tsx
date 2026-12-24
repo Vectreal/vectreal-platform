@@ -9,7 +9,7 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('../../db/client', () => ({ getDbClient: () => ({}) }))
 
-import OrganizationsPage from './organizations'
+import OrganizationsPage, { shouldRevalidate } from './organizations'
 
 const organization = (
 	name: string,
@@ -61,4 +61,14 @@ it('gives each organization one row that leads to it', async () => {
 it('shows no id', async () => {
 	await openList([organization('Acme', 'owner', 1, 1, 'free')])
 	expect(screen.queryByText(/id-of/)).toBeNull()
+})
+
+it('reloads on the way back to the list, not on the way into one', () => {
+	const goingTo = (pathname: string) =>
+		shouldRevalidate({
+			nextUrl: new URL(pathname, 'https://app.test')
+		} as Parameters<typeof shouldRevalidate>[0])
+
+	expect(goingTo('/dashboard/organizations')).toBe(true)
+	expect(goingTo('/dashboard/organizations/id-of-Acme')).toBe(false)
 })

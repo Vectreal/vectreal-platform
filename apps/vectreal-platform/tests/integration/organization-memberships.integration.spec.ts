@@ -172,18 +172,35 @@ describe('organization memberships', () => {
 		await db.delete(schema.users).where(inArray(schema.users.id, people))
 	})
 
-	it("counts people and projects of the reader's organizations only", async () => {
+	it('sizes the organizations the reader is in, each by its own rows', async () => {
+		await subscribe('business', 'active')
 		await join({ [ana]: 'owner', [ben]: 'admin', [cleo]: 'member' })
+		// A second one she is in, and a third she is not.
+		const own = randomUUID()
+		const foreign = randomUUID()
+		organizationIds.push(own, foreign)
+		await db.insert(schema.organizations).values([
+			{ id: own, name: `memberships-${own}`, ownerId: cleo },
+			{ id: foreign, name: `memberships-${foreign}`, ownerId: ana }
+		])
+		await db.insert(schema.organizationMemberships).values([
+			{ userId: cleo, organizationId: own, role: 'owner' },
+			{ userId: ana, organizationId: foreign, role: 'owner' }
+		])
 		await db.insert(schema.projects).values([
 			{ organizationId, name: 'One' },
-			{ organizationId, name: 'Two' }
+			{ organizationId, name: 'Two' },
+			{ organizationId: foreign, name: 'Foreign' }
 		])
 
-		const counted = await repository.getOrganizationCountsForUser(cleo)
-
 		// Three people and two projects, not their product.
-		expect(counted.get(organizationId)).toEqual({ members: 3, projects: 2 })
-		expect(await repository.getOrganizationCountsForUser(stranger)).toEqual(
+		expect(await repository.getOrganizationSizesForUser(cleo)).toEqual(
+			new Map([
+				[organizationId, { members: 3, projects: 2, plan: 'business' }],
+				[own, { members: 1, projects: 0, plan: 'free' }]
+			])
+		)
+		expect(await repository.getOrganizationSizesForUser(stranger)).toEqual(
 			new Map()
 		)
 	})

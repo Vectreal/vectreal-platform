@@ -10,8 +10,7 @@ import {
 } from '../../components/layout-components'
 import { DASHBOARD_ROUTES } from '../../constants/dashboard'
 import { loadAuthenticatedSession } from '../../lib/domain/auth/auth-loader.server'
-import { getOrgSubscription } from '../../lib/domain/billing/entitlement-service.server'
-import { getOrganizationCountsForUser } from '../../lib/domain/organization/organization-repository.server'
+import { getOrganizationSizesForUser } from '../../lib/domain/organization/organization-repository.server'
 import { describeOrganizationSize } from '../../lib/domain/organization/organization-summary'
 import { getUserOrganizations } from '../../lib/domain/user/user-repository.server'
 import { Route } from './+types/organizations'
@@ -22,36 +21,32 @@ import type { ShouldRevalidateFunction } from 'react-router'
 export async function loader({ request }: Route.LoaderArgs) {
 	const { user } = await loadAuthenticatedSession(request)
 
-	const [memberships, counts] = await Promise.all([
+	const [memberships, sizes] = await Promise.all([
 		getUserOrganizations(user.id),
-		getOrganizationCountsForUser(user.id)
+		getOrganizationSizesForUser(user.id)
 	])
-	const organizations = await Promise.all(
-		memberships.map(async ({ organization, membership }) => {
-			const { plan } = await getOrgSubscription(organization.id)
-			const { members = 0, projects = 0 } = counts.get(organization.id) ?? {}
-			return { organization, membership, size: { members, projects, plan } }
-		})
-	)
+	const organizations = memberships.flatMap(({ organization, membership }) => {
+		const size = sizes.get(organization.id)
+		// Left between the two reads.
+		return size ? [{ organization, membership, size }] : []
+	})
 
 	return data({ organizations })
 }
 
+const isOrganizationsRoot = (pathname: string) =>
+	/^\/dashboard\/organizations\/?$/.test(pathname)
+
 /**
- * Prevent revalidation on navigation - data comes from parent layout
+ * Reloads after a form, and when the list comes into view: its sizes and plans
+ * change while an organization's own page is open. Not on the way into one.
  */
 export const shouldRevalidate: ShouldRevalidateFunction = ({
-	defaultShouldRevalidate: _defaultShouldRevalidate,
-	formMethod
-}) => {
-	// Only revalidate on form submissions
-	if (formMethod && formMethod !== 'GET') {
-		return true
-	}
-
-	// Otherwise don't revalidate - data is cached
-	return false
-}
+	formMethod,
+	nextUrl
+}) =>
+	(formMethod !== undefined && formMethod !== 'GET') ||
+	isOrganizationsRoot(nextUrl.pathname)
 
 export { DashboardErrorBoundary as ErrorBoundary } from '../../components/errors'
 
@@ -61,9 +56,7 @@ const ROLE_ORDER: readonly MembershipRole[] = ['owner', 'admin', 'member']
 const OrganizationsPage = () => {
 	const location = useLocation()
 	const { organizations } = useLoaderData<typeof loader>()
-	const isOrganizationsRootRoute = /^\/dashboard\/organizations\/?$/.test(
-		location.pathname
-	)
+	const isOrganizationsRootRoute = isOrganizationsRoot(location.pathname)
 
 	const sortedOrganizations = useMemo(
 		() =>
