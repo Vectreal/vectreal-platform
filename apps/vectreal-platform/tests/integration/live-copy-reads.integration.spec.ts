@@ -208,15 +208,13 @@ describe('what visitors get of a live scene', () => {
 			}))
 		)
 		const { payloadUrl, name, id, stylePreset } = marker('Saved', saved.artwork)
-		await db
-			.insert(schema.sceneHotspots)
-			.values({
-				id,
-				name,
-				payloadUrl,
-				stylePreset,
-				sceneSettingsId: settingsId
-			})
+		await db.insert(schema.sceneHotspots).values({
+			id,
+			name,
+			payloadUrl,
+			stylePreset,
+			sceneSettingsId: settingsId
+		})
 		await db.insert(schema.sceneStats).values({ sceneId, createdBy: ownerId })
 		await db
 			.insert(schema.scenePublished)
