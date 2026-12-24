@@ -64,8 +64,6 @@ import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
 import { reportServerError } from '../../lib/observability/report-server-error.server'
 import { Route } from './+types/organizations.$organizationId'
 
-import type { LimitNoticeData } from '../../lib/domain/billing/upgrade-action'
-
 const updateOrganizationSchema = z.object({
 	name: z
 		.string()
@@ -419,8 +417,8 @@ export async function action({ request, params }: Route.ActionArgs) {
 		  "Seat limit reached for your plan (10)".
 
 		  403 matches how the `org_multi_member` and `org_roles` refusals in this
-		  same action already answer. The notice is drawn where the alert would
-		  be, with the action to raise the limit.
+		  same action already answer. The invite drawer draws the notice where the
+		  alert would be, with the action to raise the limit.
 		*/
 		if (error instanceof QuotaExceededError) {
 			return data(
@@ -512,7 +510,7 @@ export default function OrganizationDetailPage({
 		members.filter((member) => member.membership.role === 'owner').length === 1
 
 	const [nameDraft, setNameDraft] = useState(organization.name)
-	const isNameDirty = nameDraft.trim() !== organization.name
+	const isNameDirty = nameDraft.trim() !== organization.name.trim()
 
 	/*
 	  Everything that takes access away is confirmed first. Deletion sits at the
@@ -531,18 +529,8 @@ export default function OrganizationDetailPage({
 		submit({ ...pendingAction.fields, csrf: csrfToken }, { method: 'post' })
 		setPendingAction(null)
 	}
-	/*
-	  Cast like `fieldErrors` below: React Router's union folds the refusal
-	  carrying a notice into the plain `{ error }` shape, which drops the field.
-	*/
-	const actionNotice =
-		actionData && 'notice' in actionData
-			? (actionData.notice as LimitNoticeData)
-			: null
 	const actionError =
-		actionData && 'error' in actionData && !actionNotice
-			? actionData.error
-			: undefined
+		actionData && 'error' in actionData ? actionData.error : undefined
 	const actionSuccess =
 		actionData && 'success' in actionData ? actionData.success : false
 	const actionMessage =
@@ -571,14 +559,6 @@ export default function OrganizationDetailPage({
 				</Alert>
 			)}
 
-			{actionNotice && (
-				<LimitNotice
-					{...actionNotice}
-					announce
-					actionAttempted="member_invite"
-				/>
-			)}
-
 			{actionSuccess && actionMessage && (
 				<Alert>
 					<AlertDescription>{actionMessage}</AlertDescription>
@@ -602,8 +582,8 @@ export default function OrganizationDetailPage({
 			  things anyone comes here to do: rename the organization, manage who
 			  is in it, leave or delete it.
 
-			  Each was already stated, or now is. `Current role` is the viewer's
-			  own row in the members table below, with the same badge. Members,
+			  Each was already stated, or now is. The viewer's role is
+			  on their own row among the people below. The counts of people and
 			  projects and the plan are the header's description line, which
 			  `use-dashboard-content.ts` owns for this page the way it does for a
 			  project and a folder. A lone paragraph restating the plan under the
@@ -645,12 +625,7 @@ export default function OrganizationDetailPage({
 				>
 					{canManageOrg ? (
 						<div className="space-y-2">
-							{/*
-							  Remounts on a successful rename, which resets the draft to the
-							  name that came back from the server.
-							*/}
 							<RemixForm
-								key={organization.name}
 								method="post"
 								className="flex max-w-md flex-col gap-4 sm:flex-row sm:items-end"
 							>

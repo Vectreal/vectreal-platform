@@ -79,6 +79,7 @@ export const Invite: Story = {
 			<InviteDrawer
 				open
 				onOpenChange={() => {}}
+				openerRef={{ current: null }}
 				organizationName="Nordform"
 				canAssignRoles
 			/>
@@ -89,7 +90,13 @@ export const Invite: Story = {
 export const Role: Story = {
 	render: () => (
 		<InRouter>
-			<RoleDrawer open onOpenChange={() => {}} person={aylin} canMakeOwner />
+			<RoleDrawer
+				open
+				onOpenChange={() => {}}
+				openerRef={{ current: null }}
+				person={aylin}
+				canMakeOwner
+			/>
 		</InRouter>
 	)
 }

@@ -20,7 +20,10 @@ const Page = OrganizationDetailPage as unknown as ComponentType<{
 }>
 
 /** The page for the first of `roles`, in an organization of all of them. */
-function show(roles: MembershipRole[], projectsTotal = 0) {
+function show(
+	roles: MembershipRole[],
+	{ projectsTotal = 0, isReadOnlyBillingState = false } = {}
+) {
 	const members = roles.map((role, index) => ({
 		membership: { id: `membership-${index}`, role },
 		user: { id: `user-${index}`, name: `Person ${index}`, email: 'a@b.test' }
@@ -34,7 +37,7 @@ function show(roles: MembershipRole[], projectsTotal = 0) {
 		entitlements: { orgMultiMember: true, orgRoles: true },
 		seatNotice: null,
 		hasPaidSubscription: false,
-		isReadOnlyBillingState: false
+		isReadOnlyBillingState
 	}
 	render(
 		<RouterProvider
@@ -48,9 +51,10 @@ function show(roles: MembershipRole[], projectsTotal = 0) {
 		if (!button) return 'absent'
 		return button.hasAttribute('disabled') ? 'off' : 'on'
 	}
+	const field = screen.queryByRole('textbox', { name: 'Name' })
 	return {
 		invite: state('Invite'),
-		name: screen.queryByRole('textbox', { name: 'Name' }) ? 'on' : 'absent',
+		name: field ? (field.hasAttribute('disabled') ? 'off' : 'on') : 'absent',
 		leave: state('Leave organization'),
 		delete: state('Delete organization')
 	}
@@ -87,5 +91,14 @@ it.each<[string, MembershipRole[], ReturnType<typeof show>]>([
 })
 
 it('cannot be deleted while it holds projects', () => {
-	expect(show(['owner'], 1).delete).toBe('off')
+	expect(show(['owner'], { projectsTotal: 1 }).delete).toBe('off')
+})
+
+it('while billing is read-only, only leaving is left', () => {
+	expect(show(['owner', 'owner'], { isReadOnlyBillingState: true })).toEqual({
+		invite: 'absent',
+		name: 'off',
+		leave: 'on',
+		delete: 'off'
+	})
 })

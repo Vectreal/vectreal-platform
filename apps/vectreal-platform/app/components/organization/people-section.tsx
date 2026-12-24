@@ -7,7 +7,7 @@ import {
 	DropdownMenuTrigger
 } from '@shared/components/ui/dropdown-menu'
 import { Ellipsis, Pencil, Plus, Trash2, UserRound } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { mayManageMember } from '../../lib/domain/organization/organization-member-rules'
@@ -58,9 +58,12 @@ export function PeopleSection({
 	children
 }: PeopleSectionProps) {
 	const [isInviting, setIsInviting] = useState(false)
+	const inviteRef = useRef<HTMLButtonElement>(null)
 	// Kept after closing, so the drawer has its person while it slides away.
 	const [roleOf, setRoleOf] = useState<OrganizationPerson | null>(null)
 	const [isChangingRole, setIsChangingRole] = useState(false)
+	const menuRefs = useRef(new Map<string, HTMLButtonElement>())
+	const roleOpenerRef = useRef<HTMLButtonElement | null>(null)
 
 	const ownersTotal = members.filter(
 		({ membership }) => membership.role === 'owner'
@@ -82,9 +85,11 @@ export function PeopleSection({
 			action={
 				canInvite ? (
 					<Button
+						ref={inviteRef}
 						type="button"
 						variant="outline"
 						size="sm"
+						className="tap-target relative"
 						onClick={() => setIsInviting(true)}
 					>
 						<Plus aria-hidden />
@@ -125,10 +130,15 @@ export function PeopleSection({
 									<DropdownMenu>
 										<DropdownMenuTrigger asChild>
 											<Button
+												ref={(button) => {
+													if (button)
+														menuRefs.current.set(member.user.id, button)
+													else menuRefs.current.delete(member.user.id)
+												}}
 												variant="ghost"
 												size="icon"
 												aria-label={`Actions for ${displayName}`}
-												className="-mr-2"
+												className="tap-target relative -mr-2"
 											>
 												<Ellipsis className="size-4" />
 											</Button>
@@ -137,6 +147,8 @@ export function PeopleSection({
 											{canChangeRole ? (
 												<DropdownMenuItem
 													onClick={() => {
+														roleOpenerRef.current =
+															menuRefs.current.get(member.user.id) ?? null
 														setRoleOf(member)
 														setIsChangingRole(true)
 													}}
@@ -189,6 +201,7 @@ export function PeopleSection({
 			<InviteDrawer
 				open={isInviting}
 				onOpenChange={setIsInviting}
+				openerRef={inviteRef}
 				organizationName={organizationName}
 				canAssignRoles={canAssignRoles}
 			/>
@@ -196,6 +209,7 @@ export function PeopleSection({
 				<RoleDrawer
 					open={isChangingRole}
 					onOpenChange={setIsChangingRole}
+					openerRef={roleOpenerRef}
 					person={roleOf}
 					canMakeOwner={viewer.role === 'owner'}
 				/>

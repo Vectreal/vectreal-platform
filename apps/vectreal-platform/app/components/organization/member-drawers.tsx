@@ -14,7 +14,7 @@ import {
 } from '@shared/components/ui/drawer'
 import { Input } from '@shared/components/ui/input'
 import { AlertCircle } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode, type RefObject } from 'react'
 import { useFetcher } from 'react-router'
 import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
@@ -54,32 +54,79 @@ interface ActionAnswer {
 	notice?: LimitNoticeData | null
 }
 
+interface DrawerProps {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	/** Gets the focus back when the drawer closes. */
+	openerRef: RefObject<HTMLElement | null>
+}
+
+interface MemberFormState {
+	submit: (fields: Record<string, string>) => void
+	close: () => void
+	isBusy: boolean
+	answer: ActionAnswer | null | undefined
+}
+
 /**
  * Posts one form of the organization page from a drawer. A refusal stays in
- * the drawer, beside what was typed. Success closes it.
+ * the drawer, beside what was typed. Success closes it. It stays open until
+ * the answer is there, so no refusal goes unseen.
  */
-function useMemberForm(onDone: () => void) {
+function MemberDrawer({
+	open,
+	onOpenChange,
+	openerRef,
+	children
+}: DrawerProps & { children: (form: MemberFormState) => ReactNode }) {
 	const fetcher = useFetcher<ActionAnswer>()
 	const csrf = useAuthenticityToken()
+	const isBusy = fetcher.state !== 'idle'
+	const close = () => {
+		onOpenChange(false)
+		// The next opening starts without this one's refusal.
+		fetcher.reset()
+	}
 	useOncePerFetcherResponse(fetcher, (answer) => {
 		if (!answer.success) return
 		toast.success(answer.message)
-		onDone()
+		close()
 	})
-	return {
-		submit: (fields: Record<string, string>) =>
-			fetcher.submit({ ...fields, csrf }, { method: 'post' }),
-		isBusy: fetcher.state !== 'idle',
-		answer: fetcher.state === 'idle' ? fetcher.data : undefined
-	}
+
+	return (
+		<Drawer
+			open={open}
+			onOpenChange={(next) => {
+				if (!next && !isBusy) close()
+			}}
+			dismissible={!isBusy}
+			direction="right"
+			autoFocus
+		>
+			<DrawerContent
+				className="max-w-form-drawer!"
+				onCloseAutoFocus={(event) => {
+					event.preventDefault()
+					openerRef.current?.focus()
+				}}
+			>
+				{children({
+					submit: (fields) =>
+						void fetcher.submit({ ...fields, csrf }, { method: 'post' }),
+					close,
+					isBusy,
+					answer: isBusy ? undefined : fetcher.data
+				})}
+			</DrawerContent>
+		</Drawer>
+	)
 }
 
 interface MemberFormProps {
 	title: ReactNode
 	description: ReactNode
-	form: ReturnType<typeof useMemberForm>
+	form: MemberFormState
 	submitLabel: string
-	onCancel: () => void
 	onSubmit: () => void
 	children: ReactNode
 }
@@ -89,7 +136,6 @@ function MemberForm({
 	description,
 	form,
 	submitLabel,
-	onCancel,
 	onSubmit,
 	children
 }: MemberFormProps) {
@@ -125,7 +171,12 @@ function MemberForm({
 				{children}
 			</div>
 			<DrawerFooter className="flex-col-reverse border-t sm:flex-row sm:justify-end">
-				<Button type="button" variant="outline" onClick={onCancel}>
+				<Button
+					type="button"
+					variant="outline"
+					disabled={isBusy}
+					onClick={form.close}
+				>
 					Cancel
 				</Button>
 				<Button type="submit" disabled={isBusy}>
@@ -158,27 +209,26 @@ function RoleChoice({
 	)
 }
 
-interface DrawerProps {
-	open: boolean
-	onOpenChange: (open: boolean) => void
-}
-
 interface InviteDrawerProps extends DrawerProps {
 	organizationName: string
 	canAssignRoles: boolean
 }
 
 export function InviteDrawer({
-	open,
-	onOpenChange,
-	...props
+	organizationName,
+	canAssignRoles,
+	...drawer
 }: InviteDrawerProps) {
 	return (
-		<Drawer open={open} onOpenChange={onOpenChange} direction="right">
-			<DrawerContent className="max-w-form-drawer!">
-				<InviteForm {...props} onDone={() => onOpenChange(false)} />
-			</DrawerContent>
-		</Drawer>
+		<MemberDrawer {...drawer}>
+			{(form) => (
+				<InviteForm
+					form={form}
+					organizationName={organizationName}
+					canAssignRoles={canAssignRoles}
+				/>
+			)}
+		</MemberDrawer>
 	)
 }
 
@@ -186,10 +236,9 @@ export function InviteDrawer({
 function InviteForm({
 	organizationName,
 	canAssignRoles,
-	onDone
-}: Omit<InviteDrawerProps, keyof DrawerProps> & { onDone: () => void }) {
+	form
+}: Omit<InviteDrawerProps, keyof DrawerProps> & { form: MemberFormState }) {
 	const emailId = useId()
-	const form = useMemberForm(onDone)
 	const [email, setEmail] = useState('')
 	const [role, setRole] = useState<MembershipRole>('member')
 	const emailError = form.answer?.fieldErrors?.email
@@ -200,7 +249,6 @@ function InviteForm({
 			description="They need a Vectreal account, and join right away."
 			form={form}
 			submitLabel="Invite"
-			onCancel={onDone}
 			onSubmit={() => form.submit({ intent: 'invite-member', email, role })}
 		>
 			<div className="space-y-2">
@@ -239,22 +287,25 @@ interface RoleDrawerProps extends DrawerProps {
 	canMakeOwner: boolean
 }
 
-export function RoleDrawer({ open, onOpenChange, ...props }: RoleDrawerProps) {
+export function RoleDrawer({
+	person,
+	canMakeOwner,
+	...drawer
+}: RoleDrawerProps) {
 	return (
-		<Drawer open={open} onOpenChange={onOpenChange} direction="right">
-			<DrawerContent className="max-w-form-drawer!">
-				<RoleForm {...props} onDone={() => onOpenChange(false)} />
-			</DrawerContent>
-		</Drawer>
+		<MemberDrawer {...drawer}>
+			{(form) => (
+				<RoleForm form={form} person={person} canMakeOwner={canMakeOwner} />
+			)}
+		</MemberDrawer>
 	)
 }
 
 function RoleForm({
 	person,
 	canMakeOwner,
-	onDone
-}: Omit<RoleDrawerProps, keyof DrawerProps> & { onDone: () => void }) {
-	const form = useMemberForm(onDone)
+	form
+}: Omit<RoleDrawerProps, keyof DrawerProps> & { form: MemberFormState }) {
 	const [role, setRole] = useState(person.membership.role)
 
 	return (
@@ -263,7 +314,6 @@ function RoleForm({
 			description={person.user.email}
 			form={form}
 			submitLabel="Save"
-			onCancel={onDone}
 			onSubmit={() =>
 				form.submit({
 					intent: 'update-role',

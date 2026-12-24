@@ -11,6 +11,9 @@ import { PeopleSection } from './people-section'
 
 import type { MembershipRole } from '../../lib/domain/dashboard/dashboard-operations'
 
+vi.mock('../upgrade/limit-notice', () => ({
+	LimitNotice: ({ title }: { title: string }) => <p>{title}</p>
+}))
 vi.mock('remix-utils/csrf/react', () => ({
 	useAuthenticityToken: () => 'token'
 }))
@@ -36,12 +39,14 @@ function show({
 	as,
 	members = TEAM,
 	canManageRoles = as !== 'member',
+	canAssignRoles = true,
 	answer = { success: true, message: 'Done.' }
 }: {
 	as: MembershipRole
 	members?: typeof TEAM
 	canManageRoles?: boolean
-	answer?: object
+	canAssignRoles?: boolean
+	answer?: object | Promise<object>
 }) {
 	const onConfirm = vi.fn()
 	const posted: Record<string, string>[] = []
@@ -67,7 +72,7 @@ function show({
 							organizationName="Nordform"
 							canInvite={as !== 'member'}
 							canManageRoles={canManageRoles}
-							canAssignRoles
+							canAssignRoles={canAssignRoles}
 							onConfirm={onConfirm}
 						/>
 					)
@@ -194,5 +199,58 @@ describe('the drawers', () => {
 				csrf: 'token'
 			}
 		])
+	})
+
+	it('offers owner to an owner', async () => {
+		show({ as: 'owner' })
+		choose('Mia', 'Change role')
+		expect(screen.getByRole('button', { name: /^Owner/ })).toBeTruthy()
+	})
+
+	it('offers no role where the plan has none', async () => {
+		show({ as: 'owner', canAssignRoles: false })
+		await press('Invite')
+		expect(screen.queryByRole('button', { name: /^Admin/ })).toBeNull()
+	})
+
+	it.each([
+		[
+			'a wrong address',
+			{
+				error: 'Validation failed',
+				fieldErrors: { email: 'Enter a valid email.' }
+			},
+			'Enter a valid email.'
+		],
+		[
+			'a full organization',
+			{ error: 'Seat limit', notice: { title: 'No seats left' } },
+			'No seats left'
+		]
+	])('says so for %s', async (_case, answer, text) => {
+		show({ as: 'owner', answer })
+		await press('Invite')
+		await press('Invite', within(screen.getByRole('dialog')))
+		expect(screen.getByText(text)).toBeTruthy()
+	})
+
+	it('stays open until the answer is there, and opens fresh after', async () => {
+		let refuse = (_answer: object) => {}
+		const answer = new Promise<object>((resolve) => (refuse = resolve))
+		show({ as: 'owner', answer })
+		await press('Invite')
+		await press('Invite', within(screen.getByRole('dialog')))
+
+		await press('Close')
+		expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty(
+			'disabled',
+			true
+		)
+		await act(async () => refuse({ error: 'No account for this address.' }))
+		expect(screen.getByRole('alert').textContent).toContain('No account')
+
+		await press('Cancel')
+		await press('Invite')
+		expect(screen.queryByRole('alert')).toBeNull()
 	})
 })
