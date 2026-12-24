@@ -75,12 +75,15 @@ const BUDGETS: Record<string, { firstLoadKB: number; filesKB: number }> = {
 	viewer: { firstLoadKB: 60, filesKB: 373 },
 	// The script tag a merchant pastes, loaded before anything shows. 2.4, 41.0.
 	embed: { firstLoadKB: 3, filesKB: 44 },
-	// The scene API client and the save schema it checks against. 4.5, 75.8.
-	sdk: { firstLoadKB: 5, filesKB: 79 },
+	// The scene API client and the save schema it checks against. 4.8, 80.0.
+	// Files raised from 79 to 84 on 24 Dec 2026 for publishing without a file
+	// and what is unpublished, both mostly doc comments in the types.
+	sdk: { firstLoadKB: 5, filesKB: 84 },
 	// A Node program, read from disk once per command. 20.1, 61.5. Files
 	// raised from 62 to 63 on 21 Dec 2026 (Moritz) after #1728's upgrade URL
-	// line put them at 62.02.
-	cli: { firstLoadKB: 25, filesKB: 63 }
+	// line put them at 62.02, and to 67 on 24 Dec 2026 for the same publish
+	// (63.7), whose tool descriptions are most of it.
+	cli: { firstLoadKB: 25, filesKB: 67 }
 }
 
 function filesUnder(dir: string): string[] {
