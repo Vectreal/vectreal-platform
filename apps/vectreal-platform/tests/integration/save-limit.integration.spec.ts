@@ -43,7 +43,13 @@ it('has as many places as it is given, and gets back each one that ends', async 
 	const end = () => guard.releaseHeavySceneActionToken()
 
 	await inTransaction(async (tx) => {
-		await tx.delete(sceneRuntimeLimits)
+		// Written, not deleted: a fresh database has no row, and deleting none
+		// would hold nobody back.
+		const empty = { key: 'heavy_scene_actions', inFlight: 0 }
+		await tx
+			.insert(sceneRuntimeLimits)
+			.values(empty)
+			.onConflictDoUpdate({ target: sceneRuntimeLimits.key, set: empty })
 
 		expect([await start(), await start(), await start()]).toEqual([
 			true,
