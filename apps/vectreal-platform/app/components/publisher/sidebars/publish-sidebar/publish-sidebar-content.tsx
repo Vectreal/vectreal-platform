@@ -24,7 +24,6 @@ import {
 	publishViewOpenAtom
 } from '../../../../lib/stores/publisher-config-store'
 import {
-	dismissSavePanelAtom,
 	runningOperationAtom,
 	savePanelAtom
 } from '../../../../lib/stores/save-progress-store'
@@ -193,18 +192,18 @@ const PublishSidebarContent: FC = () => {
 	// A failed publish says why in the status; a failed save has only its line.
 	const showsRun =
 		run && !isPreviewMode && !(run.publish && run.status === 'failed')
-	const dismissRun = useSetAtom(dismissSavePanelAtom)
 	// A payment refusal names no plan limit. Pressing again would be refused
-	// again, while a limit may have been cleared in the meantime.
-	const paymentDue = limit && !limit.limitKey ? limit : null
-	const isPaymentDue = Boolean(paymentDue)
-	// It was paid elsewhere, if it was: in another tab, or by whoever may. So
-	// coming back to this window lets the author press again.
+	// again, while a limit may have been cleared in the meantime. It was paid
+	// elsewhere, if it was: in another tab, or by whoever may. So coming back
+	// to this window lets the author press again, and the notice stays.
+	const [retriableRun, setRetriableRun] = useState<typeof run>(null)
+	const paymentDue =
+		limit && !limit.limitKey && run !== retriableRun ? limit : null
 	useEffect(() => {
-		if (!isPaymentDue) return
-		window.addEventListener('focus', dismissRun)
-		return () => window.removeEventListener('focus', dismissRun)
-	}, [isPaymentDue, dismissRun])
+		const letPress = () => setRetriableRun(run)
+		window.addEventListener('focus', letPress)
+		return () => window.removeEventListener('focus', letPress)
+	}, [run])
 	const cannotPublishNow = usePublishDisabledReason()
 	const disabledReason = paymentDue?.body ?? cannotPublishNow
 	const progress =

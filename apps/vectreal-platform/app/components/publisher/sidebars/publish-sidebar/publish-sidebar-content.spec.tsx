@@ -403,6 +403,8 @@ describe('the status and its action', () => {
 
 			fireEvent.focus(window)
 			expect(shown.status?.disabledReason).toBeUndefined()
+			// The click that brings focus back may be on its button.
+			expect(screen.getByRole('note').textContent).toBe('Payment required')
 		})
 
 		// Freeing room lifts it, and the page is not told.
