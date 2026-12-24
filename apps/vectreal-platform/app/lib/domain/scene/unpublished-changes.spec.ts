@@ -463,7 +463,7 @@ describe('describeUnpublishedChanges', () => {
 			).toEqual([])
 		})
 
-		it('what only a sequence does, while clips play together', () => {
+		it('the loop of a sequence, while clips play together', () => {
 			const playing = (
 				mode: string,
 				loopSequence: boolean,
@@ -482,13 +482,14 @@ describe('describeUnpublishedChanges', () => {
 					} as never
 				}
 			})
-			const compare = (mode: string) =>
+			const changes = (mode: string, loop: boolean, first: string) =>
 				describeUnpublishedChanges(
 					playing(mode, false, 'a'),
-					playing(mode, true, 'b')
+					playing(mode, loop, first)
 				)
-			expect(compare('simultaneous')).toEqual([])
-			expect(compare('sequence')).toEqual(['Animation'])
+			expect(changes('simultaneous', true, 'a')).toEqual([])
+			expect(changes('sequence', true, 'a')).toEqual(['Animation'])
+			expect(changes('sequence', false, 'b')).toEqual(['Animation'])
 		})
 
 		it('a program switched on with nothing to play or control', () => {

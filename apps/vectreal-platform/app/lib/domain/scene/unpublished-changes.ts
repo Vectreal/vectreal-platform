@@ -224,11 +224,11 @@ const programClips = (program: AnimationSettings | undefined) => {
  * The program visitors see play, or null while there is nothing to play or
  * control.
  *
- * Only a sequence has an order, its clips' `order`, and a loop of its own:
- * played together, both wait for the mode to change. Neither a clip's place in
- * the list nor the number itself says anything, and one left out plays
- * nothing. Where a clip sat in the source is the Publisher's own note,
- * rewritten when a changed model moves it.
+ * `loopSequence` waits for a sequence. Clips start by `order` in both modes,
+ * and those that move the same part blend by it, so it counts in both, but
+ * neither a clip's place in the list nor the number itself says anything. A
+ * clip left out plays nothing. Where one sat in the source is the Publisher's
+ * own note, rewritten when a changed model moves it.
  */
 function visibleProgram(program: AnimationSettings | undefined) {
 	const included = programClips(program).filter(({ enabled }) => enabled)
@@ -236,14 +236,11 @@ function visibleProgram(program: AnimationSettings | undefined) {
 		return null
 	}
 	const { loopSequence, ...rest } = program
-	const isSequence = program.mode === 'sequence'
 	return {
 		...rest,
-		loopSequence: isSequence && loopSequence,
+		loopSequence: program.mode === 'sequence' && loopSequence,
 		clips: included
-			.sort((a, b) =>
-				isSequence ? a.order - b.order : a.clipId < b.clipId ? -1 : 1
-			)
+			.sort((a, b) => a.order - b.order)
 			.map(
 				({ order: _order, sourceName: _name, sourceIndex: _index, ...clip }) =>
 					clip
