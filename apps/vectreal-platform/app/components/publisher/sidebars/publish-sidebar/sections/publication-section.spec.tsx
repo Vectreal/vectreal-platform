@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Accordion } from '@shared/components/ui/accordion'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 
 import {
@@ -14,13 +14,14 @@ const unpublish = {
 	isReturningFocus: () => false,
 	dialog: null
 }
-const onPublishAgain = vi.fn()
+const onPublishAgain = vi.fn(async () => undefined)
 const renderSection = (props: Partial<PublicationSectionProps> = {}) =>
 	render(
 		<Accordion type="multiple" defaultValue={['publication']}>
 			<PublicationSection
 				rights={{ canPublish: true, canUnpublish: true }}
 				onPublishAgain={onPublishAgain}
+				hasChanges={false}
 				isPublishing={false}
 				unpublish={unpublish}
 				{...props}
@@ -29,9 +30,9 @@ const renderSection = (props: Partial<PublicationSectionProps> = {}) =>
 	)
 const button = (name: string) => screen.queryByRole('button', { name })
 
-it('builds the live file again', () => {
+it('builds the live file again', async () => {
 	renderSection()
-	fireEvent.click(button('Publish again')!)
+	await act(async () => fireEvent.click(button('Publish again')!))
 	expect(onPublishAgain).toHaveBeenCalledOnce()
 })
 
@@ -56,4 +57,16 @@ it('offers only what the role may do', () => {
 	renderSection({ rights: { canPublish: false, canUnpublish: true } })
 	expect(button('Publish again')).toBeNull()
 	expect(button('Unpublish')).not.toBeNull()
+})
+
+it('takes focus back once the publish it started ends', async () => {
+	renderSection()
+	// The button is off meanwhile, which leaves focus on the page.
+	await act(async () => fireEvent.click(button('Publish again')!))
+	expect(document.activeElement).toBe(button('Publish again'))
+})
+
+it('says that waiting changes go with the file', () => {
+	renderSection({ hasChanges: true })
+	expect(screen.getByText(/publishes your latest changes with it/)).toBeTruthy()
 })

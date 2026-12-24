@@ -6,6 +6,7 @@ import {
 } from '../../../lib/domain/scene/scene-environment-bytes'
 import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
 import { useSizeLeavesOut } from '../sidebars/compose-sidebar/lighting-settings/use-bake-preview'
+import { useSavesArePrivate } from './use-publication-state'
 import {
 	nextPublishModelBytes,
 	useDownloadExtras,
@@ -14,17 +15,16 @@ import {
 } from './use-publish-size-projection'
 
 export interface DeliveryFigures {
-	/**
-	 * What a visitor downloads: the live file while the next publish would
-	 * ship something else, or might, since it is measured and what they get.
-	 */
+	/** What a visitor downloads; before a first publish, what it would ship. */
 	visitorBytes: null | number
-	/** What the next publish would ship, while that differs from the live file. */
+	/** Whether the next publish ships something else, or might. */
+	nextDiffers: boolean
+	/** What the next publish would ship while it differs, once measured. */
 	nextBytes: null | number
 	/** What the visitor's size leaves out, which only publishing measures. */
 	visitorLeavesOut: readonly SizePartLeftOut[]
 	nextLeavesOut: readonly SizePartLeftOut[]
-	/** What is in the figures besides the model. */
+	/** What is in the visitor's size besides the model. */
 	downloadExtras: DownloadExtras
 }
 
@@ -33,19 +33,45 @@ export function useDeliveryFigures(
 	/** The resolved model size, which may be the published file's. */
 	currentSceneBytes: null | number | undefined
 ): DeliveryFigures {
-	const liveBytes = useLiveDownloadBytes()
-	const downloadExtras = useDownloadExtras()
+	const changedLiveBytes = useLiveDownloadBytes()
+	const editedExtras = useDownloadExtras()
+	const liveExtras = useDownloadExtras('live')
+	const savesArePrivate = useSavesArePrivate()
 	const sizeLeavesOut = useSizeLeavesOut()
-	const { optimizedSceneBytes } = useAtomValue(optimizationRuntimeAtom)
-	const publishBytes = sceneDownloadBytes(
-		nextPublishModelBytes(liveBytes, currentSceneBytes, optimizedSceneBytes),
-		downloadExtras
+	const { optimizedSceneBytes, latestSceneStats } = useAtomValue(
+		optimizationRuntimeAtom
 	)
+	const publishBytes = sceneDownloadBytes(
+		nextPublishModelBytes(
+			changedLiveBytes,
+			currentSceneBytes,
+			optimizedSceneBytes
+		),
+		editedExtras
+	)
+	const publishedBytes = latestSceneStats?.currentSceneBytes
+	if (typeof publishedBytes !== 'number') {
+		return {
+			visitorBytes: publishBytes,
+			nextDiffers: false,
+			nextBytes: null,
+			visitorLeavesOut: sizeLeavesOut,
+			nextLeavesOut: sizeLeavesOut,
+			downloadExtras: editedExtras
+		}
+	}
+	// Another map waits for a publish only while saves are private; else the
+	// next save brings it.
+	const nextDiffers =
+		changedLiveBytes !== null ||
+		(savesArePrivate &&
+			editedExtras.environmentBytes !== liveExtras.environmentBytes)
 	return {
-		visitorBytes: liveBytes ?? publishBytes,
-		nextBytes: liveBytes === null ? null : publishBytes,
-		visitorLeavesOut: liveBytes === null ? sizeLeavesOut : [],
+		visitorBytes: sceneDownloadBytes(publishedBytes, liveExtras),
+		nextDiffers,
+		nextBytes: nextDiffers ? publishBytes : null,
+		visitorLeavesOut: [],
 		nextLeavesOut: sizeLeavesOut,
-		downloadExtras
+		downloadExtras: liveExtras
 	}
 }

@@ -1,8 +1,8 @@
-/** The connection dropped, so whether the request arrived is unknown. */
-export class UploadInterruptedError extends Error {
-	constructor() {
-		super('The upload was interrupted.')
-		this.name = 'UploadInterruptedError'
+/** A request got no answer of ours, so whether it did its work is unknown. */
+export class UnansweredError extends Error {
+	constructor(message: string) {
+		super(message)
+		this.name = 'UnansweredError'
 	}
 }
 
@@ -34,6 +34,7 @@ export const postFormWithProgress = (
 					}
 				})
 			)
-		request.onerror = () => reject(new UploadInterruptedError())
+		request.onerror = () =>
+			reject(new UnansweredError('The upload was interrupted.'))
 		request.send(body)
 	})

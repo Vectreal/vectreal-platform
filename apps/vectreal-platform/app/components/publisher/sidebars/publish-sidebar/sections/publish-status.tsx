@@ -19,10 +19,12 @@ import { hasUnsavedChangesAtom } from '../../../../../lib/stores/publisher-confi
 import { SCENE_STATUS_DOT } from '../../../../dashboard/scene-status'
 import { LiveEmbedSection } from '../../../../embed/live-embed-section'
 import { InlineNotice } from '../../../../layout-components'
+import { useFocusAfter } from '../../../../publishing/use-focus-after'
 import {
 	usePublishPanelState,
 	useSavesArePrivate,
 	useUnpublishedChanges,
+	useVisitorsVersionDate,
 	type PublishPanelState
 } from '../../../optimization/use-publication-state'
 
@@ -68,6 +70,7 @@ function useVisitorLine(
 	publishedAt: string | null
 ): ReactNode {
 	const savesArePrivate = useSavesArePrivate()
+	const visitorsVersionDate = useVisitorsVersionDate(publishedAt)
 	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
 	switch (state) {
 		case 'draft':
@@ -84,7 +87,7 @@ function useVisitorLine(
 					{/* While saves go live, only the model waits for a publish. */}
 					Visitors still see the {savesArePrivate
 						? 'version'
-						: 'model'} from <PublishedAt value={publishedAt} />.
+						: 'model'} from <PublishedAt value={visitorsVersionDate} />.
 				</>
 			)
 	}
@@ -127,22 +130,16 @@ export const PublishStatus: FC<PublishStatusProps> = ({
 		sceneIdRef.current = publishState.sceneId
 	}, [publishState.sceneId])
 
-	// The button that published was off meanwhile, and is gone once the scene
-	// is live, so focus goes on to the action that took its place.
-	const [endedRuns, setEndedRuns] = useState(0)
-	useEffect(() => {
-		const active = document.activeElement
-		if (endedRuns === 0 || (active && active !== document.body)) return
-		const root = rootRef.current
-		;(
-			root?.querySelector<HTMLElement>('button:not([disabled])') ?? root
-		)?.focus()
-	}, [endedRuns])
+	const focusNext = useFocusAfter(
+		() =>
+			rootRef.current?.querySelector<HTMLElement>('button:not([disabled])') ??
+			rootRef.current
+	)
 
 	const run = async () => {
-		const result = await publish.publish()
+		const result = await (error ? publish.retry() : publish.publish())
 		if (result && result.sceneId === sceneIdRef.current) onPublished(result)
-		setEndedRuns((count) => count + 1)
+		focusNext()
 	}
 
 	const isLive = state !== 'draft'
@@ -150,9 +147,10 @@ export const PublishStatus: FC<PublishStatusProps> = ({
 	// after a publish that was only meant to build the file again.
 	const offersPublish = state !== 'live' || Boolean(error)
 	const isOff = isPublishing || Boolean(disabledReason)
-	const note =
-		disabledReason ??
-		(hasUnsavedChanges ? 'Saves your latest changes first.' : undefined)
+	const note = isPublishing
+		? 'Publishing. You can keep editing.'
+		: (disabledReason ??
+			(hasUnsavedChanges ? 'Saves your latest changes first.' : undefined))
 
 	return (
 		<div ref={rootRef} tabIndex={-1} className="space-y-3 outline-none">
@@ -199,7 +197,7 @@ export const PublishStatus: FC<PublishStatusProps> = ({
 						type="button"
 						className="w-full"
 						disabled={isOff}
-						onClick={() => (isLive ? void run() : setIsAsking(true))}
+						onClick={() => (isLive || error ? void run() : setIsAsking(true))}
 					>
 						{error ? (
 							<>

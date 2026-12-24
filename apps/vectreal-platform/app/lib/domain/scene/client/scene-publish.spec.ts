@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { UnansweredError } from './post-form-with-progress'
 import { publishSceneFromGlb, publishWithLiveModel } from './scene-publish'
 
 const mocks = vi.hoisted(() => ({ postFormWithProgress: vi.fn() }))
 
-vi.mock('./post-form-with-progress', () => ({
+vi.mock('./post-form-with-progress', async (original) => ({
+	...(await original<object>()),
 	postFormWithProgress: mocks.postFormWithProgress
 }))
 
@@ -115,6 +117,24 @@ describe('publishWithLiveModel', () => {
 		})
 		return { result, sent: fetchSpy.mock.calls[0][1].body }
 	}
+
+	// A gateway in between answers with a page, after the publish may have landed.
+	it('takes an answer that is not ours for no answer', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				async () => new Response('<html>Bad gateway</html>', { status: 502 })
+			)
+		)
+
+		await expect(
+			publishWithLiveModel({
+				sceneId: 's1',
+				csrfToken: 'csrf-token',
+				madeFrom: MADE_FROM
+			})
+		).rejects.toBeInstanceOf(UnansweredError)
+	})
 
 	it('sends no model, and the save it is made from', async () => {
 		const { result, sent } = await publish({

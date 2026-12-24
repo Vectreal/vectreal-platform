@@ -9,7 +9,6 @@ import {
 } from '../../../lib/domain/scene/unpublished-changes'
 import {
 	currentSceneIdAtom,
-	hasUnsavedChangesAtom,
 	lastSavedAtAtom,
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
@@ -96,9 +95,9 @@ export function useUnpublishedChanges(): SceneChange[] {
 
 	return useMemo(() => {
 		if (file !== 'changed') return settings
+		// A live copy says so itself when it is the original upload.
 		const before =
-			latestSceneStats?.live?.optimizationSettings ??
-			latestSceneStats?.optimizationSettings ??
+			(latestSceneStats?.live ?? latestSceneStats)?.optimizationSettings ??
 			originalPreset
 		// Lighting and Publish settings can be what the file differs in, baked
 		// or encoded into it, and are named already.
@@ -128,7 +127,7 @@ export function usePublicationState(): PublishedFileState {
 /**
  * Which of the publish panel's states the scene is in. `unsure` is a live
  * scene published before what its file was made from was recorded, and saved
- * or edited since: its model may have changed, and nothing can tell.
+ * since: its model may have changed, and nothing can tell.
  */
 export type PublishPanelState = 'draft' | 'live' | 'changed' | 'unsure'
 
@@ -141,7 +140,6 @@ export function usePublishPanelState({
 >): PublishPanelState {
 	const publication = usePublicationState()
 	const lastSavedAt = useAtomValue(lastSavedAtAtom)
-	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
 	if (status !== 'published') return 'draft'
 	if (publication !== 'unknown') {
 		return publication === 'changed' ? 'changed' : 'live'
@@ -150,5 +148,23 @@ export function usePublishPanelState({
 		!lastSavedAt ||
 		!publishedAt ||
 		new Date(lastSavedAt) > new Date(publishedAt)
-	return hasUnsavedChanges || savedSince ? 'unsure' : 'live'
+	return savedSince ? 'unsure' : 'live'
+}
+
+/**
+ * When the version visitors see was last changed. That is the publish, or a
+ * later save that went live by itself while saves were not private.
+ */
+export function useVisitorsVersionDate(
+	publishedAt: string | null
+): string | null {
+	const savesArePrivate = useSavesArePrivate()
+	const live = useAtomValue(optimizationRuntimeAtom).latestSceneStats?.live
+	const lastSavedAt = useAtomValue(lastSavedAtAtom)
+	const savedAt = live ? live.savedAt : lastSavedAt
+	// While saves go live, only the model waits, and only a publish moves it.
+	if (!savesArePrivate || !savedAt || !publishedAt) return publishedAt
+	return new Date(savedAt) > new Date(publishedAt)
+		? new Date(savedAt).toISOString()
+		: publishedAt
 }

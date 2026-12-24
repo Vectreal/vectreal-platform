@@ -15,7 +15,6 @@ import { useOptimizationDrawerFlow } from '../../hooks/use-optimization-drawer-f
 import { usePublisherSaveAction } from '../../hooks/use-publisher-save-action'
 import { usePublisherScene } from '../../hooks/use-publisher-scene'
 import { resolveSceneMetrics } from '../../lib/domain/scene'
-import { sceneDownloadBytes } from '../../lib/domain/scene/scene-environment-bytes'
 import { isSceneOverSizeLimit } from '../../lib/domain/scene/scene-size-limit'
 import { usePostHog } from '../../lib/posthog/posthog-react'
 import { resolvePublisherSurface } from '../../lib/publisher/publisher-surface'
@@ -32,12 +31,8 @@ import { optimizationRuntimeAtom } from '../../lib/stores/scene-optimization-sto
 import { lookThroughAtom } from '../../lib/stores/scene-settings-store'
 import { PublisherLoaderData } from '../../types/api'
 import OptimizationDrawer from './optimization/optimization-drawer'
-import {
-	useDownloadExtras,
-	useLiveDownloadBytes,
-	nextPublishModelBytes,
-	usePublishSizeProjection
-} from './optimization/use-publish-size-projection'
+import { useDeliveryFigures } from './optimization/use-delivery-figures'
+import { usePublishSizeProjection } from './optimization/use-publish-size-projection'
 import { SaveProgressPanel } from './save-progress/save-progress-panel'
 import { EmptyStage } from './shell/empty-stage'
 import { PublishCard, PublishPanelThumbnail } from './shell/publish-card'
@@ -48,10 +43,7 @@ import {
 	PUBLISHER_LAYER
 } from './shell/shell-layout'
 import { ToolBar } from './shell/tool-bar'
-import {
-	useNextPublishFinish,
-	useSizeLeavesOut
-} from './sidebars/compose-sidebar/lighting-settings/use-bake-preview'
+import { useNextPublishFinish } from './sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { DynamicSidebar } from './sidebars/dynamic-sidebar'
 import PublishSidebarContent from './sidebars/publish-sidebar/publish-sidebar-content'
 import { PublishSidebarProvider } from './sidebars/publish-sidebar/publish-sidebar-context'
@@ -112,9 +104,6 @@ const OverlayControls = ({
 	// sidebar is opened for the first time.
 	useSceneSizeInitializer()
 	usePublishSizeProjection(useNextPublishFinish())
-	const sizeLeavesOut = useSizeLeavesOut()
-	const downloadExtras = useDownloadExtras()
-	const liveDownloadBytes = useLiveDownloadBytes()
 
 	// Save location comes from the Jotai atom - initialized in publisher-layout
 	// and updated by the shell-level SceneNameAndLocation picker.
@@ -209,6 +198,8 @@ const OverlayControls = ({
 		]
 	)
 	const currentSceneBytes = resolvedSceneMetrics.sceneBytes.current
+	const { visitorBytes, nextDiffers, nextBytes, nextLeavesOut } =
+		useDeliveryFigures(currentSceneBytes)
 	const isSceneSizeComputing = resolvedSceneMetrics.isSceneSizeComputing
 	// Checked against a size publish would ship: the projection, or the file a
 	// publish stored. The server checks the stored file when publishing. Never
@@ -441,17 +432,10 @@ const OverlayControls = ({
 							morph={{
 								collapsed: (
 									<PublishCard
-										sceneBytes={sceneDownloadBytes(
-											nextPublishModelBytes(
-												liveDownloadBytes,
-												currentSceneBytes,
-												optimizedSceneBytes
-											),
-											downloadExtras
-										)}
-										liveBytes={liveDownloadBytes}
+										sceneBytes={nextDiffers ? nextBytes : visitorBytes}
+										liveBytes={nextDiffers ? visitorBytes : null}
 										isSceneSizeLoading={isSceneSizeComputing}
-										sizeLeavesOut={sizeLeavesOut}
+										sizeLeavesOut={nextLeavesOut}
 										statusText={optimizerStatusText}
 										isPublished={Boolean(publishedAt)}
 										onOpenPublishPanel={handleOpenPublishPanel}
@@ -483,7 +467,7 @@ const OverlayControls = ({
 										onRetry={() => void handleSaveScene()}
 										// Only the open scene's own failure: retrying publishes what is open.
 										onRetryPublish={
-											publish.error ? () => void publish.publish() : undefined
+											publish.error ? () => void publish.retry() : undefined
 										}
 										// The publish panel shows the run while it is open.
 										docked={showPublishPanel}

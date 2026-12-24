@@ -17,6 +17,7 @@ import { usePublisherSaveAction } from '../../../../hooks/use-publisher-save-act
 import { isSaveActionBlocked } from '../../../../lib/domain/scene'
 import { estimateDeliveryTime } from '../../../../lib/domain/scene/scene-delivery-estimate'
 import {
+	hasUnsavedChangesAtom,
 	isPreviewModeAtom,
 	isSavingAtom,
 	litVisitorControlAtom,
@@ -35,6 +36,7 @@ import { useShownPublishState } from '../../../publishing/use-shown-publish-stat
 import { useUnpublish } from '../../../publishing/use-unpublish'
 import { LimitNotice } from '../../../upgrade/limit-notice'
 import { useDeliveryFigures } from '../../optimization/use-delivery-figures'
+import { usePublicationState } from '../../optimization/use-publication-state'
 import { SaveProgressLine } from '../../save-progress/save-progress-panel'
 import { sidebarContentVariants } from '../animation'
 import {
@@ -152,10 +154,16 @@ const PublishSidebarContent: FC = () => {
 		onUnpublished
 	} = usePublication(viewModel.publishState)
 	const disabledReason = usePublishDisabledReason()
+	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
+	const hasChanges = usePublicationState() === 'changed' || hasUnsavedChanges
 	const unpublish = useUnpublish({
 		sceneId: publishState.sceneId,
 		disabled: publish.isPublishing,
-		onUnpublished,
+		onUnpublished: (state) => {
+			onUnpublished(state)
+			// It spoke of a live scene.
+			publish.clearError()
+		},
 		nextFocus: () =>
 			statusRef.current?.querySelector<HTMLElement>('button:not([disabled])')
 	})
@@ -358,10 +366,13 @@ const PublishSidebarContent: FC = () => {
 													rights,
 													disabledReason,
 													isPublishing: publish.isPublishing,
-													onPublishAgain: () =>
-														void publish
-															.publish({ rebuild: true })
-															.then((state) => state && onPublished(state)),
+													onPublishAgain: async () => {
+														const state = await publish.publish({
+															rebuild: true
+														})
+														if (state) onPublished(state)
+													},
+													hasChanges,
 													unpublish
 												}
 											: null

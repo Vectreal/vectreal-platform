@@ -95,7 +95,13 @@ function View({
 						publishedAssetId: null,
 						publishedAssetSizeBytes: null
 					}}
-					publish={{ publish: async () => undefined, isPublishing, error }}
+					publish={{
+						publish: async () => undefined,
+						retry: async () => undefined,
+						clearError: noop,
+						isPublishing,
+						error
+					}}
 					canPublish={canPublish}
 					disabledReason={disabledReason}
 					embed={

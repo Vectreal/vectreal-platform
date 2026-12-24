@@ -57,7 +57,7 @@ describe('material edits and the derive', () => {
 				'use-publish-scene.ts'
 			)
 		).toMatch(
-			/const publish = useCallback\(async \(\) => \{[\s\S]{0,200}if \(store\.get\(isModelUpdatingAtom\)\)/
+			/const publish = useCallback(?:<.*>)?\(\s*async \(.*\) => \{[\s\S]{0,200}if \(store\.get\(isModelUpdatingAtom\)\)/
 		)
 	})
 

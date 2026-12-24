@@ -27,14 +27,17 @@ const scene = vi.hoisted(() => ({
 	state: 'live' as string,
 	changes: [] as string[],
 	savesArePrivate: true,
-	hasUnsavedChanges: false
+	hasUnsavedChanges: false,
+	versionDate: null as null | string
 }))
 
 vi.mock('../../../optimization/use-publication-state', () => ({
 	usePublishPanelState: ({ status }: { status: string }) =>
 		status === 'published' ? scene.state : 'draft',
 	useUnpublishedChanges: () => scene.changes,
-	useSavesArePrivate: () => scene.savesArePrivate
+	useSavesArePrivate: () => scene.savesArePrivate,
+	useVisitorsVersionDate: (publishedAt: string | null) =>
+		scene.versionDate ?? publishedAt
 }))
 vi.mock('../../../../../lib/stores/publisher-config-store', async () => {
 	const { atom } = await import('jotai')
@@ -79,6 +82,8 @@ function renderStatus({
 		publishState: state === 'draft' ? DRAFT : PUBLISHED,
 		publish: {
 			publish: vi.fn(async () => undefined),
+			retry: vi.fn(async () => undefined),
+			clearError: vi.fn(),
 			isPublishing: false,
 			error: null,
 			...publish
@@ -122,7 +127,8 @@ beforeEach(() => {
 		state: 'live',
 		changes: [],
 		savesArePrivate: true,
-		hasUnsavedChanges: false
+		hasUnsavedChanges: false,
+		versionDate: null
 	})
 })
 
@@ -155,6 +161,15 @@ describe('the status', () => {
 		expect(text).toContain(`Visitors still see the version from ${WHEN}.`)
 		expect(button('Publish changes')).toBeEnabled()
 		expect(embed()?.dataset.variant).toBe('outline')
+	})
+
+	it('dates the version by what visitors have, which a later save may have changed', () => {
+		scene.versionDate = '2026-12-22T09:12:00.000Z'
+		const { text } = renderStatus({ state: 'changed' })
+
+		expect(text).toContain(
+			`Visitors still see the version from ${formatShortDateTime(scene.versionDate)}.`
+		)
 	})
 
 	it('says when nothing can tell if the model changed', () => {
@@ -272,6 +287,31 @@ describe('publishing', () => {
 		expect(text).not.toContain('Saves your latest changes first.')
 	})
 
+	// An edit made meanwhile is not in the publish that runs.
+	it('does not promise to save an edit made while it runs', () => {
+		scene.hasUnsavedChanges = true
+		const { text } = renderStatus({
+			state: 'changed',
+			publish: { isPublishing: true },
+			progress: <span>Uploading</span>
+		})
+
+		expect(text).toContain('Publishing. You can keep editing.')
+		expect(text).not.toContain('Saves your latest changes first.')
+	})
+
+	it('tries a failed first publish again without asking twice', async () => {
+		const run = vi.fn(async () => undefined)
+		renderStatus({
+			state: 'draft',
+			publish: { retry: run, error: 'Publishing failed.' }
+		})
+
+		await act(async () => fireEvent.click(button('Try again')!))
+		expect(run).toHaveBeenCalledOnce()
+		expect(screen.queryByRole('alertdialog')).toBeNull()
+	})
+
 	it('says that it saves first', () => {
 		scene.hasUnsavedChanges = true
 		expect(renderStatus({ state: 'changed' }).text).toContain(
@@ -286,7 +326,7 @@ describe('publishing', () => {
 			const run = vi.fn(async () => undefined)
 			renderStatus({
 				state,
-				publish: { publish: run, error: 'Publishing failed.' }
+				publish: { retry: run, error: 'Publishing failed.' }
 			})
 
 			expect(screen.getByRole('alert').textContent).toBe('Publishing failed.')

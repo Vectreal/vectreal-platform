@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
 	litVisitorControlAtom,
+	processAtom,
 	publishViewOpenAtom
 } from '../../../../lib/stores/publisher-config-store'
 import { savePanelAtom } from '../../../../lib/stores/save-progress-store'
@@ -126,7 +127,13 @@ function renderSignedOut(saveAvailability: SaveAvailabilityState) {
 		<PublishSidebarProvider
 			value={{
 				saveSceneSettings: vi.fn(),
-				publish: { publish: vi.fn(), isPublishing: false, error: null },
+				publish: {
+					publish: vi.fn(),
+					retry: vi.fn(),
+					clearError: vi.fn(),
+					isPublishing: false,
+					error: null
+				},
 				publishRights: null,
 				saveAvailability,
 				onOpenOptimizationDrawer: vi.fn(),
@@ -176,7 +183,13 @@ function renderSignedIn(
 				sceneId,
 				projectId,
 				saveSceneSettings: vi.fn(),
-				publish: { publish, isPublishing: false, error: null },
+				publish: {
+					publish,
+					retry: vi.fn(),
+					clearError,
+					isPublishing: false,
+					error: null
+				},
 				publishRights,
 				saveAvailability: { canSave: true, reason: 'ready' },
 				onOpenOptimizationDrawer,
@@ -192,6 +205,7 @@ function renderSignedIn(
 	)
 }
 
+const clearError = vi.fn()
 const row = (name: RegExp) => screen.queryByRole('button', { name })
 const openSettings = async () => {
 	fireEvent.click(row(/^Publish settings/)!)
@@ -541,6 +555,8 @@ describe('Publish settings', () => {
 				})
 			)
 			expect(shown.status?.publishState.status).toBe('draft')
+			// A failure to publish spoke of the live scene.
+			expect(clearError).toHaveBeenCalled()
 			expect(shown.status?.embed).toBeNull()
 			expect(shown.options?.publication).toBeNull()
 			// Outlives the section that asked, to hear the answer.
@@ -557,6 +573,21 @@ describe('Publish settings', () => {
 			})
 		}
 	)
+
+	it('knows that Publish again would take unsaved edits along', async () => {
+		const store = getDefaultStore()
+		renderSignedIn('scene-1', LIVE)
+		await openSettings()
+		expect(shown.options?.publication?.hasChanges).toBe(false)
+
+		act(() =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+		expect(shown.options?.publication?.hasChanges).toBe(true)
+		act(() =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: false }))
+		)
+	})
 
 	it('has no Publication for a draft, or for a role that may do neither', async () => {
 		renderSignedIn('scene-1', { projectId: 'project-1' })

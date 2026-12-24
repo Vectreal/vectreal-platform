@@ -390,7 +390,12 @@ export interface SceneStatsData {
 	 * What visitors see while saved changes wait for a publish. Null while the
 	 * saved scene is what they see, or nothing is published.
 	 */
-	readonly live?: SceneVersion | null
+	readonly live?:
+		| (SceneVersion & {
+				/** The last save that went live by itself, if any did. */
+				savedAt?: Date | string | null
+		  })
+		| null
 	readonly appliedOptimizations?: string[] | null
 	readonly optimizationSettings?: Optimizations | null
 	// Extended persisted metrics that do not fit the snapshot count schema.

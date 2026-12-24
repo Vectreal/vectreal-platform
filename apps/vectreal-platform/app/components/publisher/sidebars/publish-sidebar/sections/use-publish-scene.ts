@@ -10,7 +10,7 @@ import {
 	isBillingLimitError,
 	limitNoticeOf
 } from '../../../../../lib/domain/billing/client/billing-limit-error'
-import { UploadInterruptedError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
+import { UnansweredError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import {
 	publishSceneFromGlb,
@@ -35,7 +35,10 @@ import {
 	isModelUpdatingAtom,
 	optimizationRuntimeAtom
 } from '../../../../../lib/stores/scene-optimization-store'
-import { useUnpublishedSettings } from '../../../optimization/use-publication-state'
+import {
+	useSavesArePrivate,
+	useUnpublishedSettings
+} from '../../../optimization/use-publication-state'
 import { usePublishedFileIsCurrent } from '../../../optimization/use-publish-size-projection'
 import {
 	reusableFinish,
@@ -55,39 +58,62 @@ import type { PublishExportProgress } from '../../../../../workers/publish-expor
  * No answer came. `fetch` rejects with a TypeError then, as a mistake in our
  * own code would, so its words in the three engines tell them apart.
  */
-const isConnectionError = (error: unknown) =>
-	error instanceof UploadInterruptedError ||
+const isUnanswered = (error: unknown) =>
+	error instanceof UnansweredError ||
 	(error instanceof TypeError &&
 		/failed to fetch|load failed|networkerror/i.test(error.message))
+
+/**
+ * What visitors of the scene have after a publish failed: nobody visits a
+ * draft; `settings` when the save the publish ran first put them live by
+ * itself; `unknown` when that save is what failed.
+ */
+type VisitorsAfterFailure = 'none' | 'unchanged' | 'settings' | 'unknown'
 
 /** Why a publish did not complete, and what that means for visitors. */
 export function describePublishFailure(
 	error: unknown,
-	{ isCommitting, isLive }: { isCommitting: boolean; isLive: boolean }
+	{
+		isCommitting,
+		visitors
+	}: { isCommitting: boolean; visitors: VisitorsAfterFailure }
 ): string {
-	if (isConnectionError(error)) {
-		return isCommitting
-			? 'The connection dropped before the answer came. Try again to be sure it is live.'
-			: 'No connection. Nothing was published. Your changes are still here.'
+	if (isUnanswered(error)) {
+		if (isCommitting) {
+			return 'The connection dropped before the answer came. Try again to be sure it is live.'
+		}
+		return visitors === 'settings'
+			? 'No connection. Your settings are saved and live, but the model was not published.'
+			: visitors === 'unknown'
+				? 'No connection. The model was not published. Your changes are still here.'
+				: 'No connection. Nothing was published. Your changes are still here.'
 	}
 	const reason = error instanceof Error ? error.message : ''
 	return [
 		'Publishing failed.',
 		reason && (/[.!?]$/.test(reason) ? reason : `${reason}.`),
-		isLive && 'Nothing changed for visitors.'
+		visitors === 'unchanged' && 'Nothing changed for visitors.',
+		visitors === 'settings' &&
+			'Your settings are saved and live, but the model is not.'
 	]
 		.filter(Boolean)
 		.join(' ')
 }
 
+interface PublishOptions {
+	/** Builds the model file again even when only settings wait. */
+	rebuild?: boolean
+}
+
 export interface PublishSceneController {
-	/**
-	 * Publishes the scene as it is now; the editor stays usable meanwhile.
-	 * `rebuild` makes the model file again when only settings wait.
-	 */
-	publish: (options?: {
-		rebuild?: boolean
-	}) => Promise<ScenePublishStateResponse | void>
+	/** Publishes the scene as it is now; the editor stays usable meanwhile. */
+	publish: (
+		options?: PublishOptions
+	) => Promise<ScenePublishStateResponse | void>
+	/** Publishes again the way the publish that failed did. */
+	retry: () => Promise<ScenePublishStateResponse | void>
+	/** Forgets the failure, once the scene it spoke of has changed. */
+	clearError: () => void
 	/** Whether a publish is running, wherever it was started. */
 	isPublishing: boolean
 	/**
@@ -124,10 +150,11 @@ export function usePublishScene({
 	const [failure, setFailure] = useState<{
 		sceneId?: string
 		message: string
+		options?: PublishOptions
 	} | null>(null)
 	const setError = useCallback(
-		(message: string | null) =>
-			setFailure(message === null ? null : { sceneId, message }),
+		(message: string | null, options?: PublishOptions) =>
+			setFailure(message === null ? null : { sceneId, message, options }),
 		[sceneId]
 	)
 	const dispatchProgress = useSetAtom(dispatchSaveProgressAtom)
@@ -149,6 +176,7 @@ export function usePublishScene({
 	const publishedFileIsCurrent = usePublishedFileIsCurrent()
 	const hasUnpublishedSettings = useUnpublishedSettings().length > 0
 	const liveModelFits = publishedFileIsCurrent && hasUnpublishedSettings
+	const savesArePrivate = useSavesArePrivate()
 
 	// Closing or reloading the tab ends the publish with it, so the browser
 	// asks first. Leaving within the app keeps the tab, and the publish
@@ -173,12 +201,12 @@ export function usePublishScene({
 		[store, setOptimizationRuntime]
 	)
 
-	const publish = useCallback(
-		async ({ rebuild = false } = {}) => {
+	const publish = useCallback<PublishSceneController['publish']>(
+		async (options) => {
 			// It saves and exports the model, which is not what the settings say
 			// until it has finished updating.
 			if (store.get(isModelUpdatingAtom)) {
-				setError('The model is updating. Publish once it is done.')
+				setError('The model is updating. Publish once it is done.', options)
 				return
 			}
 			const document = optimizer?.isReady
@@ -188,12 +216,13 @@ export function usePublishScene({
 				setError(
 					optimizer?.isReady
 						? 'Model not loaded or optimization failed.'
-						: 'Model is not ready yet. Load and optimize your scene first.'
+						: 'Model is not ready yet. Load and optimize your scene first.',
+					options
 				)
 				return
 			}
 
-			const keepsModel = liveModelFits && !rebuild
+			const keepsModel = liveModelFits && !options?.rebuild
 			const requiresSaveBeforePublish = !sceneId || hasUnsavedChanges
 			setError(null)
 			dispatchProgress({
@@ -221,6 +250,9 @@ export function usePublishScene({
 				)
 			// The scene this publish writes to; a failure is kept with it.
 			let targetSceneId = sceneId
+			// A save that is not private puts the settings live before the model.
+			let visitors: VisitorsAfterFailure = isPublished ? 'unchanged' : 'none'
+			const saveGoesLive = isPublished && !savesArePrivate
 			// Whether the request that publishes went out, so it may have landed.
 			let isCommitting = false
 			try {
@@ -228,7 +260,9 @@ export function usePublishScene({
 				// fingerprints it when the publish lands. Saving after the export
 				// saved whatever the author had changed by then.
 				if (requiresSaveBeforePublish) {
+					if (saveGoesLive) visitors = 'unknown'
 					const saveResult = await saveSceneSettings()
+					if (saveGoesLive) visitors = 'settings'
 					targetSceneId =
 						typeof saveResult === 'object' &&
 						saveResult &&
@@ -417,13 +451,10 @@ export function usePublishScene({
 				const message =
 					limit && error instanceof Error
 						? error.message
-						: describePublishFailure(error, {
-								isCommitting,
-								isLive: isPublished
-							})
+						: describePublishFailure(error, { isCommitting, visitors })
 				dispatchProgress({ type: 'publish-failed', message, limit })
 				/*
-			  A limit is drawn with the press that raises it, in the publish footer
+			  A limit is drawn with the press that raises it, in the publish panel
 			  or the save panel, so it is neither the line under the button nor a
 			  toast: both would say it again without the way forward. Preview
 			  hides both, so there the toast is all that says it.
@@ -432,7 +463,7 @@ export function usePublishScene({
 					if (store.get(isPreviewModeAtom)) toast.error(message)
 					return
 				}
-				setFailure({ sceneId: targetSceneId, message })
+				setFailure({ sceneId: targetSceneId, message, options })
 				toast.error(message)
 				return
 			}
@@ -456,10 +487,23 @@ export function usePublishScene({
 			dispatchProgress,
 			setError,
 			liveModelFits,
+			savesArePrivate,
 			recordStats
 		]
 	)
 
-	const error = failure && failure.sceneId === sceneId ? failure.message : null
-	return { publish, isPublishing, error }
+	const failed = failure && failure.sceneId === sceneId ? failure : null
+	const failedOptions = failed?.options
+	const retry = useCallback(
+		() => publish(failedOptions),
+		[publish, failedOptions]
+	)
+	const clearError = useCallback(() => setFailure(null), [])
+	return {
+		publish,
+		retry,
+		clearError,
+		isPublishing,
+		error: failed?.message ?? null
+	}
 }

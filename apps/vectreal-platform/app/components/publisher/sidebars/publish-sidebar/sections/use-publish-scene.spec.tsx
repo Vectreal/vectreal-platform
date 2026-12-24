@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBillingLimitErrorFromResponse } from '../../../../../lib/domain/billing/client/billing-limit-error'
-import { UploadInterruptedError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
+import { UnansweredError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import {
 	publishSceneFromGlb,
@@ -15,7 +15,8 @@ import {
 	currentSceneIdAtom,
 	enterPreviewModeAtom,
 	lastSavedAtAtom,
-	lastSavedSceneMetaAtom
+	lastSavedSceneMetaAtom,
+	processAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import { savePanelAtom } from '../../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
@@ -25,7 +26,8 @@ import type { ReactNode } from 'react'
 
 const waiting = vi.hoisted(() => ({
 	fileIsCurrent: false,
-	settings: [] as string[]
+	settings: [] as string[],
+	savesArePrivate: true
 }))
 
 vi.mock('remix-utils/csrf/react', () => ({
@@ -66,6 +68,7 @@ vi.mock('../../../optimization/use-publish-size-projection', () => ({
 	usePublishedFileIsCurrent: () => waiting.fileIsCurrent
 }))
 vi.mock('../../../optimization/use-publication-state', () => ({
+	useSavesArePrivate: () => waiting.savesArePrivate,
 	useUnpublishedSettings: () => waiting.settings
 }))
 
@@ -90,6 +93,7 @@ beforeEach(() => {
 	vi.clearAllMocks()
 	waiting.fileIsCurrent = false
 	waiting.settings = []
+	waiting.savesArePrivate = true
 	vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
@@ -261,7 +265,7 @@ describe('which model a publish sends', () => {
 			vi.mocked(publishSceneFromGlb).mockImplementation(
 				async ({ onCommitting }) => {
 					if (committing) onCommitting?.()
-					throw new UploadInterruptedError()
+					throw new UnansweredError('The upload was interrupted.')
 				}
 			)
 			const { store, view } = renderPublish(vi.fn(), 'scene-1')
@@ -273,31 +277,108 @@ describe('which model a publish sends', () => {
 	)
 })
 
+/*
+  A save that is not private puts the settings live before the model is even
+  built, so a publish that fails after it has changed what visitors see.
+*/
+describe('a publish that fails after its own save', () => {
+	it.each([
+		[true, 'Nothing changed for visitors.'],
+		[false, 'Your settings are saved and live, but the model is not.']
+	])('says what visitors have (private saves: %s)', async (priv, says) => {
+		waiting.savesArePrivate = priv
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(
+			vi.fn(async () => ({ sceneId: 'scene-1' })) as never,
+			'scene-1'
+		)
+		act(() =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		await act(() => view.result.current.publish())
+		expect(view.result.current.error).toBe(
+			`Publishing failed. GPU reset. ${says}`
+		)
+	})
+})
+
+describe('after a failure', () => {
+	const failRebuild = async () => {
+		waiting.fileIsCurrent = true
+		waiting.settings = ['Camera']
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		store.set(currentSceneIdAtom, 'scene-1')
+		await act(() => view.result.current.publish({ rebuild: true }))
+		expect(view.result.current.error).toMatch(/GPU reset/)
+		return view
+	}
+
+	// Without it, the retry would publish the settings on the file it was
+	// meant to replace, and call that done.
+	it('builds the file again when that is what failed', async () => {
+		const view = await failRebuild()
+		vi.mocked(runPublishExportInWorker).mockClear()
+
+		await act(() => view.result.current.retry())
+		expect(runPublishExportInWorker).toHaveBeenCalledOnce()
+		expect(publishWithLiveModel).not.toHaveBeenCalled()
+	})
+
+	it('can be told to forget it', async () => {
+		const view = await failRebuild()
+		act(() => view.result.current.clearError())
+		expect(view.result.current.error).toBeNull()
+	})
+})
+
 describe('describePublishFailure', () => {
-	const none = { isCommitting: false, isLive: false }
+	const before = { isCommitting: false, visitors: 'unchanged' } as const
 
 	it.each(['Failed to fetch', 'Load failed', 'NetworkError when attempting'])(
 		'reads "%s" as no connection',
 		(message) => {
-			expect(describePublishFailure(new TypeError(message), none)).toMatch(
-				/^No connection/
+			expect(describePublishFailure(new TypeError(message), before)).toBe(
+				'No connection. Nothing was published. Your changes are still here.'
 			)
 		}
 	)
 
 	it('does not blame the connection for a mistake of our own', () => {
 		expect(
-			describePublishFailure(new TypeError('x is not a function'), none)
+			describePublishFailure(new TypeError('x is not a function'), {
+				...before,
+				visitors: 'none'
+			})
 		).toBe('Publishing failed. x is not a function.')
 	})
 
-	it('speaks of visitors only when there are any', () => {
-		const error = new Error('Could not be stored.')
-		expect(describePublishFailure(error, none)).toBe(
-			'Publishing failed. Could not be stored.'
-		)
-		expect(describePublishFailure(error, { ...none, isLive: true })).toBe(
-			'Publishing failed. Could not be stored. Nothing changed for visitors.'
-		)
+	it.each([
+		['settings', /^No connection\. Your settings are saved and live/],
+		['unknown', /^No connection\. The model was not published\./]
+	] as const)(
+		'never says nothing was published when the save may have (%s)',
+		(visitors, says) => {
+			expect(
+				describePublishFailure(new UnansweredError('No answer.'), {
+					isCommitting: false,
+					visitors
+				})
+			).toMatch(says)
+		}
+	)
+
+	it('claims nothing about visitors once a save of unknown end failed', () => {
+		expect(
+			describePublishFailure(new Error('Refused.'), {
+				isCommitting: false,
+				visitors: 'unknown'
+			})
+		).toBe('Publishing failed. Refused.')
 	})
 })

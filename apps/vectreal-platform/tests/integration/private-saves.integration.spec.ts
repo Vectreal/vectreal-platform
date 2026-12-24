@@ -147,7 +147,13 @@ describe('a save of a live scene', () => {
 		setting('true')
 
 		const before = await manifest(scene)
-		expect((await save(scene, 'blue')).stats.savesArePrivate).toBe(true)
+		const beforeCopy = new Date()
+		const { stats } = await save(scene, 'blue')
+		expect(stats.savesArePrivate).toBe(true)
+		// When visitors' version was saved, which the panel dates it by.
+		expect(new Date(stats.live.savedAt).getTime()).toBeLessThanOrEqual(
+			beforeCopy.getTime()
+		)
 		await save(scene, 'green')
 		// To the byte, the time a browser's stored manifest is checked by included.
 		expect(await manifest(scene)).toBe(before)

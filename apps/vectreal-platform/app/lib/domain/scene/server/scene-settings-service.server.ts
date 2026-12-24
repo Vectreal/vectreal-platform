@@ -1142,7 +1142,8 @@ class SceneSettingsService {
 							name: copy.meta.name,
 							description: copy.meta.description,
 							settings: copy.settings,
-							optimizationSettings: copy.optimizationSettings
+							optimizationSettings: copy.optimizationSettings,
+							savedAt: copy.settingsUpdatedAt
 						}
 					: null,
 				publishedIsCurrent,

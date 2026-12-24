@@ -9,7 +9,14 @@
  * Every child is a probe, so this reads the shell's own decisions and nothing
  * the children decide for themselves.
  */
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within
+} from '@testing-library/react'
 import { getDefaultStore } from 'jotai'
 import { createRoutesStub } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +30,14 @@ import { PUBLISHER_BELOW_TOOL_BAR_RIGHT } from './shell/shell-layout'
 import type { PublisherLoaderData } from '../../types/api'
 import type { ReactNode } from 'react'
 
+const publishRun = vi.hoisted(() => ({
+	args: null as null | { isPublished: boolean },
+	publish: vi.fn(),
+	retry: vi.fn(),
+	clearError: vi.fn(),
+	isPublishing: false,
+	error: null as null | string
+}))
 const { model, viewport, probe, drawerFlow, sizeLabel } = vi.hoisted(() => ({
 	model: { status: 'empty' },
 	viewport: { isMobile: false },
@@ -94,9 +109,13 @@ vi.mock('./sidebars/publish-sidebar/publish-sidebar-content', async () => {
 	const { usePublishSidebarContext } =
 		await import('./sidebars/publish-sidebar/publish-sidebar-context')
 	const PublishSidebarContent = () => {
-		const { onOpenOptimizationDrawer } = usePublishSidebarContext()
+		const { onOpenOptimizationDrawer, publishRights } =
+			usePublishSidebarContext()
 		return (
-			<div data-testid="publish-sidebar-content">
+			<div
+				data-testid="publish-sidebar-content"
+				data-rights={JSON.stringify(publishRights)}
+			>
 				<button type="button" onClick={onOpenOptimizationDrawer}>
 					Optimize
 				</button>
@@ -122,8 +141,18 @@ vi.mock('./shell/empty-stage', () => ({
 }))
 vi.mock('./shell/tool-bar', () => ({ ToolBar: probe('tool-bar') }))
 vi.mock('./save-progress/save-progress-panel', () => ({
-	SaveProgressPanel: ({ docked }: { docked?: boolean }) => (
-		<div data-testid="save-progress" data-docked={String(Boolean(docked))} />
+	SaveProgressPanel: ({
+		docked,
+		onRetryPublish
+	}: {
+		docked?: boolean
+		onRetryPublish?: () => void
+	}) => (
+		<div data-testid="save-progress" data-docked={String(Boolean(docked))}>
+			{onRetryPublish && (
+				<button onClick={onRetryPublish}>Retry publish</button>
+			)}
+		</div>
 	)
 }))
 vi.mock('./shell/publish-card', () => ({
@@ -214,11 +243,10 @@ vi.mock('../../hooks/scene-loader/use-first-open-fill', () => ({
 	useFirstOpenFill: vi.fn()
 }))
 vi.mock('./sidebars/publish-sidebar/sections/use-publish-scene', () => ({
-	usePublishScene: () => ({
-		publish: vi.fn(),
-		isPublishing: false,
-		error: null
-	})
+	usePublishScene: (args: { isPublished: boolean }) => {
+		publishRun.args = args
+		return publishRun
+	}
 }))
 
 const loaderData: PublisherLoaderData = {
@@ -441,7 +469,7 @@ describe('the publisher shell', () => {
 		renderShell()
 
 		const card = await screen.findByTestId('publish-card')
-		expect(card.dataset.liveBytes).toBe('1500')
+		expect(card.dataset.liveBytes).toBe('2000')
 		expect(card.dataset.bytes).toBe('null')
 		sizeLabel.liveBytes = null
 		act(() => {
@@ -553,6 +581,36 @@ describe('the publish card and the publish panel', () => {
 			expect(screen.getByTestId('save-progress').dataset.docked).toBe('true')
 		}
 	)
+
+	/*
+	  A role without a right is offered neither button only if the rights reach
+	  the panel, and a failed publish speaks of visitors only for a live scene.
+	*/
+	it('hands the role to the panel, and the live state to the publish run', async () => {
+		openPanel()
+		renderShell({
+			...loaderData,
+			publishRights: { canPublish: false, canUnpublish: true },
+			publishedMeta: { publishedAt: '2026-12-01T10:00:00Z' } as never
+		})
+
+		const panel = await screen.findByTestId('publish-sidebar-content')
+		expect(JSON.parse(panel.dataset.rights ?? '')).toEqual({
+			canPublish: false,
+			canUnpublish: true
+		})
+		expect(publishRun.args?.isPublished).toBe(true)
+	})
+
+	it('retries a failed publish the way it was started', async () => {
+		publishRun.error = 'Publishing failed.'
+		renderShell()
+
+		fireEvent.click(await screen.findByText('Retry publish'))
+		expect(publishRun.retry).toHaveBeenCalledOnce()
+		expect(publishRun.publish).not.toHaveBeenCalled()
+		publishRun.error = null
+	})
 
 	it('steps the card aside while looking through a camera', async () => {
 		renderShell()

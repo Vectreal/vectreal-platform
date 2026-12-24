@@ -13,9 +13,13 @@ import {
 	lastSavedAtAtom,
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
+	processAtom,
 	sceneMetaAtom
 } from '../../../lib/stores/publisher-config-store'
-import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
+import {
+	optimizationAtom,
+	optimizationRuntimeAtom
+} from '../../../lib/stores/scene-optimization-store'
 import {
 	presentationAtom,
 	sceneViewerSettingsAtom
@@ -26,7 +30,8 @@ import {
 	usePublishPanelState,
 	useSavesArePrivate,
 	useUnpublishedChanges,
-	useUnpublishedSettings
+	useUnpublishedSettings,
+	useVisitorsVersionDate
 } from './use-publication-state'
 
 import type { SceneStatsData } from '../../../types/api'
@@ -143,6 +148,26 @@ describe('what a publish would change, by name', () => {
 		expect(read(useUnpublishedChanges)).toEqual(['Optimization'])
 	})
 
+	// The copy of an original upload says so with null, which is not "unknown".
+	it('is the optimization of a live original, not what was saved since', () => {
+		open({
+			savesArePrivate: true,
+			publishedIsCurrent: false,
+			optimizationSettings: balancedPreset,
+			live: {
+				name: 'Chair',
+				description: '',
+				settings: store.get(sceneViewerSettingsAtom),
+				optimizationSettings: null
+			}
+		})
+		store.set(optimizationAtom, (prev) => ({
+			...prev,
+			derivedFrom: balancedPreset
+		}))
+		expect(read(useUnpublishedChanges)).toEqual(['Optimization'])
+	})
+
 	it('names a setting once when it is what the file differs in', () => {
 		open({ savesArePrivate: true, publishedIsCurrent: false })
 		editInfoButton()
@@ -185,5 +210,48 @@ describe('the panel state', () => {
 		open({ savesArePrivate: true, publishedIsCurrent: null })
 		store.set(lastSavedAtAtom, savedAt)
 		expect(panel()).toBe(state)
+	})
+
+	it('of an unrecorded publish stays live through an edit nobody saved', () => {
+		open({ savesArePrivate: false, publishedIsCurrent: null })
+		store.set(lastSavedAtAtom, '2026-12-19T09:00:00Z')
+		store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		expect(panel()).toBe('live')
+	})
+})
+
+describe('the date of the version visitors see', () => {
+	const PUBLISHED_AT = '2026-12-01T09:00:00.000Z'
+	const LATER = '2026-12-10T09:00:00.000Z'
+	const EARLIER = '2026-11-20T09:00:00.000Z'
+	const version = (savedAt: string) => ({
+		name: 'Chair',
+		description: '',
+		settings: store.get(sceneViewerSettingsAtom),
+		savedAt
+	})
+	const date = () => read(() => useVisitorsVersionDate(PUBLISHED_AT))
+
+	it('is the publish, when nothing went live after it', () => {
+		open({ savesArePrivate: true, live: version(EARLIER) })
+		store.set(lastSavedAtAtom, '2026-12-24T09:00:00.000Z')
+		expect(date()).toBe(PUBLISHED_AT)
+	})
+
+	it('is a later save that went live before saves were private', () => {
+		open({ savesArePrivate: true, live: version(LATER) })
+		expect(date()).toBe(LATER)
+	})
+
+	it('is the last save, while the saved scene is what visitors get', () => {
+		open({ savesArePrivate: true })
+		store.set(lastSavedAtAtom, LATER)
+		expect(date()).toBe(LATER)
+	})
+
+	it('is the publish while saves go live, as only the model waits then', () => {
+		open({ savesArePrivate: false })
+		store.set(lastSavedAtAtom, LATER)
+		expect(date()).toBe(PUBLISHED_AT)
 	})
 })

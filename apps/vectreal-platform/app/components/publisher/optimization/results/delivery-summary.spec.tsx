@@ -19,6 +19,7 @@ const renderSummary = (figures: Partial<DeliveryFigures>) =>
 			<DeliverySummary
 				figures={{
 					visitorBytes: 881_392,
+					nextDiffers: false,
 					nextBytes: null,
 					visitorLeavesOut: [],
 					nextLeavesOut: [],
