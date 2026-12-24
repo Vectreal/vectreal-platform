@@ -394,9 +394,10 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 		expect(allowedDomains).toEqual(['example.com'])
 
 		const fromSite = (referer: string) =>
-			previewAuth.validatePreviewApiKeyForProject({
+			previewAuth.validatePreviewApiKey({
 				request: new Request(url, { headers: { referer } }),
-				projectId
+				projectId,
+				sceneId
 			})
 		expect(await fromSite('https://example.com/product')).toMatchObject({
 			ok: true
@@ -476,8 +477,8 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 			error: 'domain_not_allowed'
 		})
 
-		// The same answer for a scene named under another project, for one
-		// whose status went back to draft, and for one with no publication.
+		// An address that names another project is held to the sites of the
+		// project the scene is in.
 		const [otherProject] = await db
 			.insert(schema.projects)
 			.values({ organizationId: orgId, name: `Other ${randomUUID()}` })
@@ -488,8 +489,10 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 				projectId: otherProject.id,
 				sceneId
 			})
-		).toEqual({ ok: false, error: 'not_published' })
+		).toEqual({ ok: false, error: 'domain_not_allowed' })
 
+		// The same answer for a scene whose status went back to draft, and for
+		// one with no publication.
 		await db
 			.update(schema.scenes)
 			.set({ status: 'draft' })
@@ -546,7 +549,7 @@ describe('/api/v1 embed keys, allowed domains and the scene embed', () => {
 	it("hands oEmbed a published scene's name only while it shows on any site", async () => {
 		const { findOEmbedScene } =
 			await import('../../app/lib/domain/embed/oembed-scene.server')
-		const scene = () => findOEmbedScene(projectId, sceneId)
+		const scene = () => findOEmbedScene(sceneId)
 
 		expect(await scene()).toEqual({ found: true, title: 'Rocket' })
 

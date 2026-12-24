@@ -55,7 +55,7 @@ describe('GET /oembed', () => {
 			width: 640,
 			height: 400
 		})
-		expect(deps.findOEmbedScene).toHaveBeenCalledWith(PROJECT_ID, SCENE_ID)
+		expect(deps.findOEmbedScene).toHaveBeenCalledWith(SCENE_ID)
 		expect(deps.recordRateLimitAttempt).not.toHaveBeenCalled()
 	})
 

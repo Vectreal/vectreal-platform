@@ -196,7 +196,7 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 
 	// For visitors, who are nobody's member
 	'lib/domain/auth/preview-api-key-auth.server.ts': {
-		findLiveKeyForProject: 'matches a key to its project',
+		findLiveKeyForScene: 'matches a key to the project the scene is in',
 		findPublishedEmbedProject: 'finds what is published'
 	},
 	'lib/domain/scene/server/scene-preview-repository.server.ts': {

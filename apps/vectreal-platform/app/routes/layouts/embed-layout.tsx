@@ -78,14 +78,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw embedRefusal('not_available', 400)
 	}
 
-	const { projectId, sceneId } = parsedParams.value
+	const { sceneId } = parsedParams.value
 	const url = new URL(request.url)
 	const tokenFromQuery = url.searchParams.get('token')?.trim() || null
 
 	const authResult = await authorizeEmbedAccess({
 		request,
-		projectId,
-		sceneId
+		...parsedParams.value
 	})
 
 	if (!authResult.ok) {
@@ -106,6 +105,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
 		throw embedRefusal('not_available')
 	}
+	// Where the scene is, which the address may not name.
+	const { projectId } = authResult
 
 	/*
 	  Read together rather than in turn: each depends only on what the access

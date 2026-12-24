@@ -117,11 +117,12 @@ describe('the session manifest branch', () => {
 		route.indexOf('const authResult = await getAuthUser(request)')
 	)
 
-	it('gates a member on membership of this scene, in this project', () => {
-		const gate = preview.indexOf('await resolveSceneMembership(')
+	// Who passes, a member included, is `preview-request-auth.server.spec.ts`.
+	it('returns a refusal before it looks anything up', () => {
+		const gate = preview.indexOf('await authorizePreviewRequest(')
 		expect(gate).toBeGreaterThan(-1)
 		expect(preview.slice(gate)).toMatch(
-			/^[^}]*if \(\s*!membership \|\|\s*membership\.projectId !== previewProjectId \|\|\s*!canPerformDashboardOperation\('scene:read', membership\)\s*\) \{\s*return withNoStore\(ApiResponse\.notFound/
+			/^await authorizePreviewRequest\(\s*request,\s*previewProjectId,\s*sceneId\s*\)\s*if \(authContext instanceof Response\) \{\s*return authContext\s*\}/
 		)
 		expect(gate).toBeLessThan(preview.indexOf('getPublishedScenePreview('))
 		expect(preview).not.toContain('getScene(')
@@ -129,7 +130,7 @@ describe('the session manifest branch', () => {
 
 	it('looks up the publication for every caller and lets one rule choose', () => {
 		expect(preview).toMatch(
-			/const previewScene = await getPublishedScenePreview\(\s*previewProjectId,\s*sceneId\s*\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode\s*\}\)/
+			/const \{ projectId \} = authContext\s*const previewScene = await getPublishedScenePreview\(projectId, sceneId\)\s*const manifestKind = chooseSceneManifestKind\(\{\s*hasPublication: previewScene !== null,\s*caller: authContext\.mode\s*\}\)/
 		)
 		expect(preview).toMatch(
 			/const publishedModelRow =\s*manifestKind === 'embed' && previewScene/
@@ -327,9 +328,11 @@ describe('the /embed document', () => {
 
 	it('authorizes with or without a key through one access check', () => {
 		expect(layout).toMatch(
-			/const authResult = await authorizeEmbedAccess\(\{\s*request,\s*projectId,\s*sceneId\s*\}\)/
+			/const authResult = await authorizeEmbedAccess\(\{\s*request,\s*\.\.\.parsedParams\.value\s*\}\)/
 		)
 		expect(layout).not.toContain('hasPreviewTokenCredential')
+		// The project the check answers, never the one the address names.
+		expect(layout).toContain('const { projectId } = authResult')
 	})
 
 	it('hands the manifest to the page', () => {

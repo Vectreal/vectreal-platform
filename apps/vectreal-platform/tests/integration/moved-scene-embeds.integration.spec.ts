@@ -13,6 +13,7 @@
 
 import { randomUUID } from 'node:crypto'
 
+import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 import { eq } from 'drizzle-orm'
 import {
 	afterAll,
@@ -42,6 +43,7 @@ const load = async () => ({
 	file: (await import('../../app/routes/api/scenes.$sceneId.assets.$assetId'))
 		.loader,
 	...(await import('../../app/lib/domain/embed/oembed-scene.server')),
+	...(await import('../../app/lib/domain/embed/published-embed-scene.server')),
 	...(await import('../../app/lib/domain/auth/api-key-repository.server'))
 })
 
@@ -68,8 +70,14 @@ describe('the embeds of a scene that moved', () => {
 	const embed = async ({
 		address = from,
 		site = ANY_SITE,
-		token
-	}: { address?: Project; site?: string; token?: string } = {}) => {
+		token,
+		assetId = scene.publishedAssetId ?? randomUUID()
+	}: {
+		address?: Project
+		site?: string
+		token?: string
+		assetId?: string
+	} = {}) => {
 		const get = (path: string, query: Record<string, string>) =>
 			new Request(
 				`${ORIGIN}${path}?${new URLSearchParams({ ...query, ...(token ? { token } : {}) })}`,
@@ -77,7 +85,6 @@ describe('the embeds of a scene that moved', () => {
 			)
 		const ids = { sceneId: scene.id, projectId: address.id }
 		const preview = { preview: '1', projectId: address.id }
-		const assetId = scene.publishedAssetId ?? randomUUID()
 		return {
 			page: await settle(
 				app.page({
@@ -148,6 +155,7 @@ describe('the embeds of a scene that moved', () => {
 	})
 
 	beforeEach(async () => {
+		vi.stubEnv('PRIVATE_SAVES_ENABLED', '')
 		await world.db
 			.delete(world.schema.apiKeys)
 			.where(eq(world.schema.apiKeys.organizationId, world.home.organizationId))
@@ -173,7 +181,7 @@ describe('the embeds of a scene that moved', () => {
 
 		expect(await embed()).toEqual(all(200))
 		expect(await embed({ address: to })).toEqual(all(200))
-		expect(await app.findOEmbedScene(from.id, scene.id)).toMatchObject({
+		expect(await app.findOEmbedScene(scene.id)).toMatchObject({
 			found: true
 		})
 	})
@@ -184,7 +192,7 @@ describe('the embeds of a scene that moved', () => {
 
 		expect(await embed({ site: ANY_SITE })).toEqual(all(403))
 		expect(await embed({ site: LISTED_SITE })).toEqual(all(200))
-		expect(await app.findOEmbedScene(from.id, scene.id)).toEqual({
+		expect(await app.findOEmbedScene(scene.id)).toEqual({
 			found: false,
 			reason: 'restricted'
 		})
@@ -212,15 +220,58 @@ describe('the embeds of a scene that moved', () => {
 		expect(await embed({ address: to, token })).toEqual(all(404))
 	})
 
+	it('keep the version that is live when saves are private', async () => {
+		vi.stubEnv('PRIVATE_SAVES_ENABLED', 'true')
+		const liveFile = await world.asset(from, SCENE_THUMBNAIL_FILENAME)
+		const [settings] = await world.db
+			.update(world.schema.sceneSettings)
+			.set({ presentation: { showLoadingThumbnail: true } })
+			.where(eq(world.schema.sceneSettings.sceneId, scene.id))
+			.returning()
+		await world.db
+			.insert(world.schema.sceneAssets)
+			.values({ sceneSettingsId: settings.id, assetId: liveFile })
+
+		await moveAndSignOut()
+
+		expect(await world.stored(scene.id)).toMatchObject({ name: 'Saved' })
+		expect(await embed()).toEqual(all(200))
+		expect(await embed({ assetId: liveFile })).toEqual(all(200))
+		expect(await app.findOEmbedScene(scene.id)).toEqual({
+			found: true,
+			title: 'Chair'
+		})
+	})
+
 	it('show nothing of a scene that is not published', async () => {
 		scene = await world.scene(from)
 		await moveAndSignOut()
 
 		expect(await embed()).toEqual(all(404))
-		expect(await app.findOEmbedScene(from.id, scene.id)).toEqual({
+		expect(await app.findOEmbedScene(scene.id)).toEqual({
 			found: false,
 			reason: 'unknown'
 		})
+	})
+
+	it('show nothing of a scene that went back to draft', async () => {
+		await moveAndSignOut()
+		await world.db
+			.update(world.schema.scenes)
+			.set({ status: 'draft' })
+			.where(eq(world.schema.scenes.id, scene.id))
+
+		expect(await embed()).toEqual(all(404))
+		expect(await app.findOEmbedScene(scene.id)).toMatchObject({ found: false })
+	})
+
+	it('keep showing it on a page of ours that names it by its embed URL', async () => {
+		const ref = { projectId: from.id, sceneId: scene.id, token: null }
+		await moveAndSignOut()
+
+		expect(
+			await app.resolvePublishedEmbedScene(new Request(ORIGIN), ref, [])
+		).toMatchObject({ title: 'Saved' })
 	})
 
 	it('show it to somebody signed in who cannot open its new project', async () => {

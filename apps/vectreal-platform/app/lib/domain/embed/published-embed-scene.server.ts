@@ -2,7 +2,7 @@ import { SCENE_THUMBNAIL_FILENAME } from '@vctrl/core'
 
 import { reportServerError } from '../../observability/report-server-error.server'
 import { readEmbedSceneSettings } from '../scene/server/scene-manifest.server'
-import { getPublishedScenePreview } from '../scene/server/scene-preview-repository.server'
+import { getPublishedSceneById } from '../scene/server/scene-preview-repository.server'
 import { buildEmbedUrl } from './embed-snippet'
 import { buildInlineEmbedManifest } from './inline-embed-manifest.server'
 
@@ -22,7 +22,7 @@ export interface PublishedEmbedScene {
 }
 
 export const publishedEmbedSceneDeps = {
-	getPublishedScenePreview,
+	getPublishedSceneById,
 	readEmbedSceneSettings,
 	buildInlineEmbedManifest,
 	reportServerError
@@ -45,7 +45,7 @@ export async function resolvePublishedEmbedScene(
 ): Promise<PublishedEmbedScene | null> {
 	try {
 		const [previewScene, settingsData] = await Promise.all([
-			deps.getPublishedScenePreview(ref.projectId, ref.sceneId),
+			deps.getPublishedSceneById(ref.sceneId),
 			deps.readEmbedSceneSettings(ref.sceneId)
 		])
 		if (!previewScene) return null

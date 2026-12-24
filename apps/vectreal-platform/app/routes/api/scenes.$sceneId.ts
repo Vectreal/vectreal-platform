@@ -12,11 +12,9 @@ import { authorizePreviewRequest } from '../../lib/domain/auth/preview-request-a
 import { billingRefusalResponse } from '../../lib/domain/billing/billing-refusal-response'
 import { resolveRefusalReader } from '../../lib/domain/billing/upgrade-action.server'
 import {
-	canPerformDashboardOperation,
 	DashboardPermissionError,
 	type DashboardOperation
 } from '../../lib/domain/dashboard/dashboard-operations'
-import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { createEmbedAssetUrls } from '../../lib/domain/embed/embed-asset-signature.server'
 import { buildPreviewAssetUrl } from '../../lib/domain/scene/client/preview-scene-endpoint'
 import { readThumbnailUploadExtras } from '../../lib/domain/scene/scene-thumbnail-sizes'
@@ -102,24 +100,9 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 			return authContext
 		}
 
-		if (authContext.mode === 'session') {
-			const membership = await resolveSceneMembership(
-				sceneId,
-				authContext.userId
-			)
-			if (
-				!membership ||
-				membership.projectId !== previewProjectId ||
-				!canPerformDashboardOperation('scene:read', membership)
-			) {
-				return withNoStore(ApiResponse.notFound('Scene not found'))
-			}
-		}
-
-		const previewScene = await getPublishedScenePreview(
-			previewProjectId,
-			sceneId
-		)
+		// Where the scene is, which the address may not name.
+		const { projectId } = authContext
+		const previewScene = await getPublishedScenePreview(projectId, sceneId)
 		const manifestKind = chooseSceneManifestKind({
 			hasPublication: previewScene !== null,
 			caller: authContext.mode
@@ -140,7 +123,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 		const embedAssetUrls = publishedModelRow
 			? createEmbedAssetUrls({
 					sceneId,
-					projectId: previewProjectId,
+					projectId,
 					token:
 						authContext.mode === 'apiKey'
 							? url.searchParams.get('token')?.trim() || null
@@ -150,7 +133,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 		const buildAssetUrl =
 			embedAssetUrls?.buildAssetUrl ??
 			((assetId: string) =>
-				buildPreviewAssetUrl({ sceneId, projectId: previewProjectId, assetId }))
+				buildPreviewAssetUrl({ sceneId, projectId, assetId }))
 		const publication: ManifestPublication | null =
 			previewScene && embedAssetUrls
 				? {
@@ -179,7 +162,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 		} catch (error) {
 			reportServerError(error, {
 				request,
-				properties: { sceneId, projectId: previewProjectId }
+				properties: { sceneId, projectId }
 			})
 			return withNoStore(ApiResponse.serverError('Failed to load scene'))
 		}

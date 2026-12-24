@@ -56,8 +56,9 @@ export function getPublishedScenePreview(projectId: string, sceneId: string) {
 }
 
 /**
- * The same publication, for a caller that proved the scene by other means: a
- * signed asset URL names the scene but carries no project.
+ * The same publication, for a caller that proved the scene by other means, or
+ * reads no project's rules: a signed asset URL, or a page of ours that shows a
+ * scene from config.
  */
 export function getPublishedSceneById(sceneId: string) {
 	return selectPublishedScene(sceneId)

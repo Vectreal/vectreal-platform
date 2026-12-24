@@ -259,7 +259,7 @@ describe('what visitors get of a live scene', () => {
 			for (const id of Object.values(live)) expect(await fetched(id)).toBe(200)
 			for (const id of Object.values(saved)) expect(await fetched(id)).toBe(404)
 
-			expect(await app.findOEmbedScene(projectId, sceneId)).toEqual({
+			expect(await app.findOEmbedScene(sceneId)).toEqual({
 				found: true,
 				title: 'Live name'
 			})
@@ -297,7 +297,7 @@ describe('what visitors get of a live scene', () => {
 		expect(body.settings?.hotspots?.map(({ name }) => name)).toEqual(['Saved'])
 		expect(await fetched(saved.bake)).toBe(200)
 		expect(await fetched(live.bake)).toBe(404)
-		expect(await app.findOEmbedScene(projectId, sceneId)).toMatchObject({
+		expect(await app.findOEmbedScene(sceneId)).toMatchObject({
 			title: 'Saved name'
 		})
 		expect(
