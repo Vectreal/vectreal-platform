@@ -443,8 +443,13 @@ describe('the dashboard scene page', () => {
 		)
 	})
 
-	it('hands the drawer the scene thumbnail, the poster its Viewer summary shows', () => {
-		expect(route).toContain('thumbnailUrl={sceneState.thumbnailUrl ?? null}')
+	it('shows one poster everywhere: the live picture, not a draft of it', () => {
+		expect(route).toContain(
+			'const poster = scenePagePoster(manifest, sceneState.thumbnailUrl)'
+		)
+		expect(route).toContain('thumbnailUrl={poster}')
+		expect(route).toContain('<link rel="preload" as="image" href={poster} />')
+		expect(route.match(/sceneState\.thumbnailUrl/g)).toHaveLength(1)
 	})
 
 	it('hands the drawer the stored presentation, null only when unread', () => {

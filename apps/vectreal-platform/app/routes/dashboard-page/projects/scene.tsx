@@ -19,6 +19,7 @@ import { toSceneRef } from '../../../lib/domain/dashboard/dashboard-confirmation
 import { resolveSceneMembership } from '../../../lib/domain/dashboard/dashboard-permissions.server'
 import { canDeleteScene } from '../../../lib/domain/dashboard/scene-detail-capabilities'
 import { buildTextureThumbnailUrls } from '../../../lib/domain/dashboard/scene-texture-thumbnails'
+import { scenePagePoster } from '../../../lib/domain/embed/embed-poster'
 import { buildInternalPreviewPath } from '../../../lib/domain/embed/embed-snippet'
 import {
 	buildInlineEmbedManifest,
@@ -171,6 +172,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			settingsData instanceof EmbedSettingsReadFailure
 				? null
 				: (settingsData?.settings ?? {}),
+		liveAssets:
+			settingsData instanceof EmbedSettingsReadFailure
+				? []
+				: (settingsData?.assets ?? []).map(toStoredFile),
 		modelAssets: sceneAssets.map(toStoredFile),
 		source: storedAssets.sourceAsset
 			? toStoredFile(storedAssets.sourceAsset)
@@ -308,15 +313,13 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 	const sceneState = metadata.scene
 	const colorScheme = useAppColorScheme()
 
+	const poster = scenePagePoster(manifest, sceneState.thumbnailUrl)
+
 	// Memoized because the viewer is memoized: a fresh object every render would
 	// re-render it on every keystroke in the metadata fields below.
 	const loadingThumbnail = useMemo(
-		() =>
-			toViewerLoadingThumbnail(
-				sceneState.thumbnailUrl,
-				'Scene thumbnail preview'
-			),
-		[sceneState.thumbnailUrl]
+		() => toViewerLoadingThumbnail(poster, 'Scene thumbnail preview'),
+		[poster]
 	)
 
 	const previewPath = buildInternalPreviewPath({
@@ -380,9 +383,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 		  each owns its own overflow - so it is taken back there and only there.
 		*/
 		<div className="pt-1 pb-5 xl:h-full xl:overflow-hidden">
-			{sceneState.thumbnailUrl ? (
-				<link rel="preload" as="image" href={sceneState.thumbnailUrl} />
-			) : null}
+			{poster ? <link rel="preload" as="image" href={poster} /> : null}
 			<div className="grid grid-cols-1 gap-4 xl:h-full xl:min-h-0 xl:grid-cols-[minmax(0,1fr)_auto]">
 				{/*
 				  A `div`, not a `main`. `SidebarInset` renders the dashboard's `main`
@@ -520,7 +521,7 @@ const ScenePage = ({ loaderData }: Route.ComponentProps) => {
 					publishState={publishState}
 					downloadExtras={downloadExtras}
 					presentation={presentation}
-					thumbnailUrl={sceneState.thumbnailUrl ?? null}
+					thumbnailUrl={poster}
 					publisherPath={publisherPath}
 					deleteRef={deleteRef}
 					canDelete={canDeleteScene}

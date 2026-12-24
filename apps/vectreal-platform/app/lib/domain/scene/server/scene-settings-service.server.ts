@@ -45,6 +45,7 @@ import {
 	getHotspotsBySceneSettingsId,
 	getSceneAssetLinks,
 	getSceneSettingsBySceneId,
+	getLiveSceneCopy,
 	getSceneSettingsWithAssetsRow,
 	replaceHotspots,
 	replaceSceneAssets,
@@ -643,6 +644,21 @@ class SceneSettingsService {
 	}
 
 	/**
+	 * What visitors get of a scene: its live copy, or the saved scene when it has
+	 * none. The one read behind the embed manifest, the files an embed may fetch
+	 * and the scene page, so they cannot disagree. A failed read throws.
+	 */
+	async getLiveSceneSettings(sceneId: string) {
+		return (
+			(await this.db.transaction((tx) => getLiveSceneCopy(tx, sceneId))) ??
+			this.getSceneSettingsWithAssetRefs(sceneId, {
+				includeGltfJson: false,
+				readErrors: 'throw'
+			})
+		)
+	}
+
+	/**
 	 * Every file a scene links, without downloading any bytes: the model's
 	 * files, and its kept original and studio finish apart from them.
 	 */
@@ -879,26 +895,34 @@ class SceneSettingsService {
 				: null
 
 			/*
-			  What an embed fetches beside the GLB, from the saved settings an
-			  embed reads live, so every surface adds the same files to the
-			  download size. The GLB itself is not counted here, so its id does
-			  not matter to the sum.
+			  What an embed fetches beside the GLB, from what visitors get, so
+			  every surface adds the same files to the download size. The GLB
+			  itself is not counted here, so its id does not matter to the sum.
 			*/
-			const saved = await getSceneSettingsWithAssetsRow(tx, sceneId)
-			const servedBesideModelBytes = saved
+			const saved = async () => {
+				const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
+				return (
+					row && {
+						assets: row.assets,
+						settings: rowToSceneSettings(
+							row.settings,
+							await getHotspotsBySceneSettingsId(tx, row.settings.id)
+						)
+					}
+				)
+			}
+			const live = (await getLiveSceneCopy(tx, sceneId)) ?? (await saved())
+			const servedBesideModelBytes = live
 				? sideAssetBytes(
 						selectEmbedServableAssets({
 							sceneId,
 							publishedAssetId: '',
-							sceneAssets: saved.assets,
-							bakedShadowAssetId: saved.settings.shadows?.baked?.assetId,
-							presentation: saved.settings.presentation,
-							hotspots: await getHotspotsBySceneSettingsId(
-								tx,
-								saved.settings.id
-							)
+							sceneAssets: live.assets,
+							bakedShadowAssetId: live.settings.shadows?.baked?.assetId,
+							presentation: live.settings.presentation,
+							hotspots: live.settings.hotspots
 						}),
-						saved.assets
+						live.assets
 					)
 				: 0
 

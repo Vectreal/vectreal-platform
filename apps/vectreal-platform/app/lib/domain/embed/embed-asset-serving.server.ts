@@ -97,7 +97,7 @@ export function serveFromPublishedRow(
  * Whether an asset other than the published GLB may go to an embed now.
  *
  * Computed by the same module the embed manifest builds its refs from, and
- * read from the scene's live settings, so it answers for the manifest a
+ * read from what visitors get of the scene, so it answers for the manifest a
  * visitor would get at this moment. Both embed branches ask it, which is what
  * keeps a key holder and a signed URL from disagreeing.
  *
@@ -110,12 +110,12 @@ async function isServableSideAsset(
 	ids: AssetIds,
 	previewScene: PublishedScenePreview
 ): Promise<boolean> {
-	const settingsData = await sceneSettingsService.getSceneSettingsWithAssetRefs(
-		ids.sceneId,
-		{
-			includeGltfJson: false
-		}
-	)
+	const settingsData = await sceneSettingsService
+		.getLiveSceneSettings(ids.sceneId)
+		.catch((error: unknown) => {
+			reportServerError(error, { properties: ids })
+			return null
+		})
 	const servable = selectEmbedServableAssets({
 		sceneId: ids.sceneId,
 		publishedAssetId: previewScene.publishedAssetId,

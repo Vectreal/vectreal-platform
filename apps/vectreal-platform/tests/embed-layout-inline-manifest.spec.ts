@@ -33,7 +33,7 @@ vi.mock(
 
 vi.mock('../app/lib/domain/scene/server/scene-settings-service.server', () => ({
 	sceneSettingsService: {
-		getSceneSettingsWithAssetRefs: vi.fn(),
+		getLiveSceneSettings: vi.fn(),
 		getSceneMetadata: vi.fn(async () => null)
 	}
 }))
@@ -73,9 +73,7 @@ beforeEach(() => {
 		publishedAssetSizeBytes: 3,
 		publishedAssetMetadata: null
 	} as never)
-	vi.mocked(
-		sceneSettingsService.getSceneSettingsWithAssetRefs
-	).mockResolvedValue({
+	vi.mocked(sceneSettingsService.getLiveSceneSettings).mockResolvedValue({
 		meta: null,
 		settings: null,
 		settingsUpdatedAt: null,
@@ -148,9 +146,9 @@ describe('the oEmbed discovery', () => {
 describe('the inline embed manifest', () => {
 	it('is left to the client when the settings cannot be read', async () => {
 		vi.stubEnv('EMBED_ASSET_SIGNING_SECRET', 'secret')
-		vi.mocked(
-			sceneSettingsService.getSceneSettingsWithAssetRefs
-		).mockRejectedValue(new Error('connection reset'))
+		vi.mocked(sceneSettingsService.getLiveSceneSettings).mockRejectedValue(
+			new Error('connection reset')
+		)
 
 		expect(await loadEmbed('?token=vctrl_key')).toBeNull()
 		expect(reportServerError).toHaveBeenCalledOnce()
