@@ -154,7 +154,7 @@ export const PublisherHeader: FC<PublisherHeaderProps> = ({
 				)}
 			</div>
 
-			<div className="flex shrink-0 items-center gap-2">
+			<div className="flex shrink-0 items-center gap-1 sm:gap-2">
 				{/* From `md`: narrower, the label takes the room of the scene's name, and the publish card says it. */}
 				{showSceneControls && isPublished && (
 					<>
