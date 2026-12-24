@@ -21,6 +21,20 @@ vi.mock('../../app/lib/http/auth.server', () => ({
 			: new Response('Unauthorized', { status: 401 })
 }))
 
+/*
+  Two saves at a time, counted in the database, so for every spec file at once:
+  the files run side by side and would refuse each other's saves. The limit has
+  its own spec, `scene-request-guards.server.spec.ts`.
+*/
+vi.mock(
+	'../../app/lib/domain/scene/server/scene-action-guard.server',
+	async (importOriginal) => ({
+		...(await importOriginal<object>()),
+		acquireHeavySceneActionToken: async () => true,
+		releaseHeavySceneActionToken: async () => undefined
+	})
+)
+
 vi.mock('@supabase/supabase-js', () => ({
 	createClient: () => ({
 		storage: {
