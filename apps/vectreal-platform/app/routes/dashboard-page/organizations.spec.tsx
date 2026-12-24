@@ -50,9 +50,9 @@ it('gives each organization one row that leads to it', async () => {
 
 	// Yours first, whatever order they came in.
 	expect(nordform.textContent).toBe(
-		'Nordform4 members • 3 projects • Team planowner'
+		'Nordform4 people • 3 projects • Team planowner'
 	)
-	expect(acme.textContent).toBe('Acme1 member • Free planmember')
+	expect(acme.textContent).toBe('Acme1 person • Free planmember')
 	expect(
 		within(nordform).getByRole('link', { name: /Nordform/ })
 	).toHaveProperty('pathname', '/dashboard/organizations/id-of-Nordform')
