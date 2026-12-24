@@ -77,7 +77,7 @@ export function ProjectCard({
 					{canUpdate ? (
 						<DropdownMenuItem asChild>
 							<Link
-								// Carries the list's view and filters - see the table's edit link.
+								// Carries the list's filters - see the table's edit link.
 								to={{
 									pathname: `/dashboard/projects/edit/${project.id}`,
 									search: location.search

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useFetcher, useLocation } from 'react-router'
 
+import { syncStoredViews } from '../../hooks/use-collection-view'
 import {
 	CONSENT_POLICY_VERSION,
 	type ConsentChoices,
@@ -80,6 +81,8 @@ export function ConsentProvider({ children }: ConsentProviderProps) {
 				setConsentVersion(optimisticPreviousRef.current?.consentVersion ?? null)
 			}
 			optimisticPreviousRef.current = null
+			// The answer has set the cookie by now, or left it as it was.
+			syncStoredViews()
 		}
 	}, [fetcher.state, fetcher.data])
 

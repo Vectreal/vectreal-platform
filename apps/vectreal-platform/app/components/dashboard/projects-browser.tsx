@@ -1,5 +1,4 @@
 import { Button } from '@shared/components/ui/button'
-import { Input } from '@shared/components/ui/input'
 import {
 	Select,
 	SelectContent,
@@ -7,20 +6,17 @@ import {
 	SelectTrigger,
 	SelectValue
 } from '@shared/components/ui/select'
-import {
-	ToggleGroup,
-	ToggleGroupItem
-} from '@shared/components/ui/toggle-group'
-import { LayoutGrid, Rows3, Search, SearchX } from 'lucide-react'
+import { SearchX } from 'lucide-react'
 import { useMemo } from 'react'
 
+import { useCollectionView } from '../../hooks/use-collection-view'
 import { EmptyState } from '../layout-components'
+import { CollectionPlaceholder, CollectionToolbar } from './collection-toolbar'
 import { DataTable } from './data-table'
 import { ProjectCard } from './project-card'
 import { type SceneStatusCounts } from './status-breakdown'
 import { createProjectColumns, type ProjectRow } from './table-columns'
 
-import type { DashboardView } from '../../hooks/use-dashboard-table-state'
 import type { useDashboardTableState } from '../../hooks/use-dashboard-table-state'
 
 /** Everything both layouts need for one project, derived once by the route. */
@@ -77,14 +73,6 @@ interface ProjectsBrowserProps {
 	onRename: (row: ProjectRow) => void
 }
 
-/*
-  One control surface. Search, both filters and the layout toggle sit in a
-  single toolbar above the content, and the same filtered list feeds whichever
-  layout is showing - so switching views cannot change what is in front of you.
-
-  This is why `DataTable` is given no `searchKey`: its built-in search filters
-  the table only, which would silently disagree with the grid.
-*/
 export function ProjectsBrowser({
 	items,
 	organizations,
@@ -97,6 +85,7 @@ export function ProjectsBrowser({
 	onDelete,
 	onRename
 }: ProjectsBrowserProps) {
+	const [view, setView] = useCollectionView('projects')
 	const query = tableState.searchValue.trim().toLowerCase()
 
 	const filtered = useMemo(
@@ -147,17 +136,13 @@ export function ProjectsBrowser({
 
 	return (
 		<div className="space-y-4">
-			<div className="flex flex-wrap items-center gap-2">
-				<div className="relative min-w-48 flex-1">
-					<Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-					<Input
-						placeholder="Search projects..."
-						value={tableState.searchValue}
-						onChange={(event) => tableState.setSearchValue(event.target.value)}
-						className="h-10 rounded-xl pl-9 focus-visible:ring-2"
-					/>
-				</div>
-
+			<CollectionToolbar
+				searchPlaceholder="Search projects..."
+				searchValue={tableState.searchValue}
+				onSearchValueChange={tableState.setSearchValue}
+				view={view}
+				onViewChange={setView}
+			>
 				{/*
 				  The organization filter earns its place only for someone in more
 				  than one - below that it is a control with a single answer.
@@ -202,35 +187,7 @@ export function ProjectsBrowser({
 						))}
 					</SelectContent>
 				</Select>
-
-				<ToggleGroup
-					type="single"
-					value={tableState.view}
-					onValueChange={(value) => {
-						// Radix clears the value when the active item is pressed again.
-						// There is no "no layout" state, so an empty value is ignored.
-						if (value) {
-							tableState.setView(value as DashboardView)
-						}
-					}}
-					className="h-10 w-fit"
-				>
-					<ToggleGroupItem
-						value="grid"
-						aria-label="Grid view"
-						className="size-8 flex-none px-0"
-					>
-						<LayoutGrid className="size-4" />
-					</ToggleGroupItem>
-					<ToggleGroupItem
-						value="table"
-						aria-label="Table view"
-						className="size-8 flex-none px-0"
-					>
-						<Rows3 className="size-4" />
-					</ToggleGroupItem>
-				</ToggleGroup>
-			</div>
+			</CollectionToolbar>
 
 			{/*
 			  The caller only renders this when there is at least one project, so
@@ -248,8 +205,10 @@ export function ProjectsBrowser({
 						</Button>
 					}
 				/>
-			) : tableState.view === 'grid' ? (
-				<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+			) : view === null ? (
+				<CollectionPlaceholder />
+			) : view === 'grid' ? (
+				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{filtered.map((item) => (
 						<ProjectCard
 							key={item.id}
