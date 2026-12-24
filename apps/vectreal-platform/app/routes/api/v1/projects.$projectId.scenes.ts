@@ -23,6 +23,7 @@ import {
 	newSceneCameraOptions,
 	withSceneSettingsDefaults
 } from '../../../constants/viewer-defaults'
+import { SceneAccess } from '../../../lib/domain/access/resource-access.server'
 import { agentActorFrom } from '../../../lib/domain/agent/agent-actor-context'
 import {
 	agentApiError,
@@ -83,11 +84,12 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 export async function action({ request, params, context }: Route.ActionArgs) {
 	const actor = agentActorFrom(context)
 
-	const { projectId } = await resolveAgentProject(
+	const project = await resolveAgentProject(
 		params.projectId,
 		actor,
 		'scene:create'
 	)
+	const { projectId } = project
 
 	const { form, split: gltf, fileSha256 } = await readAgentGlbUpload(request)
 	const input = createSceneInputSchema.safeParse({ name: form.get('name') })
@@ -116,14 +118,10 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 			// one batch named by this attempt's claim.
 			prepare: async ({ claimId }) => {
 				try {
-					const { sceneId } = await prepareSceneUpload(
-						{ action: 'create-scene', targetProjectId: projectId },
-						actor.userId
-					)
+					const scene = SceneAccess.startIn(project)
+					await prepareSceneUpload(scene)
 					const uploads = await uploadSceneAssets(
-						sceneId,
-						actor.userId,
-						projectId,
+						scene,
 						[
 							{
 								fileName: SPLIT_GLTF_FILE_NAME,
@@ -144,7 +142,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 						],
 						claimId
 					)
-					return { sceneId, assetIds: uploads.map((upload) => upload.assetId) }
+					return { scene, assetIds: uploads.map((upload) => upload.assetId) }
 				} catch (error) {
 					const refusal = agentBillingRefusal(
 						error,
@@ -155,12 +153,11 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 					return refusal
 				}
 			},
-			run: async (tx, { sceneId, assetIds }) => {
+			run: async (tx, { scene, assetIds }) => {
+				const { sceneId } = scene
 				// A new scene unlinks nothing, so there is nothing to collect.
 				await sceneSettingsService.saveSceneSettingsWithin(tx, {
-					sceneId,
-					projectId,
-					userId: actor.userId,
+					scene,
 					meta: { name, description: '', thumbnailUrl: '' },
 					// The look an agent's scene always had, with its map compressed and
 					// its cameras limited as every new scene's are.

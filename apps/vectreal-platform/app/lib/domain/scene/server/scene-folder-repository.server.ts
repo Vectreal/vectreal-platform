@@ -9,6 +9,7 @@ import { scenePublished } from '../../../../db/schema/project/scene-published'
 import { sceneSettings } from '../../../../db/schema/project/scene-settings'
 import { scenes } from '../../../../db/schema/project/scenes'
 import { reportServerError } from '../../../observability/report-server-error.server'
+import { lockScene } from '../../access/scene-lock.server'
 import {
 	deleteAssets,
 	selectUnreferencedAssetIds
@@ -37,6 +38,7 @@ import type {
 	SceneLocationFolderOption,
 	SceneMetadataUpdateInput
 } from '../../../../types/api'
+import type { SceneAccess } from '../../access/resource-access.server'
 
 const db = getDbClient()
 
@@ -624,8 +626,7 @@ export function sceneMetadataPatch(params: SceneMetadataUpdateInput) {
 }
 
 export async function updateSceneMetadata(
-	sceneId: string,
-	userId: string,
+	scene: SceneAccess<'scene:update'>,
 	params: SceneMetadataUpdateInput
 ): Promise<typeof scenes.$inferSelect> {
 	const trimmedName = params.name.trim()
@@ -633,23 +634,17 @@ export async function updateSceneMetadata(
 		throw new Error('Scene name is required')
 	}
 
-	const membership = await resolveSceneMembership(sceneId, userId)
-	if (!membership) {
-		throw new Error('Scene not found or access denied')
-	}
-	assertDashboardPermission('scene:update', membership)
+	return db.transaction(async (tx) => {
+		await lockScene(tx, scene)
 
-	const [updatedScene] = await db
-		.update(scenes)
-		.set(sceneMetadataPatch({ ...params, name: trimmedName }))
-		.where(eq(scenes.id, sceneId))
-		.returning()
+		const [updatedScene] = await tx
+			.update(scenes)
+			.set(sceneMetadataPatch({ ...params, name: trimmedName }))
+			.where(eq(scenes.id, scene.sceneId))
+			.returning()
 
-	if (!updatedScene) {
-		throw new Error('Failed to update scene metadata')
-	}
-
-	return updatedScene
+		return updatedScene
+	})
 }
 
 export async function renameSceneFolder(

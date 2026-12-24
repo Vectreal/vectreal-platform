@@ -16,6 +16,7 @@ import { eq, inArray, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { buildSceneThumbnailUrl } from '../../app/lib/domain/scene/scene-thumbnail-url'
+import { saveAccess } from './resolved-access'
 
 import type { Optimizations, SceneSettings } from '@vctrl/core'
 
@@ -118,11 +119,9 @@ describe('thumbnail sizes', () => {
 	}
 
 	/** Commits a save linking `assetIds`, with `thumbnailId` as the thumbnail. */
-	const save = (thumbnailId: string, assetIds: string[]) =>
+	const save = async (thumbnailId: string, assetIds: string[]) =>
 		sceneSettingsService.saveSceneSettingsFromAssetIds({
-			sceneId,
-			projectId,
-			userId,
+			scene: await saveAccess({ sceneId, projectId }, userId),
 			meta: {
 				name: 'Sized',
 				description: '',

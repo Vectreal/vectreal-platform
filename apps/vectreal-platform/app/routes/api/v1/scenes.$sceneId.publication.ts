@@ -15,6 +15,7 @@
 
 import { ApiResponse } from '@shared/utils'
 
+import { lockScene } from '../../../lib/domain/access/scene-lock.server'
 import { agentActorFrom } from '../../../lib/domain/agent/agent-actor-context'
 import { agentBillingRefusal } from '../../../lib/domain/agent/agent-api-response'
 import { recordAgentAudit } from '../../../lib/domain/agent/agent-audit.server'
@@ -22,10 +23,12 @@ import { readAgentGlbUpload } from '../../../lib/domain/agent/agent-glb-upload.s
 import { withIdempotency } from '../../../lib/domain/agent/agent-idempotency.server'
 import { AGENT_OPERATION_SCOPES } from '../../../lib/domain/agent/agent-operation-scopes'
 import { agentGate } from '../../../lib/domain/agent/agent-request.server'
-import { resolveAgentScene } from '../../../lib/domain/agent/agent-resource.server'
+import {
+	changingScene,
+	resolveAgentScene
+} from '../../../lib/domain/agent/agent-resource.server'
 import { reclaimUploadBatch } from '../../../lib/domain/asset/asset-reclaim.server'
 import { resolveRefusalUpgrade } from '../../../lib/domain/billing/upgrade-action.server'
-import { type DashboardOperation } from '../../../lib/domain/dashboard/dashboard-operations'
 import {
 	assertPublishLimits,
 	requirePublishEntitlement
@@ -33,6 +36,7 @@ import {
 import { sceneSettingsService } from '../../../lib/domain/scene/server/scene-settings-service.server'
 import { storePublishedGlb } from '../../../lib/domain/scene/server/scene-upload.operations.server'
 
+import type { SceneAccess } from '../../../lib/domain/access/resource-access.server'
 import type { AgentActor } from '../../../lib/domain/agent/agent-actor.server'
 import type { Route } from './+types/scenes.$sceneId.publication'
 import type { ScenePublication } from '@vctrl/sdk'
@@ -45,25 +49,32 @@ export const middleware = [
 ]
 
 export async function action({ request, params, context }: Route.ActionArgs) {
-	// The gate answers any other method.
-	const operation: DashboardOperation =
-		request.method === 'POST' ? 'scene:publish' : 'scene:unpublish'
-
 	const actor = agentActorFrom(context)
-	const scene = await resolveAgentScene(params.sceneId, actor, operation)
 
-	return operation === 'scene:publish'
-		? publish(request, actor, scene)
-		: unpublish(request, actor, scene)
+	// The gate answers any other method.
+	return request.method === 'POST'
+		? changingScene(async () =>
+				publish(
+					request,
+					actor,
+					await resolveAgentScene(params.sceneId, actor, 'scene:publish')
+				)
+			)
+		: changingScene(async () =>
+				unpublish(
+					request,
+					actor,
+					await resolveAgentScene(params.sceneId, actor, 'scene:unpublish')
+				)
+			)
 }
-
-type ResolvedScene = { sceneId: string; projectId: string }
 
 async function publish(
 	request: Request,
 	actor: AgentActor,
-	{ sceneId, projectId }: ResolvedScene
+	scene: SceneAccess<'scene:publish'>
 ): Promise<Response> {
+	const { sceneId, projectId } = scene
 	const { glb, fileSha256 } = await readAgentGlbUpload(request)
 	// Set only by a run that committed, never by a replay.
 	let replacedAssetId: string | null = null
@@ -80,9 +91,7 @@ async function publish(
 						actor.organizationId
 					)
 					const { assetId } = await storePublishedGlb({
-						sceneId,
-						userId: actor.userId,
-						projectId,
+						scene,
 						bytes: glb,
 						requestId: claimId
 					})
@@ -98,6 +107,9 @@ async function publish(
 				}
 			},
 			run: async (tx, { assetId, effectivePlan }) => {
+				// Before the limits: a refusal is kept under the key, so it has to be
+				// about the project the scene is in.
+				await lockScene(tx, scene)
 				try {
 					await assertPublishLimits(tx, {
 						sceneId,
@@ -118,9 +130,7 @@ async function publish(
 
 				const { record, previousAssetId } =
 					await sceneSettingsService.publishSceneWithin(tx, {
-						sceneId,
-						projectId,
-						userId: actor.userId,
+						scene,
 						publishedAssetId: assetId
 					})
 				await recordAgentAudit(tx, actor, 'scene:publish', sceneId)
@@ -145,8 +155,9 @@ async function publish(
 async function unpublish(
 	request: Request,
 	actor: AgentActor,
-	{ sceneId }: ResolvedScene
+	scene: SceneAccess<'scene:unpublish'>
 ): Promise<Response> {
+	const { sceneId } = scene
 	let revokedAssetId: string | null = null
 
 	const response = await withIdempotency(
@@ -154,7 +165,7 @@ async function unpublish(
 		async (tx) => {
 			revokedAssetId = await sceneSettingsService.revokeScenePublicationWithin(
 				tx,
-				sceneId
+				scene
 			)
 			await recordAgentAudit(tx, actor, 'scene:unpublish', sceneId)
 			// A scene that was never published ends where this one does.

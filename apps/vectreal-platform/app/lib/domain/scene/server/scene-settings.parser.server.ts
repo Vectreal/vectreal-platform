@@ -78,8 +78,9 @@ export class SceneSettingsParser {
 
 	/**
 	 * The ids an upload or prepare action names. Read leniently, unlike the
-	 * commit actions: a value that is not a string is treated as absent, and
-	 * the operations check ownership of whatever survives. A body without a
+	 * commit actions: a value that is not a string is treated as absent. The
+	 * ids are only what the caller sent: `resolveSaveAccess` decides what they
+	 * may be used for. A body without a
 	 * `sceneId` string falls back to the route's.
 	 */
 	static parseSceneUploadRequest(

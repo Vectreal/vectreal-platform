@@ -22,6 +22,8 @@ import { randomUUID } from 'node:crypto'
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { saveAccess } from './resolved-access'
+
 type Schema = typeof import('../../app/db/schema')
 type Db = ReturnType<typeof import('../../app/db/client').getDbClient>
 type SceneOps =
@@ -70,26 +72,19 @@ describe('uploads while billing is read-only', () => {
 			.values({ organizationId: org, plan: 'pro', billingState })
 	}
 
-	const thrownBy = async (
-		request: Parameters<SceneOps['prepareSceneUpload']>[0]
-	) =>
-		sceneOps
-			.prepareSceneUpload(request, ownerId)
-			.catch((e: unknown) => e) as Promise<{
+	const prepareFor = async (
+		request: Parameters<typeof saveAccess>[0],
+		userId = ownerId
+	) => sceneOps.prepareSceneUpload(await saveAccess(request, userId))
+
+	const thrownBy = async (request: Parameters<typeof saveAccess>[0]) =>
+		prepareFor(request).catch((e: unknown) => e) as Promise<{
 			entitlementKey?: string
 			billingState?: string
 			upgradeTo?: string | null
 		}>
 
-	const prepare = () =>
-		sceneOps.prepareSceneUpload(
-			{
-				action: 'prepare-scene-upload',
-				requestId: randomUUID(),
-				targetProjectId: projectId
-			},
-			ownerId
-		)
+	const prepare = () => prepareFor({ targetProjectId: projectId })
 
 	beforeAll(async () => {
 		schema = await import('../../app/db/schema')
@@ -211,13 +206,32 @@ describe('uploads while billing is read-only', () => {
 		  a guard consulting the wrong one of the two would deny identically.
 		*/
 		const thrown = await thrownBy({
-			action: 'prepare-scene-upload',
-			requestId: randomUUID(),
 			targetProjectId: projectId
 		})
 		expect(thrown.entitlementKey).toBe('scene_upload')
 		expect(thrown.billingState).toBe('unpaid')
 	})
+
+	it.each([
+		'uploadSceneAsset',
+		'uploadSceneGltf',
+		'uploadPublishedGlb'
+	] as const)(
+		'refuses the file itself when payment has lapsed (%s)',
+		async (upload) => {
+			await setBillingState('unpaid')
+			const scene = await saveAccess({ targetProjectId: projectId }, ownerId)
+
+			await expect(
+				sceneOps[upload](
+					scene,
+					{ action: 'upload' },
+					new File(['x'], 'scene.bin'),
+					'buffer'
+				)
+			).rejects.toThrow(/payment required to restore access/)
+		}
+	)
 
 	it('refuses an upload while the subscription is paused', async () => {
 		await setBillingState('paused')
@@ -226,8 +240,6 @@ describe('uploads while billing is read-only', () => {
 		)
 
 		const thrown = await thrownBy({
-			action: 'prepare-scene-upload',
-			requestId: randomUUID(),
 			targetProjectId: projectId
 		})
 		expect(thrown.billingState).toBe('paused')
@@ -244,14 +256,9 @@ describe('uploads while billing is read-only', () => {
 		await setBillingState('unpaid', invitedOrgId)
 
 		await expect(
-			sceneOps.prepareSceneUpload(
-				{
-					action: 'prepare-scene-upload',
-					requestId: randomUUID(),
-					sceneId: invitedSceneId
-				},
-				ownerId
-			)
+			prepareFor({
+				sceneId: invitedSceneId
+			})
 		).rejects.toThrow(/payment required to restore access/)
 	})
 
@@ -259,7 +266,7 @@ describe('uploads while billing is read-only', () => {
 		/*
 		  `prepareSceneUpload` mints the scene id and nothing writes the row until
 		  `commit-scene-save`, so every upload of a first save carries an id that
-		  resolves to no project. `resolveSceneAndProject` falls back to
+		  resolves to no project. `resolveSaveAccess` falls back to
 		  `projectId` for exactly that case, and the guard has to read the same
 		  field or it grades the caller's own organization while the bytes land in
 		  this one.
@@ -268,21 +275,16 @@ describe('uploads while billing is read-only', () => {
 		await setBillingState('unpaid', invitedOrgId)
 
 		await expect(
-			sceneOps.prepareSceneUpload(
-				{
-					action: 'prepare-scene-upload',
-					requestId: randomUUID(),
-					sceneId: randomUUID(),
-					projectId: invitedProjectId
-				},
-				ownerId
-			)
+			prepareFor({
+				sceneId: randomUUID(),
+				projectId: invitedProjectId
+			})
 		).rejects.toThrow(/payment required to restore access/)
 	})
 
 	it('ignores a named project when no scene id says the scene will land there', async () => {
 		/*
-		  `resolveSceneAndProject` consults `projectId` only for a scene id whose
+		  `resolveSaveAccess` consults `projectId` only for a scene id whose
 		  row does not exist yet. With no scene id at all it ignores the field and
 		  creates the scene in the caller's own default project, so grading the
 		  named project's organization would be a bypass in one direction - a
@@ -295,23 +297,17 @@ describe('uploads while billing is read-only', () => {
 		*/
 		await setBillingState('unpaid', invitedOrgId)
 
-		const prepared = await sceneOps.prepareSceneUpload(
-			{
-				action: 'prepare-scene-upload',
-				requestId: randomUUID(),
-				projectId: invitedProjectId
-			},
-			ownerId
-		)
+		const prepared = await prepareFor({
+			projectId: invitedProjectId
+		})
 		expect(prepared.projectId).not.toBe(invitedProjectId)
 	})
 
 	it('rejects a scene id that names nothing, without creating an organization', async () => {
 		/*
-		  `resolveSceneAndProject` throws for this shape, so the guard has to as
-		  well. Falling through to the caller's default organization would resolve
-		  it, which for someone who owns none inserts an organization, a membership
-		  and a subscription on the way to a request that cannot succeed.
+		  `resolveSaveAccess` answers null for this shape. Falling through to the
+		  caller's default organization would insert one, with a membership and a
+		  subscription, on the way to a request that cannot succeed.
 		*/
 		/*
 		  Scoped to the stray user. Integration spec files run in parallel against
@@ -328,22 +324,17 @@ describe('uploads while billing is read-only', () => {
 		const before = await ownedByStray()
 
 		/*
-		  As `strayUserId`, who owns no organization. `resolveSceneAndProject`
-		  throws the same sentence for this shape, so the message alone proves
-		  nothing about which function refused - the organization count is the
-		  assertion, and it only moves for a user the fallback would create one
-		  for.
+		  As `strayUserId`, who owns no organization: the count only moves for a
+		  user the fallback would create one for.
 		*/
 		await expect(
-			sceneOps.prepareSceneUpload(
+			prepareFor(
 				{
-					action: 'prepare-scene-upload',
-					requestId: randomUUID(),
 					sceneId: randomUUID()
 				},
 				strayUserId
 			)
-		).rejects.toThrow(/Scene not found with ID/)
+		).rejects.toThrow(/cannot save there/)
 
 		expect((await ownedByStray()).length).toBe(before.length)
 	})
@@ -355,14 +346,9 @@ describe('uploads while billing is read-only', () => {
 		await setBillingState('unpaid')
 		await setBillingState('active', invitedOrgId)
 
-		const prepared = await sceneOps.prepareSceneUpload(
-			{
-				action: 'prepare-scene-upload',
-				requestId: randomUUID(),
-				sceneId: invitedSceneId
-			},
-			ownerId
-		)
+		const prepared = await prepareFor({
+			sceneId: invitedSceneId
+		})
 		expect(prepared.projectId).toBe(invitedProjectId)
 	})
 

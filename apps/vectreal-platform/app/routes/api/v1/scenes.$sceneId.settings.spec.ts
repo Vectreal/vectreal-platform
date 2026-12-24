@@ -13,6 +13,7 @@ import {
 	defaultPresentationOptions,
 	normalizeShadowOptions
 } from '../../../constants/viewer-defaults'
+import { SceneChangedError } from '../../../lib/domain/access/scene-lock.server'
 import { agentActorContext } from '../../../lib/domain/agent/agent-actor-context'
 import { action, loader } from './scenes.$sceneId.settings'
 
@@ -27,6 +28,7 @@ const mocks = vi.hoisted(() => {
 		withIdempotency: vi.fn(),
 		resolveSceneMembership: vi.fn(),
 		runWithSceneWriteLock: vi.fn(),
+		lockScene: vi.fn(),
 		readSceneSettingsWithin: vi.fn(),
 		saveSceneSettingsWithin: vi.fn()
 	}
@@ -40,6 +42,15 @@ vi.mock('../../../lib/domain/agent/agent-request.server', () => ({
 
 const contextFor = (actor: unknown) =>
 	new RouterContextProvider(new Map([[agentActorContext, actor]]))
+vi.mock(
+	'../../../lib/domain/access/scene-lock.server',
+	async (importOriginal) => ({
+		...(await importOriginal<
+			typeof import('../../../lib/domain/access/scene-lock.server')
+		>()),
+		lockScene: mocks.lockScene
+	})
+)
 vi.mock('../../../lib/domain/agent/agent-audit.server', () => ({
 	recordAgentAudit: mocks.recordAgentAudit
 }))
@@ -125,6 +136,15 @@ async function refusal(promise: Promise<unknown>) {
 const savedSettings = () =>
 	mocks.saveSceneSettingsWithin.mock.calls[0][1].settings as SceneSettings
 
+/** The scene as resolved for this user and operation. */
+const sceneFor = (operation: string) =>
+	expect.objectContaining({
+		operation,
+		sceneId: SCENE,
+		projectId: PROJECT,
+		userId: 'user-1'
+	})
+
 beforeEach(() => {
 	for (const fn of Object.values(mocks)) {
 		if (typeof fn === 'function' && 'mockReset' in fn) fn.mockReset()
@@ -155,7 +175,10 @@ describe('GET /api/v1/scenes/:sceneId/settings', () => {
 		const response = await read()
 
 		expect(mocks.resolveSceneMembership).toHaveBeenCalledWith(SCENE, 'user-1')
-		expect(mocks.readSceneSettingsWithin).toHaveBeenCalledWith(tx, SCENE)
+		expect(mocks.readSceneSettingsWithin).toHaveBeenCalledWith(
+			tx,
+			sceneFor('scene:read')
+		)
 		expect(response.headers.get('Cache-Control')).toBe('no-store')
 		const { settings } = apiSuccessSchema(sceneSettingsSchema).parse(
 			await response.json()
@@ -242,9 +265,7 @@ describe('PATCH /api/v1/scenes/:sceneId/settings', () => {
 		expect(mocks.saveSceneSettingsWithin).toHaveBeenCalledWith(
 			tx,
 			expect.objectContaining({
-				sceneId: SCENE,
-				projectId: PROJECT,
-				userId: 'user-1',
+				scene: sceneFor('scene:update'),
 				sceneAssetIds: ['asset-gltf', 'asset-bin', 'asset-bake'],
 				sourceAssetId: 'asset-source'
 			})
@@ -387,6 +408,26 @@ describe('PATCH /api/v1/scenes/:sceneId/settings', () => {
 		expect(
 			mocks.runWithSceneWriteLock.mock.invocationCallOrder[0]
 		).toBeLessThan(mocks.withIdempotency.mock.invocationCallOrder[0])
+	})
+
+	it('holds the scene before it reads what it merges the patch over', async () => {
+		await act(patch({ controls: { autoRotate: true } }))
+
+		expect(mocks.lockScene).toHaveBeenCalledWith(tx, sceneFor('scene:update'))
+		expect(mocks.lockScene.mock.invocationCallOrder[0]).toBeLessThan(
+			mocks.readSceneSettingsWithin.mock.invocationCallOrder[0]
+		)
+	})
+
+	it('answers 409 scene_busy when the scene moved since it was checked', async () => {
+		mocks.saveSceneSettingsWithin.mockRejectedValue(new SceneChangedError())
+
+		const { response, body } = await refusal(
+			act(patch({ controls: { autoRotate: true } }))
+		)
+
+		expect(response.status).toBe(409)
+		expect(body.code).toBe('scene_busy')
 	})
 
 	it('answers 409 scene_busy while another save holds the lock, and saves nothing', async () => {

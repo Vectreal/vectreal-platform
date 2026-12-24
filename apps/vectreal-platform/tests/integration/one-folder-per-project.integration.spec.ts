@@ -22,6 +22,9 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { saveAccess } from './resolved-access'
+
+import type { SceneSaveAccess } from '../../app/lib/domain/access/resource-access.server'
 import type { SceneSettings } from '@vctrl/core'
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -62,8 +65,11 @@ describe('folders a project has one of', () => {
 		return projectId
 	}
 
-	const upload = (projectId: string, byte: number) =>
-		uploadSceneAssets(randomUUID(), ownerId, projectId, [
+	const newScene = (projectId: string) =>
+		saveAccess({ targetProjectId: projectId }, ownerId)
+
+	const upload = (scene: SceneSaveAccess, byte: number) =>
+		uploadSceneAssets(scene, [
 			{
 				fileName: `race-${byte}.bin`,
 				data: new Uint8Array([byte]),
@@ -158,9 +164,11 @@ describe('folders a project has one of', () => {
 	it('gives racing first uploads one asset folder, holding every file', async () => {
 		const projectId = await makeProject()
 
-		const uploads = await race(projectId, () =>
-			Array.from({ length: RACERS }, (_, byte) => upload(projectId, byte))
+		const newScenes = await Promise.all(
+			Array.from({ length: RACERS }, () => newScene(projectId))
 		)
+
+		const uploads = await race(projectId, () => newScenes.map(upload))
 
 		const found = await assetFolders(projectId)
 		expect(found).toHaveLength(1)
@@ -175,15 +183,15 @@ describe('folders a project has one of', () => {
 
 	it('gives racing first scenes one "My Scenes" folder, holding every scene', async () => {
 		const projectId = await makeProject()
-		const [{ assetId }] = await upload(projectId, 9)
-		const sceneIds = Array.from({ length: RACERS }, () => randomUUID())
+		const [{ assetId }] = await upload(await newScene(projectId), 9)
+		const newScenes = await Promise.all(
+			Array.from({ length: RACERS }, () => newScene(projectId))
+		)
 
 		await race(projectId, () =>
-			sceneIds.map((sceneId) =>
+			newScenes.map((scene) =>
 				sceneSettingsService.saveSceneSettingsFromAssetIds({
-					sceneId,
-					projectId,
-					userId: ownerId,
+					scene,
 					meta: { name: 'Race', description: '', thumbnailUrl: '' },
 					settings: {} as SceneSettings,
 					sceneAssetIds: [assetId]
@@ -200,6 +208,8 @@ describe('folders a project has one of', () => {
 			.select({ id: schema.scenes.id })
 			.from(schema.scenes)
 			.where(eq(schema.scenes.folderId, found[0].id))
-		expect(saved.map((row) => row.id).sort()).toEqual([...sceneIds].sort())
+		expect(saved.map((row) => row.id).sort()).toEqual(
+			newScenes.map(({ sceneId }) => sceneId).sort()
+		)
 	})
 })

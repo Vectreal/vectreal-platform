@@ -24,13 +24,17 @@ import { updateSceneSettingsInputSchema } from '@vctrl/sdk'
 
 import { withSceneSettingsDefaults } from '../../../constants/viewer-defaults'
 import { getDbClient } from '../../../db/client'
+import { lockScene } from '../../../lib/domain/access/scene-lock.server'
 import { agentActorFrom } from '../../../lib/domain/agent/agent-actor-context'
 import { agentApiError } from '../../../lib/domain/agent/agent-api-response'
 import { recordAgentAudit } from '../../../lib/domain/agent/agent-audit.server'
 import { withIdempotency } from '../../../lib/domain/agent/agent-idempotency.server'
 import { AGENT_OPERATION_SCOPES } from '../../../lib/domain/agent/agent-operation-scopes'
 import { agentGate } from '../../../lib/domain/agent/agent-request.server'
-import { resolveAgentScene } from '../../../lib/domain/agent/agent-resource.server'
+import {
+	changingScene,
+	resolveAgentScene
+} from '../../../lib/domain/agent/agent-resource.server'
 import { applySceneSettingsPatch } from '../../../lib/domain/scene/scene-settings-patch'
 import { runWithSceneWriteLock } from '../../../lib/domain/scene/server/scene-request-guards.server'
 import { checkHotspotArtwork } from '../../../lib/domain/scene/server/scene-settings-hotspots.parser.server'
@@ -53,14 +57,10 @@ export const middleware = [
 
 export async function loader({ params, context }: Route.LoaderArgs) {
 	const actor = agentActorFrom(context)
-	const { sceneId } = await resolveAgentScene(
-		params.sceneId,
-		actor,
-		'scene:read'
-	)
+	const scene = await resolveAgentScene(params.sceneId, actor, 'scene:read')
 
 	const stored = await getDbClient().transaction((tx) =>
-		sceneSettingsService.readSceneSettingsWithin(tx, sceneId)
+		sceneSettingsService.readSceneSettingsWithin(tx, scene)
 	)
 	if (!stored) throw agentApiError(404, 'not_found', 'No such scene.')
 
@@ -69,11 +69,8 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 
 export async function action({ request, params, context }: Route.ActionArgs) {
 	const actor = agentActorFrom(context)
-	const { sceneId, projectId } = await resolveAgentScene(
-		params.sceneId,
-		actor,
-		'scene:update'
-	)
+	const scene = await resolveAgentScene(params.sceneId, actor, 'scene:update')
+	const { sceneId } = scene
 
 	const body: unknown = await request.json().catch(() => undefined)
 	const input = updateSceneSettingsInputSchema.safeParse(body)
@@ -91,57 +88,63 @@ export async function action({ request, params, context }: Route.ActionArgs) {
 		sceneId,
 		`agent:${actor.grantId}:${crypto.randomUUID()}`,
 		() =>
-			withIdempotency(
-				{ grantId: actor.grantId, request, payload: { sceneId, patch } },
-				async (tx) => {
-					const stored = await sceneSettingsService.readSceneSettingsWithin(
-						tx,
-						sceneId
-					)
-					if (!stored) return agentApiError(404, 'not_found', 'No such scene.')
+			changingScene(() =>
+				withIdempotency(
+					{ grantId: actor.grantId, request, payload: { sceneId, patch } },
+					async (tx) => {
+						// Before the read: the patch is merged over what is read here.
+						await lockScene(tx, scene)
+						const stored = await sceneSettingsService.readSceneSettingsWithin(
+							tx,
+							scene
+						)
+						if (!stored)
+							return agentApiError(404, 'not_found', 'No such scene.')
 
-					// Patched over the scene as served, the document the publisher
-					// loads and saves back, so a PATCH stores what a publisher save of
-					// the same scene would: a legacy shadow row is normalized the way
-					// every read shows it, not re-saved raw.
-					const settings = parseSettingsData({
-						settings: applySceneSettingsPatch(asServed(stored.settings), patch)
-					})
-					if (settings instanceof Response) return asAgentRefusal(settings)
-					// The publisher's save runs this too: hotspot artwork may only
-					// name an asset this scene links.
-					const artworkRefusal = checkHotspotArtwork(
-						settings.hotspots,
-						sceneId,
-						stored.sceneAssetIds
-					)
-					if (artworkRefusal) return asAgentRefusal(artworkRefusal)
-
-					try {
-						// Every link as it is, so nothing is unlinked and nothing needs
-						// collecting after the commit.
-						await sceneSettingsService.saveSceneSettingsWithin(tx, {
-							sceneId,
-							projectId,
-							userId: actor.userId,
-							// A blank name leaves the scene's name alone.
-							meta: { name: '', description: '', thumbnailUrl: '' },
-							settings,
-							sceneAssetIds: stored.sceneAssetIds,
-							sourceAssetId: stored.sourceAssetId
+						// Patched over the scene as served, the document the publisher
+						// loads and saves back, so a PATCH stores what a publisher save of
+						// the same scene would: a legacy shadow row is normalized the way
+						// every read shows it, not re-saved raw.
+						const settings = parseSettingsData({
+							settings: applySceneSettingsPatch(
+								asServed(stored.settings),
+								patch
+							)
 						})
-					} catch (error) {
-						if (!(error instanceof SceneSaveRefusedError)) throw error
-						return agentApiError(400, 'invalid_request', error.message)
-					}
-					await recordAgentAudit(tx, actor, 'scene:update', sceneId)
+						if (settings instanceof Response) return asAgentRefusal(settings)
+						// The publisher's save runs this too: hotspot artwork may only
+						// name an asset this scene links.
+						const artworkRefusal = checkHotspotArtwork(
+							settings.hotspots,
+							sceneId,
+							stored.sceneAssetIds
+						)
+						if (artworkRefusal) return asAgentRefusal(artworkRefusal)
 
-					const saved = await sceneSettingsService.readSceneSettingsWithin(
-						tx,
-						sceneId
-					)
-					return settingsResponse(saved?.settings ?? settings)
-				}
+						try {
+							// Every link as it is, so nothing is unlinked and nothing needs
+							// collecting after the commit.
+							await sceneSettingsService.saveSceneSettingsWithin(tx, {
+								scene,
+								// A blank name leaves the scene's name alone.
+								meta: { name: '', description: '', thumbnailUrl: '' },
+								settings,
+								sceneAssetIds: stored.sceneAssetIds,
+								sourceAssetId: stored.sourceAssetId
+							})
+						} catch (error) {
+							if (!(error instanceof SceneSaveRefusedError)) throw error
+							return agentApiError(400, 'invalid_request', error.message)
+						}
+						await recordAgentAudit(tx, actor, 'scene:update', sceneId)
+
+						const saved = await sceneSettingsService.readSceneSettingsWithin(
+							tx,
+							scene
+						)
+						return settingsResponse(saved?.settings ?? settings)
+					}
+				)
 			),
 		() =>
 			agentApiError(

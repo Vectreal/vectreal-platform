@@ -30,6 +30,8 @@ import {
 	vi
 } from 'vitest'
 
+import { saveAccess } from './resolved-access'
+
 import type { SceneSettings } from '@vctrl/core'
 
 const deleteAssetsSpy = vi.fn()
@@ -93,15 +95,13 @@ describe('a scene that keeps its original', () => {
 		return assetId
 	}
 
-	const save = (
+	const save = async (
 		sceneId: string,
 		sceneAssetIds: string[],
 		sourceAssetId?: string
 	) =>
 		sceneSettingsService.saveSceneSettingsFromAssetIds({
-			sceneId,
-			projectId,
-			userId: ownerId,
+			scene: await saveAccess({ sceneId, projectId }, ownerId),
 			meta: { name: 'Chair', description: '', thumbnailUrl: '' },
 			settings: {} as SceneSettings,
 			sceneAssetIds,

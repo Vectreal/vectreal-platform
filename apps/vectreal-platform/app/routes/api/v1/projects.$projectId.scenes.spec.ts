@@ -282,19 +282,18 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			},
 			expect.objectContaining({ prepare: expect.any(Function) })
 		)
-		expect(mocks.prepareSceneUpload).toHaveBeenCalledWith(
-			expect.objectContaining({ targetProjectId: PROJECT }),
-			'user-1'
-		)
+		// One new scene, minted here, for every step.
+		const [scene] = mocks.prepareSceneUpload.mock.calls[0]
+		expect(scene).toMatchObject({
+			operation: 'scene:create',
+			projectId: PROJECT,
+			userId: 'user-1',
+			isNew: true
+		})
 
-		const [sceneId, userId, projectId, files, batch] =
-			mocks.uploadSceneAssets.mock.calls[0]
-		expect([sceneId, userId, projectId, batch]).toEqual([
-			'scene-9',
-			'user-1',
-			PROJECT,
-			'claim-1'
-		])
+		const [uploadedTo, files, batch] = mocks.uploadSceneAssets.mock.calls[0]
+		expect(uploadedTo).toBe(scene)
+		expect(batch).toBe('claim-1')
 		expect(files.map((file: { fileName: string }) => file.fileName)).toEqual([
 			'scene.gltf',
 			'scene.bin'
@@ -306,9 +305,7 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 		expect(files[1].data).toEqual(new Uint8Array([9, 8, 7, 6]))
 
 		expect(mocks.saveSceneSettingsWithin).toHaveBeenCalledWith(tx, {
-			sceneId: 'scene-9',
-			projectId: PROJECT,
-			userId: 'user-1',
+			scene,
 			meta: { name: 'Chair', description: '', thumbnailUrl: '' },
 			// The legacy defaults, with the environment map compressed and the
 			// new-scene cameras.
@@ -322,13 +319,13 @@ describe('POST /api/v1/projects/:projectId/scenes', () => {
 			tx,
 			actor,
 			'scene:create',
-			'scene-9'
+			scene.sceneId
 		)
 		expect(response.status).toBe(201)
 		expect(response.headers.get('Cache-Control')).toBe('no-store')
 		const body = await response.json()
 		expect(apiSuccessSchema(createdSceneSchema).parse(body).data).toEqual({
-			scene: { id: 'scene-9', projectId: PROJECT, name: 'Chair' }
+			scene: { id: scene.sceneId, projectId: PROJECT, name: 'Chair' }
 		})
 	})
 

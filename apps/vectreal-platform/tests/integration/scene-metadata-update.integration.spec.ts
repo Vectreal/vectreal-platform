@@ -20,6 +20,8 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { sceneAccess } from './resolved-access'
+
 type Schema = typeof import('../../app/db/schema')
 type SceneRepo =
 	typeof import('../../app/lib/domain/scene/server/scene-folder-repository.server')
@@ -91,30 +93,39 @@ describe('updateSceneMetadata', () => {
 	})
 
 	it("keeps the thumbnail through a rename, the title editor's shape", async () => {
-		const updated = await updateSceneMetadata(sceneId, ownerId, {
-			name: 'After',
-			description: 'A description'
-		})
+		const updated = await updateSceneMetadata(
+			await sceneAccess(sceneId, ownerId, 'scene:update'),
+			{
+				name: 'After',
+				description: 'A description'
+			}
+		)
 
 		expect(updated.name).toBe('After')
 		expect(updated.thumbnailUrl).toBe(THUMBNAIL_URL)
 	})
 
 	it('keeps the description when it is omitted', async () => {
-		const updated = await updateSceneMetadata(sceneId, ownerId, {
-			name: 'After'
-		})
+		const updated = await updateSceneMetadata(
+			await sceneAccess(sceneId, ownerId, 'scene:update'),
+			{
+				name: 'After'
+			}
+		)
 
 		expect(updated.description).toBe('A description')
 		expect(updated.thumbnailUrl).toBe(THUMBNAIL_URL)
 	})
 
 	it('clears the thumbnail when the caller sends it empty', async () => {
-		const updated = await updateSceneMetadata(sceneId, ownerId, {
-			name: 'After',
-			description: 'A description',
-			thumbnailUrl: ''
-		})
+		const updated = await updateSceneMetadata(
+			await sceneAccess(sceneId, ownerId, 'scene:update'),
+			{
+				name: 'After',
+				description: 'A description',
+				thumbnailUrl: ''
+			}
+		)
 
 		expect(updated.thumbnailUrl).toBeNull()
 	})
@@ -122,11 +133,14 @@ describe('updateSceneMetadata', () => {
 	it('writes a new thumbnail when the caller sends one', async () => {
 		const next = `/api/scenes/${sceneId}/thumbnail/${randomUUID()}`
 
-		const updated = await updateSceneMetadata(sceneId, ownerId, {
-			name: 'After',
-			description: 'A description',
-			thumbnailUrl: next
-		})
+		const updated = await updateSceneMetadata(
+			await sceneAccess(sceneId, ownerId, 'scene:update'),
+			{
+				name: 'After',
+				description: 'A description',
+				thumbnailUrl: next
+			}
+		)
 
 		expect(updated.thumbnailUrl).toBe(next)
 	})

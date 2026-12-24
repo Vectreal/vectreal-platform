@@ -25,6 +25,8 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { saveAccess } from './resolved-access'
+
 const removedPaths: string[] = []
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -209,11 +211,9 @@ describe('asset reclaim', () => {
 		const firstBatch = randomUUID()
 		const secondBatch = randomUUID()
 		const bytes = new Uint8Array([1, 2, 3, 4, 5])
-		const upload = (requestId: string) =>
+		const upload = async (requestId: string) =>
 			uploadSceneAssets(
-				randomUUID(),
-				ownerId,
-				projectId,
+				await saveAccess({ targetProjectId: projectId }, ownerId),
 				[
 					{
 						fileName: 'shared.bin',
@@ -282,16 +282,14 @@ describe('asset reclaim', () => {
 		// `assertAssetsBelongToProject` throws after the uploads are already
 		// persisted - the shape of a quota or entitlement rejection.
 		const response = await saveSceneSettings(
+			await saveAccess({ sceneId }, ownerId),
 			{
 				action: 'commit-scene-save',
 				requestId,
-				sceneId,
-				projectId,
 				meta: {},
 				settings: {},
 				sceneAssetIds: [randomUUID()]
-			} as never,
-			ownerId
+			} as never
 		)
 
 		expect(response.ok).toBe(false)
@@ -321,17 +319,15 @@ describe('asset reclaim', () => {
 		const original = await seedAsset({ requestId, name: 'source.glb' })
 
 		const response = await saveSceneSettings(
+			await saveAccess({ sceneId }, ownerId),
 			{
 				action: 'commit-scene-save',
 				requestId,
-				sceneId,
-				projectId,
 				meta: { name: 'kept original' },
 				settings: {},
 				sceneAssetIds: [buffer],
 				sourceAssetId: original
-			} as never,
-			ownerId
+			} as never
 		)
 
 		expect(response.ok).toBe(true)

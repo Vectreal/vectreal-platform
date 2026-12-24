@@ -32,6 +32,7 @@ import { lockProject } from '../project/project-lock.server'
 import { assetObjectPath } from './asset-object-path'
 
 import type { SceneAssetBinaryDataMap } from '../../../types/api'
+import type { SceneUploadAccess } from '../access/resource-access.server'
 
 export interface AssetUploadResult {
 	assetId: string
@@ -280,9 +281,7 @@ async function getProjectOrganizationId(projectId: string): Promise<string> {
  * saves avoid unnecessary uploads.
  */
 export async function uploadSceneAssets(
-	sceneId: string,
-	userId: string,
-	projectId: string,
+	{ sceneId, userId, projectId }: SceneUploadAccess,
 	gltfAssets: GLTFAssetData[],
 	requestId?: string
 ): Promise<AssetUploadResult[]> {
