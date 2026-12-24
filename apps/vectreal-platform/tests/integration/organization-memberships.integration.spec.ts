@@ -31,7 +31,8 @@ import type { MembershipRole } from '../../app/lib/domain/dashboard/dashboard-op
 const signedInAs = vi.hoisted(() => ({ userId: '' }))
 
 vi.mock('../../app/lib/domain/auth/auth-loader.server', () => ({
-	loadAuthenticatedUser: async () => ({ user: { id: signedInAs.userId } })
+	loadAuthenticatedUser: async () => ({ user: { id: signedInAs.userId } }),
+	loadAuthenticatedSession: async () => ({ user: { id: signedInAs.userId } })
 }))
 vi.mock('../../app/lib/http/csrf.server', () => ({
 	ensureValidCsrfFormData: async () => null
@@ -41,6 +42,7 @@ type Schema = typeof import('../../app/db/schema')
 type Db = ReturnType<typeof import('../../app/db/client').getDbClient>
 type Page =
 	typeof import('../../app/routes/dashboard-page/organizations.$organizationId')
+type List = typeof import('../../app/routes/dashboard-page/organizations')
 type EndOrganization =
 	typeof import('../../app/lib/domain/organization/end-organization.server')
 type Repository =
@@ -58,6 +60,7 @@ describe('organization memberships', () => {
 	let schema: Schema
 	let db: Db
 	let page: Page
+	let list: List
 	let grants: Grants
 	let repository: Repository
 	let ending: EndOrganization
@@ -138,6 +141,7 @@ describe('organization memberships', () => {
 		db = (await import('../../app/db/client')).getDbClient()
 		page =
 			await import('../../app/routes/dashboard-page/organizations.$organizationId')
+		list = await import('../../app/routes/dashboard-page/organizations')
 		ending =
 			await import('../../app/lib/domain/organization/end-organization.server')
 		repository =
@@ -172,7 +176,7 @@ describe('organization memberships', () => {
 		await db.delete(schema.users).where(inArray(schema.users.id, people))
 	})
 
-	it('sizes the organizations the reader is in, each by its own rows', async () => {
+	it('lists the organizations the reader is in, each with its own size', async () => {
 		await subscribe('business', 'active')
 		await join({ [ana]: 'owner', [ben]: 'admin', [cleo]: 'member' })
 		// A second one she is in, and a third she is not.
@@ -193,16 +197,30 @@ describe('organization memberships', () => {
 			{ organizationId: foreign, name: 'Foreign' }
 		])
 
+		const listFor = async (userId: string) => {
+			signedInAs.userId = userId
+			const { data } = await list.loader({
+				request: new Request('https://app.test/dashboard/organizations')
+			} as never)
+			return Object.fromEntries(
+				data.organizations.map(({ organization, membership, size }) => [
+					organization.id,
+					{ role: membership.role, ...size }
+				])
+			)
+		}
+
 		// Three people and two projects, not their product.
-		expect(await repository.getOrganizationSizesForUser(cleo)).toEqual(
-			new Map([
-				[organizationId, { members: 3, projects: 2, plan: 'business' }],
-				[own, { members: 1, projects: 0, plan: 'free' }]
-			])
-		)
-		expect(await repository.getOrganizationSizesForUser(stranger)).toEqual(
-			new Map()
-		)
+		expect(await listFor(cleo)).toEqual({
+			[organizationId]: {
+				role: 'member',
+				members: 3,
+				projects: 2,
+				plan: 'business'
+			},
+			[own]: { role: 'owner', members: 1, projects: 0, plan: 'free' }
+		})
+		expect(await listFor(stranger)).toEqual({})
 	})
 
 	describe('an organization always keeps an owner', () => {

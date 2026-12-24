@@ -43,7 +43,7 @@ export function RowListItem({
 			>
 				<div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-4">
 					<div className="min-w-0 flex-1">
-						{/* The color is set because `section li` in globals.css mutes it. */}
+						{/* The color is set because `section p` in globals.css mutes it. */}
 						<p className="text-foreground font-medium wrap-anywhere">{title}</p>
 						{detail ? (
 							<p className="text-muted-foreground text-xs wrap-anywhere">

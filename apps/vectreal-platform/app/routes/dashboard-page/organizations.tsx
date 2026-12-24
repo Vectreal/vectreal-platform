@@ -38,14 +38,11 @@ const isOrganizationsRoot = (pathname: string) =>
 	/^\/dashboard\/organizations\/?$/.test(pathname)
 
 /**
- * Reloads after a form, and when the list comes into view: its sizes and plans
- * change while an organization's own page is open. Not on the way into one.
+ * Reloads whenever the list comes into view: sizes, plans and names change
+ * while an organization's own page is open. Not on that page, which shows none
+ * of this.
  */
-export const shouldRevalidate: ShouldRevalidateFunction = ({
-	formMethod,
-	nextUrl
-}) =>
-	(formMethod !== undefined && formMethod !== 'GET') ||
+export const shouldRevalidate: ShouldRevalidateFunction = ({ nextUrl }) =>
 	isOrganizationsRoot(nextUrl.pathname)
 
 export { DashboardErrorBoundary as ErrorBoundary } from '../../components/errors'
