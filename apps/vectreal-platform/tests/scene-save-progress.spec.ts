@@ -488,10 +488,12 @@ describe('what a save reports', () => {
 
 			const error = await result.catch((caught: unknown) => caught)
 			expect(error).toBeInstanceOf(BillingLimitError)
-			expect((error as Error).message).toMatch(/turn off "Keep the original"/)
+			expect((error as Error).message).toMatch(
+				/turn off "Keep the original" in Optimize/
+			)
 			// The notice says the way around it too, beside the press that raises it.
 			expect(limitNoticeOf(error as BillingLimitError)?.body).toMatch(
-				/turn off "Keep the original"/
+				/turn off "Keep the original" in Optimize/
 			)
 			// The press that raises the limit survives the reworded refusal.
 			expect((error as BillingLimitError).upgrade).toEqual({
