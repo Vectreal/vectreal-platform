@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/hooks-v3.6.0...hooks-v3.7.0) (2026-12-24)
+
+
+### Features
+
+* **publisher:** material edits are a scene settings section, applied on every derive ([#1689](https://github.com/Vectreal/vectreal-platform/issues/1689)) ([470f705](https://github.com/Vectreal/vectreal-platform/commit/470f705e6ca55fdd490e412272ad2366c5825e91))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.7.0
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/hooks-v3.5.0...hooks-v3.6.0) (2026-12-05)
 
 

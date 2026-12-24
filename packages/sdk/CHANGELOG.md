@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/sdk-v3.6.0...sdk-v3.7.0) (2026-12-24)
+
+
+### Features
+
+* **billing:** a refusal says where to upgrade, and checkout finds the price itself ([#1728](https://github.com/Vectreal/vectreal-platform/issues/1728)) ([1dcfc1b](https://github.com/Vectreal/vectreal-platform/commit/1dcfc1b639af652ecc16b8a0a264ea5705fa9f35))
+* **core,sdk,publisher:** a material preset replaces the model's metal and roughness texture where the original is kept, with a Keep texture switch beside it ([#1706](https://github.com/Vectreal/vectreal-platform/issues/1706)) ([358ccdc](https://github.com/Vectreal/vectreal-platform/commit/358ccdc887f36cdac7fbc6ae47bacfdcfd5d36ab))
+* **core,viewer:** match and apply material overrides; a material's own shadow choice ([#1688](https://github.com/Vectreal/vectreal-platform/issues/1688)) ([c4d3aee](https://github.com/Vectreal/vectreal-platform/commit/c4d3aeee8c98c4ef868d4d0943e4e91c8bf5a68f))
+* **platform:** projects can be private, and external people open only theirs ([#1813](https://github.com/Vectreal/vectreal-platform/issues/1813)) ([2d3adcd](https://github.com/Vectreal/vectreal-platform/commit/2d3adcd6c237a71e41ac325389c1aace69aa1004))
+* **publisher:** a scene creator can turn on zoom and turn buttons for visitors who cannot drag or pinch ([#1767](https://github.com/Vectreal/vectreal-platform/issues/1767)) ([cb63fa6](https://github.com/Vectreal/vectreal-platform/commit/cb63fa649e15a611b542246d3f11321600297bd4))
+* **publisher:** material edits are a scene settings section, applied on every derive ([#1689](https://github.com/Vectreal/vectreal-platform/issues/1689)) ([470f705](https://github.com/Vectreal/vectreal-platform/commit/470f705e6ca55fdd490e412272ad2366c5825e91))
+* **publisher:** saves of a live scene can stay private until it is published, for people and agents ([#1809](https://github.com/Vectreal/vectreal-platform/issues/1809)) ([211ad3b](https://github.com/Vectreal/vectreal-platform/commit/211ad3b41325b0a6e6160a38f190f9dc792bed0a))
+* **viewer:** a built-in picker switches a model's material variants, as a track while they fit and the camera switcher's stepper when they do not ([#1726](https://github.com/Vectreal/vectreal-platform/issues/1726)) ([7510316](https://github.com/Vectreal/vectreal-platform/commit/75103169aef9f765e6d65c4298d1d025beac9bee))
+* **viewer:** a model's material variants are listed and switched by name from the viewer, the embed SDK and the scene settings ([#1722](https://github.com/Vectreal/vectreal-platform/issues/1722)) ([b5dd34c](https://github.com/Vectreal/vectreal-platform/commit/b5dd34c95928347ad8ae2823691dff36a8108bf9))
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/sdk-v3.5.0...sdk-v3.6.0) (2026-12-05)
 
 
