@@ -39,8 +39,8 @@ const isOrganizationsRoot = (pathname: string) =>
 
 /**
  * Reloads whenever the list comes into view: sizes, plans and names change
- * while an organization's own page is open. Not on that page, which shows none
- * of this.
+ * while an organization's own page is open. That page has a loader of its own
+ * and reads nothing from this one.
  */
 export const shouldRevalidate: ShouldRevalidateFunction = ({ nextUrl }) =>
 	isOrganizationsRoot(nextUrl.pathname)
