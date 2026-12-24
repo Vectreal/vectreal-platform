@@ -242,6 +242,51 @@ interface ApiKeysActionResult {
 	rotatedKey?: OneTimeKeyValue
 }
 
+type ApiKeyIntent = 'revoke' | 'rotate'
+
+/** Each checks the key's own organization, for the role its name asks. */
+const API_KEY_ACTIONS: Record<
+	ApiKeyIntent,
+	(apiKeyId: string, userId: string) => Promise<ApiKeysActionResult>
+> = {
+	revoke: async (apiKeyId, userId) => {
+		await revokeApiKey(apiKeyId, userId)
+		return { success: true, message: 'API key revoked successfully' }
+	},
+
+	rotate: async (apiKeyId, userId) => {
+		const rotated = await rotateApiKey({ apiKeyId, userId })
+
+		/*
+		  Carried as its own field rather than in the flash message, because a
+		  toast disappears on a timer and this is the one screen that shows the
+		  key in full. It is on the row too, encrypted, but nothing here reads
+		  it back - that would be a round trip to re-fetch what this response
+		  already holds.
+		*/
+		return {
+			success: true,
+			message: 'API key rotated.',
+			rotatedKey: {
+				plaintext: rotated.plaintext,
+				name: rotated.apiKey.name,
+				/*
+				  Read off what was actually written, not assumed. The cipher
+				  returns null rather than throwing when
+				  `EMBED_TOKEN_ENCRYPTION_KEY` is unset, so a rotation can
+				  succeed and still leave nothing to read back - and the dialog
+				  has to say so instead of promising this list will show it.
+				*/
+				recoverable: rotated.apiKey.encryptedKey !== null
+			}
+		}
+	}
+}
+
+function isApiKeyIntent(intent: unknown): intent is ApiKeyIntent {
+	return typeof intent === 'string' && Object.hasOwn(API_KEY_ACTIONS, intent)
+}
+
 export async function action({ request }: Route.ActionArgs) {
 	const { user } = await loadAuthenticatedUser(request)
 	const formData = await request.formData()
@@ -250,56 +295,18 @@ export async function action({ request }: Route.ActionArgs) {
 		return csrfCheck
 	}
 
-	const intent = formData.get('intent') as string
+	const intent = formData.get('intent')
+	if (!isApiKeyIntent(intent)) {
+		return data<ApiKeysActionResult>({ error: 'Invalid intent' })
+	}
+
+	const apiKeyId = formData.get('apiKeyId')
+	if (typeof apiKeyId !== 'string' || !apiKeyId) {
+		return data<ApiKeysActionResult>({ error: 'API key ID is required' })
+	}
 
 	try {
-		const apiKeyId = formData.get('apiKeyId') as string
-
-		if (intent === 'revoke') {
-			if (!apiKeyId) {
-				return data<ApiKeysActionResult>({ error: 'API key ID is required' })
-			}
-
-			await revokeApiKey(apiKeyId, user.id)
-			return data<ApiKeysActionResult>({
-				success: true,
-				message: 'API key revoked successfully'
-			})
-		}
-
-		if (intent === 'rotate') {
-			if (!apiKeyId) {
-				return data<ApiKeysActionResult>({ error: 'API key ID is required' })
-			}
-
-			const rotated = await rotateApiKey({ apiKeyId, userId: user.id })
-
-			/*
-			  Carried as its own field rather than in the flash message, because a
-			  toast disappears on a timer and this is the one screen that shows the
-			  key in full. It is on the row too, encrypted, but nothing here reads
-			  it back - that would be a round trip to re-fetch what this response
-			  already holds.
-			*/
-			return data<ApiKeysActionResult>({
-				success: true,
-				message: 'API key rotated.',
-				rotatedKey: {
-					plaintext: rotated.plaintext,
-					name: rotated.apiKey.name,
-					/*
-						  Read off what was actually written, not assumed. The cipher
-						  returns null rather than throwing when
-						  `EMBED_TOKEN_ENCRYPTION_KEY` is unset, so a rotation can
-						  succeed and still leave nothing to read back - and the dialog
-						  has to say so instead of promising this list will show it.
-						*/
-					recoverable: rotated.apiKey.encryptedKey !== null
-				}
-			})
-		}
-
-		return data<ApiKeysActionResult>({ error: 'Invalid intent' })
+		return data(await API_KEY_ACTIONS[intent](apiKeyId, user.id))
 	} catch (error) {
 		return data<ApiKeysActionResult>({
 			error: error instanceof Error ? error.message : 'An error occurred'

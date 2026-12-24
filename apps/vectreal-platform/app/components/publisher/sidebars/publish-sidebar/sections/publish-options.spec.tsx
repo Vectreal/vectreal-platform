@@ -72,6 +72,9 @@ const mocks = vi.hoisted(() => ({
 	optimizerReport: null as unknown
 }))
 
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'csrf-token'
+}))
 vi.mock('@vctrl/hooks/use-load-model', () => ({
 	useModelContext: () => ({
 		optimizer: {

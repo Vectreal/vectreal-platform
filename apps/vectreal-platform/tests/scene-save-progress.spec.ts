@@ -57,10 +57,12 @@ const runSave = async (
 ) => {
 	const events: SaveProgressEvent[] = []
 	const uploadedNames: string[] = []
+	const tokens: unknown[] = []
 	let commit: FormData | null = null
 	let nextId = 0
 
 	stubSceneApi(async (form) => {
+		tokens.push(form.get('csrf'))
 		const action = form.get('action')
 		if (action === 'prepare-scene-upload') {
 			return ok({
@@ -97,6 +99,7 @@ const runSave = async (
 
 	const result = executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: 's1',
 		currentSettings: {} as never,
 		sceneMetaState: { name: 'Chair' } as never,
@@ -118,6 +121,7 @@ const runSave = async (
 		result,
 		events,
 		uploadedNames,
+		tokens,
 		commitForm: () => commit as FormData | null
 	}
 }
@@ -145,6 +149,17 @@ const fold = (events: SaveProgressEvent[]) =>
 
 const added = (events: SaveProgressEvent[]) =>
 	events.flatMap((event) => (event.type === 'file-added' ? [event.file] : []))
+
+it("sends the page's token with every request of a save", async () => {
+	const { result, uploadedNames, tokens } = await runSave(
+		new Map([['a.png', new Uint8Array([1])]])
+	)
+	await result
+
+	// The files, and the prepare and commit around them.
+	expect(tokens).toHaveLength(uploadedNames.length + 2)
+	expect(new Set(tokens)).toEqual(new Set(['csrf-token']))
+})
 
 describe('what a save reports', () => {
 	beforeEach(() => {

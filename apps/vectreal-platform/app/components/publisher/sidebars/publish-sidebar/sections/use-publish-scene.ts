@@ -3,6 +3,7 @@ import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useRevalidator } from 'react-router'
+import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
 
 import {
@@ -75,6 +76,7 @@ export function usePublishScene({
 	sceneId?: string
 	saveSceneSettings: SaveSceneFn
 }): PublishSceneController {
+	const csrfToken = useAuthenticityToken()
 	const [failure, setFailure] = useState<{
 		sceneId?: string
 		message: string
@@ -248,6 +250,7 @@ export function usePublishScene({
 			reportUpload(0)
 			const publishResult = await publishSceneFromGlb({
 				sceneId: targetSceneId,
+				csrfToken,
 				baseFileName: baseName,
 				glbData,
 				onUploadProgress: reportUpload,
@@ -331,6 +334,7 @@ export function usePublishScene({
 			return
 		}
 	}, [
+		csrfToken,
 		optimizer,
 		saveSceneSettings,
 		hasUnsavedChanges,

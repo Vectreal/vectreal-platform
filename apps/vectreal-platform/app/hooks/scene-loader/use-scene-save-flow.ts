@@ -1,5 +1,6 @@
 import { useAtomValue, useSetAtom, useStore } from 'jotai/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAuthenticityToken } from 'remix-utils/csrf/react'
 
 import {
 	isBillingLimitError,
@@ -39,6 +40,7 @@ export const useSceneSaveFlow = ({
 	optimizationState,
 	actions
 }: UseSceneSaveFlowArgs) => {
+	const csrfToken = useAuthenticityToken()
 	const {
 		hasModel,
 		isOpeningSavedScene,
@@ -164,6 +166,7 @@ export const useSceneSaveFlow = ({
 				try {
 					const result = await executeSceneSaveOrchestrator({
 						userId,
+						csrfToken,
 						currentSceneId,
 						currentSettings,
 						sceneMetaState,
@@ -234,6 +237,7 @@ export const useSceneSaveFlow = ({
 			capturedThumbnailFrame,
 			captureShadowBake,
 			createRequestId,
+			csrfToken,
 			currentSceneId,
 			currentSettings,
 			dispatchSaveProgress,

@@ -22,6 +22,10 @@ import {
 
 import type { ScenePublishStateResponse } from '../../../types/api'
 
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'csrf-token'
+}))
+
 globalThis.ResizeObserver ??= class {
 	observe() {}
 	unobserve() {}
@@ -48,6 +52,9 @@ const PUBLISHED: ScenePublishStateResponse = {
 	publishedAssetSizeBytes: 4_200_000
 }
 
+/** What the revoke fetcher sent, newest last. */
+const revokeForms: FormData[] = []
+
 function renderSection(
 	publishState: ScenePublishStateResponse,
 	action: PublishingAction,
@@ -65,7 +72,13 @@ function renderSection(
 			)
 		},
 		// What the revoke fetcher posts to.
-		{ path: '/api/scenes/:sceneId', action: () => ({ success: true }) }
+		{
+			path: '/api/scenes/:sceneId',
+			action: async ({ request }) => {
+				revokeForms.push(await request.formData())
+				return { success: true }
+			}
+		}
 	])
 	return render(<RouterProvider router={router} />)
 }
@@ -374,6 +387,7 @@ describe('revoking', () => {
 		expect(await screen.findByText('Live')).not.toBeNull()
 		await revoke()
 
+		expect(revokeForms.at(-1)?.get('csrf')).toBe('csrf-token')
 		const drafts = onStateChange.mock.calls.filter(
 			([next]) => next.status === 'draft'
 		)

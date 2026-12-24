@@ -121,7 +121,7 @@ describe('the session manifest branch', () => {
 		const gate = preview.indexOf('await resolveSceneMembership(')
 		expect(gate).toBeGreaterThan(-1)
 		expect(preview.slice(gate)).toMatch(
-			/^[^}]*if \(!membership \|\| membership\.projectId !== previewProjectId\) \{\s*return withNoStore\(ApiResponse\.notFound/
+			/^[^}]*if \(\s*!membership \|\|\s*membership\.projectId !== previewProjectId \|\|\s*!canPerformDashboardOperation\('scene:read', membership\)\s*\) \{\s*return withNoStore\(ApiResponse\.notFound/
 		)
 		expect(gate).toBeLessThan(preview.indexOf('getPublishedScenePreview('))
 		expect(preview).not.toContain('getScene(')
@@ -432,7 +432,7 @@ describe('the /preview document', () => {
 
 	it('gates on membership of this scene, in this project', () => {
 		expect(layout).toMatch(
-			/if \(!membership \|\| membership\.projectId !== projectId\) \{\s*throw sceneNotFound\(\)/
+			/if \(\s*!membership \|\|\s*membership\.projectId !== projectId \|\|\s*!canPerformDashboardOperation\('scene:read', membership\)\s*\) \{\s*throw sceneNotFound\(\)/
 		)
 		expect(layout).not.toContain('getScene(')
 	})

@@ -52,6 +52,9 @@ Element.prototype.scrollIntoView ??= () => {}
   is mounted at all, and a real one would drag two fetchers and a key hook in to
   answer that question.
 */
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'csrf-token'
+}))
 vi.mock('../../embed/embed-options-panel', () => ({
 	EmbedOptionsPanel: ({
 		sceneId,

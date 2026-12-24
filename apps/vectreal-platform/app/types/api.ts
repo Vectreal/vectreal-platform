@@ -1,8 +1,7 @@
 import { ContentType, HttpStatusCode } from '@vctrl/core'
 
-import { assets, sceneSettings } from '../db/schema'
-
 import type { SceneSummary } from '../components/dashboard/scene-card'
+import type { assets, sceneSettings } from '../db/schema'
 import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
 import type { User } from '@supabase/supabase-js'

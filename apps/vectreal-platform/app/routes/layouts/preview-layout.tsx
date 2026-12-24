@@ -8,6 +8,7 @@ import {
 } from 'react-router'
 
 import { RouteErrorState } from '../../components/not-found'
+import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { hasPreviewTokenCredential } from '../../lib/domain/embed/embed-access-policy'
 import { buildEmbedPath } from '../../lib/domain/embed/embed-snippet'
@@ -76,7 +77,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	}
 
 	const membership = await resolveSceneMembership(sceneId, sessionAuth.user.id)
-	if (!membership || membership.projectId !== projectId) {
+	if (
+		!membership ||
+		membership.projectId !== projectId ||
+		!canPerformDashboardOperation('scene:read', membership)
+	) {
 		throw sceneNotFound()
 	}
 

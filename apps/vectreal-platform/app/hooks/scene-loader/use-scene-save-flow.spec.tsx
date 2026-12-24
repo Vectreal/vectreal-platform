@@ -46,6 +46,9 @@ const {
 	recordSavedSource: vi.fn()
 }))
 
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'csrf-token'
+}))
 vi.mock('jotai/react', async () => {
 	const actual =
 		await vi.importActual<typeof import('jotai/react')>('jotai/react')
@@ -345,6 +348,19 @@ describe('useSceneSaveFlow', () => {
 
 		expect(mockExecuteSceneSaveOrchestrator).toHaveBeenCalledWith(
 			expect.objectContaining({ onProgress: dispatchSaveProgress })
+		)
+	})
+
+	it("hands the save the page's token", async () => {
+		mockExecuteSceneSaveOrchestrator.mockResolvedValue({ unchanged: true })
+		const apiRef = renderHarness()
+
+		await act(async () => {
+			await apiRef.current?.saveSceneSettings()
+		})
+
+		expect(mockExecuteSceneSaveOrchestrator).toHaveBeenCalledWith(
+			expect.objectContaining({ csrfToken: 'csrf-token' })
 		)
 	})
 

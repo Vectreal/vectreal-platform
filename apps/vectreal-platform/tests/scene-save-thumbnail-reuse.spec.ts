@@ -84,6 +84,7 @@ async function save(
 
 	await executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: 's1',
 		currentSettings: settings.current ?? {},
 		sceneMetaState: settings.pendingCapture

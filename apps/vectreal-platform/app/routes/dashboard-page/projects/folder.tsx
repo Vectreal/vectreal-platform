@@ -35,7 +35,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		throw new Response('Project not found', { status: 404 })
 	}
 
-	if (!folder) {
+	if (!folder || folder.projectId !== projectId) {
 		throw new Response('Folder not found', { status: 404 })
 	}
 

@@ -89,6 +89,7 @@ const runSave = async (
 
 	await executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: 's1',
 		currentSettings: {} as never,
 		sceneMetaState: { name: 'Chair' } as never,

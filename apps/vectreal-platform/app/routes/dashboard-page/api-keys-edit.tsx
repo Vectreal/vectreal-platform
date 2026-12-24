@@ -51,6 +51,7 @@ import {
 	getRecommendedUpgrade
 } from '../../lib/domain/billing/entitlement-service.server'
 import { resolveUpgradeAction } from '../../lib/domain/billing/upgrade-action.server'
+import { DashboardPermissionError } from '../../lib/domain/dashboard/dashboard-operations'
 import { getUserProjects } from '../../lib/domain/project/project-repository.server'
 import { ensureValidCsrfFormData } from '../../lib/http/csrf.server'
 import { Route } from './+types/api-keys-edit'
@@ -81,7 +82,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	}
 
 	const [apiKeyData, userProjects] = await Promise.all([
-		getApiKeyById(keyId, user.id),
+		getApiKeyById(keyId, user.id).catch((error: unknown) => {
+			if (!(error instanceof DashboardPermissionError)) throw error
+			throw new Response(error.message, { status: 403 })
+		}),
 		getUserProjects(user.id)
 	])
 
@@ -202,6 +206,13 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 		return redirect('/dashboard/api-keys')
 	} catch (error) {
+		// The 404 above, which is an answer of its own.
+		if (error instanceof Response) throw error
+		if (error instanceof DashboardPermissionError) {
+			// No error status, so the loader runs again and refuses the page.
+			return data({ error: error.message })
+		}
+
 		// Handle Zod validation errors
 		if (error instanceof ZodError) {
 			const fieldErrors: Record<string, string> = {}
