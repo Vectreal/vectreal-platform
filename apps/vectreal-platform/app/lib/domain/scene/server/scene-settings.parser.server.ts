@@ -1,7 +1,6 @@
 import { ApiResponse } from '@shared/utils'
 
 import { UUID_REGEX } from '../../../../constants/utility-constants'
-import { normalizePresentationSettings } from '../scene-presentation'
 import {
 	parseGltfJson,
 	parseInitialSceneBytes,
@@ -20,7 +19,6 @@ import { checkHotspotArtwork } from './scene-settings-hotspots.parser.server'
 import { parseSettingsData } from './scene-settings-payload.parser.server'
 
 import type { SceneSettingsRequest } from '../../../../types/api'
-import type { ScenePresentationSettings } from '@vctrl/core'
 
 /** The ids an upload or prepare action carries; it has no settings payload. */
 export interface SceneUploadRequest {
@@ -62,18 +60,6 @@ export class SceneSettingsParser {
 		}
 
 		return { name, description }
-	}
-
-	/** The dashboard's single-field presentation write. */
-	static parseScenePresentationUpdate(
-		requestData: Record<string, unknown>
-	): ScenePresentationSettings | Response {
-		const presentation = normalizePresentationSettings(requestData.presentation)
-		if (!presentation) {
-			return ApiResponse.badRequest('Presentation settings are required')
-		}
-
-		return presentation
 	}
 
 	/**

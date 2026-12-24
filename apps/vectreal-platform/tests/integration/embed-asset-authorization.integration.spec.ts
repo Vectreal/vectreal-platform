@@ -32,7 +32,8 @@ import {
 	buildHotspotArtworkUrl,
 	hotspotArtworkFileName
 } from '../../app/lib/domain/scene/hotspot-artwork'
-import { sceneAccess } from './resolved-access'
+
+import type { ScenePresentationSettings } from '@vctrl/core'
 
 /*
   Storage and the session are faked at their boundaries: the session asset
@@ -67,8 +68,6 @@ type AssetRoute =
 	typeof import('../../app/routes/api/scenes.$sceneId.assets.$assetId')
 type ThumbnailRoute =
 	typeof import('../../app/routes/api/scenes.$sceneId.thumbnail.$assetId')
-type SettingsRepository =
-	typeof import('../../app/lib/domain/scene/server/scene-settings-repository.server')
 type Manifest =
 	typeof import('../../app/lib/domain/scene/server/scene-manifest.server')
 type PreviewRepo =
@@ -88,7 +87,6 @@ describe('embed asset authorization', () => {
 	let toPublishedModelRow: PreviewRepo['toPublishedModelRow']
 	let sceneSettingsService: SettingsService['sceneSettingsService']
 	let assetLoader: AssetRoute['loader']
-	let updateScenePresentation: SettingsRepository['updateScenePresentation']
 	let db: Db
 
 	const ownerId = randomUUID()
@@ -104,14 +102,11 @@ describe('embed asset authorization', () => {
 	const bakeAssetId = randomUUID()
 	const thumbnailAssetId = randomUUID()
 
-	const setPresentation = async (
-		patch: Parameters<typeof updateScenePresentation>[1],
-		id: string = sceneId
-	) =>
-		updateScenePresentation(
-			await sceneAccess(id, ownerId, 'scene:update'),
-			patch
-		)
+	const setPresentation = (presentation: ScenePresentationSettings) =>
+		db
+			.update(schema.sceneSettings)
+			.set({ presentation })
+			.where(eq(schema.sceneSettings.id, settingsId))
 
 	beforeAll(async () => {
 		schema = await import('../../app/db/schema')
@@ -123,8 +118,6 @@ describe('embed asset authorization', () => {
 			await import('../../app/lib/domain/scene/server/scene-settings-service.server'))
 		;({ loader: assetLoader } =
 			await import('../../app/routes/api/scenes.$sceneId.assets.$assetId'))
-		;({ updateScenePresentation } =
-			await import('../../app/lib/domain/scene/server/scene-settings-repository.server'))
 		db = (await import('../../app/db/client')).getDbClient()
 
 		await db.insert(schema.users).values({
@@ -880,76 +873,6 @@ describe('embed asset authorization', () => {
 
 			expect(response.status).toBe(200)
 			expect(await response.text()).toBe(`smoke/${publishedAssetId}.glb`)
-		})
-	})
-
-	describe('the presentation write', () => {
-		afterAll(async () => {
-			await db
-				.update(schema.sceneSettings)
-				.set({ presentation: null })
-				.where(eq(schema.sceneSettings.id, settingsId))
-		})
-
-		it('merges one field and keeps the others', async () => {
-			await db
-				.update(schema.sceneSettings)
-				.set({ presentation: { showInfoPopover: false } })
-				.where(eq(schema.sceneSettings.id, settingsId))
-
-			const updated = await setPresentation({
-				showLoadingThumbnail: true
-			})
-
-			expect(updated).toEqual({
-				showInfoPopover: false,
-				showLoadingThumbnail: true
-			})
-			const [row] = await db
-				.select({ presentation: schema.sceneSettings.presentation })
-				.from(schema.sceneSettings)
-				.where(eq(schema.sceneSettings.id, settingsId))
-			expect(row.presentation).toEqual(updated)
-		})
-
-		it('writes into a scene that stored no presentation at all', async () => {
-			await db
-				.update(schema.sceneSettings)
-				.set({ presentation: null })
-				.where(eq(schema.sceneSettings.id, settingsId))
-
-			expect(await setPresentation({ showLoadingThumbnail: false })).toEqual({
-				showLoadingThumbnail: false
-			})
-		})
-
-		it("moves the settings timestamp the manifest's ETag is keyed on", async () => {
-			const stale = new Date('2026-01-01T00:00:00.000Z')
-			await db
-				.update(schema.sceneSettings)
-				.set({ updatedAt: stale })
-				.where(eq(schema.sceneSettings.id, settingsId))
-
-			await setPresentation({ showLoadingThumbnail: true })
-
-			const [row] = await db
-				.select({ updatedAt: schema.sceneSettings.updatedAt })
-				.from(schema.sceneSettings)
-				.where(eq(schema.sceneSettings.id, settingsId))
-			expect(row.updatedAt.getTime()).toBeGreaterThan(stale.getTime())
-		})
-
-		it('answers null for a scene with no settings row', async () => {
-			const unsavedId = randomUUID()
-			await db.insert(schema.scenes).values({
-				id: unsavedId,
-				projectId,
-				folderId: null,
-				name: 'Never saved'
-			})
-			expect(
-				await setPresentation({ showLoadingThumbnail: true }, unsavedId)
-			).toBeNull()
 		})
 	})
 })

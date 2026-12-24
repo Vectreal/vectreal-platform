@@ -12,15 +12,13 @@ import {
 	SceneSettingsUpsertInput,
 	SceneSettingsWithAssets
 } from '../../../../types/api'
-import { lockScene } from '../../access/scene-lock.server'
 import { SCENE_ASSET_ROLE, sceneAssetRole } from '../scene-asset-roles'
 import { withSceneCameraKinds } from '../scene-camera'
 import { columnBackedSceneSettings } from '../scene-settings-comparison'
 import { withVectorTuples } from '../scene-vector'
 
-import type { SceneAccess } from '../../access/resource-access.server'
 import type { EverySceneSettingsSection } from '../scene-settings-sections'
-import type { HotspotDefinition, ScenePresentationSettings } from '@vctrl/core'
+import type { HotspotDefinition } from '@vctrl/core'
 import type { ExtractTablesWithRelations } from 'drizzle-orm'
 import type { PgTransaction } from 'drizzle-orm/pg-core'
 import type { PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js'
@@ -77,34 +75,6 @@ export async function getSceneSettingsBySceneId(
 		.limit(1)
 
 	return settings[0] || null
-}
-
-/**
- * Merges `patch` into a scene's stored presentation, leaving every field it
- * does not name as it was. Null when the scene has no settings row.
- *
- * The merge is one statement, so no other field is written back from an older
- * read. `updated_at` moves with it, because the manifest's ETag is
- * keyed on it: a toggle that left it alone would be revalidated away as a 304.
- */
-export async function updateScenePresentation(
-	scene: SceneAccess<'scene:update'>,
-	patch: ScenePresentationSettings
-): Promise<ScenePresentationSettings | null> {
-	return getDbClient().transaction(async (tx) => {
-		await lockScene(tx, scene)
-
-		const [row] = await tx
-			.update(sceneSettings)
-			.set({
-				presentation: sql`(coalesce(${sceneSettings.presentation}::jsonb, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)::json`,
-				updatedAt: sql`now()`
-			})
-			.where(eq(sceneSettings.sceneId, scene.sceneId))
-			.returning({ presentation: sceneSettings.presentation })
-
-		return row ? (row.presentation ?? {}) : null
-	})
 }
 
 export async function getSceneSettingsWithAssetsRow(
