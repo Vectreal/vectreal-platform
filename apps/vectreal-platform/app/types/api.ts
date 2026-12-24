@@ -93,10 +93,21 @@ export interface SceneSettingsRequest extends Partial<BaseSceneParams> {
 	readonly sceneAssetIds?: string[]
 	/** The kept original, linked apart from the model's assets. */
 	readonly sourceAssetId?: string
+	/** Absent on a publish that keeps the GLB that is live. */
 	readonly publishedAssetId?: string
+	readonly madeFrom?: PublishedFrom
+	/** See `keepLiveVersion`. */
+	readonly promisedPrivate?: boolean
 	readonly optimizationReport?: OptimizationReport
 	readonly optimizationSettings?: Optimizations
 	readonly initialSceneBytes?: number
+}
+
+/** A save as a publish names it: a rename moves no settings time. */
+export interface PublishedFrom {
+	readonly settingsUpdatedAt: string | null
+	readonly name: string
+	readonly description: string
 }
 
 /** Parameters for retrieving scene settings. */
@@ -198,6 +209,8 @@ export interface SaveSceneSettingsResponse {
 	readonly stats: SceneStatsData | null
 	readonly currentLocation?: SceneCurrentLocation
 	readonly unchanged?: boolean
+	/** Whether visitors keep the published version until the next publish. */
+	readonly savesArePrivate: boolean
 	readonly [key: string]: unknown
 }
 
@@ -205,6 +218,8 @@ export interface PublishSceneResponse {
 	readonly sceneId: string
 	readonly stats: SceneStatsData | null
 	readonly asset?: unknown
+	/** As on a save, for the ones after this publish. */
+	readonly savesArePrivate: boolean
 	readonly [key: string]: unknown
 }
 

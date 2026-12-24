@@ -7,6 +7,7 @@ import {
 	parseOptimizationReportField,
 	parseOptimizationSettings,
 	parseProjectId,
+	parseMadeFrom,
 	parsePublishedAssetId,
 	parseSceneAssetIds,
 	parseSceneMeta,
@@ -172,6 +173,10 @@ export class SceneSettingsParser {
 				if (publishedAssetId instanceof Response) {
 					return publishedAssetId
 				}
+				const madeFrom = parseMadeFrom(requestData)
+				if (madeFrom instanceof Response) {
+					return madeFrom
+				}
 				return {
 					action,
 					requestId,
@@ -181,7 +186,8 @@ export class SceneSettingsParser {
 					targetFolderId: undefined,
 					settings: undefined,
 					gltfJson: undefined,
-					publishedAssetId
+					publishedAssetId,
+					madeFrom
 				}
 			}
 
@@ -262,6 +268,7 @@ export class SceneSettingsParser {
 					settings,
 					sceneAssetIds,
 					sourceAssetId,
+					promisedPrivate: String(requestData.promisedPrivate) === 'true',
 					gltfJson: undefined,
 					optimizationReport: optimizationReport || undefined,
 					optimizationSettings: optimizationSettings || undefined,

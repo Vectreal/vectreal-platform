@@ -191,9 +191,13 @@ beforeEach(() => {
 	mocks.storePublishedGlb.mockResolvedValue({ assetId: 'asset-glb' })
 	mocks.publishSceneWithin.mockResolvedValue({
 		record: { publishedAt },
-		previousAssetId: 'asset-old'
+		releasedAssetIds: ['asset-old', 'asset-old-bake'],
+		savesArePrivate: false
 	})
-	mocks.revokeScenePublicationWithin.mockResolvedValue('asset-live')
+	mocks.revokeScenePublicationWithin.mockResolvedValue([
+		'asset-live',
+		'asset-live-bake'
+	])
 	mocks.collectUnreferencedAssets.mockResolvedValue(undefined)
 	mocks.recordAgentAudit.mockResolvedValue(undefined)
 	mocks.reclaimUploadBatch.mockResolvedValue([])
@@ -257,7 +261,10 @@ describe('POST /api/v1/scenes/:sceneId/publication', () => {
 				publishedAt: publishedAt.toISOString()
 			}
 		})
-		expect(mocks.collectUnreferencedAssets).toHaveBeenCalledWith(['asset-old'])
+		expect(mocks.collectUnreferencedAssets).toHaveBeenCalledWith([
+			'asset-old',
+			'asset-old-bake'
+		])
 		expect(
 			mocks.collectUnreferencedAssets.mock.invocationCallOrder[0]
 		).toBeGreaterThan(mocks.publishSceneWithin.mock.invocationCallOrder[0])
@@ -409,11 +416,14 @@ describe('DELETE /api/v1/scenes/:sceneId/publication', () => {
 		expect(apiSuccessSchema(scenePublicationSchema).parse(body).data).toEqual({
 			publication: { sceneId: SCENE, status: 'draft', publishedAt: null }
 		})
-		expect(mocks.collectUnreferencedAssets).toHaveBeenCalledWith(['asset-live'])
+		expect(mocks.collectUnreferencedAssets).toHaveBeenCalledWith([
+			'asset-live',
+			'asset-live-bake'
+		])
 	})
 
 	it('answers a scene that was never published as a draft and collects nothing', async () => {
-		mocks.revokeScenePublicationWithin.mockResolvedValue(null)
+		mocks.revokeScenePublicationWithin.mockResolvedValue([])
 
 		const response = await act(del())
 

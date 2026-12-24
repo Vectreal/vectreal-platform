@@ -9,6 +9,7 @@ import { scenePublishedAssets } from '../../../../db/schema/project/scene-publis
 import { sceneSettings } from '../../../../db/schema/project/scene-settings'
 import { scenes } from '../../../../db/schema/project/scenes'
 import { reportServerError } from '../../../observability/report-server-error.server'
+import { SceneAccess } from '../../access/resource-access.server'
 import { lockScene } from '../../access/scene-lock.server'
 import { visibleProjects } from '../../access/visible-projects.server'
 import {
@@ -33,6 +34,7 @@ import {
 	validateFolderMove,
 	validateSceneMove
 } from '../../dashboard/folder-move'
+import { keepLiveVersion } from './live-scene-copy.server'
 import { withThumbnailPlaceholders } from './scene-thumbnail-placeholders.server'
 
 import type { SceneSummary } from '../../../../components/dashboard/scene-card'
@@ -40,7 +42,6 @@ import type {
 	SceneLocationFolderOption,
 	SceneMetadataUpdateInput
 } from '../../../../types/api'
-import type { SceneAccess } from '../../access/resource-access.server'
 
 const db = getDbClient()
 
@@ -550,23 +551,15 @@ export async function renameScene(
 		throw new Error('Scene name is required')
 	}
 
-	const membership = await resolveSceneMembership(sceneId, userId)
-	if (!membership) {
+	const scene = await SceneAccess.resolve(sceneId, {
+		userId,
+		operation: 'scene:update'
+	})
+	if (!scene) {
 		throw new Error('Scene not found or access denied')
 	}
-	assertDashboardPermission('scene:update', membership)
 
-	const [updatedScene] = await db
-		.update(scenes)
-		.set({ name: trimmedName, updatedAt: new Date() })
-		.where(eq(scenes.id, sceneId))
-		.returning()
-
-	if (!updatedScene) {
-		throw new Error('Failed to rename scene')
-	}
-
-	return updatedScene
+	return updateSceneMetadata(scene, { name: trimmedName })
 }
 
 /** The scene columns a metadata update writes. `name` must already be trimmed and non-empty. */
@@ -597,6 +590,7 @@ export async function updateSceneMetadata(
 
 	return db.transaction(async (tx) => {
 		await lockScene(tx, scene)
+		await keepLiveVersion(tx, scene.sceneId)
 
 		const [updatedScene] = await tx
 			.update(scenes)

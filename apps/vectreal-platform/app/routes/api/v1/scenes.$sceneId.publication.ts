@@ -8,9 +8,9 @@
  *
  * The GLB is what visitors load, stored as sent: the client compresses it
  * first, as the publisher's export does. It is written before the
- * transaction and taken back if the publish does not commit; the GLB a
- * publish replaces or an unpublish takes offline is collected only after the
- * commit.
+ * transaction and taken back if the publish does not commit; the files a
+ * publish replaces or an unpublish takes offline are collected only after the
+ * commit. The saved settings go live with it.
  */
 
 import { ApiResponse } from '@shared/utils'
@@ -77,7 +77,7 @@ async function publish(
 	const { sceneId, projectId } = scene
 	const { glb, fileSha256 } = await readAgentGlbUpload(request)
 	// Set only by a run that committed, never by a replay.
-	let replacedAssetId: string | null = null
+	let releasedAssetIds: string[] = []
 
 	const response = await withIdempotency(
 		{ grantId: actor.grantId, request, payload: { sceneId, fileSha256 } },
@@ -128,18 +128,17 @@ async function publish(
 					return refusal
 				}
 
-				const { record, previousAssetId } =
-					await sceneSettingsService.publishSceneWithin(tx, {
-						scene,
-						publishedAssetId: assetId
-					})
+				const published = await sceneSettingsService.publishSceneWithin(tx, {
+					scene,
+					publishedAssetId: assetId
+				})
 				await recordAgentAudit(tx, actor, 'scene:publish', sceneId)
-				replacedAssetId = previousAssetId
+				releasedAssetIds = published.releasedAssetIds
 
 				return publicationResponse({
 					sceneId,
 					status: 'published',
-					publishedAt: record.publishedAt.toISOString()
+					publishedAt: published.record.publishedAt.toISOString()
 				})
 			},
 			undo: async ({ claimId }) => {
@@ -148,7 +147,7 @@ async function publish(
 		}
 	)
 
-	await collectAfterCommit(response, replacedAssetId)
+	await collectAfterCommit(response, releasedAssetIds)
 	return response
 }
 
@@ -158,15 +157,13 @@ async function unpublish(
 	scene: SceneAccess<'scene:unpublish'>
 ): Promise<Response> {
 	const { sceneId } = scene
-	let revokedAssetId: string | null = null
+	let releasedAssetIds: string[] = []
 
 	const response = await withIdempotency(
 		{ grantId: actor.grantId, request, payload: { sceneId } },
 		async (tx) => {
-			revokedAssetId = await sceneSettingsService.revokeScenePublicationWithin(
-				tx,
-				scene
-			)
+			releasedAssetIds =
+				await sceneSettingsService.revokeScenePublicationWithin(tx, scene)
 			await recordAgentAudit(tx, actor, 'scene:unpublish', sceneId)
 			// A scene that was never published ends where this one does.
 			return publicationResponse({
@@ -177,21 +174,22 @@ async function unpublish(
 		}
 	)
 
-	await collectAfterCommit(response, revokedAssetId)
+	await collectAfterCommit(response, releasedAssetIds)
 	return response
 }
 
 /**
- * Deletes the GLB a committed change unlinked, if nothing else references it.
+ * Deletes the files a committed change unlinked, unless something else uses
+ * them.
  * After the commit, so a rollback never leaves a publication pointing at a
  * deleted file; and never for a replay, whose change committed long ago.
  */
 async function collectAfterCommit(
 	response: Response,
-	unlinkedAssetId: string | null
+	releasedAssetIds: string[]
 ): Promise<void> {
-	if (!response.ok || !unlinkedAssetId) return
-	await sceneSettingsService.collectUnreferencedAssets([unlinkedAssetId])
+	if (!response.ok || releasedAssetIds.length === 0) return
+	await sceneSettingsService.collectUnreferencedAssets(releasedAssetIds)
 }
 
 function publicationResponse(

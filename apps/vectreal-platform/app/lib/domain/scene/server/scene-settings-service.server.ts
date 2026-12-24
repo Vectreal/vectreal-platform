@@ -7,11 +7,13 @@ import {
 	sceneAssets,
 	sceneFolders,
 	scenePublished,
+	scenePublishedAssets,
 	scenes,
 	sceneSettings,
 	sceneStats
 } from '../../../../db/schema'
 import {
+	type PublishedFrom,
 	SceneAssetBinaryDataMap,
 	SaveSceneSettingsParams
 } from '../../../../types/api'
@@ -38,6 +40,7 @@ import { findNewRemoteArtwork } from '../hotspot-artwork'
 import { describePublishSource, publishSourceMatches } from '../publish-source'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
+import { keepLiveVersion, savesArePrivate } from './live-scene-copy.server'
 import { sceneMetadataPatch } from './scene-folder-repository.server'
 import { compareAssetIds } from './scene-settings-assets.server'
 import {
@@ -64,6 +67,24 @@ import type {
 	OptimizationReport,
 	Optimizations
 } from '@vctrl/core'
+
+/** Every file a scene's publication uses: its GLB and its live copy's. */
+async function getPublicationAssetIds(
+	tx: SceneSettingsTransaction,
+	sceneId: string
+): Promise<string[]> {
+	const rows = await tx
+		.select({ assetId: scenePublished.assetId })
+		.from(scenePublished)
+		.where(eq(scenePublished.sceneId, sceneId))
+		.union(
+			tx
+				.select({ assetId: scenePublishedAssets.assetId })
+				.from(scenePublishedAssets)
+				.where(eq(scenePublishedAssets.sceneId, sceneId))
+		)
+	return rows.map(({ assetId }) => assetId)
+}
 
 /** What publishing the saved scene would be made from; see `describePublishSource`. */
 async function readPublishSource(
@@ -92,6 +113,8 @@ type SaveSceneFromAssetIdsParams = SaveSceneSettingsParams & {
 	sceneAssetIds: string[]
 	/** The kept original. Left out, any original the scene had is unlinked. */
 	sourceAssetId?: string | null
+	/** Whether the page told the person that visitors will not see this save. */
+	promisedPrivate?: boolean
 }
 
 // Every id the request names, so each is checked to belong to the project.
@@ -106,7 +129,14 @@ function linkedAssetIdsOf({
 
 type PublishSceneParams = {
 	scene: SceneAccess<'scene:publish'>
-	publishedAssetId: string
+	/** The GLB to publish. Left out, the one that is live stays. */
+	publishedAssetId?: string
+	/**
+	 * The save the caller is publishing. Refused (`NewerSaveError`) when somebody
+	 * saved since, whose changes would go live unseen. Left out, whatever is
+	 * saved goes live.
+	 */
+	madeFrom?: PublishedFrom
 }
 
 /**
@@ -231,14 +261,14 @@ class SceneSettingsService {
 	}
 
 	async saveSceneSettingsFromAssetIds(params: SaveSceneFromAssetIdsParams) {
-		const { settings, removedAssetIds } = await this.db.transaction((tx) =>
-			this.saveSceneSettingsWithin(tx, params)
+		const { settings, removedAssetIds, isPrivate } = await this.db.transaction(
+			(tx) => this.saveSceneSettingsWithin(tx, params)
 		)
 
 		// Post-commit so storage deletes stay out of the DB transaction.
 		await this.collectUnreferencedAssets(removedAssetIds)
 
-		return settings
+		return { ...settings, savesArePrivate: isPrivate }
 	}
 
 	/**
@@ -256,7 +286,7 @@ class SceneSettingsService {
 		params: SaveSceneFromAssetIdsParams
 	) {
 		const saveResult = await this.saveInTransaction(tx, params)
-		const unchanged = 'unchanged' in saveResult && saveResult.unchanged
+		const { unchanged } = saveResult
 
 		const name = params.meta.name?.trim()
 		if (name) {
@@ -278,11 +308,13 @@ class SceneSettingsService {
 				.where(eq(scenes.id, params.scene.sceneId))
 		}
 
+		const { isPrivate } = saveResult
 		return unchanged
-			? { settings: saveResult, removedAssetIds: [] as string[] }
+			? { settings: saveResult.settings, removedAssetIds: [], isPrivate }
 			: {
-					settings: saveResult.savedSettings,
-					removedAssetIds: saveResult.removedAssetIds ?? []
+					settings: saveResult.settings,
+					removedAssetIds: saveResult.removedAssetIds,
+					isPrivate
 				}
 	}
 
@@ -322,11 +354,15 @@ class SceneSettingsService {
 			sourceAssetId = null,
 			optimizationReport,
 			optimizationSettings,
-			initialSceneBytes
+			initialSceneBytes,
+			promisedPrivate
 		} = params
 		const { sceneId, userId } = scene
 
 		const storedScene = await lockScene(tx, scene)
+		const isPrivate = await keepLiveVersion(tx, sceneId, {
+			promised: promisedPrivate
+		})
 		await this.assertAssetsBelongToProject(
 			linkedAssetIdsOf(params),
 			scene.projectId,
@@ -427,7 +463,11 @@ class SceneSettingsService {
 			!optimizationSettingsChanged &&
 			!hasLocationChange
 		) {
-			return { ...existingSettings, unchanged: true }
+			return {
+				settings: { ...existingSettings, unchanged: true as const },
+				unchanged: true as const,
+				isPrivate
+			}
 		}
 
 		// Assets this scene no longer links (superseded bake/thumbnail, textures
@@ -465,7 +505,12 @@ class SceneSettingsService {
 			})
 		}
 
-		return { savedSettings, unchanged: false as const, removedAssetIds }
+		return {
+			settings: savedSettings,
+			unchanged: false as const,
+			removedAssetIds,
+			isPrivate
+		}
 	}
 
 	/**
@@ -730,45 +775,73 @@ class SceneSettingsService {
 			this.publishSceneWithin(tx, params)
 		)
 
-		// No same-id special case: republishing byte-identical content dedupes to
-		// the row we just re-published, so `selectUnreferencedAssetIds` sees the
-		// new `scene_published` row and reports it as still referenced. Guarding
-		// on `previousAssetId !== publishedAssetId` here would put a second copy
-		// of that rule in front of the one function that owns it.
-		if (published.previousAssetId) {
-			await this.collectUnreferencedAssets([published.previousAssetId])
-		}
+		// Files the new publication uses again are among them.
+		// `selectUnreferencedAssetIds` sees its rows and keeps those.
+		await this.collectUnreferencedAssets(published.releasedAssetIds)
 
-		return published.record
+		return {
+			...published.record,
+			savesArePrivate: published.savesArePrivate
+		}
 	}
 
 	/**
 	 * The publish writes on a transaction the caller owns and commits, the asset
 	 * check included, so nothing reaches for a second pooled connection. The
-	 * GLB it replaced is returned, not collected: storage deletes wait for the
-	 * caller's commit (`collectUnreferencedAssets`).
+	 * files the last publication used are returned, not collected: storage
+	 * deletes wait for the caller's commit (`collectUnreferencedAssets`).
+	 *
+	 * Everything saved goes live with the GLB. Without `publishedAssetId` the
+	 * GLB that is live stays, which is refused (`ModelFileRequiredError`) unless
+	 * publishing the saved scene would ship that same file.
 	 */
 	async publishSceneWithin(
 		tx: SceneSettingsTransaction,
-		{ scene, publishedAssetId }: PublishSceneParams
+		{ scene, publishedAssetId: newAssetId, madeFrom }: PublishSceneParams
 	) {
 		const { sceneId, projectId, userId } = scene
-		await lockScene(tx, scene)
-		await this.assertAssetsBelongToProject([publishedAssetId], projectId, tx)
+		const storedScene = await lockScene(tx, scene)
+		if (newAssetId) {
+			await this.assertAssetsBelongToProject([newAssetId], projectId, tx)
+		}
 
 		const latestSettings = await getSceneSettingsBySceneId(tx, sceneId)
 
 		// Captured before the delete: once the row is gone the outgoing GLB has
 		// no reference left anywhere, so nothing would ever collect it.
 		const [outgoing] = await tx
-			.select({ assetId: scenePublished.assetId })
+			.select({
+				assetId: scenePublished.assetId,
+				sourceFingerprint: scenePublished.sourceFingerprint
+			})
 			.from(scenePublished)
 			.where(eq(scenePublished.sceneId, sceneId))
 			.limit(1)
+		const releasedAssetIds = await getPublicationAssetIds(tx, sceneId)
+
+		// While a save goes live by itself, a colleague's already has.
+		const isPrivate = await savesArePrivate(tx, sceneId)
+		if (
+			isPrivate &&
+			madeFrom &&
+			(madeFrom.settingsUpdatedAt !==
+				(latestSettings?.updatedAt.toISOString() ?? null) ||
+				madeFrom.name !== storedScene?.name ||
+				madeFrom.description !== (storedScene?.description ?? ''))
+		) {
+			throw new NewerSaveError()
+		}
 
 		// Publish saves first whenever anything is unsaved, so the saved scene is
 		// what this GLB was exported from.
 		const sourceFingerprint = await readPublishSource(tx, sceneId)
+
+		const liveModelStillFits =
+			outgoing?.sourceFingerprint &&
+			sourceFingerprint &&
+			publishSourceMatches(outgoing.sourceFingerprint, sourceFingerprint)
+		if (!newAssetId && !liveModelStillFits) throw new ModelFileRequiredError()
+		const publishedAssetId = newAssetId ?? outgoing.assetId
 
 		await tx.delete(scenePublished).where(eq(scenePublished.sceneId, sceneId))
 
@@ -778,11 +851,13 @@ class SceneSettingsService {
 				sceneId,
 				assetId: publishedAssetId,
 				sceneSettingsId: latestSettings?.id,
-				sourceFingerprint,
+				// It says what the GLB was made from, so it stays with the GLB.
+				sourceFingerprint: newAssetId
+					? sourceFingerprint
+					: outgoing.sourceFingerprint,
 				publishedBy: userId
 			})
 			.returning()
-
 		await tx
 			.update(scenes)
 			.set({
@@ -813,12 +888,14 @@ class SceneSettingsService {
 
 		return {
 			record: { ...publishedRecord, asset: assetRecord ?? null },
-			previousAssetId: outgoing?.assetId ?? null
+			releasedAssetIds,
+			// Asked again: the copy went with the old publication.
+			savesArePrivate: await savesArePrivate(tx, sceneId)
 		}
 	}
 
 	async revokeScenePublication(scene: SceneAccess<'scene:unpublish'>) {
-		const publishedAssetId = await this.db.transaction((tx) =>
+		const releasedAssetIds = await this.db.transaction((tx) =>
 			this.revokeScenePublicationWithin(tx, scene)
 		)
 
@@ -826,9 +903,7 @@ class SceneSettingsService {
 		// GLB this scene published can be the same row another scene published.
 		// `scene_published.asset_id` is ON DELETE CASCADE, so deleting it
 		// unconditionally would cascade that scene's publish row away with it.
-		if (publishedAssetId) {
-			await this.collectUnreferencedAssets([publishedAssetId])
-		}
+		await this.collectUnreferencedAssets(releasedAssetIds)
 
 		return {
 			sceneId: scene.sceneId,
@@ -838,21 +913,17 @@ class SceneSettingsService {
 	}
 
 	/**
-	 * Takes the scene offline on the caller's transaction. Returns the GLB it
-	 * unlinked, or null, for the caller to collect after its commit.
+	 * Takes the scene offline on the caller's transaction, its live copy
+	 * included. Returns the files that used, for the caller to collect after its
+	 * commit.
 	 */
 	async revokeScenePublicationWithin(
 		tx: SceneSettingsTransaction,
 		scene: SceneAccess<'scene:unpublish'>
-	): Promise<string | null> {
+	): Promise<string[]> {
 		const { sceneId } = scene
 		await lockScene(tx, scene)
-
-		const [publishedRecord] = await tx
-			.select({ assetId: scenePublished.assetId })
-			.from(scenePublished)
-			.where(eq(scenePublished.sceneId, sceneId))
-			.limit(1)
+		const releasedAssetIds = await getPublicationAssetIds(tx, sceneId)
 
 		await tx.delete(scenePublished).where(eq(scenePublished.sceneId, sceneId))
 
@@ -870,7 +941,7 @@ class SceneSettingsService {
 			.set({ currentSceneBytes: null, updatedAt: new Date() })
 			.where(eq(sceneStats.sceneId, sceneId))
 
-		return publishedRecord?.assetId ?? null
+		return releasedAssetIds
 	}
 
 	/**
@@ -1221,6 +1292,26 @@ export class SceneSaveRefusedError extends Error {
 	constructor(message: string) {
 		super(message)
 		this.name = 'SceneSaveRefusedError'
+	}
+}
+
+/** Somebody saved the scene after the version being published. */
+export class NewerSaveError extends Error {
+	constructor() {
+		super(
+			'Someone saved this scene while you were publishing. Check the changes and publish again.'
+		)
+		this.name = 'NewerSaveError'
+	}
+}
+
+/** A publish without a GLB, of a scene whose live one no longer fits it. */
+export class ModelFileRequiredError extends Error {
+	constructor() {
+		super(
+			'The published model does not match the saved scene. Publish it with its model.'
+		)
+		this.name = 'ModelFileRequiredError'
 	}
 }
 

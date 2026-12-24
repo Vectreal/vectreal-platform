@@ -26,15 +26,15 @@ import {
 import { assertWithinQuota } from '../../billing/quota-enforcement.server'
 import { QuotaExceededError } from '../../billing/quota-exceeded-error'
 import { resolveRefusalUpgrade } from '../../billing/upgrade-action.server'
-import { assertParsed } from './scene-operation-context.server'
-import { sceneSettingsService } from './scene-settings-service.server'
+import { MODEL_FILE_REQUIRED } from '../live-scene-copy'
+import {
+	ModelFileRequiredError,
+	NewerSaveError,
+	sceneSettingsService
+} from './scene-settings-service.server'
 
 import type { SceneSettingsRequest } from '../../../../types/api'
 import type { SceneAccess } from '../../access/resource-access.server'
-
-type PublishSceneRequest = SceneSettingsRequest & {
-	publishedAssetId: string
-}
 
 /**
  * The plan and billing state allow publishing in this organization, or an
@@ -171,11 +171,7 @@ export async function publishScene(
 	let keepAssetIds: string[] = []
 
 	try {
-		const { publishedAssetId } = request as PublishSceneRequest
-		assertParsed(
-			publishedAssetId,
-			'commit-scene-publish requires publishedAssetId'
-		)
+		const { publishedAssetId, madeFrom } = request
 
 		// Returned rather than thrown: the route's request guard records an
 		// outcome only for a returned response, and leaves a thrown one pending.
@@ -192,21 +188,26 @@ export async function publishScene(
 		if (entitlement instanceof Response) return entitlement
 		const { effectivePlan } = entitlement
 
-		await assertPublishLimits(getDbClient(), {
-			sceneId,
-			projectId,
-			organizationId,
-			effectivePlan,
-			publishedAssetId
-		})
+		// Without a new GLB there is nothing to measure: the scene is live, at
+		// that size, and an account on a smaller plan can still correct it.
+		if (publishedAssetId) {
+			await assertPublishLimits(getDbClient(), {
+				sceneId,
+				projectId,
+				organizationId,
+				effectivePlan,
+				publishedAssetId
+			})
+		}
 
 		const result = await sceneSettingsService.publishSceneFromAssetId({
 			scene,
-			publishedAssetId
+			publishedAssetId,
+			madeFrom
 		})
 		// Only reached when the publish landed, so this is the one asset the
 		// reclaim must leave alone.
-		keepAssetIds = [publishedAssetId]
+		keepAssetIds = publishedAssetId ? [publishedAssetId] : []
 		const stats = await sceneSettingsService.getSceneStats(sceneId)
 
 		return ApiResponse.success({ ...result, sceneId, stats })
@@ -232,8 +233,15 @@ export async function publishScene(
 		if (isRoutableDomainError(error)) {
 			throw error
 		}
-		if (error instanceof SceneChangedError) {
+		if (error instanceof SceneChangedError || error instanceof NewerSaveError) {
 			return ApiResponse.error(error.message, 409)
+		}
+		if (error instanceof ModelFileRequiredError) {
+			// The one refusal the browser answers itself, with a full export.
+			return Response.json(
+				{ success: false, error: error.message, code: MODEL_FILE_REQUIRED },
+				{ status: 409, headers: { 'Cache-Control': 'no-store' } }
+			)
 		}
 		reportServerError(error, {
 			properties: { sceneId }
