@@ -32,7 +32,7 @@ const FANS_OUT = ['package.json', 'nx.json', 'tsconfig.base.json']
  * Quotes only, so a backticked name in a comment is not a read.
  */
 const REPO_PATH =
-	/['"]((?:\.[a-z][\w-]*\/|terraform\/)[^'"\s]+|[\w.-]+\.(?:mts|json|yaml))['"]/g
+	/['"]((?:\.[a-z][\w-]*\/|terraform\/)[^'"\s]+|[\w.-]+\.(?:mts|json|yaml|example))['"]/g
 
 function testInputGlobs(): string[] {
 	const { namedInputs } = readJson('nx.json')
@@ -73,6 +73,7 @@ describe('repo contract inputs', () => {
 		const paths = [...repoPathsReadBySpecs().keys()]
 		expect(paths).toContain('.github/workflows/ci-quality.yaml')
 		expect(paths).toContain('terraform/scripts/setup-fly-secrets.sh')
+		expect(paths).toContain('.env.development.example')
 	})
 
 	it('declares every one of them as an input of the app tests', () => {

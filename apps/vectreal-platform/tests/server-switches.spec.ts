@@ -34,8 +34,11 @@ describe.each(SERVER_SWITCHES)('%s', (name) => {
 	)
 
 	it('is known wherever the settings of an environment are kept', () => {
-		const switches = SCRIPT.match(/^FLY_SWITCHES=\(\n([\s\S]*?)^\)/m)?.[1]
-		expect(switches).toContain(`"${name}"`)
+		// In no other list: those send the local server's value too.
+		const lists = [...SCRIPT.matchAll(/^(\w+)=\(\n([\s\S]*?)^\)/gm)]
+			.filter(([, , names]) => names.includes(`"${name}"`))
+			.map(([, list]) => list)
+		expect(lists).toEqual(['FLY_SWITCHES'])
 		expect(WORKFLOW).toContain(`${name}: \${{ secrets.${name} }}`)
 		for (const line of [name, `${name}_STAGING`, `${name}_PROD`]) {
 			expect(EXAMPLE).toMatch(new RegExp(`^${line}=$`, 'm'))
@@ -43,35 +46,57 @@ describe.each(SERVER_SWITCHES)('%s', (name) => {
 	})
 })
 
-describe('the value the secrets sync sends for a switch', () => {
-	const resolver = SCRIPT.match(/^resolve_switch\(\) \{[\s\S]*?^\}/m)?.[0]
+/** Runs the script's own sync against a `flyctl` that prints what it is told. */
+function sync(env: Record<string, string>): string[] {
+	const part = (start: string) => {
+		const code = SCRIPT.match(new RegExp(`^${start}[\\s\\S]*?^[})]`, 'm'))?.[0]
+		if (!code) throw new Error(`no ${start} in the script`)
+		return code
+	}
+	const program = [
+		'section() { :; }; ok() { :; }; warn() { :; }; err() { :; }',
+		'flyctl() { printf "%s\\n" "$@"; }',
+		'STAGE_ONLY=true',
+		'FLY_SECRETS_REQUIRED=(NEEDED) FLY_SECRETS_SHARED=(NEEDED) FLY_SECRETS_OPTIONAL=(NEEDED)',
+		'FLY_SWITCHES=(SWITCH)',
+		part('resolve\\(\\) \\{'),
+		part('resolve_switch\\(\\) \\{'),
+		part('sync_fly_secrets\\(\\) \\{'),
+		'sync_fly_secrets prod app'
+	].join('\n')
+	return execFileSync('bash', ['-c', program], {
+		encoding: 'utf8',
+		env: { PATH: process.env.PATH, ...env } as unknown as NodeJS.ProcessEnv
+	})
+		.split('\n')
+		.filter((line) => line.startsWith('SWITCH='))
+}
 
-	const resolve = (envFile: string, env: Record<string, string>) =>
-		execFileSync(
-			'bash',
-			[
-				'-c',
-				`ENV_FILE="$1"\n${resolver}\nresolve_switch SWITCH PROD`,
-				'_',
-				envFile
-			],
-			{ encoding: 'utf8', env: { ...process.env, ...env } }
-		)
+describe('what the secrets sync sends for a switch', () => {
+	const CI = { GITHUB_ACTIONS: 'true' }
 
-	it('is never the one the local dev server runs with', () => {
-		const localFile = import.meta.filename
-		expect(resolve(localFile, { SWITCH: 'true' })).toBe('')
-		expect(resolve(localFile, { SWITCH: 'false', SWITCH_PROD: 'true' })).toBe(
-			'true'
-		)
+	it('is never the value the local dev server runs with', () => {
+		expect(sync({ SWITCH: 'true' })).toEqual([])
+		expect(sync({ SWITCH: 'true', SWITCH_PROD: 'false' })).toEqual([
+			'SWITCH=false'
+		])
+		expect(sync({ SWITCH: 'false', SWITCH_PROD: 'true' })).toEqual([
+			'SWITCH=true'
+		])
 	})
 
-	it("is the GitHub Environment's own where there is no local file", () => {
-		expect(resolve('/no/such/file', { SWITCH: 'true' })).toBe('true')
-		expect(resolve('/no/such/file', {})).toBe('')
+	it('is the value of the GitHub Environment in the workflow', () => {
+		expect(sync({ ...CI, SWITCH: 'true' })).toEqual(['SWITCH=true'])
 	})
 
-	it('is what the sync asks for', () => {
-		expect(SCRIPT).toContain('value="$(resolve_switch "$name" "$ENV")"')
+	it('is nothing without a value, so a sync turns nothing off', () => {
+		expect(sync(CI)).toEqual([])
+		expect(sync({ SWITCH_PROD: '' })).toEqual([])
+	})
+
+	it('is only warned about when it is missing', () => {
+		expect(SCRIPT).toMatch(
+			/for name in "\$\{FLY_SECRETS_OPTIONAL\[@\]\}" "\$\{FLY_SWITCHES\[@\]\}"; do\n\s*warn_fly_secret "\$app" "\$name"/
+		)
 	})
 })

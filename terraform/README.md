@@ -86,7 +86,9 @@ Adding one is a PR, and the name goes in two places:
 
 1. `FLY_SECRETS_REQUIRED` or `FLY_SECRETS_OPTIONAL` in the manifest at the top
    of `scripts/setup-fly-secrets.sh`. Validation, `--verify` and the sync all
-   read those arrays, so one entry covers all three.
+   read those arrays, so one entry covers all three. A feature switch
+   (`app/lib/server-switches.server.ts`) goes in `FLY_SWITCHES` instead, and in
+   no other array.
 2. The `env:` block of `.github/workflows/cd-platform-secrets.yaml`, because a
    GitHub Actions job only sees the secrets it maps by hand.
 
@@ -108,7 +110,9 @@ pnpm nx run terraform:verify-fly-secrets      # now exits non-zero on drift
 Names are looked up suffixed first (`DATABASE_URL_PROD`, which is how
 `.env.development` namespaces both environments in one file) and then bare
 (`DATABASE_URL`, which is what a per-environment GitHub secret holds), so both
-callers read the same script.
+callers read the same script. A name in `FLY_SWITCHES` never falls back to the
+bare one outside CI: that is the value the local dev server runs with, and it
+must not turn a feature on in production.
 
 **What this is not.** The repo owns the mapping - which value reaches which app
 under which name - and GitHub Environments own the values. There is no state

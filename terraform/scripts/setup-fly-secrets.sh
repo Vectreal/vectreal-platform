@@ -14,7 +14,8 @@
 # the process environment when it does not - which is how CI supplies them.
 # Each name is looked up suffixed first (DATABASE_URL_PROD, the local file's
 # convention) and then bare (DATABASE_URL, what a GitHub Environment holds), so
-# both callers read the same script.
+# both callers read the same script. The switches in FLY_SWITCHES are the
+# exception: outside CI, only their suffixed names count.
 #
 # Syncs:
 #   1. Fly.io app secrets (flyctl secrets set)
@@ -240,15 +241,15 @@ FLY_SWITCHES=(
   "PROJECT_SHARING_ENABLED"
 )
 
-# Never falls back to the bare name of the local file, which is what the local
-# dev server runs with: turning a feature on there would turn it on in
-# production too. In CI the bare name is the GitHub Environment's own value.
+# The bare name is the GitHub Environment's own value in the workflow, and what
+# the dev server runs with anywhere else. So only the workflow reads it: a
+# feature turned on for local work would be turned on in production too.
 resolve_switch() {
   local suffixed="${1}_${2}"
-  if [[ -f "$ENV_FILE" ]]; then
-    printf '%s' "${!suffixed:-}"
-  else
+  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
     printf '%s' "${!1:-}"
+  else
+    printf '%s' "${!suffixed:-}"
   fi
 }
 
@@ -578,8 +579,11 @@ sync_fly_secrets() {
   done
   for name in "${FLY_SWITCHES[@]}"; do
     value="$(resolve_switch "$name" "$ENV")"
-    # Skipped, not turned off: to turn one off, set it to "false".
-    if [[ -n "$value" ]]; then args+=("${name}=${value}"); fi
+    if [[ -n "$value" ]]; then
+      args+=("${name}=${value}")
+    else
+      warn "$name has no value for $env - left as it is; \"false\" turns it off"
+    fi
   done
 
   # Derived here rather than resolved: neither is a secret, and ENVIRONMENT is
