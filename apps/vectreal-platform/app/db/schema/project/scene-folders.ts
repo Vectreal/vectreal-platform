@@ -31,9 +31,10 @@ export const sceneFolders = pgTable(
 			}),
 		name: text('name').notNull(),
 		description: text('description'),
-		ownerId: uuid('owner_id')
-			.references(() => users.id, { onDelete: 'cascade' })
-			.notNull(),
+		// The work outlives its author's account.
+		ownerId: uuid('owner_id').references(() => users.id, {
+			onDelete: 'set null'
+		}),
 		parentFolderId: uuid('parent_folder_id').references(
 			(): AnyPgColumn => sceneFolders.id,
 			{

@@ -489,63 +489,6 @@ async function cancelAndConfirm(subscriptionId: string): Promise<boolean> {
 	return canceledHere
 }
 
-// ---------------------------------------------------------------------------
-// Account deletion helper
-// ---------------------------------------------------------------------------
-
-/**
- * Cancels the active Stripe subscription for an organisation as part of
- * account deletion.
- *
- * This must be called **before** the user / organisation DB row is deleted,
- * because the cascade will wipe `org_subscriptions` (losing the Stripe IDs)
- * without ever instructing Stripe to stop billing the customer's card.
- *
- * Error handling: Stripe errors are caught and logged but do NOT propagate -
- * account deletion must not be blocked by a transient Stripe outage.
- * Orphaned subscriptions can be identified and cleaned up via the
- * `/api/billing/reconcile` endpoint.
- */
-export async function cancelStripeSubscriptionsForOrganization(
-	organizationId: string
-): Promise<void> {
-	const db = getDbClient()
-
-	const [row] = await db
-		.select({ stripeSubscriptionId: orgSubscriptions.stripeSubscriptionId })
-		.from(orgSubscriptions)
-		.where(eq(orgSubscriptions.organizationId, organizationId))
-		.limit(1)
-
-	if (!row?.stripeSubscriptionId) {
-		// No paid subscription recorded - nothing to cancel in Stripe.
-		return
-	}
-
-	const stripe = getStripeClient()
-
-	try {
-		await stripe.subscriptions.cancel(row.stripeSubscriptionId)
-		console.info(
-			'[billing] Stripe subscription cancelled on account deletion',
-			{ organizationId, stripeSubscriptionId: row.stripeSubscriptionId }
-		)
-	} catch (err) {
-		/*
-		  Non-blocking, and it needs a human: the account is gone while the Stripe
-		  subscription keeps billing. This used to say "log the failure so
-		  operators can reconcile manually" into a stream with no alerting on it,
-		  which meant no operator was ever told.
-		*/
-		reportServerError(err, {
-			properties: {
-				organizationId,
-				stripeSubscriptionId: row.stripeSubscriptionId
-			}
-		})
-	}
-}
-
 /**
  * The Stripe ids recorded for an organization, or `undefined` when it has no
  * subscription row yet. Checkout needs both, the billing portal the customer,

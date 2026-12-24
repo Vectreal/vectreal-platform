@@ -37,9 +37,10 @@ export const apiKeys = pgTable(
 		organizationId: uuid('organization_id')
 			.notNull()
 			.references(() => organizations.id, { onDelete: 'cascade' }),
-		userId: uuid('user_id')
-			.notNull()
-			.references(() => users.id, { onDelete: 'cascade' }),
+		// Who made it. The key belongs to the organization and outlives them.
+		userId: uuid('user_id').references(() => users.id, {
+			onDelete: 'set null'
+		}),
 		name: text('name').notNull(),
 		description: text('description'),
 		/*

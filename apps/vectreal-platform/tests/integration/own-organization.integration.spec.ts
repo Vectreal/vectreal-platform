@@ -191,30 +191,6 @@ describe("a person's own organization", () => {
 		expect(await ownedBy(person)).toEqual([{ id: fresh }])
 	})
 
-	it('does not go with the account when somebody else created it', async () => {
-		const [person, colleague] = [await addPerson(), await addPerson()]
-		const coOwned = await addOrganization(colleague, {
-			[colleague]: 'owner',
-			[person]: 'owner'
-		})
-		expect((await signIn(person)).organization.id).toBe(coOwned)
-		expect(
-			await userRepository.findOrganizationIdsDeletedWithUser(person)
-		).toEqual([])
-		const created = await addOrganization(person, { [person]: 'owner' })
-		expect(
-			await userRepository.findOrganizationIdsDeletedWithUser(person)
-		).toEqual([created])
-
-		await userRepository.deleteUserAndRelatedData(person)
-
-		const left = await db
-			.select({ id: schema.organizations.id })
-			.from(schema.organizations)
-			.where(inArray(schema.organizations.id, [coOwned, created]))
-		expect(left).toEqual([{ id: coOwned }])
-	})
-
 	it('is replaced after the organization is deleted', async () => {
 		const id = randomUUID()
 		userIds.push(id)

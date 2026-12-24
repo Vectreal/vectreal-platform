@@ -8,6 +8,10 @@ import {
 	toProjectRef,
 	toSceneRef
 } from '../../lib/domain/dashboard/dashboard-confirmation'
+import {
+	describeOrganizationsWithoutOwner,
+	planAccountDeletionConfirmation
+} from '../../lib/domain/user/account-deletion-confirmation'
 import { ConfirmDestructiveDialog } from './confirm-destructive-dialog'
 
 import type { Meta, StoryObj } from '@storybook/react-vite'
@@ -225,5 +229,65 @@ export const Pending: Story = {
 				status: 'draft'
 			})
 		])
+	}
+}
+
+/** Deleting an account names every organization that goes and that stays. */
+export const AccountDeletion: Story = {
+	args: {
+		plan: planAccountDeletionConfirmation({
+			ends: [{ id: 'org-1', name: 'Lind Studio' }],
+			stays: [{ id: 'org-2', name: 'Nordlys Furniture' }],
+			needsOwner: [],
+			cancelsSubscription: true
+		})
+	}
+}
+
+/** An organization would be left without an owner, so the account can't go yet. */
+export const AccountDeletionBlocked: Story = {
+	args: {
+		blockedReason: describeOrganizationsWithoutOwner([
+			{ id: 'org-2', name: 'Nordlys Furniture' }
+		]),
+		plan: planAccountDeletionConfirmation({
+			ends: [{ id: 'org-1', name: 'Lind Studio' }],
+			stays: [],
+			needsOwner: [{ id: 'org-2', name: 'Nordlys Furniture' }],
+			cancelsSubscription: true
+		})
+	}
+}
+
+const manyOrganizations = Array.from({ length: 40 }, (_, index) => ({
+	id: `org-${index}`,
+	name:
+		index % 5 === 0
+			? `Nordlys Furniture, Lighting and Interiors Showroom, Copenhagen and Aarhus ${index + 1}`
+			: `Lind Studio ${index + 1}`
+}))
+
+/** Forty organizations with long names: the list scrolls, the buttons stay. */
+export const AccountDeletionManyOrganizations: Story = {
+	args: {
+		plan: planAccountDeletionConfirmation({
+			ends: manyOrganizations,
+			stays: manyOrganizations,
+			needsOwner: [],
+			cancelsSubscription: true
+		})
+	}
+}
+
+/** The same number, all waiting for another owner. */
+export const AccountDeletionManyBlocked: Story = {
+	args: {
+		blockedReason: describeOrganizationsWithoutOwner(manyOrganizations),
+		plan: planAccountDeletionConfirmation({
+			ends: [],
+			stays: [],
+			needsOwner: manyOrganizations,
+			cancelsSubscription: true
+		})
 	}
 }

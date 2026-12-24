@@ -43,9 +43,10 @@ export const assets = pgTable(
 		fileSize: integer('file_size'),
 		mimeType: varchar('mime_type', { length: 100 }),
 		metadata: json('metadata'), // Store additional asset metadata
-		ownerId: uuid('owner_id')
-			.references(() => users.id, { onDelete: 'cascade' })
-			.notNull(),
+		// The work outlives its author's account.
+		ownerId: uuid('owner_id').references(() => users.id, {
+			onDelete: 'set null'
+		}),
 		createdAt: timestamp('created_at').defaultNow().notNull(),
 		updatedAt: timestamp('updated_at').defaultNow().notNull()
 	},

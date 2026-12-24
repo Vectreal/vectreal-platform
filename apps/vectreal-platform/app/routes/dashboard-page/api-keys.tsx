@@ -102,7 +102,9 @@ function toApiKeyRow(key: ApiKeyWithDetails, value: ApiKeyRowValue): ApiKeyRow {
 		description: key.apiKey.description,
 		keyPreview: key.apiKey.keyPreview,
 		value,
-		createdBy: key.creator.name || key.creator.email || 'Unknown',
+		createdBy: key.creator
+			? key.creator.name || key.creator.email
+			: 'Former member',
 		projects: key.projects,
 		lastUsedAt: key.apiKey.lastUsedAt,
 		active: key.apiKey.active,

@@ -11,7 +11,44 @@ import { Input } from '@shared/components/ui/input'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
-import type { DashboardConfirmationPlan } from '../../lib/domain/dashboard/dashboard-confirmation'
+import type {
+	DashboardConfirmationPlan,
+	DashboardConsequence
+} from '../../lib/domain/dashboard/dashboard-confirmation'
+
+/** The names scroll in place, so the lines after them and the buttons stay put. */
+function Consequence({ consequence }: { consequence: DashboardConsequence }) {
+	const { text, names } =
+		typeof consequence === 'string'
+			? { text: consequence, names: [] }
+			: consequence
+
+	return (
+		<li className="flex gap-2.5">
+			<span aria-hidden="true" className="text-muted-foreground/60">
+				&bull;
+			</span>
+			<div className="min-w-0 flex-1 leading-snug wrap-anywhere">
+				{text}
+				{names.length > 0 ? (
+					<div
+						role="region"
+						aria-label={text}
+						tabIndex={0}
+						className="focus-visible:ring-ring -mx-2 mt-2 max-h-32 overflow-y-auto rounded-md px-2 focus-visible:ring-2 focus-visible:outline-none"
+					>
+						<ul className="text-foreground space-y-1">
+							{names.map((name, index) => (
+								// Two organizations can share a name.
+								<li key={index}>{name}</li>
+							))}
+						</ul>
+					</div>
+				) : null}
+			</div>
+		</li>
+	)
+}
 
 interface ConfirmDestructiveDialogProps {
 	open: boolean
@@ -105,12 +142,14 @@ export function ConfirmDestructiveDialog({
 					// the same sentence instead of a list of outcomes.
 					<ul className="ds-sunken text-muted-foreground space-y-2 rounded-xl p-4 text-sm">
 						{plan.consequences.map((consequence) => (
-							<li key={consequence} className="flex gap-2.5">
-								<span aria-hidden="true" className="text-muted-foreground/60">
-									&bull;
-								</span>
-								<span className="leading-snug">{consequence}</span>
-							</li>
+							<Consequence
+								key={
+									typeof consequence === 'string'
+										? consequence
+										: consequence.text
+								}
+								consequence={consequence}
+							/>
 						))}
 					</ul>
 				) : null}
@@ -149,7 +188,7 @@ export function ConfirmDestructiveDialog({
 				{blockedReason ? (
 					<p className="text-muted-foreground flex items-start gap-2 text-sm">
 						<AlertTriangle className="mt-0.5 size-4 shrink-0" />
-						<span>{blockedReason}</span>
+						<span className="min-w-0 wrap-anywhere">{blockedReason}</span>
 					</p>
 				) : null}
 
@@ -159,7 +198,7 @@ export function ConfirmDestructiveDialog({
 						className="text-destructive flex items-start gap-2 text-sm"
 					>
 						<AlertTriangle className="mt-0.5 size-4 shrink-0" />
-						<span>{errorMessage}</span>
+						<span className="min-w-0 wrap-anywhere">{errorMessage}</span>
 					</p>
 				) : null}
 
