@@ -29,7 +29,6 @@ import { sidebarContentVariants } from '../animation'
 import { useSizeLeavesOut } from '../compose-sidebar/lighting-settings/use-bake-preview'
 import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
 import { useSidebarCoversCanvas } from '../dynamic-sidebar'
-import { KeepOriginalToggle } from './keep-original-toggle'
 import { usePublishSidebarContext } from './publish-sidebar-context'
 import { DeliverySummary } from './sections/delivery-summary'
 import { OpeningViewSetting } from './sections/opening-view-setting'
@@ -172,9 +171,6 @@ const PublishSidebarContent: FC = () => {
 							/>
 
 							{canAccessPublishFeatures && <OpeningViewSetting />}
-
-							{/* Beside the optimization, which is what makes an original worth keeping. */}
-							{isAuthenticated && <KeepOriginalToggle />}
 
 							<DrillDownTrigger
 								to="download"

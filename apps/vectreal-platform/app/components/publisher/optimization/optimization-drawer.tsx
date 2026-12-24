@@ -41,6 +41,7 @@ import {
 	DrillDownView
 } from '../sidebars/drill-down'
 import { DynamicSidebar } from '../sidebars/dynamic-sidebar'
+import { KeepOriginalToggle } from './keep-original-toggle'
 import { OptimizeButton } from './optimize-button'
 import { AdvancedPanel } from './panels/advanced-panel'
 import { PRESET_META, PresetPanel } from './panels/preset-panel'
@@ -96,6 +97,8 @@ interface OptimizationDrawerProps {
 	isOverSizeLimit: boolean
 	maxSceneBytes: number | null
 	isMobile: boolean
+	/** Only a saved scene can keep its original, so signed out it is not offered. */
+	isAuthenticated: boolean
 }
 
 const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
@@ -103,7 +106,8 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 	onOpenChange,
 	isOverSizeLimit,
 	maxSceneBytes,
-	isMobile
+	isMobile,
+	isAuthenticated
 }) => {
 	// Starts at the root each time the drawer opens.
 	const [advancedPath, setAdvancedPath] = useState<string[]>([])
@@ -433,6 +437,9 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 												sourceIsSaved={startsFromSavedVersion}
 											/>
 										</Placeholder>
+
+										{/* Under the choice that makes an original worth keeping. */}
+										{isAuthenticated && <KeepOriginalToggle />}
 
 										<Placeholder active={isWaiting}>
 											<DrillDownTrigger
