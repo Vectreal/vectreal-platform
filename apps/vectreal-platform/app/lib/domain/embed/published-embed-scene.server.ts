@@ -12,7 +12,7 @@ import type { EmbedSceneRef } from './embed-scene-ref'
 export interface PublishedEmbedScene {
 	/**
 	 * The scene's own embed, on this deployment, with its key when the ref
-	 * carries one.
+	 * carries one and the scene is still in the project it names.
 	 */
 	embedPath: string
 	/** The scene's stored thumbnail, painted while the embed loads. */
@@ -49,14 +49,15 @@ export async function resolvePublishedEmbedScene(
 			deps.readEmbedSceneSettings(ref.sceneId)
 		])
 		if (!previewScene) return null
-		// A key for the project the scene has left does not open it any more.
-		if (ref.token && previewScene.projectId !== ref.projectId) return null
+		// A published scene needs no key, and one for the project it has left
+		// may be refused.
+		const token = previewScene.projectId === ref.projectId ? ref.token : null
 		const manifest = await deps.buildInlineEmbedManifest(request, {
 			projectId: ref.projectId,
 			sceneId: ref.sceneId,
 			previewScene,
 			settingsData,
-			token: ref.token,
+			token,
 			// As on the embed itself: a published scene's unsigned asset URLs
 			// authenticate without a key, so a keyless ref still gets a poster.
 			allowUnsignedWithoutToken: true
@@ -69,7 +70,7 @@ export async function resolvePublishedEmbedScene(
 				origin: 'http://localhost',
 				projectId: ref.projectId,
 				sceneId: ref.sceneId,
-				token: ref.token ?? undefined
+				token: token ?? undefined
 			})
 		)
 		for (const [key, value] of options) embed.searchParams.set(key, value)

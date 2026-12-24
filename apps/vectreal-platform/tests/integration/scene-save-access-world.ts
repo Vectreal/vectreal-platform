@@ -23,8 +23,8 @@ vi.mock('../../app/lib/http/auth.server', () => ({
 
 /*
   Two saves at a time, counted in the database, so for every spec file at once:
-  the files run side by side and would refuse each other's saves. The limit has
-  its own spec, `scene-request-guards.server.spec.ts`.
+  the files run side by side and would refuse each other's saves. The count
+  has its own spec, `save-limit.integration.spec.ts`.
 */
 vi.mock(
 	'../../app/lib/domain/scene/server/scene-action-guard.server',

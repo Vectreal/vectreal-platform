@@ -306,7 +306,7 @@ describe('the embeds of a scene that moved', () => {
 		}
 	})
 
-	it('show a member a draft at its new address only', async () => {
+	it('give a member the manifest of a draft at its new address only', async () => {
 		scene = await world.scene(from)
 		await moveAndSignOut()
 		world.signIn('member')
