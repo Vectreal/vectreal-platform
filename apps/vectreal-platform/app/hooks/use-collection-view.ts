@@ -51,20 +51,37 @@ function setPlaceView(place: string, view: CollectionView) {
 	} catch {
 		// Storage full or switched off: the choice holds for this visit.
 	}
-	listeners.forEach((listener) => listener())
+	notify()
+}
+
+/** For someone who withdraws functional consent. The visit keeps its views. */
+export function forgetStoredViews() {
+	try {
+		localStorage.removeItem(STORAGE_KEY)
+	} catch {
+		// Storage switched off, so there is nothing to forget.
+	}
+}
+
+const notify = () => listeners.forEach((listener) => listener())
+
+/*
+  Another tab's change replaces what is held here. Listened to for as long as
+  the page lives, not only while a collection is on screen: a change missed in
+  between would be overwritten by the next one made here.
+*/
+if (typeof window !== 'undefined') {
+	window.addEventListener('storage', ({ key, newValue }) => {
+		if (key !== STORAGE_KEY || newValue === null) return
+		listPlaces = null
+		notify()
+	})
 }
 
 function subscribe(listener: () => void) {
-	const onStorage = ({ key }: StorageEvent) => {
-		if (key !== STORAGE_KEY) return
-		listPlaces = null
-		listener()
-	}
 	listeners.add(listener)
-	window.addEventListener('storage', onStorage)
 	return () => {
 		listeners.delete(listener)
-		window.removeEventListener('storage', onStorage)
 	}
 }
 

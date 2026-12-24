@@ -12,7 +12,6 @@ import type { ReactNode } from 'react'
 
 interface FolderTileProps {
 	to: LinkProps['to']
-	state?: LinkProps['state']
 	name: string
 	itemCount: number
 	menuItems: ReactNode
@@ -24,7 +23,6 @@ interface FolderTileProps {
  */
 export function FolderTile({
 	to,
-	state,
 	name,
 	itemCount,
 	menuItems
@@ -33,7 +31,6 @@ export function FolderTile({
 		<div className="relative">
 			<Link
 				to={to}
-				state={state}
 				viewTransition
 				className="ds-raised-interactive flex items-center gap-3 rounded-2xl py-3 pr-14 pl-5"
 			>
@@ -55,7 +52,7 @@ export function FolderTile({
 						variant="ghost"
 						size="icon"
 						aria-label={`Actions for ${name}`}
-						className="absolute top-1/2 right-2 -translate-y-1/2"
+						className="tap-target absolute top-1/2 right-2 -translate-y-1/2"
 					>
 						<Ellipsis className="size-4" />
 					</Button>

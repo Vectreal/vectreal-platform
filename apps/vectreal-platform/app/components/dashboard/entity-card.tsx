@@ -124,7 +124,7 @@ export function EntityCard({
 							  image it was invisible even while hovered, and hover-reveal has
 							  no touch equivalent, so on a tablet the menu was unreachable.
 							*/
-							className="bg-background/70 hover:bg-background focus-visible:bg-background data-[state=open]:bg-background absolute top-2 right-2 backdrop-blur-sm transition-colors"
+							className="bg-background/70 hover:bg-background focus-visible:bg-background data-[state=open]:bg-background tap-target absolute top-2 right-2 backdrop-blur-sm transition-colors"
 						>
 							<Ellipsis className="size-4" />
 						</Button>

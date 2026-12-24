@@ -19,7 +19,7 @@ import { DataTable } from './data-table'
 import { FolderTile } from './folder-tile'
 import { SceneCard } from './scene-card'
 import {
-	contentLink,
+	contentPath,
 	createContentColumns,
 	type ContentRow
 } from './table-columns'
@@ -233,7 +233,7 @@ export function ContentListing({
 							row.type === 'folder' ? (
 								<FolderTile
 									key={row.id}
-									{...contentLink(row)}
+									to={contentPath(row)}
 									name={row.name}
 									itemCount={row.childCount ?? 0}
 									menuItems={menuItems(row)}

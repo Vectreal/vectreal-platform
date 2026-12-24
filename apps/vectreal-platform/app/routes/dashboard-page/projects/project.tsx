@@ -38,9 +38,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		getUserOrganizations(user.id)
 	])
 
-	const folderChildCounts = await getSceneFolderChildCounts(
-		folders.map((folder) => folder.id)
-	)
+	const [folderChildCounts, scenesWithPlaceholders] = await Promise.all([
+		getSceneFolderChildCounts(folders.map((folder) => folder.id)),
+		withThumbnailPlaceholders(scenes)
+	])
 
 	return data({
 		project,
@@ -48,7 +49,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			...folder,
 			childCount: folderChildCounts.get(folder.id) ?? 0
 		})),
-		scenes: await withThumbnailPlaceholders(scenes),
+		scenes: scenesWithPlaceholders,
 		// Read by the header, for its menu.
 		canUpdate:
 			buildDashboardCapabilities(organizations)[project.organizationId]

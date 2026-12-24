@@ -39,19 +39,11 @@ export interface ContentRow {
 	updatedAt: Date
 }
 
-/** Where a folder or a scene opens, and what the header shows until it has. */
-export function contentLink(row: ContentRow) {
-	const segment = row.type === 'folder' ? `folder/${row.id}` : row.id
-	return {
-		to: `/dashboard/projects/${row.projectId}/${segment}`,
-		state: {
-			name: row.name,
-			description: row.description || undefined,
-			projectName: row.projectName,
-			type: row.type
-		}
-	}
-}
+/** Where a folder or a scene opens. */
+export const contentPath = (row: ContentRow) =>
+	`/dashboard/projects/${row.projectId}/${
+		row.type === 'folder' ? `folder/${row.id}` : row.id
+	}`
 
 interface ContentColumnsOptions {
 	onRenameItem?: (row: ContentRow) => void
@@ -124,7 +116,7 @@ export function createContentColumns(
 				const isUpdating = options.pendingItemIds?.has(row.original.id) ?? false
 				return (
 					<Link
-						{...contentLink(row.original)}
+						to={contentPath(row.original)}
 						viewTransition
 						className="group flex items-center gap-2 font-medium hover:underline"
 					>

@@ -22,9 +22,9 @@ interface CollectionToolbarProps {
 /**
  * The controls above a collection: search, filters, cards or list.
  *
- * It sits above both layouts and feeds them the same filtered entries, so
- * switching cannot change what is in front of you. `DataTable` is given no
- * `searchKey` under it for that reason: its own search filters the table only.
+ * It sits above both layouts and feeds them the same filtered entries, so a
+ * search holds when switching. `DataTable` is given no `searchKey` under it for
+ * that reason: its own search filters the table only.
  */
 export function CollectionToolbar({
 	searchPlaceholder,

@@ -4,7 +4,7 @@
  */
 
 export {
-	contentLink,
+	contentPath,
 	createContentColumns,
 	type ContentRow
 } from './content-columns'

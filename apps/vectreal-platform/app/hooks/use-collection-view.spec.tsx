@@ -83,14 +83,28 @@ describe('with consent', () => {
 		expect(viewOf(hook, 'folder-200')).toBe('table')
 	})
 
+	const otherTabStores = (value: string) => {
+		localStorage.setItem(STORAGE_KEY, value)
+		act(() => {
+			window.dispatchEvent(
+				new StorageEvent('storage', { key: STORAGE_KEY, newValue: value })
+			)
+		})
+	}
+
 	it('takes over what another tab stored', async () => {
 		const hook = await load()
 		const { result } = renderHook(() => hook('folder-1'))
-		localStorage.setItem(STORAGE_KEY, '["folder-1"]')
-		act(() => {
-			window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }))
-		})
+		otherTabStores('["folder-1"]')
 		expect(result.current[0]).toBe('table')
+	})
+
+	it('keeps what another tab stored while no collection was on screen', async () => {
+		const hook = await load()
+		renderHook(() => hook('folder-1')).unmount()
+		otherTabStores('["folder-1"]')
+		choose(hook, 'folder-2', 'table')
+		expect(localStorage.getItem(STORAGE_KEY)).toBe('["folder-1","folder-2"]')
 	})
 
 	it.each(['{', '{"a":1}', '[1]'])(
@@ -117,6 +131,16 @@ describe('without consent', () => {
 		expect(viewOf(await load(), 'folder-1')).toBe('grid')
 		expect(localStorage.length).toBe(0)
 	})
+})
+
+it('forgets the stored views when consent is withdrawn', async () => {
+	consent(true)
+	const hook = await load()
+	choose(hook, 'folder-1', 'table')
+	const { forgetStoredViews } = await import('./use-collection-view')
+	forgetStoredViews()
+	expect(localStorage.length).toBe(0)
+	expect(viewOf(hook, 'folder-1')).toBe('table')
 })
 
 it('does not guess on the server', async () => {

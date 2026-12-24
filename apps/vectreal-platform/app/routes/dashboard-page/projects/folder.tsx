@@ -47,9 +47,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		getSceneFolderAncestry(folderId, user.id)
 	])
 
-	const subfolderChildCounts = await getSceneFolderChildCounts(
-		subfolders.map((subfolder) => subfolder.id)
-	)
+	const [subfolderChildCounts, scenesWithPlaceholders] = await Promise.all([
+		getSceneFolderChildCounts(subfolders.map((subfolder) => subfolder.id)),
+		withThumbnailPlaceholders(scenes)
+	])
 
 	return data({
 		project,
@@ -59,7 +60,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 			...subfolder,
 			childCount: subfolderChildCounts.get(subfolder.id) ?? 0
 		})),
-		scenes: await withThumbnailPlaceholders(scenes)
+		scenes: scenesWithPlaceholders
 	})
 }
 

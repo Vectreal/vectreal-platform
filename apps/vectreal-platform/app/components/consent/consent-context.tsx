@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useFetcher, useLocation } from 'react-router'
 
+import { forgetStoredViews } from '../../hooks/use-collection-view'
 import {
 	CONSENT_POLICY_VERSION,
 	type ConsentChoices,
@@ -111,6 +112,10 @@ export function ConsentProvider({ children }: ConsentProviderProps) {
 					functional: choices.functional,
 					marketing: choices.marketing
 				})
+			}
+
+			if (!choices.functional) {
+				forgetStoredViews()
 			}
 
 			// Optimistic update hides the banner immediately without waiting for

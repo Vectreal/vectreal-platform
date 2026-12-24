@@ -4,10 +4,27 @@
  * each of them keeps its own choice.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
+import { createStore, Provider } from 'jotai'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+	deleteDialogAtom,
+	moveDialogAtom,
+	renameDialogAtom
+} from '../../lib/stores/dashboard-management-store'
 import { ContentListing } from './content-listing'
+
+const status = vi.hoisted(() => ({
+	isBusy: false,
+	pendingIds: new Set<string>()
+}))
+vi.mock('../../hooks/use-dashboard-mutations', () => ({
+	useDashboardMutationStatus: () => status
+}))
+beforeEach(() => {
+	status.isBusy = false
+})
 
 vi.mock('remix-utils/csrf/react', () => ({
 	useAuthenticityToken: () => 'token'
@@ -41,25 +58,27 @@ const scenes = ['Oslo', 'Bergen'].map((name) => ({
 	updatedAt: at
 }))
 
-function open(place: string) {
+function open(place: string, store = createStore()) {
 	return render(
-		<RouterProvider
-			router={createMemoryRouter([
-				{
-					path: '*',
-					element: (
-						<ContentListing
-							folders={folders}
-							scenes={scenes}
-							projectId="project-1"
-							projectName="Lounge chairs"
-							namespace="content"
-							place={place}
-						/>
-					)
-				}
-			])}
-		/>
+		<Provider store={store}>
+			<RouterProvider
+				router={createMemoryRouter([
+					{
+						path: '*',
+						element: (
+							<ContentListing
+								folders={folders}
+								scenes={scenes}
+								projectId="project-1"
+								projectName="Lounge chairs"
+								namespace="content"
+								place={place}
+							/>
+						)
+					}
+				])}
+			/>
+		</Provider>
 	)
 }
 
@@ -118,14 +137,39 @@ describe('content listing', () => {
 		expect(names()).toEqual(['Fabrics', 'Oslo', 'Bergen'])
 	})
 
-	it.each(['Fabrics', 'Oslo'])('offers the row actions on %s', (name) => {
-		open('menus')
+	const openMenu = (name: string) =>
 		fireEvent.keyDown(
 			screen.getByRole('button', { name: `Actions for ${name}` }),
 			{ key: 'Enter' }
 		)
+
+	it.each([
+		['Rename', renameDialogAtom, { item: { id: 'scene-Oslo' }, name: 'Oslo' }],
+		['Move to...', moveDialogAtom, { items: [{ id: 'scene-Oslo' }] }],
+		['Delete', deleteDialogAtom, { items: [{ id: 'scene-Oslo' }] }]
+	])('opens the dialog for %s from a card', (label, atom, expected) => {
+		const store = createStore()
+		open('menus', store)
+		openMenu('Oslo')
+		fireEvent.click(screen.getByRole('menuitem', { name: label }))
+		expect(store.get(atom as typeof renameDialogAtom)).toMatchObject({
+			open: true,
+			...expected
+		})
+	})
+
+	it('offers a folder the same, and nothing while a change is running', () => {
+		status.isBusy = true
+		open('busy')
+		openMenu('Fabrics')
+		const items = screen.getAllByRole('menuitem')
+		expect(items.map((item) => item.textContent)).toEqual([
+			'Rename',
+			'Move to...',
+			'Delete'
+		])
 		expect(
-			screen.getAllByRole('menuitem').map((item) => item.textContent)
-		).toEqual(['Rename', 'Move to...', 'Delete'])
+			items.every((item) => item.getAttribute('aria-disabled') === 'true')
+		).toBe(true)
 	})
 })
