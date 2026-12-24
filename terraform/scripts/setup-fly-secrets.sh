@@ -239,6 +239,7 @@ FLY_SECRETS_OPTIONAL=(
 # state, so --verify only warns.
 FLY_SWITCHES=(
   "PROJECT_SHARING_ENABLED"
+  "PRIVATE_SAVES_ENABLED"
 )
 
 # The bare name is the GitHub Environment's own value in the workflow, and what

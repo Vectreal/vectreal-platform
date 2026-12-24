@@ -99,6 +99,8 @@ export async function getSceneSettingsWithAssetsRow(
 		.from(sceneAssets)
 		.innerJoin(assets, eq(sceneAssets.assetId, assets.id))
 		.where(eq(sceneAssets.sceneSettingsId, settings.id))
+		// One version is one manifest, byte for byte: its ETag names the version.
+		.orderBy(assets.id)
 
 	// The one place links are read, so the kept original and the studio finish
 	// are told apart here and no reader downstream can take them for the model.
@@ -144,6 +146,8 @@ export async function getPublicationCopy(
 		.from(scenePublishedAssets)
 		.innerJoin(assets, eq(scenePublishedAssets.assetId, assets.id))
 		.where(eq(scenePublishedAssets.sceneId, sceneId))
+		// As the saved scene's, so taking the copy changes no manifest.
+		.orderBy(assets.id)
 
 	return {
 		live: {
@@ -154,6 +158,7 @@ export async function getPublicationCopy(
 			},
 			settings: rowToSceneSettings(copy.settings, copy.settings.hotspots),
 			settingsUpdatedAt: updatedAt,
+			optimizationSettings: copy.optimizationSettings,
 			assets: files.map(({ asset }) => asset)
 		}
 	}

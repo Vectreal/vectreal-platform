@@ -163,6 +163,9 @@ const materialClipboardAtom = atom<MaterialPatch | null>(null)
 // remount the page.
 const lastSavedSettingsAtom = atom<SceneSettings | null>(null)
 const lastSavedSceneMetaAtom = atom<SceneMetaState | null>(null)
+// The time the server gave that save. A publish names it, so changes somebody
+// else saved since are never published unseen.
+const lastSavedAtAtom = atom<string | null>(null)
 
 // The scene ID most recently committed to the DB. The publish panel reads it so
 // its actions target the just-saved scene during the window before the route
@@ -907,6 +910,7 @@ export {
 	canEditCameraSettingsAtom,
 	lastSavedSettingsAtom,
 	lastSavedSceneMetaAtom,
+	lastSavedAtAtom,
 	lastSavedSceneIdAtom,
 	openingFramedAtom,
 	processInitialState,

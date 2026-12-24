@@ -1,6 +1,9 @@
 /**
  * POST   /api/v1/scenes/:sceneId/publication  publishes the scene with the GLB
- *                                             sent as multipart `file`.
+ *                                             sent as multipart `file`, or,
+ *                                             with the JSON body
+ *                                             `{"model": "live"}`, with the one
+ *                                             that is live already.
  * DELETE /api/v1/scenes/:sceneId/publication  takes it offline.
  *
  * Both need `scenes:publish` and an `Idempotency-Key`, and answer 200
@@ -8,16 +11,24 @@
  *
  * The GLB is what visitors load, stored as sent: the client compresses it
  * first, as the publisher's export does. It is written before the
- * transaction and taken back if the publish does not commit; the GLB a
- * publish replaces or an unpublish takes offline is collected only after the
- * commit.
+ * transaction and taken back if the publish does not commit; the files a
+ * publish replaces or an unpublish takes offline are collected only after the
+ * commit. The saved settings go live with it.
+ *
+ * `{"model": "live"}` has to be said: an upload that lost its file stays a
+ * 400, never a publish of the settings alone. It answers 409
+ * `model_file_required` when the live GLB no longer fits the saved scene.
  */
 
 import { ApiResponse } from '@shared/utils'
+import { publishLiveModelSchema } from '@vctrl/sdk'
 
 import { lockScene } from '../../../lib/domain/access/scene-lock.server'
 import { agentActorFrom } from '../../../lib/domain/agent/agent-actor-context'
-import { agentBillingRefusal } from '../../../lib/domain/agent/agent-api-response'
+import {
+	agentApiError,
+	agentBillingRefusal
+} from '../../../lib/domain/agent/agent-api-response'
 import { recordAgentAudit } from '../../../lib/domain/agent/agent-audit.server'
 import { readAgentGlbUpload } from '../../../lib/domain/agent/agent-glb-upload.server'
 import { withIdempotency } from '../../../lib/domain/agent/agent-idempotency.server'
@@ -33,7 +44,10 @@ import {
 	assertPublishLimits,
 	requirePublishEntitlement
 } from '../../../lib/domain/scene/server/scene-publish.operations.server'
-import { sceneSettingsService } from '../../../lib/domain/scene/server/scene-settings-service.server'
+import {
+	ModelFileRequiredError,
+	sceneSettingsService
+} from '../../../lib/domain/scene/server/scene-settings-service.server'
 import { storePublishedGlb } from '../../../lib/domain/scene/server/scene-upload.operations.server'
 
 import type { SceneAccess } from '../../../lib/domain/access/resource-access.server'
@@ -75,12 +89,20 @@ async function publish(
 	scene: SceneAccess<'scene:publish'>
 ): Promise<Response> {
 	const { sceneId, projectId } = scene
-	const { glb, fileSha256 } = await readAgentGlbUpload(request)
+	const upload = isJson(request)
+		? await readKeepsLiveModel(request)
+		: await readAgentGlbUpload(request)
 	// Set only by a run that committed, never by a replay.
-	let replacedAssetId: string | null = null
+	let releasedAssetIds: string[] = []
 
 	const response = await withIdempotency(
-		{ grantId: actor.grantId, request, payload: { sceneId, fileSha256 } },
+		{
+			grantId: actor.grantId,
+			request,
+			payload: upload
+				? { sceneId, fileSha256: upload.fileSha256 }
+				: { sceneId, model: 'live' }
+		},
 		{
 			// Before anything is uploaded, so a plan that cannot publish stores
 			// nothing. Storage cannot join the transaction, so the GLB goes next,
@@ -90,12 +112,14 @@ async function publish(
 					const { effectivePlan } = await requirePublishEntitlement(
 						actor.organizationId
 					)
-					const { assetId } = await storePublishedGlb({
-						scene,
-						bytes: glb,
-						requestId: claimId
-					})
-					return { assetId, effectivePlan }
+					const stored =
+						upload &&
+						(await storePublishedGlb({
+							scene,
+							bytes: upload.glb,
+							requestId: claimId
+						}))
+					return { assetId: stored?.assetId, effectivePlan }
 				} catch (error) {
 					const refusal = agentBillingRefusal(
 						error,
@@ -111,13 +135,16 @@ async function publish(
 				// about the project the scene is in.
 				await lockScene(tx, scene)
 				try {
-					await assertPublishLimits(tx, {
-						sceneId,
-						projectId,
-						organizationId: actor.organizationId,
-						effectivePlan,
-						publishedAssetId: assetId
-					})
+					// A GLB that stays is live already, at its size.
+					if (assetId) {
+						await assertPublishLimits(tx, {
+							sceneId,
+							projectId,
+							organizationId: actor.organizationId,
+							effectivePlan,
+							publishedAssetId: assetId
+						})
+					}
 				} catch (error) {
 					const refusal = agentBillingRefusal(
 						error,
@@ -128,18 +155,27 @@ async function publish(
 					return refusal
 				}
 
-				const { record, previousAssetId } =
-					await sceneSettingsService.publishSceneWithin(tx, {
-						scene,
-						publishedAssetId: assetId
+				// Refused before its first write, so the refusal can be kept.
+				const published = await sceneSettingsService
+					.publishSceneWithin(tx, { scene, publishedAssetId: assetId })
+					.catch((error: unknown) => {
+						if (!(error instanceof ModelFileRequiredError)) throw error
+						return null
 					})
+				if (!published) {
+					return agentApiError(
+						409,
+						'model_file_required',
+						'The model visitors load does not fit the saved scene, or the scene was never published. Send its GLB as multipart `file` with a new Idempotency-Key, or publish it in the Publisher.'
+					)
+				}
 				await recordAgentAudit(tx, actor, 'scene:publish', sceneId)
-				replacedAssetId = previousAssetId
+				releasedAssetIds = published.releasedAssetIds
 
 				return publicationResponse({
 					sceneId,
 					status: 'published',
-					publishedAt: record.publishedAt.toISOString()
+					publishedAt: published.record.publishedAt.toISOString()
 				})
 			},
 			undo: async ({ claimId }) => {
@@ -148,8 +184,25 @@ async function publish(
 		}
 	)
 
-	await collectAfterCommit(response, replacedAssetId)
+	await collectAfterCommit(response, releasedAssetIds)
 	return response
+}
+
+const isJson = (request: Request) =>
+	request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() ===
+	'application/json'
+
+/** Checks a JSON body says `{"model": "live"}`. Null: there is no upload. */
+async function readKeepsLiveModel(request: Request): Promise<null> {
+	const body: unknown = await request.json().catch(() => undefined)
+	if (!publishLiveModelSchema.safeParse(body).success) {
+		throw agentApiError(
+			400,
+			'invalid_request',
+			'Send {"model": "live"} to publish the saved settings with the model that is live, or multipart/form-data with `file`, one GLB.'
+		)
+	}
+	return null
 }
 
 async function unpublish(
@@ -158,15 +211,13 @@ async function unpublish(
 	scene: SceneAccess<'scene:unpublish'>
 ): Promise<Response> {
 	const { sceneId } = scene
-	let revokedAssetId: string | null = null
+	let releasedAssetIds: string[] = []
 
 	const response = await withIdempotency(
 		{ grantId: actor.grantId, request, payload: { sceneId } },
 		async (tx) => {
-			revokedAssetId = await sceneSettingsService.revokeScenePublicationWithin(
-				tx,
-				scene
-			)
+			releasedAssetIds =
+				await sceneSettingsService.revokeScenePublicationWithin(tx, scene)
 			await recordAgentAudit(tx, actor, 'scene:unpublish', sceneId)
 			// A scene that was never published ends where this one does.
 			return publicationResponse({
@@ -177,21 +228,22 @@ async function unpublish(
 		}
 	)
 
-	await collectAfterCommit(response, revokedAssetId)
+	await collectAfterCommit(response, releasedAssetIds)
 	return response
 }
 
 /**
- * Deletes the GLB a committed change unlinked, if nothing else references it.
+ * Deletes the files a committed change unlinked, unless something else uses
+ * them.
  * After the commit, so a rollback never leaves a publication pointing at a
  * deleted file; and never for a replay, whose change committed long ago.
  */
 async function collectAfterCommit(
 	response: Response,
-	unlinkedAssetId: string | null
+	releasedAssetIds: string[]
 ): Promise<void> {
-	if (!response.ok || !unlinkedAssetId) return
-	await sceneSettingsService.collectUnreferencedAssets([unlinkedAssetId])
+	if (!response.ok || releasedAssetIds.length === 0) return
+	await sceneSettingsService.collectUnreferencedAssets(releasedAssetIds)
 }
 
 function publicationResponse(

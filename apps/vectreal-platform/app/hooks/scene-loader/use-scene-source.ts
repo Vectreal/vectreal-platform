@@ -19,6 +19,7 @@ import { resolveBakedShadowSource } from '../../lib/domain/scene/client/baked-sh
 import {
 	currentSceneIdAtom,
 	lastSavedSceneIdAtom,
+	lastSavedAtAtom,
 	lastSavedSceneMetaAtom,
 	sceneMetaAtom,
 	sceneMetaInitialState
@@ -102,6 +103,7 @@ export function useSceneSource({
 	const resetSceneState = useResetSceneState()
 	const setSceneMeta = useSetAtom(sceneMetaAtom)
 	const setLastSavedSceneMeta = useSetAtom(lastSavedSceneMetaAtom)
+	const setLastSavedAt = useSetAtom(lastSavedAtAtom)
 	const setCurrentSceneId = useSetAtom(currentSceneIdAtom)
 	const [lastSavedSceneId, setLastSavedSceneId] = useAtom(lastSavedSceneIdAtom)
 	const setBakedShadowSource = useSetAtom(bakedShadowSourceAtom)
@@ -184,6 +186,7 @@ export function useSceneSource({
 		const meta = manifest.meta ?? sceneMetaInitialState
 		setSceneMeta(meta)
 		setLastSavedSceneMeta(meta)
+		setLastSavedAt(manifest.settingsUpdatedAt)
 
 		executeOptimizationStateHydration({
 			manifest,
@@ -209,6 +212,7 @@ export function useSceneSource({
 	}, [
 		applySceneSettings,
 		savedSceneKey,
+		setLastSavedAt,
 		setLastSavedSceneMeta,
 		setOptimizationRuntime,
 		setKeptOriginal,

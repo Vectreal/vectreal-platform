@@ -210,6 +210,17 @@ describe('a publish', () => {
 		expect(summarizeSaveProgress(state!).percent).toBe(100)
 	})
 
+	it('starts over at the export when the live model has to be replaced', () => {
+		const state = fold([
+			{ type: 'publish-started', saves: false, keepsModel: true },
+			{ type: 'publish-step', key: 'commit' },
+			{ type: 'publish-step', key: 'export' },
+			{ type: 'publish-failed', message: 'Out of memory' }
+		])
+
+		expect(stepStates(state)).toEqual(['export:failed', 'commit:waiting'])
+	})
+
 	it('marks the running step when it fails, and the save as done', () => {
 		const state = fold([
 			{ type: 'publish-started', saves: true },

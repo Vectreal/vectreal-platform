@@ -43,7 +43,7 @@ No scope can delete anything, or touch billing, members or organization settings
 | `PUT` | `/api/v1/projects/{projectId}/allowed-domains` | `embed:manage` | Replaces that list: `{ "domains": ["..."] }`. A non-empty list restricts the project's embeds to it; an empty one lets them show on any site |
 | `GET` | `/api/v1/scenes/{sceneId}/settings` | `projects:read` | Every settings section, defaults filled in |
 | `PATCH` | `/api/v1/scenes/{sceneId}/settings` | `scenes:write` | Replaces the lighting, environment, controls, bounds, shadows, presentation, camera or hotspots sections sent |
-| `POST` | `/api/v1/scenes/{sceneId}/publication` | `scenes:publish` | Publishes the GLB sent as multipart `file`, stored as sent: compress it first, as `publish_scene` does |
+| `POST` | `/api/v1/scenes/{sceneId}/publication` | `scenes:publish` | Publishes the saved settings with the GLB sent as multipart `file`, stored as sent: compress it first, as `publish_scene` does. The JSON body `{ "model": "live" }` keeps the GLB visitors load now |
 | `DELETE` | `/api/v1/scenes/{sceneId}/publication` | `scenes:publish` | Takes the scene offline |
 | `GET` | `/api/v1/scenes/{sceneId}/embed` | `embed:manage` | The iframe snippet and preview URL for a published scene, with `restricted`. `?keyless=1` for one without a key (`keyId` null); otherwise `?keyId=` or the project's best usable key. Both together answer `400` |
 | `DELETE` | `/api/v1/session` | any | Ends this session. The approval stays until the user revokes it |
@@ -51,7 +51,13 @@ No scope can delete anything, or touch billing, members or organization settings
 
 A request the approval lacks the scope for is refused with `403` before any id is looked at. Past that, a scene or project the agent cannot see answers `404`, never `403`, so ids cannot be probed.
 
-A settings change reaches live embeds at once, as a save in the publisher does.
+A settings change is saved at once. Both settings calls also answer `publication`:
+
+- `status` and `publishedAt`.
+- `unpublishedChanges`: the names of what visitors of a live scene don't see yet, such as `["Camera"]`. Empty when they see everything, and `null` when that can't be told, which publishing with the GLB settles. While saves go live by themselves, `Model` stands for any change to the file, baked lighting included.
+- `modelFileRequired`: whether the next publish takes the GLB. When it is `false`, publish with `{ "model": "live" }`. It is `true` for a draft, for a changed model, and for a changed setting that is part of the file: baked lighting or GPU textures. It is also `true` for a scene published before the server recorded what its file was made from.
+
+Send your own GLB over a live scene only when the model was not changed in the publisher since. Otherwise it undoes those edits, so publish there instead.
 
 ## Responses
 
@@ -102,6 +108,7 @@ Each approval has a request budget. Past it, the API answers `429` with `rate_li
 | `insufficient_plan` | The plan does not include this. `upgradeUrl` says where to change plans, for an owner or admin. Anyone else gets this code for a payment problem too. |
 | `payment_required` | The organization's billing needs attention before this works again. Only an owner or admin gets this code. |
 | `scene_not_published` | The scene is a draft. Publish it before asking for its embed. |
+| `model_file_required` | A publish with `{ "model": "live" }` while `publication.modelFileRequired` is `true`. Send the GLB with a new `Idempotency-Key`, or publish in the publisher if the model was changed there. |
 | `scene_busy` | Someone is saving or moving the scene right now, in the publisher or another agent. Retry shortly with the same `Idempotency-Key`. |
 | `embed_key_required` | A keyed embed was asked for and the project has no embed key that works. Ask for `keyless=1`, or create a key first. |
 | `embed_key_unusable` | The embed key asked for is revoked or expired. Pick or create another. |
@@ -172,6 +179,7 @@ present packages/sdk/src/errors.ts 'insufficient_role'
 present packages/sdk/src/errors.ts 'quota_exceeded'
 present packages/sdk/src/errors.ts 'insufficient_plan'
 present packages/sdk/src/errors.ts 'payment_required'
+present packages/sdk/src/errors.ts 'model_file_required'
 present packages/sdk/src/errors.ts 'scene_not_published'
 present packages/sdk/src/errors.ts 'scene_busy'
 present packages/sdk/src/errors.ts 'embed_key_required'

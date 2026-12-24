@@ -30,6 +30,10 @@
  * measurement decided whether to scale at all. Those keep `normalization`, so
  * they look as they do today, and need a person.
  *
+ * A live copy (`scene_published.live_copy`) keeps its own `normalization`, so
+ * visitors see no change until the scene is published. Removing the setting
+ * needs no copy left that still has it.
+ *
  * SAFETY, the same shape as `backfill-asset-names.ts`. Reporting is the
  * default. Writing needs `--apply` together with `--confirm-host`, which must
  * match the host in `DATABASE_URL`.

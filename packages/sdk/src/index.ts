@@ -77,6 +77,7 @@ export type { EndedSession } from './session'
 export {
 	createdSceneSchema,
 	createSceneInputSchema,
+	publishLiveModelSchema,
 	sceneListSchema,
 	scenePublicationSchema
 } from './scenes'

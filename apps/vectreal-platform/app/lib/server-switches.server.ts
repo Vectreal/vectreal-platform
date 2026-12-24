@@ -11,7 +11,9 @@
  */
 export const SERVER_SWITCHES = [
 	/** Making a project private, and adding or inviting people to one. */
-	'PROJECT_SHARING_ENABLED'
+	'PROJECT_SHARING_ENABLED',
+	/** Saving a live scene without its visitors seeing it until it is published. */
+	'PRIVATE_SAVES_ENABLED'
 ] as const
 
 export type ServerSwitch = (typeof SERVER_SWITCHES)[number]

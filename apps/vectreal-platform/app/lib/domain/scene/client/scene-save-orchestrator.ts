@@ -54,6 +54,8 @@ export interface SaveSceneOrchestratorOptions {
 	targetProjectId?: string
 	targetFolderId?: string | null
 	maxConcurrentAssetUploads?: number
+	/** The person was told that visitors will not see this save. */
+	promisedPrivate?: boolean
 }
 
 export interface SaveSceneOrchestratorResult {
@@ -830,6 +832,8 @@ export const executeSceneSaveOrchestrator = async ({
 	}
 	formData.append('optimizationSettings', JSON.stringify(optimizationSettings))
 
+	if (options?.promisedPrivate) formData.append('promisedPrivate', 'true')
+
 	if (typeof options?.initialSceneBytes === 'number') {
 		formData.append('initialSceneBytes', String(options.initialSceneBytes))
 	}
@@ -869,6 +873,9 @@ export const executeSceneSaveOrchestrator = async ({
 	if (data.unchanged) {
 		return {
 			unchanged: true,
+			updatedAt: data.updatedAt,
+			// A new name leaves the settings unchanged and may still wait.
+			stats: data.stats,
 			keptOriginal,
 			hotspotArtworkRewrites: artwork.rewrites
 		}

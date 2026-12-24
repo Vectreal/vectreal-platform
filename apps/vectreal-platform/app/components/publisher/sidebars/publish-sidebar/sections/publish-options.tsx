@@ -22,6 +22,7 @@ import {
 	LoadingThumbnailToggle,
 	TAP_THUMBNAIL_REASON
 } from '../../../../publishing/loading-thumbnail-toggle'
+import { useGoesLive } from '../../../optimization/use-publication-state'
 import { useCompressesTexturesForGpu } from '../../../optimization/use-publish-size-projection'
 import { itemVariants } from '../../animation'
 import { PanelCaption } from '../../sidebar-section'
@@ -69,6 +70,7 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 }) => {
 	const [presentation, setPresentation] = useAtom(presentationAtom)
 	const compressesTexturesForGpu = useCompressesTexturesForGpu()
+	const goesLive = useGoesLive()
 	const sceneMeta = useAtomValue(sceneMetaAtom)
 	const altTextId = useId()
 
@@ -122,7 +124,7 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 					contentClassName="space-y-3"
 				>
 					<PanelCaption>
-						These apply to embeds and preview links as soon as you save.
+						These apply to embeds and preview links {goesLive}.
 					</PanelCaption>
 
 					<LoadSceneSetting />

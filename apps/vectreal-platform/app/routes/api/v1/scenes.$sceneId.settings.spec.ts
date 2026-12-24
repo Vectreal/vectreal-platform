@@ -30,7 +30,9 @@ const mocks = vi.hoisted(() => {
 		runWithSceneWriteLock: vi.fn(),
 		lockScene: vi.fn(),
 		readSceneSettingsWithin: vi.fn(),
-		saveSceneSettingsWithin: vi.fn()
+		saveSceneSettingsWithin: vi.fn(),
+		describePublicationWithin: vi.fn(),
+		transactionOptions: vi.fn()
 	}
 })
 
@@ -69,13 +71,17 @@ vi.mock(
 		SceneSaveRefusedError: mocks.SceneSaveRefusedError,
 		sceneSettingsService: {
 			readSceneSettingsWithin: mocks.readSceneSettingsWithin,
-			saveSceneSettingsWithin: mocks.saveSceneSettingsWithin
+			saveSceneSettingsWithin: mocks.saveSceneSettingsWithin,
+			describePublicationWithin: mocks.describePublicationWithin
 		}
 	})
 )
 vi.mock('../../../db/client', () => ({
 	getDbClient: () => ({
-		transaction: (work: (tx: unknown) => unknown) => work(tx)
+		transaction: (work: (tx: unknown) => unknown, options?: unknown) => {
+			mocks.transactionOptions(options)
+			return work(tx)
+		}
 	})
 }))
 
@@ -101,6 +107,13 @@ const stored = {
 	settings: storedSettings,
 	sceneAssetIds: ['asset-gltf', 'asset-bin', 'asset-bake'],
 	sourceAssetId: 'asset-source'
+}
+
+const publication = {
+	status: 'published',
+	publishedAt: '2026-10-19T08:00:00.000Z',
+	modelFileRequired: false,
+	unpublishedChanges: ['Lighting']
 }
 
 const patch = (body: unknown) =>
@@ -160,6 +173,7 @@ beforeEach(() => {
 		settings: {},
 		removedAssetIds: []
 	})
+	mocks.describePublicationWithin.mockResolvedValue(publication)
 	mocks.recordAgentAudit.mockResolvedValue(undefined)
 	mocks.runWithSceneWriteLock.mockImplementation(
 		(_sceneId: string, _holder: string, operation: () => Promise<Response>) =>
@@ -187,6 +201,10 @@ describe('GET /api/v1/scenes/:sceneId/settings', () => {
 		// Filled from the defaults: the stored scene has no bounds.
 		expect(settings.bounds).toMatchObject({ fit: true })
 		expect(settings.hotspots).toEqual([])
+		// A save landing in between would name changes these settings lack.
+		expect(mocks.transactionOptions).toHaveBeenCalledWith(
+			expect.objectContaining({ isolationLevel: 'repeatable read' })
+		)
 	})
 
 	it('answers every section a saved scene can hold in the shape the SDK reads', async () => {

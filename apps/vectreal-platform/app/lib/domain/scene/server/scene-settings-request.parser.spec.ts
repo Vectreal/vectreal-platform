@@ -124,6 +124,37 @@ describe('actions', () => {
 		})
 	})
 
+	it('reads a publish that keeps the live model, and the save it names', () => {
+		const publish = (body: Record<string, unknown>) =>
+			parse({ action: 'commit-scene-publish', settings: undefined, ...body })
+		const named = { savedAt: '', savedName: 'Chair', savedDescription: '' }
+
+		expect(parsed(publish({ model: 'live', ...named }))).toMatchObject({
+			publishedAssetId: undefined,
+			madeFrom: { settingsUpdatedAt: null, name: 'Chair', description: '' }
+		})
+		expect(parsed(publish({ model: 'live' }))).toMatchObject({
+			madeFrom: undefined
+		})
+	})
+
+	it.each(['savedAt', 'savedName', 'savedDescription'])(
+		'refuses a publish that names its save without %s',
+		async (missing) => {
+			const named: Record<string, string> = {
+				savedAt: '',
+				savedName: 'Chair',
+				savedDescription: ''
+			}
+			delete named[missing]
+			expect(
+				await refusal(
+					parse({ action: 'commit-scene-publish', model: 'live', ...named })
+				)
+			).toBe('savedAt, savedName and savedDescription go together')
+		}
+	)
+
 	it.each([
 		[undefined, 'publishedAssetId is required'],
 		['  ', 'publishedAssetId is required'],

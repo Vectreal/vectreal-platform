@@ -11,7 +11,10 @@ import {
 	limitNoticeOf
 } from '../../../../../lib/domain/billing/client/billing-limit-error'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
-import { publishSceneFromGlb } from '../../../../../lib/domain/scene/client/scene-publish'
+import {
+	publishSceneFromGlb,
+	publishWithLiveModel
+} from '../../../../../lib/domain/scene/client/scene-publish'
 import {
 	lightBakeWarning,
 	occlusionBakeWarning
@@ -19,7 +22,9 @@ import {
 import {
 	currentSceneIdAtom,
 	hasUnsavedChangesAtom,
-	isPreviewModeAtom
+	isPreviewModeAtom,
+	lastSavedAtAtom,
+	lastSavedSceneMetaAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
 	dispatchSaveProgressAtom,
@@ -29,6 +34,8 @@ import {
 	isModelUpdatingAtom,
 	optimizationRuntimeAtom
 } from '../../../../../lib/stores/scene-optimization-store'
+import { useUnpublishedSettings } from '../../../optimization/use-publication-state'
+import { usePublishedFileIsCurrent } from '../../../optimization/use-publish-size-projection'
 import {
 	reusableFinish,
 	settledPreview,
@@ -100,6 +107,11 @@ export function usePublishScene({
 	const showPublishedFinish = useShowPublishedFinish()
 	const exporterRef = useRef<ModelExporter>(new ModelExporter())
 	const isPublishing = useAtomValue(runningOperationAtom) === 'publish'
+	// Only what an embed reads beside the model has changed, so the live file
+	// stays. With nothing changed Republish builds it again on purpose.
+	const publishedFileIsCurrent = usePublishedFileIsCurrent()
+	const hasUnpublishedSettings = useUnpublishedSettings().length > 0
+	const keepsModel = publishedFileIsCurrent && hasUnpublishedSettings
 
 	// Closing or reloading the tab ends the publish with it, so the browser
 	// asks first. Leaving within the app keeps the tab, and the publish
@@ -113,6 +125,16 @@ export function usePublishScene({
 		window.addEventListener('beforeunload', handleBeforeUnload)
 		return () => window.removeEventListener('beforeunload', handleBeforeUnload)
 	}, [isPublishing])
+
+	// The stats describe the scene published, so they wait for it to be the one
+	// open: another opened meanwhile keeps its own.
+	const recordStats = useCallback(
+		(publishedSceneId: string, { stats }: PublishSceneResponse) => {
+			if (!stats || store.get(currentSceneIdAtom) !== publishedSceneId) return
+			setOptimizationRuntime((prev) => ({ ...prev, latestSceneStats: stats }))
+		},
+		[store, setOptimizationRuntime]
+	)
 
 	const publish = useCallback(async () => {
 		// It saves and exports the model, which is not what the settings say
@@ -135,7 +157,8 @@ export function usePublishScene({
 		setError(null)
 		dispatchProgress({
 			type: 'publish-started',
-			saves: requiresSaveBeforePublish
+			saves: requiresSaveBeforePublish,
+			keepsModel
 		})
 		const onExportProgress = (progress: PublishExportProgress) =>
 			dispatchProgress(
@@ -177,6 +200,32 @@ export function usePublishScene({
 
 			if (!targetSceneId) {
 				throw new Error('Save succeeded but scene ID is missing. Please retry.')
+			}
+
+			// What a save by somebody else would no longer match; the server then
+			// refuses rather than publish changes nobody here has seen.
+			const savedMeta = store.get(lastSavedSceneMetaAtom)
+			const madeFrom = {
+				settingsUpdatedAt: store.get(lastSavedAtAtom),
+				name: savedMeta?.name ?? '',
+				description: savedMeta?.description ?? ''
+			}
+
+			if (keepsModel) {
+				dispatchProgress({ type: 'publish-step', key: 'commit' })
+				const published = await publishWithLiveModel({
+					sceneId: targetSceneId,
+					csrfToken,
+					madeFrom
+				})
+				if (published) {
+					recordStats(targetSceneId, published.response)
+					dispatchProgress({ type: 'published' })
+					revalidator.revalidate()
+					toast.success('Scene published successfully.')
+					return published.publishState
+				}
+				// The server knows better: publish with a new file after all.
 			}
 
 			// A bake still drawing is the finish this publish ships, so it is
@@ -253,6 +302,7 @@ export function usePublishScene({
 				csrfToken,
 				baseFileName: baseName,
 				glbData,
+				madeFrom,
 				onUploadProgress: reportUpload,
 				onCommitting: () =>
 					dispatchProgress({ type: 'publish-step', key: 'commit' })
@@ -266,17 +316,13 @@ export function usePublishScene({
 			// check alone would write it back for the document on its way out. The figures
 			// then describe that file, in the codecs the export chose, rather than
 			// the Draco and WebP projection; otherwise the newer figures win.
-			// The stats describe the scene published, so they wait for it to be
-			// the one open: another opened meanwhile keeps its own.
-			const data = publishResult.response as PublishSceneResponse
 			const sameDocument = optimizer?._getDocument?.() === document
-			const sameScene = store.get(currentSceneIdAtom) === targetSceneId
 			const ktx2Total =
 				(result.textures?.encoded.length ?? 0) +
 				(result.textures?.kept.length ?? 0)
+			recordStats(targetSceneId, publishResult.response)
 			setOptimizationRuntime((prev) => ({
 				...prev,
-				...(data.stats && sameScene ? { latestSceneStats: data.stats } : {}),
 				...(sameDocument && !isOptimizing && prev.passRevision === passRevision
 					? {
 							optimizedSceneBytes: glbData.byteLength,
@@ -349,7 +395,9 @@ export function usePublishScene({
 		isOptimizing,
 		passRevision,
 		dispatchProgress,
-		setError
+		setError,
+		keepsModel,
+		recordStats
 	])
 
 	const error = failure && failure.sceneId === sceneId ? failure.message : null

@@ -2,6 +2,7 @@ import { ContentType, HttpStatusCode } from '@vctrl/core'
 
 import type { SceneSummary } from '../components/dashboard/scene-card'
 import type { assets, sceneSettings } from '../db/schema'
+import type { SceneVersion } from '../lib/domain/scene/unpublished-changes'
 import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
 import type { User } from '@supabase/supabase-js'
@@ -93,10 +94,21 @@ export interface SceneSettingsRequest extends Partial<BaseSceneParams> {
 	readonly sceneAssetIds?: string[]
 	/** The kept original, linked apart from the model's assets. */
 	readonly sourceAssetId?: string
+	/** Absent on a publish that keeps the GLB that is live. */
 	readonly publishedAssetId?: string
+	readonly madeFrom?: PublishedFrom
+	/** See `keepLiveVersion`. */
+	readonly promisedPrivate?: boolean
 	readonly optimizationReport?: OptimizationReport
 	readonly optimizationSettings?: Optimizations
 	readonly initialSceneBytes?: number
+}
+
+/** A save as a publish names it: a rename moves no settings time. */
+export interface PublishedFrom {
+	readonly settingsUpdatedAt: string | null
+	readonly name: string
+	readonly description: string
 }
 
 /** Parameters for retrieving scene settings. */
@@ -366,6 +378,16 @@ export interface SceneStatsData {
 	 * bake, loading thumbnail, marker artwork. See `sceneDownloadBytes`.
 	 */
 	readonly sideAssetBytes?: number
+	/**
+	 * Whether visitors keep the live version until the next publish when the
+	 * scene is saved. False, the default, while a save goes live by itself.
+	 */
+	readonly savesArePrivate?: boolean
+	/**
+	 * What visitors see while saved changes wait for a publish. Null while the
+	 * saved scene is what they see, or nothing is published.
+	 */
+	readonly live?: SceneVersion | null
 	readonly appliedOptimizations?: string[] | null
 	readonly optimizationSettings?: Optimizations | null
 	// Extended persisted metrics that do not fit the snapshot count schema.

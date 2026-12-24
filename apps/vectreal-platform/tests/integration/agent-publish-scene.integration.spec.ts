@@ -105,7 +105,12 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 		organizationId: orgId,
 		organizationName: 'Acme',
 		role: 'owner',
-		scopes: ['projects:read', 'projects:write', 'scenes:publish']
+		scopes: [
+			'projects:read',
+			'projects:write',
+			'scenes:write',
+			'scenes:publish'
+		]
 	}
 
 	async function answer(promise: Promise<Response>) {
@@ -258,6 +263,18 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 		await db
 			.delete(schema.agentIdempotencyKeys)
 			.where(eq(schema.agentIdempotencyKeys.grantId, grantId))
+		// The plan holds ten scenes, and every test makes its own.
+		await db
+			.delete(schema.scenes)
+			.where(
+				inArray(
+					schema.scenes.projectId,
+					db
+						.select({ id: schema.projects.id })
+						.from(schema.projects)
+						.where(eq(schema.projects.organizationId, orgId))
+				)
+			)
 		const [project] = await db
 			.insert(schema.projects)
 			.values({ organizationId: orgId, name: `Publish ${randomUUID()}` })
@@ -307,6 +324,146 @@ describe('/api/v1/scenes/:sceneId/publication', () => {
 			.delete(schema.organizations)
 			.where(inArray(schema.organizations.id, [orgId, otherOrgId]))
 		await db.delete(schema.users).where(eq(schema.users.id, userId))
+	})
+
+	describe('with the live model', () => {
+		const answerSettings = async (request: RequestInit, sceneId: string) => {
+			const route =
+				await import('../../app/routes/api/v1/scenes.$sceneId.settings')
+			const args = {
+				request: new Request(
+					`https://vectreal.com/api/v1/scenes/${sceneId}/settings`,
+					request
+				),
+				params: { sceneId },
+				context: contextFor(actor)
+			} as never
+			const { status, body } = await answer(
+				request.method === 'PATCH' ? route.action(args) : route.loader(args)
+			)
+			expect(status).toBe(200)
+			return body.data.publication
+		}
+		const changeSettings = (sceneId: string, settings: unknown) =>
+			answerSettings(
+				{
+					method: 'PATCH',
+					headers: {
+						'Content-Type': 'application/json',
+						'Idempotency-Key': `"${randomUUID()}"`
+					},
+					body: JSON.stringify(settings)
+				},
+				sceneId
+			)
+		const changeInfoButton = (sceneId: string) =>
+			changeSettings(sceneId, { presentation: { showInfoPopover: false } })
+		const publishLive = (sceneId: string, key: string) =>
+			answer(
+				publicationRoute.action({
+					request: new Request(
+						`https://vectreal.com/api/v1/scenes/${sceneId}/publication`,
+						{
+							method: 'POST',
+							headers: {
+								'Content-Type': 'application/json',
+								'Idempotency-Key': `"${key}"`
+							},
+							body: JSON.stringify({ model: 'live' })
+						}
+					),
+					params: { sceneId },
+					context: contextFor(actor)
+				} as never)
+			)
+
+		it('says what visitors do not see yet, and publishes it on the same GLB', async () => {
+			vi.stubEnv('PRIVATE_SAVES_ENABLED', 'true')
+			const sceneId = await createScene()
+			expect(await changeInfoButton(sceneId)).toEqual({
+				status: 'draft',
+				publishedAt: null,
+				modelFileRequired: true,
+				unpublishedChanges: []
+			})
+			await publish(sceneId, 'live-1')
+			const { assetId } = await publication(sceneId)
+			await answerSettings({ method: 'GET' }, sceneId).then((state) =>
+				expect(state.unpublishedChanges).toEqual([])
+			)
+
+			await db
+				.update(schema.sceneSettings)
+				.set({ presentation: { showInfoPopover: true } })
+				.where(eq(schema.sceneSettings.sceneId, sceneId))
+			expect(await changeInfoButton(sceneId)).toMatchObject({
+				modelFileRequired: false,
+				unpublishedChanges: ['Publish settings']
+			})
+			const published = await publishLive(sceneId, 'live-2')
+
+			expect(published.status).toBe(200)
+			expect((await publication(sceneId)).assetId).toBe(assetId)
+			expect(
+				(await answerSettings({ method: 'GET' }, sceneId)).unpublishedChanges
+			).toEqual([])
+			vi.stubEnv('PRIVATE_SAVES_ENABLED', '')
+		})
+
+		it.each(['true', ''])(
+			'needs the GLB for a setting that is part of it (private saves: "%s")',
+			async (setting) => {
+				vi.stubEnv('PRIVATE_SAVES_ENABLED', setting)
+				const sceneId = await createScene()
+				await publish(sceneId, `bake-${setting}`)
+				const before = await publication(sceneId)
+
+				const state = await changeSettings(sceneId, {
+					lighting: { occlusion: { mode: 'baked' } }
+				})
+				const refused = await publishLive(sceneId, `bake-live-${setting}`)
+				vi.stubEnv('PRIVATE_SAVES_ENABLED', '')
+
+				expect(state).toMatchObject({
+					modelFileRequired: true,
+					unpublishedChanges: setting ? ['Lighting'] : ['Model']
+				})
+				expect(refused.status).toBe(409)
+				expect((await publication(sceneId)).assetId).toBe(before.assetId)
+			}
+		)
+
+		it('has nothing waiting while a change goes live by itself', async () => {
+			const sceneId = await createScene()
+			await publish(sceneId, 'live-3')
+
+			expect((await changeInfoButton(sceneId)).unpublishedChanges).toEqual([])
+		})
+
+		it('cannot tell for a publish that recorded nothing to compare', async () => {
+			const sceneId = await createScene()
+			await publish(sceneId, 'live-4')
+			await db
+				.update(schema.scenePublished)
+				.set({ sourceFingerprint: null })
+				.where(eq(schema.scenePublished.sceneId, sceneId))
+
+			expect(
+				(await answerSettings({ method: 'GET' }, sceneId)).unpublishedChanges
+			).toBeNull()
+		})
+
+		it('is refused for a scene never published, and the refusal is kept', async () => {
+			const sceneId = await createScene()
+
+			const refused = await publishLive(sceneId, 'live-5')
+			await publish(sceneId, 'live-6')
+			const replayed = await publishLive(sceneId, 'live-5')
+
+			expect(refused.status).toBe(409)
+			expect(refused.body.code).toBe('model_file_required')
+			expect(replayed.body).toEqual(refused.body)
+		})
 	})
 
 	it('publishes the GLB, records the size and the audit row, and replays a retry without storing more', async () => {

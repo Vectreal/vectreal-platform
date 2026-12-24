@@ -1,10 +1,12 @@
 import { createBillingLimitErrorFromResponse } from '../../billing/client/billing-limit-error'
+import { MODEL_FILE_REQUIRED } from '../live-scene-copy'
 import { postFormWithProgress } from './post-form-with-progress'
 import { sceneActionForm } from './scene-action-form'
 import { createSceneRequestId } from './scene-request-id'
 import { buildSceneUploadFileDescriptor } from './scene-upload-manifest'
 
 import type {
+	PublishedFrom,
 	PublishSceneResponse,
 	ScenePublishStateResponse
 } from '../../../../types/api'
@@ -19,6 +21,8 @@ interface PublishSceneFromGlbInput {
 	onUploadProgress?: (fraction: number) => void
 	/** The GLB is stored and the publish is being committed. */
 	onCommitting?: () => void
+	/** The save the GLB was made from. */
+	madeFrom: PublishedFrom
 }
 
 interface PublishSceneFromGlbResult {
@@ -45,7 +49,8 @@ export async function publishSceneFromGlb({
 	baseFileName,
 	glbData,
 	onUploadProgress = () => {},
-	onCommitting
+	onCommitting,
+	madeFrom
 }: PublishSceneFromGlbInput): Promise<PublishSceneFromGlbResult> {
 	// One id for the upload and the commit. It gives the server a scope for
 	// reclaiming the GLB when the commit is refused on entitlement or quota, and
@@ -101,10 +106,52 @@ export async function publishSceneFromGlb({
 	}
 
 	onCommitting?.()
+	const published = await commitPublish(
+		sceneId,
+		csrfToken,
+		requestId,
+		madeFrom,
+		{
+			publishedAssetId: uploadedAsset.assetId
+		}
+	)
+	if (!published) throw new Error('Failed to publish scene')
+	return published
+}
+
+/**
+ * Publishes the saved scene with the model that is live. Null when that model
+ * no longer fits it, and the caller has to publish with a new one.
+ */
+export function publishWithLiveModel({
+	sceneId,
+	csrfToken,
+	madeFrom
+}: Pick<
+	PublishSceneFromGlbInput,
+	'sceneId' | 'csrfToken' | 'madeFrom'
+>): Promise<PublishSceneFromGlbResult | null> {
+	return commitPublish(sceneId, csrfToken, createSceneRequestId(), madeFrom, {
+		model: 'live'
+	})
+}
+
+async function commitPublish(
+	sceneId: string,
+	csrfToken: string,
+	requestId: string,
+	madeFrom: PublishedFrom,
+	model: { publishedAssetId: string } | { model: 'live' }
+): Promise<PublishSceneFromGlbResult | null> {
 	const publishFormData = sceneActionForm('commit-scene-publish', csrfToken)
 	publishFormData.append('sceneId', sceneId)
 	publishFormData.append('requestId', requestId)
-	publishFormData.append('publishedAssetId', uploadedAsset.assetId)
+	for (const [key, value] of Object.entries(model)) {
+		publishFormData.append(key, value)
+	}
+	publishFormData.append('savedAt', madeFrom.settingsUpdatedAt ?? '')
+	publishFormData.append('savedName', madeFrom.name)
+	publishFormData.append('savedDescription', madeFrom.description)
 
 	const publishResponse = await fetch(`/api/scenes/${sceneId}`, {
 		method: 'POST',
@@ -112,6 +159,7 @@ export async function publishSceneFromGlb({
 	})
 
 	const publishPayload = await publishResponse.json()
+	if (publishPayload?.code === MODEL_FILE_REQUIRED) return null
 	const publishBillingLimitError = createBillingLimitErrorFromResponse(
 		publishResponse.status,
 		publishPayload,
@@ -152,7 +200,10 @@ export async function publishSceneFromGlb({
 			sceneId,
 			status: 'published',
 			publishedAt,
-			publishedAssetId: uploadedAsset.assetId,
+			publishedAssetId:
+				'publishedAssetId' in model
+					? model.publishedAssetId
+					: String(publishData.assetId),
 			// The size the server stored, as the publish recorded it.
 			publishedAssetSizeBytes: publishData.stats?.currentSceneBytes ?? null
 		}

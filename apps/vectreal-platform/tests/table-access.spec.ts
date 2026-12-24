@@ -55,6 +55,8 @@ const MAY_QUERY: Record<string, string> = {
 	// Take a resolved scene
 	'lib/domain/scene/server/scene-settings-service.server.ts':
 		'writes take a SceneAccess; reads by id are for callers that resolved the scene, or are resolving it',
+	'lib/domain/scene/server/live-scene-copy.server.ts':
+		'runs inside a write that holds the scene, after its access was checked',
 	'lib/domain/scene/server/scene-settings-repository.server.ts':
 		'writes take a SceneAccess, or run in the service above or the conversion below',
 	'lib/domain/scene/server/scene-publish.operations.server.ts':
@@ -151,14 +153,16 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 		assertFolderInProject: 'checks a folder against a resolved project',
 		ensureSceneFolder: "finds the person's own folder in a resolved project"
 	},
+	'lib/domain/scene/server/live-scene-copy.server.ts': {
+		takeLiveCopy: 'copies a scene the write around it already holds'
+	},
 	'lib/domain/scene/server/scene-publish.operations.server.ts': {
 		assertPublishLimits: 'counts against the plan, and names none'
 	},
 	'lib/domain/asset/asset-storage.server.ts': {
 		getProjectOrganizationId: 'finds whose storage a resolved project uses',
 		findSceneThumbnailAsset: 'is called with a scene already found',
-		isReferencedSql: 'tells whether anything still uses a file',
-		selectUnreferencedAssetIds: 'tells whether anything still uses a file'
+		isReferencedSql: 'tells whether anything still uses a file'
 	},
 
 	// For one organization, after asking for the person's role in it

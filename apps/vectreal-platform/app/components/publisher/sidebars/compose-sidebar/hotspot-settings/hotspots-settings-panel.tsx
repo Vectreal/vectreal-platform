@@ -7,6 +7,7 @@ import {
 	activeHotspotIdAtom,
 	hotspotsAtom
 } from '../../../../../lib/stores/scene-settings-store'
+import { useGoesLive } from '../../../optimization/use-publication-state'
 import { DrillDown, DrillDownView } from '../../drill-down'
 import { useSidebarCoversCanvas } from '../../dynamic-sidebar'
 import { SidebarSection } from '../../sidebar-section'
@@ -92,6 +93,7 @@ const HotspotsSettingsPanel = memo(() => {
 	const { announce, regions } = useAnnouncer()
 	const coversCanvas = useSidebarCoversCanvas()
 	const sceneViewReturn = useSceneViewReturnSetting()
+	const goesLive = useGoesLive()
 	useReleaseCanvasState(selectedId)
 
 	return (
@@ -117,7 +119,7 @@ const HotspotsSettingsPanel = memo(() => {
 							label="Back to scene view"
 							description={
 								sceneViewReturn.available
-									? 'Offers visitors a way back, by button or Escape, after a hotspot flies the camera to its own view. Applies to embeds and preview links as soon as you save.'
+									? `Offers visitors a way back, by button or Escape, after a hotspot flies the camera to its own view. Applies to embeds and preview links ${goesLive}.`
 									: 'Shown once a hotspot has its own camera.'
 							}
 						/>

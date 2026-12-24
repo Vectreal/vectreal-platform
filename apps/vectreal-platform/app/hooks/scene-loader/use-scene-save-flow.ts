@@ -23,6 +23,7 @@ import {
 	capturedThumbnailFrameAtom,
 	currentLocationAtom,
 	environmentLoadFailedAtom,
+	lastSavedAtAtom,
 	saveLocationAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
@@ -298,6 +299,9 @@ export const useSceneSaveFlow = ({
 						hasOptimizationReportChanges ||
 						lacksModelCounts(latestSceneStats, currentSceneId),
 					initialSceneBytes: sceneInitialBytes,
+					promisedPrivate:
+						latestSceneStats?.sceneId === currentSceneId &&
+						latestSceneStats?.savesArePrivate,
 					targetProjectId: target?.targetProjectId,
 					targetFolderId: target?.targetFolderId
 				})
@@ -313,6 +317,40 @@ export const useSceneSaveFlow = ({
 
 			if (result && 'sceneId' in result && result.sceneId && !currentSceneId) {
 				setCurrentSceneId(result.sceneId)
+			}
+
+			// Another scene opened while this one saved has its own.
+			const openSceneId = currentSceneIdRef.current
+			const savedOpenScene =
+				result &&
+				(openSceneId === currentSceneId ||
+					('sceneId' in result && openSceneId === result.sceneId))
+					? result
+					: undefined
+
+			if (savedOpenScene && 'updatedAt' in savedOpenScene) {
+				store.set(
+					lastSavedAtAtom,
+					typeof savedOpenScene.updatedAt === 'string'
+						? savedOpenScene.updatedAt
+						: null
+				)
+			}
+			// The server holds what was sent, a new name included: that alone
+			// leaves the settings unchanged.
+			if (savedOpenScene?.unchanged) {
+				if (lastSavedSceneMeta) {
+					setLastSavedSceneMeta({
+						...lastSavedSceneMeta,
+						name: sceneMetaSnapshot.name,
+						description: sceneMetaSnapshot.description
+					})
+				}
+				const latestSceneStats =
+					'stats' in savedOpenScene ? savedOpenScene.stats : null
+				if (latestSceneStats) {
+					setOptimizationRuntime((prev) => ({ ...prev, latestSceneStats }))
+				}
 			}
 
 			if (result && !result.unchanged) {
@@ -403,11 +441,7 @@ export const useSceneSaveFlow = ({
 				// The snapshot, not the live revision, so a pass that finished
 				// mid-save stays unsaved. Only while the saved scene is still the
 				// one open: another scene's runtime has its own saved revision.
-				const openSceneId = currentSceneIdRef.current
-				if (
-					openSceneId === currentSceneId ||
-					('sceneId' in result && openSceneId === result.sceneId)
-				) {
+				if (savedOpenScene) {
 					setOptimizationRuntime((prev) => ({
 						...prev,
 						savedPassRevision: passRevisionSnapshot
@@ -434,6 +468,8 @@ export const useSceneSaveFlow = ({
 			savedPassRevision,
 			clientSceneBytes,
 			latestSceneStats,
+			lastSavedSceneMeta,
+			store,
 			setOptimizationRuntime,
 			setCurrentLocation,
 			setSaveLocation,

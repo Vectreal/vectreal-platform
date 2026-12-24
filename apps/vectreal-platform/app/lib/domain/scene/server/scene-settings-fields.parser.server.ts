@@ -9,6 +9,7 @@ import {
 	thumbnailAssetIdFromUrl
 } from '../scene-thumbnail-url'
 
+import type { PublishedFrom } from '../../../../types/api'
 import type { SceneMetaState } from '../../../../types/publisher-config'
 
 /**
@@ -245,9 +246,16 @@ export function parseThumbnailUrl(
 	return thumbnailUrl
 }
 
+/**
+ * The GLB to publish. `model: 'live'` publishes without one and answers
+ * undefined. It has to be said, so an upload that lost its id is refused
+ * rather than published with the old model.
+ */
 export function parsePublishedAssetId(
 	requestData: Record<string, unknown>
-): string | Response {
+): string | undefined | Response {
+	if (requestData.model === 'live') return undefined
+
 	const rawPublishedAssetId = requestData.publishedAssetId
 	if (typeof rawPublishedAssetId !== 'string') {
 		return ApiResponse.badRequest('publishedAssetId is required')
@@ -263,6 +271,28 @@ export function parsePublishedAssetId(
 	}
 
 	return publishedAssetId
+}
+
+/** The save a publish names, all three parts or none. */
+export function parseMadeFrom(
+	requestData: Record<string, unknown>
+): PublishedFrom | undefined | Response {
+	const { savedAt, savedName, savedDescription } = requestData
+	if (savedName === undefined && savedAt === undefined) return undefined
+	if (
+		typeof savedName !== 'string' ||
+		typeof savedAt !== 'string' ||
+		typeof savedDescription !== 'string'
+	) {
+		return ApiResponse.badRequest(
+			'savedAt, savedName and savedDescription go together'
+		)
+	}
+	return {
+		settingsUpdatedAt: savedAt || null,
+		name: savedName,
+		description: savedDescription
+	}
 }
 
 export function parseInitialSceneBytes(

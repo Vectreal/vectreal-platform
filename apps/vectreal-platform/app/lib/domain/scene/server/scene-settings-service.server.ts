@@ -7,11 +7,13 @@ import {
 	sceneAssets,
 	sceneFolders,
 	scenePublished,
+	scenePublishedAssets,
 	scenes,
 	sceneSettings,
 	sceneStats
 } from '../../../../db/schema'
 import {
+	type PublishedFrom,
 	SceneAssetBinaryDataMap,
 	SaveSceneSettingsParams
 } from '../../../../types/api'
@@ -35,9 +37,19 @@ import {
 	sideAssetBytes
 } from '../embed-asset-policy'
 import { findNewRemoteArtwork } from '../hotspot-artwork'
-import { describePublishSource, publishSourceMatches } from '../publish-source'
+import {
+	changedPublishSourceParts,
+	describePublishSource,
+	publishSourceMatches
+} from '../publish-source'
+import { sameForVisitors, sameSceneText } from '../same-for-visitors'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
+import {
+	describeUnpublishedChanges,
+	type SceneChange
+} from '../unpublished-changes'
+import { keepLiveVersion, savesArePrivate } from './live-scene-copy.server'
 import { sceneMetadataPatch } from './scene-folder-repository.server'
 import { compareAssetIds } from './scene-settings-assets.server'
 import {
@@ -64,6 +76,42 @@ import type {
 	OptimizationReport,
 	Optimizations
 } from '@vctrl/core'
+
+/** Asset ids in one list and not the other. */
+const swappedIds = (before: string[], after: string[]) =>
+	[...before, ...after].filter(
+		(id) => !(before.includes(id) && after.includes(id))
+	)
+
+async function readAssetNames(
+	tx: SceneSettingsTransaction,
+	assetIds: string[]
+): Promise<string[]> {
+	if (assetIds.length === 0) return []
+	const rows = await tx
+		.select({ name: assets.name })
+		.from(assets)
+		.where(inArray(assets.id, assetIds))
+	return rows.map(({ name }) => name)
+}
+
+/** Every file a scene's publication uses: its GLB and its live copy's. */
+async function getPublicationAssetIds(
+	tx: SceneSettingsTransaction,
+	sceneId: string
+): Promise<string[]> {
+	const rows = await tx
+		.select({ assetId: scenePublished.assetId })
+		.from(scenePublished)
+		.where(eq(scenePublished.sceneId, sceneId))
+		.union(
+			tx
+				.select({ assetId: scenePublishedAssets.assetId })
+				.from(scenePublishedAssets)
+				.where(eq(scenePublishedAssets.sceneId, sceneId))
+		)
+	return rows.map(({ assetId }) => assetId)
+}
 
 /** What publishing the saved scene would be made from; see `describePublishSource`. */
 async function readPublishSource(
@@ -92,6 +140,8 @@ type SaveSceneFromAssetIdsParams = SaveSceneSettingsParams & {
 	sceneAssetIds: string[]
 	/** The kept original. Left out, any original the scene had is unlinked. */
 	sourceAssetId?: string | null
+	/** Whether the page told the person that visitors will not see this save. */
+	promisedPrivate?: boolean
 }
 
 // Every id the request names, so each is checked to belong to the project.
@@ -106,7 +156,14 @@ function linkedAssetIdsOf({
 
 type PublishSceneParams = {
 	scene: SceneAccess<'scene:publish'>
-	publishedAssetId: string
+	/** The GLB to publish. Left out, the one that is live stays. */
+	publishedAssetId?: string
+	/**
+	 * The save the caller is publishing. Refused (`NewerSaveError`) when somebody
+	 * saved since, whose changes would go live unseen. Left out, whatever is
+	 * saved goes live.
+	 */
+	madeFrom?: PublishedFrom
 }
 
 /**
@@ -322,7 +379,8 @@ class SceneSettingsService {
 			sourceAssetId = null,
 			optimizationReport,
 			optimizationSettings,
-			initialSceneBytes
+			initialSceneBytes,
+			promisedPrivate
 		} = params
 		const { sceneId, userId } = scene
 
@@ -419,6 +477,30 @@ class SceneSettingsService {
 					existingStats.optimizationSettings
 				)
 			)
+
+		// The last read and refusal are behind, the first write is ahead: a save
+		// that writes nothing takes no copy, or the scene would keep saving
+		// privately with nothing waiting.
+		if (
+			storedScene &&
+			!(
+				existingSettings &&
+				sameForVisitors({
+					scene: storedScene,
+					meta,
+					stored: { settings: existingSettings, hotspots: existingHotspots },
+					settings,
+					swappedAssetNames: await readAssetNames(
+						tx,
+						swappedIds(existingAssetIds, linkedAssetIds)
+					),
+					storedOptimizations: existingStats?.optimizationSettings,
+					optimizations: optimizationSettings
+				})
+			)
+		) {
+			await keepLiveVersion(tx, sceneId, { promised: promisedPrivate })
+		}
 
 		if (
 			existingSettings &&
@@ -730,14 +812,9 @@ class SceneSettingsService {
 			this.publishSceneWithin(tx, params)
 		)
 
-		// No same-id special case: republishing byte-identical content dedupes to
-		// the row we just re-published, so `selectUnreferencedAssetIds` sees the
-		// new `scene_published` row and reports it as still referenced. Guarding
-		// on `previousAssetId !== publishedAssetId` here would put a second copy
-		// of that rule in front of the one function that owns it.
-		if (published.previousAssetId) {
-			await this.collectUnreferencedAssets([published.previousAssetId])
-		}
+		// Files the new publication uses again are among them.
+		// `selectUnreferencedAssetIds` sees its rows and keeps those.
+		await this.collectUnreferencedAssets(published.releasedAssetIds)
 
 		return published.record
 	}
@@ -745,30 +822,60 @@ class SceneSettingsService {
 	/**
 	 * The publish writes on a transaction the caller owns and commits, the asset
 	 * check included, so nothing reaches for a second pooled connection. The
-	 * GLB it replaced is returned, not collected: storage deletes wait for the
-	 * caller's commit (`collectUnreferencedAssets`).
+	 * files the last publication used are returned, not collected: storage
+	 * deletes wait for the caller's commit (`collectUnreferencedAssets`).
+	 *
+	 * Everything saved goes live with the GLB. Without `publishedAssetId` the
+	 * GLB that is live stays, which is refused (`ModelFileRequiredError`) unless
+	 * publishing the saved scene would ship that same file.
 	 */
 	async publishSceneWithin(
 		tx: SceneSettingsTransaction,
-		{ scene, publishedAssetId }: PublishSceneParams
+		{ scene, publishedAssetId: newAssetId, madeFrom }: PublishSceneParams
 	) {
 		const { sceneId, projectId, userId } = scene
-		await lockScene(tx, scene)
-		await this.assertAssetsBelongToProject([publishedAssetId], projectId, tx)
+		const storedScene = await lockScene(tx, scene)
+		if (newAssetId) {
+			await this.assertAssetsBelongToProject([newAssetId], projectId, tx)
+		}
 
 		const latestSettings = await getSceneSettingsBySceneId(tx, sceneId)
 
 		// Captured before the delete: once the row is gone the outgoing GLB has
 		// no reference left anywhere, so nothing would ever collect it.
 		const [outgoing] = await tx
-			.select({ assetId: scenePublished.assetId })
+			.select({
+				assetId: scenePublished.assetId,
+				sourceFingerprint: scenePublished.sourceFingerprint
+			})
 			.from(scenePublished)
 			.where(eq(scenePublished.sceneId, sceneId))
 			.limit(1)
+		const releasedAssetIds = await getPublicationAssetIds(tx, sceneId)
+
+		// While a save goes live by itself, a colleague's already has.
+		const isPrivate = await savesArePrivate(tx, sceneId)
+		if (
+			isPrivate &&
+			madeFrom &&
+			(madeFrom.settingsUpdatedAt !==
+				(latestSettings?.updatedAt.toISOString() ?? null) ||
+				!sameSceneText(madeFrom, storedScene))
+		) {
+			throw new NewerSaveError()
+		}
 
 		// Publish saves first whenever anything is unsaved, so the saved scene is
 		// what this GLB was exported from.
 		const sourceFingerprint = await readPublishSource(tx, sceneId)
+
+		if (
+			!newAssetId &&
+			!liveModelFits(outgoing?.sourceFingerprint, sourceFingerprint)
+		) {
+			throw new ModelFileRequiredError()
+		}
+		const publishedAssetId = newAssetId ?? outgoing.assetId
 
 		await tx.delete(scenePublished).where(eq(scenePublished.sceneId, sceneId))
 
@@ -782,7 +889,6 @@ class SceneSettingsService {
 				publishedBy: userId
 			})
 			.returning()
-
 		await tx
 			.update(scenes)
 			.set({
@@ -813,12 +919,12 @@ class SceneSettingsService {
 
 		return {
 			record: { ...publishedRecord, asset: assetRecord ?? null },
-			previousAssetId: outgoing?.assetId ?? null
+			releasedAssetIds
 		}
 	}
 
 	async revokeScenePublication(scene: SceneAccess<'scene:unpublish'>) {
-		const publishedAssetId = await this.db.transaction((tx) =>
+		const releasedAssetIds = await this.db.transaction((tx) =>
 			this.revokeScenePublicationWithin(tx, scene)
 		)
 
@@ -826,9 +932,7 @@ class SceneSettingsService {
 		// GLB this scene published can be the same row another scene published.
 		// `scene_published.asset_id` is ON DELETE CASCADE, so deleting it
 		// unconditionally would cascade that scene's publish row away with it.
-		if (publishedAssetId) {
-			await this.collectUnreferencedAssets([publishedAssetId])
-		}
+		await this.collectUnreferencedAssets(releasedAssetIds)
 
 		return {
 			sceneId: scene.sceneId,
@@ -838,21 +942,17 @@ class SceneSettingsService {
 	}
 
 	/**
-	 * Takes the scene offline on the caller's transaction. Returns the GLB it
-	 * unlinked, or null, for the caller to collect after its commit.
+	 * Takes the scene offline on the caller's transaction, its live copy
+	 * included. Returns the files that used, for the caller to collect after its
+	 * commit.
 	 */
 	async revokeScenePublicationWithin(
 		tx: SceneSettingsTransaction,
 		scene: SceneAccess<'scene:unpublish'>
-	): Promise<string | null> {
+	): Promise<string[]> {
 		const { sceneId } = scene
 		await lockScene(tx, scene)
-
-		const [publishedRecord] = await tx
-			.select({ assetId: scenePublished.assetId })
-			.from(scenePublished)
-			.where(eq(scenePublished.sceneId, sceneId))
-			.limit(1)
+		const releasedAssetIds = await getPublicationAssetIds(tx, sceneId)
 
 		await tx.delete(scenePublished).where(eq(scenePublished.sceneId, sceneId))
 
@@ -870,7 +970,88 @@ class SceneSettingsService {
 			.set({ currentSceneBytes: null, updatedAt: new Date() })
 			.where(eq(sceneStats.sceneId, sceneId))
 
-		return publishedRecord?.assetId ?? null
+		return releasedAssetIds
+	}
+
+	/**
+	 * Whether the scene is live, and what publishing it now would change for
+	 * visitors, by name; empty when they see everything saved. Null when that
+	 * cannot be said: a scene published before what its GLB was made from was
+	 * recorded. `modelFileRequired` is what `publishSceneWithin` would answer to
+	 * a publish without a GLB.
+	 */
+	async describePublicationWithin(
+		tx: SceneSettingsTransaction,
+		{ sceneId }: SceneAccess<'scene:read' | 'scene:update'>
+	): Promise<{
+		status: 'published' | 'draft'
+		publishedAt: string | null
+		modelFileRequired: boolean
+		unpublishedChanges: SceneChange[] | null
+	}> {
+		const [published] = await tx
+			.select({
+				publishedAt: scenePublished.publishedAt,
+				sourceFingerprint: scenePublished.sourceFingerprint
+			})
+			.from(scenePublished)
+			.where(eq(scenePublished.sceneId, sceneId))
+		if (!published) {
+			return {
+				status: 'draft',
+				publishedAt: null,
+				modelFileRequired: true,
+				unpublishedChanges: []
+			}
+		}
+		const current = await readPublishSource(tx, sceneId)
+		const live = {
+			status: 'published' as const,
+			publishedAt: published.publishedAt.toISOString(),
+			modelFileRequired: !liveModelFits(published.sourceFingerprint, current)
+		}
+
+		const row = await getSceneSettingsWithAssetsRow(tx, sceneId)
+		if (!published.sourceFingerprint || !current || !row) {
+			return { ...live, unpublishedChanges: null }
+		}
+		const changedParts = changedPublishSourceParts(
+			published.sourceFingerprint,
+			current
+		)
+		const copy = (await getPublicationCopy(tx, sceneId))?.live
+		// Everything but the GLB is live, and what about the GLB changed has no
+		// earlier version to be told from.
+		if (!copy) {
+			return {
+				...live,
+				unpublishedChanges: changedParts.length > 0 ? ['Model'] : []
+			}
+		}
+		const [scene] = await tx
+			.select({ name: scenes.name, description: scenes.description })
+			.from(scenes)
+			.where(eq(scenes.id, sceneId))
+		const [stats] = await tx
+			.select({ optimizationSettings: sceneStats.optimizationSettings })
+			.from(sceneStats)
+			.where(eq(sceneStats.sceneId, sceneId))
+		const saved = {
+			...scene,
+			settings: rowToSceneSettings(
+				row.settings,
+				await getHotspotsBySceneSettingsId(tx, row.settings.id)
+			),
+			optimizationSettings: stats?.optimizationSettings
+		}
+		return {
+			...live,
+			unpublishedChanges: describeUnpublishedChanges(
+				{ ...copy.meta, ...copy },
+				saved,
+				changedParts
+			)
+		}
 	}
 
 	/**
@@ -936,8 +1117,8 @@ class SceneSettingsService {
 					}
 				)
 			}
-			const live =
-				(await getPublicationCopy(tx, sceneId))?.live ?? (await saved())
+			const copy = (await getPublicationCopy(tx, sceneId))?.live
+			const live = copy ?? (await saved())
 			const servedBesideModelBytes = live
 				? sideAssetBytes(
 						selectEmbedServableAssets({
@@ -955,6 +1136,15 @@ class SceneSettingsService {
 			return {
 				...stats,
 				currentSceneBytes: published?.fileSize ?? null,
+				savesArePrivate: await savesArePrivate(tx, sceneId),
+				live: copy
+					? {
+							name: copy.meta.name,
+							description: copy.meta.description,
+							settings: copy.settings,
+							optimizationSettings: copy.optimizationSettings
+						}
+					: null,
 				publishedIsCurrent,
 				sideAssetBytes: servedBesideModelBytes
 			}
@@ -1221,6 +1411,36 @@ export class SceneSaveRefusedError extends Error {
 	constructor(message: string) {
 		super(message)
 		this.name = 'SceneSaveRefusedError'
+	}
+}
+
+/** Somebody saved the scene after the version being published. */
+export class NewerSaveError extends Error {
+	constructor() {
+		super(
+			'This scene was saved elsewhere since you opened it. Reload the page to see what changed, then publish.'
+		)
+		this.name = 'NewerSaveError'
+	}
+}
+
+/**
+ * Whether the live GLB is what a publish of the saved scene would ship.
+ * Exactly equal, where the status compares leniently: a description from
+ * before it named the bakes cannot say the live GLB carries them.
+ */
+const liveModelFits = (
+	published: string | null | undefined,
+	current: string | null
+) => current !== null && published === current
+
+/** A publish without a GLB, of a scene whose live one no longer fits it. */
+export class ModelFileRequiredError extends Error {
+	constructor() {
+		super(
+			'The published model does not match the saved scene. Publish it with its model.'
+		)
+		this.name = 'ModelFileRequiredError'
 	}
 }
 
