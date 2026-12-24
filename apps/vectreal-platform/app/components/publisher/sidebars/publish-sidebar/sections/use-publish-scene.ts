@@ -10,6 +10,7 @@ import {
 	isBillingLimitError,
 	limitNoticeOf
 } from '../../../../../lib/domain/billing/client/billing-limit-error'
+import { UploadInterruptedError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import {
 	publishSceneFromGlb,
@@ -50,9 +51,43 @@ import type {
 import type { SaveSceneFn } from '../../../../../types/publisher-scene'
 import type { PublishExportProgress } from '../../../../../workers/publish-export.worker.types'
 
+/**
+ * No answer came. `fetch` rejects with a TypeError then, as a mistake in our
+ * own code would, so its words in the three engines tell them apart.
+ */
+const isConnectionError = (error: unknown) =>
+	error instanceof UploadInterruptedError ||
+	(error instanceof TypeError &&
+		/failed to fetch|load failed|networkerror/i.test(error.message))
+
+/** Why a publish did not complete, and what that means for visitors. */
+export function describePublishFailure(
+	error: unknown,
+	{ isCommitting, isLive }: { isCommitting: boolean; isLive: boolean }
+): string {
+	if (isConnectionError(error)) {
+		return isCommitting
+			? 'The connection dropped before the answer came. Try again to be sure it is live.'
+			: 'No connection. Nothing was published. Your changes are still here.'
+	}
+	const reason = error instanceof Error ? error.message : ''
+	return [
+		'Publishing failed.',
+		reason && (/[.!?]$/.test(reason) ? reason : `${reason}.`),
+		isLive && 'Nothing changed for visitors.'
+	]
+		.filter(Boolean)
+		.join(' ')
+}
+
 export interface PublishSceneController {
-	/** Publishes the scene as it is now; the editor stays usable meanwhile. */
-	publish: () => Promise<ScenePublishStateResponse | void>
+	/**
+	 * Publishes the scene as it is now; the editor stays usable meanwhile.
+	 * `rebuild` makes the model file again when only settings wait.
+	 */
+	publish: (options?: {
+		rebuild?: boolean
+	}) => Promise<ScenePublishStateResponse | void>
 	/** Whether a publish is running, wherever it was started. */
 	isPublishing: boolean
 	/**
@@ -78,9 +113,11 @@ export interface PublishSceneController {
  */
 export function usePublishScene({
 	sceneId,
+	isPublished,
 	saveSceneSettings
 }: {
 	sceneId?: string
+	isPublished: boolean
 	saveSceneSettings: SaveSceneFn
 }): PublishSceneController {
 	const csrfToken = useAuthenticityToken()
@@ -108,10 +145,10 @@ export function usePublishScene({
 	const exporterRef = useRef<ModelExporter>(new ModelExporter())
 	const isPublishing = useAtomValue(runningOperationAtom) === 'publish'
 	// Only what an embed reads beside the model has changed, so the live file
-	// stays. With nothing changed Republish builds it again on purpose.
+	// stays. Publish again builds it on purpose.
 	const publishedFileIsCurrent = usePublishedFileIsCurrent()
 	const hasUnpublishedSettings = useUnpublishedSettings().length > 0
-	const keepsModel = publishedFileIsCurrent && hasUnpublishedSettings
+	const liveModelFits = publishedFileIsCurrent && hasUnpublishedSettings
 
 	// Closing or reloading the tab ends the publish with it, so the browser
 	// asks first. Leaving within the app keeps the tab, and the publish
@@ -136,269 +173,292 @@ export function usePublishScene({
 		[store, setOptimizationRuntime]
 	)
 
-	const publish = useCallback(async () => {
-		// It saves and exports the model, which is not what the settings say
-		// until it has finished updating.
-		if (store.get(isModelUpdatingAtom)) {
-			setError('The model is updating. Publish once it is done.')
-			return
-		}
-		const document = optimizer?.isReady ? optimizer._getDocument?.() : undefined
-		if (!document) {
-			setError(
-				optimizer?.isReady
-					? 'Model not loaded or optimization failed.'
-					: 'Model is not ready yet. Load and optimize your scene first.'
-			)
-			return
-		}
+	const publish = useCallback(
+		async ({ rebuild = false } = {}) => {
+			// It saves and exports the model, which is not what the settings say
+			// until it has finished updating.
+			if (store.get(isModelUpdatingAtom)) {
+				setError('The model is updating. Publish once it is done.')
+				return
+			}
+			const document = optimizer?.isReady
+				? optimizer._getDocument?.()
+				: undefined
+			if (!document) {
+				setError(
+					optimizer?.isReady
+						? 'Model not loaded or optimization failed.'
+						: 'Model is not ready yet. Load and optimize your scene first.'
+				)
+				return
+			}
 
-		const requiresSaveBeforePublish = !sceneId || hasUnsavedChanges
-		setError(null)
-		dispatchProgress({
-			type: 'publish-started',
-			saves: requiresSaveBeforePublish,
-			keepsModel
-		})
-		const onExportProgress = (progress: PublishExportProgress) =>
-			dispatchProgress(
-				progress.stage === 'uvs'
-					? { type: 'publish-step', key: 'uvs' }
-					: progress.stage === 'textures'
-						? {
-								type: 'publish-step',
-								key: 'textures',
-								done: progress.texturesDone,
-								total: progress.texturesTotal
-							}
-						: {
-								type: 'publish-step',
-								key: progress.stage,
-								done: progress.fraction,
-								total: 1
-							}
-			)
-		// The scene this publish writes to; a failure is kept with it.
-		let targetSceneId = sceneId
-		try {
-			// First, so the saved scene is the one on screen now; the server
-			// fingerprints it when the publish lands. Saving after the export
-			// saved whatever the author had changed by then.
-			if (requiresSaveBeforePublish) {
-				const saveResult = await saveSceneSettings()
-				targetSceneId =
-					typeof saveResult === 'object' &&
-					saveResult &&
-					'sceneId' in saveResult
-						? (saveResult.sceneId ?? sceneId)
-						: sceneId
+			const keepsModel = liveModelFits && !rebuild
+			const requiresSaveBeforePublish = !sceneId || hasUnsavedChanges
+			setError(null)
+			dispatchProgress({
+				type: 'publish-started',
+				saves: requiresSaveBeforePublish,
+				keepsModel
+			})
+			const onExportProgress = (progress: PublishExportProgress) =>
+				dispatchProgress(
+					progress.stage === 'uvs'
+						? { type: 'publish-step', key: 'uvs' }
+						: progress.stage === 'textures'
+							? {
+									type: 'publish-step',
+									key: 'textures',
+									done: progress.texturesDone,
+									total: progress.texturesTotal
+								}
+							: {
+									type: 'publish-step',
+									key: progress.stage,
+									done: progress.fraction,
+									total: 1
+								}
+				)
+			// The scene this publish writes to; a failure is kept with it.
+			let targetSceneId = sceneId
+			// Whether the request that publishes went out, so it may have landed.
+			let isCommitting = false
+			try {
+				// First, so the saved scene is the one on screen now; the server
+				// fingerprints it when the publish lands. Saving after the export
+				// saved whatever the author had changed by then.
+				if (requiresSaveBeforePublish) {
+					const saveResult = await saveSceneSettings()
+					targetSceneId =
+						typeof saveResult === 'object' &&
+						saveResult &&
+						'sceneId' in saveResult
+							? (saveResult.sceneId ?? sceneId)
+							: sceneId
 
-				if (!sceneId && targetSceneId) {
-					navigate(`/publisher/${targetSceneId}`, { replace: true })
+					if (!sceneId && targetSceneId) {
+						navigate(`/publisher/${targetSceneId}`, { replace: true })
+					}
 				}
-			}
 
-			if (!targetSceneId) {
-				throw new Error('Save succeeded but scene ID is missing. Please retry.')
-			}
-
-			// What a save by somebody else would no longer match; the server then
-			// refuses rather than publish changes nobody here has seen.
-			const savedMeta = store.get(lastSavedSceneMetaAtom)
-			const madeFrom = {
-				settingsUpdatedAt: store.get(lastSavedAtAtom),
-				name: savedMeta?.name ?? '',
-				description: savedMeta?.description ?? ''
-			}
-
-			if (keepsModel) {
-				dispatchProgress({ type: 'publish-step', key: 'commit' })
-				const published = await publishWithLiveModel({
-					sceneId: targetSceneId,
-					csrfToken,
-					madeFrom
-				})
-				if (published) {
-					recordStats(targetSceneId, published.response)
-					dispatchProgress({ type: 'published' })
-					revalidator.revalidate()
-					toast.success('Scene published successfully.')
-					return published.publishState
+				if (!targetSceneId) {
+					throw new Error(
+						'Save succeeded but scene ID is missing. Please retry.'
+					)
 				}
-				// The server knows better: publish with a new file after all.
-			}
 
-			// A bake still drawing is the finish this publish ships, so it is
-			// waited for rather than baked a second time beside it.
-			const current = await settledPreview(
-				store,
-				document,
-				publishExport.finishKey
-			)
-			// A current finish is encoded as it is, unless a bake in it failed,
-			// which baking again may well not.
-			let finish = reusableFinish(current)
-			const bakes = !finish && publishExport.bakesAnything
-			// A finish baked here is kept on this device, as one drawn in the
-			// Lighting tool is, so the next publish encodes it; it is never saved.
-			let glb: Uint8Array
-			if (finish) {
-				glb = new Uint8Array(finish.bytes)
-			} else {
-				dispatchProgress({ type: 'publish-step', key: 'export' })
-				;({ data: glb } = await exporterRef.current.exportDocumentGLB(document))
-			}
-			if (bakes) {
-				const baked = await runPublishExportInWorker(
-					{ glb, ...publishExport.finishRequest },
+				// What a save by somebody else would no longer match; the server then
+				// refuses rather than publish changes nobody here has seen.
+				const savedMeta = store.get(lastSavedSceneMetaAtom)
+				const madeFrom = {
+					settingsUpdatedAt: store.get(lastSavedAtAtom),
+					name: savedMeta?.name ?? '',
+					description: savedMeta?.description ?? ''
+				}
+
+				if (keepsModel) {
+					dispatchProgress({ type: 'publish-step', key: 'commit' })
+					isCommitting = true
+					const published = await publishWithLiveModel({
+						sceneId: targetSceneId,
+						csrfToken,
+						madeFrom
+					})
+					if (published) {
+						recordStats(targetSceneId, published.response)
+						dispatchProgress({ type: 'published' })
+						revalidator.revalidate()
+						toast.success('Scene published successfully.')
+						return published.publishState
+					}
+					// The server knows better: publish with a new file after all.
+					isCommitting = false
+				}
+
+				// A bake still drawing is the finish this publish ships, so it is
+				// waited for rather than baked a second time beside it.
+				const current = await settledPreview(
+					store,
+					document,
+					publishExport.finishKey
+				)
+				// A current finish is encoded as it is, unless a bake in it failed,
+				// which baking again may well not.
+				let finish = reusableFinish(current)
+				const bakes = !finish && publishExport.bakesAnything
+				// A finish baked here is kept on this device, as one drawn in the
+				// Lighting tool is, so the next publish encodes it; it is never saved.
+				let glb: Uint8Array
+				if (finish) {
+					glb = new Uint8Array(finish.bytes)
+				} else {
+					dispatchProgress({ type: 'publish-step', key: 'export' })
+					;({ data: glb } =
+						await exporterRef.current.exportDocumentGLB(document))
+				}
+				if (bakes) {
+					const baked = await runPublishExportInWorker(
+						{ glb, ...publishExport.finishRequest },
+						onExportProgress
+					)
+					// Shown on the model, so the publisher shows what shipped.
+					await showPublishedFinish(
+						{ document, passRevision, bakes: publishExport.finishKey },
+						baked
+					)
+					finish = {
+						bytes: baked.buffer,
+						reports: { occlusion: baked.occlusion, lights: baked.lights }
+					}
+					glb = new Uint8Array(baked.buffer)
+				}
+
+				const encoded = await runPublishExportInWorker(
+					{ glb, ...publishExport.request },
 					onExportProgress
 				)
-				// Shown on the model, so the publisher shows what shipped.
-				await showPublishedFinish(
-					{ document, passRevision, bakes: publishExport.finishKey },
-					baked
-				)
-				finish = {
-					bytes: baked.buffer,
-					reports: { occlusion: baked.occlusion, lights: baked.lights }
+				// The encode bakes nothing; what shipped baked is the finish's.
+				const result = { ...encoded, ...finish?.reports }
+				const glbData = new Uint8Array(result.buffer)
+				// It ships without a bake that failed, so that row must not read as done.
+				for (const key of ['occlusion', 'lights'] as const) {
+					const outcome = result[key]
+					if (outcome && 'failed' in outcome) {
+						dispatchProgress({ type: 'publish-step-failed', key })
+					}
 				}
-				glb = new Uint8Array(baked.buffer)
-			}
 
-			const encoded = await runPublishExportInWorker(
-				{ glb, ...publishExport.request },
-				onExportProgress
-			)
-			// The encode bakes nothing; what shipped baked is the finish's.
-			const result = { ...encoded, ...finish?.reports }
-			const glbData = new Uint8Array(result.buffer)
-			// It ships without a bake that failed, so that row must not read as done.
-			for (const key of ['occlusion', 'lights'] as const) {
-				const outcome = result[key]
-				if (outcome && 'failed' in outcome) {
-					dispatchProgress({ type: 'publish-step-failed', key })
+				const keptTextures = result.textures?.kept ?? []
+				if (keptTextures.length > 0) {
+					toast.warning(
+						`${keptTextures.length} texture${keptTextures.length === 1 ? '' : 's'} could not be GPU-compressed and shipped as before.`,
+						{ description: keptTextures[0].reason }
+					)
 				}
-			}
 
-			const keptTextures = result.textures?.kept ?? []
-			if (keptTextures.length > 0) {
-				toast.warning(
-					`${keptTextures.length} texture${keptTextures.length === 1 ? '' : 's'} could not be GPU-compressed and shipped as before.`,
-					{ description: keptTextures[0].reason }
-				)
-			}
-
-			const baseName = file?.name?.replace(/\.[^/.]+$/, '') || 'scene'
-			const reportUpload = (fraction: number) =>
-				dispatchProgress({
-					type: 'publish-step',
-					key: 'upload',
-					done: Math.round(glbData.byteLength * fraction),
-					total: glbData.byteLength
+				const baseName = file?.name?.replace(/\.[^/.]+$/, '') || 'scene'
+				const reportUpload = (fraction: number) =>
+					dispatchProgress({
+						type: 'publish-step',
+						key: 'upload',
+						done: Math.round(glbData.byteLength * fraction),
+						total: glbData.byteLength
+					})
+				reportUpload(0)
+				const publishResult = await publishSceneFromGlb({
+					sceneId: targetSceneId,
+					csrfToken,
+					baseFileName: baseName,
+					glbData,
+					madeFrom,
+					onUploadProgress: reportUpload,
+					onCommitting: () => {
+						isCommitting = true
+						dispatchProgress({ type: 'publish-step', key: 'commit' })
+					}
 				})
-			reportUpload(0)
-			const publishResult = await publishSceneFromGlb({
-				sceneId: targetSceneId,
-				csrfToken,
-				baseFileName: baseName,
-				glbData,
-				madeFrom,
-				onUploadProgress: reportUpload,
-				onCommitting: () =>
-					dispatchProgress({ type: 'publish-step', key: 'commit' })
-			})
 
-			// Only once it has shipped, and only if the document exported is the
-			// one on screen: the same document object, so no other scene or upload
-			// replaced it; no pass running when Publish was pressed; and no pass
-			// started since. A pass clears publishedEncoding the moment it starts,
-			// before its restore replaces the document, so in between the document
-			// check alone would write it back for the document on its way out. The figures
-			// then describe that file, in the codecs the export chose, rather than
-			// the Draco and WebP projection; otherwise the newer figures win.
-			const sameDocument = optimizer?._getDocument?.() === document
-			const ktx2Total =
-				(result.textures?.encoded.length ?? 0) +
-				(result.textures?.kept.length ?? 0)
-			recordStats(targetSceneId, publishResult.response)
-			setOptimizationRuntime((prev) => ({
-				...prev,
-				...(sameDocument && !isOptimizing && prev.passRevision === passRevision
-					? {
-							optimizedSceneBytes: glbData.byteLength,
-							optimizedTextureBytes: result.textureBytes,
-							clientSceneBytes: prev.clientSceneBytes ?? glbData.byteLength,
-							publishedEncoding: {
-								geometryCodec: result.geometryCodec,
-								geometrySizes: result.geometrySizes,
-								...(result.textures && ktx2Total > 0
-									? {
-											ktx2Textures: {
-												encoded: result.textures.encoded.length,
-												total: ktx2Total
+				// Only once it has shipped, and only if the document exported is the
+				// one on screen: the same document object, so no other scene or upload
+				// replaced it; no pass running when Publish was pressed; and no pass
+				// started since. A pass clears publishedEncoding the moment it starts,
+				// before its restore replaces the document, so in between the document
+				// check alone would write it back for the document on its way out. The figures
+				// then describe that file, in the codecs the export chose, rather than
+				// the Draco and WebP projection; otherwise the newer figures win.
+				const sameDocument = optimizer?._getDocument?.() === document
+				const ktx2Total =
+					(result.textures?.encoded.length ?? 0) +
+					(result.textures?.kept.length ?? 0)
+				recordStats(targetSceneId, publishResult.response)
+				setOptimizationRuntime((prev) => ({
+					...prev,
+					...(sameDocument &&
+					!isOptimizing &&
+					prev.passRevision === passRevision
+						? {
+								optimizedSceneBytes: glbData.byteLength,
+								optimizedTextureBytes: result.textureBytes,
+								clientSceneBytes: prev.clientSceneBytes ?? glbData.byteLength,
+								publishedEncoding: {
+									geometryCodec: result.geometryCodec,
+									geometrySizes: result.geometrySizes,
+									...(result.textures && ktx2Total > 0
+										? {
+												ktx2Textures: {
+													encoded: result.textures.encoded.length,
+													total: ktx2Total
+												}
 											}
-										}
-									: {})
+										: {})
+								}
 							}
-						}
-					: {})
-			}))
+						: {})
+				}))
 
-			// Only once it shipped: the warning says what the published file lacks.
-			for (const warning of [
-				occlusionBakeWarning(result.occlusion),
-				lightBakeWarning(result.lights)
-			]) {
-				if (warning) {
-					toast.warning(warning.message, { description: warning.description })
+				// Only once it shipped: the warning says what the published file lacks.
+				for (const warning of [
+					occlusionBakeWarning(result.occlusion),
+					lightBakeWarning(result.lights)
+				]) {
+					if (warning) {
+						toast.warning(warning.message, { description: warning.description })
+					}
 				}
-			}
 
-			dispatchProgress({ type: 'published' })
-			revalidator.revalidate()
-			toast.success('Scene published successfully.')
-			return publishResult.publishState
-		} catch (error) {
-			console.error('Failed to publish scene:', error)
+				dispatchProgress({ type: 'published' })
+				revalidator.revalidate()
+				toast.success('Scene published successfully.')
+				return publishResult.publishState
+			} catch (error) {
+				console.error('Failed to publish scene:', error)
 
-			const message =
-				error instanceof Error ? error.message : 'Failed to publish scene'
-			const limit = isBillingLimitError(error) ? limitNoticeOf(error) : null
-			dispatchProgress({ type: 'publish-failed', message, limit })
-			/*
+				const limit = isBillingLimitError(error) ? limitNoticeOf(error) : null
+				const message =
+					limit && error instanceof Error
+						? error.message
+						: describePublishFailure(error, {
+								isCommitting,
+								isLive: isPublished
+							})
+				dispatchProgress({ type: 'publish-failed', message, limit })
+				/*
 			  A limit is drawn with the press that raises it, in the publish footer
 			  or the save panel, so it is neither the line under the button nor a
 			  toast: both would say it again without the way forward. Preview
 			  hides both, so there the toast is all that says it.
 			*/
-			if (limit) {
-				if (store.get(isPreviewModeAtom)) toast.error(message)
+				if (limit) {
+					if (store.get(isPreviewModeAtom)) toast.error(message)
+					return
+				}
+				setFailure({ sceneId: targetSceneId, message })
+				toast.error(message)
 				return
 			}
-			setFailure({ sceneId: targetSceneId, message })
-			toast.error(message)
-			return
-		}
-	}, [
-		csrfToken,
-		optimizer,
-		saveSceneSettings,
-		hasUnsavedChanges,
-		sceneId,
-		navigate,
-		revalidator,
-		setOptimizationRuntime,
-		file,
-		store,
-		publishExport,
-		showPublishedFinish,
-		isOptimizing,
-		passRevision,
-		dispatchProgress,
-		setError,
-		keepsModel,
-		recordStats
-	])
+		},
+		[
+			csrfToken,
+			optimizer,
+			saveSceneSettings,
+			hasUnsavedChanges,
+			sceneId,
+			navigate,
+			revalidator,
+			setOptimizationRuntime,
+			file,
+			store,
+			publishExport,
+			showPublishedFinish,
+			isPublished,
+			isOptimizing,
+			passRevision,
+			dispatchProgress,
+			setError,
+			liveModelFits,
+			recordStats
+		]
+	)
 
 	const error = failure && failure.sceneId === sceneId ? failure.message : null
 	return { publish, isPublishing, error }

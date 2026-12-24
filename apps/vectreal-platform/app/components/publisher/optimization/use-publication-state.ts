@@ -1,22 +1,31 @@
 import { useAtomValue } from 'jotai/react'
 import { useMemo } from 'react'
 
+import { originalPreset } from '../../../constants/optimizations'
+import { optimizationsMatch } from '../../../lib/domain/scene/client/optimization-inference'
 import {
 	describeUnpublishedChanges,
 	type SceneChange
 } from '../../../lib/domain/scene/unpublished-changes'
 import {
 	currentSceneIdAtom,
+	hasUnsavedChangesAtom,
+	lastSavedAtAtom,
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
 	sceneMetaAtom
 } from '../../../lib/stores/publisher-config-store'
-import { optimizationRuntimeAtom } from '../../../lib/stores/scene-optimization-store'
+import {
+	documentOptimizationsAtom,
+	optimizationRuntimeAtom
+} from '../../../lib/stores/scene-optimization-store'
 import { sceneViewerSettingsAtom } from '../../../lib/stores/scene-settings-store'
 import {
 	usePublishedFileState,
 	type PublishedFileState
 } from './use-publish-size-projection'
+
+import type { ScenePublishStateResponse } from '../../../types/api'
 
 /**
  * Whether visitors see a save of the open scene only once it is published, as
@@ -74,6 +83,39 @@ export function useUnpublishedSettings(): SceneChange[] {
 }
 
 /**
+ * What publishing now would change for visitors, by name: the settings that
+ * wait, and what the model file differs in. Never empty while
+ * `usePublicationState` reads `changed`.
+ */
+export function useUnpublishedChanges(): SceneChange[] {
+	const settings = useUnpublishedSettings()
+	const file = usePublishedFileState()
+	const savesArePrivate = useSavesArePrivate()
+	const { latestSceneStats } = useAtomValue(optimizationRuntimeAtom)
+	const optimizations = useAtomValue(documentOptimizationsAtom)
+
+	return useMemo(() => {
+		if (file !== 'changed') return settings
+		const before =
+			latestSceneStats?.live?.optimizationSettings ??
+			latestSceneStats?.optimizationSettings ??
+			originalPreset
+		// Lighting and Publish settings can be what the file differs in, baked
+		// or encoded into it, and are named already.
+		const isExplained = settings.some((change) =>
+			['Materials', 'Lighting', 'Publish settings'].includes(change)
+		)
+		const fileChange: SceneChange[] =
+			savesArePrivate && !optimizationsMatch(before, optimizations)
+				? ['Optimization']
+				: isExplained
+					? []
+					: ['Model']
+		return [...settings, ...fileChange]
+	}, [file, settings, savesArePrivate, latestSceneStats, optimizations])
+}
+
+/**
  * What the live scene is to the one on screen: `usePublishedFileState`, and
  * `changed` as well while settings wait for a publish.
  */
@@ -81,4 +123,32 @@ export function usePublicationState(): PublishedFileState {
 	const file = usePublishedFileState()
 	const settings = useUnpublishedSettings()
 	return settings.length > 0 ? 'changed' : file
+}
+
+/**
+ * Which of the publish panel's states the scene is in. `unsure` is a live
+ * scene published before what its file was made from was recorded, and saved
+ * or edited since: its model may have changed, and nothing can tell.
+ */
+export type PublishPanelState = 'draft' | 'live' | 'changed' | 'unsure'
+
+export function usePublishPanelState({
+	status,
+	publishedAt
+}: Pick<
+	ScenePublishStateResponse,
+	'status' | 'publishedAt'
+>): PublishPanelState {
+	const publication = usePublicationState()
+	const lastSavedAt = useAtomValue(lastSavedAtAtom)
+	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
+	if (status !== 'published') return 'draft'
+	if (publication !== 'unknown') {
+		return publication === 'changed' ? 'changed' : 'live'
+	}
+	const savedSince =
+		!lastSavedAt ||
+		!publishedAt ||
+		new Date(lastSavedAt) > new Date(publishedAt)
+	return hasUnsavedChanges || savedSince ? 'unsure' : 'live'
 }

@@ -7,7 +7,14 @@
  * empty scene as a draft and failed with a toast. It reads the same rule as the
  * header's Save, so the two agree about a stage with no model on it.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor
+} from '@testing-library/react'
 import { getDefaultStore } from 'jotai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -16,38 +23,39 @@ import {
 	publishViewOpenAtom
 } from '../../../../lib/stores/publisher-config-store'
 import { savePanelAtom } from '../../../../lib/stores/save-progress-store'
-import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
+import {
+	optimizationAtom,
+	optimizationRuntimeAtom
+} from '../../../../lib/stores/scene-optimization-store'
 import PublishSidebarContent from './publish-sidebar-content'
 import { PublishSidebarProvider } from './publish-sidebar-context'
 import { buildPublishSidebarViewModel } from './publish-sidebar-view-model'
 
+import type { ScenePublishRights } from '../../../../lib/domain/dashboard/scene-detail-capabilities'
 import type { SaveAvailabilityState } from '../../../../lib/domain/scene'
-import type { ReactNode } from 'react'
+import type { useUnpublish as UseUnpublish } from '../../../publishing/use-unpublish'
+import type { PublishOptions } from './sections/publish-options'
+import type { PublishStatus } from './sections/publish-status'
+import type { ComponentProps } from 'react'
 
+const model = vi.hoisted(() => ({ isReady: true }))
+const shown = vi.hoisted(() => ({
+	status: null as null | ComponentProps<typeof PublishStatus>,
+	options: null as null | ComponentProps<typeof PublishOptions>
+}))
 const { probe } = vi.hoisted(() => ({
 	probe: (name: string) => () => <div data-testid={name} />
 }))
 
 vi.mock('@vctrl/hooks/use-load-model', () => ({
-	useModelContext: () => ({ optimizer: { report: null } })
+	useModelContext: () => ({ optimizer: { report: null, ...model } })
 }))
 vi.mock('../../../../hooks/use-publisher-save-action', () => ({
 	usePublisherSaveAction: () => ({ handleSaveScene: vi.fn() })
 }))
-vi.mock('./sections/delivery-summary', () => ({
-	DeliverySummary: ({
-		modelBytes,
-		liveBytes
-	}: {
-		modelBytes?: null | number
-		liveBytes?: null | number
-	}) => (
-		<div
-			data-testid="delivery"
-			data-model-bytes={String(modelBytes ?? null)}
-			data-live-bytes={String(liveBytes ?? null)}
-		/>
-	)
+const figures = vi.hoisted(() => ({ visitorBytes: 1_000_000 as null | number }))
+vi.mock('../../optimization/use-delivery-figures', () => ({
+	useDeliveryFigures: () => figures
 }))
 vi.mock('../../../upgrade/limit-notice', () => ({
 	LimitNotice: ({
@@ -68,27 +76,22 @@ vi.mock('../../../upgrade/limit-notice', () => ({
 		</div>
 	)
 }))
-vi.mock('./sections/publish-action', () => ({
-	PublishAction: ({
-		statusAction,
-		progress
-	}: {
-		statusAction?: ReactNode
-		progress?: ReactNode
-	}) => (
-		<div data-testid="publish-action">
-			{statusAction}
-			<div data-testid="publish-note">{progress}</div>
-		</div>
-	)
+vi.mock('./sections/publish-status', () => ({
+	PublishStatus: (props: ComponentProps<typeof PublishStatus>) => {
+		shown.status = props
+		return (
+			<div data-testid="publish-status">
+				<button>Main action</button>
+				<div data-testid="publish-note">{props.progress}</div>
+			</div>
+		)
+	}
 }))
 vi.mock('./sections/publish-options', () => ({
-	PublishOptions: ({ keysApi }: { keysApi: unknown }) => (
-		<div
-			data-testid="publish"
-			data-shared-keys={String(keysApi === keys.api)}
-		/>
-	)
+	PublishOptions: (props: ComponentProps<typeof PublishOptions>) => {
+		shown.options = props
+		return <div data-testid="publish" />
+	}
 }))
 const sheet = vi.hoisted(() => ({ coversCanvas: false }))
 vi.mock('../dynamic-sidebar', () => ({
@@ -105,20 +108,14 @@ vi.mock('../../../embed/use-embed-api-keys', () => ({
 		return keys.api
 	}
 }))
-vi.mock('../../../embed/live-embed-section', () => ({
-	LiveEmbedSection: ({
-		sceneId,
-		keysApi
-	}: {
-		sceneId: string
-		keysApi: unknown
-	}) => (
-		<div
-			data-testid="live-embed"
-			data-scene-id={sceneId}
-			data-shared-keys={String(keysApi === keys.api)}
-		/>
-	)
+const unpublish = vi.hoisted(() => ({
+	params: null as null | Parameters<typeof UseUnpublish>[0]
+}))
+vi.mock('../../../publishing/use-unpublish', () => ({
+	useUnpublish: (params: Parameters<typeof UseUnpublish>[0]) => {
+		unpublish.params = params
+		return { dialog: <div data-testid="unpublish-dialog" /> }
+	}
 }))
 vi.mock('./sections/opening-view-setting', () => ({
 	OpeningViewSetting: probe('opening-view')
@@ -130,6 +127,7 @@ function renderSignedOut(saveAvailability: SaveAvailabilityState) {
 			value={{
 				saveSceneSettings: vi.fn(),
 				publish: { publish: vi.fn(), isPublishing: false, error: null },
+				publishRights: null,
 				saveAvailability,
 				onOpenOptimizationDrawer: vi.fn(),
 				viewModel: buildPublishSidebarViewModel({})
@@ -153,9 +151,24 @@ describe('the publish panel, signed out', () => {
 	})
 })
 
+const LIVE = { projectId: 'project-1', publishedAt: '2026-12-01T10:00:00Z' }
+const ALL: ScenePublishRights = { canPublish: true, canUnpublish: true }
+
 function renderSignedIn(
 	sceneId?: string,
-	{ projectId, publishedAt }: { projectId?: string; publishedAt?: string } = {}
+	{
+		projectId,
+		publishedAt,
+		publishRights = ALL,
+		publish = vi.fn(async () => undefined),
+		onOpenOptimizationDrawer = vi.fn()
+	}: {
+		projectId?: string
+		publishedAt?: string
+		publishRights?: ScenePublishRights | null
+		publish?: ComponentProps<typeof PublishStatus>['publish']['publish']
+		onOpenOptimizationDrawer?: () => void
+	} = {}
 ) {
 	render(
 		<PublishSidebarProvider
@@ -163,9 +176,10 @@ function renderSignedIn(
 				sceneId,
 				projectId,
 				saveSceneSettings: vi.fn(),
-				publish: { publish: vi.fn(), isPublishing: false, error: null },
+				publish: { publish, isPublishing: false, error: null },
+				publishRights,
 				saveAvailability: { canSave: true, reason: 'ready' },
-				onOpenOptimizationDrawer: vi.fn(),
+				onOpenOptimizationDrawer,
 				viewModel: buildPublishSidebarViewModel({
 					userId: 'user-1',
 					sceneId,
@@ -178,87 +192,121 @@ function renderSignedIn(
 	)
 }
 
-/*
-  Once the scene is live, taking its embed code away is the next step, so
-  the root leads with it, above the model preparation.
-*/
-describe('the live embed', () => {
-	const LIVE = { projectId: 'project-1', publishedAt: '2026-12-01T10:00:00Z' }
-
-	it('leads the root of a live scene, above the delivery summary', () => {
-		renderSignedIn('scene-1', LIVE)
-
-		const live = screen.getByTestId('live-embed')
-		expect(live.getAttribute('data-scene-id')).toBe('scene-1')
-		expect(
-			live.compareDocumentPosition(screen.getByTestId('delivery')) &
-				Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy()
-	})
-
-	it('reads the keys once, for the block and Publish settings alike', async () => {
-		keys.calls.length = 0
-		renderSignedIn('scene-1', LIVE)
-
-		expect(
-			screen.getByTestId('live-embed').getAttribute('data-shared-keys')
-		).toBe('true')
-		fireEvent.click(screen.getByRole('button', { name: /Publish settings/ }))
-		expect(
-			(await screen.findByTestId('publish')).getAttribute('data-shared-keys')
-		).toBe('true')
-		// One reader, the sidebar, with one set of arguments on every render.
-		expect(new Set(keys.calls.map((call) => JSON.stringify(call)))).toEqual(
-			new Set([JSON.stringify({ projectId: 'project-1', enabled: true })])
-		)
-	})
-
-	it('is not there, and reads nothing, before a first publish', () => {
-		keys.calls.length = 0
-		renderSignedIn('scene-1', { projectId: 'project-1' })
-
-		expect(screen.queryByTestId('live-embed')).toBeNull()
-		expect(keys.calls.every((call) => !call.enabled)).toBe(true)
-	})
-})
+const row = (name: RegExp) => screen.queryByRole('button', { name })
+const openSettings = async () => {
+	fireEvent.click(row(/^Publish settings/)!)
+	await screen.findByTestId('publish')
+}
+const back = () =>
+	fireEvent.click(
+		screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
+	)
 
 /*
-  The primary action sits below the scrolling column, so it stays in view
-  however long the view above it grows. It used to be the last thing in the
-  Publish view.
+  Above the scrolling column, so it stays in view however long the view under
+  it grows.
 */
-describe('the footer', () => {
-	const scrollingColumn = () =>
-		screen.getByTestId('delivery').closest('.overflow-y-auto')
+describe('the status and its action', () => {
+	const list = () => row(/^Optimize/)?.closest('.overflow-y-auto')
 
-	it('holds the publish action of a saved scene, outside the scrolling column', () => {
+	it('stays in place while the list below scrolls', () => {
 		renderSignedIn('scene-1')
 
-		const action = screen.getByTestId('publish-action')
-		expect(scrollingColumn()?.contains(action)).toBe(false)
-		expect(screen.queryByRole('button', { name: 'Save Scene' })).toBeNull()
+		const status = screen.getByTestId('publish-status')
+		expect(list()).toBeTruthy()
+		expect(list()!.contains(status)).toBe(false)
+		expect(
+			status.compareDocumentPosition(list()!) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
 	})
 
 	it('asks for a first save before anything can be published', () => {
 		renderSignedIn()
 
 		const save = screen.getByRole('button', { name: 'Save Scene' })
-		expect(scrollingColumn()?.contains(save)).toBe(false)
-		expect(screen.queryByTestId('publish-action')).toBeNull()
-		expect(
-			screen.queryByRole('button', { name: /Publish settings/ })
-		).toBeNull()
+		expect(list()!.contains(save)).toBe(false)
+		expect(screen.queryByTestId('publish-status')).toBeNull()
+		expect(row(/^Publish settings/)).toBeNull()
+		expect(row(/^Opening view/)).toBeNull()
 	})
 
 	it('keeps sign-in out of the scrolling column too', () => {
 		const signIn = renderSignedOut({ canSave: true, reason: 'ready' })
 
-		expect(scrollingColumn()?.contains(signIn)).toBe(false)
+		expect(list()!.contains(signIn)).toBe(false)
+	})
+
+	it('gives a live scene its code, with keys read once for it and Publish settings', async () => {
+		keys.calls.length = 0
+		renderSignedIn('scene-1', LIVE)
+
+		expect(shown.status?.embed).toEqual({
+			sceneId: 'scene-1',
+			projectId: 'project-1',
+			keysApi: keys.api
+		})
+		await openSettings()
+		expect(shown.options?.keysApi).toBe(keys.api)
+		// One reader, the sidebar, with one set of arguments on every render.
+		expect(new Set(keys.calls.map((call) => JSON.stringify(call)))).toEqual(
+			new Set([JSON.stringify({ projectId: 'project-1', enabled: true })])
+		)
+	})
+
+	it('has no code, and reads nothing, before a first publish', () => {
+		keys.calls.length = 0
+		renderSignedIn('scene-1', { projectId: 'project-1' })
+
+		expect(shown.status?.embed).toBeNull()
+		expect(keys.calls.every((call) => !call.enabled)).toBe(true)
+	})
+
+	it('hands on what the role may do, and trusts the server before it is known', () => {
+		renderSignedIn('scene-1', {
+			publishRights: { canPublish: false, canUnpublish: false }
+		})
+		expect(shown.status?.canPublish).toBe(false)
+		cleanup()
+
+		renderSignedIn('scene-1', { publishRights: null })
+		expect(shown.status?.canPublish).toBe(true)
+	})
+
+	it('says why publishing cannot start', () => {
+		const store = getDefaultStore()
+		renderSignedIn('scene-1')
+		expect(shown.status?.disabledReason).toBeUndefined()
+
+		const { derivedMaterials } = store.get(optimizationAtom)
+		act(() =>
+			store.set(optimizationAtom, (prev) => ({
+				...prev,
+				derivedMaterials: { Fabric: { roughness: 0.2 } } as never
+			}))
+		)
+		expect(shown.status?.disabledReason).toMatch(/model is updating/)
+		act(() =>
+			store.set(optimizationAtom, (prev) => ({ ...prev, derivedMaterials }))
+		)
+		cleanup()
+
+		model.isReady = false
+		renderSignedIn('scene-1')
+		expect(shown.status?.disabledReason).toMatch(/not ready/)
+		model.isReady = true
+	})
+
+	it('is in its short form over an open view', async () => {
+		renderSignedIn('scene-1')
+		expect(shown.status?.isCompact).toBe(false)
+
+		await openSettings()
+		expect(shown.status?.isCompact).toBe(true)
 	})
 
 	/*
 	  While this panel is open the floating save progress stands down, so the
-	  footer's note line shows the run.
+	  run shows here.
 	*/
 	describe('during a save or publish', () => {
 		const run = {
@@ -280,13 +328,14 @@ describe('the footer', () => {
 			getDefaultStore().set(savePanelAtom, structuredClone(run) as never)
 		afterEach(() => act(() => getDefaultStore().set(savePanelAtom, null)))
 
-		it("shows the run in the publish action's note line", () => {
+		it('shows the run, and that a save holds publishing up', () => {
 			startRun()
 			renderSignedIn('scene-1')
 
 			const note = screen.getByTestId('publish-note')
 			expect(note.querySelector('[role="progressbar"]')).not.toBeNull()
 			expect(note.querySelector('[role="note"]')).toBeNull()
+			expect(shown.status?.disabledReason).toMatch(/^Saving/)
 		})
 
 		it('shows a first save under the Save button', () => {
@@ -299,22 +348,25 @@ describe('the footer', () => {
 			).not.toBeNull()
 		})
 
-		it('says a reached limit in the note line, for the publish it stopped', () => {
+		const LIMIT = {
+			title: 'Storage limit reached',
+			body: 'Free includes 500 MB of storage.',
+			upgrade: null,
+			limitKey: 'storage_bytes_total',
+			plan: 'free'
+		}
+		const fail = (state: object) =>
 			act(() =>
 				getDefaultStore().set(savePanelAtom, {
 					status: 'failed',
-					message: 'Storage limit reached for your plan.',
+					message: 'Refused.',
 					files: [],
-					publish: { steps: [] },
-					limit: {
-						title: 'Storage limit reached',
-						body: 'Free includes 500 MB of storage.',
-						upgrade: null,
-						limitKey: 'storage_bytes_total',
-						plan: 'free'
-					}
+					...state
 				} as never)
 			)
+
+		it('says a reached limit, for the publish it stopped', () => {
+			fail({ publish: { steps: [] }, limit: LIMIT })
 			renderSignedIn('scene-1')
 
 			const notice = screen
@@ -327,17 +379,22 @@ describe('the footer', () => {
 			expect(notice?.getAttribute('data-announce')).toBe('true')
 		})
 
+		it('leaves a failed publish to the status, and shows a failed save', () => {
+			fail({ publish: { steps: [] } })
+			renderSignedIn('scene-1')
+			expect(shown.status?.progress).toBeUndefined()
+			cleanup()
+
+			fail({})
+			renderSignedIn('scene-1')
+			expect(shown.status?.progress).toBeDefined()
+		})
+
 		it('keeps an old limit out of a publish that is running', () => {
 			act(() =>
 				getDefaultStore().set(savePanelAtom, {
 					...structuredClone(run),
-					limit: {
-						title: 'Storage limit reached',
-						body: 'Free includes 500 MB of storage.',
-						upgrade: null,
-						limitKey: 'storage_bytes_total',
-						plan: 'free'
-					}
+					limit: LIMIT
 				} as never)
 			)
 			renderSignedIn('scene-1')
@@ -346,92 +403,58 @@ describe('the footer', () => {
 				screen.getByTestId('publish-note').querySelector('[role="note"]')
 			).toBeNull()
 		})
-
-		it('leaves the note line alone with no run', () => {
-			renderSignedIn('scene-1')
-
-			expect(screen.getByTestId('publish-note').childElementCount).toBe(0)
-		})
 	})
 })
 
-/*
-  Beside a live size the Delivery block's next publish is the measured
-  projection only: before one lands that is nothing, not the published file
-  the resolved size falls back to.
-*/
-describe('the delivery figures', () => {
-	it('hands Delivery the live size and no next publish before one is measured', () => {
-		getDefaultStore().set(optimizationRuntimeAtom, (prev) => ({
-			...prev,
-			optimizedSceneBytes: null,
-			latestSceneStats: {
-				currentSceneBytes: 2000,
-				publishedIsCurrent: null
-			} as never
-		}))
-
-		render(
-			<PublishSidebarProvider
-				value={{
-					saveSceneSettings: vi.fn(),
-					publish: { publish: vi.fn(), isPublishing: false, error: null },
-					saveAvailability: { canSave: true, reason: 'ready' },
-					onOpenOptimizationDrawer: vi.fn(),
-					viewModel: buildPublishSidebarViewModel({
-						resolvedMetrics: {
-							sceneBytes: { initial: 9000, current: 2000 }
-						} as never
-					})
-				}}
-			>
-				<PublishSidebarContent />
-			</PublishSidebarProvider>
-		)
-
-		const delivery = screen.getByTestId('delivery')
-		expect(Number(delivery.dataset.liveBytes)).toBeGreaterThanOrEqual(2000)
-		expect(delivery.dataset.modelBytes).toBe('null')
-	})
-})
-
-/*
-  Moritz, 29 Nov: the root prepares the model, and everything about the
-  published scene opens from the footer island, not from a row in the list.
-*/
-describe('the Publish view', () => {
-	const settingsLink = () =>
-		screen.queryByRole('button', { name: /Publish settings/ })
-
-	it('is not a row on the root, which keeps model preparation only', () => {
+describe('the list', () => {
+	it('leads to everything else, in order', () => {
 		renderSignedIn('scene-1')
 
-		expect(screen.getByRole('button', { name: /Download/ })).not.toBeNull()
-		const rows = [...document.querySelectorAll('[data-drill-down-trigger]')]
 		expect(
-			rows.map((row) => row.getAttribute('data-drill-down-trigger'))
-		).toEqual(['download'])
-		expect(screen.queryByTestId('publish')).toBeNull()
+			[...document.querySelectorAll('.overflow-y-auto button')].map(
+				(button) => button.textContent
+			)
+		).toEqual([
+			'Optimize, 1.0 MB',
+			'Opening view',
+			'Publish settings',
+			'Download'
+		])
 	})
 
-	it('opens from the island, with focus on its way back', async () => {
+	it('opens the optimization drawer from Optimize', () => {
+		const onOpenOptimizationDrawer = vi.fn()
+		renderSignedIn('scene-1', { onOpenOptimizationDrawer })
+
+		fireEvent.click(row(/^Optimize/)!)
+		expect(onOpenOptimizationDrawer).toHaveBeenCalledOnce()
+	})
+
+	it('marks a slow scene', () => {
+		figures.visitorBytes = 80_000_000
 		renderSignedIn('scene-1')
+		expect(row(/slow to load/)).not.toBeNull()
+		figures.visitorBytes = 1_000_000
+	})
+})
 
-		expect(settingsLink()!.classList.contains('invisible')).toBe(false)
-		fireEvent.click(settingsLink()!)
+describe('Publish settings', () => {
+	it('opens with focus on its way back, and hands it to the row again', async () => {
+		renderSignedIn('scene-1')
+		await openSettings()
 
-		expect(await screen.findByTestId('publish')).not.toBeNull()
 		// Named for screen readers, though only the items show as headings.
 		expect(
 			screen.getByRole('heading', { name: 'Publish settings' })
 		).not.toBeNull()
-		// The back link is the way out, and visibly holds focus. The island's
-		// link hides while the view is open, but keeps its place, so the
-		// footer's height and layout do not change under the author.
 		expect(document.activeElement).toBe(
 			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
 		)
-		expect(settingsLink()!.classList.contains('invisible')).toBe(true)
+
+		back()
+		await waitFor(() =>
+			expect(document.activeElement).toBe(row(/^Publish settings/))
+		)
 	})
 
 	it('tells the canvas while it is open, and leaves nothing lit once the panel goes', async () => {
@@ -439,18 +462,14 @@ describe('the Publish view', () => {
 		renderSignedIn('scene-1')
 		expect(store.get(publishViewOpenAtom)).toBe(false)
 
-		fireEvent.click(settingsLink()!)
-		await screen.findByTestId('publish')
+		await openSettings()
 		expect(store.get(publishViewOpenAtom)).toBe(true)
 
-		fireEvent.click(
-			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
-		)
-		await screen.findByTestId('delivery')
+		back()
+		await waitFor(() => expect(row(/^Publish settings/)).not.toBeNull())
 		expect(store.get(publishViewOpenAtom)).toBe(false)
 
-		fireEvent.click(settingsLink()!)
-		await screen.findByTestId('publish')
+		await openSettings()
 		store.set(litVisitorControlAtom, 'info')
 		cleanup()
 		expect(store.get(publishViewOpenAtom)).toBe(false)
@@ -458,44 +477,98 @@ describe('the Publish view', () => {
 	})
 
 	it("leaves the canvas as it is in the phone's sheet, which covers it", async () => {
-		const store = getDefaultStore()
 		sheet.coversCanvas = true
 		try {
 			renderSignedIn('scene-1')
-			fireEvent.click(settingsLink()!)
-			await screen.findByTestId('publish')
-			expect(store.get(publishViewOpenAtom)).toBe(false)
+			await openSettings()
+			expect(getDefaultStore().get(publishViewOpenAtom)).toBe(false)
 		} finally {
 			sheet.coversCanvas = false
 			cleanup()
 		}
 	})
 
-	it('hands focus back to the island link on the way out', async () => {
-		renderSignedIn('scene-1')
-		fireEvent.click(settingsLink()!)
-		await screen.findByTestId('publish')
+	it('builds the file again on purpose, and shows the answer', async () => {
+		const publishedAt = '2026-12-24T10:00:00Z'
+		const publish = vi.fn(async () => ({
+			sceneId: 'scene-1',
+			status: 'published' as const,
+			publishedAt,
+			publishedAssetId: 'asset-2',
+			publishedAssetSizeBytes: 1
+		}))
+		renderSignedIn('scene-1', { ...LIVE, publish })
+		await openSettings()
 
-		fireEvent.click(
-			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
-		)
-
-		await screen.findByTestId('delivery')
-		expect(document.activeElement).toBe(settingsLink())
+		await act(async () => shown.options?.publication?.onPublishAgain())
+		expect(publish).toHaveBeenCalledWith({ rebuild: true })
+		expect(shown.status?.publishState.publishedAt).toBe(publishedAt)
 	})
 
-	it('opens at the first level from another view, so back leads to the root', async () => {
-		renderSignedIn('scene-1')
-		fireEvent.click(screen.getByRole('button', { name: /Download/ }))
-		await screen.findByTestId('download')
-		// Only the Publish view's own back link replaces it.
-		expect(settingsLink()).not.toBeNull()
+	/*
+	  Unpublishing deletes the file and what visitors saw, so what the page
+	  remembers of both goes, or a draft would read as having changes waiting.
+	*/
+	it.each([
+		// What a publish shipped is gone; what a pass measured is its own.
+		['a publish', { geometryCodec: 'draco' }, null],
+		['a pass', null, 5]
+	])(
+		'forgets the published file and what visitors saw once unpublished, with a size from %s',
+		async (_, publishedEncoding, sizeAfter) => {
+			const store = getDefaultStore()
+			store.set(optimizationRuntimeAtom, (prev) => ({
+				...prev,
+				optimizedSceneBytes: 5,
+				publishedEncoding: publishedEncoding as never,
+				latestSceneStats: {
+					sceneId: 'scene-1',
+					currentSceneBytes: 2000,
+					publishedIsCurrent: true,
+					live: { name: 'Old' }
+				} as never
+			}))
+			renderSignedIn('scene-1', LIVE)
+			await openSettings()
 
-		fireEvent.click(settingsLink()!)
+			act(() =>
+				unpublish.params?.onUnpublished({
+					sceneId: 'scene-1',
+					status: 'draft',
+					publishedAt: null,
+					publishedAssetId: null,
+					publishedAssetSizeBytes: null
+				})
+			)
+			expect(shown.status?.publishState.status).toBe('draft')
+			expect(shown.status?.embed).toBeNull()
+			expect(shown.options?.publication).toBeNull()
+			// Outlives the section that asked, to hear the answer.
+			expect(screen.getByTestId('unpublish-dialog')).not.toBeNull()
+			expect(unpublish.params?.nextFocus()?.textContent).toBe('Main action')
+			expect(store.get(optimizationRuntimeAtom)).toMatchObject({
+				optimizedSceneBytes: sizeAfter,
+				publishedEncoding: null,
+				latestSceneStats: {
+					currentSceneBytes: null,
+					publishedIsCurrent: null,
+					live: null
+				}
+			})
+		}
+	)
 
-		await screen.findByTestId('publish')
-		expect(
-			screen.getByRole('button', { name: 'Back to Scene Info & Publish' })
-		).not.toBeNull()
+	it('has no Publication for a draft, or for a role that may do neither', async () => {
+		renderSignedIn('scene-1', { projectId: 'project-1' })
+		await openSettings()
+		expect(shown.options?.publication).toBeNull()
+		cleanup()
+
+		renderSignedIn('scene-1', {
+			...LIVE,
+			publishRights: { canPublish: false, canUnpublish: false }
+		})
+		await openSettings()
+		expect(shown.options?.publication).toBeNull()
 	})
 })

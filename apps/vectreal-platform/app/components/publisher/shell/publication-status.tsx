@@ -16,7 +16,7 @@ interface PublicationStatusProps {
  * stays the live one while changes wait: they still see the last version.
  *
  * Only a change the server or this tab can name is called one; a publish it
- * cannot match stays "Published".
+ * cannot match stays "Live". The publish panel says the same three words.
  */
 export const PublicationStatus: FC<PublicationStatusProps> = ({
 	isPublished,
@@ -27,7 +27,7 @@ export const PublicationStatus: FC<PublicationStatusProps> = ({
 		? 'Draft'
 		: publication === 'changed'
 			? 'Unpublished changes'
-			: 'Published'
+			: 'Live'
 
 	return (
 		<span

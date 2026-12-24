@@ -74,6 +74,7 @@ const OverlayControls = ({
 	projectId,
 	sceneManifest,
 	publishedMeta,
+	publishRights,
 	maxSceneBytes,
 	recentScenes,
 	children
@@ -290,6 +291,7 @@ const OverlayControls = ({
 	// runs; the save panel retries a failed one.
 	const publish = usePublishScene({
 		sceneId: publishSidebarViewModel.publishState.sceneId || undefined,
+		isPublished: Boolean(publishedAt),
 		saveSceneSettings
 	})
 
@@ -305,6 +307,7 @@ const OverlayControls = ({
 			onRequireAuth: handleRequireAuthForSave,
 			saveSceneSettings,
 			publish,
+			publishRights,
 			saveAvailability: effectiveSaveAvailability,
 			viewModel: publishSidebarViewModel,
 			onOpenOptimizationDrawer: handleOpenOptimizationDrawer
@@ -315,6 +318,7 @@ const OverlayControls = ({
 			handleRequireAuthForSave,
 			saveSceneSettings,
 			publish,
+			publishRights,
 			effectiveSaveAvailability,
 			publishSidebarViewModel,
 			handleOpenOptimizationDrawer
@@ -431,7 +435,7 @@ const OverlayControls = ({
 							isMobile={isMobile}
 							direction="right"
 							title="Scene Info & Publish"
-							description="Save, publish, and embed your latest scene."
+							description="Publish the scene, and take its embed code."
 							showDesktopHeader
 							mobileSheet="task"
 							morph={{
@@ -481,7 +485,7 @@ const OverlayControls = ({
 										onRetryPublish={
 											publish.error ? () => void publish.publish() : undefined
 										}
-										// The publish panel's footer shows the run while it is open.
+										// The publish panel shows the run while it is open.
 										docked={showPublishPanel}
 									/>
 								),

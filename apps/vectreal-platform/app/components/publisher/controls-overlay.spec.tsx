@@ -229,6 +229,7 @@ const loaderData: PublisherLoaderData = {
 	currentLocation: null as never,
 	sceneManifest: null,
 	publishedMeta: null,
+	publishRights: null,
 	maxSceneBytes: null,
 	recentScenes: [
 		{

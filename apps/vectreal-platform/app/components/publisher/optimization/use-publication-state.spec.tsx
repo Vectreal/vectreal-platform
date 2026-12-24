@@ -7,8 +7,10 @@ import { createStore, Provider } from 'jotai'
 import { createElement, type ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { balancedPreset } from '../../../constants/optimizations'
 import {
 	currentSceneIdAtom,
+	lastSavedAtAtom,
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
 	sceneMetaAtom
@@ -21,7 +23,9 @@ import {
 import {
 	useGoesLive,
 	usePublicationState,
+	usePublishPanelState,
 	useSavesArePrivate,
+	useUnpublishedChanges,
 	useUnpublishedSettings
 } from './use-publication-state'
 
@@ -116,5 +120,70 @@ describe('a live scene whose saves go live', () => {
 		open({ savesArePrivate: true })
 		store.set(currentSceneIdAtom, 'scene-2')
 		expect(read(useSavesArePrivate)).toBe(false)
+	})
+})
+
+describe('what a publish would change, by name', () => {
+	it('is the model when the file differs and nothing named explains it', () => {
+		open({ savesArePrivate: true, publishedIsCurrent: false })
+		expect(read(useUnpublishedChanges)).toEqual(['Model'])
+	})
+
+	it('is the optimization when that differs from what visitors have', () => {
+		open({
+			savesArePrivate: true,
+			publishedIsCurrent: false,
+			live: {
+				name: 'Chair',
+				description: '',
+				settings: store.get(sceneViewerSettingsAtom),
+				optimizationSettings: balancedPreset
+			}
+		})
+		expect(read(useUnpublishedChanges)).toEqual(['Optimization'])
+	})
+
+	it('names a setting once when it is what the file differs in', () => {
+		open({ savesArePrivate: true, publishedIsCurrent: false })
+		editInfoButton()
+		expect(read(useUnpublishedChanges)).toEqual(['Publish settings'])
+	})
+
+	it('is never empty while the scene reads as changed', () => {
+		open({ savesArePrivate: false, publishedIsCurrent: false })
+		expect(read(usePublicationState)).toBe('changed')
+		expect(read(useUnpublishedChanges)).toEqual(['Model'])
+	})
+})
+
+describe('the panel state', () => {
+	const PUBLISHED_AT = '2026-12-20T09:00:00Z'
+	const panel = (status: 'draft' | 'published' = 'published') =>
+		read(() => usePublishPanelState({ status, publishedAt: PUBLISHED_AT }))
+
+	it('is a draft whatever the stats still say', () => {
+		open({ savesArePrivate: true, publishedIsCurrent: false })
+		expect(panel('draft')).toBe('draft')
+	})
+
+	it.each([
+		[true, 'live'],
+		[false, 'changed']
+	])(
+		'follows the published file (current: %s)',
+		(publishedIsCurrent, state) => {
+			open({ savesArePrivate: true, publishedIsCurrent })
+			expect(panel()).toBe(state)
+		}
+	)
+
+	it.each([
+		['2026-12-19T09:00:00Z', 'live'],
+		['2026-12-21T09:00:00Z', 'unsure'],
+		[null, 'unsure']
+	])('of a publish nothing recorded, saved at %s, is %s', (savedAt, state) => {
+		open({ savesArePrivate: true, publishedIsCurrent: null })
+		store.set(lastSavedAtAtom, savedAt)
+		expect(panel()).toBe(state)
 	})
 })

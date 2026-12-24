@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBillingLimitErrorFromResponse } from '../../../../../lib/domain/billing/client/billing-limit-error'
+import { UploadInterruptedError } from '../../../../../lib/domain/scene/client/post-form-with-progress'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import {
 	publishSceneFromGlb,
@@ -18,7 +19,7 @@ import {
 } from '../../../../../lib/stores/publisher-config-store'
 import { savePanelAtom } from '../../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
-import { usePublishScene } from './use-publish-scene'
+import { describePublishFailure, usePublishScene } from './use-publish-scene'
 
 import type { ReactNode } from 'react'
 
@@ -77,7 +78,7 @@ function renderPublish(
 		<Provider store={store}>{children}</Provider>
 	)
 	const view = renderHook(
-		() => usePublishScene({ sceneId, saveSceneSettings }),
+		() => usePublishScene({ sceneId, isPublished: true, saveSceneSettings }),
 		{
 			wrapper
 		}
@@ -151,8 +152,10 @@ describe('a publish the plan refuses', () => {
 			status: 'failed',
 			limit: null
 		})
-		expect(view.result.current.error).toBe('Network down')
-		expect(toast.error).toHaveBeenCalledWith('Network down')
+		const message =
+			'Publishing failed. Network down. Nothing changed for visitors.'
+		expect(view.result.current.error).toBe(message)
+		expect(toast.error).toHaveBeenCalledWith(message)
 	})
 })
 
@@ -167,7 +170,7 @@ describe('which model a publish sends', () => {
 		description: ''
 	}
 
-	const publish = async () => {
+	const publish = async (options?: { rebuild: boolean }) => {
 		vi.mocked(runPublishExportInWorker).mockResolvedValue({
 			buffer: new ArrayBuffer(1)
 		} as never)
@@ -180,7 +183,7 @@ describe('which model a publish sends', () => {
 			description: '',
 			thumbnailUrl: ''
 		})
-		await act(() => view.result.current.publish())
+		await act(() => view.result.current.publish(options))
 		return store
 	}
 
@@ -221,7 +224,7 @@ describe('which model a publish sends', () => {
 
 	it.each([
 		['the model changed too', false, ['Camera']],
-		['nothing changed, so Republish builds it again', true, []]
+		['nothing changed, so Publish again builds it', true, []]
 	])('is a new one when %s', async (_, fileIsCurrent, settings) => {
 		waiting.fileIsCurrent = fileIsCurrent
 		waiting.settings = settings
@@ -230,5 +233,71 @@ describe('which model a publish sends', () => {
 
 		expect(publishWithLiveModel).not.toHaveBeenCalled()
 		expect(publishSceneFromGlb).toHaveBeenCalledOnce()
+	})
+
+	it('is a new one when the author asks for that, whatever waits', async () => {
+		waiting.fileIsCurrent = true
+		waiting.settings = ['Camera']
+
+		await publish({ rebuild: true })
+
+		expect(publishWithLiveModel).not.toHaveBeenCalled()
+		expect(publishSceneFromGlb).toHaveBeenCalledOnce()
+	})
+
+	/*
+	  Once the request that publishes is out, a lost connection leaves open
+	  whether it landed, so the message may not say that nothing changed.
+	*/
+	it.each([
+		['before', false, /^No connection\. Nothing was published\./],
+		['after', true, /^The connection dropped before the answer came\./]
+	])(
+		'fails honestly when the connection drops %s the commit',
+		async (_, committing, message) => {
+			vi.mocked(runPublishExportInWorker).mockResolvedValue({
+				buffer: new ArrayBuffer(1)
+			} as never)
+			vi.mocked(publishSceneFromGlb).mockImplementation(
+				async ({ onCommitting }) => {
+					if (committing) onCommitting?.()
+					throw new UploadInterruptedError()
+				}
+			)
+			const { store, view } = renderPublish(vi.fn(), 'scene-1')
+			store.set(currentSceneIdAtom, 'scene-1')
+
+			await act(() => view.result.current.publish())
+			expect(view.result.current.error).toMatch(message)
+		}
+	)
+})
+
+describe('describePublishFailure', () => {
+	const none = { isCommitting: false, isLive: false }
+
+	it.each(['Failed to fetch', 'Load failed', 'NetworkError when attempting'])(
+		'reads "%s" as no connection',
+		(message) => {
+			expect(describePublishFailure(new TypeError(message), none)).toMatch(
+				/^No connection/
+			)
+		}
+	)
+
+	it('does not blame the connection for a mistake of our own', () => {
+		expect(
+			describePublishFailure(new TypeError('x is not a function'), none)
+		).toBe('Publishing failed. x is not a function.')
+	})
+
+	it('speaks of visitors only when there are any', () => {
+		const error = new Error('Could not be stored.')
+		expect(describePublishFailure(error, none)).toBe(
+			'Publishing failed. Could not be stored.'
+		)
+		expect(describePublishFailure(error, { ...none, isLive: true })).toBe(
+			'Publishing failed. Could not be stored. Nothing changed for visitors.'
+		)
 	})
 })

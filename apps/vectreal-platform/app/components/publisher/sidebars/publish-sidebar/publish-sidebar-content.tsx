@@ -1,53 +1,107 @@
 import { Button } from '@shared/components/ui/button'
 import { LoadingSpinner } from '@shared/components/ui/loading-spinner'
-import { cn } from '@shared/utils'
+import { cn, formatFileSize } from '@shared/utils'
+import { useModelContext } from '@vctrl/hooks/use-load-model'
 import { motion, useReducedMotion } from 'framer-motion'
 import { useAtomValue, useSetAtom } from 'jotai/react'
-import { ChevronRight, Save } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import {
+	ArrowUpRight,
+	Camera,
+	Save,
+	SlidersHorizontal,
+	Sparkles
+} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { usePublisherSaveAction } from '../../../../hooks/use-publisher-save-action'
 import { isSaveActionBlocked } from '../../../../lib/domain/scene'
+import { estimateDeliveryTime } from '../../../../lib/domain/scene/scene-delivery-estimate'
 import {
 	isPreviewModeAtom,
 	isSavingAtom,
 	litVisitorControlAtom,
 	publishViewOpenAtom
 } from '../../../../lib/stores/publisher-config-store'
-import { savePanelAtom } from '../../../../lib/stores/save-progress-store'
-import { optimizationRuntimeAtom } from '../../../../lib/stores/scene-optimization-store'
-import { LiveEmbedSection } from '../../../embed/live-embed-section'
-import { useEmbedApiKeys } from '../../../embed/use-embed-api-keys'
-import { LimitNotice } from '../../../upgrade/limit-notice'
 import {
-	useDownloadExtras,
-	useLiveDownloadBytes,
-	nextPublishModelBytes
-} from '../../optimization/use-publish-size-projection'
+	runningOperationAtom,
+	savePanelAtom
+} from '../../../../lib/stores/save-progress-store'
+import {
+	isModelUpdatingAtom,
+	optimizationRuntimeAtom
+} from '../../../../lib/stores/scene-optimization-store'
+import { useEmbedApiKeys } from '../../../embed/use-embed-api-keys'
+import { useShownPublishState } from '../../../publishing/use-shown-publish-state'
+import { useUnpublish } from '../../../publishing/use-unpublish'
+import { LimitNotice } from '../../../upgrade/limit-notice'
+import { useDeliveryFigures } from '../../optimization/use-delivery-figures'
 import { SaveProgressLine } from '../../save-progress/save-progress-panel'
 import { sidebarContentVariants } from '../animation'
-import { useSizeLeavesOut } from '../compose-sidebar/lighting-settings/use-bake-preview'
-import { DrillDown, DrillDownTrigger, DrillDownView } from '../drill-down'
+import {
+	DRILL_DOWN_HEADER_CLASS,
+	DrillDown,
+	DrillDownTrigger,
+	DrillDownView
+} from '../drill-down'
 import { useSidebarCoversCanvas } from '../dynamic-sidebar'
+import { PanelRowButton } from '../panel-row-button'
 import { usePublishSidebarContext } from './publish-sidebar-context'
-import { DeliverySummary } from './sections/delivery-summary'
 import { OpeningViewSetting } from './sections/opening-view-setting'
-import { PublishAction } from './sections/publish-action'
 import { PublishOptions } from './sections/publish-options'
+import { PublishStatus } from './sections/publish-status'
 import { SaveOptions } from './sections/save-options'
 
-import type { DrillDownController } from '../drill-down'
+import type { ScenePublishStateResponse } from '../../../../types/api'
 import type { FC } from 'react'
 
+/** Why publishing cannot start, or nothing while it can or is running. */
+function usePublishDisabledReason(): string | undefined {
+	const { optimizer } = useModelContext(true)
+	// A save already running finishes before a publish starts.
+	const isSaveRunning = useAtomValue(runningOperationAtom) === 'save'
+	const isModelUpdating = useAtomValue(isModelUpdatingAtom)
+	if (!optimizer?.isReady) return 'The model is not ready yet.'
+	if (isSaveRunning) return 'Saving. Publish once the save finishes.'
+	if (isModelUpdating) return 'The model is updating. Publish once it is done.'
+	return undefined
+}
+
+/** The scene's publication as last answered, and what follows from a change. */
+function usePublication(loaded: ScenePublishStateResponse) {
+	const [state, setState] = useShownPublishState(loaded)
+	const setOptimizationRuntime = useSetAtom(optimizationRuntimeAtom)
+	const onUnpublished = useCallback(
+		(next: ScenePublishStateResponse) => {
+			setState(next)
+			// Unpublishing deletes the published GLB, so the size it gave the
+			// scene goes with it, here as on the server, and so does what
+			// visitors saw; what the scene stores describes it again.
+			setOptimizationRuntime((prev) => ({
+				...prev,
+				latestSceneStats: prev.latestSceneStats
+					? {
+							...prev.latestSceneStats,
+							currentSceneBytes: null,
+							publishedIsCurrent: null,
+							live: null
+						}
+					: null,
+				...(prev.publishedEncoding
+					? { optimizedSceneBytes: null, publishedEncoding: null }
+					: {})
+			}))
+		},
+		[setState, setOptimizationRuntime]
+	)
+	return { state, onPublished: setState, onUnpublished }
+}
+
 /**
- * The publish sidebar's body. Once the scene is live, the root leads with its
- * embed code, since taking it away is what publishing was for. Below it the
- * root prepares the model: the delivery summary, preview, optimization,
- * and Download. The footer pinned below it holds the
- * one primary action, and its "Publish settings" link opens the Publish view:
- * viewer, access, embed code and advanced, everything about the published
- * scene. It reads everything from
- * `PublishSidebarContext`; the panel header is `DynamicSidebar`'s.
+ * The publish sidebar's body: the scene's status and its one main action,
+ * which stay in view, and below them a quiet list that leads to everything
+ * else. The status decides the action: sign in, save once, publish, or take
+ * the embed code away. It reads everything from `PublishSidebarContext`; the
+ * panel header is `DynamicSidebar`'s.
  */
 const PublishSidebarContent: FC = () => {
 	const {
@@ -59,12 +113,13 @@ const PublishSidebarContent: FC = () => {
 		onRequireAuth,
 		saveSceneSettings,
 		publish,
+		publishRights,
 		onOpenOptimizationDrawer
 	} = usePublishSidebarContext()
 	const isSaving = useAtomValue(isSavingAtom)
 	const reduceMotion = useReducedMotion()
 	const [path, setPath] = useState<string[]>([])
-	const drillDownRef = useRef<DrillDownController>(null)
+	const statusRef = useRef<HTMLDivElement>(null)
 	const setPublishViewOpen = useSetAtom(publishViewOpenAtom)
 	const setLitVisitorControl = useSetAtom(litVisitorControlAtom)
 	const publishViewOpen = path[0] === 'publish'
@@ -88,22 +143,36 @@ const PublishSidebarContent: FC = () => {
 	})
 	const isSaveDisabled = isSaving || isSaveActionBlocked(saveAvailability)
 
-	const sizeLeavesOut = useSizeLeavesOut()
-	const currentSceneBytes = viewModel.publishMetricSizeInfo.currentSceneBytes
-	const downloadExtras = useDownloadExtras()
-	const liveDownloadBytes = useLiveDownloadBytes()
-	const { optimizedSceneBytes } = useAtomValue(optimizationRuntimeAtom)
 	const isAuthenticated = viewModel.isAuthenticated
 	const hasSavedScene = viewModel.hasSavedScene
 	const canAccessPublishFeatures = viewModel.canAccessPublishFeatures
-	const publishState = viewModel.publishState
+	const {
+		state: publishState,
+		onPublished,
+		onUnpublished
+	} = usePublication(viewModel.publishState)
+	const disabledReason = usePublishDisabledReason()
+	const unpublish = useUnpublish({
+		sceneId: publishState.sceneId,
+		disabled: publish.isPublishing,
+		onUnpublished,
+		nextFocus: () =>
+			statusRef.current?.querySelector<HTMLElement>('button:not([disabled])')
+	})
 	const isPublished = publishState.status === 'published'
+	// Null just after a first save, until the page has loaded the scene: it is
+	// in a project its author may save to, and the server decides regardless.
+	const rights = publishRights ?? { canPublish: true, canUnpublish: true }
 	const liveEmbed =
 		canAccessPublishFeatures && isPublished && sceneId && projectId
 			? { sceneId, projectId }
 			: null
-	// One read of the project's keys and domain rule, for the live block here
-	// and the Access and Embed Code items in Publish settings.
+	const { visitorBytes } = useDeliveryFigures(
+		viewModel.publishMetricSizeInfo.currentSceneBytes
+	)
+	const isSlow = Boolean(estimateDeliveryTime(visitorBytes)?.isSlow)
+	// One read of the project's keys and domain rule, for the copy button
+	// here and the Access and Embed Code items in Publish settings.
 	const keysApi = useEmbedApiKeys({
 		projectId,
 		enabled: Boolean(liveEmbed)
@@ -111,105 +180,39 @@ const PublishSidebarContent: FC = () => {
 	// While this panel is open the run shows here, not in the floating panel.
 	const run = useAtomValue(savePanelAtom)
 	const isPreviewMode = useAtomValue(isPreviewModeAtom)
+	const limit =
+		!isPreviewMode && run?.status === 'failed' ? (run.limit ?? null) : null
+	// A failed publish says why in the status; a failed save has only its line.
+	const showsRun =
+		run && !isPreviewMode && !(run.publish && run.status === 'failed')
 	const progress =
-		run && !isPreviewMode ? (
+		showsRun || limit ? (
 			<>
-				<SaveProgressLine state={run} />
+				{showsRun && <SaveProgressLine state={run} />}
 				{/* The floating panel stands down while this one is open, so its notice shows here. */}
-				{run.status === 'failed' && run.limit ? (
+				{limit && (
 					<LimitNotice
-						{...run.limit}
+						{...limit}
 						announce
-						actionAttempted={run.publish ? 'scene_publish' : 'scene_save'}
+						actionAttempted={run?.publish ? 'scene_publish' : 'scene_save'}
 					/>
-				) : null}
+				)}
 			</>
 		) : undefined
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-x-clip overflow-y-auto pb-2">
-				<motion.div
-					variants={sidebarContentVariants}
-					initial={reduceMotion ? false : 'initial'}
-					animate="animate"
-					exit="exit"
-					key="publish-sidebar"
-					// One column owns the sidebar's gutter and rhythm, so every view
-					// lines up with the delivery summary at the top.
-					className="p-4"
-				>
-					<DrillDown
-						path={path}
-						onPathChange={setPath}
-						rootTitle="Scene Info & Publish"
-						controllerRef={drillDownRef}
-					>
-						<DrillDownView id="root" className="space-y-3">
-							{liveEmbed && (
-								<LiveEmbedSection
-									sceneId={liveEmbed.sceneId}
-									projectId={liveEmbed.projectId}
-									keysApi={keysApi}
-								/>
-							)}
-
-							<DeliverySummary
-								modelBytes={nextPublishModelBytes(
-									liveDownloadBytes,
-									currentSceneBytes,
-									optimizedSceneBytes
-								)}
-								downloadExtras={downloadExtras}
-								liveBytes={liveDownloadBytes}
-								sizeReductionPercent={viewModel.sizeReductionPercent}
-								originalBytes={
-									viewModel.publishMetricSizeInfo.initialSceneBytes
-								}
-								sizeLeavesOut={sizeLeavesOut}
-								onOpenOptimization={onOpenOptimizationDrawer}
-							/>
-
-							{canAccessPublishFeatures && <OpeningViewSetting />}
-
-							<DrillDownTrigger
-								to="download"
-								icon={<Save />}
-								label="Download"
-							/>
-						</DrillDownView>
-
-						<DrillDownView
-							id="download"
-							title="Download"
-							caption="Export the optimized model for use in other applications."
-						>
-							<SaveOptions />
-						</DrillDownView>
-
-						{canAccessPublishFeatures && (
-							<DrillDownView id="publish" title="Publish settings" hideTitle>
-								<PublishOptions
-									sceneId={sceneId}
-									projectId={projectId}
-									isPublished={isPublished}
-									keysApi={keysApi}
-								/>
-							</DrillDownView>
-						)}
-					</DrillDown>
-				</motion.div>
-			</div>
-
 			{/*
-		  Outside the scrolling column, so the one primary action is in view on
-		  every view of the sidebar. It used to sit at the bottom of the Publish
-		  view, below every setting, and each new setting pushed it further out
-		  of sight. The state decides which action it is: sign in, save once,
-		  then publish.
-		*/}
-			{/* Below the home indicator on a phone, where the sheet meets it. */}
-			<div className="shell-nested mx-4 mb-[max(1rem,env(safe-area-inset-bottom))] shrink-0 rounded-xl p-3">
+			  Outside the scrolling column, so the status and the one main action
+			  stay in view on every view of the sidebar.
+			*/}
+			<div
+				ref={statusRef}
+				className={cn(
+					'border-shell-border-soft shrink-0 border-b p-4',
+					DRILL_DOWN_HEADER_CLASS
+				)}
+			>
 				<motion.div
 					variants={sidebarContentVariants}
 					initial={reduceMotion ? false : 'initial'}
@@ -254,38 +257,122 @@ const PublishSidebarContent: FC = () => {
 							{progress}
 						</>
 					) : (
-						<PublishAction
+						<PublishStatus
 							publishState={publishState}
 							publish={publish}
+							canPublish={rights.canPublish}
+							disabledReason={disabledReason}
 							progress={progress}
-							statusAction={
-								/*
-							  The way into the Publish view. There the back link is the
-							  way out, so this hides, but stays in place: unmounting it
-							  dropped the status row to a line of text, and the footer
-							  jumped every time the view opened or closed.
-							*/
-								<Button
-									type="button"
-									data-drill-down-opener="publish-settings"
-									variant="ghost"
-									size="sm"
-									className={cn(
-										'text-muted-foreground hover:text-foreground -mr-2 h-auto shrink-0 gap-0.5 px-2 py-1 text-xs',
-										publishViewOpen && 'invisible'
-									)}
-									onClick={() =>
-										drillDownRef.current?.open('publish', 'publish-settings')
-									}
-								>
-									Publish settings
-									<ChevronRight className="size-3.5" />
-								</Button>
-							}
+							embed={liveEmbed && { ...liveEmbed, keysApi }}
+							isCompact={path.length > 0}
+							onPublished={onPublished}
 						/>
 					)}
 				</motion.div>
 			</div>
+
+			<div className="no-scrollbar min-h-0 flex-1 scroll-pt-8 overflow-x-clip overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+				<motion.div
+					variants={sidebarContentVariants}
+					initial={reduceMotion ? false : 'initial'}
+					animate="animate"
+					exit="exit"
+					key="publish-sidebar"
+					// One column owns the sidebar's gutter and rhythm, so every view
+					// lines up with the status above.
+					className="p-4"
+				>
+					<DrillDown
+						path={path}
+						onPathChange={setPath}
+						rootTitle="Scene Info & Publish"
+					>
+						<DrillDownView id="root" className="space-y-2">
+							<PanelRowButton
+								onClick={onOpenOptimizationDrawer}
+								icon={<Sparkles aria-hidden />}
+								label="Optimize"
+								summary={
+									visitorBytes === null ? undefined : (
+										<span className="inline-flex items-center gap-1.5 tabular-nums">
+											{isSlow && (
+												<span
+													className="size-1.5 shrink-0 rounded-full bg-amber-500"
+													aria-hidden
+												/>
+											)}
+											{formatFileSize(visitorBytes)}
+											{isSlow && (
+												<span className="sr-only">, slow to load</span>
+											)}
+										</span>
+									)
+								}
+								trailingIcon={<ArrowUpRight aria-hidden />}
+							/>
+							{canAccessPublishFeatures && (
+								<>
+									<DrillDownTrigger
+										to="opening-view"
+										icon={<Camera />}
+										label="Opening view"
+									/>
+									<DrillDownTrigger
+										to="publish"
+										icon={<SlidersHorizontal />}
+										label="Publish settings"
+									/>
+								</>
+							)}
+							<DrillDownTrigger
+								to="download"
+								icon={<Save />}
+								label="Download"
+							/>
+						</DrillDownView>
+
+						<DrillDownView
+							id="download"
+							title="Download"
+							caption="Export the optimized model for use in other applications."
+						>
+							<SaveOptions />
+						</DrillDownView>
+
+						{canAccessPublishFeatures && (
+							<DrillDownView id="opening-view" title="Opening view">
+								<OpeningViewSetting />
+							</DrillDownView>
+						)}
+
+						{canAccessPublishFeatures && (
+							<DrillDownView id="publish" title="Publish settings" hideTitle>
+								<PublishOptions
+									sceneId={sceneId}
+									projectId={projectId}
+									isPublished={isPublished}
+									keysApi={keysApi}
+									publication={
+										isPublished && (rights.canPublish || rights.canUnpublish)
+											? {
+													rights,
+													disabledReason,
+													isPublishing: publish.isPublishing,
+													onPublishAgain: () =>
+														void publish
+															.publish({ rebuild: true })
+															.then((state) => state && onPublished(state)),
+													unpublish
+												}
+											: null
+									}
+								/>
+							</DrillDownView>
+						)}
+					</DrillDown>
+				</motion.div>
+			</div>
+			{unpublish.dialog}
 		</div>
 	)
 }

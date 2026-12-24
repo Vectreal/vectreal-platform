@@ -44,6 +44,10 @@ vi.mock('./panels/preset-panel', () => ({
 	PresetPanel: probe('presets')
 }))
 vi.mock('./panels/advanced-panel', () => ({ AdvancedPanel: probe('advanced') }))
+vi.mock('./use-delivery-figures', () => ({ useDeliveryFigures: () => ({}) }))
+vi.mock('./results/delivery-summary', () => ({
+	DeliverySummary: probe('delivery')
+}))
 vi.mock('./results/pre-optimization-summary', () => ({
 	PreOptimizationSummary: probe('summary')
 }))

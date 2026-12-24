@@ -60,7 +60,7 @@ export function SceneShareDrawer({
 				<PublishingSection
 					publishState={publishState}
 					downloadExtras={downloadExtras}
-					action={{ kind: 'open-publisher', to: publisherPath }}
+					publisherPath={publisherPath}
 				/>
 			</DetailPanelSection>
 

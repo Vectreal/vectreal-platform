@@ -1,3 +1,11 @@
+/** The connection dropped, so whether the request arrived is unknown. */
+export class UploadInterruptedError extends Error {
+	constructor() {
+		super('The upload was interrupted.')
+		this.name = 'UploadInterruptedError'
+	}
+}
+
 /**
  * POSTs a form and reports how much of it has been sent, as a fraction.
  *
@@ -26,6 +34,6 @@ export const postFormWithProgress = (
 					}
 				})
 			)
-		request.onerror = () => reject(new Error('The upload was interrupted.'))
+		request.onerror = () => reject(new UploadInterruptedError())
 		request.send(body)
 	})

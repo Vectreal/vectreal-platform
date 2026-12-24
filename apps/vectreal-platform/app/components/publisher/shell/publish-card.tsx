@@ -10,7 +10,10 @@ import {
 	estimateDeliveryTime
 } from '../../../lib/domain/scene/scene-delivery-estimate'
 import { duration } from '../../../lib/motion/motion-tokens'
-import { sceneMetaAtom } from '../../../lib/stores/publisher-config-store'
+import {
+	publishViewOpenAtom,
+	sceneMetaAtom
+} from '../../../lib/stores/publisher-config-store'
 import {
 	leftOutSuffix,
 	type SizePartLeftOut
@@ -135,17 +138,23 @@ interface PublishCardProps {
 
 /**
  * The thumbnail under the open publish panel's header, where the card's own
- * travels to. On a short stage it keeps the card's width, so the panel's body
- * still has room to scroll and its footer stays in view.
+ * travels to. On a short stage, and while Publish settings is open, it keeps
+ * the card's width, so the panel's body still has room to scroll.
  */
-export const PublishPanelThumbnail = () => (
-	<div className="shrink-0 px-4 pt-4">
-		<SceneThumbnail
-			layoutId={PUBLISH_MORPH_IDS.thumbnail}
-			className="mx-auto [@media(max-height:47.5rem)]:w-56"
-		/>
-	</div>
-)
+export const PublishPanelThumbnail = () => {
+	const isPublishViewOpen = useAtomValue(publishViewOpenAtom)
+	return (
+		<div className="shrink-0 px-4 pt-4">
+			<SceneThumbnail
+				layoutId={PUBLISH_MORPH_IDS.thumbnail}
+				className={cn(
+					'mx-auto [@media(max-height:47.5rem)]:w-56',
+					isPublishViewOpen && 'w-56'
+				)}
+			/>
+		</div>
+	)
+}
 
 /**
  * The publisher's outbound affordance, at the foot of the canvas stage's

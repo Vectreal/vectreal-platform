@@ -9,19 +9,19 @@ Turn a saved scene into a publicly embeddable iframe.
 Publishing transitions a scene from **draft** to **published** status. Only published scenes can be accessed by external iframe embeds.
 
 1. Open the scene in the Publisher or from the Dashboard scene detail page.
-2. In the publish panel's footer, click **Publish and get embed code** and confirm.
-3. The scene status changes to `published` and a stable embed URL is generated. The publish panel now leads with **Embed Code**: who can see the scene, and **Copy embed code**, which copies the HTML snippet. The arrow beside it has the SDK code, the plain URL and **Copy for your agent**, which copies the snippet with what a coding agent needs to place it.
+2. In the publish panel, click **Publish** and confirm.
+3. The scene status changes to `published` and a stable embed URL is generated. The publish panel now reads **Live**, and its main button is **Copy embed code**, which copies the HTML snippet. The line under it says who can see the scene. The arrow beside it has the SDK code, the plain URL and **Copy for your agent**, which copies the snippet with what a coding agent needs to place it.
 
 {/* claims
-present apps/vectreal-platform/app/components/publishing/scene-publish-sections/publishing-section.tsx FIRST_PUBLISH_LABEL = 'Publish and get embed code'
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts copyEmbedCode: 'Copy embed code'
 present apps/vectreal-platform/app/lib/domain/embed/embed-snippet.ts copyForAgent: 'Copy for your agent'
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/publish-sidebar-content.tsx <LiveEmbedSection
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-status.tsx <LiveEmbedSection
+present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-status.tsx 'Publish changes'
 */}
 
-Republish when the published file would change: a re-optimized model, GPU texture compression, or what the studio finish bakes in. Settings an embed reads live, such as the viewer's buttons, the cameras and the hotspots, reach every embed as soon as you save, so they never need a republish. While nothing would change, the footer reads **Up to date**. **Republish** stays available, for example to retry a bake that failed.
+Publish again when the published file would change: a re-optimized model, GPU texture compression, or what the studio finish bakes in. Settings an embed reads live, such as the viewer's buttons, the cameras and the hotspots, reach every embed as soon as you save, so they never need a republish. While something waits for a publish, the publish panel reads **Unpublished changes**, names what waits, and its main button is **Publish changes**. To build the published file again with nothing changed, for example to retry a bake that failed, open **Publish settings** > **Publication** and click **Publish again**.
 
-To revert to draft, click **Revoke publication** and confirm.
+To revert to draft, click **Unpublish** in the same place and confirm.
 
 Publishing compresses a copy of the model for visitors; the scene you edit is
 left as it is. When the scene's lighting has a
@@ -53,7 +53,7 @@ baked from, so turning the lights bake off, or changing a light, brings the
 live lights back at once.
 
 {/* claims
-present apps/vectreal-platform/app/components/publisher/sidebars/publish-sidebar/sections/publish-action.tsx 'Up to date. Setting changes go live when you save.'
+present apps/vectreal-platform/app/components/publisher/optimization/use-publication-state.ts 'as soon as you save'
 present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts gpuTextures: shouldCompressTexturesForGpu(
 present apps/vectreal-platform/app/lib/domain/scene/publish-source.ts bakes: bakesKey(lighting ?? undefined)
 present apps/vectreal-platform/app/lib/domain/embed/published-embed-scene.server.ts deps.readEmbedSceneSettings(ref.sceneId)
@@ -223,9 +223,9 @@ present apps/vectreal-platform/app/lib/domain/embed/embed-branding-policy.ts ret
 
 ## Who can show an embed
 
-A published scene embeds on any site, with no key. Click **Copy embed code**, first in the publish panel once the scene is live, and paste it anywhere: your own pages, Notion, a site builder.
+A published scene embeds on any site, with no key. Click **Copy embed code**, the publish panel's main button once the scene is live, and paste it anywhere: your own pages, Notion, a site builder.
 
-Publishing lists the scene nowhere. Vectreal has no gallery or public page for it, and the embed URL tells search engines not to index it. Anyone who has the embed code or URL can view the scene, wherever the settings below allow it. The line under **Embed Code** says which applies: any site, only your listed sites, or none until you list one.
+Publishing lists the scene nowhere. Vectreal has no gallery or public page for it, and the embed URL tells search engines not to index it. Anyone who has the embed code or URL can view the scene, wherever the settings below allow it. The line under the button says which applies: any site, only your listed sites, or none until you list one.
 
 {/* claims
 present apps/vectreal-platform/app/lib/domain/embed/embed-response-headers.ts 'X-Robots-Tag': 'noindex, nofollow'
@@ -239,7 +239,7 @@ Two settings narrow that, and both are optional:
 
 A key never widens where an embed shows: with **Only show on my sites** on, an embed with a key is held to the same list as one without.
 
-To take a scene off every site at once, click **Revoke publication**. Revoking a key only stops the embed codes that carry it; the same URL without `?token=` keeps working while the scene is published.
+To take a scene off every site at once, open **Publish settings** > **Publication** and click **Unpublish**. Revoking a key only stops the embed codes that carry it; the same URL without `?token=` keeps working while the scene is published.
 
 {/* claims
 present apps/vectreal-platform/app/lib/domain/embed/embed-access-policy.ts if (!isEmbedRestricted(params)) return true

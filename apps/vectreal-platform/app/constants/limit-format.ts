@@ -72,6 +72,22 @@ export function formatShortDate(value: Date | string | number): string {
 	})
 }
 
+/**
+ * When something happened, to the minute, such as "Dec 22, 2:05 PM"; the year
+ * joins once it is not this one. For the reader's own clock, so a server
+ * render needs `suppressHydrationWarning`.
+ */
+export function formatShortDateTime(value: Date | string | number): string {
+	const date = new Date(value)
+	return date.toLocaleString(DASHBOARD_LOCALE, {
+		month: 'short',
+		day: 'numeric',
+		...(date.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }),
+		hour: 'numeric',
+		minute: '2-digit'
+	})
+}
+
 export function formatLimitValue(
 	key: string,
 	v: number | null,

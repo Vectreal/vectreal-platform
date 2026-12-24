@@ -7,6 +7,7 @@ import {
 
 import { type PublishSidebarViewModel } from './publish-sidebar-view-model'
 
+import type { ScenePublishRights } from '../../../../lib/domain/dashboard/scene-detail-capabilities'
 import type { SaveAvailabilityState } from '../../../../lib/domain/scene'
 import type { SaveSceneFn } from '../../../../types/publisher-scene'
 import type { PublishSceneController } from './sections/use-publish-scene'
@@ -19,9 +20,11 @@ export interface PublishSidebarContextValue {
 	saveSceneSettings: SaveSceneFn
 	/** The publisher's one publish run, owned by the shell. */
 	publish: PublishSceneController
+	/** What the reader's role allows; null before the scene was ever loaded. */
+	publishRights: ScenePublishRights | null
 	saveAvailability: SaveAvailabilityState
 	viewModel: PublishSidebarViewModel
-	/** Opens the optimization drawer, from the size group's Optimize row. */
+	/** Opens the optimization drawer, from the Optimize row. */
 	onOpenOptimizationDrawer: () => void
 }
 

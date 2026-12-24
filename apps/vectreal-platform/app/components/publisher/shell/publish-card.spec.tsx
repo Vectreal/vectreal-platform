@@ -120,10 +120,10 @@ describe('PublishCard status', () => {
 		return store
 	}
 
-	it('says Published while the published file is current', () => {
+	it('says Live while the published file is current', () => {
 		renderPublished(withStats(true))
 
-		const status = screen.getByText('Published')
+		const status = screen.getByText('Live')
 		expect(status.querySelector('.bg-success')).not.toBeNull()
 	})
 
@@ -153,19 +153,19 @@ describe('PublishCard status', () => {
 	})
 
 	// A publish the server cannot match is not called a change.
-	it('stays Published for a publish from before fingerprints', () => {
+	it('stays Live for a publish from before fingerprints', () => {
 		renderPublished(withStats(null))
 
-		expect(screen.getByText('Published')).toBeTruthy()
+		expect(screen.getByText('Live')).toBeTruthy()
 		expect(screen.queryByText('Unpublished changes')).toBeNull()
 	})
 
-	it('stays Published through an unsaved settings edit', () => {
+	it('stays Live through an unsaved settings edit', () => {
 		const store = withStats(true)
 		store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
 		renderPublished(store)
 
-		expect(screen.getByText('Published')).toBeTruthy()
+		expect(screen.getByText('Live')).toBeTruthy()
 	})
 })
 

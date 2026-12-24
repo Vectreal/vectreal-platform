@@ -36,3 +36,22 @@ export function canDeleteScene(membership: SceneActorLike | null): boolean {
 
 	return canPerformDashboardOperation('scene:delete', membership)
 }
+
+/** What this actor may do with the publication of a scene they have open. */
+export interface ScenePublishRights {
+	canPublish: boolean
+	canUnpublish: boolean
+}
+
+export function scenePublishRights(
+	membership: SceneActorLike | null
+): ScenePublishRights {
+	return {
+		canPublish:
+			membership !== null &&
+			canPerformDashboardOperation('scene:publish', membership),
+		canUnpublish:
+			membership !== null &&
+			canPerformDashboardOperation('scene:unpublish', membership)
+	}
+}
