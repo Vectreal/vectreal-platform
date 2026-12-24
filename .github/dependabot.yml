@@ -120,6 +120,12 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@nx/*'
         update-types: ['version-update:semver-major']
+      # storybook 11 needs `@nx/storybook` 24: 23.x, which nx.json loads as a
+      # plugin, supports storybook below 11 only (#1815). It moves with nx.
+      - dependency-name: 'storybook'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@storybook/*'
+        update-types: ['version-update:semver-major']
       # react 19.3 adds about 9.6 KB gz to the embed route (847.5 against its
       # 845 KB budget, measured in #1336). Held at 19.2 until the embed has
       # room for it; patches still arrive.
