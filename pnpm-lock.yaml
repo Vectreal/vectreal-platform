@@ -86,7 +86,7 @@ importers:
         version: 4.5.1(@types/node@22.20.8)
       '@hookform/resolvers':
         specifier: ^7.0.22
-        version: 7.0.24(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@19.2.18)(react@19.2.9))(typanion@3.14.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
+        version: 7.0.22(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@19.2.18)(react@19.2.9))(typanion@3.14.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
       '@marsidev/react-turnstile':
         specifier: ^1.6.4
         version: 1.7.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -242,7 +242,7 @@ importers:
         version: 1.458.10(@types/react@19.2.18)(react@19.2.9)
       posthog-node:
         specifier: ^6.9.2
-        version: 6.13.2(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
+        version: 6.9.2(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
       postprocessing:
         specifier: 'catalog:'
         version: 6.39.6(three@0.185.1)
@@ -263,10 +263,10 @@ importers:
         version: 20.2.3(@types/react@19.2.18)(react@19.2.9)
       react-hook-form:
         specifier: ^7.93.0
-        version: 7.94.0(@types/react@19.2.18)(react@19.2.9)
+        version: 7.93.0(@types/react@19.2.18)(react@19.2.9)
       react-resizable-panels:
         specifier: ^4.27.5
-        version: 4.27.6(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 4.27.5(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       react-router:
         specifier: 8.5.5
         version: 8.5.5(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -303,7 +303,7 @@ importers:
     devDependencies:
       '@babel/core':
         specifier: ^8.1.8
-        version: 8.1.9
+        version: 8.1.8
       '@eslint/css':
         specifier: ^1.4.0
         version: 1.4.0
@@ -339,10 +339,10 @@ importers:
         version: 23.3.3(@babel/traverse@7.29.15)(@playwright/test@1.66.1)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(@zkochan/js-yaml@0.0.7)(eslint@10.17.0(jiti@2.7.0))(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))
       '@nx/react':
         specifier: 23.3.3
-        version: 23.3.3(c5509b17e9b86aa4f7e1bb5fee37fe8a)
+        version: 23.3.3(0d78335c148ed3be6d7c2baa08ce4584)
       '@nx/rollup':
         specifier: 23.3.3
-        version: 23.3.3(@babel/core@8.1.9)(@babel/traverse@7.29.15)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(@types/babel__core@7.20.5)(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(rollup@4.70.2)(typescript@6.0.3)(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))
+        version: 23.3.3(@babel/core@8.1.8)(@babel/traverse@7.29.15)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(@types/babel__core@7.20.5)(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(rollup@4.70.2)(typescript@6.0.3)(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))
       '@nx/storybook':
         specifier: 23.3.3
         version: 23.3.3(@babel/traverse@7.29.15)(@nx/web@23.3.3(8a7d855b7e6c923eb637bdba317bc027))(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(@zkochan/js-yaml@0.0.7)(eslint@10.17.0(jiti@2.7.0))(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(storybook@10.6.11(@types/react@19.2.18)(prettier@3.10.3)(react@19.2.9))(typescript@6.0.3)(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))
@@ -363,7 +363,7 @@ importers:
         version: 1.66.1
       '@react-email/ui':
         specifier: 6.11.21
-        version: 6.11.21(@babel/core@8.1.9)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 6.11.21(@babel/core@8.1.8)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       '@react-router/dev':
         specifier: 8.5.5
         version: 8.5.5(babel-plugin-macros@3.1.0)(react-router@8.5.5(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(typescript@6.0.3)(vite@8.3.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.46.1)(tsx@4.23.16)(yaml@2.9.0))
@@ -453,7 +453,7 @@ importers:
         version: 10.2.0(eslint@10.17.0(jiti@2.7.0))
       eslint-plugin-import-x:
         specifier: ^4.20.3
-        version: 4.20.4(@typescript-eslint/parser@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint@10.17.0(jiti@2.7.0))
+        version: 4.20.3(@typescript-eslint/parser@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint@10.17.0(jiti@2.7.0))
       eslint-plugin-jsx-a11y:
         specifier: 6.10.2
         version: 6.10.2(eslint@10.17.0(jiti@2.7.0))
@@ -582,7 +582,7 @@ importers:
         version: 4.5.1
       '@hookform/resolvers':
         specifier: ^7.0.22
-        version: 7.0.24(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@19.2.18)(react@19.2.9))(typanion@3.14.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
+        version: 7.0.22(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@19.2.18)(react@19.2.9))(typanion@3.14.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)
       '@marsidev/react-turnstile':
         specifier: ^1.6.4
         version: 1.7.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -684,7 +684,7 @@ importers:
         version: 1.458.10(@types/react@19.2.18)(react@19.2.9)
       posthog-node:
         specifier: ^6.9.2
-        version: 6.13.2(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
+        version: 6.9.2(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2)
       react:
         specifier: 19.2.9
         version: 19.2.9
@@ -696,7 +696,7 @@ importers:
         version: 20.2.3(@types/react@19.2.18)(react@19.2.9)
       react-hook-form:
         specifier: ^7.93.0
-        version: 7.94.0(@types/react@19.2.18)(react@19.2.9)
+        version: 7.93.0(@types/react@19.2.18)(react@19.2.9)
       react-router:
         specifier: 8.5.5
         version: 8.5.5(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -979,10 +979,10 @@ importers:
         version: 10.0.3(@types/react@19.2.18)(react@19.2.9)
       react-hook-form:
         specifier: ^7.93.0
-        version: 7.94.0(@types/react@19.2.18)(react@19.2.9)
+        version: 7.93.0(@types/react@19.2.18)(react@19.2.9)
       react-resizable-panels:
         specifier: ^4.27.5
-        version: 4.27.6(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 4.27.5(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       sonner:
         specifier: ^2.0.8
         version: 2.0.8(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -1033,8 +1033,8 @@ packages:
     resolution: {integrity: sha512-j1nvOQCZYSgp7HLmisnCXFTpVvFODiijQ9QHkORfGKWH6YDtskTEeCJS7eV545GZ9UBzrq0e2xsOd5QQ5PjIqw==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/core@8.1.9':
-    resolution: {integrity: sha512-O6KiOenOU86KVgv+93zq8QKLvg1pljxWHMApSi2wdWC7ZV4Mgt/v7htasbYWsBh4OMLCNVQqgJX5ALYl93l68g==}
+  '@babel/core@8.1.8':
+    resolution: {integrity: sha512-OjxntTfWAy184nySj9rZPkN3XqW2VAN9E9r1dvla61+HMUiPMlOrl8mN59i22MoFAVooE20rnZrezM8JGpI2mA==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
   '@babel/generator@7.29.15':
@@ -2308,8 +2308,8 @@ packages:
   '@gltf-transform/functions@4.5.1':
     resolution: {integrity: sha512-rfm4nQY2DJ+ip1e15xp7YfQwhRno3kPLcGw4EZiRk1dVwMV3cdFMcF08glYcO/+oLyYkUEs3xXMJYXa0cPgcTg==}
 
-  '@hookform/resolvers@7.0.24':
-    resolution: {integrity: sha512-GwnBel9/XgCl5+TkeVDhQjTdsuXpyRdSw7GTbcLyGIxoTo/9Fg2FMzAFXn34Qk1JHWC0v0QxuS7ZAtj61qEJPA==}
+  '@hookform/resolvers@7.0.22':
+    resolution: {integrity: sha512-Wmto+c1F6cpP1NUfGImUqFczpZDvUgpoE7HHXTNDfWVLheLFcoEiXfqC3OQ5YCXyYrBY9I1Sv/N/RXNNTfjCHg==}
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
       '@vinejs/vine': ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -7461,8 +7461,8 @@ packages:
   eslint-import-resolver-node@0.3.10:
     resolution: {integrity: sha512-tRrKqFyCaKict5hOd244sL6EQFNycnMQnBe+j8uqGNXYzsImGbGUU4ibtoaBmv5FLwJwcFJNeg1GeVjQfbMrDQ==}
 
-  eslint-plugin-import-x@4.20.4:
-    resolution: {integrity: sha512-yQKYwPDIe4S/F59sqE2x3nsQVEbOC3WcSH1rVnkgWs0M8cIRyBIbW9VgOwu2LtrXAvFZ7F3Cdk34gZYdkvN5DQ==}
+  eslint-plugin-import-x@4.20.3:
+    resolution: {integrity: sha512-dxbjBU0dCHzJSFn6x5kaABeJNwuSACgu6P6kVLZSRPuIufHukNKFrxTJQjShvWMEWp3sYoeIkUV0KjzeOuwePg==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
     peerDependencies:
       '@typescript-eslint/parser': '*'
@@ -9640,8 +9640,8 @@ packages:
       react:
         optional: true
 
-  posthog-node@6.13.2:
-    resolution: {integrity: sha512-S34ZDK7I4IpxMWcho/tK7d6hxwR8Nw1GvAQMohU56aH20Isu0x4MCHgVe/Sef888XzNNDq7y1JQpeH/2IGn/gA==}
+  posthog-node@6.9.2:
+    resolution: {integrity: sha512-eaoUPQ0gQ1xfdtNZB6wuzAXwbxFJvNGHA8jX+JG5M+C0+sBWfgkghELwRR0I9IU3grrsIbshI4qBujwK77NrYQ==}
     engines: {node: '>=22.22.0'}
     peerDependencies:
       '@opentelemetry/api': ^1.2.0
@@ -9903,8 +9903,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-hook-form@7.94.0:
-    resolution: {integrity: sha512-ebG11u+E3Lu652Gvm5aoX6UjUnbXttjXfdUWMPYnrw8qzEnYHvicgruSyX0ITOxhKABm6Mzaswbe568ZUzDvEA==}
+  react-hook-form@7.93.0:
+    resolution: {integrity: sha512-2SOCGeOwo6l9e9ztFj43WaqfxHYmum0hPtESqbfLxMJVdcDtHk6SU0Jp5ErBDNYilCO6hRJeMu79cqZuMQAhsA==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       '@types/react': '*'
@@ -9943,8 +9943,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-resizable-panels@4.27.6:
-    resolution: {integrity: sha512-EDJa5+6wR5PexavRaAfEShP6cJlYLEuWkTQB/Zx/43Z8iRkq7RZFu/qPtgfiewvOGcMTvV/8PFB9AkMQ46e18w==}
+  react-resizable-panels@4.27.5:
+    resolution: {integrity: sha512-XZ0xHXUgs6DKxnRbcadH5NU8E973mOKn4GK816E3WWRWj3ldKgPJ7cWqhLzuDfVrgsj0lirhkm9S1DrbMk53Lw==}
     peerDependencies:
       '@types/react': ^18.2.6 || ^19.0.0
       react: 19.2.9
@@ -11636,7 +11636,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@babel/core@8.1.9':
+  '@babel/core@8.1.8':
     dependencies:
       '@babel/code-frame': 8.1.8
       '@babel/generator': 8.1.9
@@ -11905,9 +11905,9 @@ snapshots:
       '@babel/core': 7.29.13
       '@babel/helper-plugin-utils': 7.29.7
 
-  '@babel/plugin-syntax-jsx@7.29.7(@babel/core@8.1.9)':
+  '@babel/plugin-syntax-jsx@7.29.7(@babel/core@8.1.8)':
     dependencies:
-      '@babel/core': 8.1.9
+      '@babel/core': 8.1.8
       '@babel/helper-plugin-utils': 7.29.7
 
   '@babel/plugin-syntax-typescript@7.29.7(@babel/core@7.29.13)':
@@ -12187,32 +12187,32 @@ snapshots:
       '@babel/core': 7.29.13
       '@babel/helper-plugin-utils': 7.29.7
 
-  '@babel/plugin-transform-react-display-name@7.29.7(@babel/core@8.1.9)':
+  '@babel/plugin-transform-react-display-name@7.29.7(@babel/core@8.1.8)':
     dependencies:
-      '@babel/core': 8.1.9
+      '@babel/core': 8.1.8
       '@babel/helper-plugin-utils': 7.29.7
 
-  '@babel/plugin-transform-react-jsx-development@7.29.7(@babel/core@8.1.9)':
+  '@babel/plugin-transform-react-jsx-development@7.29.7(@babel/core@8.1.8)':
     dependencies:
-      '@babel/core': 8.1.9
-      '@babel/plugin-transform-react-jsx': 7.29.7(@babel/core@8.1.9)
+      '@babel/core': 8.1.8
+      '@babel/plugin-transform-react-jsx': 7.29.7(@babel/core@8.1.8)
     transitivePeerDependencies:
       - supports-color
 
-  '@babel/plugin-transform-react-jsx@7.29.7(@babel/core@8.1.9)':
+  '@babel/plugin-transform-react-jsx@7.29.7(@babel/core@8.1.8)':
     dependencies:
-      '@babel/core': 8.1.9
+      '@babel/core': 8.1.8
       '@babel/helper-annotate-as-pure': 7.29.7
       '@babel/helper-module-imports': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      '@babel/plugin-syntax-jsx': 7.29.7(@babel/core@8.1.9)
+      '@babel/plugin-syntax-jsx': 7.29.7(@babel/core@8.1.8)
       '@babel/types': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
-  '@babel/plugin-transform-react-pure-annotations@7.29.7(@babel/core@8.1.9)':
+  '@babel/plugin-transform-react-pure-annotations@7.29.7(@babel/core@8.1.8)':
     dependencies:
-      '@babel/core': 8.1.9
+      '@babel/core': 8.1.8
       '@babel/helper-annotate-as-pure': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
 
@@ -12390,15 +12390,15 @@ snapshots:
       '@babel/types': 7.29.15
       esutils: 2.0.3
 
-  '@babel/preset-react@7.29.7(@babel/core@8.1.9)':
+  '@babel/preset-react@7.29.7(@babel/core@8.1.8)':
     dependencies:
-      '@babel/core': 8.1.9
+      '@babel/core': 8.1.8
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/helper-validator-option': 7.29.7
-      '@babel/plugin-transform-react-display-name': 7.29.7(@babel/core@8.1.9)
-      '@babel/plugin-transform-react-jsx': 7.29.7(@babel/core@8.1.9)
-      '@babel/plugin-transform-react-jsx-development': 7.29.7(@babel/core@8.1.9)
-      '@babel/plugin-transform-react-pure-annotations': 7.29.7(@babel/core@8.1.9)
+      '@babel/plugin-transform-react-display-name': 7.29.7(@babel/core@8.1.8)
+      '@babel/plugin-transform-react-jsx': 7.29.7(@babel/core@8.1.8)
+      '@babel/plugin-transform-react-jsx-development': 7.29.7(@babel/core@8.1.8)
+      '@babel/plugin-transform-react-pure-annotations': 7.29.7(@babel/core@8.1.8)
     transitivePeerDependencies:
       - supports-color
 
@@ -12854,7 +12854,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3
-      minimatch: 11.0.9
+      minimatch: 11.0.10
     transitivePeerDependencies:
       - supports-color
 
@@ -12963,10 +12963,10 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@hookform/resolvers@7.0.24(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.94.0(@types/react@19.2.18)(react@19.2.9))(typanion@3.14.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)':
+  '@hookform/resolvers@7.0.22(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@19.2.18)(react@19.2.9))(typanion@3.14.0)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.7)':
     dependencies:
       '@standard-schema/utils': 0.3.0
-      react-hook-form: 7.94.0(@types/react@19.2.18)(react@19.2.9)
+      react-hook-form: 7.93.0(@types/react@19.2.18)(react@19.2.9)
     optionalDependencies:
       '@standard-schema/spec': 1.1.0
       ajv: 8.20.0
@@ -13817,9 +13817,9 @@ snapshots:
       - supports-color
       - verdaccio
 
-  '@nx/react@23.3.3(c5509b17e9b86aa4f7e1bb5fee37fe8a)':
+  '@nx/react@23.3.3(0d78335c148ed3be6d7c2baa08ce4584)':
     dependencies:
-      '@babel/preset-react': 7.29.7(@babel/core@8.1.9)
+      '@babel/preset-react': 7.29.7(@babel/core@8.1.8)
       '@nx/devkit': 23.3.3(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))
       '@nx/eslint': 23.3.3(@babel/traverse@7.29.15)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(@zkochan/js-yaml@0.0.7)(eslint@10.17.0(jiti@2.7.0))(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))
       '@nx/js': 23.3.3(@babel/traverse@7.29.15)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))
@@ -13854,12 +13854,12 @@ snapshots:
       - vite
       - vitest
 
-  '@nx/rollup@23.3.3(@babel/core@8.1.9)(@babel/traverse@7.29.15)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(@types/babel__core@7.20.5)(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(rollup@4.70.2)(typescript@6.0.3)(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))':
+  '@nx/rollup@23.3.3(@babel/core@8.1.8)(@babel/traverse@7.29.15)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(@types/babel__core@7.20.5)(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(rollup@4.70.2)(typescript@6.0.3)(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))':
     dependencies:
       '@nx/devkit': 23.3.3(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))
       '@nx/js': 23.3.3(@babel/traverse@7.29.15)(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24))(nx@23.3.3(@swc-node/register@1.12.1(@swc/core@1.16.31(@swc/helpers@0.5.24))(@swc/types@0.1.28)(typescript@6.0.3))(@swc/core@1.16.31(@swc/helpers@0.5.24)))(verdaccio@6.11.5(bare-buffer@3.7.3)(encoding@0.1.13)(typanion@3.14.0))
       '@phenomnomnominal/tsquery': 6.2.0(typescript@6.0.3)
-      '@rollup/plugin-babel': 6.1.0(@babel/core@8.1.9)(@types/babel__core@7.20.5)(rollup@4.70.2)
+      '@rollup/plugin-babel': 6.1.0(@babel/core@8.1.8)(@types/babel__core@7.20.5)(rollup@4.70.2)
       '@rollup/plugin-commonjs': 25.0.8(rollup@4.70.2)
       '@rollup/plugin-image': 3.0.3(rollup@4.70.2)
       '@rollup/plugin-json': 6.1.0(rollup@4.70.2)
@@ -14221,8 +14221,8 @@ snapshots:
 
   '@posthog/browser-common@0.16.4':
     dependencies:
-      '@posthog/core': 1.73.1
-      '@posthog/types': 1.428.2
+      '@posthog/core': 1.74.1
+      '@posthog/types': 1.430.2
       dompurify: 3.5.1
       fflate: 0.4.9
       preact: 10.29.8
@@ -14231,7 +14231,7 @@ snapshots:
 
   '@posthog/core@1.73.1':
     dependencies:
-      '@posthog/types': 1.428.2
+      '@posthog/types': 1.430.2
 
   '@posthog/core@1.74.1':
     dependencies:
@@ -15155,11 +15155,11 @@ snapshots:
     dependencies:
       react: 19.2.9
 
-  '@react-email/ui@6.11.21(@babel/core@8.1.9)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+  '@react-email/ui@6.11.21(@babel/core@8.1.8)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       esbuild: 0.28.2
       jiti: 2.6.1
-      next: 16.5.0(@babel/core@8.1.9)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      next: 16.5.0(@babel/core@8.1.8)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     transitivePeerDependencies:
       - '@babel/core'
       - '@next/safe-image-optimization-wasm32'
@@ -15411,9 +15411,9 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@rollup/plugin-babel@6.1.0(@babel/core@8.1.9)(@types/babel__core@7.20.5)(rollup@4.70.2)':
+  '@rollup/plugin-babel@6.1.0(@babel/core@8.1.8)(@types/babel__core@7.20.5)(rollup@4.70.2)':
     dependencies:
-      '@babel/core': 8.1.9
+      '@babel/core': 8.1.8
       '@babel/helper-module-imports': 7.29.7
       '@rollup/pluginutils': 5.5.1(rollup@4.70.2)
     optionalDependencies:
@@ -16339,7 +16339,7 @@ snapshots:
       '@typescript-eslint/types': 8.73.0
       '@typescript-eslint/visitor-keys': 8.73.0
       debug: 4.4.3
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -16354,7 +16354,7 @@ snapshots:
       '@typescript-eslint/types': 8.75.0
       '@typescript-eslint/visitor-keys': 8.75.0
       debug: 4.4.3
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -18081,7 +18081,7 @@ snapshots:
       - supports-color
     optional: true
 
-  eslint-plugin-import-x@4.20.4(@typescript-eslint/parser@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint@10.17.0(jiti@2.7.0)):
+  eslint-plugin-import-x@4.20.3(@typescript-eslint/parser@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(@typescript-eslint/utils@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint-import-resolver-node@0.3.10)(eslint@10.17.0(jiti@2.7.0)):
     dependencies:
       cjs-module-lexer: 2.3.0
       comment-parser: 1.4.8
@@ -20350,7 +20350,7 @@ snapshots:
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
 
-  next@16.5.0(@babel/core@8.1.9)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9):
+  next@16.5.0(@babel/core@8.1.8)(@opentelemetry/api@1.9.1)(@playwright/test@1.66.1)(@types/node@22.20.8)(babel-plugin-macros@3.1.0)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9):
     dependencies:
       '@next/env': 16.5.0
       '@next/safe-image-optimization': 0.0.5
@@ -20360,7 +20360,7 @@ snapshots:
       postcss: 8.5.23
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
-      styled-jsx: 5.1.6(@babel/core@8.1.9)(babel-plugin-macros@3.1.0)(react@19.2.9)
+      styled-jsx: 5.1.6(@babel/core@8.1.8)(babel-plugin-macros@3.1.0)(react@19.2.9)
     optionalDependencies:
       '@next/swc-darwin-arm64': 16.5.0
       '@next/swc-darwin-x64': 16.5.0
@@ -21025,7 +21025,7 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
-  posthog-node@6.13.2(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2):
+  posthog-node@6.9.2(@opentelemetry/api@1.9.1)(@react-email/render@2.3.2(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(rxjs@7.8.2):
     dependencies:
       '@posthog/core': 1.74.1
     optionalDependencies:
@@ -21260,7 +21260,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.18
 
-  react-hook-form@7.94.0(@types/react@19.2.18)(react@19.2.9):
+  react-hook-form@7.93.0(@types/react@19.2.18)(react@19.2.9):
     dependencies:
       react: 19.2.9
     optionalDependencies:
@@ -21291,7 +21291,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.18
 
-  react-resizable-panels@4.27.6(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9):
+  react-resizable-panels@4.27.5(@types/react@19.2.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9):
     dependencies:
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
@@ -22208,12 +22208,12 @@ snapshots:
     dependencies:
       inline-style-parser: 0.2.7
 
-  styled-jsx@5.1.6(@babel/core@8.1.9)(babel-plugin-macros@3.1.0)(react@19.2.9):
+  styled-jsx@5.1.6(@babel/core@8.1.8)(babel-plugin-macros@3.1.0)(react@19.2.9):
     dependencies:
       client-only: 0.0.1
       react: 19.2.9
     optionalDependencies:
-      '@babel/core': 8.1.9
+      '@babel/core': 8.1.8
       babel-plugin-macros: 3.1.0
 
   supabase@2.122.1:
