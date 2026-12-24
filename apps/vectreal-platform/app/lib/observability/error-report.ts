@@ -101,8 +101,12 @@ function redactError(error: Error): Error {
 
 /**
  * A stack opens with the message, and redacting a failed query cuts everything
- * after its values, which here would be the frames. So the message is swapped
- * for its redacted form and only the rest is redacted as text.
+ * after its values, which here would be the frames. So a message that stands
+ * in the stack in full is swapped for its redacted form, and the frames stay.
+ *
+ * In full means that frames follow it directly. Anything else, such as a
+ * message the caller shortened, may leave values behind it, so there the whole
+ * stack is redacted as one text and a failed query costs it its frames.
  */
 function redactStack(
 	stack: string,
@@ -110,11 +114,12 @@ function redactStack(
 	redactedMessage: string
 ): string {
 	const at = stack.indexOf(message)
-	if (at < 0) return redactUrlSecrets(stack)
+	const frames = stack.slice(at + message.length)
+	if (at < 0 || !/^\n\s+at /.test(frames)) return redactUrlSecrets(stack)
 	return (
 		redactUrlSecrets(stack.slice(0, at)) +
 		redactedMessage +
-		redactUrlSecrets(stack.slice(at + message.length))
+		redactUrlSecrets(frames)
 	)
 }
 
@@ -137,13 +142,15 @@ function toError(value: unknown): Error {
 	let described: string
 	try {
 		/*
-		  An error inside is described by its message alone. Its own fields would
-		  be written out otherwise, and a failed query keeps its values in one.
+		  An error inside is described by its message, not by its own fields: a
+		  failed query keeps its values in one. Text is redacted here, entry by
+		  entry, because JSON escapes the line break that marks those values.
 		*/
 		described =
-			JSON.stringify(value, (_key, entry: unknown) =>
-				entry instanceof Error ? redactUrlSecrets(entry.message) : entry
-			) ?? String(value)
+			JSON.stringify(value, (_key, entry: unknown) => {
+				const text = entry instanceof Error ? entry.message : entry
+				return typeof text === 'string' ? redactUrlSecrets(text) : text
+			}) ?? String(value)
 	} catch {
 		described = String(value)
 	}

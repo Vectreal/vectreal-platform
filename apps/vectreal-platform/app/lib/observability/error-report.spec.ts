@@ -328,17 +328,25 @@ describe('buildErrorReport', () => {
 			expect(sent(`Save failed: ${message}`)).not.toMatch(/Lena|private/)
 		})
 
-		it('drops them from a stack that no longer matches its message', () => {
+		// The part of the message a caller kept, against a stack that has all of it.
+		it.each([
+			'Save failed',
+			'Failed query',
+			`Failed query: ${query}`,
+			`Failed query: ${query}\nparams: Lena Hoff`
+		])('drops them from a stack whose message became %j', (message) => {
 			const error = failure()
-			// Pinned: V8 would build the stack from the new message.
 			error.stack = `Error: ${error.message}\n    at save (save.ts:1:1)`
-			error.message = 'Save failed'
+			error.message = message
 			expect(sent(error)).not.toMatch(/Lena|private/)
 		})
 
-		it('drops them from a thrown object that holds the error', () => {
-			expect(sent({ error: failure() })).not.toMatch(/Lena|private/)
-			expect(sent({ error: failure() })).toContain('Failed query')
+		it.each([
+			['the error', { error: failure() }],
+			['its message', { error: failure().message }]
+		])('drops them from a thrown object that holds %s', (_what, thrown) => {
+			expect(sent(thrown)).not.toMatch(/Lena|private/)
+			expect(sent(thrown)).toContain('Failed query')
 		})
 
 		it('drops them from a property', () => {
