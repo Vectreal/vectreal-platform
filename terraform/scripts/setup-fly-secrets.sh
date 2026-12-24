@@ -14,7 +14,8 @@
 # the process environment when it does not - which is how CI supplies them.
 # Each name is looked up suffixed first (DATABASE_URL_PROD, the local file's
 # convention) and then bare (DATABASE_URL, what a GitHub Environment holds), so
-# both callers read the same script.
+# both callers read the same script. The switches in FLY_SWITCHES are the
+# exception: outside CI, only their suffixed names count.
 #
 # Syncs:
 #   1. Fly.io app secrets (flyctl secrets set)
@@ -232,6 +233,26 @@ FLY_SECRETS_OPTIONAL=(
   "HOME_TOUR_SCENE"
 )
 
+# Features that are off until an environment says "true"
+# (app/lib/server-switches.server.ts). Apart from the optional names because of
+# where the value may come from, see `resolve_switch`. Unset is their normal
+# state, so --verify only warns.
+FLY_SWITCHES=(
+  "PROJECT_SHARING_ENABLED"
+)
+
+# The bare name is the GitHub Environment's own value in the workflow, and what
+# the dev server runs with anywhere else. So only the workflow reads it: a
+# feature turned on for local work would be turned on in production too.
+resolve_switch() {
+  local suffixed="${1}_${2}"
+  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+    printf '%s' "${!1:-}"
+  else
+    printf '%s' "${!suffixed:-}"
+  fi
+}
+
 # Sent to Fly. One value covers both environments.
 FLY_SECRETS_SHARED=(
   "CONTACT_INBOX_EMAIL"
@@ -372,7 +393,7 @@ if [[ "$MODE" == "verify" ]]; then
     for name in "${FLY_SECRETS_REQUIRED[@]}" "${FLY_SECRETS_SHARED[@]}"; do
       check_fly_secret "$app" "$name"
     done
-    for name in "${FLY_SECRETS_OPTIONAL[@]}"; do
+    for name in "${FLY_SECRETS_OPTIONAL[@]}" "${FLY_SWITCHES[@]}"; do
       warn_fly_secret "$app" "$name"
     done
   }
@@ -554,6 +575,14 @@ sync_fly_secrets() {
       args+=("${name}=${value}")
     else
       warn "$name has no value - skipping; see its manifest entry for what that costs"
+    fi
+  done
+  for name in "${FLY_SWITCHES[@]}"; do
+    value="$(resolve_switch "$name" "$ENV")"
+    if [[ -n "$value" ]]; then
+      args+=("${name}=${value}")
+    else
+      warn "$name has no value for $env - left as it is; \"false\" turns it off"
     fi
   done
 
