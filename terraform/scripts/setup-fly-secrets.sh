@@ -232,6 +232,26 @@ FLY_SECRETS_OPTIONAL=(
   "HOME_TOUR_SCENE"
 )
 
+# Features that are off until an environment says "true"
+# (app/lib/server-switches.server.ts). Apart from the optional names because of
+# where the value may come from, see `resolve_switch`. Unset is their normal
+# state, so --verify only warns.
+FLY_SWITCHES=(
+  "PROJECT_SHARING_ENABLED"
+)
+
+# Never falls back to the bare name of the local file, which is what the local
+# dev server runs with: turning a feature on there would turn it on in
+# production too. In CI the bare name is the GitHub Environment's own value.
+resolve_switch() {
+  local suffixed="${1}_${2}"
+  if [[ -f "$ENV_FILE" ]]; then
+    printf '%s' "${!suffixed:-}"
+  else
+    printf '%s' "${!1:-}"
+  fi
+}
+
 # Sent to Fly. One value covers both environments.
 FLY_SECRETS_SHARED=(
   "CONTACT_INBOX_EMAIL"
@@ -372,7 +392,7 @@ if [[ "$MODE" == "verify" ]]; then
     for name in "${FLY_SECRETS_REQUIRED[@]}" "${FLY_SECRETS_SHARED[@]}"; do
       check_fly_secret "$app" "$name"
     done
-    for name in "${FLY_SECRETS_OPTIONAL[@]}"; do
+    for name in "${FLY_SECRETS_OPTIONAL[@]}" "${FLY_SWITCHES[@]}"; do
       warn_fly_secret "$app" "$name"
     done
   }
@@ -555,6 +575,11 @@ sync_fly_secrets() {
     else
       warn "$name has no value - skipping; see its manifest entry for what that costs"
     fi
+  done
+  for name in "${FLY_SWITCHES[@]}"; do
+    value="$(resolve_switch "$name" "$ENV")"
+    # Skipped, not turned off: to turn one off, set it to "false".
+    if [[ -n "$value" ]]; then args+=("${name}=${value}"); fi
   done
 
   # Derived here rather than resolved: neither is a secret, and ENVIRONMENT is

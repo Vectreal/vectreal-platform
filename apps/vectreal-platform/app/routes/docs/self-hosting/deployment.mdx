@@ -65,6 +65,8 @@ pnpm nx run terraform:verify-fly-secrets
 
 `HOME_TOUR_SCENE` is optional: the published scene a home page band tours on scroll, as the embed URL exactly as the publisher's embed panel copies it. An older URL that carries `?token=` still works. Its saved cameras, in order, are the stations, and the scene must live on this deployment. The home page is the deployment's own host, so a project set to "Only show on my sites" still shows there. A malformed value is ignored and reported. Unset, the band shows its steps without the tour. The CI sync reads it from a GitHub secret of the same name in each environment.
 
+`PROJECT_SHARING_ENABLED` is optional: private projects, and adding or inviting people to one. They are on only while it is exactly `true`; to turn them off again, set it to `false`, because the sync skips an empty value. In a local env file the sync reads only `PROJECT_SHARING_ENABLED_STAGING` and `PROJECT_SHARING_ENABLED_PROD`, never the bare name the local server uses. Turn it on once every server runs a release that has it.
+
 ---
 
 ## CI/CD workflows
