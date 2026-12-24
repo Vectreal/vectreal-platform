@@ -1,5 +1,6 @@
 import { createBillingLimitErrorFromResponse } from '../../billing/client/billing-limit-error'
 import { postFormWithProgress } from './post-form-with-progress'
+import { sceneActionForm } from './scene-action-form'
 import { createSceneRequestId } from './scene-request-id'
 import { buildSceneUploadFileDescriptor } from './scene-upload-manifest'
 
@@ -10,6 +11,8 @@ import type {
 
 interface PublishSceneFromGlbInput {
 	sceneId: string
+	/** The page's CSRF token, sent with the upload and the commit. */
+	csrfToken: string
 	baseFileName: string
 	glbData: Uint8Array
 	/** The upload's share sent so far, 0 to 1. */
@@ -38,6 +41,7 @@ function normalizeError(payload: unknown, status: number, fallback: string) {
 
 export async function publishSceneFromGlb({
 	sceneId,
+	csrfToken,
 	baseFileName,
 	glbData,
 	onUploadProgress = () => {},
@@ -50,8 +54,7 @@ export async function publishSceneFromGlb({
 	// constant that a second concurrent publish matches.
 	const requestId = createSceneRequestId()
 
-	const uploadFormData = new FormData()
-	uploadFormData.append('action', 'upload-published-glb')
+	const uploadFormData = sceneActionForm('upload-published-glb', csrfToken)
 	uploadFormData.append('sceneId', sceneId)
 	uploadFormData.append('requestId', requestId)
 	const uploadDescriptor = buildSceneUploadFileDescriptor(
@@ -98,8 +101,7 @@ export async function publishSceneFromGlb({
 	}
 
 	onCommitting?.()
-	const publishFormData = new FormData()
-	publishFormData.append('action', 'commit-scene-publish')
+	const publishFormData = sceneActionForm('commit-scene-publish', csrfToken)
 	publishFormData.append('sceneId', sceneId)
 	publishFormData.append('requestId', requestId)
 	publishFormData.append('publishedAssetId', uploadedAsset.assetId)

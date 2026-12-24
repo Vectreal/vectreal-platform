@@ -21,6 +21,7 @@ import {
 } from '../scene-thumbnail-url'
 import { persistHotspotArtwork } from './hotspot-artwork-save'
 import { postFormWithProgress } from './post-form-with-progress'
+import { sceneActionForm } from './scene-action-form'
 import { buildThumbnailFrameSignature } from './scene-change-detection'
 import { createFileFromDataUrl } from './scene-draft-serialization'
 import { renderThumbnailSizes } from './scene-thumbnail-renderer'
@@ -64,6 +65,8 @@ export interface SaveSceneOrchestratorResult {
 
 interface ExecuteSceneSaveOrchestratorParams {
 	userId?: string
+	/** The page's CSRF token, sent with every request of the save. */
+	csrfToken: string
 	currentSceneId: null | string
 	currentSettings: SceneSettings
 	sceneMetaState: SceneMetaState
@@ -163,6 +166,7 @@ const toJsonOrThrow = async (response: Response) => {
 
 export const executeSceneSaveOrchestrator = async ({
 	userId,
+	csrfToken,
 	currentSceneId,
 	currentSettings,
 	sceneMetaState,
@@ -203,8 +207,7 @@ export const executeSceneSaveOrchestrator = async ({
 		? `/api/scenes/${currentSceneId}`
 		: '/api/scenes'
 
-	const prepareFormData = new FormData()
-	prepareFormData.append('action', 'prepare-scene-upload')
+	const prepareFormData = sceneActionForm('prepare-scene-upload', csrfToken)
 	prepareFormData.append('requestId', requestId)
 	prepareFormData.append('sceneId', currentSceneId || '')
 
@@ -366,8 +369,10 @@ export const executeSceneSaveOrchestrator = async ({
 		)
 
 		if (thumbnailFile) {
-			const uploadThumbnailFormData = new FormData()
-			uploadThumbnailFormData.append('action', 'upload-scene-asset')
+			const uploadThumbnailFormData = sceneActionForm(
+				'upload-scene-asset',
+				csrfToken
+			)
 			uploadThumbnailFormData.append('requestId', requestId)
 			uploadThumbnailFormData.append('sceneId', preparedSceneId)
 			if (preparedProjectId) {
@@ -472,8 +477,10 @@ export const executeSceneSaveOrchestrator = async ({
 					PERSISTED_BAKE_FILENAME
 				)
 				if (bakeFile) {
-					const uploadBakeFormData = new FormData()
-					uploadBakeFormData.append('action', 'upload-scene-asset')
+					const uploadBakeFormData = sceneActionForm(
+						'upload-scene-asset',
+						csrfToken
+					)
 					uploadBakeFormData.append('requestId', requestId)
 					uploadBakeFormData.append('sceneId', preparedSceneId)
 					if (preparedProjectId) {
@@ -547,8 +554,10 @@ export const executeSceneSaveOrchestrator = async ({
 		sceneId: preparedSceneId,
 		existingAssets,
 		upload: async (file) => {
-			const uploadArtworkFormData = new FormData()
-			uploadArtworkFormData.append('action', 'upload-scene-asset')
+			const uploadArtworkFormData = sceneActionForm(
+				'upload-scene-asset',
+				csrfToken
+			)
 			uploadArtworkFormData.append('requestId', requestId)
 			uploadArtworkFormData.append('sceneId', preparedSceneId)
 			if (preparedProjectId) {
@@ -640,8 +649,7 @@ export const executeSceneSaveOrchestrator = async ({
 			}
 		}
 
-		const uploadAssetFormData = new FormData()
-		uploadAssetFormData.append('action', 'upload-scene-asset')
+		const uploadAssetFormData = sceneActionForm('upload-scene-asset', csrfToken)
 		uploadAssetFormData.append('requestId', requestId)
 		uploadAssetFormData.append('sceneId', preparedSceneId)
 		if (preparedProjectId) {
@@ -675,8 +683,7 @@ export const executeSceneSaveOrchestrator = async ({
 	}
 
 	const uploadGltfFile = async (bytes: Uint8Array): Promise<string> => {
-		const uploadGltfFormData = new FormData()
-		uploadGltfFormData.append('action', 'upload-scene-gltf')
+		const uploadGltfFormData = sceneActionForm('upload-scene-gltf', csrfToken)
 		uploadGltfFormData.append('requestId', requestId)
 		uploadGltfFormData.append('sceneId', preparedSceneId)
 		if (preparedProjectId) {
@@ -737,8 +744,10 @@ export const executeSceneSaveOrchestrator = async ({
 				reused: true
 			})
 		} else {
-			const uploadSourceFormData = new FormData()
-			uploadSourceFormData.append('action', 'upload-scene-asset')
+			const uploadSourceFormData = sceneActionForm(
+				'upload-scene-asset',
+				csrfToken
+			)
 			uploadSourceFormData.append('requestId', requestId)
 			uploadSourceFormData.append('sceneId', preparedSceneId)
 			if (preparedProjectId) {
@@ -800,8 +809,7 @@ export const executeSceneSaveOrchestrator = async ({
 		sceneAssetIds.push(thumbnailAssetId, ...thumbnailSizeAssetIds)
 	}
 
-	const formData = new FormData()
-	formData.append('action', 'commit-scene-save')
+	const formData = sceneActionForm('commit-scene-save', csrfToken)
 	formData.append('requestId', requestId)
 	formData.append('sceneId', preparedSceneId)
 	if (preparedProjectId) {

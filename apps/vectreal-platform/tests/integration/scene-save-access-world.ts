@@ -8,13 +8,17 @@ import { randomUUID } from 'node:crypto'
 import { eq, inArray } from 'drizzle-orm'
 import { vi } from 'vitest'
 
-const session = vi.hoisted(() => ({ userId: '' }))
+const session = vi.hoisted(() => ({
+	user: { id: '', email: '', user_metadata: {} }
+}))
+/** Every file written to or removed from storage. */
+const storageCalls = vi.hoisted((): string[] => [])
 
 vi.mock('../../app/lib/http/auth.server', () => ({
-	getAuthUser: async () => ({
-		user: { id: session.userId },
-		headers: new Headers()
-	})
+	getAuthUser: async () =>
+		session.user.id
+			? { user: session.user, headers: new Headers() }
+			: new Response('Unauthorized', { status: 401 })
 }))
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -23,8 +27,15 @@ vi.mock('@supabase/supabase-js', () => ({
 			getBucket: async () => ({ data: { name: 'assets' }, error: null }),
 			createBucket: async () => ({ data: null, error: null }),
 			from: () => ({
-				upload: async (path: string) => ({ data: { path }, error: null }),
-				remove: async () => ({ data: null, error: null })
+				upload: async (path: string) => {
+					storageCalls.push(`upload ${path}`)
+					return { data: { path }, error: null }
+				},
+				remove: async (paths: string[]) => {
+					storageCalls.push(...paths.map((path) => `remove ${path}`))
+					return { data: null, error: null }
+				},
+				download: async () => ({ data: new Blob(['file']), error: null })
 			})
 		}
 	})
@@ -90,7 +101,11 @@ export async function createSaveAccessWorld() {
 	)
 	const full = await project(await organization(people.owner))
 
-	const asset = async (inside: Project, name = 'scene.gltf') => {
+	const asset = async (
+		inside: Project,
+		name = 'scene.gltf',
+		ownerId = people.owner
+	) => {
 		const id = randomUUID()
 		await db.insert(schema.assets).values({
 			id,
@@ -100,15 +115,15 @@ export async function createSaveAccessWorld() {
 			filePath: `access/${id}/${name}`,
 			fileSize: 10,
 			metadata: { contentHash: id },
-			ownerId: people.owner
+			ownerId
 		})
 		return id
 	}
 
-	const folder = async (inside: Project) => {
+	const folder = async (inside: Project, ownerId = people.owner) => {
 		const [row] = await db
 			.insert(schema.sceneFolders)
-			.values({ projectId: inside.id, ownerId: people.owner, name: 'Folder' })
+			.values({ projectId: inside.id, ownerId, name: 'Folder' })
 			.returning({ id: schema.sceneFolders.id })
 		return row.id
 	}
@@ -212,10 +227,11 @@ export async function createSaveAccessWorld() {
 			...body
 		})
 
-	return {
+	const world = {
 		db,
 		schema,
 		people,
+		project,
 		home,
 		sibling,
 		elsewhere,
@@ -227,8 +243,19 @@ export async function createSaveAccessWorld() {
 		recorded,
 		post,
 		save,
+		storageCalls,
+		signOut: () => {
+			session.user = { id: '', email: '', user_metadata: {} }
+		},
+		signInAs: (id: string, name: string) => {
+			session.user = {
+				id,
+				email: `${name}-${id}@access.test`,
+				user_metadata: {}
+			}
+		},
 		signIn: (person: Person) => {
-			session.userId = people[person]
+			world.signInAs(people[person], person)
 		},
 		dispose: async () => {
 			await db
@@ -239,4 +266,5 @@ export async function createSaveAccessWorld() {
 				.where(inArray(schema.users.id, Object.values(people)))
 		}
 	}
+	return world
 }

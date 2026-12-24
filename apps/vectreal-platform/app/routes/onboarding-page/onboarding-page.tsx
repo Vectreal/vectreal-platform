@@ -6,6 +6,7 @@ import { AnimatePresence, motion, MotionConfig } from 'framer-motion'
 import { ArrowLeft, ArrowRight, LayoutDashboard } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, redirect, useFetcher, type MetaFunction } from 'react-router'
+import { useAuthenticityToken } from 'remix-utils/csrf/react'
 
 import { PostHogIdentify } from '../../components/consent/posthog-identify'
 import { AuthErrorBoundary } from '../../components/errors'
@@ -13,6 +14,7 @@ import { clearReferralAttribution } from '../../lib/domain/analytics/referral-at
 import { loadAuthenticatedUser } from '../../lib/domain/auth/auth-loader.server'
 import { getSafeNextPath } from '../../lib/domain/auth/auth-redirect.server'
 import { updateUserProfile } from '../../lib/domain/user/user-repository.server'
+import { ensureSameOriginMutation } from '../../lib/http/csrf.server'
 import { usePostHog } from '../../lib/posthog/posthog-react'
 import { buildMeta } from '../../lib/seo'
 import { Route } from './+types/onboarding-page'
@@ -47,6 +49,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 export async function action({ request }: Route.ActionArgs) {
 	const { userWithDefaults } = await loadAuthenticatedUser(request)
+	const originCheck = ensureSameOriginMutation(request)
+	if (originCheck) return originCheck
 	const formData = await request.formData()
 
 	const toNullable = (v: FormDataEntryValue | null): string | null => {
@@ -164,6 +168,7 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 	})
 
 	const fetcher = useFetcher()
+	const csrfToken = useAuthenticityToken()
 	const textInputRef = useRef<HTMLInputElement>(null)
 	const isSubmitting = fetcher.state !== 'idle'
 
@@ -207,6 +212,7 @@ const OnboardingPage = ({ loaderData }: Route.ComponentProps) => {
 			track('onboarding_skipped', { at_step: currentStep })
 		}
 		const fd = new FormData()
+		fd.set('csrf', csrfToken)
 		for (const [k, v] of Object.entries(payload)) {
 			fd.set(k, v ?? '')
 		}

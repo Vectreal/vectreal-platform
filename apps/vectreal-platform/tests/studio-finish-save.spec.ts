@@ -26,6 +26,7 @@ async function save(commitResponse: Record<string, unknown>) {
 
 	const result = await executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: 's1',
 		currentSettings: { lighting: { occlusion: { mode: 'baked' } } },
 		sceneMetaState: { name: 'Chair' } as never,

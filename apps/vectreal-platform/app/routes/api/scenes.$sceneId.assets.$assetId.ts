@@ -3,6 +3,7 @@ import { LoaderFunctionArgs } from 'react-router'
 import { UUID_REGEX } from '../../constants/utility-constants'
 import { downloadAsset } from '../../lib/domain/asset/asset-storage.server'
 import { authorizeEmbedAccess } from '../../lib/domain/auth/preview-api-key-auth.server'
+import { canPerformDashboardOperation } from '../../lib/domain/dashboard/dashboard-operations'
 import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
 import { hasPreviewTokenCredential } from '../../lib/domain/embed/embed-access-policy'
 import {
@@ -59,10 +60,14 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 
 	// Session branch: a member, or a keyless preview request falling through.
 	const auth = await getAuthUser(request)
-	const membership =
+	const resolved =
 		auth instanceof Response
 			? null
 			: await resolveSceneMembership(sceneId, auth.user.id)
+	const membership =
+		resolved && canPerformDashboardOperation('scene:read', resolved)
+			? resolved
+			: null
 
 	if (isPreviewRequest && !membership) {
 		return servePreviewAsset(request, url, { sceneId, assetId })

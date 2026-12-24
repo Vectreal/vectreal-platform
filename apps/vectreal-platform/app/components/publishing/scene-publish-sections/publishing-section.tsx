@@ -18,10 +18,12 @@ import { cn, formatFileSize } from '@shared/utils'
 import { CloudOff, Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useFetcher } from 'react-router'
+import { useAuthenticityToken } from 'remix-utils/csrf/react'
 import { toast } from 'sonner'
 
 import { formatShortDate } from '../../../constants/limit-format'
 import { useOncePerFetcherResponse } from '../../../hooks/use-once-per-fetcher-response'
+import { sceneActionForm } from '../../../lib/domain/scene/client/scene-action-form'
 import {
 	NO_DOWNLOAD_EXTRAS,
 	sceneDownloadBytes,
@@ -261,19 +263,19 @@ export function PublishingSection({
 		}
 	}, [canPublish, onPublish, onStateChange])
 
+	const csrfToken = useAuthenticityToken()
 	const handleConfirmRevoke = useCallback(() => {
 		if (isMutationBusy || !sceneId) {
 			return
 		}
 
-		const formData = new FormData()
-		formData.append('action', 'revoke-scene-publish')
+		const formData = sceneActionForm('revoke-scene-publish', csrfToken)
 		formData.append('sceneId', sceneId)
 		submitRevoke(formData, {
 			method: 'post',
 			action: `/api/scenes/${sceneId}`
 		})
-	}, [isMutationBusy, sceneId, submitRevoke])
+	}, [csrfToken, isMutationBusy, sceneId, submitRevoke])
 
 	return (
 		<div className={cn('space-y-3', className)}>

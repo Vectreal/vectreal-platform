@@ -69,6 +69,7 @@ async function save(
 
 	const result = await executeSceneSaveOrchestrator({
 		userId: 'u1',
+		csrfToken: 'csrf-token',
 		currentSceneId: SCENE_ID,
 		currentSettings: { hotspots: [marker(payloadUrl)] },
 		sceneMetaState: { name: 'Chair' } as never,

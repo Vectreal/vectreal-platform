@@ -7,9 +7,11 @@ import { folders } from '../../../db/schema/project/folders'
 import { projects } from '../../../db/schema/project/projects'
 import { deleteStorageObjects } from '../asset/asset-storage.server'
 import { assertWithinQuota } from '../billing/quota-enforcement.server'
+import {
+	canPerformDashboardOperation,
+	type DashboardOperation
+} from '../dashboard/dashboard-operations'
 import { assertDashboardPermission } from '../dashboard/dashboard-permissions.server'
-
-import type { DashboardOperation } from '../dashboard/dashboard-operations'
 
 const db = getDbClient()
 
@@ -106,7 +108,10 @@ export async function getProject(
 	userId: string
 ): Promise<typeof projects.$inferSelect | null> {
 	const result = await getProjectWithMembership(db, projectId, userId)
-	return result?.project || null
+	return result &&
+		canPerformDashboardOperation('project:read', result.membership)
+		? result.project
+		: null
 }
 
 /**
@@ -132,7 +137,12 @@ export async function createProject(
 	userId: string,
 	executor: DbExecutor = db
 ): Promise<typeof projects.$inferSelect> {
-	await verifyOrganizationAccess(executor, organizationId, userId)
+	const { role } = await verifyOrganizationAccess(
+		executor,
+		organizationId,
+		userId
+	)
+	assertDashboardPermission('project:create', { role })
 
 	await assertWithinQuota({
 		organizationId,

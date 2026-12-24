@@ -19,6 +19,7 @@ import {
 	getRecommendedUpgrade
 } from '../../billing/entitlement-service.server'
 import { QuotaExceededError } from '../../billing/quota-exceeded-error'
+import { canPerformDashboardOperation } from '../../dashboard/dashboard-operations'
 import {
 	assertDashboardPermission,
 	resolveProjectMembership,
@@ -181,7 +182,7 @@ export async function getScene(
 	userId: string
 ): Promise<typeof scenes.$inferSelect | null> {
 	const [row] = await db
-		.select({ scene: scenes })
+		.select({ scene: scenes, role: organizationMemberships.role })
 		.from(scenes)
 		.innerJoin(projects, eq(projects.id, scenes.projectId))
 		.innerJoin(
@@ -193,7 +194,9 @@ export async function getScene(
 		)
 		.limit(1)
 
-	return row?.scene ?? null
+	return row && canPerformDashboardOperation('scene:read', row)
+		? row.scene
+		: null
 }
 
 export async function getFolderScenes(
@@ -304,15 +307,10 @@ export async function getSceneFolder(
 	folderId: string,
 	userId: string
 ): Promise<typeof sceneFolders.$inferSelect | null> {
-	const folder = await getSceneFolderById(folderId)
-
-	if (!folder) {
-		return null
-	}
-
-	await verifyProjectAccess(db, folder.projectId, userId)
-
-	return folder
+	const membership = await resolveSceneFolderMembership(folderId, userId)
+	return membership && canPerformDashboardOperation('project:read', membership)
+		? getSceneFolderById(folderId)
+		: null
 }
 
 export async function getSceneFolderAncestry(
@@ -322,12 +320,10 @@ export async function getSceneFolderAncestry(
 	const ancestry: Array<typeof sceneFolders.$inferSelect> = []
 	const visitedFolderIds = new Set<string>()
 
-	const initialFolder = await getSceneFolderById(folderId)
+	const initialFolder = await getSceneFolder(folderId, userId)
 	if (!initialFolder) {
 		return ancestry
 	}
-
-	await verifyProjectAccess(db, initialFolder.projectId, userId)
 
 	let currentFolderId: string | null = initialFolder.id
 	let depth = 0
@@ -710,7 +706,7 @@ export async function moveScene(
 
 	let targetIsCrossProject = false
 	if (targetFolderId !== null) {
-		const targetFolder = await getSceneFolderById(targetFolderId)
+		const targetFolder = await getSceneFolder(targetFolderId, userId)
 		if (!targetFolder) {
 			throw new Error('Target folder not found')
 		}
@@ -765,7 +761,7 @@ export async function moveSceneFolder(
 
 	let targetIsCrossProject = false
 	if (targetParentFolderId !== null) {
-		const targetParent = await getSceneFolderById(targetParentFolderId)
+		const targetParent = await getSceneFolder(targetParentFolderId, userId)
 		if (!targetParent) {
 			throw new Error('Target folder not found')
 		}

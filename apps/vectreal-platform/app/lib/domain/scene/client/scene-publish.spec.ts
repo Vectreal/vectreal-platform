@@ -34,6 +34,7 @@ describe('publishSceneFromGlb', () => {
 
 		const { publishState } = await publishSceneFromGlb({
 			sceneId: 's1',
+			csrfToken: 'csrf-token',
 			baseFileName: 'scene',
 			glbData: new Uint8Array(7)
 		})
@@ -41,6 +42,11 @@ describe('publishSceneFromGlb', () => {
 		expect(publishState.publishedAssetSizeBytes).toBe(42)
 		const commit = fetchSpy.mock.calls[0][1].body as FormData
 		expect(commit.has('currentSceneBytes')).toBe(false)
+		const upload = mocks.postFormWithProgress.mock.calls[0][1] as FormData
+		expect([upload.get('csrf'), commit.get('csrf')]).toEqual([
+			'csrf-token',
+			'csrf-token'
+		])
 	})
 
 	it('reports the upload as it goes, then the commit', async () => {
@@ -66,6 +72,7 @@ describe('publishSceneFromGlb', () => {
 
 		await publishSceneFromGlb({
 			sceneId: 's1',
+			csrfToken: 'csrf-token',
 			baseFileName: 'scene',
 			glbData: new Uint8Array(7),
 			onUploadProgress: (fraction) => events.push(`upload ${fraction}`),

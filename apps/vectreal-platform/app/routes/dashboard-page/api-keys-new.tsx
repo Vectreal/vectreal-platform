@@ -169,6 +169,20 @@ export async function action({ request }: Route.ActionArgs) {
 			expiration
 		})
 
+		// Answered without an error status, so the loader runs again.
+		const membership = (await getUserOrganizations(user.id)).find(
+			({ organization }) => organization.id === validatedData.organizationId
+		)?.membership
+		if (!membership) {
+			return data({ error: 'Organization not found', notice: null })
+		}
+		if (!canPerformDashboardOperation('api-key:create', membership)) {
+			return data({
+				error: 'You must be an admin or owner to create API keys',
+				notice: null
+			})
+		}
+
 		const entitlementDecision = await hasEntitlement(
 			validatedData.organizationId,
 			'org_api_keys'

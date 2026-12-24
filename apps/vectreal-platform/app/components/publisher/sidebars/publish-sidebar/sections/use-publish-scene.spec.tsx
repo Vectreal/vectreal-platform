@@ -11,6 +11,9 @@ import { usePublishScene } from './use-publish-scene'
 
 import type { ReactNode } from 'react'
 
+vi.mock('remix-utils/csrf/react', () => ({
+	useAuthenticityToken: () => 'csrf-token'
+}))
 vi.mock('@vctrl/core/model-exporter', () => ({
 	ModelExporter: class {}
 }))

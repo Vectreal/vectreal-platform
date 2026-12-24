@@ -12,6 +12,7 @@ import { authorizePreviewRequest } from '../../lib/domain/auth/preview-request-a
 import { billingRefusalResponse } from '../../lib/domain/billing/billing-refusal-response'
 import { resolveRefusalUpgrade } from '../../lib/domain/billing/upgrade-action.server'
 import {
+	canPerformDashboardOperation,
 	DashboardPermissionError,
 	type DashboardOperation
 } from '../../lib/domain/dashboard/dashboard-operations'
@@ -107,7 +108,11 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 				sceneId,
 				authContext.userId
 			)
-			if (!membership || membership.projectId !== previewProjectId) {
+			if (
+				!membership ||
+				membership.projectId !== previewProjectId ||
+				!canPerformDashboardOperation('scene:read', membership)
+			) {
 				return withNoStore(ApiResponse.notFound('Scene not found'))
 			}
 		}
