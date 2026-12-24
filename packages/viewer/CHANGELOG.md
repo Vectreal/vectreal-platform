@@ -1,5 +1,44 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/viewer-v3.6.0...viewer-v3.7.0) (2026-12-24)
+
+
+### Features
+
+* **core,viewer:** match and apply material overrides; a material's own shadow choice ([#1688](https://github.com/Vectreal/vectreal-platform/issues/1688)) ([c4d3aee](https://github.com/Vectreal/vectreal-platform/commit/c4d3aeee8c98c4ef868d4d0943e4e91c8bf5a68f))
+* **core,viewer:** upgrade three-mesh-bvh to 0.10 ([#1668](https://github.com/Vectreal/vectreal-platform/issues/1668)) ([475aaca](https://github.com/Vectreal/vectreal-platform/commit/475aacae84e53c963cf4e4f06ea6ac2a711f770c))
+* **publisher:** a model's own glTF cameras become scene cameras on its first open ([#1687](https://github.com/Vectreal/vectreal-platform/issues/1687)) ([f0343b3](https://github.com/Vectreal/vectreal-platform/commit/f0343b3c3a72b3c1fdf4eb30e13f9af97aaeae14))
+* **viewer:** a built-in picker switches a model's material variants, as a track while they fit and the camera switcher's stepper when they do not ([#1726](https://github.com/Vectreal/vectreal-platform/issues/1726)) ([7510316](https://github.com/Vectreal/vectreal-platform/commit/75103169aef9f765e6d65c4298d1d025beac9bee))
+* **viewer:** a host raycasts the model on the viewer's bounds trees from @vctrl/viewer/raycast, and the canvas cursor has one owner ([#1700](https://github.com/Vectreal/vectreal-platform/issues/1700)) ([36dbf07](https://github.com/Vectreal/vectreal-platform/commit/36dbf07df1cc541d194e54edd29561e10554fa4a))
+* **viewer:** a material variant switch fades from the frame it replaces ([#1764](https://github.com/Vectreal/vectreal-platform/issues/1764)) ([a41a6d0](https://github.com/Vectreal/vectreal-platform/commit/a41a6d0877602724b2ad91e09c2ad3af212659ea))
+* **viewer:** a model's material variants are listed and switched by name from the viewer, the embed SDK and the scene settings ([#1722](https://github.com/Vectreal/vectreal-platform/issues/1722)) ([b5dd34c](https://github.com/Vectreal/vectreal-platform/commit/b5dd34c95928347ad8ae2823691dff36a8108bf9))
+* **viewer:** each material variant leads with a swatch cropped from its own base color texture ([#1755](https://github.com/Vectreal/vectreal-platform/issues/1755)) ([6efa67b](https://github.com/Vectreal/vectreal-platform/commit/6efa67b6e613973d5631fbf1129194e61e2d443b))
+* **viewer:** emit node_picked when a visitor clicks a part of the model ([#1653](https://github.com/Vectreal/vectreal-platform/issues/1653)) ([39de415](https://github.com/Vectreal/vectreal-platform/commit/39de4157cd9e3db017d66d3ddb68c5b8ec131e03))
+* **viewer:** let hosts track a node or point on screen with occlusion ([#1654](https://github.com/Vectreal/vectreal-platform/issues/1654)) ([b54a77b](https://github.com/Vectreal/vectreal-platform/commit/b54a77beda5e790976ad50cb99ff162f993acc61))
+* **viewer:** the bottom controls enter in turn, each with the camera switcher's entrance ([#1765](https://github.com/Vectreal/vectreal-platform/issues/1765)) ([43df17f](https://github.com/Vectreal/vectreal-platform/commit/43df17f8da98e8b5ead6b7e68d06e61bbb7fa629))
+* **viewer:** zoom, turn and reset buttons at the right edge, for visitors who cannot drag or pinch ([#1766](https://github.com/Vectreal/vectreal-platform/issues/1766)) ([ba7d526](https://github.com/Vectreal/vectreal-platform/commit/ba7d526ef4e3f53c4369e5353a0b8e55c114b609))
+
+
+### Bug Fixes
+
+* **core,viewer:** the studio finish bakes honor a material's Cast and Receive shadow choices ([#1699](https://github.com/Vectreal/vectreal-platform/issues/1699)) ([f354c98](https://github.com/Vectreal/vectreal-platform/commit/f354c9851267b541330268137e72ac49c4d6cbb1))
+* **publisher:** a camera keeps its framing when written in the phone frame, and Look through writes only a moved view ([#1753](https://github.com/Vectreal/vectreal-platform/issues/1753)) ([94cfa8e](https://github.com/Vectreal/vectreal-platform/commit/94cfa8ebae251b992b6a65525b239c9d50012156))
+* **publisher:** every camera owns its lens, and one rule says when your view has its own ([#1749](https://github.com/Vectreal/vectreal-platform/issues/1749)) ([44e7183](https://github.com/Vectreal/vectreal-platform/commit/44e718300b3301965c639ffb7fffcf9e3a2d638c))
+* **viewer:** a host can ask a still viewer to redraw after changing its model ([#1651](https://github.com/Vectreal/vectreal-platform/issues/1651)) ([87b0eff](https://github.com/Vectreal/vectreal-platform/commit/87b0effec311592f320ad305c0e162d779a4efec))
+* **viewer:** a material variant is reported as the model on screen draws it, so a rendition without it no longer reports the loaded model's variant ([#1734](https://github.com/Vectreal/vectreal-platform/issues/1734)) ([70baae0](https://github.com/Vectreal/vectreal-platform/commit/70baae07f72eda7caff353de03ccd3f5ec9a8724))
+
+
+### Performance Improvements
+
+* **viewer:** build bounds trees in a per-frame time budget ([#1652](https://github.com/Vectreal/vectreal-platform/issues/1652)) ([f7fc6f1](https://github.com/Vectreal/vectreal-platform/commit/f7fc6f185d1783bae1b06e638601ad551408f1d6))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @vctrl/core bumped to 3.7.0
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/viewer-v3.5.0...viewer-v3.6.0) (2026-12-05)
 
 

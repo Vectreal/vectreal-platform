@@ -1,5 +1,40 @@
 # Changelog
 
+## [3.7.0](https://github.com/Vectreal/vectreal-platform/compare/core-v3.6.0...core-v3.7.0) (2026-12-24)
+
+
+### Features
+
+* **core,publisher:** each studio finish map is sized by the surface it holds and how much of it is seen, within named budgets ([#1695](https://github.com/Vectreal/vectreal-platform/issues/1695)) ([4fbe122](https://github.com/Vectreal/vectreal-platform/commit/4fbe12283662a6e8298ef370851dc6a2ff506837))
+* **core,publisher:** each value a texture drives shows that texture as a chip in the Materials tool, and a Textures view lists every image the material reads ([#1703](https://github.com/Vectreal/vectreal-platform/issues/1703)) ([90f95c7](https://github.com/Vectreal/vectreal-platform/commit/90f95c7b556383fb7bb4d948f034e3d596e70139))
+* **core,sdk,publisher:** a material preset replaces the model's metal and roughness texture where the original is kept, with a Keep texture switch beside it ([#1706](https://github.com/Vectreal/vectreal-platform/issues/1706)) ([358ccdc](https://github.com/Vectreal/vectreal-platform/commit/358ccdc887f36cdac7fbc6ae47bacfdcfd5d36ab))
+* **core,viewer:** match and apply material overrides; a material's own shadow choice ([#1688](https://github.com/Vectreal/vectreal-platform/issues/1688)) ([c4d3aee](https://github.com/Vectreal/vectreal-platform/commit/c4d3aeee8c98c4ef868d4d0943e4e91c8bf5a68f))
+* **home:** the sample chair switches between its two fabrics ([#1736](https://github.com/Vectreal/vectreal-platform/issues/1736)) ([7dcddb1](https://github.com/Vectreal/vectreal-platform/commit/7dcddb134d5b97af2466466e839fa9d21e580a15))
+* **lighting:** new scenes are lit by the lights their environment holds ([#1685](https://github.com/Vectreal/vectreal-platform/issues/1685)) ([068e4bc](https://github.com/Vectreal/vectreal-platform/commit/068e4bc28234de76f05c124a43ff83fd96dcd142))
+* **lighting:** new scenes are lit by the lights their environment holds ([#1685](https://github.com/Vectreal/vectreal-platform/issues/1685)) ([0e5d369](https://github.com/Vectreal/vectreal-platform/commit/0e5d369ac2f9a39bc4c83d058c71881652dca29d))
+* **publisher:** a Materials tool edits the model's own materials, shown live and written once per change ([#1690](https://github.com/Vectreal/vectreal-platform/issues/1690)) ([dbd2eed](https://github.com/Vectreal/vectreal-platform/commit/dbd2eed3de257e406191a33d27ff03a89dd9d781))
+* **publisher:** a scene creator can turn on zoom and turn buttons for visitors who cannot drag or pinch ([#1767](https://github.com/Vectreal/vectreal-platform/issues/1767)) ([cb63fa6](https://github.com/Vectreal/vectreal-platform/commit/cb63fa649e15a611b542246d3f11321600297bd4))
+* **publisher:** a studio finish is rewritten, not baked again, after an edit no bake reads ([#1694](https://github.com/Vectreal/vectreal-platform/issues/1694)) ([4d544f8](https://github.com/Vectreal/vectreal-platform/commit/4d544f883ee868cfce61fb4f64e6269a749ebd98))
+* **publisher:** a Variants tool shows a model's material variants on the stage, sets the one the scene opens on and turns on the visitor picker ([#1730](https://github.com/Vectreal/vectreal-platform/issues/1730)) ([bb079a6](https://github.com/Vectreal/vectreal-platform/commit/bb079a60ab08b41f70a255174c33966a577f0824))
+* **publisher:** material edits are a scene settings section, applied on every derive ([#1689](https://github.com/Vectreal/vectreal-platform/issues/1689)) ([470f705](https://github.com/Vectreal/vectreal-platform/commit/470f705e6ca55fdd490e412272ad2366c5825e91))
+* **publisher:** the Materials tool says which values look implausible, with a fix one click applies ([#1692](https://github.com/Vectreal/vectreal-platform/issues/1692)) ([6fb7d81](https://github.com/Vectreal/vectreal-platform/commit/6fb7d815608040a0d11c4b39b6c3c88e9cbbdf95))
+* **scenes:** convert normalized scenes to their model's own size, once ([#1686](https://github.com/Vectreal/vectreal-platform/issues/1686)) ([87c22bd](https://github.com/Vectreal/vectreal-platform/commit/87c22bd0452d34eb4a3dce6019550c77779370c7))
+* **viewer:** a built-in picker switches a model's material variants, as a track while they fit and the camera switcher's stepper when they do not ([#1726](https://github.com/Vectreal/vectreal-platform/issues/1726)) ([7510316](https://github.com/Vectreal/vectreal-platform/commit/75103169aef9f765e6d65c4298d1d025beac9bee))
+* **viewer:** a model's material variants are listed and switched by name from the viewer, the embed SDK and the scene settings ([#1722](https://github.com/Vectreal/vectreal-platform/issues/1722)) ([b5dd34c](https://github.com/Vectreal/vectreal-platform/commit/b5dd34c95928347ad8ae2823691dff36a8108bf9))
+* **viewer:** each material variant leads with a swatch cropped from its own base color texture ([#1755](https://github.com/Vectreal/vectreal-platform/issues/1755)) ([6efa67b](https://github.com/Vectreal/vectreal-platform/commit/6efa67b6e613973d5631fbf1129194e61e2d443b))
+* **viewer:** zoom, turn and reset buttons at the right edge, for visitors who cannot drag or pinch ([#1766](https://github.com/Vectreal/vectreal-platform/issues/1766)) ([ba7d526](https://github.com/Vectreal/vectreal-platform/commit/ba7d526ef4e3f53c4369e5353a0b8e55c114b609))
+
+
+### Bug Fixes
+
+* **core,viewer:** the studio finish bakes honor a material's Cast and Receive shadow choices ([#1699](https://github.com/Vectreal/vectreal-platform/issues/1699)) ([f354c98](https://github.com/Vectreal/vectreal-platform/commit/f354c9851267b541330268137e72ac49c4d6cbb1))
+* **core:** a bake is written onto every material a material variant can put on the baked part ([#1723](https://github.com/Vectreal/vectreal-platform/issues/1723)) ([6efa61f](https://github.com/Vectreal/vectreal-platform/commit/6efa61ff4dbc414186df6b5ab11d1606fe5e86c1))
+* **core:** a bake ray passes a surface lying on the one it left, as a decal or a doubled panel does ([#1696](https://github.com/Vectreal/vectreal-platform/issues/1696)) ([2696eff](https://github.com/Vectreal/vectreal-platform/commit/2696eff1c468341de5c83f27047b13aa8059429f))
+* **core:** the occlusion bake is smoothed over each surface, so its ray noise no longer shows as patches ([#1697](https://github.com/Vectreal/vectreal-platform/issues/1697)) ([603a6b5](https://github.com/Vectreal/vectreal-platform/commit/603a6b5b90e0dee2c11ab8c42304c469ab5e9b80))
+* **core:** the studio finish's UV layout goes in the first set no texture reads, so one part's unused sets no longer refuse it for every material ([#1701](https://github.com/Vectreal/vectreal-platform/issues/1701)) ([c76a940](https://github.com/Vectreal/vectreal-platform/commit/c76a94040ee014edb1eb8b3272dc6a157aa26dfd))
+* **publisher:** a camera keeps its framing when written in the phone frame, and Look through writes only a moved view ([#1753](https://github.com/Vectreal/vectreal-platform/issues/1753)) ([94cfa8e](https://github.com/Vectreal/vectreal-platform/commit/94cfa8ebae251b992b6a65525b239c9d50012156))
+* **publisher:** every camera owns its lens, and one rule says when your view has its own ([#1749](https://github.com/Vectreal/vectreal-platform/issues/1749)) ([44e7183](https://github.com/Vectreal/vectreal-platform/commit/44e718300b3301965c639ffb7fffcf9e3a2d638c))
+
 ## [3.6.0](https://github.com/Vectreal/vectreal-platform/compare/core-v3.5.0...core-v3.6.0) (2026-12-05)
 
 
