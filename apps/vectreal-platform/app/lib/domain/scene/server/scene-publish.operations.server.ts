@@ -209,7 +209,7 @@ export async function publishScene(
 		// reclaim must leave alone.
 		keepAssetIds = publishedAssetId ? [publishedAssetId] : []
 		// The scene is live by now, so failing to read this fails no publish; the
-		// page reads it again when it revalidates.
+		// page then works out for itself what changed.
 		const stats = await sceneSettingsService
 			.getSceneStats(sceneId)
 			.catch((error: unknown) => {

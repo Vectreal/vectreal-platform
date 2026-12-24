@@ -31,8 +31,10 @@ import {
 	lastSavedSceneMetaAtom
 } from '../../../../../lib/stores/publisher-config-store'
 import {
+	dismissSavePanelAtom,
 	dispatchSaveProgressAtom,
-	runningOperationAtom
+	runningOperationAtom,
+	savePanelAtom
 } from '../../../../../lib/stores/save-progress-store'
 import {
 	isModelUpdatingAtom,
@@ -190,7 +192,10 @@ export function usePublishScene({
 		if (!left || left === sceneId) return
 		visitRef.current += 1
 		setFailure(null)
-	}, [sceneId])
+		if (store.get(savePanelAtom)?.status === 'failed') {
+			store.set(dismissSavePanelAtom)
+		}
+	}, [sceneId, store])
 	useEffect(() => {
 		if (runningOperation === 'save') setFailure(null)
 	}, [runningOperation])
@@ -217,9 +222,26 @@ export function usePublishScene({
 	// The stats describe the scene published, so they wait for it to be the one
 	// open: another opened meanwhile keeps its own.
 	const recordStats = useCallback(
-		(publishedSceneId: string, { stats }: PublishSceneResponse) => {
-			if (!stats || store.get(currentSceneIdAtom) !== publishedSceneId) return
-			setOptimizationRuntime((prev) => ({ ...prev, latestSceneStats: stats }))
+		(
+			publishedSceneId: string,
+			{ stats }: PublishSceneResponse,
+			uploadedBytes?: number
+		) => {
+			if (store.get(currentSceneIdAtom) !== publishedSceneId) return
+			setOptimizationRuntime((prev) => ({
+				...prev,
+				// The server may have published and then failed to read them. What a
+				// publish changes is known here too.
+				latestSceneStats:
+					stats ??
+					(prev.latestSceneStats && {
+						...prev.latestSceneStats,
+						publishedIsCurrent: true,
+						live: null,
+						currentSceneBytes:
+							uploadedBytes ?? prev.latestSceneStats.currentSceneBytes
+					})
+			}))
 		},
 		[store, setOptimizationRuntime]
 	)
@@ -436,7 +458,7 @@ export function usePublishScene({
 				const ktx2Total =
 					(result.textures?.encoded.length ?? 0) +
 					(result.textures?.kept.length ?? 0)
-				recordStats(targetSceneId, publishResult.response)
+				recordStats(targetSceneId, publishResult.response, glbData.byteLength)
 				setOptimizationRuntime((prev) => ({
 					...prev,
 					...(sameDocument &&

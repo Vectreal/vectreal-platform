@@ -202,6 +202,36 @@ describe('which model a publish sends', () => {
 		return store
 	}
 
+	// The server publishes, then may fail to read them back.
+	it('shows the publish as landed when the answer has no stats', async () => {
+		vi.mocked(runPublishExportInWorker).mockResolvedValue({
+			buffer: new ArrayBuffer(7)
+		} as never)
+		vi.mocked(publishSceneFromGlb).mockResolvedValue({
+			response: { sceneId: 'scene-1', stats: null },
+			publishState: { sceneId: 'scene-1', status: 'published' }
+		} as never)
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		store.set(currentSceneIdAtom, 'scene-1')
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: {
+				sceneId: 'scene-1',
+				publishedIsCurrent: false,
+				currentSceneBytes: 3,
+				live: { name: 'Old' }
+			} as never
+		}))
+
+		await act(() => view.result.current.publish())
+		expect(store.get(optimizationRuntimeAtom).latestSceneStats).toEqual({
+			sceneId: 'scene-1',
+			publishedIsCurrent: true,
+			currentSceneBytes: 7,
+			live: null
+		})
+	})
+
 	it('is none while only settings wait', async () => {
 		waiting.fileIsCurrent = true
 		waiting.settings = ['Camera']
@@ -411,6 +441,16 @@ describe('after a failure', () => {
 			store.set(dispatchSaveProgressAtom, { type: 'preparing' } as never)
 		)
 		expect(view.result.current.error).toBeNull()
+	})
+
+	// Else its refusal would stand over the next scene, and hold it back.
+	it('takes a refusal down with the scene it was for', async () => {
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		act(() =>
+			store.set(savePanelAtom, { status: 'failed', files: [] } as never)
+		)
+		view.rerender({ sceneId: 'scene-2' })
+		expect(store.get(savePanelAtom)).toBeNull()
 	})
 
 	it('can be told to forget it', async () => {

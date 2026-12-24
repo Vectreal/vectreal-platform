@@ -197,6 +197,14 @@ const PublishSidebarContent: FC = () => {
 	// A payment refusal names no plan limit. Pressing again would be refused
 	// again, while a limit may have been cleared in the meantime.
 	const paymentDue = limit && !limit.limitKey ? limit : null
+	const isPaymentDue = Boolean(paymentDue)
+	// It was paid elsewhere, if it was: in another tab, or by whoever may. So
+	// coming back to this window lets the author press again.
+	useEffect(() => {
+		if (!isPaymentDue) return
+		window.addEventListener('focus', dismissRun)
+		return () => window.removeEventListener('focus', dismissRun)
+	}, [isPaymentDue, dismissRun])
 	const cannotPublishNow = usePublishDisabledReason()
 	const disabledReason = paymentDue?.body ?? cannotPublishNow
 	const progress =
@@ -208,8 +216,6 @@ const PublishSidebarContent: FC = () => {
 					<LimitNotice
 						{...limit}
 						announce
-						// Billing may open in another tab, and the scene stays here.
-						onAction={paymentDue ? dismissRun : undefined}
 						actionAttempted={run?.publish ? 'scene_publish' : 'scene_save'}
 					/>
 				)}

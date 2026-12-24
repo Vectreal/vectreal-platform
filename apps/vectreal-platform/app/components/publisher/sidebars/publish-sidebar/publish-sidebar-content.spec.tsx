@@ -62,13 +62,11 @@ vi.mock('../../../upgrade/limit-notice', () => ({
 	LimitNotice: ({
 		title,
 		actionAttempted,
-		announce,
-		onAction
+		announce
 	}: {
 		title: string
 		actionAttempted: string
 		announce?: boolean
-		onAction?: () => void
 	}) => (
 		<div
 			role="note"
@@ -76,7 +74,6 @@ vi.mock('../../../upgrade/limit-notice', () => ({
 			data-announce={String(Boolean(announce))}
 		>
 			{title}
-			{onAction && <button onClick={onAction}>Update payment</button>}
 		</div>
 	)
 }))
@@ -396,7 +393,7 @@ describe('the status and its action', () => {
 			expect(notice?.getAttribute('data-announce')).toBe('true')
 		})
 
-		it('turns publishing off while a payment is due, until billing opens', () => {
+		it('turns publishing off while a payment is due, until the author comes back', () => {
 			fail({
 				publish: { steps: [] },
 				limit: { ...LIMIT, title: 'Payment required', limitKey: null }
@@ -404,7 +401,7 @@ describe('the status and its action', () => {
 			renderSignedIn('scene-1')
 			expect(shown.status?.disabledReason).toBe(LIMIT.body)
 
-			fireEvent.click(screen.getByText('Update payment'))
+			fireEvent.focus(window)
 			expect(shown.status?.disabledReason).toBeUndefined()
 		})
 
