@@ -154,6 +154,7 @@ export async function getPublicationCopy(
 			},
 			settings: rowToSceneSettings(copy.settings, copy.settings.hotspots),
 			settingsUpdatedAt: updatedAt,
+			optimizationSettings: copy.optimizationSettings,
 			assets: files.map(({ asset }) => asset)
 		}
 	}

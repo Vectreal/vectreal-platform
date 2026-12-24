@@ -12,7 +12,8 @@
  * Both answer 200 `{ settings }`, PATCH with the settings as stored.
  *
  * A PATCH is a save like the publisher's: the merged document goes through
- * the same parser, and live embeds show it at once. It never touches the
+ * the same parser, and live embeds show it at once, or once the scene is
+ * published while its saves are private (`keepLiveVersion`). It never touches the
  * scene's model, files, name, thumbnail or shadow bake. It
  * takes the scene's write lock, so a publisher save running at the same
  * moment makes it answer 409 `scene_busy` rather than interleave.

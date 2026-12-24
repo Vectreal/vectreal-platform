@@ -23,6 +23,7 @@ import {
 	capturedThumbnailFrameAtom,
 	currentLocationAtom,
 	environmentLoadFailedAtom,
+	lastSavedAtAtom,
 	saveLocationAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
@@ -298,6 +299,9 @@ export const useSceneSaveFlow = ({
 						hasOptimizationReportChanges ||
 						lacksModelCounts(latestSceneStats, currentSceneId),
 					initialSceneBytes: sceneInitialBytes,
+					promisedPrivate:
+						latestSceneStats?.sceneId === currentSceneId &&
+						latestSceneStats?.savesArePrivate,
 					targetProjectId: target?.targetProjectId,
 					targetFolderId: target?.targetFolderId
 				})
@@ -313,6 +317,22 @@ export const useSceneSaveFlow = ({
 
 			if (result && 'sceneId' in result && result.sceneId && !currentSceneId) {
 				setCurrentSceneId(result.sceneId)
+			}
+
+			if (result && 'updatedAt' in result) {
+				store.set(
+					lastSavedAtAtom,
+					typeof result.updatedAt === 'string' ? result.updatedAt : null
+				)
+			}
+			// The server holds what was sent, a new name included: that alone
+			// leaves the settings unchanged.
+			if (result?.unchanged && lastSavedSceneMeta) {
+				setLastSavedSceneMeta({
+					...lastSavedSceneMeta,
+					name: sceneMetaSnapshot.name,
+					description: sceneMetaSnapshot.description
+				})
 			}
 
 			if (result && !result.unchanged) {
@@ -434,6 +454,8 @@ export const useSceneSaveFlow = ({
 			savedPassRevision,
 			clientSceneBytes,
 			latestSceneStats,
+			lastSavedSceneMeta,
+			store,
 			setOptimizationRuntime,
 			setCurrentLocation,
 			setSaveLocation,

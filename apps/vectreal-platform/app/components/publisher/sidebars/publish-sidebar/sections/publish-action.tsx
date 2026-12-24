@@ -10,16 +10,20 @@ import {
 } from '../../../../../lib/stores/scene-optimization-store'
 import { PublishingSection } from '../../../../publishing/scene-publish-sections/publishing-section'
 import {
-	useDownloadExtras,
-	usePublishedFileState
-} from '../../../optimization/use-publish-size-projection'
+	usePublicationState,
+	useSavesArePrivate,
+	useUnpublishedSettings
+} from '../../../optimization/use-publication-state'
+import { useDownloadExtras } from '../../../optimization/use-publish-size-projection'
 
 import type { ScenePublishStateResponse } from '../../../../../types/api'
 import type { PublishSceneController } from './use-publish-scene'
 
-/** The footer's line while republishing would ship the same file. */
+/** The footer's line while publishing would change nothing. */
 export const UP_TO_DATE_NOTE =
 	'Up to date. Setting changes go live when you save.'
+export const UP_TO_DATE_PRIVATE_NOTE =
+	'Up to date. Changes go live when you publish.'
 
 /** Under the disabled Publish button while a publish runs. */
 export const PUBLISHING_REASON =
@@ -53,9 +57,8 @@ export const PublishAction: FC<PublishActionProps> = ({
 	const { optimizer } = useModelContext(true)
 	const hasUnsavedChanges = useAtomValue(hasUnsavedChangesAtom)
 	const setOptimizationRuntime = useSetAtom(optimizationRuntimeAtom)
-	// What visitors of the live scene download: an embed reads the saved
-	// settings, so an unsaved quality change is not what they get yet.
-	const downloadExtras = useDownloadExtras('saved')
+	// What visitors of the live scene download, not what is being edited.
+	const downloadExtras = useDownloadExtras('live')
 	const canPublish = Boolean(optimizer?.isReady)
 	// A save already running finishes before a publish starts.
 	const isSaveRunning = useAtomValue(runningOperationAtom) === 'save'
@@ -63,18 +66,19 @@ export const PublishAction: FC<PublishActionProps> = ({
 	const { isPublishing, error: publishError } = publish
 
 	/*
-	  Nothing publishing would change: the published file is what the saved
-	  scene, and anything unsaved here, would ship. Settings an embed reads
-	  live don't count; saving puts them on every embed. A publish from before
-	  the file was fingerprinted reads unknown, never current.
+	  Nothing publishing would change: visitors have what the saved scene, and
+	  anything unsaved here, would give them. A publish from before the file
+	  was fingerprinted reads unknown, never current.
 
 	  Republish stays on regardless. The fingerprint records what a publish
 	  asked for, not what it shipped, so a bake that failed or textures left
 	  uncompressed still read current, and only republishing retries them.
 	*/
-	const publishedFileState = usePublishedFileState()
-	const isUpToDate =
-		publishState.status === 'published' && publishedFileState === 'current'
+	const publicationState = usePublicationState()
+	const savesArePrivate = useSavesArePrivate()
+	const unpublishedSettings = useUnpublishedSettings()
+	const isPublished = publishState.status === 'published'
+	const isUpToDate = isPublished && publicationState === 'current'
 
 	// One line under the button: why the last try failed, that it would ship
 	// the same file, or what pressing it does first. While a publish runs,
@@ -82,10 +86,14 @@ export const PublishAction: FC<PublishActionProps> = ({
 	const note = publishError
 		? publishError
 		: isUpToDate
-			? UP_TO_DATE_NOTE
+			? savesArePrivate
+				? UP_TO_DATE_PRIVATE_NOTE
+				: UP_TO_DATE_NOTE
 			: hasUnsavedChanges
 				? 'Saves your latest changes first.'
-				: undefined
+				: isPublished && unpublishedSettings.length > 0
+					? `Not live yet: ${unpublishedSettings.join(', ')}.`
+					: undefined
 
 	// Revoking deletes the published GLB, so the size it gave the scene goes
 	// with it, here as on the server; what the scene stores describes it again.

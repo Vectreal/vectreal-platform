@@ -2,6 +2,7 @@ import { ContentType, HttpStatusCode } from '@vctrl/core'
 
 import type { SceneSummary } from '../components/dashboard/scene-card'
 import type { assets, sceneSettings } from '../db/schema'
+import type { SceneVersion } from '../lib/domain/scene/unpublished-changes'
 import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
 import type { User } from '@supabase/supabase-js'
@@ -209,8 +210,6 @@ export interface SaveSceneSettingsResponse {
 	readonly stats: SceneStatsData | null
 	readonly currentLocation?: SceneCurrentLocation
 	readonly unchanged?: boolean
-	/** Whether visitors keep the published version until the next publish. */
-	readonly savesArePrivate: boolean
 	readonly [key: string]: unknown
 }
 
@@ -218,8 +217,6 @@ export interface PublishSceneResponse {
 	readonly sceneId: string
 	readonly stats: SceneStatsData | null
 	readonly asset?: unknown
-	/** As on a save, for the ones after this publish. */
-	readonly savesArePrivate: boolean
 	readonly [key: string]: unknown
 }
 
@@ -381,6 +378,16 @@ export interface SceneStatsData {
 	 * bake, loading thumbnail, marker artwork. See `sceneDownloadBytes`.
 	 */
 	readonly sideAssetBytes?: number
+	/**
+	 * Whether visitors keep the live version until the next publish when the
+	 * scene is saved. False, the default, while a save goes live by itself.
+	 */
+	readonly savesArePrivate?: boolean
+	/**
+	 * What visitors see while saved changes wait for a publish. Null while the
+	 * saved scene is what they see, or nothing is published.
+	 */
+	readonly live?: SceneVersion | null
 	readonly appliedOptimizations?: string[] | null
 	readonly optimizationSettings?: Optimizations | null
 	// Extended persisted metrics that do not fit the snapshot count schema.

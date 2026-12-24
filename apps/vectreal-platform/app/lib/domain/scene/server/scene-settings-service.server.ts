@@ -38,6 +38,7 @@ import {
 } from '../embed-asset-policy'
 import { findNewRemoteArtwork } from '../hotspot-artwork'
 import { describePublishSource, publishSourceMatches } from '../publish-source'
+import { sameForVisitors, sameSceneText } from '../same-for-visitors'
 import { isUrlServedSceneAsset } from '../scene-asset-roles'
 import { haveSceneSettingsChanged } from '../scene-settings-comparison'
 import { keepLiveVersion, savesArePrivate } from './live-scene-copy.server'
@@ -67,6 +68,24 @@ import type {
 	OptimizationReport,
 	Optimizations
 } from '@vctrl/core'
+
+/** Asset ids in one list and not the other. */
+const swappedIds = (before: string[], after: string[]) =>
+	[...before, ...after].filter(
+		(id) => !(before.includes(id) && after.includes(id))
+	)
+
+async function readAssetNames(
+	tx: SceneSettingsTransaction,
+	assetIds: string[]
+): Promise<string[]> {
+	if (assetIds.length === 0) return []
+	const rows = await tx
+		.select({ name: assets.name })
+		.from(assets)
+		.where(inArray(assets.id, assetIds))
+	return rows.map(({ name }) => name)
+}
 
 /** Every file a scene's publication uses: its GLB and its live copy's. */
 async function getPublicationAssetIds(
@@ -261,14 +280,14 @@ class SceneSettingsService {
 	}
 
 	async saveSceneSettingsFromAssetIds(params: SaveSceneFromAssetIdsParams) {
-		const { settings, removedAssetIds, isPrivate } = await this.db.transaction(
-			(tx) => this.saveSceneSettingsWithin(tx, params)
+		const { settings, removedAssetIds } = await this.db.transaction((tx) =>
+			this.saveSceneSettingsWithin(tx, params)
 		)
 
 		// Post-commit so storage deletes stay out of the DB transaction.
 		await this.collectUnreferencedAssets(removedAssetIds)
 
-		return { ...settings, savesArePrivate: isPrivate }
+		return settings
 	}
 
 	/**
@@ -286,7 +305,7 @@ class SceneSettingsService {
 		params: SaveSceneFromAssetIdsParams
 	) {
 		const saveResult = await this.saveInTransaction(tx, params)
-		const { unchanged } = saveResult
+		const unchanged = 'unchanged' in saveResult && saveResult.unchanged
 
 		const name = params.meta.name?.trim()
 		if (name) {
@@ -308,13 +327,11 @@ class SceneSettingsService {
 				.where(eq(scenes.id, params.scene.sceneId))
 		}
 
-		const { isPrivate } = saveResult
 		return unchanged
-			? { settings: saveResult.settings, removedAssetIds: [], isPrivate }
+			? { settings: saveResult, removedAssetIds: [] as string[] }
 			: {
-					settings: saveResult.settings,
-					removedAssetIds: saveResult.removedAssetIds,
-					isPrivate
+					settings: saveResult.savedSettings,
+					removedAssetIds: saveResult.removedAssetIds ?? []
 				}
 	}
 
@@ -360,9 +377,6 @@ class SceneSettingsService {
 		const { sceneId, userId } = scene
 
 		const storedScene = await lockScene(tx, scene)
-		const isPrivate = await keepLiveVersion(tx, sceneId, {
-			promised: promisedPrivate
-		})
 		await this.assertAssetsBelongToProject(
 			linkedAssetIdsOf(params),
 			scene.projectId,
@@ -456,6 +470,30 @@ class SceneSettingsService {
 				)
 			)
 
+		// The last read and refusal are behind, the first write is ahead: a save
+		// that writes nothing takes no copy, or the scene would keep saving
+		// privately with nothing waiting.
+		if (
+			storedScene &&
+			!(
+				existingSettings &&
+				sameForVisitors({
+					scene: storedScene,
+					meta,
+					stored: { settings: existingSettings, hotspots: existingHotspots },
+					settings,
+					swappedAssetNames: await readAssetNames(
+						tx,
+						swappedIds(existingAssetIds, linkedAssetIds)
+					),
+					storedOptimizations: existingStats?.optimizationSettings,
+					optimizations: optimizationSettings
+				})
+			)
+		) {
+			await keepLiveVersion(tx, sceneId, { promised: promisedPrivate })
+		}
+
 		if (
 			existingSettings &&
 			!settingsChanged &&
@@ -463,11 +501,7 @@ class SceneSettingsService {
 			!optimizationSettingsChanged &&
 			!hasLocationChange
 		) {
-			return {
-				settings: { ...existingSettings, unchanged: true as const },
-				unchanged: true as const,
-				isPrivate
-			}
+			return { ...existingSettings, unchanged: true }
 		}
 
 		// Assets this scene no longer links (superseded bake/thumbnail, textures
@@ -505,12 +539,7 @@ class SceneSettingsService {
 			})
 		}
 
-		return {
-			settings: savedSettings,
-			unchanged: false as const,
-			removedAssetIds,
-			isPrivate
-		}
+		return { savedSettings, unchanged: false as const, removedAssetIds }
 	}
 
 	/**
@@ -779,10 +808,7 @@ class SceneSettingsService {
 		// `selectUnreferencedAssetIds` sees its rows and keeps those.
 		await this.collectUnreferencedAssets(published.releasedAssetIds)
 
-		return {
-			...published.record,
-			savesArePrivate: published.savesArePrivate
-		}
+		return published.record
 	}
 
 	/**
@@ -826,8 +852,7 @@ class SceneSettingsService {
 			madeFrom &&
 			(madeFrom.settingsUpdatedAt !==
 				(latestSettings?.updatedAt.toISOString() ?? null) ||
-				madeFrom.name !== storedScene?.name ||
-				madeFrom.description !== (storedScene?.description ?? ''))
+				!sameSceneText(madeFrom, storedScene))
 		) {
 			throw new NewerSaveError()
 		}
@@ -836,10 +861,11 @@ class SceneSettingsService {
 		// what this GLB was exported from.
 		const sourceFingerprint = await readPublishSource(tx, sceneId)
 
+		// Exactly equal, where the status compares leniently: a description from
+		// before it named the bakes cannot say the live GLB carries them.
 		const liveModelStillFits =
-			outgoing?.sourceFingerprint &&
-			sourceFingerprint &&
-			publishSourceMatches(outgoing.sourceFingerprint, sourceFingerprint)
+			sourceFingerprint !== null &&
+			outgoing?.sourceFingerprint === sourceFingerprint
 		if (!newAssetId && !liveModelStillFits) throw new ModelFileRequiredError()
 		const publishedAssetId = newAssetId ?? outgoing.assetId
 
@@ -851,10 +877,7 @@ class SceneSettingsService {
 				sceneId,
 				assetId: publishedAssetId,
 				sceneSettingsId: latestSettings?.id,
-				// It says what the GLB was made from, so it stays with the GLB.
-				sourceFingerprint: newAssetId
-					? sourceFingerprint
-					: outgoing.sourceFingerprint,
+				sourceFingerprint,
 				publishedBy: userId
 			})
 			.returning()
@@ -888,9 +911,7 @@ class SceneSettingsService {
 
 		return {
 			record: { ...publishedRecord, asset: assetRecord ?? null },
-			releasedAssetIds,
-			// Asked again: the copy went with the old publication.
-			savesArePrivate: await savesArePrivate(tx, sceneId)
+			releasedAssetIds
 		}
 	}
 
@@ -1007,8 +1028,8 @@ class SceneSettingsService {
 					}
 				)
 			}
-			const live =
-				(await getPublicationCopy(tx, sceneId))?.live ?? (await saved())
+			const copy = (await getPublicationCopy(tx, sceneId))?.live
+			const live = copy ?? (await saved())
 			const servedBesideModelBytes = live
 				? sideAssetBytes(
 						selectEmbedServableAssets({
@@ -1026,6 +1047,15 @@ class SceneSettingsService {
 			return {
 				...stats,
 				currentSceneBytes: published?.fileSize ?? null,
+				savesArePrivate: await savesArePrivate(tx, sceneId),
+				live: copy
+					? {
+							name: copy.meta.name,
+							description: copy.meta.description,
+							settings: copy.settings,
+							optimizationSettings: copy.optimizationSettings
+						}
+					: null,
 				publishedIsCurrent,
 				sideAssetBytes: servedBesideModelBytes
 			}

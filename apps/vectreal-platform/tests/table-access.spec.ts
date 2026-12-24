@@ -147,8 +147,7 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 	'lib/domain/asset/asset-storage.server.ts': {
 		getProjectOrganizationId: 'finds whose storage a resolved project uses',
 		findSceneThumbnailAsset: 'is called with a scene already found',
-		isReferencedSql: 'tells whether anything still uses a file',
-		selectUnreferencedAssetIds: 'tells whether anything still uses a file'
+		isReferencedSql: 'tells whether anything still uses a file'
 	},
 
 	// For one organization, after asking for the person's role in it

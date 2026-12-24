@@ -36,26 +36,28 @@ import {
 /**
  * What the scene's environment map adds to a visitor's download, at the
  * quality the scene is set to (not one the Lighting tool is only comparing):
- * as edited, or as last saved, which is what a live embed reads.
+ * as edited, or as a live embed reads it.
  */
 export function useEnvironmentMapBytes(
-	settings: 'edited' | 'saved' = 'edited'
+	settings: 'edited' | 'live' = 'edited'
 ): number | null {
 	const lighting = useAtomValue(lightingAtom)
 	const environment = useAtomValue(environmentAtom)
 	const lastSaved = useAtomValue(lastSavedSettingsAtom)
+	const { latestSceneStats } = useAtomValue(optimizationRuntimeAtom)
+	const live = latestSceneStats?.live?.settings ?? lastSaved
 	return sceneEnvironmentBytes(
-		settings === 'saved' && lastSaved ? lastSaved : { lighting, environment }
+		settings === 'live' && live ? live : { lighting, environment }
 	)
 }
 
 /**
  * What a visitor downloads besides the model: the environment map (as
  * `useEnvironmentMapBytes` reads it) and the files an embed fetches beside
- * the GLB, which the server measured from the saved scene.
+ * the GLB, which the server measured from what visitors get.
  */
 export function useDownloadExtras(
-	settings: 'edited' | 'saved' = 'edited'
+	settings: 'edited' | 'live' = 'edited'
 ): DownloadExtras {
 	const environmentBytes = useEnvironmentMapBytes(settings)
 	const sideAssetBytes =
@@ -89,8 +91,8 @@ export function useCompressesTexturesForGpu(): boolean {
  * The server answers for the saved scene; what it cannot see is anything this
  * tab has not saved yet that changes the file, which is an optimization change
  * (asked the way the unsaved-changes check asks it), the GPU texture switch or
- * what the lighting bakes in. Every other unsaved edit is a setting, and an
- * embed reads those live once saved, so it leaves the published file current.
+ * what the lighting bakes in. Every other edit is a setting, which leaves the
+ * file as it is; `usePublicationState` answers for those.
  *
  * Stats answer only for the scene they were read for: right after switching
  * scenes they still describe the last one until the new scene hydrates.
@@ -157,12 +159,12 @@ export function usePublishedFileIsCurrent(): boolean {
 /**
  * The live scene's download size while publishing now would ship something
  * else, or might: the published file with the side files and map an embed
- * reads from the saved settings. Null for a scene that is not published, and
+ * reads with it. Null for a scene that is not published, and
  * while the published file is known current, when the one size shown is it.
  */
 export function useLiveDownloadBytes(): null | number {
 	const isCurrent = usePublishedFileIsCurrent()
-	const savedExtras = useDownloadExtras('saved')
+	const savedExtras = useDownloadExtras('live')
 	const publishedBytes = useAtomValue(optimizationRuntimeAtom).latestSceneStats
 		?.currentSceneBytes
 	return isCurrent ? null : sceneDownloadBytes(publishedBytes, savedExtras)

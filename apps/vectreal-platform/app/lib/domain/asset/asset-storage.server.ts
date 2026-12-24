@@ -8,7 +8,6 @@ import {
 	desc,
 	eq,
 	inArray,
-	isNotNull,
 	lt,
 	not,
 	sql
@@ -699,36 +698,13 @@ export async function selectUnreferencedAssetIds(
 		return []
 	}
 
-	const [attached, published, thumbnails, live] = await Promise.all([
-		db
-			.selectDistinct({ assetId: sceneAssets.assetId })
-			.from(sceneAssets)
-			.where(inArray(sceneAssets.assetId, assetIds)),
-		db
-			.selectDistinct({ assetId: scenePublished.assetId })
-			.from(scenePublished)
-			.where(inArray(scenePublished.assetId, assetIds)),
-		db
-			.select({ assetId: thumbnailAssetIdSql })
-			.from(scenes)
-			.where(
-				and(
-					isNotNull(scenes.thumbnailUrl),
-					inArray(thumbnailAssetIdSql, assetIds)
-				)
-			),
-		db
-			.selectDistinct({ assetId: scenePublishedAssets.assetId })
-			.from(scenePublishedAssets)
-			.where(inArray(scenePublishedAssets.assetId, assetIds))
-	])
-
-	const referenced = new Set([
-		...attached.map((row) => row.assetId),
-		...published.map((row) => row.assetId),
-		...thumbnails.map((row) => row.assetId),
-		...live.map((row) => row.assetId)
-	])
+	// One statement, so one moment: a private save moves a file's reference
+	// from one of the four to another, and two reads around it see neither.
+	const rows = await db
+		.select({ id: assets.id })
+		.from(assets)
+		.where(and(inArray(assets.id, assetIds), isReferencedSql()))
+	const referenced = new Set(rows.map((row) => row.id))
 
 	return assetIds.filter((assetId) => !referenced.has(assetId))
 }

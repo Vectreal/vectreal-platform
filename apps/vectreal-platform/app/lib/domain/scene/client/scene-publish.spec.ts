@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { publishSceneFromGlb } from './scene-publish'
+import { publishSceneFromGlb, publishWithLiveModel } from './scene-publish'
 
 const mocks = vi.hoisted(() => ({ postFormWithProgress: vi.fn() }))
 
 vi.mock('./post-form-with-progress', () => ({
 	postFormWithProgress: mocks.postFormWithProgress
 }))
+
+const MADE_FROM = {
+	settingsUpdatedAt: '2026-06-01T10:00:00.000Z',
+	name: 'Chair',
+	description: ''
+}
 
 const json = (body: unknown) =>
 	new Response(JSON.stringify(body), {
@@ -34,6 +40,7 @@ describe('publishSceneFromGlb', () => {
 
 		const { publishState } = await publishSceneFromGlb({
 			sceneId: 's1',
+			madeFrom: MADE_FROM,
 			csrfToken: 'csrf-token',
 			baseFileName: 'scene',
 			glbData: new Uint8Array(7)
@@ -42,6 +49,9 @@ describe('publishSceneFromGlb', () => {
 		expect(publishState.publishedAssetSizeBytes).toBe(42)
 		const commit = fetchSpy.mock.calls[0][1].body as FormData
 		expect(commit.has('currentSceneBytes')).toBe(false)
+		expect(commit.get('publishedAssetId')).toBe('a1')
+		expect(commit.has('model')).toBe(false)
+		expect(commit.get('savedAt')).toBe(MADE_FROM.settingsUpdatedAt)
 		const upload = mocks.postFormWithProgress.mock.calls[0][1] as FormData
 		expect([upload.get('csrf'), commit.get('csrf')]).toEqual([
 			'csrf-token',
@@ -72,6 +82,7 @@ describe('publishSceneFromGlb', () => {
 
 		await publishSceneFromGlb({
 			sceneId: 's1',
+			madeFrom: MADE_FROM,
 			csrfToken: 'csrf-token',
 			baseFileName: 'scene',
 			glbData: new Uint8Array(7),
@@ -85,5 +96,54 @@ describe('publishSceneFromGlb', () => {
 			'committing',
 			'commit request'
 		])
+	})
+})
+
+describe('publishWithLiveModel', () => {
+	afterEach(() => vi.unstubAllGlobals())
+
+	const publish = async (body: unknown, status = 200) => {
+		const fetchSpy = vi.fn(
+			async (_url: string, _init: { body: FormData }) =>
+				new Response(JSON.stringify(body), { status })
+		)
+		vi.stubGlobal('fetch', fetchSpy)
+		const result = publishWithLiveModel({
+			sceneId: 's1',
+			csrfToken: 'csrf-token',
+			madeFrom: MADE_FROM
+		})
+		return { result, sent: fetchSpy.mock.calls[0][1].body }
+	}
+
+	it('sends no model, and the save it is made from', async () => {
+		const { result, sent } = await publish({
+			success: true,
+			data: { sceneId: 's1', assetId: 'live-glb' }
+		})
+
+		expect((await result)?.publishState.publishedAssetId).toBe('live-glb')
+		expect(sent.get('model')).toBe('live')
+		expect(sent.has('publishedAssetId')).toBe(false)
+		expect([sent.get('savedName'), sent.get('savedDescription')]).toEqual([
+			'Chair',
+			''
+		])
+	})
+
+	it('answers null when the scene needs its model published again', async () => {
+		const { result } = await publish(
+			{ success: false, error: 'No', code: 'model_file_required' },
+			409
+		)
+		expect(await result).toBeNull()
+	})
+
+	it('throws any other refusal, such as a newer save', async () => {
+		const { result } = await publish(
+			{ success: false, error: 'Someone saved this scene' },
+			409
+		)
+		await expect(result).rejects.toThrow('Someone saved this scene')
 	})
 })

@@ -51,7 +51,7 @@ export async function savesArePrivate(
 /**
  * Call before writing to a stored scene, under its lock. When the write is to
  * stay private and the published scene has no copy yet, takes one of what
- * visitors see at this moment. Answers whether the write stays private.
+ * visitors see at this moment.
  *
  * `promised` is true when the page told the person so. It is kept whatever
  * this server's setting says, because servers restart one after another when
@@ -61,15 +61,14 @@ export async function keepLiveVersion(
 	tx: SceneSettingsTransaction,
 	sceneId: string,
 	{ promised = false }: { promised?: boolean } = {}
-): Promise<boolean> {
-	if (!promised && !(await savesArePrivate(tx, sceneId))) return false
+): Promise<void> {
+	if (!promised && !(await savesArePrivate(tx, sceneId))) return
 
 	const [publication] = await tx
 		.select({ copy: scenePublished.liveCopy })
 		.from(scenePublished)
 		.where(eq(scenePublished.sceneId, sceneId))
 	if (publication && !publication.copy) await takeLiveCopy(tx, sceneId)
-	return true
 }
 
 /** Stores the saved scene, as `tx` sees it, as what visitors keep getting. */

@@ -16,10 +16,9 @@ import type {
  * Describes what a publish of a saved scene is made from, so the server can
  * tell whether the file it published is still the one publishing would ship.
  *
- * Publishing freezes only the GLB. An embed reads the scene's settings live,
- * so a settings save is already on every embed and is deliberately left out
- * here: counting it would report changes as unpublished that visitors already
- * see. What the GLB depends on is the model document (its glTF JSON, buffers
+ * It is about the GLB alone. Settings, name and markers reach visitors beside
+ * it, so they are left out here, and a change to them never needs a new file;
+ * `describeUnpublishedChanges` names those. What the GLB depends on is the model document (its glTF JSON, buffers
  * and textures), what publish encodes it with: Draco, and GPU texture
  * compression, which is a presentation setting but changes the file; and
  * what it bakes in, from the lighting, null when nothing is baked.

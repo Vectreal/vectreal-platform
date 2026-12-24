@@ -1,7 +1,7 @@
 import { cn } from '@shared/utils'
 
 import { SCENE_STATUS_DOT } from '../../dashboard/scene-status'
-import { usePublishedFileState } from '../optimization/use-publish-size-projection'
+import { usePublicationState } from '../optimization/use-publication-state'
 
 import type { FC } from 'react'
 
@@ -22,10 +22,10 @@ export const PublicationStatus: FC<PublicationStatusProps> = ({
 	isPublished,
 	className
 }) => {
-	const publishedFile = usePublishedFileState()
+	const publication = usePublicationState()
 	const label = !isPublished
 		? 'Draft'
-		: publishedFile === 'changed'
+		: publication === 'changed'
 			? 'Unpublished changes'
 			: 'Published'
 

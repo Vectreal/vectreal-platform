@@ -54,8 +54,11 @@ const PUBLISH_STEP_ORDER: PublishStepKey[] = [
 ]
 
 export type PublishProgressEvent =
-	/** `saves`: unsaved changes are saved first, reported as a save's events. */
-	| { type: 'publish-started'; saves: boolean }
+	/**
+	 * `saves`: unsaved changes are saved first, reported as a save's events.
+	 * `keepsModel`: the live file stays, so nothing is exported or uploaded.
+	 */
+	| { type: 'publish-started'; saves: boolean; keepsModel?: boolean }
 	/**
 	 * A step runs, with how far it has come where that is known: a bake
 	 * counts its share drawn out of 1, textures count, the upload counts
@@ -203,11 +206,10 @@ const reducePublishProgress = (
 			files: [],
 			message: null,
 			publish: {
-				steps: [
-					waitingStep('export'),
-					waitingStep('upload'),
-					waitingStep('commit')
-				]
+				steps: (event.keepsModel
+					? (['commit'] as const)
+					: (['export', 'upload', 'commit'] as const)
+				).map(waitingStep)
 			}
 		}
 	}

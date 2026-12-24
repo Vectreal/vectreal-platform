@@ -9,6 +9,7 @@ import { createBillingLimitErrorFromResponse } from '../../lib/domain/billing/cl
 import {
 	capturedThumbnailFrameAtom,
 	environmentFilesOf,
+	lastSavedAtAtom,
 	settledEnvironmentAtom
 } from '../../lib/stores/publisher-config-store'
 import { dispatchSaveProgressAtom } from '../../lib/stores/save-progress-store'
@@ -101,6 +102,7 @@ interface HarnessApi {
 	saveSceneSettings: () => Promise<
 		SaveSceneResult | { unchanged: true } | undefined
 	>
+	rename: (name: string) => void
 	setCurrentSettings: (settings: SceneSettings) => void
 	setLastSavedSettings: (settings: SceneSettings | null) => void
 	getLastSavedSettings: () => SceneSettings | null
@@ -214,6 +216,7 @@ function SceneSaveFlowHarness({
 	useEffect(() => {
 		apiRef.current = {
 			saveSceneSettings: () => saveSceneSettings(),
+			rename: (name) => setSceneMetaState((prev) => ({ ...prev, name })),
 			setCurrentSettings,
 			setLastSavedSettings,
 			getLastSavedSettings: () => lastSavedSettings,
@@ -679,6 +682,74 @@ describe('useSceneSaveFlow', () => {
 		)
 		// What opening the next scene compares against.
 		expect(apiRef.current?.getSavedPassRevision()).toBe(1)
+	})
+
+	it.each([
+		[true, 'scene-1', true],
+		[false, 'scene-1', false],
+		// Stats of the scene open before say nothing about this one.
+		[true, 'scene-2', false]
+	])(
+		'says so with the save when the page promised it stays private (%s, %s)',
+		async (savesArePrivate, sceneId, promisedPrivate) => {
+			const apiRef: { current: HarnessApi | null } = { current: null }
+			renderHarnessWith({
+				apiRef,
+				initialCurrentSettings: createSettings(2),
+				initialLastSavedSettings: createSettings(1),
+				initialStats: { sceneId, savesArePrivate } as SceneStatsData
+			})
+			mockExecuteSceneSaveOrchestrator.mockResolvedValue({ unchanged: true })
+
+			await act(async () => {
+				await apiRef.current?.saveSceneSettings()
+			})
+
+			expect(
+				mockExecuteSceneSaveOrchestrator.mock.calls[0][0].options
+			).toMatchObject({ promisedPrivate })
+		}
+	)
+
+	it('counts a name saved with unchanged settings as saved', async () => {
+		const apiRef: { current: HarnessApi | null } = { current: null }
+		renderHarnessWith({
+			apiRef,
+			initialCurrentSettings: createSettings(1),
+			initialLastSavedSettings: createSettings(1)
+		})
+		// Answered later, as a server does, so the page renders in between.
+		const answer = createDeferred<{ unchanged: true }>()
+		mockExecuteSceneSaveOrchestrator.mockReturnValue(answer.promise)
+		await act(async () => apiRef.current?.rename('Renamed'))
+		expect(apiRef.current?.getHasUnsavedChanges()).toBe(true)
+
+		let saving: Promise<unknown> | undefined
+		await act(async () => {
+			saving = apiRef.current?.saveSceneSettings()
+		})
+		await act(async () => {
+			answer.resolve({ unchanged: true })
+			await saving
+		})
+
+		expect(apiRef.current?.getHasUnsavedChanges()).toBe(false)
+	})
+
+	it('keeps the time the server gave the save, an unchanged one too', async () => {
+		const apiRef = renderHarness()
+		mockExecuteSceneSaveOrchestrator.mockResolvedValue({
+			unchanged: true,
+			updatedAt: '2026-06-01T10:00:00.000Z'
+		})
+
+		await act(async () => {
+			await apiRef.current?.saveSceneSettings()
+		})
+
+		expect(getDefaultStore().get(lastSavedAtAtom)).toBe(
+			'2026-06-01T10:00:00.000Z'
+		)
 	})
 
 	describe('the model counts a scene page shows', () => {

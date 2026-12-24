@@ -48,3 +48,19 @@ describe('the scene a first save made', () => {
 		)
 	})
 })
+
+/*
+  A source guard for the same reason. Without the time, a publish of a scene
+  just opened would name no save, and be refused as if somebody had saved it.
+*/
+describe('the scene the route opens', () => {
+	it('keeps the time of the save it shows', () => {
+		const source = readFileSync(
+			join(import.meta.dirname, 'use-scene-source.ts'),
+			'utf8'
+		)
+		expect(source).toMatch(
+			/setLastSavedSceneMeta\(meta\)\s*setLastSavedAt\(manifest\.settingsUpdatedAt\)/
+		)
+	})
+})

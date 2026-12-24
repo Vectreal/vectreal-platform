@@ -8,6 +8,7 @@ import {
 } from '../../constants/viewer-defaults'
 import { resolveDefaultSceneCameraId } from '../../lib/domain/scene/scene-camera'
 import {
+	lastSavedAtAtom,
 	lastSavedSceneIdAtom,
 	lastSavedSceneMetaAtom,
 	lastSavedSettingsAtom,
@@ -190,6 +191,7 @@ export function useResetSceneState() {
 	const setSceneMetaState = useSetAtom(sceneMetaAtom)
 	const setLastSavedSettings = useSetAtom(lastSavedSettingsAtom)
 	const setLastSavedSceneMeta = useSetAtom(lastSavedSceneMetaAtom)
+	const setLastSavedAt = useSetAtom(lastSavedAtAtom)
 	const setLastSavedSceneId = useSetAtom(lastSavedSceneIdAtom)
 	const resetSceneHistory = useSetAtom(resetSceneHistoryAtom)
 
@@ -220,6 +222,7 @@ export function useResetSceneState() {
 		setSceneMetaState(sceneMetaInitialState)
 		setLastSavedSettings(null)
 		setLastSavedSceneMeta(null)
+		setLastSavedAt(null)
 		setLastSavedSceneId(null)
 		resetSceneHistory()
 	}, [
@@ -230,6 +233,7 @@ export function useResetSceneState() {
 		setCameraToolPath,
 		setMaterialVariantPreview,
 		setKeptOriginal,
+		setLastSavedAt,
 		setLastSavedSceneId,
 		setLastSavedSceneMeta,
 		setLastSavedSettings,

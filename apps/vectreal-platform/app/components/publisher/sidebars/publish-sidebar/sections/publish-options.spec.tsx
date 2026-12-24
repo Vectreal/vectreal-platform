@@ -6,6 +6,7 @@
  */
 import { Document } from '@gltf-transform/core'
 import {
+	cleanup,
 	act,
 	fireEvent,
 	render,
@@ -39,12 +40,14 @@ import {
 } from '../../../../../lib/stores/scene-optimization-store'
 import {
 	lightingAtom,
-	presentationAtom
+	presentationAtom,
+	sceneViewerSettingsAtom
 } from '../../../../../lib/stores/scene-settings-store'
 import {
 	PUBLISHING_REASON,
 	PublishAction,
-	UP_TO_DATE_NOTE
+	UP_TO_DATE_NOTE,
+	UP_TO_DATE_PRIVATE_NOTE
 } from './publish-action'
 import { PublishOptions } from './publish-options'
 import { usePublishScene } from './use-publish-scene'
@@ -1381,6 +1384,32 @@ describe('Up to date', () => {
 		expect(upToDate()).not.toBeNull()
 		// A failed bake or uncompressed textures still fingerprint as current.
 		expect(action()).toBeEnabled()
+	})
+
+	it('says what a private save waits for, and names what is not live yet', () => {
+		const priv = (live: unknown) => (store: ReturnType<typeof createStore>) =>
+			store.set(optimizationRuntimeAtom, (state) => ({
+				...state,
+				latestSceneStats: {
+					...state.latestSceneStats,
+					savesArePrivate: true,
+					live
+				} as never
+			}))
+
+		renderFooter('published', true, priv(null))
+		expect(screen.getByText(UP_TO_DATE_PRIVATE_NOTE)).toBeVisible()
+		expect(upToDate()).toBeNull()
+		cleanup()
+
+		renderFooter('published', true, (store) =>
+			priv({
+				name: 'Another name',
+				description: '',
+				settings: store.get(sceneViewerSettingsAtom)
+			})(store)
+		)
+		expect(screen.getByText('Not live yet: Name.')).toBeVisible()
 	})
 
 	it('stays quiet once the saved scene would ship another file', () => {
