@@ -1,5 +1,6 @@
 import {
 	DOCS_PAGE_COPY,
+	HOME_PAGE_COPY,
 	OPEN_SOURCE_PACKAGES
 } from '../../constants/product-copy'
 import { CONVERT_INDEX_PATH } from '../convert/convert-pairs'
@@ -163,8 +164,8 @@ export const ACCOUNT: readonly SiteLink[] = [
 ]
 
 export const FOOTER = {
-	/** The footer's sign-off, not the site's description: `PLATFORM_TAGLINE` still describes the product to search and llms.txt. */
-	tagline: 'Publish your vision.',
+	/** The home page's headline, on every page. Not the site's description: `PLATFORM_TAGLINE` describes the product to search and llms.txt. */
+	tagline: HOME_PAGE_COPY.hero.heading.join(' '),
 	sections: [
 		SITE_SECTIONS.product,
 		SITE_SECTIONS.openSource,
