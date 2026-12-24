@@ -130,7 +130,6 @@ export type SceneSettingsAction =
 	| 'upload-scene-gltf'
 	| 'upload-published-glb'
 	| 'update-scene-metadata'
-	| 'update-scene-presentation'
 
 /*
  * The content-mutation types that lived here moved to

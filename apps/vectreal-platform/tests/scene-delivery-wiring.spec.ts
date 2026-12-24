@@ -188,13 +188,13 @@ describe('the preview POST', () => {
 	})
 })
 
-describe('the presentation action', () => {
+describe('the metadata action, which a dashboard form posts', () => {
 	const route = read('routes/api/scenes.$sceneId.ts')
-	const block = route.slice(route.lastIndexOf("'update-scene-presentation': {"))
+	const block = route.slice(route.lastIndexOf("'update-scene-metadata': {"))
 
 	it('checks CSRF, then the route, before any action runs', () => {
 		expect(block).toMatch(
-			/^'update-scene-presentation': \{\s*csrf: 'token',\s*parse: parseRouteScene,/
+			/^'update-scene-metadata': \{\s*csrf: 'token',\s*parse: parseRouteScene,/
 		)
 		const dispatch = [
 			'const authResult = await getAuthUser(request)',
@@ -205,63 +205,6 @@ describe('the presentation action', () => {
 		].map((step) => route.lastIndexOf(step))
 		expect(dispatch.every((index) => index > -1)).toBe(true)
 		expect([...dispatch].sort((a, b) => a - b)).toEqual(dispatch)
-	})
-
-	it.each(['update-scene-metadata', 'update-scene-presentation'])(
-		'%s, which a dashboard form posts, asks for its token',
-		(action) => {
-			expect(route).toMatch(
-				new RegExp(
-					`'${action}': \\{\\s*csrf: 'token',\\s*parse: parseRouteScene,`
-				)
-			)
-		}
-	)
-
-	it('resolves the scene, then parses, then writes', () => {
-		const order = [
-			"onScene(\n\t\t\t'scene:update'",
-			'SceneSettingsParser.parseScenePresentationUpdate(fields)',
-			'await updateScenePresentation('
-		].map((step) => block.indexOf(step))
-
-		expect(order.every((index) => index > -1)).toBe(true)
-		expect([...order].sort((a, b) => a - b)).toEqual(order)
-	})
-
-	// The parser's refusal is pinned in scene-settings-route-actions.parser.spec.ts.
-	it('returns the parser refusal as it is', () => {
-		expect(block).toMatch(
-			/if \(presentation instanceof Response\) return presentation/
-		)
-	})
-
-	it('writes under the scene write lock, and a scene with no settings row is a 404', () => {
-		expect(block).toMatch(
-			/await runWithSceneWriteLock\(\s*scene\.sceneId,\s*`[^`]*`,\s*async \(\) => \{\s*const updated = await updateScenePresentation\(/
-		)
-		expect(block).toMatch(
-			/return updated\s*\?\s*ApiResponse\.success\(\{ presentation: updated \}\)\s*:\s*ApiResponse\.notFound\('Scene not found'\)/
-		)
-	})
-})
-
-describe('the presentation write', () => {
-	const repository = read(
-		'lib/domain/scene/server/scene-settings-repository.server.ts'
-	)
-	const write = repository.slice(
-		repository.indexOf('export async function updateScenePresentation(')
-	)
-
-	it('merges into the stored JSON in one statement and moves the ETag', () => {
-		expect(write).toMatch(
-			/^[\s\S]{0,700}?\(coalesce\(\$\{sceneSettings\.presentation\}::jsonb, '\{\}'::jsonb\) \|\| \$\{JSON\.stringify\(patch\)\}::jsonb\)::json/
-		)
-		expect(write).toMatch(/^[\s\S]{0,800}?updatedAt: sql`now\(\)`/)
-		expect(write).toMatch(
-			/^[\s\S]{0,900}?\.where\(eq\(sceneSettings\.sceneId, scene\.sceneId\)\)/
-		)
 	})
 })
 
@@ -558,9 +501,6 @@ describe('the scene mutations', () => {
 		)
 		expect(mapped).toBeGreaterThan(-1)
 		expect(mapped).toBeLessThan(outerCatch.indexOf('reportServerError('))
-		expect(caseBody('update-scene-presentation')).toMatch(
-			/\} catch \(error\) \{\s*if \(error instanceof SceneChangedError\) throw error\s*reportServerError\(/
-		)
 	})
 
 	it('maps a billing refusal before reporting an error', () => {

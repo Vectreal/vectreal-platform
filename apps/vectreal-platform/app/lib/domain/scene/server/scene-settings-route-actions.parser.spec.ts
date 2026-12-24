@@ -2,7 +2,7 @@ import { SceneSettingsParser } from './scene-settings.parser.server'
 
 /**
  * The three actions `routes/api/scenes.$sceneId.ts` used to parse inline:
- * the metadata edit, the presentation write, and the ids an upload names.
+ * the metadata edit, and the ids an upload names.
  * Moved verbatim; these pin what the route did.
  */
 
@@ -41,25 +41,6 @@ describe('the scene metadata edit', () => {
 			'Scene name is required'
 		)
 	})
-})
-
-describe('the presentation write', () => {
-	const parse = SceneSettingsParser.parseScenePresentationUpdate
-
-	it('keeps only the fields the app understands', () => {
-		expect(
-			parse({ presentation: { showLoadingThumbnail: true, other: 1 } })
-		).toEqual({ showLoadingThumbnail: true })
-	})
-
-	it.each([undefined, 'x', [], {}, { other: 1 }])(
-		'refuses %j as nothing it understands',
-		async (presentation) => {
-			expect(await refusal(parse({ presentation }))).toBe(
-				'Presentation settings are required'
-			)
-		}
-	)
 })
 
 describe('the ids an upload names', () => {
