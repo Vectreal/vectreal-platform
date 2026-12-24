@@ -201,7 +201,7 @@ async function main() {
 	)
 	const assetRows = allAssetRows.filter((row) => !recentIds.has(row.id))
 
-	// Chunked because `selectUnreferencedAssetIds` builds three `in (...)`
+	// Chunked because `selectUnreferencedAssetIds` builds four `in (...)`
 	// predicates from the list.
 	const unreferencedIds = new Set<string>()
 	for (let i = 0; i < assetRows.length; i += REFERENCE_CHUNK) {

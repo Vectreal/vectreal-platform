@@ -18,7 +18,7 @@
 
 import { randomUUID } from 'node:crypto'
 
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 type Schema = typeof import('../../app/db/schema')
@@ -31,6 +31,7 @@ describe('asset reference counting', () => {
 	// `getDbClient()` on import, which throws without a `DATABASE_URL`.
 	let schema: Schema
 	let selectUnreferencedAssetIds: AssetStorage['selectUnreferencedAssetIds']
+	let selectUnreferencedAssetIdsInFolder: AssetStorage['selectUnreferencedAssetIdsInFolder']
 	let db: Db
 
 	const ownerId = randomUUID()
@@ -40,7 +41,7 @@ describe('asset reference counting', () => {
 
 	beforeAll(async () => {
 		schema = await import('../../app/db/schema')
-		;({ selectUnreferencedAssetIds } =
+		;({ selectUnreferencedAssetIds, selectUnreferencedAssetIdsInFolder } =
 			await import('../../app/lib/domain/asset/asset-storage.server'))
 		db = (await import('../../app/db/client')).getDbClient()
 
@@ -174,6 +175,59 @@ describe('asset reference counting', () => {
 		expect(await selectUnreferencedAssetIds([assetId])).toEqual([assetId])
 
 		await db.delete(schema.assets).where(eq(schema.assets.id, assetId))
+	})
+
+	// By then a save has dropped it from the scene's own links.
+	it('keeps an asset only a live copy uses, in a list and in a folder sweep', async () => {
+		const [glb, liveArtwork] = [randomUUID(), randomUUID()]
+		const sceneId = randomUUID()
+		const inFolder = () =>
+			selectUnreferencedAssetIdsInFolder({
+				folderId: assetFolderId,
+				createdBefore: new Date(Date.now() + 60_000),
+				limit: 500
+			})
+
+		await db.insert(schema.assets).values(
+			[glb, liveArtwork].map((id) => ({
+				id,
+				folderId: assetFolderId,
+				name: `${id}.bin`,
+				type: 'other' as const,
+				filePath: `smoke/${id}.bin`,
+				ownerId
+			}))
+		)
+		await db.insert(schema.scenes).values({
+			id: sceneId,
+			projectId,
+			folderId: null,
+			name: 'live with a copy',
+			status: 'published'
+		})
+		await db
+			.insert(schema.scenePublished)
+			.values({ sceneId, assetId: glb, publishedBy: ownerId })
+		await db
+			.insert(schema.scenePublishedAssets)
+			.values({ sceneId, assetId: liveArtwork })
+
+		expect(await selectUnreferencedAssetIds([liveArtwork])).toEqual([])
+		expect(await inFolder()).not.toContain(liveArtwork)
+
+		// Unpublishing takes the copy with it.
+		await db
+			.delete(schema.scenePublished)
+			.where(eq(schema.scenePublished.sceneId, sceneId))
+		expect(await selectUnreferencedAssetIds([liveArtwork])).toEqual([
+			liveArtwork
+		])
+		expect(await inFolder()).toContain(liveArtwork)
+
+		await db.delete(schema.scenes).where(eq(schema.scenes.id, sceneId))
+		await db
+			.delete(schema.assets)
+			.where(inArray(schema.assets.id, [glb, liveArtwork]))
 	})
 
 	it('reports a genuinely unreferenced asset', async () => {
