@@ -163,6 +163,8 @@ const NEED_NOT_ASK: Record<string, Record<string, string>> = {
 	'lib/domain/organization/organization-repository.server.ts': {
 		getOrganizationProjectsTotal:
 			'counts all of them for any member, whichever they can open',
+		getOrganizationSizesForUser:
+			'counts all of them for any member, whichever they can open',
 		assertMayDeleteOrganization: 'counts what deleting it would take along'
 	},
 	'lib/domain/organization/end-organization.server.ts': {
