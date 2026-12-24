@@ -46,9 +46,11 @@ import { OptimizeButton } from './optimize-button'
 import { AdvancedPanel } from './panels/advanced-panel'
 import { PRESET_META, PresetPanel } from './panels/preset-panel'
 import { OptimizationProgress } from './progress/optimization-progress'
+import { DeliverySummary } from './results/delivery-summary'
 import { OptimizationResults } from './results/optimization-results'
 import { PreOptimizationSummary } from './results/pre-optimization-summary'
 import { SceneNormalizationNotice } from './scene-normalization-notice'
+import { useDeliveryFigures } from './use-delivery-figures'
 import { COMPARE_HOLD_KEY, useHoldToCompare } from './use-hold-to-compare'
 import { useOptimizationProcess } from './use-optimization-process'
 import { useOptimizationSettings } from './use-optimization-settings'
@@ -136,6 +138,8 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 		isOptimizerPreparing,
 		optimizingStep
 	} = useOptimizationProcess({ isOpen: open })
+
+	const deliveryFigures = useDeliveryFigures(sizeInfo.currentSceneBytes)
 
 	// The document on screen is not what the panel shows: nothing has been
 	// derived yet, or the advanced controls were edited since.
@@ -380,6 +384,10 @@ const OptimizationDrawer: FC<OptimizationDrawerProps> = ({
 												</Button>
 											</InlineNotice>
 										)}
+
+										<Placeholder active={isWaiting}>
+											<DeliverySummary figures={deliveryFigures} />
+										</Placeholder>
 
 										<Placeholder active={isWaiting}>
 											<AnimatePresence mode="wait">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 
 import {
 	buildEmbedAgentPrompt,
@@ -29,9 +29,11 @@ export interface EmbedCode {
 	agentPrompt: (kind: AiHandoffKind) => string
 }
 
+const subscribeToNothing = () => () => undefined
+
 /**
  * The embed for one scene, as every surface that offers it builds it: the
- * Publish view's Embed Code item and the Publisher's live block.
+ * Publish view's Embed Code item and the Publisher's copy button.
  */
 export function useEmbedCode({
 	sceneId,
@@ -41,8 +43,12 @@ export function useEmbedCode({
 }: UseEmbedCodeParams): EmbedCode {
 	// Read after mount rather than during render, because `window` is not a
 	// thing a render may reach for. Neither host server-renders the snippet.
-	const [origin, setOrigin] = useState('')
-	useEffect(() => setOrigin(window.location.origin), [])
+	// The server does not know it; a panel opened later has it at once.
+	const origin = useSyncExternalStore(
+		subscribeToNothing,
+		() => window.location.origin,
+		() => ''
+	)
 
 	const embedUrl = useMemo(() => {
 		if (!origin) return ''

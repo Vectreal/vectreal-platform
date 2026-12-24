@@ -2,6 +2,7 @@ import { ContentType, HttpStatusCode } from '@vctrl/core'
 
 import type { SceneSummary } from '../components/dashboard/scene-card'
 import type { assets, sceneSettings } from '../db/schema'
+import type { ScenePublishRights } from '../lib/domain/dashboard/scene-detail-capabilities'
 import type { SceneVersion } from '../lib/domain/scene/unpublished-changes'
 import type { ProcessState, SceneMetaState } from './publisher-config'
 import type { JSONDocument } from '@gltf-transform/core'
@@ -300,6 +301,8 @@ export interface PublisherLoaderData {
 	readonly currentLocation: SceneCurrentLocation
 	readonly sceneManifest: SceneManifestResponse | null
 	readonly publishedMeta: PublishedSceneMetaResponse | null
+	/** From the reader's role in the open scene's project. Null with none open. */
+	readonly publishRights: ScenePublishRights | null
 	readonly maxSceneBytes: number | null
 	/** Signed in with no scene open: the scenes to offer on the empty stage. Empty otherwise. */
 	readonly recentScenes: readonly SceneSummary[]
@@ -387,7 +390,12 @@ export interface SceneStatsData {
 	 * What visitors see while saved changes wait for a publish. Null while the
 	 * saved scene is what they see, or nothing is published.
 	 */
-	readonly live?: SceneVersion | null
+	readonly live?:
+		| (SceneVersion & {
+				/** The last save that went live by itself, if any did. */
+				savedAt?: Date | string | null
+		  })
+		| null
 	readonly appliedOptimizations?: string[] | null
 	readonly optimizationSettings?: Optimizations | null
 	// Extended persisted metrics that do not fit the snapshot count schema.

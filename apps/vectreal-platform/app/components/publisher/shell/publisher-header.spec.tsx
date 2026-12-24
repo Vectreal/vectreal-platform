@@ -170,14 +170,14 @@ describe('PublisherHeader', () => {
 			renderHeader(true, user, '/publisher', false, '2026-12-20T09:12:00Z')
 
 			expect(screen.getByText('Unpublished changes')).toBeTruthy()
-			expect(screen.queryByText('Published')).toBeNull()
+			expect(screen.queryByText('Live')).toBeNull()
 		})
 
-		it('says Published while the live file is current', () => {
+		it('says Live while the live file is current', () => {
 			setPublishedIsCurrent(true)
 			renderHeader(true, user, '/publisher', false, '2026-12-20T09:12:00Z')
 
-			expect(screen.getByText('Published')).toBeTruthy()
+			expect(screen.getByText('Live')).toBeTruthy()
 		})
 
 		it('says nothing for a scene that was never published', () => {
@@ -185,7 +185,7 @@ describe('PublisherHeader', () => {
 			renderHeader(true, user)
 
 			expect(screen.queryByText('Unpublished changes')).toBeNull()
-			expect(screen.queryByText('Published')).toBeNull()
+			expect(screen.queryByText('Live')).toBeNull()
 		})
 	})
 

@@ -23,6 +23,7 @@ function View() {
 					sceneId="scene-1"
 					isPublished={false}
 					keysApi={{} as EmbedApiKeysApi}
+					publication={null}
 				/>
 			</PublisherViewerCaptureProvider>
 		</Provider>

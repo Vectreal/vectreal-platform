@@ -5,7 +5,6 @@ import { type FC } from 'react'
 import { Link } from 'react-router'
 
 import { EMBED_COPY } from '../../lib/domain/embed/embed-snippet'
-import { DetailPanelSection } from '../layout-components'
 import { CopyEmbedButton } from './copy-embed-button'
 import { CONTENT_LINK_CLASS } from './heading-link'
 import { useEmbedCode } from './use-embed-code'
@@ -35,11 +34,13 @@ interface LiveEmbedSectionProps {
 	projectId: string
 	/** The project's keys and domain rule, read once by the host. */
 	keysApi: EmbedApiKeysApi
+	/** `outline` while publishing is the panel's main action. */
+	variant?: 'default' | 'outline'
 }
 
 /**
- * The live scene's embed, first in the Publisher's publish panel: who can see
- * it, and one button that copies the keyless snippet in any of its formats.
+ * The live scene's embed in the Publisher's publish panel: one button that
+ * copies the keyless snippet in any of its formats, and who can see it.
  *
  * Keyless only. The code itself, and a snippet that carries a key, are in
  * Publish settings, beside the key picker.
@@ -47,7 +48,8 @@ interface LiveEmbedSectionProps {
 export const LiveEmbedSection: FC<LiveEmbedSectionProps> = ({
 	sceneId,
 	projectId,
-	keysApi
+	keysApi,
+	variant
 }) => {
 	const embed = useEmbedCode({
 		sceneId,
@@ -59,11 +61,14 @@ export const LiveEmbedSection: FC<LiveEmbedSectionProps> = ({
 	const showsOnListedSites = visibility === EMBED_COPY.visibilityListedSites
 
 	return (
-		<DetailPanelSection
-			title={EMBED_COPY.embedCodeLabel}
-			headingLevel="h3"
-			contentClassName="space-y-3"
-		>
+		<div className="space-y-2">
+			{embed.ready ? (
+				<CopyEmbedButton embed={embed} variant={variant} />
+			) : (
+				// The button's height until the page origin is read.
+				<Skeleton aria-hidden className="h-9 w-full rounded-full" />
+			)}
+
 			{visibility ? (
 				<p className="text-muted-foreground text-xs">
 					{visibility}
@@ -95,13 +100,6 @@ export const LiveEmbedSection: FC<LiveEmbedSectionProps> = ({
 					<Skeleton aria-hidden className="my-0.5 h-3 w-56 rounded-sm" />
 				)
 			)}
-
-			{embed.ready ? (
-				<CopyEmbedButton embed={embed} />
-			) : (
-				// The button's height until the page origin is read.
-				<Skeleton aria-hidden className="h-9 w-full rounded-full" />
-			)}
-		</DetailPanelSection>
+		</div>
 	)
 }

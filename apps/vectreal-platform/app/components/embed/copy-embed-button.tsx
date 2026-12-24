@@ -5,6 +5,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger
 } from '@shared/components/ui/dropdown-menu'
+import { cn } from '@shared/utils'
 import {
 	ChevronDown,
 	Copy,
@@ -21,6 +22,8 @@ import type { FC } from 'react'
 
 interface CopyEmbedButtonProps {
 	embed: Pick<EmbedCode, 'code' | 'openEmbedUrl' | 'agentPrompt'>
+	/** `outline` beside a primary action, such as Publish changes. */
+	variant?: 'default' | 'outline'
 }
 
 /**
@@ -29,7 +32,8 @@ interface CopyEmbedButtonProps {
  * loads it. `EmbedSnippetCard` is the one that shows the code.
  */
 export const CopyEmbedButton: FC<CopyEmbedButtonProps> = ({
-	embed: { code, openEmbedUrl, agentPrompt }
+	embed: { code, openEmbedUrl, agentPrompt },
+	variant = 'default'
 }) => {
 	const clipboard = useClipboardCopy()
 	const html = EMBED_FORMATS.find(({ id }) => id === 'html')
@@ -45,6 +49,8 @@ export const CopyEmbedButton: FC<CopyEmbedButtonProps> = ({
 			<div className="flex min-w-0 flex-1">
 				<Button
 					type="button"
+					variant={variant}
+					data-copy-embed
 					className="min-w-0 flex-1 rounded-r-none"
 					onClick={() => html && copyFormat(html)}
 				>
@@ -56,7 +62,11 @@ export const CopyEmbedButton: FC<CopyEmbedButtonProps> = ({
 						{/* The divider's tint is `EmbedSnippetCard`'s, measured there. */}
 						<Button
 							type="button"
-							className="border-l-primary-foreground/60 rounded-l-none border-l px-2"
+							variant={variant}
+							className={cn(
+								'rounded-l-none border-l px-2',
+								variant === 'default' && 'border-l-primary-foreground/60'
+							)}
 							aria-label={EMBED_COPY.copyOptions}
 						>
 							<ChevronDown />

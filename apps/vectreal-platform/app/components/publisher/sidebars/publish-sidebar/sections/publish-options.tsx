@@ -29,6 +29,10 @@ import { PanelCaption } from '../../sidebar-section'
 import { GPU_TEXTURES_LABEL, GpuTexturesToggle } from '../gpu-textures-toggle'
 import { StudioFinishToggle } from '../studio-finish-toggle'
 import { LoadSceneSetting } from './load-scene-setting'
+import {
+	PublicationSection,
+	type PublicationSectionProps
+} from './publication-section'
 import { ViewerLanguageSetting } from './viewer-language-setting'
 import { WhatVisitorsSee } from './what-visitors-see'
 
@@ -41,21 +45,24 @@ interface PublishOptionsProps {
 	isPublished: boolean
 	/**
 	 * The project's keys, read once by the sidebar for these items and the
-	 * live block on its root.
+	 * copy button above.
 	 */
 	keysApi: EmbedApiKeysApi
+	/** For a live scene the reader's role may change; none otherwise. */
+	publication: PublicationSectionProps | null
 }
 
 /**
- * The Publish view, opened from the footer island: what visitors get with the
+ * The Publish view, opened from the panel's list: what visitors get with the
  * scene, as accordion items closed to a one-line hint. Publishing itself is
- * `PublishAction`, in that island.
+ * `PublishStatus`, which stays in view above.
  *
  * What visitors see first, open: every control the viewer draws, which the
  * canvas shows while this view is open. Then Viewer, most used first inside
  * it: when the scene loads and what shows before it does, then the settings
  * most scenes leave as they are. Then Access and Embed code once the scene is
- * live, and Advanced last, for the one technical choice.
+ * live, Advanced for the one technical choice, and Publication last, for
+ * building the live file again and taking the scene offline.
  *
  * The items are the headings a reader sees, directly under the back link, so
  * the levels read back link, items, labels. The view's own title, "Publish
@@ -66,7 +73,8 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 	sceneId,
 	projectId,
 	isPublished,
-	keysApi
+	keysApi,
+	publication
 }) => {
 	const [presentation, setPresentation] = useAtom(presentationAtom)
 	const compressesTexturesForGpu = useCompressesTexturesForGpu()
@@ -210,6 +218,8 @@ export const PublishOptions: FC<PublishOptionsProps> = ({
 				>
 					<GpuTexturesToggle />
 				</DetailPanelSection>
+
+				{publication && <PublicationSection {...publication} />}
 			</Accordion>
 		</motion.div>
 	)

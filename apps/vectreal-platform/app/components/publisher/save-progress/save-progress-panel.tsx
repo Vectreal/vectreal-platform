@@ -357,8 +357,7 @@ interface SaveProgressLineProps {
 /**
  * The run in one line: a ring that settles into how it ended, what is
  * happening, and how far it has come. The floating panel's header, and the
- * publish panel's footer while that panel is open and the floating one
- * stands down.
+ * publish panel while that one is open and the floating one stands down.
  */
 export const SaveProgressLine: FC<SaveProgressLineProps> = ({
 	state,

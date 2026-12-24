@@ -7,4 +7,3 @@ export {
 	useDrillDownNavigation,
 	useDrillDownTrigger
 } from './drill-down'
-export type { DrillDownController } from './drill-down'

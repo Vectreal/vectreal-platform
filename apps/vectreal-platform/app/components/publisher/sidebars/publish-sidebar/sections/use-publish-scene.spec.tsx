@@ -5,6 +5,10 @@ import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBillingLimitErrorFromResponse } from '../../../../../lib/domain/billing/client/billing-limit-error'
+import {
+	ServerFailureError,
+	UnansweredError
+} from '../../../../../lib/domain/scene/client/post-form-with-progress'
 import { runPublishExportInWorker } from '../../../../../lib/domain/scene/client/publish-export'
 import {
 	publishSceneFromGlb,
@@ -14,17 +18,22 @@ import {
 	currentSceneIdAtom,
 	enterPreviewModeAtom,
 	lastSavedAtAtom,
-	lastSavedSceneMetaAtom
+	lastSavedSceneMetaAtom,
+	processAtom
 } from '../../../../../lib/stores/publisher-config-store'
-import { savePanelAtom } from '../../../../../lib/stores/save-progress-store'
+import {
+	dispatchSaveProgressAtom,
+	savePanelAtom
+} from '../../../../../lib/stores/save-progress-store'
 import { optimizationRuntimeAtom } from '../../../../../lib/stores/scene-optimization-store'
-import { usePublishScene } from './use-publish-scene'
+import { describePublishFailure, usePublishScene } from './use-publish-scene'
 
 import type { ReactNode } from 'react'
 
 const waiting = vi.hoisted(() => ({
 	fileIsCurrent: false,
-	settings: [] as string[]
+	settings: [] as string[],
+	savesArePrivate: true
 }))
 
 vi.mock('remix-utils/csrf/react', () => ({
@@ -65,6 +74,7 @@ vi.mock('../../../optimization/use-publish-size-projection', () => ({
 	usePublishedFileIsCurrent: () => waiting.fileIsCurrent
 }))
 vi.mock('../../../optimization/use-publication-state', () => ({
+	useSavesArePrivate: () => waiting.savesArePrivate,
 	useUnpublishedSettings: () => waiting.settings
 }))
 
@@ -73,13 +83,18 @@ function renderPublish(
 	sceneId?: string
 ) {
 	const store = createStore()
-	const wrapper = ({ children }: { children: ReactNode }) => (
-		<Provider store={store}>{children}</Provider>
-	)
 	const view = renderHook(
-		() => usePublishScene({ sceneId, saveSceneSettings }),
+		(open: { sceneId?: string }) =>
+			usePublishScene({
+				sceneId: open.sceneId,
+				isPublished: true,
+				saveSceneSettings
+			}),
 		{
-			wrapper
+			initialProps: { sceneId },
+			wrapper: ({ children }: { children: ReactNode }) => (
+				<Provider store={store}>{children}</Provider>
+			)
 		}
 	)
 	return { store, view }
@@ -89,6 +104,7 @@ beforeEach(() => {
 	vi.clearAllMocks()
 	waiting.fileIsCurrent = false
 	waiting.settings = []
+	waiting.savesArePrivate = true
 	vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
@@ -126,6 +142,36 @@ describe('a publish the plan refuses', () => {
 		expect(toast.error).not.toHaveBeenCalled()
 	})
 
+	const refusePayment = (store: ReturnType<typeof createStore>) =>
+		act(() =>
+			store.set(savePanelAtom, {
+				status: 'failed',
+				files: [],
+				limit: { title: 'Payment required', body: 'Pay first.', limitKey: null }
+			} as never)
+		)
+
+	it('holds publishing back for a payment until the author comes back', () => {
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		expect(view.result.current.paymentDue).toBeNull()
+		refusePayment(store)
+		expect(view.result.current.paymentDue).toBe('Pay first.')
+
+		act(() => void window.dispatchEvent(new Event('focus')))
+		expect(view.result.current.paymentDue).toBeNull()
+		// The click that brings focus back may be on the notice's own button.
+		expect(store.get(savePanelAtom)).not.toBeNull()
+
+		refusePayment(store)
+		expect(view.result.current.paymentDue).toBe('Pay first.')
+	})
+
+	it('does not hold it back at a limit, which may have been cleared', async () => {
+		const { view } = renderPublish(() => Promise.reject(storageRefusal()))
+		await act(() => view.result.current.publish())
+		expect(view.result.current.paymentDue).toBeNull()
+	})
+
 	it('is toasted while preview hides every notice', async () => {
 		const { store, view } = renderPublish(() =>
 			Promise.reject(storageRefusal())
@@ -151,8 +197,10 @@ describe('a publish the plan refuses', () => {
 			status: 'failed',
 			limit: null
 		})
-		expect(view.result.current.error).toBe('Network down')
-		expect(toast.error).toHaveBeenCalledWith('Network down')
+		const message =
+			'Publishing failed. Network down. Nothing changed for visitors.'
+		expect(view.result.current.error).toBe(message)
+		expect(toast.error).toHaveBeenCalledWith(message)
 	})
 })
 
@@ -167,7 +215,7 @@ describe('which model a publish sends', () => {
 		description: ''
 	}
 
-	const publish = async () => {
+	const publish = async (options?: { rebuild: boolean }) => {
 		vi.mocked(runPublishExportInWorker).mockResolvedValue({
 			buffer: new ArrayBuffer(1)
 		} as never)
@@ -180,9 +228,39 @@ describe('which model a publish sends', () => {
 			description: '',
 			thumbnailUrl: ''
 		})
-		await act(() => view.result.current.publish())
+		await act(() => view.result.current.publish(options))
 		return store
 	}
+
+	// The server publishes, then may fail to read them back.
+	it('shows the publish as landed when the answer has no stats', async () => {
+		vi.mocked(runPublishExportInWorker).mockResolvedValue({
+			buffer: new ArrayBuffer(7)
+		} as never)
+		vi.mocked(publishSceneFromGlb).mockResolvedValue({
+			response: { sceneId: 'scene-1', stats: null },
+			publishState: { sceneId: 'scene-1', status: 'published' }
+		} as never)
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		store.set(currentSceneIdAtom, 'scene-1')
+		store.set(optimizationRuntimeAtom, (prev) => ({
+			...prev,
+			latestSceneStats: {
+				sceneId: 'scene-1',
+				publishedIsCurrent: false,
+				currentSceneBytes: 3,
+				live: { name: 'Old' }
+			} as never
+		}))
+
+		await act(() => view.result.current.publish())
+		expect(store.get(optimizationRuntimeAtom).latestSceneStats).toEqual({
+			sceneId: 'scene-1',
+			publishedIsCurrent: true,
+			currentSceneBytes: 7,
+			live: null
+		})
+	})
 
 	it('is none while only settings wait', async () => {
 		waiting.fileIsCurrent = true
@@ -221,7 +299,7 @@ describe('which model a publish sends', () => {
 
 	it.each([
 		['the model changed too', false, ['Camera']],
-		['nothing changed, so Republish builds it again', true, []]
+		['nothing changed, so Publish again builds it', true, []]
 	])('is a new one when %s', async (_, fileIsCurrent, settings) => {
 		waiting.fileIsCurrent = fileIsCurrent
 		waiting.settings = settings
@@ -230,5 +308,243 @@ describe('which model a publish sends', () => {
 
 		expect(publishWithLiveModel).not.toHaveBeenCalled()
 		expect(publishSceneFromGlb).toHaveBeenCalledOnce()
+	})
+
+	it('is a new one when the author asks for that, whatever waits', async () => {
+		waiting.fileIsCurrent = true
+		waiting.settings = ['Camera']
+
+		await publish({ rebuild: true })
+
+		expect(publishWithLiveModel).not.toHaveBeenCalled()
+		expect(publishSceneFromGlb).toHaveBeenCalledOnce()
+	})
+
+	/*
+	  Once the request that publishes is out, a lost connection leaves open
+	  whether it landed, so the message may not say that nothing changed.
+	*/
+	it.each([
+		['before', false, /^No connection\. Nothing was published\./],
+		['after', true, /^The connection dropped before the answer came\./]
+	])(
+		'fails honestly when the connection drops %s the commit',
+		async (_, committing, message) => {
+			vi.mocked(runPublishExportInWorker).mockResolvedValue({
+				buffer: new ArrayBuffer(1)
+			} as never)
+			vi.mocked(publishSceneFromGlb).mockImplementation(
+				async ({ onCommitting }) => {
+					if (committing) onCommitting?.()
+					throw new UnansweredError('The upload was interrupted.')
+				}
+			)
+			const { store, view } = renderPublish(vi.fn(), 'scene-1')
+			store.set(currentSceneIdAtom, 'scene-1')
+
+			await act(() => view.result.current.publish())
+			expect(view.result.current.error).toMatch(message)
+		}
+	)
+})
+
+/*
+  A save that is not private puts the settings live before the model is even
+  built, so a publish that fails after it has changed what visitors see.
+*/
+describe('a publish that fails after its own save', () => {
+	it.each([
+		[true, 'Nothing changed for visitors.'],
+		[false, 'Your settings are saved and live, but the model is not.']
+	])('says what visitors have (private saves: %s)', async (priv, says) => {
+		waiting.savesArePrivate = priv
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(
+			vi.fn(async () => ({ sceneId: 'scene-1' })) as never,
+			'scene-1'
+		)
+		act(() =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		await act(() => view.result.current.publish())
+		expect(view.result.current.error).toBe(
+			`Publishing failed. GPU reset. ${says}`
+		)
+	})
+
+	// Servers restart one by one when the setting changes.
+	it('believes the save over the page about who sees it', async () => {
+		waiting.savesArePrivate = false
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(
+			vi.fn(async () => ({
+				sceneId: 'scene-1',
+				stats: { savesArePrivate: true }
+			})) as never,
+			'scene-1'
+		)
+		act(() =>
+			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
+		)
+
+		await act(() => view.result.current.publish())
+		expect(view.result.current.error).toBe(
+			'Publishing failed. GPU reset. Nothing changed for visitors.'
+		)
+	})
+})
+
+describe('after a failure', () => {
+	const failRebuild = async () => {
+		waiting.fileIsCurrent = true
+		waiting.settings = ['Camera']
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		store.set(currentSceneIdAtom, 'scene-1')
+		await act(() => view.result.current.publish({ rebuild: true }))
+		expect(view.result.current.error).toMatch(/GPU reset/)
+		return view
+	}
+
+	// Without it, the retry would publish the settings on the file it was
+	// meant to replace, and call that done.
+	it('builds the file again when that is what failed', async () => {
+		const view = await failRebuild()
+		vi.mocked(runPublishExportInWorker).mockClear()
+
+		await act(() => view.result.current.retry())
+		expect(runPublishExportInWorker).toHaveBeenCalledOnce()
+		expect(publishWithLiveModel).not.toHaveBeenCalled()
+	})
+
+	// Coming back loads the scene afresh, without the edits it spoke of.
+	it('forgets it once another scene opens', async () => {
+		const view = await failRebuild()
+		view.rerender({ sceneId: 'scene-2' })
+		view.rerender({ sceneId: 'scene-1' })
+		expect(view.result.current.error).toBeNull()
+	})
+
+	it('keeps none for a scene that was left while it published', async () => {
+		waiting.fileIsCurrent = false
+		let fail = (_: Error) => {}
+		vi.mocked(runPublishExportInWorker).mockReturnValue(
+			new Promise((_, reject) => {
+				fail = reject
+			}) as never
+		)
+		const { view } = renderPublish(vi.fn(), 'scene-1')
+		let run: Promise<unknown> = Promise.resolve()
+		await act(async () => {
+			run = view.result.current.publish()
+		})
+		// To the empty Publisher, which has no scene of its own.
+		view.rerender({ sceneId: undefined })
+		await act(async () => {
+			fail(new Error('GPU reset'))
+			await run
+		})
+		view.rerender({ sceneId: 'scene-1' })
+
+		expect(toast.error).toHaveBeenCalled()
+		expect(view.result.current.error).toBeNull()
+	})
+
+	// A save may put settings live, after which "nothing changed" is untrue.
+	it('forgets it once the scene is saved', async () => {
+		waiting.fileIsCurrent = false
+		vi.mocked(runPublishExportInWorker).mockRejectedValue(
+			new Error('GPU reset')
+		)
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		await act(() => view.result.current.publish())
+		expect(view.result.current.error).not.toBeNull()
+
+		act(() =>
+			store.set(dispatchSaveProgressAtom, { type: 'preparing' } as never)
+		)
+		expect(view.result.current.error).toBeNull()
+	})
+
+	// Else its refusal would stand over the next scene, and hold it back.
+	it('takes a refusal down with the scene it was for', async () => {
+		const { store, view } = renderPublish(vi.fn(), 'scene-1')
+		act(() =>
+			store.set(savePanelAtom, { status: 'failed', files: [] } as never)
+		)
+		view.rerender({ sceneId: 'scene-2' })
+		expect(store.get(savePanelAtom)).toBeNull()
+	})
+
+	it('can be told to forget it', async () => {
+		const view = await failRebuild()
+		act(() => view.result.current.clearError())
+		expect(view.result.current.error).toBeNull()
+	})
+})
+
+describe('describePublishFailure', () => {
+	const before = { isCommitting: false, visitors: 'unchanged' } as const
+
+	it.each(['Failed to fetch', 'Load failed', 'NetworkError when attempting'])(
+		'reads "%s" as no connection',
+		(message) => {
+			expect(describePublishFailure(new TypeError(message), before)).toBe(
+				'No connection. Nothing was published. Your changes are still here.'
+			)
+		}
+	)
+
+	it('does not blame the connection for a mistake of our own', () => {
+		expect(
+			describePublishFailure(new TypeError('x is not a function'), {
+				...before,
+				visitors: 'none'
+			})
+		).toBe('Publishing failed. x is not a function.')
+	})
+
+	it.each([
+		['settings', /^No connection\. Your settings are saved and live/],
+		['unknown', /^No connection\. The model was not published\./]
+	] as const)(
+		'never says nothing was published when the save may have (%s)',
+		(visitors, says) => {
+			expect(
+				describePublishFailure(new UnansweredError('No answer.'), {
+					isCommitting: false,
+					visitors
+				})
+			).toMatch(says)
+		}
+	)
+
+	it('is sure of nothing when the server failed at the commit itself', () => {
+		const failed = new ServerFailureError('Timed out')
+		expect(
+			describePublishFailure(failed, { ...before, isCommitting: true })
+		).toBe(
+			'The server failed before it confirmed the publish. Try again to be sure it is live.'
+		)
+		// Before that, nothing was sent that could be live.
+		expect(describePublishFailure(failed, before)).toBe(
+			'Publishing failed. Timed out. Nothing changed for visitors.'
+		)
+	})
+
+	it('claims nothing about visitors once a save of unknown end failed', () => {
+		expect(
+			describePublishFailure(new Error('Refused.'), {
+				isCommitting: false,
+				visitors: 'unknown'
+			})
+		).toBe('Publishing failed. Refused.')
 	})
 })

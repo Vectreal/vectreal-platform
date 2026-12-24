@@ -1,3 +1,19 @@
+/** A request got no answer, so whether it did its work is unknown. */
+export class UnansweredError extends Error {
+	constructor(message: string) {
+		super(message)
+		this.name = 'UnansweredError'
+	}
+}
+
+/** The server, or something in front of it, failed at a request. */
+export class ServerFailureError extends Error {
+	constructor(message: string) {
+		super(message)
+		this.name = 'ServerFailureError'
+	}
+}
+
 /**
  * POSTs a form and reports how much of it has been sent, as a fraction.
  *
@@ -26,6 +42,7 @@ export const postFormWithProgress = (
 					}
 				})
 			)
-		request.onerror = () => reject(new Error('The upload was interrupted.'))
+		request.onerror = () =>
+			reject(new UnansweredError('The upload was interrupted.'))
 		request.send(body)
 	})

@@ -1,5 +1,5 @@
 import { DASHBOARD_OPERATION_ROLES } from './dashboard-operations'
-import { canDeleteScene } from './scene-detail-capabilities'
+import { canDeleteScene, scenePublishRights } from './scene-detail-capabilities'
 
 import type { MembershipRole } from './dashboard-operations'
 
@@ -37,5 +37,24 @@ describe('canDeleteScene', () => {
 		  on every surface an owner ever sees.
 		*/
 		expect(canDeleteScene(null)).toBe(false)
+	})
+})
+
+describe('scenePublishRights', () => {
+	it('answers with the permission table', () => {
+		for (const role of [...ROLES, 'external'] as const) {
+			expect(scenePublishRights({ role })).toEqual({
+				canPublish: DASHBOARD_OPERATION_ROLES['scene:publish'].includes(role),
+				canUnpublish:
+					DASHBOARD_OPERATION_ROLES['scene:unpublish'].includes(role)
+			})
+		}
+	})
+
+	it('refuses an actor with no membership at all', () => {
+		expect(scenePublishRights(null)).toEqual({
+			canPublish: false,
+			canUnpublish: false
+		})
 	})
 })

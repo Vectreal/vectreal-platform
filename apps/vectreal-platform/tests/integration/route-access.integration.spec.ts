@@ -183,6 +183,13 @@ const CASES: Record<string, Case[]> = {
 			shows: '"sceneManifest":{',
 			may: ['scene:read'],
 			call: ({ sceneId }) => ({ params: { sceneId } })
+		},
+		{
+			name: 'be offered to publish and unpublish it',
+			shows: '"publishRights":{"canPublish":true,"canUnpublish":true}',
+			may: ['scene:read'],
+			cuts: ['scene:publish', 'scene:unpublish'],
+			call: ({ sceneId }) => ({ params: { sceneId } })
 		}
 	],
 	'./routes/layouts/preview-layout.tsx loader': [

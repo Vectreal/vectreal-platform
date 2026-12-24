@@ -6,7 +6,6 @@
  */
 import { Document } from '@gltf-transform/core'
 import {
-	cleanup,
 	act,
 	fireEvent,
 	render,
@@ -30,25 +29,16 @@ import {
 	processAtom,
 	sceneMetaAtom
 } from '../../../../../lib/stores/publisher-config-store'
-import {
-	dispatchSaveProgressAtom,
-	savePanelAtom
-} from '../../../../../lib/stores/save-progress-store'
+import { savePanelAtom } from '../../../../../lib/stores/save-progress-store'
 import {
 	optimizationAtom,
 	optimizationRuntimeAtom
 } from '../../../../../lib/stores/scene-optimization-store'
 import {
 	lightingAtom,
-	presentationAtom,
-	sceneViewerSettingsAtom
+	presentationAtom
 } from '../../../../../lib/stores/scene-settings-store'
-import {
-	PUBLISHING_REASON,
-	PublishAction,
-	UP_TO_DATE_NOTE,
-	UP_TO_DATE_PRIVATE_NOTE
-} from './publish-action'
+import { usePublishPanelState } from '../../../optimization/use-publication-state'
 import { PublishOptions } from './publish-options'
 import { usePublishScene } from './use-publish-scene'
 
@@ -126,60 +116,32 @@ vi.mock('../../../publisher-viewer-capture-context', () => ({
 vi.mock('../../../../../lib/domain/scene/client/scene-publish', () => ({
 	publishSceneFromGlb: mocks.publishSceneFromGlb
 }))
-vi.mock(
-	'../../../../publishing/scene-publish-sections/publishing-section',
-	() => ({
-		PublishingSection: ({
-			action,
-			onStateChange
-		}: {
-			action: {
-				onPublish: () => void
-				disabledReason?: string
-				note?: string
-			}
-			onStateChange?: (state: { status: 'draft' | 'published' }) => void
-		}) => (
-			<>
-				<button
-					onClick={action.onPublish}
-					disabled={Boolean(action.disabledReason)}
-				>
-					Publish Scene
-				</button>
-				{/* As the real section shows it: why it is off, else the note. */}
-				{(action.disabledReason ?? action.note) && (
-					<p>{action.disabledReason ?? action.note}</p>
-				)}
-				<button onClick={() => onStateChange?.({ status: 'draft' })}>
-					Revoke
-				</button>
-				<button onClick={() => onStateChange?.({ status: 'published' })}>
-					Report published
-				</button>
-			</>
-		)
-	})
-)
-
 const PUBLISHED = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0])
 
 const saveSceneSettings = vi.fn()
 
-/** The action with the run the publisher shell owns, as the sidebar gets it. */
-function PublishActionWithRun({
+/** The run the publisher shell owns, with a button to start it. */
+function PublishRun({
 	status,
 	sceneId = 'scene-1'
 }: {
 	status: 'draft' | 'published'
 	sceneId?: string
 }) {
-	const publish = usePublishScene({ sceneId, saveSceneSettings })
+	const { publish, isPublishing, error } = usePublishScene({
+		sceneId,
+		isPublished: status === 'published',
+		saveSceneSettings
+	})
+	const state = usePublishPanelState({ status, publishedAt: null })
 	return (
-		<PublishAction
-			publishState={{ sceneId, status } as never}
-			publish={publish}
-		/>
+		<>
+			<button onClick={() => void publish()} disabled={isPublishing}>
+				Publish Scene
+			</button>
+			<p data-testid="state">{state}</p>
+			<p>{error}</p>
+		</>
 	)
 }
 
@@ -193,13 +155,14 @@ function renderPanel(
 	prepare?.(store)
 	const { container } = render(
 		<Provider store={store}>
-			{/* The view and its action, as the sidebar shows them together. */}
+			{/* The view and the publish, as the sidebar shows them together. */}
 			<PublishOptions
 				sceneId="scene-1"
 				isPublished={false}
 				keysApi={{} as EmbedApiKeysApi}
+				publication={null}
 			/>
-			<PublishActionWithRun status="draft" />
+			<PublishRun status="draft" />
 		</Provider>
 	)
 	// Opened, as an author does, to reach the controls inside.
@@ -549,14 +512,6 @@ describe('the publish panel', () => {
 		expect(committing).toBe(true)
 	})
 
-	it('waits out a save before it publishes', () => {
-		renderPanel(balancedPreset, (store) =>
-			store.set(dispatchSaveProgressAtom, { type: 'preparing' })
-		)
-
-		expect(screen.getByRole('button', { name: 'Publish Scene' })).toBeDisabled()
-	})
-
 	it('marks the step that failed', async () => {
 		const store = renderPanel(balancedPreset)
 		mocks.runPublishExportInWorker.mockRejectedValue(new Error('GPU reset'))
@@ -564,7 +519,7 @@ describe('the publish panel', () => {
 
 		await waitFor(() => expect(store.get(savePanelAtom)?.status).toBe('failed'))
 		expect(store.get(savePanelAtom)).toMatchObject({
-			message: 'GPU reset',
+			message: 'Publishing failed. GPU reset.',
 			publish: {
 				steps: [
 					{ key: 'export', state: 'failed' },
@@ -678,7 +633,7 @@ describe('the publish panel', () => {
 		expect(order).toEqual(['save', 'export', 'export'])
 	})
 
-	it('is off while it runs, and says why', async () => {
+	it('runs once, whatever is pressed meanwhile', async () => {
 		let finish = () => {}
 		mocks.publishSceneFromGlb.mockReturnValue(
 			new Promise((resolve) => {
@@ -695,7 +650,6 @@ describe('the publish panel', () => {
 
 		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
 		expect(button).toBeDisabled()
-		expect(screen.getByText(PUBLISHING_REASON)).not.toBeNull()
 
 		await act(async () => finish())
 		expect(mocks.publishSceneFromGlb).toHaveBeenCalledOnce()
@@ -760,54 +714,23 @@ describe('the publish panel', () => {
 		expect(store.get(optimizationRuntimeAtom).publishedEncoding).toBeNull()
 	})
 
-	it('says a publish saves first while there are unsaved changes, and not while it works', async () => {
-		mocks.publishSceneFromGlb.mockReturnValue(new Promise(() => {}))
-		renderPanel(balancedPreset, (store) =>
-			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
-		)
-
-		expect(screen.getByText('Saves your latest changes first.')).not.toBeNull()
-
-		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
-		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
-		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
-	})
-
-	it('says why a publish failed, over the unsaved changes it would save', async () => {
-		mocks.publishSceneFromGlb.mockRejectedValue(new Error('network down'))
-		renderPanel(balancedPreset, (store) =>
-			store.set(processAtom, (prev) => ({ ...prev, hasUnsavedChanges: true }))
-		)
-
-		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
-
-		await screen.findByText('network down')
-		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
-	})
-
 	it('keeps a failure with its scene, not the one opened after', async () => {
 		mocks.publishSceneFromGlb.mockRejectedValue(new Error('network down'))
 		const store = createStore()
 		const { rerender } = render(
 			<Provider store={store}>
-				<PublishActionWithRun status="draft" />
+				<PublishRun status="draft" />
 			</Provider>
 		)
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
-		await screen.findByText('network down')
+		await screen.findByText(/network down/)
 
 		rerender(
 			<Provider store={store}>
-				<PublishActionWithRun status="draft" sceneId="scene-2" />
+				<PublishRun status="draft" sceneId="scene-2" />
 			</Provider>
 		)
-		expect(screen.queryByText('network down')).toBeNull()
-	})
-
-	it('says nothing under the button with nothing unsaved', () => {
-		renderPanel(balancedPreset)
-
-		expect(screen.queryByText('Saves your latest changes first.')).toBeNull()
+		expect(screen.queryByText(/network down/)).toBeNull()
 	})
 
 	it('records nothing as shipped when the upload fails', async () => {
@@ -816,7 +739,7 @@ describe('the publish panel', () => {
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
 
 		await waitFor(() => expect(mocks.publishSceneFromGlb).toHaveBeenCalled())
-		await screen.findByText('network down')
+		await screen.findByText(/network down/)
 		expect(store.get(optimizationRuntimeAtom)).toMatchObject({
 			optimizedTextureBytes: null,
 			publishedEncoding: null
@@ -1167,92 +1090,13 @@ describe('the publish panel', () => {
 		)
 		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
 
-		await screen.findByText('network down')
+		await screen.findByText(/network down/)
 		expect(mocks.toastWarning).not.toHaveBeenCalled()
-	})
-
-	// Revoking deletes the published GLB, so its size stops describing the scene.
-	it('drops the published size when the publication is revoked', async () => {
-		const store = renderPanel(balancedPreset)
-		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
-		await waitFor(() =>
-			expect(
-				store.get(optimizationRuntimeAtom).publishedEncoding
-			).not.toBeNull()
-		)
-		act(() => {
-			store.set(optimizationRuntimeAtom, (prev) => ({
-				...prev,
-				latestSceneStats: {
-					currentSceneBytes: 8,
-					publishedIsCurrent: true,
-					live: { name: 'Chair', settings: {} }
-				} as never
-			}))
-		})
-
-		fireEvent.click(screen.getByRole('button', { name: 'Revoke' }))
-
-		expect(store.get(optimizationRuntimeAtom)).toMatchObject({
-			optimizedSceneBytes: null,
-			publishedEncoding: null,
-			latestSceneStats: {
-				currentSceneBytes: null,
-				publishedIsCurrent: null,
-				live: null
-			}
-		})
-	})
-
-	// The control reports its new state after every publish too.
-	it('keeps the published size when the control reports a publish', async () => {
-		const store = renderPanel(balancedPreset)
-		fireEvent.click(screen.getByRole('button', { name: 'Publish Scene' }))
-		await waitFor(() =>
-			expect(
-				store.get(optimizationRuntimeAtom).publishedEncoding
-			).not.toBeNull()
-		)
-		act(() => {
-			store.set(optimizationRuntimeAtom, (prev) => ({
-				...prev,
-				latestSceneStats: { currentSceneBytes: 8 } as never
-			}))
-		})
-		const before = store.get(optimizationRuntimeAtom)
-
-		fireEvent.click(screen.getByRole('button', { name: 'Report published' }))
-
-		expect(store.get(optimizationRuntimeAtom)).toMatchObject({
-			optimizedSceneBytes: before.optimizedSceneBytes,
-			publishedEncoding: before.publishedEncoding,
-			latestSceneStats: { currentSceneBytes: 8 }
-		})
-	})
-
-	// Without a publish this session, the figure on screen is a pass's own.
-	it('keeps a pass’s size when a publication it never shipped is revoked', () => {
-		const store = renderPanel(balancedPreset)
-		act(() => {
-			store.set(optimizationRuntimeAtom, (prev) => ({
-				...prev,
-				optimizedSceneBytes: 5,
-				publishedEncoding: null,
-				latestSceneStats: { currentSceneBytes: 8 } as never
-			}))
-		})
-
-		fireEvent.click(screen.getByRole('button', { name: 'Revoke' }))
-
-		expect(store.get(optimizationRuntimeAtom)).toMatchObject({
-			optimizedSceneBytes: 5,
-			latestSceneStats: { currentSceneBytes: null }
-		})
 	})
 })
 
 /*
-  The Publish view, opened from the footer island: everything about the
+  The Publish view, opened from the panel's list: everything about the
   published scene as closed items, each saying in a line what is inside.
 */
 describe('the Publish view', () => {
@@ -1266,6 +1110,7 @@ describe('the Publish view', () => {
 					projectId="project-1"
 					isPublished={isPublished}
 					keysApi={{} as EmbedApiKeysApi}
+					publication={null}
 				/>
 			</Provider>
 		)
@@ -1345,19 +1190,15 @@ describe('the Publish view', () => {
 })
 
 /*
-  Moritz, 29 Nov: with nothing changed since publishing, the footer says "Up
-  to date". Republish stays on: the fingerprint records what a publish asked
-  for, not what it shipped. Only what changes the published file counts:
-  an embed reads the settings live, so a saved setting is already on it. The
-  server's fingerprint answers for the saved scene; an unsaved pass here
-  changes the file too.
+  Which state the panel shows for a live scene. The server's fingerprint
+  answers for the saved scene; an unsaved change to the file here counts too.
 */
-describe('Up to date', () => {
+describe('the panel state', () => {
 	afterEach(() => {
 		mocks.optimizerReport = null
 	})
 
-	function renderFooter(
+	function renderState(
 		status: 'draft' | 'published',
 		publishedIsCurrent: boolean | null,
 		prepare?: (store: ReturnType<typeof createStore>) => void
@@ -1379,85 +1220,55 @@ describe('Up to date', () => {
 		prepare?.(store)
 		render(
 			<Provider store={store}>
-				<PublishActionWithRun status={status} />
+				<PublishRun status={status} />
 			</Provider>
 		)
 	}
-	const action = () => screen.getByRole('button', { name: 'Publish Scene' })
-	const upToDate = () => screen.queryByText(UP_TO_DATE_NOTE)
+	const state = () => screen.getByTestId('state').textContent
 
-	it('says so when the published file is current, and still offers Republish', () => {
-		renderFooter('published', true)
+	it('is live while the published file is current', () => {
+		renderState('published', true)
 
-		expect(upToDate()).not.toBeNull()
-		// A failed bake or uncompressed textures still fingerprint as current.
-		expect(action()).toBeEnabled()
+		expect(state()).toBe('live')
 	})
 
-	it('says what a private save waits for, and names what is not live yet', () => {
-		const priv = (live: unknown) => (store: ReturnType<typeof createStore>) =>
-			store.set(optimizationRuntimeAtom, (state) => ({
-				...state,
-				latestSceneStats: {
-					...state.latestSceneStats,
-					savesArePrivate: true,
-					live
-				} as never
-			}))
+	it('is changed once the saved scene would ship another file', () => {
+		renderState('published', false)
 
-		renderFooter('published', true, priv(null))
-		expect(screen.getByText(UP_TO_DATE_PRIVATE_NOTE)).toBeVisible()
-		expect(upToDate()).toBeNull()
-		cleanup()
-
-		renderFooter('published', true, (store) =>
-			priv({
-				name: 'Another name',
-				description: '',
-				settings: store.get(sceneViewerSettingsAtom)
-			})(store)
-		)
-		expect(screen.getByText('Not live yet: Name.')).toBeVisible()
+		expect(state()).toBe('changed')
 	})
 
-	it('stays quiet once the saved scene would ship another file', () => {
-		renderFooter('published', false)
+	it('is unsure for a publish too old to compare', () => {
+		renderState('published', null)
 
-		expect(upToDate()).toBeNull()
-		expect(action()).toBeEnabled()
+		expect(state()).toBe('unsure')
 	})
 
-	it('stays quiet for a publish too old to compare', () => {
-		renderFooter('published', null)
-
-		expect(upToDate()).toBeNull()
-	})
-
-	it('stays quiet for an unsaved pass the server cannot see', () => {
-		renderFooter('published', true, (store) =>
+	it('is changed for an unsaved pass the server cannot see', () => {
+		renderState('published', true, (store) =>
 			store.set(optimizationRuntimeAtom, (state) => ({
 				...state,
 				passRevision: (state.savedPassRevision ?? 0) + 1
 			}))
 		)
 
-		expect(upToDate()).toBeNull()
+		expect(state()).toBe('changed')
 	})
 
-	it('stays quiet when the optimization report differs from the saved one', () => {
+	it('is changed when the optimization report differs from the saved one', () => {
 		mocks.optimizerReport = { optimizedSize: 2, appliedOptimizations: [] }
-		renderFooter('published', true, (store) =>
+		renderState('published', true, (store) =>
 			store.set(optimizationRuntimeAtom, (state) => ({
 				...state,
 				lastSavedReportSignature: 'saved-report'
 			}))
 		)
 
-		expect(upToDate()).toBeNull()
+		expect(state()).toBe('changed')
 	})
 
-	it('stays quiet for an unsaved GPU texture switch', () => {
-		renderFooter('published', true, (store) => {
+	it('is changed for an unsaved GPU texture switch', () => {
+		renderState('published', true, (store) => {
 			store.set(lastSavedSettingsAtom, {
 				lighting: store.get(lightingAtom),
 				presentation: { compressTexturesForGpu: true }
@@ -1468,21 +1279,20 @@ describe('Up to date', () => {
 			}))
 		})
 
-		expect(upToDate()).toBeNull()
+		expect(state()).toBe('changed')
 	})
 
 	it('ignores stats still describing the scene open before', () => {
-		renderFooter('published', true, (store) =>
+		renderState('published', true, (store) =>
 			store.set(currentSceneIdAtom, 'scene-2')
 		)
 
-		expect(upToDate()).toBeNull()
+		expect(state()).toBe('unsure')
 	})
 
-	it('never shows for a scene that is not published', () => {
-		renderFooter('draft', true)
+	it('is a draft for a scene that is not published', () => {
+		renderState('draft', true)
 
-		expect(upToDate()).toBeNull()
-		expect(action()).toBeEnabled()
+		expect(state()).toBe('draft')
 	})
 })

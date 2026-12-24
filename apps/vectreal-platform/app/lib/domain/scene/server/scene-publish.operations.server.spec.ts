@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
 	resolveSceneMembership: vi.fn(),
 	hasEntitlement: vi.fn(),
 	reclaimUploadBatch: vi.fn(),
-	publishSceneFromAssetId: vi.fn()
+	publishSceneFromAssetId: vi.fn(),
+	getSceneStats: vi.fn()
 }))
 
 // What a refusal offers is held by upgrade-action.server.spec.ts.
@@ -37,7 +38,8 @@ vi.mock('../../observability/report-server-error.server', () => ({
 vi.mock('../../../../db/client', () => ({ getDbClient: () => ({}) }))
 vi.mock('./scene-settings-service.server', () => ({
 	sceneSettingsService: {
-		publishSceneFromAssetId: mocks.publishSceneFromAssetId
+		publishSceneFromAssetId: mocks.publishSceneFromAssetId,
+		getSceneStats: mocks.getSceneStats
 	}
 }))
 
@@ -106,4 +108,33 @@ describe('publishScene, the browser commit', () => {
 			})
 		}
 	)
+
+	// Visitors have it by then, so an error would tell the author otherwise.
+	it('has published even when the size cannot be read after', async () => {
+		mocks.hasEntitlement.mockResolvedValue({
+			granted: true,
+			effectivePlan: 'pro',
+			billingState: 'active'
+		})
+		mocks.publishSceneFromAssetId.mockResolvedValue({ assetId: 'asset-1' })
+		mocks.getSceneStats.mockRejectedValue(new Error('timeout'))
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+		const scene = await SceneAccess.resolve(SCENE, {
+			userId: 'user-1',
+			operation: 'scene:publish'
+		})
+		const response = await publishScene(scene!, {
+			...request,
+			publishedAssetId: undefined
+		})
+
+		expect(response.status).toBe(200)
+		expect((await response.json()).data).toMatchObject({
+			assetId: 'asset-1',
+			stats: null
+		})
+		expect(logged).toHaveBeenCalledOnce()
+		logged.mockRestore()
+	})
 })

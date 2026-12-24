@@ -1,6 +1,9 @@
 import { createBillingLimitErrorFromResponse } from '../../billing/client/billing-limit-error'
 import { MODEL_FILE_REQUIRED } from '../live-scene-copy'
-import { postFormWithProgress } from './post-form-with-progress'
+import {
+	postFormWithProgress,
+	ServerFailureError
+} from './post-form-with-progress'
 import { sceneActionForm } from './scene-action-form'
 import { createSceneRequestId } from './scene-request-id'
 import { buildSceneUploadFileDescriptor } from './scene-upload-manifest'
@@ -29,6 +32,14 @@ interface PublishSceneFromGlbResult {
 	publishState: ScenePublishStateResponse
 	response: PublishSceneResponse
 }
+
+/** Something between us and the server answers with a page, not with JSON. */
+const readAnswer = (response: Response) =>
+	response.json().catch(() => {
+		throw new ServerFailureError(
+			`The server could not answer (${response.status}).`
+		)
+	})
 
 function normalizeError(payload: unknown, status: number, fallback: string) {
 	if (
@@ -74,7 +85,7 @@ export async function publishSceneFromGlb({
 		onUploadProgress
 	)
 
-	const uploadPayload = await uploadResponse.json()
+	const uploadPayload = await readAnswer(uploadResponse)
 	const uploadBillingLimitError = createBillingLimitErrorFromResponse(
 		uploadResponse.status,
 		uploadPayload,
@@ -158,7 +169,7 @@ async function commitPublish(
 		body: publishFormData
 	})
 
-	const publishPayload = await publishResponse.json()
+	const publishPayload = await readAnswer(publishResponse)
 	if (publishPayload?.code === MODEL_FILE_REQUIRED) return null
 	const publishBillingLimitError = createBillingLimitErrorFromResponse(
 		publishResponse.status,
@@ -170,13 +181,15 @@ async function commitPublish(
 	}
 
 	if (!publishResponse.ok) {
-		throw new Error(
-			normalizeError(
-				publishPayload,
-				publishResponse.status,
-				'Failed to publish scene'
-			)
+		const message = normalizeError(
+			publishPayload,
+			publishResponse.status,
+			'Failed to publish scene'
 		)
+		// A refusal left the scene as it was; a failure may have come after.
+		throw publishResponse.status >= 500
+			? new ServerFailureError(message)
+			: new Error(message)
 	}
 
 	const publishData =

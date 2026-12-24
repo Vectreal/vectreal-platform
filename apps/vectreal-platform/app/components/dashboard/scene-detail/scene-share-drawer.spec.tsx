@@ -94,14 +94,14 @@ vi.mock('./scene-viewer-summary', () => ({
 vi.mock('../../publishing/scene-publish-sections/publishing-section', () => ({
 	PublishingSection: ({
 		publishState,
-		action
+		publisherPath
 	}: {
 		publishState: ScenePublishStateResponse
-		action: { kind: string; to?: string }
+		publisherPath: string
 	}) => (
 		<div data-testid="publish-control">
 			<span data-testid="publish-status">{publishState.status}</span>
-			<a data-testid="publish-action" data-kind={action.kind} href={action.to}>
+			<a data-testid="publish-action" href={publisherPath}>
 				Publish this scene
 			</a>
 		</div>
@@ -189,7 +189,6 @@ describe('the publish control', () => {
 		open(DRAFT)
 
 		const action = screen.getByTestId('publish-action')
-		expect(action.dataset.kind).toBe('open-publisher')
 		expect(action.getAttribute('href')).toBe('/publisher/scene-1')
 	})
 })

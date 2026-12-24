@@ -72,9 +72,20 @@ const runningOperationAtom = atom<'save' | 'publish' | null>((get) => {
 	return state?.publish ? 'publish' : 'save'
 })
 
+/**
+ * The payment refusal the last save or publish ended on, or null. It names no
+ * plan limit, which one can clear without the page being told.
+ */
+const paymentRefusalAtom = atom((get) => {
+	const state = get(savePanelAtom)
+	const limit = state?.status === 'failed' ? state.limit : null
+	return limit && !limit.limitKey ? limit : null
+})
+
 export {
 	savePanelAtom,
 	dispatchSaveProgressAtom,
 	dismissSavePanelAtom,
-	runningOperationAtom
+	runningOperationAtom,
+	paymentRefusalAtom
 }

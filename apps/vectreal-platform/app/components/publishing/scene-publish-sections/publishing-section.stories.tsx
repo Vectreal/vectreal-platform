@@ -22,11 +22,7 @@ const PUBLISHED: ScenePublishStateResponse = {
 	publishedAssetSizeBytes: 4_200_000
 }
 
-/**
- * A scene's publication and its action, shared by the Publisher's Publish
- * sidebar and scene detail's Publish & Embed drawer. The host passes the
- * action: the Publisher publishes, scene detail links to the Publisher.
- */
+/** A scene's publication on scene detail: publishing links to the Publisher. */
 const meta = {
 	title: 'Publishing/Publishing section',
 	component: PublishingSection,
@@ -51,27 +47,13 @@ const meta = {
 	],
 	args: {
 		publishState: PUBLISHED,
-		action: { kind: 'publish', onPublish: () => undefined }
+		publisherPath: '/publisher/scene-1'
 	}
 } satisfies Meta<typeof PublishingSection>
 
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const PublisherLive: Story = {}
+export const Live: Story = {}
 
-export const PublisherDraft: Story = { args: { publishState: DRAFT } }
-
-export const PublisherCannotPublish: Story = {
-	args: {
-		action: {
-			kind: 'publish',
-			onPublish: () => undefined,
-			disabledReason: 'Saving. Publish once the save finishes.'
-		}
-	}
-}
-
-export const SceneDetail: Story = {
-	args: { action: { kind: 'open-publisher', to: '/publisher/scene-1' } }
-}
+export const Draft: Story = { args: { publishState: DRAFT } }

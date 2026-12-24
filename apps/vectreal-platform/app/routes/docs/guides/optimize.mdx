@@ -32,7 +32,7 @@ Geometry compression happens when you publish. The Publisher encodes the geometr
 
 When you publish, textures are also encoded as KTX2, which the GPU keeps compressed: the scene appears sooner and uses less memory, most of all on phones. Colour and emissive maps use the compact ETC1S mode; normal, roughness and other data maps use UASTC, which keeps their values precise. A texture whose KTX2 version would be more than three times the size of its WebP stays WebP, so the setting never balloons the published file. Encoding takes a few seconds per texture.
 
-It is on by default for every preset except **Original**, and the **Faster loading on phones** switch overrides it for the scene. It is under **Advanced** in **Publish settings**, which opens from the publish panel's footer: it changes only the published file, never a download.
+It is on by default for every preset except **Original**, and the **Faster loading on phones** switch overrides it for the scene. It is under **Advanced** in **Publish settings**, which opens from the publish panel: it changes only the published file, never a download.
 
 {/* claims
 present packages/core/src/model-exporter/geometry-codec.ts export const DRACO_SIZE_MARGIN = 0.15

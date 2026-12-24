@@ -11,6 +11,11 @@ import { PublisherViewerCaptureProvider } from '../../components/publisher/publi
 import { useDeviceFinish } from '../../components/publisher/sidebars/compose-sidebar/lighting-settings/use-bake-preview'
 import { useAuthResumeRevalidation } from '../../hooks/use-auth-resume-revalidation'
 import { getQuotaLimit } from '../../lib/domain/billing/entitlement-service.server'
+import { resolveSceneMembership } from '../../lib/domain/dashboard/dashboard-permissions.server'
+import {
+	scenePublishRights,
+	type ScenePublishRights
+} from '../../lib/domain/dashboard/scene-detail-capabilities'
 import { getProject } from '../../lib/domain/project/project-repository.server'
 import {
 	getRecentScenesForUser,
@@ -115,6 +120,7 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 
 	let sceneManifest: SceneManifestResponse | null = null
 	let publishedMeta: PublishedSceneMetaResponse | null = null
+	let publishRights: ScenePublishRights | null = null
 
 	if (sceneId && user?.id) {
 		const scene = await getScene(sceneId, user.id)
@@ -125,22 +131,25 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		projectId = scene.projectId
 		currentFolderId = scene.folderId
 
-		const [project, folder, manifest, scenePublishedMeta] = await Promise.all([
-			getProject(scene.projectId, user.id),
-			scene.folderId
-				? getSceneFolder(scene.folderId, user.id)
-				: Promise.resolve(null),
-			buildSceneManifest(
-				sceneId,
-				(assetId) => `/api/scenes/${sceneId}/assets/${assetId}`
-			),
-			getPublishedScenePreview(scene.projectId, sceneId).catch(() => null)
-		])
+		const [project, folder, manifest, scenePublishedMeta, membership] =
+			await Promise.all([
+				getProject(scene.projectId, user.id),
+				scene.folderId
+					? getSceneFolder(scene.folderId, user.id)
+					: Promise.resolve(null),
+				buildSceneManifest(
+					sceneId,
+					(assetId) => `/api/scenes/${sceneId}/assets/${assetId}`
+				),
+				getPublishedScenePreview(scene.projectId, sceneId).catch(() => null),
+				resolveSceneMembership(sceneId, user.id)
+			])
 
 		currentProjectName = project?.name ?? null
 		currentFolderName = folder?.name ?? null
 		sceneManifest = manifest
 		publishedMeta = scenePublishedMeta
+		publishRights = scenePublishRights(membership)
 	} else if (!sceneId && user?.id) {
 		// New scene - read project/folder context from URL search params
 		const url = new URL(request.url)
@@ -185,6 +194,7 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
 		},
 		sceneManifest,
 		publishedMeta,
+		publishRights,
 		maxSceneBytes,
 		recentScenes
 	}
