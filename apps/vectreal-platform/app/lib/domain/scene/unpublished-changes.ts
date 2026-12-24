@@ -117,15 +117,11 @@ function modelFileChanges(
 	changedParts: readonly PublishSourcePart[],
 	editedMaterials: boolean
 ): SceneChange[] {
-	const optimized = !optimizationsMatch(
-		live.optimizationSettings ?? originalPreset,
-		current.optimizationSettings ?? originalPreset
-	)
+	const before = live.optimizationSettings ?? originalPreset
+	const after = current.optimizationSettings ?? originalPreset
+	const optimized = !optimizationsMatch(before, after)
 	// Draco is applied at publish, so it never explains another stored model.
-	const rebuilt = !optimizationsMatch(
-		{ ...(live.optimizationSettings ?? originalPreset), draco: undefined },
-		{ ...(current.optimizationSettings ?? originalPreset), draco: undefined }
-	)
+	const rebuilt = !optimizationsMatch(before, { ...after, draco: before.draco })
 	const followsPreset =
 		live.settings.presentation?.compressTexturesForGpu ===
 		current.settings.presentation?.compressTexturesForGpu
