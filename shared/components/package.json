@@ -34,7 +34,7 @@
 		"@shared/utils": "workspace:*",
 		"class-variance-authority": "^0.7.1",
 		"cmdk": "^1.1.1",
-		"framer-motion": "^14.9.0",
+		"framer-motion": "^15.0.2",
 		"lucide-react": "^1.88.0",
 		"react": "catalog:",
 		"react-day-picker": "^10.0.3",
