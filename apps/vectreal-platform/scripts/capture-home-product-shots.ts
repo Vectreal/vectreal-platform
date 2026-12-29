@@ -10,11 +10,11 @@
  * Run via: pnpm nx run vectreal-platform:capture-product-shots
  *
  * Needs the dev server (`pnpm nx dev vectreal-platform`) and the local
- * Supabase stack. It builds its own data first: a capture owner and five
+ * Supabase stack. It builds its own data first: a capture owner and seven
  * teammates, their organization on the plan that has roles, a project with
  * folders, and three scenes saved from the sample models through the
- * Publisher, so their thumbnails are the ones a save renders. Run again, it
- * reuses what is there.
+ * Publisher, so their thumbnails are the ones a save renders, two of them
+ * published. Run again, it reuses what is there.
  *
  * It refuses any app, database or Supabase address other than localhost.
  * These frames are shown to every visitor, so what is in them has to be data
@@ -77,28 +77,36 @@ const SCENE_VIEW_HEIGHT = 690
 const THEMES: Exclude<ThemeMode, 'system'>[] = ['light', 'dark']
 
 /*
-  The organization the frames show. `example.test` cannot receive mail, and
+  The organization the frames show. `.example` addresses cannot receive mail, and
   the names are made up for the shot.
 */
-const OWNER = { email: 'capture-owner@example.test', name: 'Mara Lindgren' }
+const OWNER = { email: 'mara@nordform.example', name: 'Mara Lindgren' }
 const TEAMMATES = [
-	{ email: 'capture-admin@example.test', name: 'Jonas Weber', role: 'admin' },
-	{ email: 'capture-member@example.test', name: 'Aiko Tanaka', role: 'member' },
-	{ email: 'capture-viewer@example.test', name: 'Luca Romano', role: 'member' },
-	{ email: 'capture-studio@example.test', name: 'Sofia Marin', role: 'member' },
-	{ email: 'capture-shop@example.test', name: 'Emil Novak', role: 'member' }
+	{ email: 'jonas@nordform.example', name: 'Jonas Weber', role: 'admin' },
+	{ email: 'aiko@nordform.example', name: 'Aiko Tanaka', role: 'member' },
+	{ email: 'luca@nordform.example', name: 'Luca Romano', role: 'member' },
+	{ email: 'sofia@nordform.example', name: 'Sofia Marin', role: 'member' },
+	{ email: 'emil@nordform.example', name: 'Emil Novak', role: 'member' },
+	{ email: 'clara@nordform.example', name: 'Clara Dubois', role: 'member' },
+	{ email: 'tom@nordform.example', name: 'Tom Becker', role: 'member' }
 ] as const
-const ORGANIZATION = 'Home & Living'
+const ORGANIZATION = 'Nordform'
 const PROJECT = 'Spring collection'
-const FOLDERS = ['Chairs', 'Lighting', 'Campaign pages']
-/** Sample buttons in the Publisher, and the name each scene is saved under. */
+/** Each folder, and the scenes in it: names alone, which the frames only count. */
+const FOLDERS = {
+	Chairs: ['Dining chair', 'Armchair', 'Bar stool', 'Bench'],
+	Lighting: ['Floor lamp', 'Pendant lamp'],
+	'Campaign pages': ['Spring teaser', 'Garden set', 'Store window']
+}
+/** Sample buttons in the Publisher, the name each scene is saved under, and whether it is published. */
 const SCENES = [
-	{ sample: /^Sheen Chair/, name: 'Lounge chair' },
-	{ sample: /^Toy Car/, name: 'Toy car' },
-	{ sample: /^Rocket/, name: 'Rocket lamp' }
+	{ sample: /^Sheen Chair/, name: 'Lounge chair', live: true },
+	{ sample: /^Toy Car/, name: 'Toy car', live: false },
+	{ sample: /^Camera/, name: 'Film camera', live: true }
 ]
 /** The scene the third frame opens. */
 const FEATURED_SCENE = SCENES[0].name
+const FEATURED_DESCRIPTION = 'Velvet seat on wooden legs, in two fabrics.'
 
 function assertLocal(label: string, url: string | undefined): string {
 	if (!url) throw new Error(`${label} is not set.`)
@@ -218,7 +226,7 @@ async function seed(): Promise<Seeded> {
 					returning id
 				`
 			)[0].id
-		for (const folder of FOLDERS) {
+		for (const [folder, scenes] of Object.entries(FOLDERS)) {
 			await sql`
 				insert into scene_folders (project_id, name, owner_id)
 				select ${projectId}, ${folder}, ${owner.id}
@@ -226,6 +234,15 @@ async function seed(): Promise<Seeded> {
 					select 1 from scene_folders where project_id = ${projectId} and name = ${folder}
 				)
 			`
+			for (const scene of scenes) {
+				await sql`
+					insert into scenes (project_id, folder_id, name)
+					select ${projectId}, id, ${scene} from scene_folders
+					where project_id = ${projectId} and name = ${folder} and not exists (
+						select 1 from scenes where project_id = ${projectId} and name = ${scene}
+					)
+				`
+			}
 		}
 		return { password, organizationId, projectId }
 	} finally {
@@ -393,6 +410,71 @@ async function saveScenes(
 		)
 }
 
+/** Before the scene is published, so its page has no change waiting. */
+async function describeFeaturedScene(id: string) {
+	const sql = postgres(assertLocal('DATABASE_URL', process.env.DATABASE_URL), {
+		prepare: false,
+		max: 1
+	})
+	try {
+		await sql`
+			update scenes set description = ${FEATURED_DESCRIPTION} where id = ${id}
+		`
+	} finally {
+		await sql.end()
+	}
+}
+
+async function isLive(id: string): Promise<boolean> {
+	const sql = postgres(assertLocal('DATABASE_URL', process.env.DATABASE_URL), {
+		prepare: false,
+		max: 1
+	})
+	try {
+		const rows = await sql`select 1 from scene_published where scene_id = ${id}`
+		return rows.length > 0
+	} finally {
+		await sql.end()
+	}
+}
+
+/** The scenes marked live, published through the Publisher as anyone would. */
+async function publishScenes(
+	browser: Browser,
+	session: Session,
+	projectId: string
+) {
+	const context = await newContext(browser, session, 'light', 'desktop')
+	try {
+		for (const scene of SCENES.filter(({ live }) => live)) {
+			const id = await sceneId(projectId, scene.name)
+			if (await isLive(id)) continue
+			console.log(`  publishing ${scene.name}`)
+			const page = await context.newPage()
+			await page.goto(`${BASE_URL}/publisher/${id}`)
+			await page
+				.getByText('Preparing the scene')
+				.waitFor({ state: 'hidden', timeout: 120_000 })
+			// The card at the canvas's corner opens the panel with the button.
+			await page.getByRole('button', { name: /^Publish\s*Draft/ }).click()
+			await page.getByRole('button', { name: 'Publish', exact: true }).click()
+			await page
+				.getByRole('alertdialog')
+				.getByRole('button', { name: 'Publish', exact: true })
+				.click()
+			const deadline = Date.now() + 120_000
+			while (!(await isLive(id))) {
+				if (Date.now() > deadline)
+					throw new Error(`"${scene.name}" was not published.`)
+				await page.waitForTimeout(1000)
+			}
+			await page.close()
+		}
+	} finally {
+		await context.close()
+	}
+}
+
 /*
   Chromium refuses a screenshot ("Unable to capture screenshot") while the page
   has no frame to give, such as mid-navigation: the dashboard can revalidate or
@@ -483,19 +565,14 @@ async function captureFrames(
 	const project = `${BASE_URL}/dashboard/projects/${seeded.projectId}`
 
 	await page.goto(project)
-	await page.getByRole('link', { name: FOLDERS[0] }).first().waitFor()
-	// The table's footer would fall on the window's bottom edge and be cut there.
-	await page
-		.getByText('row(s) selected')
-		.locator('..')
-		.evaluate((footer) => {
-			footer.style.visibility = 'hidden'
-		})
+	const thumbnails = page.locator('main img')
+	await thumbnails.nth(SCENES.length - 1).waitFor()
 	const projects = await cut(
 		page,
 		width,
 		page.getByRole('heading', { name: PROJECT, level: 1 }),
-		page.getByRole('table')
+		// A phone's window ends within the first scene, so its frame does too.
+		width === 'desktop' ? thumbnails.last() : thumbnails.first()
 	)
 
 	await page.goto(
@@ -553,11 +630,15 @@ async function main() {
 	await mkdir(OUTPUT_DIR, { recursive: true })
 
 	const seeded = await seed()
-	const browser = await chromium.launch()
+	// Headless Chromium draws WebGL on the CPU unless told otherwise, and the
+	// Publisher is then too slow to click in.
+	const browser = await chromium.launch({ args: ['--enable-gpu'] })
 	try {
 		const session = await signIn(browser, seeded.password)
 		await saveScenes(browser, session, seeded.projectId)
 		const featuredSceneId = await sceneId(seeded.projectId, FEATURED_SCENE)
+		await describeFeaturedScene(featuredSceneId)
+		await publishScenes(browser, session, seeded.projectId)
 		for (const theme of THEMES) {
 			for (const width of Object.keys(WIDTHS) as Width[]) {
 				console.log(`${theme}, ${width}:`)

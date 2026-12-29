@@ -45,7 +45,7 @@ export const LIBRARY_FRAMES: readonly { desktop: Shot; phone: Shot }[] = [
 			light: projectsPhoneLightUrl,
 			dark: projectsPhoneDarkUrl,
 			width: 860,
-			height: 1276
+			height: 1426
 		}
 	},
 	{
@@ -58,7 +58,7 @@ export const LIBRARY_FRAMES: readonly { desktop: Shot; phone: Shot }[] = [
 			light: teamPhoneLightUrl,
 			dark: teamPhoneDarkUrl,
 			width: 860,
-			height: 1464
+			height: 1526
 		}
 	},
 	{
