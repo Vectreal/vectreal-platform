@@ -193,7 +193,7 @@ export const docsPages: DocPage[] = [
 		slug: 'guides/working-with-others',
 		title: 'Working with Others',
 		description:
-			'Invite colleagues into your organization and decide what each of them may do.',
+			'Invite colleagues, keep a project to a few people, and let somebody from outside work in one project.',
 		sourcePath:
 			'apps/vectreal-platform/app/routes/docs/guides/working-with-others.mdx',
 		category: 'guides',
